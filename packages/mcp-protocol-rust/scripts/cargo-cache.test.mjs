@@ -5,13 +5,14 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import vm from 'node:vm';
 import { Volume } from 'memfs';
+import { parse as parseToml } from 'smol-toml';
 
-const source = (readFileSync(new URL('./cargo-target.mjs', import.meta.url), 'utf8').replace('export function', 'function') + '\n' + readFileSync(new URL('./cargo.mjs', import.meta.url), 'utf8'))
+const source = (readFileSync(new URL('../../../scripts/cargo-inputs.mjs', import.meta.url), 'utf8').replace('export function', 'function') + '\n' + readFileSync(new URL('./cargo-target.mjs', import.meta.url), 'utf8').replace('export function', 'function') + '\n' + readFileSync(new URL('./cargo.mjs', import.meta.url), 'utf8'))
   .split('\n').filter(line => !line.startsWith('import ')).join('\n')
   .replaceAll('import.meta.url', JSON.stringify('file:///repo/packages/demo-rust/scripts/cargo.mjs'));
 function run(volume, operation, calls, env = {}, cacheWritable = true) {
-  const fs = Object.fromEntries(['accessSync','copyFileSync','existsSync','mkdirSync','readdirSync','readFileSync','statSync','writeFileSync'].map(name=>[name,volume[name].bind(volume)]));
-  const context = { ...fs, accessSync: (...args) => { if (!cacheWritable) throw new Error("read-only cache"); return fs.accessSync(...args); }, constants: { W_OK: 2 }, createHash, path,
+  const fs = Object.fromEntries(['accessSync','copyFileSync','existsSync','mkdirSync','readdirSync','readFileSync','realpathSync','statSync','writeFileSync'].map(name=>[name,volume[name].bind(volume)]));
+  const context = { ...fs, fs, parseToml, accessSync: (...args) => { if (!cacheWritable) throw new Error("read-only cache"); return fs.accessSync(...args); }, constants: { W_OK: 2 }, createHash, path,
     os: { homedir:()=>'/home',tmpdir:()=>'/tmp' }, fileURLToPath: value => new URL(value).pathname,
     process: { argv:['node','cargo.mjs',operation],env:{npm_package_json:'/repo/packages/demo-rust/package.json', ...env},platform:'darwin',arch:'arm64',versions:{modules:'127'},execPath:'/node',exit:code=>{throw new Error(`exit ${code}`);} },
     createRequire:()=>({resolve:()=>'/napi/package.json'}),
@@ -26,8 +27,8 @@ function run(volume, operation, calls, env = {}, cacheWritable = true) {
 }
 test('test/build never promote an unverified existing addon into a new source cache entry',()=>{
   const volume=Volume.fromJSON({
-    '/repo/packages/demo-rust/package.json':'{}','/repo/packages/demo-rust/Cargo.toml':'manifest',
-    '/repo/packages/demo-rust/bindings/Cargo.toml':'binding','/repo/packages/demo-rust/src/lib.rs':'new source',
+    '/repo/packages/demo-rust/package.json':'{}','/repo/packages/demo-rust/Cargo.toml':'[package]\nname = "demo"',
+    '/repo/packages/demo-rust/bindings/Cargo.toml':'[package]\nname = "demo-node"','/repo/packages/demo-rust/src/lib.rs':'new source',
     '/repo/packages/demo-rust/src/presets.xml':'<presets/>','/repo/packages/demo-rust/src/index.d.ts':'types','/repo/packages/demo-rust/tests/check.rs':'test one',
     '/repo/packages/demo-rust/dist/demo.node':'old binary','/repo/packages/demo-rust/dist/native.d.ts':'old types'
   });
@@ -65,8 +66,8 @@ test('Cargo targets isolate checkouts while preserving warm reuse and caller ove
 for (const operation of ['build', 'test']) test(`uncached ${operation} bypasses warm artifacts and test markers`, context => {
   const root = '/repo/packages/demo-rust';
   const volume = Volume.fromJSON({
-    [`${root}/package.json`]: '{}', [`${root}/Cargo.toml`]: 'manifest',
-    [`${root}/bindings/Cargo.toml`]: 'binding', [`${root}/src/lib.rs`]: 'source',
+    [`${root}/package.json`]: '{}', [`${root}/Cargo.toml`]: '[package]\nname = "demo"',
+    [`${root}/bindings/Cargo.toml`]: '[package]\nname = "demo-node"', [`${root}/src/lib.rs`]: 'source',
     [`${root}/src/index.d.ts`]: 'types',
     '/repo/packages/unrelated-rust/src/lib.rs': 'unrelated source'
   });
@@ -88,7 +89,7 @@ for (const operation of ['build', 'test']) test(`shared Rust engines invalidate 
   const volume = Volume.fromJSON({
     '/repo/packages/demo-rust/package.json': '{}',
     '/repo/packages/demo-rust/Cargo.toml': '[dependencies]\nshared-codec = { path = "../shared-codec" }',
-    '/repo/packages/demo-rust/bindings/Cargo.toml': 'binding',
+    '/repo/packages/demo-rust/bindings/Cargo.toml': '[package]\nname = "demo-node"',
     '/repo/packages/demo-rust/src/lib.rs': 'shared codec consumer',
     '/repo/packages/demo-rust/src/index.d.ts': 'types',
     '/repo/packages/shared-codec/Cargo.toml': '[package]\nname = "shared-codec"\nversion = "0.1.0"',
@@ -106,12 +107,69 @@ for (const operation of ['build', 'test']) test(`shared Rust engines invalidate 
   if (operation === 'test') assert.ok(calls.some(([command]) => command === 'cargo'), 'changed engine reruns native tests');
 });
 
+test('unrelated Rust packages do not invalidate native artifacts or Rust test markers', context => {
+  const root = '/repo/packages/demo-rust';
+  const unrelated = '/repo/packages/unrelated-rust';
+  const volume = Volume.fromJSON({
+    [`${root}/package.json`]: '{}', [`${root}/Cargo.toml`]: '[package]\nname = "demo"',
+    [`${root}/bindings/Cargo.toml`]: '[package]\nname = "demo-node"',
+    [`${root}/src/lib.rs`]: 'source', [`${root}/src/index.d.ts`]: 'types',
+    [`${unrelated}/Cargo.toml`]: '[package]\nname = "unrelated"',
+    [`${unrelated}/src/lib.rs`]: 'unrelated source'
+  });
+  const calls = [];
+  run(volume, 'test', calls);
+  volume.writeFileSync(`${unrelated}/src/lib.rs`, 'changed unrelated source');
+  const reads = context.mock.method(volume, 'readFileSync');
+  calls.length = 0;
+  run(volume, 'test', calls);
+  assert.equal(calls.length, 0, 'unrelated edits preserve verified native output and Rust tests');
+  assert.ok(reads.mock.calls.every(call => !call.arguments[0].startsWith(unrelated)), 'unrelated package files are not hashed');
+});
+
+test('external template roots still invalidate native artifacts and Rust tests', () => {
+  const root = '/repo/packages/demo-rust';
+  const templates = ['agent-defs/src/agents.ts', 'agent-skill-config/src/templates/SKILL.md', 'poe-code-config/src/config.ts'];
+  const volume = Volume.fromJSON({
+    [`${root}/package.json`]: '{}', [`${root}/Cargo.toml`]: '[package]\nname = "demo"',
+    [`${root}/bindings/Cargo.toml`]: '[package]\nname = "demo-node"',
+    [`${root}/src/lib.rs`]: 'source', [`${root}/src/index.d.ts`]: 'types',
+    ...Object.fromEntries(templates.map(file => ['/repo/packages/' + file, 'template']))
+  });
+  const calls = [];
+  run(volume, 'test', calls);
+  for (const file of templates) {
+    calls.length = 0;
+    volume.writeFileSync('/repo/packages/' + file, 'updated template');
+    run(volume, 'test', calls);
+    assert.ok(calls.some(([command]) => command === 'cargo'), 'changed template reruns Rust tests');
+    assert.equal(calls.filter(([command]) => command === '/node').length, 1, 'changed template rebuilds native output');
+  }
+});
+
+test('unsupported Cargo ownership declines native cache reuse and publication', context => {
+  const root = '/repo/packages/demo-rust';
+  const volume = Volume.fromJSON({
+    [`${root}/package.json`]: '{}', [`${root}/Cargo.toml`]: '[package]\nname = "demo"\n[dependencies]\nshared.workspace = true',
+    [`${root}/bindings/Cargo.toml`]: '[package]\nname = "demo-node"',
+    [`${root}/src/lib.rs`]: 'source', [`${root}/src/index.d.ts`]: 'types'
+  });
+  const calls = [];
+  const writes = context.mock.method(volume, 'writeFileSync');
+  const copies = context.mock.method(volume, 'copyFileSync');
+  for (let attempt = 0; attempt < 2; attempt++) run(volume, 'test', calls);
+  assert.equal(calls.filter(([command]) => command === '/node').length, 2);
+  assert.equal(calls.filter(([command]) => command === 'cargo').length, 2);
+  assert.ok(writes.mock.calls.every(call => !call.arguments[0].includes('napi-artifacts-v2')));
+  assert.ok(copies.mock.calls.every(call => !call.arguments[1].includes('napi-artifacts-v2')));
+});
+
 for (const asset of ['assets/eng.traineddata', 'fixtures/git-fixtures.bin.zlib', 'tests/fixtures/image.png', 'src/table', 'src/out', 'src/.dist.napi-stage-table']) {
   test(`embedded ${asset} invalidates native build and test results`, () => {
     const root = '/repo/packages/demo-rust';
     const volume = Volume.fromJSON({
-      [`${root}/package.json`]: '{}', [`${root}/Cargo.toml`]: 'manifest',
-      [`${root}/bindings/Cargo.toml`]: 'bindings', [`${root}/src/lib.rs`]: 'embedded asset consumer',
+      [`${root}/package.json`]: '{}', [`${root}/Cargo.toml`]: '[package]\nname = "demo"',
+      [`${root}/bindings/Cargo.toml`]: '[package]\nname = "demo-node"', [`${root}/src/lib.rs`]: 'embedded asset consumer',
       [`${root}/src/index.d.ts`]: 'types', [`${root}/${asset}`]: 'original asset'
     });
     const calls = [];
@@ -129,8 +187,8 @@ for (const asset of ['assets/eng.traineddata', 'fixtures/git-fixtures.bin.zlib',
 test('generated output and native staging do not invalidate source cache entries', () => {
   const root = '/repo/packages/demo-rust';
   const volume = Volume.fromJSON({
-    [`${root}/package.json`]: '{}', [`${root}/Cargo.toml`]: 'manifest',
-    [`${root}/bindings/Cargo.toml`]: 'bindings', [`${root}/src/lib.rs`]: 'source',
+    [`${root}/package.json`]: '{}', [`${root}/Cargo.toml`]: '[package]\nname = "demo"',
+    [`${root}/bindings/Cargo.toml`]: '[package]\nname = "demo-node"', [`${root}/src/lib.rs`]: 'source',
     [`${root}/src/index.d.ts`]: 'types'
   });
   const calls = [];

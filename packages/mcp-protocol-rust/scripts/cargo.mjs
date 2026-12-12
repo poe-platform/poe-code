@@ -1,9 +1,10 @@
 import { resolveCargoTargetDirectory } from "./cargo-target.mjs";
+import { cargoInputDirectories } from "../../../scripts/cargo-inputs.mjs";
 import { spawnSync } from "node:child_process";
 import { runNativeTests } from "./run-native-tests.mjs";
 import { copyNativeBinding } from "./native-binding.mjs";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import fs, { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -55,6 +56,9 @@ function run(command, args) {
 }
 
 function computeRustInputsState() {
+  const directories = cargoInputDirectories(repoRoot, path.relative(repoRoot, packageDirectory), fs);
+  if (!directories) return null;
+  const roots = [...directories].sort();
   const packagesRoot = path.resolve(packageDirectory, "..");
   const hash = createHash("sha256").update(
     JSON.stringify({ platform: process.platform, arch: process.arch, abi: process.versions.modules, pkg: path.basename(packageDirectory) })
@@ -74,8 +78,8 @@ function computeRustInputsState() {
     }
   };
   if (existsSync(packagesRoot)) {
-    for (const dirName of readdirSync(packagesRoot).sort()) {
-      if (dirName.endsWith("-rust") || existsSync(path.join(packagesRoot, dirName, "Cargo.toml"))) walk(path.join(packagesRoot, dirName));
+    for (const directory of roots) {
+      if (!roots.some(other => directory.startsWith(other + "/"))) walk(path.join(repoRoot, directory));
     }
     walk(path.join(packagesRoot, "agent-defs", "src"));
     walk(path.join(packagesRoot, "agent-skill-config", "src", "templates"));
@@ -100,8 +104,8 @@ if ((operation === "build" || operation === "test") && existsSync(bindingManifes
   const output = path.join(packageDirectory, "dist");
   const dtsName = existsSync(path.join(packageDirectory, "src/index.d.ts")) ? "native.d.ts" : "index.d.ts";
   const pkgName = path.basename(packageDirectory);
-  const cacheDirs = process.env.POE_CHECK_CACHE === "0" ? [] : resolveNapiCacheDirectories();
-  const rustDigest = cacheDirs.length ? computeRustInputsState().digest : undefined;
+  const rustDigest = process.env.POE_CHECK_CACHE === "0" ? undefined : computeRustInputsState()?.digest;
+  const cacheDirs = rustDigest ? resolveNapiCacheDirectories() : [];
   if (operation === "test") {
     const hasCachedCargoTest = cacheDirs.some((base) =>
       existsSync(path.join(base, `${pkgName}-${rustDigest}`, "cargo-test.ok"))

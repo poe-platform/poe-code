@@ -674,13 +674,10 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               if (strokePattern < 0) break;
               for await (const paint of index.elements(line.open+1,line.end,['solidFill','noFill'],true)) {
                 if (await index.name(paint.name) === 'noFill') break;
-                for await (const color of index.elements(paint.open+1,paint.end,['srgbClr'],true)) {
-                  const range = await index.attribute(color,'val');
-                  if (!range || range.length > 64) throw new Error('Invalid PPTX outline color');
-                  const rgb = await attributeText(index,color,'val');
-                  if (rgb?.length !== 6 || !Array.from(rgb).every(char => '0123456789abcdefABCDEF'.includes(char)))
-                    throw new Error('Invalid PPTX outline color');
-                  stroke = parseInt(rgb,16);
+                for await (const color of index.elements(paint.open+1,paint.end,['srgbClr','schemeClr'],true)) {
+                  const resolved = await textStyles!.paintColor(index,color);
+                  if (resolved === undefined) continue;
+                  stroke = resolved;
                   strokeWidth = width/12700;
                   for await (const alpha of index.elements(color.open+1,color.end,['alpha'],true,true)) {
                     const range = await index.attribute(alpha,'val'), amount = range ? await numeric(index,range) : undefined;

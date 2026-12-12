@@ -107,6 +107,4 @@ harnesses/fix-bugs/fix-bugs.md
 /docs/pandoc/**/*.rtf
 
 # Disposable stress-run transcripts.
-/packages/safe-bash/tests/shell-stress/env-split-validity/author-run-v1.json
-/packages/safe-bash/tests/shell-stress/env-split-validity/author-run-v2.json
 /packages/safe-bash/benchmarks/reports/current-integration/test.stdout.log

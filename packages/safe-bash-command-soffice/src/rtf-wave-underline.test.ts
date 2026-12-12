@@ -88,6 +88,13 @@ for (const scoped of [false, true]) it(`renders scoped RTF waves in ${kind}, ${s
   }
 });
 
+it("keeps one wave across a kerned word boundary", async () => {
+  const source = prefix + String.raw`\pard Before {\ulwave Two A} After\par}`;
+  const actual = await convert(source, "command"), single = await convert(source.replaceAll("\\ulwave", "\\ul"), "command");
+  assert.deepEqual(actual.glyphs, single.glyphs);
+  assert.equal(actual.paths.filter(path => path.segments.some(segment => segment.kind === "cubic")).length, 1);
+});
+
 for (const mode of modes)
 for (const kind of ["body", "header", "footer"] as const)
 it(`restarts waves on wrapped ${kind} lines (${mode})`, async () => {

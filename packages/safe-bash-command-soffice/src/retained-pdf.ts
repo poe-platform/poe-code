@@ -1372,7 +1372,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       const previousStyle = firstCharacter ? previousPaintedStyle : active;
                       const kern = kernEnabled ? runKerning(paintedCharacter, character, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * paintedSize : 0;
                       kernEnabled = !!active.autoKerning;
-                      if (firstCharacter && active.underline === 3) runLeft += kern;
+                      if (firstCharacter && (active.underline === 3 || active.underline === 4 && wave?.active !== active)) runLeft += kern;
                       firstCharacter = false;
                       if (kern) {
                         if (run) x += await pdf.text(run, active.bold ?? heading, part.size, active.italic, active.fontFamily);

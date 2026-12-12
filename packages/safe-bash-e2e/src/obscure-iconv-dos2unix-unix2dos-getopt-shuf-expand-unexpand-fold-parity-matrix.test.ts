@@ -184,6 +184,22 @@ describe("obscure iconv, dos2unix, unix2dos, getopt, shuf, expand, unexpand, fol
     );
   });
 
+  for (const [command, input, output] of [
+    ["dos2unix", "a\\rb\\r", "a\nb\n"],
+    ["unix2dos", "a\\nb\\n", "a\rb\r"],
+    ["dos2unix", "a\\r\\nb\\rc\\n", "a\r\nb\nc\n"],
+    ["unix2dos", "a\\r\\nb\\nc\\r", "a\r\nb\rc\r"],
+    ["dos2unix", "", ""],
+    ["unix2dos", "", ""]
+  ]) {
+    test(`6. ${command} -c mac converts ${JSON.stringify(input)} exactly`, async () => {
+      const r = await createShell().exec(`printf '${input}' | ${command} -c mac`);
+      assert.equal(r.exitCode, 0);
+      assert.equal(r.stderr, "");
+      assert.equal(r.stdout, output);
+    });
+  }
+
   test("7. dos2unix -i/--info flags and invalid info flag diagnostic", async () => {
     const sh = createShell();
     const r = await sh.exec(`

@@ -32,15 +32,15 @@
     "@cloudflare/vitest-pool-workers": "0.19.0",
     "@cloudflare/workers-types": "4.20260415.1",
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.6",
-    "@poe-platform/safe-bash": "1.0.6",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+    "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.43.tgz",
     "miniflare": "4.20260708.1",
     "@jspm/core": "2.1.0",
     "memfs": "4.56.10"
   },
   "peerDependencies": {
     "@cloudflare/playwright": "1.3.6",
-    "@poe-platform/safe-bash": "^1.0.6"
+    "@poe-platform/safe-bash": "^1.0.43"
   },
   "peerDependenciesMeta": {
     "@cloudflare/playwright": {

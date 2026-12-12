@@ -7,6 +7,8 @@ on:
       - packages/safe-fs/**
       - packages/safe-bash/**
       - "!packages/safe-bash/tests/**"
+      - "!packages/safe-bash/scripts/*.test.mjs"
+      - "!packages/safe-bash/scripts/test-duration-weights.json"
       - .github/workflows/release-safe.yml
       - .github/workflows/release-safe-fs.yml
       - .github/workflows/release-safe-bash.yml
@@ -41,6 +43,8 @@ on:
       - packages/safe-fs/**
       - packages/safe-bash/**
       - "!packages/safe-bash/tests/**"
+      - "!packages/safe-bash/scripts/*.test.mjs"
+      - "!packages/safe-bash/scripts/test-duration-weights.json"
       - .github/workflows/release-safe.yml
       - .github/workflows/release-safe-fs.yml
       - .github/workflows/release-safe-bash.yml

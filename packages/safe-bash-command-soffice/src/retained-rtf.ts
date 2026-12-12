@@ -12,6 +12,7 @@ import type { RetainedTable, RetainedTextSnapshot } from "./retained-blocks.js";
 /** One shared bounded metadata cache covers every input in an invocation. */
 export class RetainedRtfText {
   readonly stories = {header: [], footer: [], margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
+  private readonly spacing: IntegerTable;
   private readonly groups: IntegerTable;
   private readonly pages: IntegerTable;
   private readonly blocks: IntegerTable;
@@ -29,6 +30,7 @@ export class RetainedRtfText {
   private page = 0;
   private count = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
+    this.spacing = new IntegerTable(storage);
     this.pageSizes = new IntegerTable(storage);
     this.cells = new IntegerTable(storage); this.cellWidths = new IntegerTable(storage);
     this.margins = new IntegerTable(storage); this.images = new IntegerTable(storage);
@@ -49,6 +51,7 @@ export class RetainedRtfText {
     const encoder = new TextEncoder(), buffer = new Uint8Array(4096);
     let sourcePage = -1, sourceBytes = new Uint8Array(), used = 0, length = 0;
     let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
+    let before = 0, after = 0;
     let alignment: "center" | "right" | undefined;
     let runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike = false, runUnderline = false, runFont = 0, runColor = 0;
     let runField: "NUMPAGES" | undefined;
@@ -80,6 +83,10 @@ export class RetainedRtfText {
       if (start === undefined) return;
       await finishRun();
       const target = inRow ? this.cells : blocks;
+      if (!inRow) {
+        await this.spacing.set(BigInt(this.count * 2), BigInt(before));
+        await this.spacing.set(BigInt(this.count * 2 + 1), BigInt(after));
+      }
       const row = BigInt((inRow ? this.cellCount++ : this.count++) * 6);
       await target.set(row, BigInt(start)); await target.set(row + 1n, BigInt(end));
       await target.set(row + 2n, BigInt(firstRun)); await target.set(row + 3n, BigInt(this.runCount));
@@ -203,9 +210,9 @@ export class RetainedRtfText {
         next = steps.next();
       }
       else if (step.kind === "text") {
-        alignment = step.alignment;
+        alignment = step.alignment; before = step.before; after = step.after;
         if (!inRow) tableBlock = undefined;
-        if (step.value === "\n" && !inRow) await paragraph();
+        if (step.value === "\n" && !inRow && (!pdf || step.paragraphEnd)) await paragraph();
         else {
           const whitespace = step.value.trim().length === 0;
           if (start !== undefined || !whitespace) {
@@ -278,10 +285,8 @@ export class RetainedRtfText {
     return {margins: {left: 0, right: 0, top: -11, bottom: 11}, position: Number(await this.images.get(row)), size, width: Number(await this.images.get(row + 2n)) / 20, height: Number(await this.images.get(row + 3n)) / 20};
   }
   async paragraphSpacing(snapshot: RetainedTextSnapshot, index: number) {
-    // Writer adds no paragraph gap around an inline picture's line box.
-    const image = await this.images.get(BigInt((snapshot.firstBlock + index) * 4 + 1));
-    const next = index + 1 < snapshot.count && await this.images.get(BigInt((snapshot.firstBlock + index + 1) * 4 + 1));
-    return {before: undefined, after: image || next ? 0 : undefined};
+    const row = BigInt((snapshot.firstBlock + index) * 2);
+    return {before: Number(await this.spacing.get(row) ?? 0n) / 20, after: Number(await this.spacing.get(row + 1n) ?? 0n) / 20};
   }
   async isHeading(): Promise<boolean> { return false; }
   async *styles(snapshot: RetainedTextSnapshot, index: number) {

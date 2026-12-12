@@ -18,7 +18,7 @@ export type RtfTextStep =
   | { readonly kind: "font-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-read"; readonly index: number }
-  | { readonly kind: "text"; readonly uri: number; readonly pageField?: "NUMPAGES" | undefined; readonly alignment: "center" | "right" | undefined; readonly color: number; readonly font: number; readonly value: string; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean; readonly underline: boolean; readonly script: number; readonly size: number; readonly baselineRise: number };
+  | { readonly kind: "text"; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly uri: number; readonly pageField?: "NUMPAGES" | undefined; readonly alignment: "center" | "right" | undefined; readonly color: number; readonly font: number; readonly value: string; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean; readonly underline: boolean; readonly script: number; readonly size: number; readonly baselineRise: number };
 const latin1 = new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, index) => index));
 const letter = (byte: number | undefined): boolean => byte !== undefined && (byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122);
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
@@ -28,6 +28,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
   let position = 0, depth = 0, hidden = false, bold = false, italic = false, strike = false, underline = false, script = 0, fontSize = 24, font = 0, defaultFont = 0, fontTableDepth = 0, fontName = "", fontClass = 0;
   let color = 0, colorTableDepth = 0, colorIndex = 0, red = 0, green = 0, blue = 0;
   let unicodeFallback = 1, skip = 0, storyDepth = 0;
+  let before = 0, after = 0;
   let alignment: "center" | "right" | undefined;
   let fieldDepth = 0, instructionDepth = 0, instruction = "";
   let storyKind: "header" | "footer" = "header";
@@ -70,7 +71,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
   }
   let picture: {depth: number; png: boolean; position: number; end: number; binary: boolean; width: number; height: number} | undefined;
   let pending: Extract<RtfTextStep, { kind: "text" }> | undefined;
-  function* text(value: string, pageField?: "NUMPAGES"): Generator<RtfTextStep, void, number | undefined> {
+  function* text(value: string, pageField?: "NUMPAGES", paragraphEnd = false): Generator<RtfTextStep, void, number | undefined> {
     if (uriInstructionDepth) { yield* instructionText(value); return; }
     const unit = value.charCodeAt(0);
     if (pending) {
@@ -82,7 +83,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
       }
       yield previous;
     }
-    const step = { kind: "text", uri, pageField, alignment, color, font, bold, italic, strike, underline, script, size: fontSize / 2, baselineRise: 0, value } as const;
+    const step = { kind: "text", before, after, paragraphEnd, uri, pageField, alignment, color, font, bold, italic, strike, underline, script, size: fontSize / 2, baselineRise: 0, value } as const;
     if (unit >= 0xd800 && unit <= 0xdbff) pending = step;
     else yield step;
   }
@@ -90,21 +91,23 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
     const byte = yield { kind: "read", position: position++ };
     if (byte === 123) {
       skip = 0;
-      yield { kind: "group-write", index: depth * 15, value: hidden ? 1 : 0 };
-      yield { kind: "group-write", index: depth * 15 + 1, value: bold ? 1 : 0 };
-      yield { kind: "group-write", index: depth * 15 + 2, value: fontSize };
-      yield { kind: "group-write", index: depth * 15 + 3, value: font + 1 };
-      yield { kind: "group-write", index: depth * 15 + 4, value: italic ? 1 : 0 };
-      yield { kind: "group-write", index: depth * 15 + 5, value: color };
-      yield { kind: "group-write", index: depth * 15 + 6, value: underline ? 1 : 0 };
-      yield { kind: "group-write", index: depth * 15 + 7, value: unicodeFallback };
-      yield { kind: "group-write", index: depth * 15 + 8, value: strike ? 1 : 0 };
-      yield { kind: "group-write", index: depth * 15 + 9, value: script };
-      yield { kind: "group-write", index: depth * 15 + 10, value: alignment === "right" ? 2 : alignment === "center" ? 1 : 0 };
-      yield { kind: "group-write", index: depth * 15 + 11, value: fieldDepth };
-      yield { kind: "group-write", index: depth * 15 + 12, value: 0 };
-      yield {kind: "group-write", index: depth * 15 + 13, value: field};
-      yield {kind: "group-write", index: depth * 15 + 14, value: uri};
+      yield { kind: "group-write", index: depth * 17, value: hidden ? 1 : 0 };
+      yield { kind: "group-write", index: depth * 17 + 1, value: bold ? 1 : 0 };
+      yield { kind: "group-write", index: depth * 17 + 2, value: fontSize };
+      yield { kind: "group-write", index: depth * 17 + 3, value: font + 1 };
+      yield { kind: "group-write", index: depth * 17 + 4, value: italic ? 1 : 0 };
+      yield { kind: "group-write", index: depth * 17 + 5, value: color };
+      yield { kind: "group-write", index: depth * 17 + 6, value: underline ? 1 : 0 };
+      yield { kind: "group-write", index: depth * 17 + 7, value: unicodeFallback };
+      yield { kind: "group-write", index: depth * 17 + 8, value: strike ? 1 : 0 };
+      yield { kind: "group-write", index: depth * 17 + 9, value: script };
+      yield { kind: "group-write", index: depth * 17 + 10, value: alignment === "right" ? 2 : alignment === "center" ? 1 : 0 };
+      yield { kind: "group-write", index: depth * 17 + 11, value: fieldDepth };
+      yield { kind: "group-write", index: depth * 17 + 12, value: 0 };
+      yield {kind: "group-write", index: depth * 17 + 13, value: field};
+      yield {kind: "group-write", index: depth * 17 + 14, value: uri};
+      yield {kind: "group-write", index: depth * 17 + 15, value: before};
+      yield {kind: "group-write", index: depth * 17 + 16, value: after};
       depth++;
     } else if (byte === 125) {
       if (picture?.depth === depth) {
@@ -116,7 +119,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
       }
       skip = 0;
       if (depth === instructionDepth) {
-        if (fieldDepth) yield {kind: "group-write", index: (fieldDepth - 1) * 15 + 12, value: instruction.length < 128 && docxPageField(instruction) === "NUMPAGES" ? 1 : 0};
+        if (fieldDepth) yield {kind: "group-write", index: (fieldDepth - 1) * 17 + 12, value: instruction.length < 128 && docxPageField(instruction) === "NUMPAGES" ? 1 : 0};
         instructionDepth = 0; instruction = "";
       }
       if (depth === storyDepth) {
@@ -130,22 +133,24 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
       if (depth === fontTableDepth) fontTableDepth = 0;
       if (depth) {
         depth--;
-        fieldDepth = (yield {kind: "group-read", index: depth * 15 + 11}) ?? 0;
-        hidden = Boolean(yield { kind: "group-read", index: depth * 15 });
-        bold = Boolean(yield { kind: "group-read", index: depth * 15 + 1 });
-        fontSize = (yield { kind: "group-read", index: depth * 15 + 2 }) ?? 24;
-        font = ((yield { kind: "group-read", index: depth * 15 + 3 }) ?? defaultFont + 1) - 1;
-        italic = Boolean(yield { kind: "group-read", index: depth * 15 + 4 });
-        color = (yield { kind: "group-read", index: depth * 15 + 5 }) ?? 0;
-        unicodeFallback = (yield { kind: "group-read", index: depth * 15 + 7 }) ?? 1;
-        underline = Boolean(yield { kind: "group-read", index: depth * 15 + 6 });
-        strike = Boolean(yield { kind: "group-read", index: depth * 15 + 8 });
-        script = (yield { kind: "group-read", index: depth * 15 + 9 }) ?? 0;
-        const retainedAlignment = yield { kind: "group-read", index: depth * 15 + 10 };
+        before = (yield {kind: "group-read", index: depth * 17 + 15}) ?? 0;
+        after = (yield {kind: "group-read", index: depth * 17 + 16}) ?? 0;
+        fieldDepth = (yield {kind: "group-read", index: depth * 17 + 11}) ?? 0;
+        hidden = Boolean(yield { kind: "group-read", index: depth * 17 });
+        bold = Boolean(yield { kind: "group-read", index: depth * 17 + 1 });
+        fontSize = (yield { kind: "group-read", index: depth * 17 + 2 }) ?? 24;
+        font = ((yield { kind: "group-read", index: depth * 17 + 3 }) ?? defaultFont + 1) - 1;
+        italic = Boolean(yield { kind: "group-read", index: depth * 17 + 4 });
+        color = (yield { kind: "group-read", index: depth * 17 + 5 }) ?? 0;
+        unicodeFallback = (yield { kind: "group-read", index: depth * 17 + 7 }) ?? 1;
+        underline = Boolean(yield { kind: "group-read", index: depth * 17 + 6 });
+        strike = Boolean(yield { kind: "group-read", index: depth * 17 + 8 });
+        script = (yield { kind: "group-read", index: depth * 17 + 9 }) ?? 0;
+        const retainedAlignment = yield { kind: "group-read", index: depth * 17 + 10 };
         alignment = retainedAlignment === 2 ? "right" : retainedAlignment === 1 ? "center" : undefined;
-        field = (yield {kind: "group-read", index: depth * 15 + 13}) ?? 0;
-        uri = (yield {kind: "group-read", index: depth * 15 + 14}) ?? 0;
-      } else { field = uri = 0; alignment = undefined; hidden = false; bold = false; italic = false; strike = false; underline = false; script = 0; fontSize = 24; font = defaultFont; color = 0; unicodeFallback = 1; }
+        field = (yield {kind: "group-read", index: depth * 17 + 13}) ?? 0;
+        uri = (yield {kind: "group-read", index: depth * 17 + 14}) ?? 0;
+      } else { before = after = 0; field = uri = 0; alignment = undefined; hidden = false; bold = false; italic = false; strike = false; underline = false; script = 0; fontSize = 24; font = defaultFont; color = 0; unicodeFallback = 1; }
     } else if (byte === 92) {
       const symbol = yield { kind: "read", position: position++ };
       if (symbol === 42) { if (skip) skip--; else hidden = true; }
@@ -177,7 +182,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
         // Keep the instruction on its field group; emit one styled marker, never cached digits.
         if (pdf && word === "field" && !hidden) fieldDepth = depth;
         if (pdf && word === "fldinst" && fieldDepth) { instructionDepth = depth; instruction = ""; hidden = true; }
-        if (pdf && word === "fldrslt" && !hidden && fieldDepth && (yield {kind: "group-read", index: (fieldDepth - 1) * 15 + 12})) {
+        if (pdf && word === "fldrslt" && !hidden && fieldDepth && (yield {kind: "group-read", index: (fieldDepth - 1) * 17 + 12})) {
           yield* text("1", "NUMPAGES");
           hidden = true;
         }
@@ -256,7 +261,13 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           }
           else if (word === "qc") alignment = "center";
           else if (word === "qr") alignment = "right";
-          else if (word === "ql" || word === "qj" || word === "pard") alignment = undefined;
+          else if (word === "pard") { alignment = undefined; before = after = 0; }
+          else if (word === "ql" || word === "qj") alignment = undefined;
+          else if (word === "sa" || word === "sb") {
+            if (!hasParameter || !Number.isSafeInteger(parameter) || parameter < 0) throw new Error("Invalid RTF paragraph spacing");
+            if (word === "sa") after = parameter;
+            else before = parameter;
+          }
           else if (word === "b") bold = !hasParameter || parameter !== 0;
           else if (word === "sub") script = 2;
           else if (word === "super") script = 1;
@@ -271,7 +282,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
             if (pending) { yield pending; pending = undefined; }
             yield { kind: "page-break" };
           }
-          else if (word === "par" || word === "line") yield* text("\n");
+          else if (word === "par" || word === "line") yield* text("\n", undefined, word === "par");
           else if (word === "tab") yield* text("\t");
         }
       } else if (skip && symbol !== 13 && symbol !== 10) skip--;

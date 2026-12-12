@@ -1824,19 +1824,20 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
   let story: DocxStoryContent | undefined, storyFirstLine = true, footerLineDescent = 0;
   let storyKind: "header" | "footer" = "header";
   let text = "", styles: NonNullable<DocBlock["styles"]> = [];
+  let spaceBefore = 0, spaceAfter = 0;
   let alignment: "center" | "right" | undefined;
   let table: DocBlock | undefined, inRow = false, edge = 0;
   let row: string[] = [], rowStyles: NonNullable<DocBlock["styles"]>[] = [], widths: number[] = [];
   const paragraph = () => {
     const value = text.trimEnd();
-    if (value) blocks.push({kind: "paragraph", text: value, pageSize, alignment,
+    if (value) blocks.push({kind: "paragraph", text: value, pageSize, alignment, spaceBefore, spaceAfter,
       styles: styles.filter(style => style.start < value.length).map(style => ({...style, end: Math.min(style.end, value.length)}))});
     text = ""; styles = [];
   };
   let next = steps.next();
   while (!next.done) {
     const step = next.value;
-    if (step.kind === "text" && !story) alignment = step.alignment;
+    if (step.kind === "text" && !story) { alignment = step.alignment; spaceBefore = step.before / 20; spaceAfter = step.after / 20; }
     if (step.kind === "read") next = steps.next(rtfBytes[step.position]);
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
     else if (step.kind === "color-read") next = steps.next(colors.get(step.index));
@@ -1896,7 +1897,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
         blocks.push({kind: "image", pageSize, imageBytes: decoded.bytes, ...dimensions,
           imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
       }
-      else if (step.kind === "text" && step.value === "\n" && !inRow) { table = undefined; paragraph(); }
+      else if (step.kind === "text" && step.value === "\n" && !inRow && (!pdf || step.paragraphEnd)) { table = undefined; paragraph(); }
       else if (step.kind === "text" && (text.length || step.value.trim())) {
         if (!inRow) table = undefined;
         const start = text.length;

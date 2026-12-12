@@ -42,11 +42,12 @@ test("diff -uNr across directory trees and patch -p1 reconstructs added, modifie
   await withE2EHarness(
     {
       files: {
-        "/workspace/tree_a/keep.txt": "unchanged\n",
-        "/workspace/tree_a/modify.txt": "line1\nold_line\nline3\n",
+        // Match the permissions retained by cp under the default umask 0022.
+        "/workspace/tree_a/keep.txt": { content: "unchanged\n", mode: 0o644 },
+        "/workspace/tree_a/modify.txt": { content: "line1\nold_line\nline3\n", mode: 0o644 },
         "/workspace/tree_a/remove.txt": "to_be_deleted\n",
-        "/workspace/tree_b/keep.txt": "unchanged\n",
-        "/workspace/tree_b/modify.txt": "line1\nnew_line\nline3\n",
+        "/workspace/tree_b/keep.txt": { content: "unchanged\n", mode: 0o644 },
+        "/workspace/tree_b/modify.txt": { content: "line1\nnew_line\nline3\n", mode: 0o644 },
         "/workspace/tree_b/sub/added.txt": { content: "brand_new_file\n", mode: 0o644 },
       },
     },

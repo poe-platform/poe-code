@@ -744,6 +744,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const measurementStyles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let measurementStyle = await measurementStyles?.next();
     let paragraphStyle = measurementStyle && !measurementStyle.done ? measurementStyle.value : undefined;
+    const markerTab = paragraphStyle?.presentationMarker ? paragraphStyle.start + paragraphStyle.length - 1 : -1;
     if (paragraphStyle?.presentationMarker && text.styles) {
       for await (const style of text.styles(snapshot, block)) if (!style.presentationMarker) { paragraphStyle = style; break; }
     }
@@ -757,9 +758,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await words.set(BigInt(tab * 9 + 4), BigInt(decimalUnits ?? spanUnits));
       tab = -1; spanUnits = 0; decimalUnits = undefined;
     };
-    const tabPosition = async (word: number, position: number) => nextDocxTab(tabStops, position, contentWidth,
-      Number(await words.get(BigInt(word * 9 + 3))) / unitScale,
-      Number(await words.get(BigInt(word * 9 + 4))) / unitScale);
+    const tabPosition = async (word: number, position: number) => {
+      // Impress labels create their own space; only authored body tabs advance
+      // to the next stop when the label reaches or exceeds its reserved width.
+      if (markerTab >= 0 && Number(await words.get(BigInt(word * 9))) === markerTab)
+        return Math.max(lineIndent(false), position);
+      return nextDocxTab(tabStops, position, contentWidth,
+        Number(await words.get(BigInt(word * 9 + 3))) / unitScale,
+        Number(await words.get(BigInt(word * 9 + 4))) / unitScale);
+    };
     const finishWord = async () => {
       if (!wordBytes) return;
       await words.set(BigInt(count * 9), BigInt(start)); await words.set(BigInt(count * 9 + 1), BigInt(wordBytes));

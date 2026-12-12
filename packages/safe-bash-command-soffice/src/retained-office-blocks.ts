@@ -419,7 +419,9 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
         - docxFontDescent(bodySize, !!style?.bold, !!style?.italic, style?.fontFamily)
         - docxFontAscent(size, false, false, fontFamily) + docxFontDescent(size, false, false, fontFamily)) / 2 : 0;
       const label = list.bullet?.character ?? list.label.slice(0, list.label.length - list.numbering!.separator.length);
-      yield {start: 0, length: new TextEncoder().encode(label).length, bold: false, italic: false, fontFamily, size, baselineRise, presentationMarker: true};
+      // Include the generated tab so layout can distinguish it from body tabs.
+      const length = new TextEncoder().encode(label).length + (list.label.endsWith("\t") ? 1 : 0);
+      yield {start: 0, length, bold: false, italic: false, fontFamily, size, baselineRise, autoKerning: !!list.numbering, presentationMarker: true};
     }
     yield* this.readStyles(view.getFloat64(0), view.getFloat64(8), view.getFloat64(16));
   }

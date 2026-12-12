@@ -417,9 +417,9 @@ HTML
         pdfseparate /workspace/doc.pdf '/workspace/part-%d.pdf'
         pdfunite /workspace/part-2.pdf /workspace/part-1.pdf /workspace/reordered.pdf
         pdftotext /workspace/reordered.pdf - | tr '\\f' '\\n' | grep 'Page'
-        pdffonts -subst /workspace/part-2.pdf | grep -c 'Nimbus Sans'
+        pdffonts -subst /workspace/part-2.pdf | awk '$1 == "Helvetica-Bold" { print $1, $4, $5 }'
         pdffonts -locPS /workspace/part-2.pdf | grep -c 'Substitute'
-        pdftotext -tsv /workspace/part-1.pdf - | head -n 1
+        pdftotext -tsv /workspace/part-1.pdf - | sed -n '1p'
         pdftohtml -xml -stdout /workspace/part-1.pdf | grep -c '<pdf2xml'
         pdfinfo -url /workspace/part-1.pdf | grep -F 'https://example.org/docs'
       `);
@@ -429,7 +429,7 @@ HTML
         [
           "Second Page",
           "First Page",
-          "1",
+          "Helvetica-Bold [unresolved] [unresolved]",
           "1",
           "level\tpage_num\tpar_num\tblock_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
           "1",

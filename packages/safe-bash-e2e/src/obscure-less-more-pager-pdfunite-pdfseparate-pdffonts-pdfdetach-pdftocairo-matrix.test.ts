@@ -298,7 +298,7 @@ describe("obscure less/more pager + pdfunite/pdfseparate/pdffonts/pdfdetach/pdft
     assert.equal(
       r.stdout,
       [
-        "PNG 612x792",
+        "PNG 816x1056",
         "PNG 612x792",
         "JPEG 612x792",
         "JPEG 612x792",

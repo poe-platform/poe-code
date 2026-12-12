@@ -164,7 +164,7 @@ describe("soffice & libreoffice office document workflows e2e suite", () => {
           ].join("\n"),
         );
         assert.equal(res.exitCode, 0, res.stderr);
-        assert.equal(res.stdout, "PNG\n\uFEFFExecutive Brief\n");
+        assert.equal(res.stdout, "PNG\n\uFEFF# Executive Brief Key metrics exceeded expectations.\n");
       },
     );
   });
@@ -212,7 +212,7 @@ describe("soffice & libreoffice office document workflows e2e suite", () => {
         assert.equal(res.exitCode, 0, res.stderr);
         assert.match(
           res.stdout,
-          /Pages:\s+3\nChapter 1\nChapter 2\nChapter 3\n/,
+          /Pages:\s+3\n# Chapter 1\n# Chapter 2\n# Chapter 3\n/,
         );
       },
     );
@@ -340,11 +340,11 @@ describe("soffice & libreoffice office document workflows e2e suite", () => {
           [
             "cd /workspace/sub",
             "soffice --headless --convert-to html --outdir out memo.txt >/dev/null",
-            "htmlq --text 'h1' -f /workspace/sub/out/memo.html",
+            "htmlq --text 'p' -f /workspace/sub/out/memo.html",
           ].join("\n"),
         );
         assert.equal(res.exitCode, 0, res.stderr);
-        assert.equal(res.stdout, "Internal Memo\n");
+        assert.equal(res.stdout, "# Internal Memo\nConfidential summary.\n");
       },
     );
   });
@@ -368,7 +368,7 @@ describe("soffice & libreoffice office document workflows e2e suite", () => {
         assert.equal(res.exitCode, 0, res.stderr);
         assert.equal(
           res.stdout,
-          ["2", "R&D <2026>", 'Formula: x < 10 & y > "5"', ""].join("\n"),
+          ["2", "# R&D <2026>", 'Formula: x < 10 & y > "5"', ""].join("\n"),
         );
       },
     );

@@ -69,6 +69,19 @@ for (const mode of ["sync", "command"] as const) {
     }
   });
 
+  it(`does not append a blank page after the supplied overflowing body and endnote (${mode})`, async () => {
+    const pdf = await convert(readFileSync(new URL("./fixtures/endnote-placement-overflow.docx", import.meta.url)));
+    const plain = await convert(readFileSync(new URL("./fixtures/endnote-placement-overflow-no-note.docx", import.meta.url)));
+    assert.equal(plain.pageCount, 3);
+    assert.equal(pdf.pageCount, 3);
+    for (let index = 0; index < pdf.pageCount; index++) assert.ok(pdf.getPage(index).extractText().trim());
+    const last = pdf.getPage(2), glyphs = last.evaluateDisplayList().glyphs;
+    const text = glyphs.map(glyph => glyph.unicode).join("");
+    const start = text.indexOf("ENDNOTE MARKER");
+    assert.ok(start >= 0, text);
+    assert.ok(Math.abs(last.height - glyphs[start]!.baselineY - 705.4) < 0.06);
+  });
+
   for (const [size, expected] of [[12, 110.85], [18, 117.75]] as const) it(`uses the ${size}pt default paragraph font for endnote separation (${mode})`, async () => {
     const styles = `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="${size * 2}"/></w:rPr></w:style>`;
     const properties = '<w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr>';

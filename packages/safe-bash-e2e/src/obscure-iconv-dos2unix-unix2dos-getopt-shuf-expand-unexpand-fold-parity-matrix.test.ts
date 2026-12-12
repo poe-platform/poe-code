@@ -165,7 +165,7 @@ describe("obscure iconv, dos2unix, unix2dos, getopt, shuf, expand, unexpand, fol
     const r = await sh.exec(`
       printf 'a\\xe9b\\r\\n' | dos2unix -c 7bit | xxd -p
       printf 'a\\xe9b\\n' | unix2dos -c 7bit | xxd -p
-      dos2unix -c mac 2>/work/bad_c.err
+      dos2unix -c invalid 2>/work/bad_c.err
       echo "bad_c_rc=$?"
       cat /work/bad_c.err
     `);
@@ -176,7 +176,7 @@ describe("obscure iconv, dos2unix, unix2dos, getopt, shuf, expand, unexpand, fol
         "6120620a",
         "6120620d0a",
         "bad_c_rc=1",
-        "dos2unix: invalid mac conversion mode specified",
+        "dos2unix: invalid invalid conversion mode specified",
         ""
       ].join("\n")
     );

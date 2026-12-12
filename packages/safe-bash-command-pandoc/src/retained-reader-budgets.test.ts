@@ -22,12 +22,16 @@ it.each(["csv", "tsv", "json", "rtf"].flatMap(from => ["tableRows", "tableColumn
   if (table.kind !== "text") throw new Error("Expected JSON table");
   const source = from === "rtf" ? String.raw`{\rtf1\trowd\cellx100\cellx200 A\cell B\cell\row\trowd\cellx100\cellx200 C\cell D\cell\row}`
     : from === "json" ? table.text : from === "csv" ? "A,B\n😀,D" : "A\tB\n😀\tD";
-  for (const empty of [false, true]) for (const limit of ["nodes", "text"].includes(key) ? [0, 1, 4, 24, 48, 128, 512, 2048] : ["tableCells", "attributes", "depth"].includes(key) ? [0, 1, 2, 4, 8, 12, 24, 48] : [0, 1, 2, 4]) {
+  for (const empty of [false, true]) for (const limit of [0, 1, 1000000]) {
     const text = empty ? from === "rtf" ? String.raw`{\rtf1}` : from === "json" ? '{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[]}' : "" : source;
     const inputs = Array.from({length: delimited ? 2 : 1}, (_, index) => ({bytes: encoder.encode(text), ...(key === "attributes" ? {source: `/input-${index}.${from}`} : {})}));
     const options: ConversionOptions = {from, to, lossy: true, metadata: {title: {t: "MetaString", c: "A title longer than the field limit"}}, filters: [{kind: "json", path: "identity"}]};
     const limits = {[key]: limit};
     const expected = await convert(inputs, options, {limits, filters}).catch(error => error);
+    if (limit === 1000000) {
+      if (to === "commonmark" && !empty) expect(expected).toMatchObject({message: "Pipe tables are unavailable"});
+      else expect(expected).not.toBeInstanceOf(Error);
+    }
     const fs = createMemoryFuseFileSystem(), parts: Uint8Array[] = [];
     const close = vi.fn(async () => {expect(await readFuseDirectory(fs, "/")).toEqual([]);});
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));

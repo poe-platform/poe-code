@@ -48,16 +48,17 @@ function deck(path = "M10 0 20 30 0 30Z", inherited = true) {
   });
 }
 for (const inherited of [false, true]) it(`resolves independent marker names and inherited properties without leaking state (${inherited})`, async () => {
-  const paths = (await convert(deck(undefined, inherited))).getPage(0).evaluateDisplayList().paths;
+  const display = (await convert(deck(undefined, inherited))).getPage(0).evaluateDisplayList(), {paths} = display;
+  assert.deepEqual(display.operations?.filter(operation => operation.kind === "group").map(operation => operation.value.alpha), [0.5, 0.5]);
   assert.equal(paths.length, 7);
   for (const index of [0, 4]) {
     const y = 792 - (index ? 288 : 144);
     assert.deepEqual(paths[index]!.segments, [{kind: "move", x: 89.2, y}, {kind: "line", x: 271.6, y}]);
     assert.equal(paths[index + 1]!.segments.filter(segment => segment.kind === "line").length, 2);
     assert.equal(paths[index + 2]!.segments.filter(segment => segment.kind === "line").length, 3);
-    assert.equal(paths[index]!.strokeAlpha, 0.5);
-    assert.equal(paths[index + 1]!.fillAlpha, 0.5);
-    assert.equal(paths[index + 2]!.fillAlpha, 0.5);
+    assert.equal(paths[index]!.strokeAlpha, 1);
+    assert.equal(paths[index + 1]!.fillAlpha, 1);
+    assert.equal(paths[index + 2]!.fillAlpha, 1);
   }
   assert.deepEqual(paths[3]!.segments, [{kind: "move", x: 72, y: 576}, {kind: "line", x: 288, y: 576}]);
   assert.equal(paths[3]!.strokeAlpha, 1);

@@ -1106,7 +1106,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       view.setFloat64(72, halfPoints / 2 || 12);
                       view.setFloat64(64, alignment === 1n ? 1 : -1);
                     } else {
-                      const script = docxScript(halfPoints / 2 || 11, alignment === 1n ? "superscript" : "subscript", Boolean(properties & 2n), Boolean(properties & 4n), docxFontFamilies[family - 1]);
+                      const script = docxScript(halfPoints / 2 || 11, alignment === 1n ? "superscript" : "subscript", Boolean(properties & 2n), Boolean(properties & 4n), docxFontFamilies[family - 1], bytes[118] >> 4);
                       view.setFloat64(104, halfPoints / 2 || 11); bytes[88]! |= 4;
                       view.setFloat64(72, script.size); view.setFloat64(64, script.baselineRise); bytes[90] = 64;
                     }

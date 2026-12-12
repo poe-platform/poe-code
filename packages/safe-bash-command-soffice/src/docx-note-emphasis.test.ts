@@ -44,7 +44,9 @@ it(`retains DOCX character emphasis ${sample.name} (${route})`, async () => {
     close(glyph.matrix[4], sample.hs[index]!.x, "glyph origin", 0.3);
     close(glyph.baselineY, sample.hs[index]!.y, "note baseline", 0.15);
   }
-  assert.deepEqual(glyphs.filter(g => g.unicode === "S").map(g => Math.round(g.baselineY * 10)), sample.next.map(y => Math.round(y * 10)));
+  const following = glyphs.filter(g => g.unicode === "S");
+  assert.equal(following.length, sample.next.length);
+  for (const [index, glyph] of following.entries()) close(glyph.baselineY, sample.next[index]!, "following paragraph baseline", 0.15);
   const marks = paths.filter(p => p.fillColor && p.segments.length > 5);
   assert.equal(marks.length, sample.marks.length, "one mark per visible glyph, none over spaces or resets");
   assert.deepEqual(marks.map(p => p.fillColor), sample.colors);

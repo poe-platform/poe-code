@@ -40,15 +40,7 @@ test("Pandoc CLI option errors match native 3.11 and preserve existing output", 
           await writeFuseFile(files, "/result", new TextEncoder().encode("existing output"));
           const command = ["pandoc", ...output, ...args].map(arg => `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
           const result = await shell.exec(command, {stdin: "hello"});
-          if (shell === nativeRust) {
-            // Native document conversion is intentionally unavailable; do not restore
-            // the incomplete converter just to expose its argument diagnostics.
-            assert.notEqual(result.exitCode, 0);
-            assert.equal(result.stdout, "");
-            assert.match(result.stderr, /requires the TypeScript safe-bash bridge/);
-          } else {
-            assert.deepEqual({exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr}, {exitCode: 6, stdout: "", stderr}, `${name}: ${command}`);
-          }
+          assert.deepEqual({exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr}, {exitCode: 6, stdout: "", stderr}, `${name}: ${command}`);
           assert.equal(new TextDecoder().decode(await readFuseFile(files, "/result")), "existing output");
         }
       }

@@ -1467,13 +1467,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           };
           let spacingLoss = 0, paintStyleIndex = styleIndex;
           let previousSpacing: number | undefined;
-          let runBox: {border: DocxParagraphBorder; left: number; ascent: number; descent: number} | undefined;
+          let runBox: {border: DocxParagraphBorder; left: number; right: number; ascent: number; descent: number} | undefined;
           const finishRunBorder = () => {
             if (!runBox) return;
-            const {border, left, ascent, descent} = runBox;
+            const {border, left, right, ascent, descent} = runBox;
             x += border.width + border.space;
             const stroke = rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255);
-            for (const [x1, y1, x2, y2] of runBorderLines(border, left, x, y + ascent, y - descent))
+            for (const [x1, y1, x2, y2] of runBorderLines(border, left, right + border.width + border.space, y + ascent, y - descent))
               page.drawLine({x1, y1, x2, y2, stroke, strokeWidth: border.width});
             runBox = undefined;
           };
@@ -1483,7 +1483,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const border = active.border, clearance = border.width + border.space;
             const a = docxParagraphAscent(active.size ?? size, active.bold, !!active.italic, active.fontFamily) + clearance;
             const d = docxFontHeight(active.size ?? size, active.bold, !!active.italic, active.fontFamily) + 2 * clearance - a;
-            if (!runBox) { runBox = {border, left: x, ascent: a, descent: d}; x += clearance; }
+            if (!runBox) { runBox = {border, left: x, right: x + clearance, ascent: a, descent: d}; x += clearance; }
             else { runBox.ascent = Math.max(runBox.ascent, a); runBox.descent = Math.max(runBox.descent, d); }
           };
           const words = line.split(" ");
@@ -1558,6 +1558,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 page.drawLine({x1: x, x2: x + advance, y1: lineY, y2: lineY, stroke: spaceColor, strokeWidth: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? spaceSize * 0.05});
               }
               x += advance;
+              if (runBox) runBox.right = x - Math.max(0, tracking);
             }
             offset = text.indexOf(word, offset);
             const limit = offset + word.length;
@@ -1683,6 +1684,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     page.drawLine({x1: x, x2: x + advance, y1: lineY, y2: lineY, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? segment.size * 0.05});
                   }
                   x += advance;
+                  // Positive tracking advances the next glyph, but stays outside the border.
+                  if (runBox) runBox.right = x - Math.max(0, tracking);
                 }
               }
               if (link) link.right = x;
@@ -1706,6 +1709,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               for (const shift of double?.offsets ?? (active?.underline === 1 ? [single ? -single.offset : paintSize * (active.underlineOffset ?? -0.1)] : []))
                 page.drawLine({x1: x, x2: x + width, y1: y + rise + shift, y2: y + rise + shift, stroke, strokeWidth: single?.width ?? double?.width ?? paintSize * 0.05});
               x += width;
+              if (runBox) runBox.right = x;
               offset++;
             }
           }

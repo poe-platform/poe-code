@@ -1331,14 +1331,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         ? Math.max(0, lineWidth(firstLine) - justificationWidth) / gaps : 0;
       let spacingLoss = 0;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
-      let runBox: {border: DocxParagraphBorder; left: number; ascent: number; descent: number} | undefined;
+      let runBox: {border: DocxParagraphBorder; left: number; right: number; ascent: number; descent: number} | undefined;
       const finishRunBorder = async () => {
         if (!runBox) return;
-        const {border, left, ascent, descent} = runBox;
+        const {border, left, right, ascent, descent} = runBox;
         x += border.width + border.space;
         const color = [0, 2, 4].map(i => parseInt(border.color.slice(i, i + 2), 16) / 255).join(" ");
         await pdf.append(`ET\nq\n${color} RG\n${border.width} w\n`);
-        for (const [x1, y1, x2, y2] of runBorderLines(border, left, x, y + ascent, y - descent))
+        for (const [x1, y1, x2, y2] of runBorderLines(border, left, right + border.width + border.space, y + ascent, y - descent))
           await pdf.append(`${x1} ${y1} m ${x2} ${y2} l S\n`);
         await pdf.append(`Q\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
         runBox = undefined;
@@ -1350,7 +1350,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const a = docxParagraphAscent(active.size ?? size, active.bold ?? heading, !!active.italic, active.fontFamily) + clearance;
         const d = docxFontHeight(active.size ?? size, active.bold ?? heading, !!active.italic, active.fontFamily) + 2 * clearance - a;
         if (!runBox) {
-          runBox = {border, left: x, ascent: a, descent: d};
+          runBox = {border, left: x, right: x + clearance, ascent: a, descent: d};
           x += clearance;
           await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
         } else { runBox.ascent = Math.max(runBox.ascent, a); runBox.descent = Math.max(runBox.descent, d); }
@@ -1561,6 +1561,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 if (active?.highlight) await highlight(wordSpacing, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight, rise);
                 x += wordSpacing;
               }
+              if (runBox) runBox.right = x - Math.max(0, tracking);
               if (wordSpacing) await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
               if (rise) await pdf.append("0 Ts\n");
             }
@@ -1671,6 +1672,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     x += (await paintText(part.text, part.size)) * scale;
                     paintedCharacter = part.text.slice(-1); paintedSize = part.size; firstCharacter = false;
                   }
+                  // Positive tracking advances the next glyph, but stays outside the border.
+                  if (runBox && part.text) runBox.right = x - Math.max(0, tracking);
                   if (active?.underline === 4) {
                     for (const [left, right] of waveUnderlineRanges(part.text, value => docxRunWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.autoKerning) * scale)) {
                       if (left || part.text.startsWith("\u00a0")) await finishWave();
@@ -1725,7 +1728,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const rise = active.baselineRise ?? docxScript(active.size ?? size, active.verticalAlign, active.bold ?? heading, !!active.italic, active.fontFamily, active.emphasis).baselineRise;
             await decorate(active, left, left + width, rise, color, true);
           }
-          if (runBox && sameRunBorder(runBox.border, active?.border)) x += width;
+          if (runBox && sameRunBorder(runBox.border, active?.border)) { x += width; runBox.right = x; }
           left += width;
           offset = next;
         }

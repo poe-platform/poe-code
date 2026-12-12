@@ -31,7 +31,7 @@ const references = JSON.parse(await readFile(new URL("./fixtures/docx-run-border
   paths: {rect: number[]; width: number; color: number[]}[];
 }[];
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const reference of references.filter(value => route === "command" || route === "sync" || value.name.endsWith("size12-pad3"))) {
+for (const reference of references.filter(value => route === "command" || route === "sync" || value.name.endsWith("size12-pad3") || value.name.startsWith("border-tracking-return-"))) {
   it(`preserves body run border ${reference.name} (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-run-border/${reference.name}.docx`, import.meta.url)));
     const pdf = await convert(input, route), page = pdf.getPage(0), display = page.evaluateDisplayList();
@@ -108,5 +108,24 @@ for (const route of ["command", "sync"] as const) {
     const paths = pdf.getPage(0).evaluateDisplayList().paths;
     assert.equal(paths.filter(p => p.strokeColor).length, 4);
     assert.deepEqual(paths.filter(p => p.fillColor).map(p => p.fillColor), [{r: 0, g: 1, b: 0}, {r: 1, g: 1, b: 0}]);
+  });
+}
+
+for (const route of ["command", "sync"] as const)
+for (const properties of ["", '<w:w w:val="50"/>', '<w:vertAlign w:val="superscript"/>']) {
+  it(`excludes only the final tracking increment from joined borders ${properties} (${route})`, async () => {
+    const displays = [];
+    for (const spacing of [0, 40]) {
+      const border = blue + properties + `<w:spacing w:val="${spacing}"/>`;
+      const pdf = await convert(document(run("HH", border + '<w:color w:val="FF0000"/>') + run("HH", border) + run("After")), route);
+      displays.push(pdf.getPage(0).evaluateDisplayList());
+    }
+    const [plain, tracked] = displays;
+    assert.equal(tracked!.paths.length, 4, "adjacent colors share one border");
+    const right = (display: typeof plain) => Math.max(...display!.paths.flatMap(path => path.segments.flatMap(segment => "x" in segment ? [segment.x] : [])));
+    assert.ok(Math.abs(right(tracked) - right(plain) - 6) < 0.1, "border adds three inter-glyph increments");
+    const after = (display: typeof plain) => display!.glyphs.find(glyph => glyph.unicode === "A")!.matrix[4];
+    assert.ok(Math.abs(after(tracked) - after(plain) - 8) < 0.1, "following text keeps all four cursor increments");
+    assert.deepEqual(tracked!.glyphs.map(g => [g.unicode, g.fontSize, g.color, g.baselineY]), plain!.glyphs.map(g => [g.unicode, g.fontSize, g.color, g.baselineY]));
   });
 }

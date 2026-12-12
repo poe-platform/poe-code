@@ -53,8 +53,10 @@ jobs:
         uses: actions/cache@v6.1.0
         with:
           path: ~/.npm/_cacache
-          key: ${{ runner.os }}-${{ runner.arch }}-npm-downloads-${{ inputs.package }}-${{ hashFiles('package-lock.json', format('packages/{0}/package.json', inputs.package)) }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-npm-downloads-${{ inputs.package }}-
+          key: ${{ runner.os }}-${{ runner.arch }}-npm-downloads/${{ inputs.package }}/${{ hashFiles('package-lock.json', format('packages/{0}/package.json', inputs.package)) }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-npm-downloads/${{ inputs.package }}/
+            ${{ runner.os }}-${{ runner.arch }}-npm-downloads-${{ inputs.package }}-${{ hashFiles('package-lock.json', format('packages/{0}/package.json', inputs.package)) }}
       - uses: oven-sh/setup-bun@v2
       - name: Set the release version and published SafeFS dependency
         id: version

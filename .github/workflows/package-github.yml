@@ -37,8 +37,10 @@ jobs:
         uses: actions/cache/restore@v6.1.0
         with:
           path: ~/.npm/_cacache
-          key: ${{ runner.os }}-${{ runner.arch }}-npm-downloads-safe-fs-${{ hashFiles('package-lock.json', 'packages/safe-fs/package.json') }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-npm-downloads-safe-fs-
+          key: ${{ runner.os }}-${{ runner.arch }}-npm-downloads/safe-fs/${{ hashFiles('package-lock.json', 'packages/safe-fs/package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-npm-downloads/safe-fs/
+            ${{ runner.os }}-${{ runner.arch }}-npm-downloads-safe-fs-${{ hashFiles('package-lock.json', 'packages/safe-fs/package.json') }}
       - name: Select package and published dependencies
         run: node scripts/isolated-package.mjs prepare "$PACKAGE"
       - name: Install published dependencies and build tools

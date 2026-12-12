@@ -11,7 +11,7 @@ afterEach(() => vi.restoreAllMocks());
 
 const encoder = new TextEncoder();
 const zip = createZipCodec({compression: createCompressionCodec(), yieldTurn: async () => {}, fail(message) {throw new Error(message);}});
-const zipLimits = {maxArchiveBytes: 8 * 1024 * 1024, maxEntryBytes: 8 * 1024 * 1024, maxTotalBytes: 8 * 1024 * 1024, maxMembers: 20, maxPathBytes: 1024, maxDepth: 16, maxPaxBytes: 1024, maxTextBytes: 1024, chunkSize: 4096};
+const zipLimits = {maxArchiveBytes: 2 * defaultStorageCacheBytes, maxEntryBytes: 2 * defaultStorageCacheBytes, maxTotalBytes: 2 * defaultStorageCacheBytes, maxMembers: 20, maxPathBytes: 1024, maxDepth: 16, maxPaxBytes: 1024, maxTextBytes: 1024, chunkSize: 4096};
 it.each([
   ['<p style="direction:rtl">Text</p>', false],
   ['<p><span style="direction:rtl;unicode-bidi:isolate">Text</span><bdo dir="rtl">Override</bdo></p>', false],
@@ -121,7 +121,7 @@ it("preserves EPUB SDK conversion through caller-backed input", async () => {
 
 it("uses the command's injected filesystem for EPUB backing instead of collecting its file input", async () => {
   const fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, "/book.epub", await publication(2 * 1024 * 1024));
+  await writeFuseFile(fs, "/book.epub", await publication(defaultStorageCacheBytes + 16384));
   vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("whole-file reads forbidden"));
   const open = vi.spyOn(fs, "createAnonymous");
   let output = "", errors = "";

@@ -1,3 +1,4 @@
+import { docxTextShadow } from "./docx-shadow.js";
 import { rectanglePdfPath } from "./rectangle-pdf-path.js";
 import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
 import { docxNoteSeparator, footnoteHeight, footnoteBaselines, type FootnoteLine } from "./docx-footnotes.js";
@@ -5,7 +6,7 @@ import { OdpTableBorderLines } from "./odp-cell-borders.js";
 import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
-import { cosString, formatPdfNumber, serializeCosNodeBytes } from "@poe-code/pdf-ast";
+import { cosString, formatPdfNumber, serializeCosNodeBytes, serializeContentAst } from "@poe-code/pdf-ast";
 import { docxEmphasisMetrics, docxEmphasisPath, docxScript, docxPosition, odpFontMetrics, docxHighlightMetrics, docxFontHeight, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
 import { docxLineAdvance } from "./docx-line-spacing.js";
 import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
@@ -1463,6 +1464,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).size;
               const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).baselineRise;
               if (rise) await pdf.append(`${rise} Ts\n`);
+              const paintText = async (value: string, fontSize: number) => {
+                if (active?.shadow && value) {
+                  await pdf.append("ET\n");
+                  for (const shadow of docxTextShadow(value, x, y + rise, fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.color, scale)) {
+                    signal.throwIfAborted();
+                    await pdf.append(serializeContentAst([shadow]));
+                  }
+                  await pdf.append(`BT\n${scale} 0 0 1 ${x} ${y} Tm\n`);
+                }
+                return pdf.text(value, active?.bold ?? heading, fontSize, active?.italic, active?.fontFamily);
+              };
               let firstCharacter = true;
               const draw = async (value: string) => {
                 if (!value) return;
@@ -1492,7 +1504,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       if (firstCharacter && (active.underline === 3 || active.underline === 4 && wave?.active !== active)) { runLeft += kern; waveLeft += kern; }
                       firstCharacter = false;
                       if (kern) {
-                        if (run) x += (await pdf.text(run, active.bold ?? heading, part.size, active.italic, active.fontFamily)) * scale;
+                        if (run) x += (await paintText(run, part.size)) * scale;
                         // Position in points: the preceding font owns this advance,
                         // while text() selects the next run's PDF font and size.
                         x += kern;
@@ -1513,13 +1525,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       }
                       run += character; paintedCharacter = character; paintedSize = part.size;
                       if (tracking > 0 || active.emphasis) {
-                        x += (await pdf.text(run, active.bold ?? heading, part.size, active.italic, active.fontFamily)) * scale + Math.max(0, tracking);
+                        x += (await paintText(run, part.size)) * scale + Math.max(0, tracking);
                         await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`); run = "";
                       }
                     }
-                    if (run) x += (await pdf.text(run, active.bold ?? heading, part.size, active.italic, active.fontFamily)) * scale;
+                    if (run) x += (await paintText(run, part.size)) * scale;
                   } else {
-                    x += (await pdf.text(part.text, active?.bold ?? heading, part.size, active?.italic, active?.fontFamily)) * scale;
+                    x += (await paintText(part.text, part.size)) * scale;
                     paintedCharacter = part.text.slice(-1); paintedSize = part.size; firstCharacter = false;
                   }
                   if (active?.underline === 4) {

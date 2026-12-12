@@ -1,3 +1,5 @@
+import { docxShadowPath } from "./docx-shadow.js";
+import { docxShadowOffset } from "./docx-font-height.js";
 import { docxCharacterSpacing } from "./docx-run-size.js";
 import {docxScript} from "./docx-font-height.js";
 import { PdfWatermark } from "./pdf-watermark.js";
@@ -5,7 +7,7 @@ import { courierPdfFont } from "./courier-pdf-font.js";
 import { docxWaveUnderline, docxHighlightMetrics, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
 import { docxPdfFont } from "./docx-pdf-font.js";
 import type { DocxShapedGlyph } from "./docx-bidi.js";
-import { ParsedCosDocument, embedTrueTypeFontInCos, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
+import { ParsedCosDocument, serializeContentAst, embedTrueTypeFontInCos, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import type { RetainedImage } from "./retained-blocks.js";
 import { pdfOpeningDestination, pdfPageIndices, pdfPageLayout } from "./pdf-filter.js";
@@ -149,6 +151,12 @@ export class RetainedPdf {
         await this.append(`ET\nq\n${typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${left} ${bottom - descent} ${glyph.advance} ${ascent + descent} re f\nQ\nBT\n`);
       }
       const color = style?.color ? [0, 2, 4].map(i => parseInt(style.color!.slice(i, i + 2), 16) / 255).join(" ") : "0.15 0.15 0.15";
+      if (style?.shadow) {
+        await this.append("ET\n");
+        await this.append(serializeContentAst([docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left, bottom, glyph.size,
+          docxShadowOffset(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font), style.color)]));
+        await this.append("BT\n");
+      }
       if (glyph.actualText !== undefined) {
         await this.append("/Span << /ActualText ");
         await this.append(serializeCosNodeBytes(cosString(glyph.actualText)));

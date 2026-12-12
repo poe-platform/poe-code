@@ -299,6 +299,15 @@ export function* docxWaveUnderline(left: number, right: number, baseline: number
   }
 }
 
+/** PDFWriterImpl::drawShadow uses the selected font's ascent + descent on the
+ * 720dpi PDF1 device. Integer division truncates towards zero, including tiny sizes. */
+export function docxShadowOffset(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont): number {
+  const {font} = metrics(bold, italic, family, resolved);
+  const scale = Math.round(size * 10) / font.unitsPerEm;
+  const height = Math.round(font.ascent * scale) + Math.round(-font.descent * scale);
+  return (1 + Math.trunc((height - 24) / 24)) / 10;
+}
+
 /** Writer reserves one quarter of the device font height for emphasis. */
 export function docxEmphasisMetrics(kind: number, size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica") {
   const {font} = metrics(bold, italic, family), scale = Math.round(size * 120) / font.unitsPerEm;

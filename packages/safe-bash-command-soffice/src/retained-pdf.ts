@@ -678,8 +678,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const lineMaximum = (first: boolean) => Math.max(1, Math.floor(maximum * lineWidth(first) / contentWidth));
     const space = columns ? docxColumnTextWidth(" ", heading) : 1, decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     const size = heading ? 18 : 11;
-    // Layouts without page margins supply a default-font baseline, not a box top.
-    const ascentOffset = !frame && !layout.baselineInset ? size - docxParagraphAscent(size, heading) : 0;
+    // The page cursor reserves the body-font inset, regardless of heading size.
+    // Frames instead reserve their own font size before painting the first line.
+    const baselineInset = frame ? size : layout.baselineInset || 11;
+    const ascentOffset = !frame && !layout.baselineInset ? baselineInset - docxParagraphAscent(baselineInset) : 0;
     let textAscent = 0, textDescent = 0;
     if (text.styles) for await (const style of text.styles(snapshot, block)) {
       const surroundingSize = style.size ?? size;
@@ -863,7 +865,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       natural ||= (frame ? docxFontAscent(paragraphStyle?.size ?? size, heading || !!paragraphStyle?.bold, !!paragraphStyle?.italic, paragraphStyle?.fontFamily) + docxFontDescent(paragraphStyle?.size ?? size, heading || !!paragraphStyle?.bold, !!paragraphStyle?.italic, paragraphStyle?.fontFamily) : docxFontHeight(paragraphStyle?.size ?? size, heading || !!paragraphStyle?.bold, !!paragraphStyle?.italic, paragraphStyle?.fontFamily));
       if (!ascent && !frame) ascent = docxParagraphAscent(paragraphStyle?.size ?? size, heading || !!paragraphStyle?.bold, !!paragraphStyle?.italic, paragraphStyle?.fontFamily) + ascentOffset;
       if (hasEscapement) natural = Math.max(natural, ascent - ascentOffset + descent);
-      const extraAbove = ascent - size, extraBelow = descent - size * 0.25;
+      const extraAbove = ascent - baselineInset, extraBelow = descent - size * 0.25;
       if ((extraAbove || extraBelow) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
       const advance = docxLineAdvance(natural, spacingRule);
       if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
@@ -875,7 +877,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // y is the default-font baseline, not the top of the line box. Reserve
       // the painted descent after shifting to this line's actual baseline.
       // Unmeasured plain-text layouts retain their fixed-grid pagination.
-      const lineNeeded = Math.max(measuredLines ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), paragraphBox ? advance - size : 0, border ? advance + (heading ? 2 : 1) : 0) + borderHeight + topInset + bottomInset;
+      const lineNeeded = Math.max(measuredLines ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), paragraphBox ? advance - baselineInset : 0, border ? advance + (heading ? 2 : 1) : 0) + borderHeight + topInset + bottomInset;
       if (paragraphBox && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported ODT paragraph box: does not fit on page with its line");
       if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
       const next = end < count && await words.get(BigInt(end * 9 + 2)) === 0n ? end + 1 : end;
@@ -909,7 +911,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const remaining = y - protectedNeed - bodyBottom();
       if (!frame && (measuredLines ? Math.round(remaining * 1_000_000) : remaining) < 0) await nextColumn();
       if (frame && firstLine) y -= size;
-      const boxTop = y + size, boxBottom = boxTop - topInset - advance - bottomInset;
+      const boxTop = y + baselineInset, boxBottom = boxTop - topInset - advance - bottomInset;
       y -= topInset;
       if (paragraphFill) {
         const x = Math.max(0, columnLeft() + (indent?.left ?? 0));

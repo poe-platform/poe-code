@@ -1,0 +1,191 @@
+[
+  {
+    "input": "odt-navigation-headings.odt",
+    "lines": [
+      {
+        "text": "Chapter One",
+        "top": 65.25
+      },
+      {
+        "text": "Section Two",
+        "top": 79.05
+      },
+      {
+        "text": "Detail Three",
+        "top": 92.85
+      },
+      {
+        "text": "Chapter Four",
+        "top": 106.65
+      }
+    ]
+  },
+  {
+    "input": "odt-heading-next-paragraph-control.odt",
+    "lines": [
+      {
+        "text": "Chapter One",
+        "top": 65.25
+      },
+      {
+        "text": "Section Two",
+        "top": 79.05
+      },
+      {
+        "text": "Detail Three",
+        "top": 92.85
+      },
+      {
+        "text": "Chapter Four",
+        "top": 106.65
+      }
+    ]
+  },
+  {
+    "input": "odt-heading-next-explicit-normal.odt",
+    "lines": [
+      {
+        "text": "Chapter One",
+        "top": 65.25
+      },
+      {
+        "text": "Section Two",
+        "top": 79.05
+      },
+      {
+        "text": "Detail Three",
+        "top": 92.85
+      },
+      {
+        "text": "Chapter Four",
+        "top": 106.65
+      }
+    ]
+  },
+  {
+    "input": "odt-heading-font-arial9-heading.odt",
+    "lines": [
+      {
+        "text": "Chapter One",
+        "top": 62.45
+      },
+      {
+        "text": "Section Two",
+        "top": 72.8
+      },
+      {
+        "text": "Detail Three",
+        "top": 83.15
+      },
+      {
+        "text": "Chapter Four",
+        "top": 93.5
+      }
+    ]
+  },
+  {
+    "input": "odt-heading-font-arial9-paragraph.odt",
+    "lines": [
+      {
+        "text": "Chapter One",
+        "top": 62.45
+      },
+      {
+        "text": "Section Two",
+        "top": 72.8
+      },
+      {
+        "text": "Detail Three",
+        "top": 83.15
+      },
+      {
+        "text": "Chapter Four",
+        "top": 93.5
+      }
+    ]
+  },
+  {
+    "input": "odt-heading-font-arial18-heading.odt",
+    "lines": [
+      {
+        "text": "Chapter One",
+        "top": 70.9
+      },
+      {
+        "text": "Section Two",
+        "top": 91.6
+      },
+      {
+        "text": "Detail Three",
+        "top": 112.3
+      },
+      {
+        "text": "Chapter Four",
+        "top": 133.0
+      }
+    ]
+  },
+  {
+    "input": "odt-heading-font-arial18-paragraph.odt",
+    "lines": [
+      {
+        "text": "Chapter One",
+        "top": 70.9
+      },
+      {
+        "text": "Section Two",
+        "top": 91.6
+      },
+      {
+        "text": "Detail Three",
+        "top": 112.3
+      },
+      {
+        "text": "Chapter Four",
+        "top": 133.0
+      }
+    ]
+  },
+  {
+    "input": "odt-heading-font-times12-heading.odt",
+    "lines": [
+      {
+        "text": "Chapter One",
+        "top": 65.2
+      },
+      {
+        "text": "Section Two",
+        "top": 79.0
+      },
+      {
+        "text": "Detail Three",
+        "top": 92.8
+      },
+      {
+        "text": "Chapter Four",
+        "top": 106.6
+      }
+    ]
+  },
+  {
+    "input": "odt-heading-font-times12-paragraph.odt",
+    "lines": [
+      {
+        "text": "Chapter One",
+        "top": 65.2
+      },
+      {
+        "text": "Section Two",
+        "top": 79.0
+      },
+      {
+        "text": "Detail Three",
+        "top": 92.8
+      },
+      {
+        "text": "Chapter Four",
+        "top": 106.6
+      }
+    ]
+  }
+]

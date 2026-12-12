@@ -1,6 +1,6 @@
 import { docxFitWidth } from "./docx-pdf-font.js";
 import { docxFitSpacing } from "./docx-run-size.js";
-import { sameRunBorder, runBorderLines } from "./docx-run-border.js";
+import { sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
 import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxTextShadow } from "./docx-shadow.js";
 import {docxEmbossPaths} from "./docx-emboss.js";
@@ -2144,6 +2144,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       let top = kind === "header" ? finalLayout.headerY : finalLayout.footerY;
       for (const line of finalLayout[kind]) {
         const baseline = top - (line.ascent ?? line.height - 4);
+        for (const border of docxStoryBorderLines(line, finalLayout.left, baseline)) page.drawLine(border);
         for (const run of line.runs) {
           if ("text" in run) {
             const baseline = top - (line.ascent ?? line.height - 4) + (run.baselineRise ?? 0);

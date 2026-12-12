@@ -1,6 +1,6 @@
 import { docxFitWidth } from "./docx-pdf-font.js";
 import { docxFitSpacing } from "./docx-run-size.js";
-import { packRunBorder, unpackRunBorder, sameRunBorder, runBorderLines } from "./docx-run-border.js";
+import { packRunBorder, unpackRunBorder, sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
 import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxTextShadow } from "./docx-shadow.js";
 import {docxEmbossPaths} from "./docx-emboss.js";
@@ -1866,6 +1866,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let top = kind === "header" ? finalLayout.headerY : finalLayout.footerY;
       for (const line of finalLayout[kind]) {
         const baseline = top - (line.ascent ?? line.height - 4);
+        for (const border of docxStoryBorderLines(line, finalLayout.left, baseline)) {
+          signal.throwIfAborted();
+          await pdf.append(`q\n${border.stroke.r} ${border.stroke.g} ${border.stroke.b} RG\n${border.strokeWidth} w\n${border.x1} ${border.y1} m ${border.x2} ${border.y2} l S\nQ\n`);
+        }
         for (const run of line.runs) {
           signal.throwIfAborted();
           if ("text" in run) {

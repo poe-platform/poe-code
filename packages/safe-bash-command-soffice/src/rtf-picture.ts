@@ -19,9 +19,12 @@ export function rtfPictureSize(header: Uint8Array, width: number, height: number
   width ||= dimensions.getUint32(16) * 15; height ||= dimensions.getUint32(20) * 15;
   if (!width || !height) throw new Error("Invalid RTF PNG dimensions");
   // Crop distances refer to the PNG's natural 96-dpi size, independently
-  // of the authored goal rectangle, which remains the visible frame.
+  // of the authored goal rectangle.
   const naturalWidth = dimensions.getUint32(16) * 15, naturalHeight = dimensions.getUint32(20) * 15;
   if (!naturalWidth || !naturalHeight || cropTwips[0] + cropTwips[2] >= naturalWidth || cropTwips[1] + cropTwips[3] >= naturalHeight) throw new Error("Invalid RTF picture crop rectangle");
   const crop: [number, number, number, number] = [cropTwips[0] / naturalWidth * 100000, cropTwips[1] / naturalHeight * 100000, cropTwips[2] / naturalWidth * 100000, cropTwips[3] / naturalHeight * 100000];
+  // RTF subtracts crop distances before scaling only on non-default axes.
+  if (scaleX !== 100) width -= cropTwips[0] + cropTwips[2];
+  if (scaleY !== 100) height -= cropTwips[1] + cropTwips[3];
   return {crop, width: width / 20 * scaleX / 100, height: height / 20 * scaleY / 100};
 }

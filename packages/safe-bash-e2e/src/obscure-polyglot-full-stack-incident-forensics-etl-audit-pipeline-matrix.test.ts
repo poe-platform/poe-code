@@ -50,7 +50,7 @@ describe("obscure polyglot full-stack incident forensics, DevSecOps, financial E
           "port: 8080",
           "timeout: 60",
           "Y",
-          "diff3 -m ours.yaml base.yaml theirs.yaml | yq -o json -I 0 '{service, replicas, timeout, cap: (.replicas * .timeout)}'",
+          "diff3 -m ours.yaml base.yaml theirs.yaml | yq -o json -I 0 '{\"service\": .service, \"replicas\": .replicas, \"timeout\": .timeout, \"cap\": (.replicas * .timeout)}'",
         ].join("\n"),
       );
       assert.equal(res.exitCode, 0);

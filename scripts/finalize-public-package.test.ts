@@ -28,7 +28,7 @@ describe("standalone public npm artifacts", () => {
     }
     expect(fs.readFileSync(root + "/dist/other.wasm")).toEqual(original);
   });
-  it.each(["0.0.1", "0.0.2"])("keeps corresponding media sources available for %s", version => {
+  it.each([["0.0.1", true], ["0.0.13", true], ["0.0.2", false]] as const)("keeps corresponding media sources available for %s", (version, pinnedSources) => {
     const root = "/package";
     const media = root + "/dist/node_modules/@poe-code/media-codecs";
     vol.reset();
@@ -47,8 +47,8 @@ describe("standalone public npm artifacts", () => {
     removeDevelopmentArtifacts(root);
     expect(memory.existsSync(root + "/dist/node_modules/@formatjs/intl-numberformat/locale-data")).toBe(false);
     expect(memory.readFileSync(root + "/dist/node_modules/@formatjs/intl-numberformat/index.d.ts", "utf8")).toBe("public declarations");
-    expect(memory.existsSync(media + "/vendor/sources/ffmpeg.tar.xz")).toBe(version !== "0.0.1");
-    if (version === "0.0.1") {
+    expect(memory.existsSync(media + "/vendor/sources/ffmpeg.tar.xz")).toBe(!pinnedSources);
+    if (pinnedSources) {
       const notice = memory.readFileSync(media + "/vendor/NOTICE.md", "utf8").toString();
       expect(notice).toContain("2997749814b9bbb0f5d09e33a48a49249c502718");
       expect(notice).toContain("Download the archives");

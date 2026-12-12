@@ -55,8 +55,7 @@ for (const client of [customDirect, customRuntime]) {
     strict: true, noEmit: true, skipLibCheck: true,
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext,
     moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    baseUrl: root,
-    paths: { "toolcraft-openapi": ["packages/toolcraft-openapi/src/index.ts"] },
+    paths: { "toolcraft-openapi": [path.join(root, "packages/toolcraft-openapi/src/index.ts")] },
     types: ["node"]
   };
   const host = ts.createCompilerHost(options);

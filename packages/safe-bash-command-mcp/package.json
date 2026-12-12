@@ -65,5 +65,10 @@
   },
   "devDependencies": {
     "esbuild": "0.28.1"
+  },
+  "overrides": {
+    "auth-store": {
+      "@poe-platform/safe-fs@1.0.43": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+    }
   }
 }

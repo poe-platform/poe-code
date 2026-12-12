@@ -5501,7 +5501,7 @@ test("JSON session checkpoints restore bindings without repeating filesystem wri
       assert.equal(result.exitCode, 0, result.stderr);
     }
     assert.deepEqual(checkpoint.arrays.sparse.elements, {4: "four"});
-    assert.deepEqual(checkpoint.readonlyVariables, ["BASHOPTS", "SHELLOPTS", "fixed"]);
+    assert.deepEqual(checkpoint.readonlyVariables, ["BASHOPTS", "EUID", "PPID", "SHELLOPTS", "UID", "fixed"]);
     assert.equal(checkpoint.umask, 0o27);
     assert.ok(!("rawHistory" in checkpoint));
   } finally { await bash.dispose(); }

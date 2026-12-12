@@ -16,7 +16,8 @@ beforeAll(async () => {
   });
 });
 
-it.each(["odt", "transformed-odt", "csv-odt", "rtf", "transformed-rtf", "csv-rtf", "latex", "transformed-latex", "csv-latex", "rst", "transformed-rst", "csv-rst", "json", "plain", "html5", "transformed-json", "transformed-plain", "transformed-html5", "csv-json", "csv-plain", "csv-html5", "commonmark", "gfm", "transformed-commonmark", "transformed-gfm", "csv-gfm"])("streams filter generations through external pages in workerd (%s)", async scenario => {
+// Unit tests cover reader/transform combinations; Workers retain every writer and each input route.
+it.each(["odt", "rtf", "latex", "rst", "json", "plain", "html5", "commonmark", "gfm", "transformed-json", "transformed-html5", "csv-json", "csv-odt"])("streams filter generations through external pages in workerd (%s)", async scenario => {
   const delimited = scenario.startsWith("csv-");
   const transformed = scenario.startsWith("transformed-");
   const target = scenario.split("-").at(-1)!;

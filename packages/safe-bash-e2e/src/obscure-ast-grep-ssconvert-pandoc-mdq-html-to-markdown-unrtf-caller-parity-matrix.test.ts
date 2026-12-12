@@ -484,7 +484,7 @@ ports:
   - 8080
   - 8443
 EOF
-      yq -o=json -I=0 '.replicas = 4 | .ports += [9090] | {name, replicas, ports}' service.yaml
+      yq -o=json -I=0 '.replicas = 4 | .ports += [9090] | {"name": .name, "replicas": .replicas, "ports": .ports}' service.yaml
     `);
     assert.equal(res.exitCode, 0);
     assert.equal(res.stdout, '{"name":"gateway","replicas":4,"ports":[8080,8443,9090]}\n');

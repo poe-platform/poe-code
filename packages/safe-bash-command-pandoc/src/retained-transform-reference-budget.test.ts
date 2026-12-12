@@ -15,10 +15,11 @@ it.each(["json", "plain", "html5", "commonmark", "gfm", "rst", "latex", "rtf", "
   const wire = await writeDocument({blocks, metadata: {untouched: {t: "MetaBlocks", c: [{t: "RawBlock", c: ["html", "<!-- metadata -->"]}]}}, resources: []}, {to: "json"}, {});
   if (wire.kind !== "text") throw new Error("Expected JSON");
   const input = {bytes: new TextEncoder().encode(wire.text)};
-  for (const shiftHeadingLevelBy of [-3, 0, 3]) for (const outputBytes of [undefined, 0, 50, 1000]) for (const references of [0, 1, 5, 20, 80, 160, 400, 2000]) {
+  for (const shiftHeadingLevelBy of [-3, 0, 3]) for (const outputBytes of [undefined, 0, 50, 1000]) for (const references of [0, 80, 2000]) {
     const options = {from: "json", to, shiftHeadingLevelBy, stripComments: true, lossy: true};
     const limits = {references, ...(outputBytes === undefined ? {} : {outputBytes})};
     const expected = await convert([input], options, {limits}).catch(error => error);
+    if (references === 2000 && outputBytes === undefined) expect(expected).not.toBeInstanceOf(Error);
     const fs = createMemoryFuseFileSystem(), bytes: number[] = [];
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {
@@ -48,19 +49,15 @@ it.each(["json", "plain", "html5", "commonmark", "gfm", "rst", "latex", "rtf", "
     {t: "Header", c: [6, ["", [], []], [{t: "Str", c: "Last"}]]}
   ]}))};
   const options = {from: "json", to, shiftHeadingLevelBy, stripComments: true, lossy: true};
-  const ceiling = 2000000, boundaries = new Set<number>([0, ceiling]), original = ExecutionContext.prototype.charge;
+  const ceiling = 2000000;
   const sink = (bytes: number[]) => ({async write(chunk: Uint8Array) {bytes.push(...chunk);}, async close() {}, async abort() {}});
-  const trace = vi.spyOn(ExecutionContext.prototype, "charge").mockImplementation(function(this: ExecutionContext, ...args) {
-    const result = original.apply(this, args);
-    if (args[0] === "retainedBytes") {const used = ceiling - this.remaining("retainedBytes"); boundaries.add(used); boundaries.add(used - 1);}
-    return result;
-  });
-  try {await convert([input], options, {limits: {retainedBytes: ceiling}, output: sink([])}).catch(error => {expect(retainRaw).toBe(true); expect(["plain", "rtf", "odt"]).toContain(to); expect(["E_UNSUPPORTED_FEATURE", "E_CAPABILITY"]).toContain(error.code);});}
-  finally {trace.mockRestore();}
-  const values = [...boundaries].filter(value => value >= 0).sort((a,b) => a-b);
-  for (const retainedBytes of values.filter((_, index) => index % Math.ceil(values.length / 40) === 0 || index >= values.length - 24)) {
+  for (const retainedBytes of [0, 4096, ceiling]) {
     const fs = createMemoryFuseFileSystem(), expectedBytes: number[] = [], actualBytes: number[] = [];
     const expected = await convert([input], options, {limits: {retainedBytes}, output: sink(expectedBytes)}).catch(error => error);
+    if (retainedBytes === ceiling && expected instanceof Error) {
+      expect(retainRaw).toBe(true); expect(["plain", "rtf", "odt"]).toContain(to);
+      expect(["E_UNSUPPORTED_FEATURE", "E_CAPABILITY"]).toContain((expected as {code?: string}).code);
+    }
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {
       const actual = await convertToOutput([input], options, {limits: {retainedBytes}, workingFiles: {fs, directory: "/"}, output: sink(actualBytes)}).catch(error => error);

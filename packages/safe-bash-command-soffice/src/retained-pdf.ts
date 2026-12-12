@@ -17,6 +17,7 @@ import { docxTableBorderLines } from "./docx-table-borders.js";
 import { nextDocxTab, docxTabLeader } from "./docx-tab-stops.js";
 import { docxSmallCaps } from "./docx-small-caps.js";
 import { docxRunWidth } from "./docx-run-size.js";
+import { wordUnderlineRanges } from "./docx-underline.js";
 import { docxBidiParagraph } from "./docx-bidi.js";
 import { docxColumnTextWidth } from "./docx-columns.js";
 import { docxImagePdfCrop } from "./docx-image-crop.js";
@@ -1129,14 +1130,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const {ascent, descent} = docxHighlightMetrics(size, bold, italic, family);
         await pdf.append(`ET\nq\n${typeof color === "string" ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${x} ${y + rise - descent} ${width} ${ascent + descent} re\nf\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
       };
-      const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string) => {
+      const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false) => {
         const runSize = active.size ?? size;
         const paintSize = active.verticalAlign ? runSize * 0.65 : runSize;
         const doubleStrike = active.strike === "double" ? docxDoubleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
-        const underline = active.underline === 1 && active.underlineOffset === undefined ? docxSingleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
+        const underline = (active.underline === 1 || active.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const strike = active.fontStrike ? docxFontStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : active.strike === true ? docxSingleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const doubleUnderline = active.underline === 2 ? docxDoubleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
-        for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : active.underline ? [underline ? -underline.offset : (active.underlineOffset ?? -0.1) * paintSize] : []), ...(doubleStrike?.offsets ?? (active.strike ? [paintSize * 0.3] : []))]) {
+        for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : active.underline && !(space && active.underline === 3) ? [underline ? -underline.offset : (active.underlineOffset ?? -0.1) * paintSize] : []), ...(doubleStrike?.offsets ?? (active.strike ? [paintSize * 0.3] : []))]) {
           const lineY = y + rise + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : offset);
           const linePaint = offset < 0 && active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
           const thickness = offset < 0 && underline ? underline.width : offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : paintSize * 0.05;
@@ -1200,7 +1201,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (paint !== nextPaint) { await pdf.append(`${nextPaint} rg\n`); paint = nextPaint; }
             if (link?.uri.position !== active?.uri?.position) await finishLink();
             if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
-            const runSize = active?.math ? docxMathSize : active?.size ?? size, runLeft = x;
+            const runSize = active?.math ? docxMathSize : active?.size ?? size;
+            let runLeft = x;
             if (pdf.tags && hasInlineImages && (range.space || !active?.image)) {
               const tag = await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0));
               if (tag) await pdf.append(`ET\n${tag}BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n1 0 0 1 ${x} ${y} Tm\n`);
@@ -1261,6 +1263,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
               const rise = active?.baselineRise ?? (active?.verticalAlign === "superscript" ? runSize * 0.35 : active?.verticalAlign === "subscript" ? -runSize * 0.2 : 0);
               if (rise) await pdf.append(`${rise} Ts\n`);
+              let firstCharacter = true;
               const draw = async (value: string) => {
                 if (!value) return;
                 for (const part of active?.smallCaps ? docxSmallCaps(value, paintSize) : [{text: value, size: paintSize}]) {
@@ -1279,6 +1282,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     let run = "";
                     for (const character of part.text) {
                       const kern = runKerning(paintedCharacter, character, active.bold ?? heading, !!active.italic, active.fontFamily);
+                      if (firstCharacter && active.underline === 3) runLeft += kern * part.size;
+                      firstCharacter = false;
                       if (kern) {
                         if (run) x += await pdf.text(run, active.bold ?? heading, part.size, active.italic, active.fontFamily);
                         await pdf.append(`[${formatPdfNumber(-kern * 1000)}] TJ\n`);
@@ -1306,7 +1311,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             if ((active?.underline || active?.strike) && !active.math && !active.image) {
               const rise = range.space ? 0 : active.baselineRise ?? (active.verticalAlign === "superscript" ? runSize * 0.35 : active.verticalAlign === "subscript" ? -runSize * 0.2 : 0);
-              await decorate(active, runLeft, x, rise, paint);
+              await decorate(active, runLeft, x, rise, paint, range.space);
             }
             if (link) link.right = x;
             offset = end;
@@ -1438,9 +1443,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const size = run.size ?? 11, left = finalLayout.left + run.x;
               const single = run.underline === 2 ? undefined : docxSingleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
               const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
-              for (const offset of metrics.offsets) {
+              const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, size, !!run.bold, !!run.italic, run.fontFamily)) : [[0, advance]];
+              for (const [start, end] of ranges) for (const offset of metrics.offsets) {
                 const bottom = baseline + offset;
-                await pdf.append(`${rgb} RG\n${metrics.width} w\n${left} ${bottom} m ${left + advance} ${bottom} l S\n`);
+                await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + start!} ${bottom} m ${left + end!} ${bottom} l S\n`);
               }
             }
             if (run.strike) {

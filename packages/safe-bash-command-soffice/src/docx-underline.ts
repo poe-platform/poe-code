@@ -13,3 +13,16 @@ export function docxRunUnderlineColor(value: string | undefined, themed: boolean
   try { return docxRunColor(value, themed); }
   catch { throw new Error("Unsupported DOCX run underline color: expected six-digit RGB or auto"); }
 }
+
+/** Paint word-only underlines without splitting the shaped text or its layout runs. */
+export function* wordUnderlineRanges(text: string, measure: (text: string) => number): Generator<[number, number]> {
+  let left: number | undefined, x = 0;
+  for (const character of text) {
+    if (!character.trim()) {
+      if (left !== undefined) yield [left, x];
+      left = undefined;
+    } else left ??= x;
+    x += measure(character);
+  }
+  if (left !== undefined) yield [left, x];
+}

@@ -14,6 +14,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import { RetainedSpans } from "./retained-spans.js";
 import { retainXmlText } from "./retained-xml-text.js";
+import { retainDocumentProperty } from "./retained-document-property.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { escapeHtmlText } from "./html.js";
 import { docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
@@ -121,6 +122,21 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
     } finally { await owner.xml.close(); }
     return undefined;
   };
+  let documentTitle: SofficeSnapshot | undefined;
+  const packageRelationships = pdf ? await resource('_rels/.rels') : undefined;
+  if (packageRelationships) {
+    const owner = await open(packageRelationships);
+    try {
+      for await (const rel of owner.elements(0,owner.count,['Relationship'],true,true)) {
+        if (await attributeText(owner,rel,'Type') !== 'http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties'
+          || await attributeText(owner,rel,'TargetMode') === 'External') continue;
+        const target = await attributeText(owner,rel,'Target');
+        const core = target ? await resource(resolvePath('/',target).slice(1)) : undefined;
+        if (core) documentTitle = await retainDocumentProperty(storage,core,context,'title');
+        break;
+      }
+    } finally { await owner.xml.close(); }
+  }
   // Undefined inherits; an explicit background (including noFill) stops inheritance.
   const background = async (index: OfficeXml): Promise<string | null | undefined> => {
     for await (const common of index.elements(0,index.count,['cSld'])) {
@@ -1042,6 +1058,6 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
     }
   }
   if(markup)await result.add(await literal(html?'</body></html>\n':docxDocumentSuffix));
-  if(pdf){const archive=await pdf.save({creator:"LibreOffice Impress (@poe-code/pdf-ast)",width:slideCx/12700,height:slideCy/12700,filterOptions:output?.filterOptions,slidesAndNotes:exportNotes&&!onlyNotes}),position=storage.allocate(archive.size);let written=0;for await(const bytes of archive.read()){await storage.write(position+written,bytes);written+=bytes.length;}return {position,size:archive.size};}
+  if(pdf){const archive=await pdf.save({title:documentTitle,creator:"LibreOffice Impress (@poe-code/pdf-ast)",width:slideCx/12700,height:slideCy/12700,filterOptions:output?.filterOptions,slidesAndNotes:exportNotes&&!onlyNotes}),position=storage.allocate(archive.size);let written=0;for await(const bytes of archive.read()){await storage.write(position+written,bytes);written+=bytes.length;}return {position,size:archive.size};}
   return result.finish();
 }

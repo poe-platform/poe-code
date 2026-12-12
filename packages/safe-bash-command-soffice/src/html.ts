@@ -439,8 +439,10 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     if (tag === "table") {
       if (exit) {
         const table = tables.pop()!;
+        const border = "attrs" in node ? node.attrs.find(attr => attr.name === "border")?.value : undefined;
         if (tables.length) append(table.rows.map(row => row.join(" ")).join(" "));
         else blocks.push({ kind: "table", rows: table.rows,
+          borders: border === undefined || Number.parseInt(border, 10) === 0 ? {} : undefined,
           ...(table.cellStyles.some(row => row.some(styles => styles.length)) ? {cellStyles: table.cellStyles} : {}),
           ...(table.paragraphs.some(row => row.some(cell => cell.length)) ? {cellParagraphs: table.paragraphs} : {}) });
       } else {

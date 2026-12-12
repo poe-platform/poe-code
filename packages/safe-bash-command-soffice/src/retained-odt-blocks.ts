@@ -737,6 +737,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         view.setFloat64(16, Number(bold ?? (heading && !await attribute(element, "style-name", 4096))));
         view.setFloat64(24, Number(italic ?? false));
         view.setFloat64(72, size ?? (heading || presentation ? 18 : bodyFontSize));
+        bytes[89] = Number(await families.get(BigInt(element.open)) ?? 0n);
         const formats = new RetainedSpans(storage, signal);
         await formats.add(span.styles);
         await formats.add({position: await storage.append(bytes), size: bytes.length});

@@ -1,0 +1,310 @@
+[
+  {
+    "name": "times30-metrics-cell-space",
+    "lines": [
+      ["A", 82.05, 30.0, "Times-Roman"],
+      [" ", 116.6, 30.0, "Times-Roman"],
+      ["B", 151.15, 30.0, "Times-Roman"],
+      ["R1C2", 65.25, 12.0, "Helvetica"],
+      ["R2C1", 168.9, 12.0, "Helvetica"],
+      ["R2C2", 168.9, 12.0, "Helvetica"],
+      ["After", 197.7, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times30-metrics-cell-text",
+    "lines": [
+      ["A", 82.05, 30.0, "Times-Roman"],
+      ["X", 116.6, 30.0, "Times-Roman"],
+      ["B", 151.15, 30.0, "Times-Roman"],
+      ["R1C2", 65.25, 12.0, "Helvetica"],
+      ["R2C1", 168.9, 12.0, "Helvetica"],
+      ["R2C2", 168.9, 12.0, "Helvetica"],
+      ["After", 197.7, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times30-metrics-cell-twelve-text",
+    "lines": [
+      ["A", 82.05, 30.0, "Times-Roman"],
+      ["X", 116.6, 30.0, "Times-Roman"],
+      ["X", 151.15, 30.0, "Times-Roman"],
+      ["X", 185.7, 30.0, "Times-Roman"],
+      ["X", 220.25, 30.0, "Times-Roman"],
+      ["X", 254.8, 30.0, "Times-Roman"],
+      ["X", 289.35, 30.0, "Times-Roman"],
+      ["X", 323.9, 30.0, "Times-Roman"],
+      ["X", 358.45, 30.0, "Times-Roman"],
+      ["X", 393.0, 30.0, "Times-Roman"],
+      ["X", 427.55, 30.0, "Times-Roman"],
+      ["X", 462.1, 30.0, "Times-Roman"],
+      ["X", 496.65, 30.0, "Times-Roman"],
+      ["B", 531.2, 30.0, "Times-Roman"],
+      ["R1C2", 65.25, 12.0, "Helvetica"],
+      ["R2C1", 548.95, 12.0, "Helvetica"],
+      ["R2C2", 548.95, 12.0, "Helvetica"],
+      ["After", 577.75, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times30-metrics-cell-twelve-empty",
+    "lines": [
+      ["A", 82.05, 30.0, "Times-Roman"],
+      ["B", 531.2, 30.0, "Times-Roman"],
+      ["R1C2", 65.25, 12.0, "Helvetica"],
+      ["R2C1", 548.95, 12.0, "Helvetica"],
+      ["R2C2", 548.95, 12.0, "Helvetica"],
+      ["After", 577.75, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times30-metrics-body-space",
+    "lines": [
+      ["A", 82.05, 30.0, "Times-Roman"],
+      [" ", 116.6, 30.0, "Times-Roman"],
+      ["B", 151.15, 30.0, "Times-Roman"],
+      ["After", 168.9, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times30-metrics-body-text",
+    "lines": [
+      ["A", 82.05, 30.0, "Times-Roman"],
+      ["X", 116.6, 30.0, "Times-Roman"],
+      ["B", 151.15, 30.0, "Times-Roman"],
+      ["After", 168.9, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times30-metrics-body-twelve-text",
+    "lines": [
+      ["A", 82.05, 30.0, "Times-Roman"],
+      ["X", 116.6, 30.0, "Times-Roman"],
+      ["X", 151.15, 30.0, "Times-Roman"],
+      ["X", 185.7, 30.0, "Times-Roman"],
+      ["X", 220.25, 30.0, "Times-Roman"],
+      ["X", 254.8, 30.0, "Times-Roman"],
+      ["X", 289.35, 30.0, "Times-Roman"],
+      ["X", 323.9, 30.0, "Times-Roman"],
+      ["X", 358.45, 30.0, "Times-Roman"],
+      ["X", 393.0, 30.0, "Times-Roman"],
+      ["X", 427.55, 30.0, "Times-Roman"],
+      ["X", 462.1, 30.0, "Times-Roman"],
+      ["X", 496.65, 30.0, "Times-Roman"],
+      ["B", 531.2, 30.0, "Times-Roman"],
+      ["After", 548.95, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times30-metrics-body-twelve-empty",
+    "lines": [
+      ["A", 82.05, 30.0, "Times-Roman"],
+      ["B", 531.2, 30.0, "Times-Roman"],
+      ["After", 548.95, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "empty-returned-arial-30-empty",
+    "lines": [
+      ["A", 82.15, 30.0, "Helvetica"],
+      ["B", 151.15, 30.0, "Helvetica"],
+      ["R1C2", 65.25, 12.0, "Helvetica"],
+      ["R2C1", 168.75, 12.0, "Helvetica"],
+      ["R2C2", 168.75, 12.0, "Helvetica"],
+      ["After", 197.55, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "empty-returned-times-18-empty",
+    "lines": [
+      ["A", 70.8, 18.0, "Times-Roman"],
+      ["B", 112.2, 18.0, "Times-Roman"],
+      ["R1C2", 65.25, 12.0, "Helvetica"],
+      ["R2C1", 127.35, 12.0, "Helvetica"],
+      ["R2C2", 127.35, 12.0, "Helvetica"],
+      ["After", 156.15, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "empty-returned-times-30-empty",
+    "lines": [
+      ["A", 82.05, 30.0, "Times-Roman"],
+      ["B", 151.15, 30.0, "Times-Roman"],
+      ["R1C2", 65.25, 12.0, "Helvetica"],
+      ["R2C1", 168.9, 12.0, "Helvetica"],
+      ["R2C2", 168.9, 12.0, "Helvetica"],
+      ["After", 197.7, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-29-regular",
+    "lines": [
+      ["A", 81.1, 29.0, "Times-Roman"],
+      ["X", 114.45, 29.0, "Times-Roman"],
+      ["B", 147.8, 29.0, "Times-Roman"],
+      ["After", 165.3, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-29-bold",
+    "lines": [
+      ["A", 81.1, 29.0, "Times-Bold"],
+      ["X", 114.45, 29.0, "Times-Bold"],
+      ["B", 147.8, 29.0, "Times-Bold"],
+      ["After", 165.3, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-29-italic",
+    "lines": [
+      ["A", 81.1, 29.0, "Times-Italic"],
+      ["X", 114.45, 29.0, "Times-Italic"],
+      ["B", 147.8, 29.0, "Times-Italic"],
+      ["After", 165.3, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-29-bold-italic",
+    "lines": [
+      ["A", 81.1, 29.0, "Times-BoldItalic"],
+      ["X", 114.45, 29.0, "Times-BoldItalic"],
+      ["B", 147.8, 29.0, "Times-BoldItalic"],
+      ["After", 165.3, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-29.5-regular",
+    "lines": [
+      ["A", 81.55, 29.5, "Times-Roman"],
+      ["X", 115.5, 29.5, "Times-Roman"],
+      ["B", 149.45, 29.5, "Times-Roman"],
+      ["After", 167.1, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-29.5-bold",
+    "lines": [
+      ["A", 81.55, 29.5, "Times-Bold"],
+      ["X", 115.5, 29.5, "Times-Bold"],
+      ["B", 149.45, 29.5, "Times-Bold"],
+      ["After", 167.1, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-29.5-italic",
+    "lines": [
+      ["A", 81.55, 29.5, "Times-Italic"],
+      ["X", 115.5, 29.5, "Times-Italic"],
+      ["B", 149.45, 29.5, "Times-Italic"],
+      ["After", 167.1, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-29.5-bold-italic",
+    "lines": [
+      ["A", 81.55, 29.5, "Times-BoldItalic"],
+      ["X", 115.5, 29.5, "Times-BoldItalic"],
+      ["B", 149.45, 29.5, "Times-BoldItalic"],
+      ["After", 167.1, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-30-bold",
+    "lines": [
+      ["A", 82.05, 30.0, "Times-Bold"],
+      ["X", 116.6, 30.0, "Times-Bold"],
+      ["B", 151.15, 30.0, "Times-Bold"],
+      ["After", 168.9, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-30-italic",
+    "lines": [
+      ["A", 82.05, 30.0, "Times-Italic"],
+      ["X", 116.6, 30.0, "Times-Italic"],
+      ["B", 151.15, 30.0, "Times-Italic"],
+      ["After", 168.9, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-30-bold-italic",
+    "lines": [
+      ["A", 82.05, 30.0, "Times-BoldItalic"],
+      ["X", 116.6, 30.0, "Times-BoldItalic"],
+      ["B", 151.15, 30.0, "Times-BoldItalic"],
+      ["After", 168.9, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-30.5-regular",
+    "lines": [
+      ["A", 82.5, 30.5, "Times-Roman"],
+      ["X", 117.6, 30.5, "Times-Roman"],
+      ["B", 152.7, 30.5, "Times-Roman"],
+      ["After", 170.55, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-30.5-bold",
+    "lines": [
+      ["A", 82.5, 30.5, "Times-Bold"],
+      ["X", 117.6, 30.5, "Times-Bold"],
+      ["B", 152.7, 30.5, "Times-Bold"],
+      ["After", 170.55, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-30.5-italic",
+    "lines": [
+      ["A", 82.5, 30.5, "Times-Italic"],
+      ["X", 117.6, 30.5, "Times-Italic"],
+      ["B", 152.7, 30.5, "Times-Italic"],
+      ["After", 170.55, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-30.5-bold-italic",
+    "lines": [
+      ["A", 82.5, 30.5, "Times-BoldItalic"],
+      ["X", 117.6, 30.5, "Times-BoldItalic"],
+      ["B", 152.7, 30.5, "Times-BoldItalic"],
+      ["After", 170.55, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-31-regular",
+    "lines": [
+      ["A", 82.95, 31.0, "Times-Roman"],
+      ["X", 118.6, 31.0, "Times-Roman"],
+      ["B", 154.25, 31.0, "Times-Roman"],
+      ["After", 172.2, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-31-bold",
+    "lines": [
+      ["A", 82.95, 31.0, "Times-Bold"],
+      ["X", 118.6, 31.0, "Times-Bold"],
+      ["B", 154.25, 31.0, "Times-Bold"],
+      ["After", 172.2, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-31-italic",
+    "lines": [
+      ["A", 82.95, 31.0, "Times-Italic"],
+      ["X", 118.6, 31.0, "Times-Italic"],
+      ["B", 154.25, 31.0, "Times-Italic"],
+      ["After", 172.2, 12.0, "Helvetica"]
+    ]
+  },
+  {
+    "name": "times-31-bold-italic",
+    "lines": [
+      ["A", 82.95, 31.0, "Times-BoldItalic"],
+      ["X", 118.6, 31.0, "Times-BoldItalic"],
+      ["B", 154.25, 31.0, "Times-BoldItalic"],
+      ["After", 172.2, 12.0, "Helvetica"]
+    ]
+  }
+]

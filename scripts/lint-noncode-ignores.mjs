@@ -666,8 +666,6 @@ export const nonCodeDirectoryIgnores = [
   "packages/safe-bash/tests/shell/pipestatus-independent-20260829/preexec-review-v1/raw/**",
   "packages/safe-bash/tests/shell/pipestatus-independent-20260829/preexec-review-v1/window-delta-v1/raw/**",
   "packages/safe-bash/tests/shell/pipestatus-independent-20260829/raw/**",
-  "packages/safe-bash/tests/stress/adapters/s3-permission-profile/01-observed/**",
-  "packages/safe-bash/tests/stress/adapters/s3-permission-profile/02-characterized/**",
   "packages/safe-bash/tests/stress/byte-ownership-20260827/evidence/**",
   "packages/safe-bash/tests/stress/byte-ownership-20260827/fix/evidence/**",
   "packages/safe-bash/tests/stress/byte-ownership-20260827/independent/candidate-review/evidence/**",

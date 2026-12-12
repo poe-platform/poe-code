@@ -113,7 +113,7 @@ export async function editRetainedDocument(source: PdfRetainedDocument, storage:
       }
     } else if (options.removePageLabels) await removeRoot(["PageLabels"]);
     if (options.bookmarks) { await setRetainedBookmarks(store, storage, source.crossReference.rootRef, count, reference, options.bookmarks, signal, options.maxRecursionDepth); addedObjects = true; }
-    for await (const update of options.formUpdates ?? []) { await generateRetainedFormAppearances(document, store, storage, signal, update); addedObjects = true; }
+    if (options.formUpdates) { await generateRetainedFormAppearances(document, store, storage, signal, options.formUpdates); addedObjects = true; }
     if (options.flattenForms) { await flattenRetainedForms(document, store, storage, signal); addedObjects = true; }
     if (options.removeInfo) {
       await removeRoot(["Metadata"]);

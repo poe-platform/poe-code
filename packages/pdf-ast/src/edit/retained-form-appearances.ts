@@ -1,3 +1,4 @@
+import { PdfNameIndex } from "../cos/name-index.js";
 import { formAppearanceFontSteps } from "./form-appearance-font.js";
 import { listAppearanceSteps } from "./list-appearance.js";
 import { formAppearanceFrameSteps } from "./form-appearance-frame.js";
@@ -19,11 +20,17 @@ export interface RetainedFormUpdate { readonly name: string; readonly value: str
 
 /** Field traversal and generated streams live on caller storage. Locations keep
  * direct fields attached to their indirect owner without retaining the tree. */
-export async function generateRetainedFormAppearances(document: PdfRetainedDocument, store: PdfMutableObjectStore, storage: PdfIndexStorage, signal: AbortSignal, update?: RetainedFormUpdate): Promise<void> {
+export async function generateRetainedFormAppearances(document: PdfRetainedDocument, store: PdfMutableObjectStore, storage: PdfIndexStorage, signal: AbortSignal, updates?: Iterable<RetainedFormUpdate> | AsyncIterable<RetainedFormUpdate>): Promise<void> {
   if (!document.crossReference.rootRef) return;
   const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }), active = new IntegerTable(backing);
   let head = -1, failed = false, work = 0;
-  let matched = false;
+  let update: RetainedFormUpdate | undefined;
+  const names = new PdfNameIndex(storage, Infinity, signal), matches = new IntegerTable(backing);
+  async function indexField(name: string, frame: Frame) {
+    const { index } = await names.intern(name), previous = Number(await matches.get(BigInt(index)) ?? -1n);
+    const position = await appendStoredRecord(backing, { frame, previous }, -1, signal);
+    await matches.set(BigInt(index), BigInt(position));
+  }
   async function checkpoint(depth = 0) {
     signal.throwIfAborted(); if (depth > document.depthLimit) throw new PdfError("E_LIMIT", "PDF form field depth limit exceeded");
     if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0)); signal.throwIfAborted();
@@ -106,7 +113,8 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
     }
     return "Yes";
   }
-  try {
+  let force = false;
+  async function prepare() {
     let form = await locate(formLocation);
     if (update && form?.value.kind !== "dict") {
       const catalog = await locate(root); if (catalog?.value.kind !== "dict") return;
@@ -119,9 +127,11 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
       const fields = await locate(child(form.location, "Fields"));
       if (fields?.value.kind !== "array") { dictSet(form.value, "Fields", cosArray([])); await store.set(form.owner); }
     }
-    const need = await resolve(dictGet(form.value, "NeedAppearances")), force = need?.kind === "boolean" && need.value;
+    const need = await resolve(dictGet(form.value, "NeedAppearances")); force = need?.kind === "boolean" && need.value;
     const fields = await locate(child(form.location, "Fields"));
     if (fields?.value.kind === "array") for (let i = fields.value.items.length - 1; i >= 0; i--) { await checkpoint(); await push({ location: itemLocation(fields.location, i, fields.value.items[i]!), named: "", ft: "", ff: 0, q: 0, depth: 0 }); }
+  }
+  async function walk(indexing = false) {
     while (head !== -1) {
       const record = await readStoredRecord<{ frame: Frame; previous: number }>(backing, head, signal); head = record.value.previous; const frame = record.value.frame;
       if ("exit" in frame) { await active.set(BigInt(frame.exit), 0n); continue; }
@@ -133,7 +143,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
       }
       const name = await resolve(dictGet(field.value, "T")), ft = await resolve(dictGet(field.value, "FT"));
       const partial = name?.kind === "name" ? name.decoded : name?.kind === "string" ? decodePdfString(name) : "";
-      const named = update ? (frame.named && partial ? `${frame.named}.${partial}` : partial || frame.named) : (frame.named || partial ? "1" : "");
+      const named = updates ? (frame.named && partial ? `${frame.named}.${partial}` : partial || frame.named) : (frame.named || partial ? "1" : "");
       const inherited = { ...frame, named, ft: ft?.kind === "name" ? ft.decoded : frame.ft, ff: await number(dictGet(field.value, "Ff"), frame.ff), q: await number(dictGet(field.value, "Q"), frame.q) };
       const isList = inherited.ft === "Ch" && !(inherited.ff & (1 << 17));
       const maxLen = await resolve(dictGet(field.value, "MaxLen")); if (maxLen?.kind === "number") inherited.maxLen = maxLen.value;
@@ -147,9 +157,8 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
         }
       }
       if (!named) continue;
+      if (indexing) { await indexField(named, frame); continue; }
       if (update) {
-        if (named !== update.name) continue;
-        matched = true;
         const value = update.value;
         if (typeof value === "boolean" || inherited.ft === "Btn") {
           const on = await onValue(field.location);
@@ -233,16 +242,43 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
         if (kid?.value.kind === "dict" && !dictGet(kid.value, "T")) await synthesize(kid.location, text, inherited, isList ? field.value : undefined);
       }
     }
-    if (update && !matched) {
-      const fields = await locate(child(formLocation, "Fields"));
-      if (fields?.value.kind === "array") {
-        const value = update.value;
-        const field = typeof value === "boolean" ? cosDict({ FT: cosName("Btn"), T: cosString(update.name), V: cosName(value ? "Yes" : "Off"), AS: cosName(value ? "Yes" : "Off") }) : cosDict({ FT: cosName("Tx"), T: cosString(update.name), V: cosString(value) });
-        fields.value.items.push(await store.allocate(field)); await store.set(fields.owner);
+  }
+  try {
+    if (!updates) { await prepare(); await walk(); }
+    else {
+      let indexed = false;
+      for await (update of updates) {
+        await checkpoint();
+        if (!indexed) { await prepare(); await walk(true); indexed = true; }
+        const { index } = await names.intern(update.name);
+        let position = Number(await matches.get(BigInt(index)) ?? -1n);
+        const matched = position !== -1;
+        // Records are linked in reverse traversal order; the stack restores it.
+        while (position !== -1) {
+          await checkpoint();
+          const record = await readStoredRecord<{ frame: Frame; previous: number }>(backing, position, signal);
+          await push(record.value.frame); position = record.value.previous;
+        }
+        await walk();
+        if (!matched) {
+          const fields = await locate(child(formLocation, "Fields"));
+          if (fields?.value.kind === "array") {
+            const value = update.value;
+            const field = typeof value === "boolean" ? cosDict({ FT: cosName("Btn"), T: cosString(update.name), V: cosName(value ? "Yes" : "Off"), AS: cosName(value ? "Yes" : "Off") }) : cosDict({ FT: cosName("Tx"), T: cosString(update.name), V: cosString(value) });
+            const reference = await store.allocate(field);
+            fields.value.items.push(reference); await store.set(fields.owner);
+            if (update.name) await indexField(update.name, { location: { reference, path: [] }, named: "", ft: "", ff: 0, q: 0, depth: 0 });
+          }
+        }
       }
+      if (!indexed) return;
     }
     const latest = await locate(formLocation);
     if (latest?.value.kind === "dict") { dictSet(latest.value, "NeedAppearances", cosBool(!!update)); await store.set(latest.owner); }
   } catch (error) { failed = true; throw error; }
-  finally { await backing.close().catch(error => { if (!failed) throw error; }); }
+  finally {
+    await Promise.allSettled([names.close(), backing.close()]).then(results => {
+      if (!failed) for (const result of results) if (result.status === "rejected") throw result.reason;
+    });
+  }
 }

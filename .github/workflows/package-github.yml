@@ -39,7 +39,7 @@ jobs:
       - name: Select package and published dependencies
         run: node scripts/isolated-package.mjs prepare "$PACKAGE"
       - name: Install published dependencies and build tools
-        run: npm install --ignore-scripts --no-audit --no-fund
+        run: npm install --prefer-offline --ignore-scripts --no-audit --no-fund
       - uses: oven-sh/setup-bun@v2
         if: inputs.package == 'safe-bash-command-ruby'
         with:

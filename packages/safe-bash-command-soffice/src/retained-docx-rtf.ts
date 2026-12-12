@@ -210,6 +210,9 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       await append(`{\\pard\\plain\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : "ql"}${spacing.before === undefined ? "" : `\\sb${Math.round(spacing.before * 20)}`}${spacing.after === undefined ? "" : `\\sa${Math.round(spacing.after * 20)}`}`);
       const lineSpacing = await document.lineSpacing(snapshot, block);
       if (lineSpacing) await append(`\\sl${lineSpacing.rule === "exact" ? -lineSpacing.line : lineSpacing.line}\\slmult${lineSpacing.rule === "auto" ? 1 : 0}`);
+      const indent = await document.indent(snapshot, block);
+      if (indent && (indent.left || indent.right || indent.firstLine))
+        await append(`\\li${Math.round(indent.left * 20)}\\ri${Math.round((indent.right ?? 0) * 20)}\\fi${Math.round(indent.firstLine * 20)}`);
       await append(" ");
       await content(document.streamBlock(snapshot, block), document.styles(snapshot, block));
       await append("\\par}\n");

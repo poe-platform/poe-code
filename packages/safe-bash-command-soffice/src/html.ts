@@ -541,6 +541,12 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       else if (boundaries.has(tag)) {
         if (tag === "p" && table.cell !== undefined) {
           flushCell(table);
+          if (!exit) {
+            const previous = table.paragraphs.at(-1)!.at(-1)!.at(-1);
+            const end = previous ? previous.top + (previous.image?.height ?? 15) : 0;
+            // Collapse the authored top margin with the preceding block's gap.
+            table.top = Math.max(table.top, end + (paragraph.spaceBefore ?? 0));
+          }
           table.lineSpacing = style.lineSpacing;
           // Writer's default HTML paragraph gap is 5mm (283 twips),
           // separate from the line advance used for br and wrapped text.

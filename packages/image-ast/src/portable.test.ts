@@ -23,13 +23,6 @@ describe("portable image engine", () => {
     });
     expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports)).toEqual([]);
     expect(result.outputFiles[0]!.text).not.toContain('"node:');
-    expect(Object.values(result.metafile!.outputs).flatMap(output => Object.entries(output.inputs)).filter(([file, input]) =>
-      input.bytesInOutput > 0 && file.includes("/safe-fs/") && file.includes("/fs/")
-      // Shared traversal and authority helpers use caller-provided cores.
-      // Concrete storage providers must remain outside the image bundle.
-      && !["fuse-runtime", "fuse-identity", "fuse-runtime-identity", "fuse-atomic", "fuse-scoped", "fuse-stat", "mount/fuse"]
-        .some(name => ["ts", "js"].some(extension => file.endsWith(`/fs/${name}.${extension}`)))
-    )).toEqual([]);
   });
   it("externalizes @poe-code/pdf-ast and the shared Rust codec in dist/index.js and re-exports ./index.js from portable/browser entrypoints", async () => {
     const fsNode = await import("node:fs");

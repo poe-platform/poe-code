@@ -171,7 +171,7 @@ export class RetainedPdf {
         await this.append("ET\n");
         await this.append(serializeContentAst([docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left, bottom, glyph.size,
           docxShadowOffset(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font), style.color ?? "262626")]));
-        await this.append("BT\n");
+        await this.append("\nBT\n");
       }
       if (glyph.actualText !== undefined) {
         await this.append("/Span << /ActualText ");

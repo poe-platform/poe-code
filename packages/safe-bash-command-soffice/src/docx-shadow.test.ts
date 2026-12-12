@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { CosByteLexer, parseContentOperators, PdfDocument } from "@poe-code/pdf-ast";
+import { CosByteLexer, dictGet, parseContentOperators, PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -24,8 +24,14 @@ async function convert(input: Uint8Array, route: Route) {
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
     assert.deepEqual(files.get("/input.docx"), original);
     const pdf = PdfDocument.load(route === "sync" || route === "async" ? files.get("/output/input.pdf")! : await readFuseFile(fs, "/output/input.pdf"));
-    for (let index = 0; index < pdf.pageCount; index++) {
-      const bytes = pdf.getPage(index).getRawContentStream(), lexer = new CosByteLexer(bytes);
+    const streams = Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).getRawContentStream());
+    for (const {value} of pdf.cos.objects.values()) {
+      if (value.kind !== "stream") continue;
+      const subtype = dictGet(value.dict, "Subtype");
+      if (subtype?.kind === "name" && subtype.decoded === "Form") streams.push(pdf.cos.decodeStream(value));
+    }
+    for (const bytes of streams) {
+      const lexer = new CosByteLexer(bytes);
       const operators: string[] = [];
       for (let token = lexer.nextToken(); token; token = lexer.nextToken()) {
         if (token.kind === "keyword") operators.push(token.value);
@@ -78,6 +84,21 @@ it(`preserves body shadow ${sample.name} (${route})`, async () => {
 });
 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+for (const route of ["command", "file", "async"] as const)
+it(`preserves mixed Arabic body shadow operators and foreground (${route})`, async () => {
+  const input = (shadow: boolean) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
+    `<w:document xmlns:w="${namespace}"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:cs="Arial"/><w:color w:val="000000"/><w:sz w:val="48"/><w:szCs w:val="48"/>${shadow ? '<w:shadow/>' : ''}</w:rPr><w:t>سلام ABC سلام</w:t></w:r></w:p><w:p><w:r><w:t>After</w:t></w:r></w:p></w:body></w:document>`)});
+  const control = (await convert(input(false), route)).getPage(0);
+  const page = (await convert(input(true), route)).getPage(0);
+  const paint = page.evaluateDisplayList(), plain = control.evaluateDisplayList();
+  assert.equal(page.extractText(), control.extractText());
+  assert.equal(page.extractText().split("ABC").length, 2, "authored text occurs once");
+  assert.deepEqual(paint.glyphs, plain.glyphs, "shaping, foreground and following paragraph stay unchanged");
+  assert.equal(plain.paths.length, 0);
+  assert.ok(paint.paths.length > 0);
+  assert.ok(paint.paths.every(path => Object.values(path.fillColor!).every(value => Math.round(value * 255) === 192)));
+});
+
 for (const route of ["command", "sync"] as const) for (const source of ["defaults", "paragraph", "character", "toggle", "reset"] as const)
 it(`resolves ${source} shadow and keeps wrapped ordinary runs (${route})`, async () => {
   const input = createStoredZipArchive(Object.fromEntries(Object.entries({

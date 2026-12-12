@@ -275,10 +275,11 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           else if (word === "landscape") landscape = true;
           else if (word === "header" || word === "footer") {
             if (pending) { yield pending; pending = undefined; }
-            // Header and footer substreams start without the body's font selection.
+            // Header and footer substreams start at 12pt without the body's font selection.
             // Group storage offsets the index by one to retain it in an unsigned table.
             font = -1;
             bold = false;
+            fontSize = 24;
             storyDepth = depth; storyKind = word; yield { kind: storyKind, active: true };
           }
           else if (["margl", "margr", "margt", "margb", "headery", "footery"].includes(word) && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) {

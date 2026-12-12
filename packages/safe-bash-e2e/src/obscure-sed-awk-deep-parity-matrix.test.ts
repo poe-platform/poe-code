@@ -83,7 +83,7 @@ describe("obscure sed and awk deep parity matrix", () => {
     assert.notEqual(badZero.stderr, "");
   });
 
-  it("04 sed N at EOF skips printing pattern space while flushing queued appends and N mid-stream flushes queued appends", async () => {
+  it("04 sed N at EOF prints pattern space before flushing queued appends and N mid-stream flushes queued appends", async () => {
     const h = await SafeBashE2EHarness.create({
       files: {
         "/workspace/three.txt": "L1\nL2\nL3\n",
@@ -92,7 +92,7 @@ describe("obscure sed and awk deep parity matrix", () => {
 
     const res = await h.exec("sed -e 'a\\AFTER' -e 'N; s/\\n/+/' three.txt");
     assert.equal(res.exitCode, 0);
-    assert.equal(res.stdout, "AFTER\nL1+L2\nAFTER\n");
+    assert.equal(res.stdout, "AFTER\nL1+L2\nL3\nAFTER\n");
   });
 
   it("05 sed c (change) on 2-address ranges emits once at end of range vs every line when negated (!c), plus q and Q exit codes", async () => {

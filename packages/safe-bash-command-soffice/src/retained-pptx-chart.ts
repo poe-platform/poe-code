@@ -307,6 +307,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     // DrawingML positions are measured from the chart's top-left; PDF uses
     // bottom-left. Apply the inner rectangle before mapping any axes or data.
     let x = left - frame.x, y = frame.height - (bottom - frame.y) - height;
+    let manualWidth = width, manualHeight = height, factorPosition = false;
     for (const name of ["x", "y", "w", "h"] as const) {
       const authored = await property(manual, name);
       if (authored === undefined) continue;
@@ -314,14 +315,21 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       if (!authored.trim() || !Number.isFinite(value) || !["edge", "factor"].includes(mode))
         throw new Error("Invalid PPTX chart layout");
       const extent = value * (name === "x" || name === "w" ? frame.width : frame.height);
-      if (name === "x") x = extent + (mode === "factor" ? x : 0);
-      else if (name === "y") y = extent + (mode === "factor" ? y : 0);
-      else if (name === "w") width = extent - (mode === "edge" ? x : 0);
-      else height = extent - (mode === "edge" ? y : 0);
+      if ((name === "x" || name === "y") && mode === "factor") factorPosition = true;
+      if (name === "x") x = extent;
+      else if (name === "y") y = extent;
+      else if (name === "w") manualWidth = extent - (mode === "edge" ? x : 0);
+      else manualHeight = extent - (mode === "edge" ? y : 0);
     }
-    left = frame.x + x;
-    bottom = frame.y + frame.height - y - height;
-    if (![left, bottom, width, height].every(Number.isFinite)) throw new Error("Invalid PPTX chart layout");
+    if (![x, y, manualWidth, manualHeight].every(Number.isFinite)) throw new Error("Invalid PPTX chart layout");
+    // LibreOffice ignores the entire manual rectangle for factor positions.
+    // Validate authored numbers above even when falling back to automatic.
+    if (!factorPosition) {
+      left = frame.x + x;
+      bottom = frame.y + frame.height - y - manualHeight;
+      width = manualWidth; height = manualHeight;
+      if (![left, bottom].every(Number.isFinite)) throw new Error("Invalid PPTX chart layout");
+    }
   }
   const legendPoint = async (entry: number) => {
     const [x, top] = await legendEntries.get(entry);

@@ -28,7 +28,10 @@ for (const { name, settings, bounds } of [
   { name: "shift", settings: { x: "0.25" }, bounds: [180, 266.457, 482.343, 410.428] },
   { name: "narrow", settings: { w: "0.4" }, bounds: [115.2, 266.457, 288, 410.428] },
   { name: "edge extents", settings: { wMode: "edge", hMode: "edge", w: "0.8", h: "0.7" }, bounds: [115.2, 266.4, 417.6, 410.4] },
-  { name: "factor offsets", settings: { xMode: "factor", yMode: "factor", x: "0", y: "0" }, bounds: [108, 313.2, 410.4, 457.2] },
+  // Supplied WASM controls have identical full-page pixel hashes to automatic.
+  ...["0", "0.25"].map(value => ({ name: `factor ${value}`, settings: { xMode: "factor", yMode: "factor", x: value, y: value }, bounds: [108, 212.4, 493.2, 457.2] })),
+  { name: "factor x only", settings: { xMode: "factor" }, bounds: [108, 212.4, 493.2, 457.2] },
+  { name: "factor y only", settings: { yMode: "factor" }, bounds: [108, 212.4, 493.2, 457.2] },
   { name: "automatic", settings: undefined, bounds: [108, 212.4, 493.2, 457.2] }
 ]) it(`honors PPTX inner plot layout: ${name}`, async () => {
   const input = deck(settings), fs = createMemoryFuseFileSystem();
@@ -54,12 +57,22 @@ for (const { name, settings, bounds } of [
     }
     assert.deepEqual(pdf.extractText().split("\n").map(s => s.trim()).filter(Boolean).map(Number).sort((a, b) => a - b),
       [0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 2, 4, 6, 8, 10].sort((a, b) => a - b));
+    if (name.startsWith("factor")) {
+      await writeFuseFile(fs, "/automatic.pptx", deck(undefined));
+      const automatic = await runSofficeFileCli(["--convert-to", "pdf", "/automatic.pptx"], {
+        filesystem: fs, stdout: { async write() {} }, stderr: { async write() {} }
+      });
+      assert.equal(automatic.exitCode, 0);
+      const expected = PdfDocument.load(await readFuseFile(fs, "/automatic.pdf"));
+      assert.deepEqual(pdf.getPage(0).evaluateDisplayList(), expected.getPage(0).evaluateDisplayList());
+      assert.equal(pdf.extractText(), expected.extractText());
+    }
     assert.deepEqual(await readFuseFile(fs, "/deck.pptx"), input);
-    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decoder.decode(entry.name)).sort(), ["deck.pdf", "deck.pptx"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decoder.decode(entry.name)).sort(), name.startsWith("factor") ? ["automatic.pdf", "automatic.pptx", "deck.pdf", "deck.pptx"] : ["deck.pdf", "deck.pptx"]);
   } finally { await fs.destroy(); }
 });
 
-for (const settings of [{ x: "NaN" }, { y: "Infinity" }, { w: "0" }, { h: "-1" }, { x: "" }, { xMode: "bad" }, { w: "1e308" }])
+for (const settings of [{ x: "NaN" }, { y: "Infinity" }, { w: "0" }, { h: "-1" }, { x: "" }, { xMode: "bad" }, { w: "1e308" }, { xMode: "factor", x: "NaN" }, { yMode: "factor", w: "Infinity" }])
   it(`rejects invalid manual plot layout atomically: ${JSON.stringify(settings)}`, async () => {
     const input = deck(settings), fs = createMemoryFuseFileSystem(), previous = encoder.encode("previous PDF");
     await writeFuseFile(fs, "/deck.pptx", input); await writeFuseFile(fs, "/deck.pdf", previous);

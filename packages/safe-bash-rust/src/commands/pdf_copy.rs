@@ -288,7 +288,7 @@ impl<'a> PageSource<'a> {
     pub(in super::super) fn qpdf_inspection(bytes: &'a [u8], password: &str) -> Result<Self, &'static str> {
         let (mut objects, trailer) = index(bytes, password, true)?;
         let root = trailer.get(b"Root").and_then(Value::reference).ok_or(super::NO_ROOT)?;
-        let catalog = objects.object(root).ok_or(super::NO_ROOT)?.0;
+        let catalog = objects.repair_catalog(root).ok_or(super::NO_ROOT)?;
         objects.require_page_tree(root, &catalog)?;
         Ok(Self {
             objects,
@@ -305,7 +305,7 @@ impl<'a> PageSource<'a> {
         const INVALID: &str = "invalid PDF object graph";
         let (mut objects, trailer) = index(bytes,password,qpdf)?;
         let root = trailer.get(b"Root").and_then(Value::reference).ok_or(INVALID)?;
-        let catalog = objects.object(root).ok_or(INVALID)?.0;
+        let catalog = objects.repair_catalog(root).ok_or(INVALID)?;
         objects.require_page_tree(root, &catalog)?;
         let (pages, tree) = objects.page_tree(root, &catalog, 0).ok_or(INVALID)?;
         let trailer = if qpdf { objects.recovered_trailer.clone().unwrap_or(trailer) } else { trailer };

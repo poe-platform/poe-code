@@ -40,3 +40,31 @@ test("qpdf recovered trailer selection preserves usable revisions and input byte
     } finally {await shell.dispose();}
   }
 });
+
+test("qpdf catalog type repair reaches object and JSON inspection", async () => {
+  const {cases} = JSON.parse(readFileSync(new URL("../tests/fixtures/strict-catalogs.json", import.meta.url), "utf8"));
+  for (const name of ["missingType", "invalidType", "indirectType", "size"]) {
+    const fixture = cases[name];
+    const bytes = Buffer.from(Buffer.from(fixture.pdf, "base64").toString().replace("/Size 12", "/Size 4"));
+    const shell = await createRustWasmBash({forceNative: true, cwd: "/", files: {"/in.pdf": bytes, "/out.pdf": "KEEP"}});
+    try {
+      assert.equal(shell._companion, null);
+      for (const operation of ["--show-object=1", "--json --json-key=qpdf"]) {
+        const report = fixture.reports[operation];
+        const stdout = Buffer.from(report.stdout, "base64").toString().replace('"/Size": 12', '"/Size": 4');
+        for (const flags of ["", "--warning-exit-0", "--no-warn", "--no-warn --warning-exit-0"]) {
+          const command = `qpdf in.pdf ${operation} ${flags}`;
+          const result = await shell.exec(command);
+          const repaired = name === "missingType" || name === "invalidType";
+          assert.deepEqual([result.exitCode, result.stdout, result.stderr], [
+            repaired && !flags.includes("--warning-exit-0") ? 3 : 0,
+            stdout,
+            repaired && !flags.includes("--no-warn") ? report.stderr : "",
+          ], `${name}/${command}`);
+          assert.deepEqual(await readFuseFile(shell.fs, "/in.pdf"), new Uint8Array(bytes));
+          assert.deepEqual(await readFuseFile(shell.fs, "/out.pdf"), new TextEncoder().encode("KEEP"));
+        }
+      }
+    } finally {await shell.dispose();}
+  }
+});

@@ -28,6 +28,25 @@ fn copy_size(value: &Value<'_>) -> Option<usize> {
 }
 
 impl<'a> Objects<'a> {
+    pub(super) fn repair_catalog(&mut self, root: ObjectId) -> Option<Value<'a>> {
+        let mut catalog = self.object(root)?.0;
+        if self.qpdf && !catalog.get(b"Type").and_then(|kind| self.lookup_value(kind))
+            .is_some_and(|(_, kind)| kind.word() == Some(b"/Catalog"))
+            && let Value::Dict(fields) = &mut catalog
+        {
+            // Keep the logical root repair in the same object map used by
+            // page repair, so every inspection path sees it without rewriting bytes.
+            self.tokens = self.tokens.checked_sub(1)?;
+            fields.retain(|(key, _)| key.as_ref() != b"Type");
+            set(fields, b"Type", Value::Word(b"/Catalog".as_slice().into()));
+            self.remaining_bytes = self.remaining_bytes.checked_sub(
+                copy_size(&catalog)?.checked_add(std::mem::size_of::<(ObjectId, Value<'a>)>())?
+            )?;
+            self.repaired.insert(root, catalog.clone());
+        }
+        Some(catalog)
+    }
+
     fn page_source(&self, owner: ObjectId) -> Option<&[u8]> {
         match self.xref.get(&owner)?.0 {
             Location::File(_) => Some(self.bytes),

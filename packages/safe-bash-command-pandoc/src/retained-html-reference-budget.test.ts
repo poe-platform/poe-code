@@ -9,7 +9,8 @@ const str = (c: string): Inline => ({t: "Str", c});
 const para = (...c: Inline[]): Block => ({t: "Para", c});
 const row = (text: string): [Attr, [Attr, "AlignDefault", number, number, Block[]][]] => [attr, [[attr, "AlignDefault", 1, 1, [para(str(text)), para(str("tail"))]]]];
 const fixtures: Block[][] = [
-  [para(str("<&😀".repeat(100)))],
+  // 24 × 11 escaped UTF-16 units crosses the 256-unit quota-aware flush.
+  [para(str("<&😀".repeat(24)))],
   [{t: "Header", c: [1, attr, [str("title")]]}, {t: "Header", c: [2, attr, [str("title")]]}, para({t: "Math", c: ["InlineMath", "x<y"]})],
   [para({t: "Span", c: [["id", ["wide", "x"], [["data-name", "\"&"]]], [str("value")]]})],
   [], [para(str("one two")), {t: "Plain", c: []}, para(str("last"))],

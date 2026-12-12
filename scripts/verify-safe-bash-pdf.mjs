@@ -69,11 +69,57 @@ export function verifySafeBashPdfInspection(consumer) {
   { cwd: consumer, stdio: "inherit", timeout: 60000 });
 }
 
+export function verifySafeBashPdfPreview(consumer) {
+  execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import { readFileSync } from "node:fs";
+    import { Shell } from "@poe-platform/safe-bash";
+    import { pdftoppmCommands } from "@poe-platform/safe-bash/commands/pdftoppm";
+    import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/core";
+    const base = createMemoryFuseFileSystem(), anonymous = new Set();
+    let reads = 0, readBytes = 0, spills = 0;
+    const fs = new Proxy(base, { get(owner, key) {
+      if (key === "read") return async (...args) => {
+        reads++; readBytes += args[3];
+        return owner.read(...args);
+      };
+      if (key === "createAnonymous") return async (...args) => {
+        const entry = await owner.createAnonymous(...args);
+        anonymous.add(entry.fh); spills++;
+        return entry;
+      };
+      if (key === "release") return async (...args) => {
+        await owner.release(...args); anonymous.delete(args[1]);
+      };
+      const value = Reflect.get(owner, key);
+      return typeof value === "function" ? value.bind(owner) : value;
+    } });
+    const shell = new Shell({ fs, cwd: "/" }).use(pdftoppmCommands());
+    try {
+      await writeFuseFile(base, "/input.pdf", new Uint8Array(readFileSync(process.argv[1])));
+      const result = await shell.exec("pdftoppm -scale-to 256 -png -singlefile input.pdf page", { signal: AbortSignal.timeout(120000) });
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      // The recorded PNG matches independent PDFium pixels for this 2048px RGB image.
+      assert.deepEqual(await readFuseFile(base, "/page.png"), new Uint8Array(readFileSync(process.argv[2])));
+      assert.ok(spills > 0, "Large decoded images must use caller storage");
+      assert.equal(anonymous.size, 0, "Preview must release every anonymous backing file");
+      console.log(JSON.stringify({ profile: "pdf-preview", reads, readBytes, spills }));
+      // A shared cache reads about 30 MB; a four-page override rereads 2.7 GB.
+      assert.ok(reads < 4096, "Preview must not reread image pages for each output row");
+      assert.ok(readBytes < 48 * 1024 * 1024, "Preview read amplification must stay bounded");
+    } finally { await shell.dispose(); await base.destroy(); }
+  `, ...["input.pdf", "preview.png"].map(name =>
+    fileURLToPath(new URL("./fixtures/pdf-preview/" + name, import.meta.url)))],
+  { cwd: consumer, stdio: "inherit", timeout: 130000 });
+}
+
 // Run against the installed tarball, with its real exports and sideEffects.
 export async function verifySafeBashPdf(consumer) {
   consumer = path.resolve(consumer);
   verifySafeBashPdfVisibility(consumer);
   verifySafeBashPdfInspection(consumer);
+  verifySafeBashPdfPreview(consumer);
   // Bidirectional text support predates FUSE (76705d3c21): 16,412 installed
   // bytes, including 12,474 from bidi-js. Keep 2% headroom for this export.
   for (const [name, budget] of [["cosNull", 512], ["formatExtractedPageText", 16741]]) {

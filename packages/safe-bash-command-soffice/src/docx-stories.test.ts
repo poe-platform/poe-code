@@ -49,8 +49,8 @@ function variants(title = "on", even = "on", missing = "") {
   return createStoredZipArchive(entries);
 }
 
-const modes = ["sync", "async", "retained", "soffice", "libreoffice"] as const;
-async function convert(mode: typeof modes[number], input: Uint8Array, previous?: Uint8Array) {
+const modes = ["sync", "soffice"] as const;
+async function convert(mode: typeof modes[number] | "async" | "retained" | "libreoffice", input: Uint8Array, previous?: Uint8Array) {
   const files = new Map([["/doc.docx", input]]), fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/doc.docx", input);
   if (previous) { files.set("/doc.pdf", previous); await writeFuseFile(fs, "/doc.pdf", previous); }
@@ -63,6 +63,29 @@ async function convert(mode: typeof modes[number], input: Uint8Array, previous?:
   assert.deepEqual(buffered ? files.get("/doc.docx") : await readFuseFile(fs, "/doc.docx"), input);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), buffered && !previous ? ["doc.docx"] : ["doc.docx", "doc.pdf"]);
   return { result, diagnostic, output: buffered ? files.get("/doc.pdf")! : await readFuseFile(fs, "/doc.pdf") };
+}
+
+for (const mode of ["async", "retained", "libreoffice"] as const) {
+  it(`preserves DOCX page stories through the ${mode} wrapper`, async () => {
+    const input = variants();
+    const actual = await convert(mode, input), expected = await convert("soffice", input);
+    assert.equal(actual.result.exitCode, 0, actual.diagnostic);
+    assert.equal(expected.result.exitCode, 0, expected.diagnostic);
+    assert.equal(actual.diagnostic, expected.diagnostic);
+    const pdf = PdfDocument.load(actual.output), reference = PdfDocument.load(expected.output);
+    assert.equal(pdf.pageCount, 3);
+    assert.equal(reference.pageCount, 3);
+    for (let page = 0; page < 3; page++) {
+      assert.deepEqual(pdf.getPage(page).evaluateDisplayList(), reference.getPage(page).evaluateDisplayList());
+    }
+  });
+  it(`rejects missing DOCX stories atomically through the ${mode} wrapper`, async () => {
+    const previous = Uint8Array.of(1, 2, 3);
+    const {result, diagnostic, output} = await convert(mode, document(undefined, "missing-part"), previous);
+    assert.equal(result.exitCode, 1);
+    assert.ok(diagnostic.toLowerCase().includes("header"), diagnostic);
+    assert.deepEqual(output, previous);
+  });
 }
 
 for (const mode of modes) it(`preserves direct run formatting in every DOCX page story (${mode})`, async () => {

@@ -1090,6 +1090,7 @@ pub(super) fn recovery_warnings(bytes: &[u8], password: &str, input: &str, inspe
         let valid_page_tree = catalog.as_ref().and_then(|catalog| catalog.get(b"Pages"))
             .and_then(|pages| objects.lookup_object(pages))
             .is_some_and(|(_, pages, stream)| matches!(pages, Value::Dict(_)) && stream.is_none());
+        let mut content_ids = std::collections::VecDeque::new();
         if valid_page_tree && matches!(inspection, RecoveryInspection::Pages | RecoveryInspection::PageContents | RecoveryInspection::All { pages: true }) {
             if let Some(root) = trailer.get(b"Root").and_then(Value::reference)
                 && let Some((pages, tree, warnings)) = objects.repair_pages(root, 0, input) {
@@ -1097,13 +1098,13 @@ pub(super) fn recovery_warnings(bytes: &[u8], password: &str, input: &str, inspe
                 if matches!(inspection, RecoveryInspection::PageContents) {
                     for id in pages {
                         let Some(page) = objects.page_dict(id, &tree) else { continue; };
-                        let Some((_, contents, stream)) = page.get(b"Contents").and_then(|v| objects.lookup_object(v)) else { continue; };
-                        match (contents, stream) {
-                            (dict, Some(cursor)) => { objects.stream(&dict, cursor); }
-                            (Value::Array(items), None) => {
+                        let Some((owner, contents, stream)) = page.get(b"Contents").and_then(|v| objects.lookup_object(v)) else { continue; };
+                        match (owner, contents, stream) {
+                            (Some(id), _, Some(_)) => { content_ids.push_back(id); }
+                            (_, Value::Array(items), None) => {
                                 for item in items {
-                                    if let Some((_, dict, Some(cursor))) = objects.lookup_object(&item) {
-                                        objects.stream(&dict, cursor);
+                                    if let Some((Some(id), _, Some(_))) = objects.lookup_object(&item) {
+                                        content_ids.push_back(id);
                                     }
                                 }
                             }
@@ -1127,8 +1128,8 @@ pub(super) fn recovery_warnings(bytes: &[u8], password: &str, input: &str, inspe
             _ => BTreeSet::new(),
         };
         let mut visited = BTreeSet::new();
-        while let Some(id) = ids.pop_first() {
-            visited.insert(id);
+        while let Some(id) = content_ids.pop_front().or_else(|| ids.pop_first()) {
+            if !visited.insert(id) { continue; }
             if matches!(inspection, RecoveryInspection::All { .. })
                 && matches!(objects.xref.get(&id).map(|row| row.0), Some(Location::Missing))
                 && !objects.repaired.contains_key(&id)
@@ -1138,7 +1139,21 @@ pub(super) fn recovery_warnings(bytes: &[u8], password: &str, input: &str, inspe
             let count = objects.xref.len();
             if let Some((node, mut cursor)) = objects.object(id) {
                 cursor.skip();
-                if cursor.0.starts_with(b"stream") { objects.stream(&node, cursor); }
+                if cursor.0.starts_with(b"stream") && let Some(stream) = objects.stream(&node, cursor) {
+                    let start = stream.as_ptr() as usize - bytes.as_ptr() as usize;
+                    // A declared length can preserve the stream even when its
+                    // object terminator is missing. Warn only on inspection.
+                    if !objects.recovered_streams.contains(&start) {
+                        let mut end = Cursor(&bytes[start + stream.len()..]);
+                        if end.keyword(b"endstream", &mut objects.remaining_bytes) == Some(true)
+                            && end.keyword(b"endobj", &mut objects.remaining_bytes) == Some(false)
+                        {
+                            objects.recovery_warning(id,
+                                format!(" (object {} {}, offset {})", id.0, id.1, bytes.len() - end.0.len()),
+                                "expected endobj".into());
+                        }
+                    }
+                }
             }
             if matches!(inspection, RecoveryInspection::All { .. }) && objects.xref.len() != count {
                 ids.extend(objects.xref.keys().filter(|id| !visited.contains(*id)).copied());

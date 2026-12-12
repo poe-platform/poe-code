@@ -172,6 +172,82 @@ fn qpdf_recovers_the_first_stream_marker_without_truncating_declared_payloads() 
 }
 
 #[test]
+fn qpdf_retains_declared_streams_without_endobj_and_warns_only_when_inspected() {
+    use mcp_protocol_rust::json::{self, Value};
+    use safe_bash_rust::{commands::archive::base64_decode, vfs::stream_string_to_bytes};
+    let fixtures = json::parse(include_bytes!("fixtures/stream-recovery.json"), Default::default()).unwrap();
+    let Value::String(pdf) = fixtures.get("cases").unwrap().get("declared").unwrap().get("pdf").unwrap() else { panic!() };
+    let source = base64_decode(&String::from_utf16(pdf).unwrap()).unwrap();
+    // Native QPDF 12.4.2 retains this stream with or without a later physical stream.
+    for reconstructed in [false, true] {
+        for later_stream in [false, true] {
+            let mut input = source[..source.windows(5).position(|part| part == b"xref\n").unwrap()].to_vec();
+            let marker = b"payloadendstream\nendobj";
+            let at = input.windows(marker.len()).position(|part| part == marker).unwrap() + marker.len() - 6;
+            input.drain(at..at + 6);
+            if later_stream {
+                let marker = b"5 0 obj\n4\nendobj";
+                let at = input.windows(marker.len()).position(|part| part == marker).unwrap();
+                input.splice(at..at + marker.len(), b"5 0 obj\n<< /Length 1 >>\nstream\nZendstream\nendobj".iter().copied());
+            }
+            let xref = input.len();
+            if !reconstructed {
+                input.extend_from_slice(b"xref\n0 6\n0000000000 65535 f \n");
+                for number in 1..=5 {
+                    let header = format!("{number} 0 obj");
+                    let offset = input.windows(header.len()).position(|part| part == header.as_bytes()).unwrap();
+                    input.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+                }
+            }
+            input.extend_from_slice(b"trailer\n<< /Size 6 /Root 1 0 R >>\n");
+            if !reconstructed { input.extend_from_slice(format!("startxref\n{xref}\n").as_bytes()); }
+            input.extend_from_slice(b"%%EOF\n");
+            let fs = Arc::new(MemoryVfs::new());
+            run_fuse_future(write_fuse_file(&fs.fuse(), b"/in.pdf", &input, &Default::default())).unwrap();
+            let mut shell = Shell::new(Arc::new(fs.fuse()), ShellOptions { cwd: Some("/".into()), mode: BackendMode::NativeOnly, ..Default::default() });
+            let reconstruction = if reconstructed { "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\n" } else { "" };
+            let pages = shell.exec("qpdf in.pdf --show-npages").unwrap();
+            assert_eq!((pages.exit_code, pages.stdout.as_str()), (if reconstructed { 3 } else { 0 }, "1\n"));
+            let index = shell.exec("qpdf in.pdf --show-xref").unwrap();
+            assert!(index.stdout.contains("4/0: uncompressed; offset = 218\n"), "{reconstructed}/{later_stream}: {index:?}");
+            for result in [&pages, &index] { assert_eq!(result.stderr, if reconstructed { format!("{reconstruction}qpdf: operation succeeded with warnings\n") } else { String::new() }); }
+            let raw = shell.exec("qpdf in.pdf --show-object=4 --raw-stream-data").unwrap();
+            assert_eq!(raw.exit_code, 3, "{reconstructed}/{later_stream}: {raw:?}");
+            assert_eq!(stream_string_to_bytes(&raw.stdout), b"A\0\xff endstream ignored\r\nreal payload");
+            let warning = "WARNING: in.pdf (object 4 0, offset 296): expected endobj\n";
+            assert_eq!(raw.stderr, format!("{reconstruction}{warning}qpdf: operation succeeded with warnings\n"));
+            assert!(!raw.used_typescript_bridge);
+            let pages_json = shell.exec("qpdf in.pdf --json --json-key=pages").unwrap();
+            assert_eq!((pages_json.exit_code, pages_json.stderr.as_str()), (3, raw.stderr.as_str()));
+            let written = shell.exec("qpdf in.pdf --stream-data=uncompress out.pdf").unwrap();
+            assert_eq!(written.exit_code, 3, "{reconstructed}/{later_stream}: {written:?}");
+            assert!(written.stderr.contains(warning));
+            let pages = shell.exec("qpdf out.pdf --show-pages").unwrap();
+            let stream = pages.stdout.split("  content:\n").nth(1).unwrap().split_whitespace().next().unwrap();
+            let reopened = shell.exec(&format!("qpdf out.pdf --show-object={stream} --raw-stream-data")).unwrap();
+            assert_eq!((reopened.exit_code, reopened.stderr.as_str()), (0, ""));
+            assert_eq!(reopened.stdout, raw.stdout);
+            assert_eq!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(), input);
+            if reconstructed && later_stream {
+                // Native diagnostics follow content reference order and warn once per object.
+                for (from, to) in [
+                    (b"/Contents 4 0 R".as_slice(), b"/Contents [5 0 R 4 0 R 5 0 R]".as_slice()),
+                    (b"Zendstream\nendobj".as_slice(), b"Zendstream\n".as_slice()),
+                ] {
+                    let at = input.windows(from.len()).position(|part| part == from).unwrap();
+                    input.splice(at..at + from.len(), to.iter().copied());
+                }
+                run_fuse_future(write_fuse_file(&fs.fuse(), b"/in.pdf", &input, &Default::default())).unwrap();
+                let result = shell.exec("qpdf in.pdf --json --json-key=pages").unwrap();
+                assert_eq!(result.exit_code, 3);
+                assert_eq!(result.stderr, format!("{reconstruction}WARNING: in.pdf (object 5 0, offset 353): expected endobj\nWARNING: in.pdf (object 4 0, offset 310): expected endobj\nqpdf: operation succeeded with warnings\n"));
+                assert_eq!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(), input);
+            }
+        }
+    }
+}
+
+#[test]
 fn qpdf_reconstruction_defers_unrelated_stream_length_warnings() {
     use mcp_protocol_rust::json::{self, Value};
     use safe_bash_rust::commands::archive::base64_decode;

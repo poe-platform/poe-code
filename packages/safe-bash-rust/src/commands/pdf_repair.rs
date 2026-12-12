@@ -50,6 +50,7 @@ pub(super) fn scan<'a>(
         probes = probes.checked_sub(start - candidate.0.len())?;
         let Some(value) = value else { continue };
         let mut stream_contents = None;
+        let mut declared_stream = false;
         let mut xref_stream = false;
         if let Some((number, generation)) = id {
             candidate.skip();
@@ -60,6 +61,7 @@ pub(super) fn scan<'a>(
                     // they occur inside the payload of an unfiltered stream.
                     let start = raw.as_ptr() as usize - bytes.as_ptr() as usize;
                     stream_contents = Some(Cursor(&bytes[start..]));
+                    declared_stream = !objects.recovered_streams.contains(&start);
                 }
                 // stream() borrows this exact range and repairs a bad /Length.
                 // Validate the outer object before scanning or skipping its payload.
@@ -83,7 +85,7 @@ pub(super) fn scan<'a>(
                 }
                 xref_stream = value.get(b"Type").and_then(Value::word) == Some(b"/XRef");
             }
-            if !candidate.keyword(b"endobj", &mut objects.remaining_bytes)? {
+            if !candidate.keyword(b"endobj", &mut objects.remaining_bytes)? && !declared_stream {
                 continue;
             }
             if qpdf && candidate.0.iter().all(|b| matches!(b, 0 | 9 | 10 | 12 | 13 | 32)) {

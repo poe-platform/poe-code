@@ -183,6 +183,9 @@ jobs:
           if [ "$PACKAGE" = safe-bash ]; then
             npx --no-install turbo run build lint --filter="./packages/$PACKAGE"
             npm run test:release --workspace=@poe-platform/safe-bash
+          elif [ "$PACKAGE" = safe-fs ] && [ "${{ inputs.publish }}" = true ]; then
+            npx --no-install turbo run build lint --filter="./packages/$PACKAGE" --force
+            npm run test:release --workspace=@poe-code/safe-fs
           else
             npx --no-install turbo run build lint test:unit --filter="./packages/$PACKAGE" --force=${{ inputs.package == 'safe-fs' }}
           fi

@@ -11,7 +11,7 @@
     "test:unit": "cd ../.. && vitest run packages/agent-eval/src"
   },
   "dependencies": {
-    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.3",
+    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.14",
     "@poe-code/experiment-loop": "*",
     "@poe-code/pipeline": "*",
     "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.3",

@@ -25,7 +25,7 @@
   ],
   "dependencies": {
     "@poe-code/agent-harness": "*",
-    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.3",
+    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.14",
     "@poe-code/experiment-loop": "*",
     "@poe-code/frontmatter": "npm:@poe-platform/frontmatter@0.0.1",
     "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.3",

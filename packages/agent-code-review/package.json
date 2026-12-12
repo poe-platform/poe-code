@@ -28,7 +28,7 @@
     "dist"
   ],
   "dependencies": {
-    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.3",
+    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.14",
     "@poe-code/config-extends": "npm:@poe-platform/config-extends@0.0.2",
     "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.3",
     "github-review": "*",

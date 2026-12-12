@@ -319,7 +319,7 @@ export class RetainedPdf {
     }
     await this.append(`${formatPdfNumber(width)} 0 0 ${formatPdfNumber(height)} ${formatPdfNumber(x)} ${formatPdfNumber(y)} cm\n/Image${this.imageCount} Do\nQ\n`); this.imageCount++;
   }
-  async save(options: {title?: string; creator: string; width?: number; height?: number; filterOptions?: string | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
+  async save(options: {title?: string | { position: number; size: number } | undefined; creator: string; width?: number; height?: number; filterOptions?: string | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
     const pageSize = this.pageSize.bind(this);
     const {destinations, links, pageLinks} = this;
     const {storage, context, signal, encoder, pages, shapedLines, shapedLineCount, images, pageImages, imageCount, pageCount, unicodeMappings, annotations, pageAnnotations, pageGraphicsStates, standardFonts, embeddedFonts, outlines, tags} = this;
@@ -374,7 +374,7 @@ export class RetainedPdf {
     signal.throwIfAborted();
     archiveFonts.set(name, pdfaStandardFont(fontObjects, name));
   }
-  const metadata = archival ? pdfaMetadata(fontObjects, {producer: "@poe-code/pdf-ast", ...(!copied ? {title, creator} : {})}) : {};
+  const metadata: Partial<ReturnType<typeof pdfaMetadata>> = archival ? pdfaMetadata(fontObjects, {producer: "@poe-code/pdf-ast", ...(!copied ? {title: typeof title === "object" ? "" : title, creator} : {})}) : {};
   const unicodeDictionary = cosDict({Type: cosName("Font"), Subtype: cosName("Type0"), BaseFont: cosName("HeiseiMin-W3"), Encoding: cosName("UniJIS-UTF16-H"),
     DescendantFonts: cosArray([cosDict({Subtype: cosName("CIDFontType0"), BaseFont: cosName("HeiseiMin-W3"), CIDSystemInfo: cosDict({Registry: cosString("Adobe"), Ordering: cosString("Japan1"), Supplement: cosNumber(6)})})]), ToUnicode: cosRef(unicodeFont + 3)});
   const archivalUnicode = archival && unicode ? pdfaCjkFont(fontObjects, unicodeDictionary) : undefined;
@@ -461,12 +461,47 @@ export class RetainedPdf {
       yield encoder.encode(" >> >>\n");
     }
   }
+  async function* titleText() {
+    if (typeof title !== "object") return;
+    const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+    for (let at = 0; at < title.size; at += 4096) {
+      signal.throwIfAborted();
+      yield decoder.decode(await storage.read(title.position + at, Math.min(4096, title.size - at)), {stream: true});
+    }
+    yield decoder.decode();
+  }
+  async function* info() {
+    yield encoder.encode("<< /Producer ");
+    yield serializeCosNodeBytes(cosString("@poe-code/pdf-ast"));
+    yield encoder.encode(" /Creator ");
+    yield serializeCosNodeBytes(cosString(creator));
+    yield encoder.encode(" /Title <FEFF");
+    for await (const text of titleText()) {
+      let hex = "";
+      for (let i = 0; i < text.length; i++) hex += text.charCodeAt(i).toString(16).padStart(4, "0");
+      yield encoder.encode(hex);
+    }
+    yield encoder.encode("> >>");
+  }
+  async function* xmpTitle() {
+    const original = fontObjects.resolve(metadata.Metadata);
+    if (original?.kind !== "stream") return;
+    // pdfaMetadata emitted an empty title; insert retained text into that slot.
+    const xml = new TextDecoder().decode(original.rawBytes);
+    const start = xml.indexOf('<rdf:li xml:lang="x-default">') + '<rdf:li xml:lang="x-default">'.length;
+    yield encoder.encode(xml.slice(0, start));
+    for await (const text of titleText()) yield encoder.encode(text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"));
+    yield encoder.encode(xml.slice(start));
+  }
   let kidsLength = 0; for await (const bytes of kids()) kidsLength += bytes.length;
   async function* objects(): AsyncGenerator<PdfRetainedOutputObject | PdfSerializedOutputObject> {
     yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...metadata, ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
       ...(tags ? {StructTreeRoot: cosRef(structureRoot), MarkInfo: cosDict({Marked: {kind: "boolean", value: true}})} : {}) }));
     yield { objectNumber: 2, generationNumber: 0, body: { length: kidsLength, chunks: kids() } };
-    yield object(3, cosDict({ Producer: cosString("@poe-code/pdf-ast"), ...(!copied ? { ...(title === undefined ? {} : {Title: cosString(title)}), Creator: cosString(creator) } : {}) }));
+    if (typeof title === "object" && !copied) {
+      let length = 0; for await (const bytes of info()) length += bytes.length;
+      yield { objectNumber: 3, generationNumber: 0, body: { length, chunks: info() } };
+    } else yield object(3, cosDict({ Producer: cosString("@poe-code/pdf-ast"), ...(!copied ? { ...(typeof title !== "string" ? {} : {Title: cosString(title)}), Creator: cosString(creator) } : {}) }));
     for (const [index, name] of (["Helvetica", "Helvetica-Bold"] as const).entries()) yield object(4 + index, archiveFonts.get(name) ?? createStandard14FontDict(name));
     for (let index = 0; index < outputPages; index++) {
       const page = selectedPages?.[index] ?? index;
@@ -539,7 +574,18 @@ export class RetainedPdf {
         chunks: (async function* () { yield prefix; yield* readChain(storage, unicodeMappings.first, signal); yield suffix; })()
       }};
     }
-    yield* fontObjects.objects.values();
+    for (const object of fontObjects.objects.values()) {
+      if (typeof title === "object" && !copied && metadata.Metadata?.objectNumber === object.objectNumber) {
+        let length = 0; for await (const bytes of xmpTitle()) length += bytes.length;
+        async function* body() {
+          yield encoder.encode(`<< /Type /Metadata /Subtype /XML /Length ${length} >>\nstream\n`);
+          yield* xmpTitle();
+          yield encoder.encode("\nendstream");
+        }
+        let bodyLength = 0; for await (const bytes of body()) bodyLength += bytes.length;
+        yield { objectNumber: object.objectNumber, generationNumber: 0, body: {length: bodyLength, chunks: body()} };
+      } else yield object;
+    }
     if (outlineSize) for (let index = 0; index <= outlineCount; index++) {
       signal.throwIfAborted();
       if (index && !await getTree(index, 6)) continue;

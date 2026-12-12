@@ -31,7 +31,7 @@ import type { RetainedSofficeContext } from "./retained-input.js";
 /** Preserve Writer's wrapping and page layout while words, page content and
  * output objects live in caller storage, including arbitrarily long words. */
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
-  title: string, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
+  title: string | { position: number; size: number } | undefined, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
   const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
   let exportNotes = true;
   if (filterOptions?.trim().startsWith("{")) {

@@ -153,7 +153,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         if (format === "docx" && input.toLowerCase().endsWith(".docx")) output = source;
         else if (format === "docx" || document) {
           let archive;
-          try { archive = document ? format === "odt" ? await retainTextOdt(storage, document, signal) : await retainTextPdf(storage, document, document.snapshot(), stem, context, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1)) : await retainOfficeXml(storage, (async function* () {
+          try { archive = document ? format === "odt" ? await retainTextOdt(storage, document, signal) : await retainTextPdf(storage, document, document.snapshot(), isWordPackage(input) || input.toLowerCase().endsWith(".odt") ? document.documentTitle : stem, context, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1)) : await retainOfficeXml(storage, (async function* () {
             for (let offset = 0; offset < text.size; offset += 16384) {
               signal.throwIfAborted();
               yield new Uint8Array(await storage.read(text.position + offset, Math.min(16384, text.size - offset)));

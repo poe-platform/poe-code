@@ -1,3 +1,4 @@
+import { retainDocumentTitle } from "./retained-document-title.js";
 import { retainTextPdf } from "./retained-pdf.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { OdtDocxParts } from "./retained-odt-docx-parts.js";
@@ -23,6 +24,7 @@ interface OdtOutput { readonly paragraphSeparator?: string; readonly plainText?:
 export async function retainOdtText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, options: OdtOutput = {}): Promise<SofficeSnapshot> {
   const { signal } = context, codec = createZipCodec();
   const limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
+  let metadata: SofficeSnapshot | undefined;
   let content: SofficeSnapshot | undefined, styles: SofficeSnapshot | undefined;
   const resources = new SpanMap(storage, signal);
   await codec.readZipArchive({ size: source.size, read: (offset, maximum) => storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)) }, limits, signal, {
@@ -33,6 +35,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         signal.throwIfAborted();
         if (entry.name === "content.xml" || options.plainText && entry.name === "styles.xml" || options.blocks || options.docx) { await storage.append(bytes); size += bytes.length; }
       }
+      if (options.blocks && entry.name === "meta.xml") metadata = { position, size };
       if (entry.name === "content.xml") content = { position, size };
       if ((options.plainText || options.blocks || options.docx) && entry.name === "styles.xml") styles = { position, size };
       if (options.blocks || options.docx) {
@@ -51,6 +54,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
   let failed = true;
   try {
     if (options.blocks) {
+      if (metadata) options.blocks.documentTitle = await retainDocumentTitle(storage, metadata, context);
       const styleXml = styles ? await open(styles) : undefined;
       try {
         if (styleXml) options.blocks.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, options.blocks);

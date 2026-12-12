@@ -26,7 +26,7 @@ export interface RetainedTextBlocks {
   readonly hasAlignedTextFrames?: boolean;
   readonly hasKeepNext?: boolean;
   keepNext?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
-  textFrame?(snapshot: RetainedTextSnapshot, index: number): Promise<{x: number; y: number; width: number; height: number; first: boolean; verticalAlign?: string | undefined} | undefined>;
+  textFrame?(snapshot: RetainedTextSnapshot, index: number): Promise<{x: number; y: number; width: number; height: number; first: boolean; rotation: number; verticalAlign?: string | undefined} | undefined>;
   paragraphFill?(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined>;
   paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined}>;
   bottomBorder?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxParagraphBorder | undefined>;

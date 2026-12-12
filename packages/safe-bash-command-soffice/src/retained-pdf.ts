@@ -460,6 +460,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       continue;
     }
     const flowY = y;
+    let frameTransform: number[] | undefined;
+    if (frame?.rotation) {
+      const cos = Math.cos(frame.rotation), sin = Math.sin(frame.rotation), top = height - frame.y;
+      // Keep wrapping in the frame's unrotated coordinates; rotate around its inset origin.
+      frameTransform = [cos, sin, -sin, cos, frame.x - cos * frame.x + sin * top, top - sin * frame.x - cos * top];
+      if (!measuring) await pdf.append(`q\n${frameTransform.map(formatPdfNumber).join(" ")} cm\n`);
+    }
     if (frame) {
       left = frame.x; contentWidth = frame.width;
       y = frame.first ? height - frame.y : frameY;
@@ -685,7 +692,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         ? Math.max(0, lineWidth(firstLine) - units / unitScale) / gaps : 0;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
       const finishLink = async () => {
-        if (link) await pdf.link(link.uri, [link.left, y - descent, link.right, y + ascent]);
+        if (link) {
+          const corners = [[link.left, y - descent], [link.right, y - descent], [link.right, y + ascent], [link.left, y + ascent]]
+            .map(([x, y]) => frameTransform ? [frameTransform[0]! * x! + frameTransform[2]! * y! + frameTransform[4]!,
+              frameTransform[1]! * x! + frameTransform[3]! * y! + frameTransform[5]!] : [x!, y!]);
+          await pdf.link(link.uri, [Math.min(...corners.map(p => p[0]!)), Math.min(...corners.map(p => p[1]!)),
+            Math.max(...corners.map(p => p[0]!)), Math.max(...corners.map(p => p[1]!))]);
+        }
         link = undefined;
       };
       const highlight = async (width: number, size: number, bold: boolean, italic: boolean, family: DocxFontFamily | undefined, color: boolean | string, rise = 0) => {
@@ -817,6 +830,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     if (pdf.tags) await pdf.append(pdf.tags.end());
     if (frame) {
+      if (frameTransform) await pdf.append("Q\n");
       frameY = y + size;
       y = flowY; ({contentWidth, left} = layout);
       continue;

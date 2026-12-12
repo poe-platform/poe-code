@@ -200,7 +200,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (token.kind === "text") yield* xml.read(token.range);
     }
   })(), signal);
-  let textFrame: {x: number; y: number; width: number; height: number; first: boolean; verticalAlign?: string | undefined} | undefined;
+  let textFrame: {x: number; y: number; width: number; height: number; first: boolean; rotation: number; verticalAlign?: string | undefined} | undefined;
   let tableFrame: typeof textFrame;
   let firstParagraph: number | undefined, lastParagraph: number | undefined;
   const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement, cell = false) => {
@@ -459,7 +459,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             const left = padding.left ?? 72 / 2.54 / 4, top = padding.top ?? 72 / 2.54 / 8;
             const position = odtFramePosition(await attribute(element, "x"), await attribute(element, "y"), await attribute(element, "transform", 4096));
             tableFrame = {...position, width: odtLength(width), height: odtLength(height), first: true};
-            textFrame = {x: position.x + left, y: position.y + top,
+            const cos = Math.cos(position.rotation), sin = Math.sin(position.rotation);
+            textFrame = {x: position.x + cos * left + sin * top, y: position.y - sin * left + cos * top,
+              rotation: position.rotation,
               width: odtLength(width) - left - (padding.right ?? 72 / 2.54 / 4),
               height: odtLength(height) - top - (padding.bottom ?? 72 / 2.54 / 8), first: true,
               verticalAlign: await verticalAlign(await attribute(element, "style-name", 4096))};

@@ -169,7 +169,9 @@ for (const route of ["sync", "soffice"] as const) {
 
 // LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2) oracle:
 // Arial 11pt: 12.65pt single / 25.3pt double; Arial 24pt: 27.6pt single.
-for (const route of routes) for (const [name, advance, size, lines] of [
+// Only fixture labels changed from "Line NN" to "LNN"; line counts and formatting are unchanged.
+// Recorded metrics are retained; the LibreOffice oracle was not rerun for the shortened labels.
+for (const route of ["sync", "bytes"] as const) for (const [name, advance, size, lines] of [
   ["11-240", 12.65, 11, 20], ["11-480", 25.3, 11, 20],
   ["24-240", 27.6, 24, 20], ["50-lines", 12.65, 11, 50]
 ] as const) it(`matches font-metric oracle (${route}, ${name})`, async () => {
@@ -179,7 +181,7 @@ for (const route of routes) for (const [name, advance, size, lines] of [
   assert.ok(glyphs.every(g => g.fontSize === size));
   const baselines = [...new Set(glyphs.map(g => g.baselineY))];
   assert.equal(baselines.length, lines);
-  assert.equal(glyphs.map(g => g.unicode).join(""), Array.from({length: lines}, (_, index) => `Line ${String(index + 1).padStart(2, "0")}`).join(""));
+  assert.equal(glyphs.map(g => g.unicode).join(""), Array.from({length: lines}, (_, index) => `L${String(index + 1).padStart(2, "0")}`).join(""));
   for (let index = 1; index < baselines.length; index++)
     assert.ok(Math.abs(baselines[index - 1]! - baselines[index]! - advance) < 0.051);
 });

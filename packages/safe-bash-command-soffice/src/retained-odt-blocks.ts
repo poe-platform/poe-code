@@ -743,6 +743,21 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
   };
   let presentation = false;
+  async function* visibleDrawings(first: number, end: number): AsyncGenerator<OfficeElement> {
+    while (first < end) {
+      const drawings = index.elements(first, end, ["g", "p", "h", "table", "frame", "notes", "ellipse", "circle", "line", "rect"], true);
+      first = end;
+      for await (const element of drawings) {
+        const tag = await index.name(element.name);
+        if (tag === "notes") continue;
+        const display = await attribute(element, "display");
+        if (display === "none" || display === "printer") continue;
+        // Enter visible groups without a nesting stack; hidden groups are skipped whole.
+        if (tag === "g") { first = element.open + 1; break; }
+        yield element;
+      }
+    }
+  }
   async function* elements(): AsyncGenerator<OdtListElement> {
     for await (const body of index.elements(0, index.count, ["presentation"])) {
       presentation = true;
@@ -803,12 +818,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           const first = blocks.snapshot().count;
           const name = await index.attribute(page, "name");
           if (!notes && name?.length) await blocks.setPageOutline(first, xml.value(name, true));
-          for await (const element of index.elements(content ? content.open + 1 : page.end, content?.end ?? page.end, ["p", "h", "table", "frame", "notes", "ellipse", "circle", "line", "rect"], true)) {
+          for await (const element of visibleDrawings(content ? content.open + 1 : page.end, content?.end ?? page.end)) {
             const tag = await index.name(element.name);
-            if (tag === "notes") continue;
-            // Impress PDF export selects visible objects, including their descendants.
-            const display = await attribute(element, "display");
-            if (display === "none" || display === "printer") continue;
             if (tag === "rect") {
               await rectangle(element);
               yield* index.elements(element.open + 1, element.end, ["p", "h", "table"], true);

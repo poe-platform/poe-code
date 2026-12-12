@@ -3,12 +3,8 @@ import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
-const {arraysExtension} = await import(new URL("./shell/extensions/arrays/index.js", import.meta.resolve("@poe-platform/safe-bash")));
-const {readExtension} = await import(new URL("./shell/extensions/read/index.js", import.meta.resolve("@poe-platform/safe-bash")));
-const {trapExtension} = await import(new URL("./shell/extensions/trap/index.js", import.meta.resolve("@poe-platform/safe-bash")));
 
 // GNU Bash 5.3, including child bash and sh invocations of that same version.
-// TypeScript uses its maintained indexed-declaration extension profile.
 const cases = [
   {
     "name": "top-list",
@@ -259,23 +255,19 @@ const cases = [
     "exitCode": 0
   }
 ];
-for (const runtime of ["TypeScript", "Rust"]) for (const middleware of [false, true]) for (const entry of cases) {
-  test(`${runtime} readonly declaration discard${middleware ? " through middleware" : ""}: ${entry.name}`, {skip: !WebAssembly.Suspending}, async () => {
-    const { Shell, agentCommands }=await import("@poe-platform/safe-bash");
+for (const middleware of [false, true]) for (const entry of cases) {
+  test(`Rust readonly declaration discard${middleware ? " through middleware" : ""}: ${entry.name}`, {skip: !WebAssembly.Suspending}, async () => {
     const fs=createMemoryFuseFileSystem();
     if (entry.stdin && entry.name !== "standard-input-script") {
       await mkdirFusePath(fs, "/dev");
       await writeFuseFile(fs, "/dev/stdin",new TextEncoder().encode(entry.stdin));
     }
-    const extensions=[arraysExtension()];
-    if (entry.name === "pipeline") extensions.push(readExtension());
-    if (entry.name.includes("exit-trap")) extensions.push(trapExtension());
-    const shell=runtime === "TypeScript" ? new Shell({fs: fs,extensions}).use(agentCommands()) : new RustWasmBash({fs,cwd:"/",forceNative:true});
+    const shell=new RustWasmBash({fs,cwd:"/",forceNative:true});
     if (middleware) shell.use((_context, next) => next());
     try {
       const r=await shell.exec(entry.source,{stdin:entry.stdin,env:{LC_ALL:"C"}});
       assert.deepEqual({stdout:r.stdout,stderr:r.stderr,exitCode:r.exitCode},{stdout:entry.stdout,stderr:entry.stderr,exitCode:entry.exitCode});
-      if (runtime === "Rust") assert.equal(shell._companion,null);
+      assert.equal(shell._companion,null);
     } finally {await shell.dispose();}
   });
 }

@@ -943,6 +943,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let paint = defaultPaint;
       const shaped = bidi && end > first ? bidi.line(Number(await words.get(BigInt(first * 9))),
         Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)))) : undefined;
+      let hasRevision = !!shaped?.glyphs.some(glyph => glyph.style?.revision);
       // DOCX start/end indentation follows paragraph direction; justification stays physical.
       const lineLeft = columnLeft() + (rtl ? (indent?.right ?? 0) + inset("left") : lineIndent(firstLine)) + (alignment && alignment !== "both" ? (lineWidth(firstLine) - (shaped?.width ?? units / unitScale)) / (alignment === "center" ? 2 : 1) : 0);
       if (pdf.tags && !hasInlineImages) await pdf.append(await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0)));
@@ -1017,6 +1018,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const offset = Number(await words.get(BigInt(word * 9)));
           while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
           const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
+          hasRevision ||= !!active?.revision;
           const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
           const rise = active?.baselineRise ?? (active?.verticalAlign === "superscript" ? runSize * 0.35 : active?.verticalAlign === "subscript" ? -runSize * 0.2 : 0);
           const leader = docxTabLeader(tabStops, x - columnLeft(), next - columnLeft(), docxRunWidth(".", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily));
@@ -1043,6 +1045,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           while (offset < limit) {
             while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
             const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
+            hasRevision ||= !!active?.revision;
             await emitBookmarks(offset);
             await emitComments(offset);
             const end = Math.min(limit, bookmark && !bookmark.done ? bookmark.value.offset : limit, comment && !comment.done ? comment.value.offset : limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
@@ -1172,6 +1175,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
         const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
         if (active?.revision && (active.underline || active.strike) && !active.math && !active.image) {
+          hasRevision = true;
           const paintSize = (active.size ?? size) * (active.verticalAlign ? 0.65 : 1);
           const width = docxRunWidth(" ", paintSize, heading || !!active.bold, !!active.italic, active.fontFamily);
           const color = active.color ? [0, 2, 4].map(i => parseInt(active.color!.slice(i, i + 2), 16) / 255).join(" ") : defaultPaint;
@@ -1182,6 +1186,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await finishLink();
       if (first === end) await pdf.append("() Tj\n");
       await pdf.append("ET\nQ\n");
+      if (hasRevision) {
+        // Writer's review mark sits 141 twips outside the text frame and spans
+        // the line box, independent of the changed run's size or indentation.
+        const x = columnLeft() - 141 / 20, top = boxTop - topInset;
+        await pdf.append(`q\n0 0 0 RG\n0.1 w\n${x} ${top} m\n${x} ${top - advance} l\nS\nQ\n`);
+      }
       if (border) {
         const borderY = y - descent - border.space - border.width / 2;
         await pdf.append(`q\n${[0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ")} RG\n${border.width} w\n${columnLeft() + (indent?.left ?? 0)} ${borderY} m\n${columnLeft() + contentWidth} ${borderY} l\nS\nQ\n`);

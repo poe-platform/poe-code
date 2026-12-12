@@ -27,13 +27,60 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
     assert.equal(pdf.pageCount, 1);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-    return {height: pdf.getPage(0).height, body: glyphs, paths: pdf.getPage(0).evaluateDisplayList().paths};
+    const paths = pdf.getPage(0).evaluateDisplayList().paths;
+    const bars = paths.filter(path => {
+      const [a, b] = path.segments;
+      return a?.kind === "move" && b?.kind === "line" && a.x === b.x && a.y !== b.y;
+    });
+    return {height: pdf.getPage(0).height, body: glyphs, paths: paths.filter(path => !bars.includes(path)), bars};
   } finally { await fs.destroy(); }
 }
 
 const changes = '<text:tracked-changes><text:changed-region text:id="i"><text:insertion/></text:changed-region><text:changed-region text:id="f"><text:format-change/></text:changed-region></text:tracked-changes>';
 const start = '<text:change-start text:change-id="i"/>';
 const end = '<text:change-end text:change-id="i"/>';
+
+// Recorded LibreOffice WASM 24.8.8.0.0: frame left 54pt, bars at 46.95pt,
+// first line top 54pt, line height 13.8pt, black stroke width 0.1pt.
+for (const route of ["command", "file"] as const) for (const [name, count] of [
+  ["odt-review-plain", 0], ["odt-review-insertion", 1], ["odt-review-deletion", 1],
+  ["odt-review-wrap/odt-review-next-insertion-wrapped", 14],
+  ["odt-review-wrap/odt-review-next-deletion-wrapped", 14],
+  ["odt-review-wrap/odt-review-next-insertion-two", 2],
+  ["odt-review-wrap/odt-review-next-deletion-two", 2]
+] as const) {
+  it(`paints only changed line margin bars: ${name} (${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/${name}.odt`, import.meta.url)));
+    const {height, body, bars} = await convert(input, route);
+    assert.equal(bars.length, count);
+    for (const [index, bar] of bars.entries()) {
+      const [a, b] = bar.segments;
+      assert.ok(a?.kind === "move" && b?.kind === "line");
+      assert.ok(Math.abs(a.x - 46.95) < 0.1);
+      assert.ok(Math.abs(height - a.y - (54 + index * 13.8)) < 0.1);
+      assert.ok(Math.abs(height - b.y - (54 + (index + 1) * 13.8)) < 0.1);
+      assert.ok(Math.abs(bar.strokeWidth - 0.1) < 0.001);
+      assert.deepEqual(bar.strokeColor, {r: 0, g: 0, b: 0});
+    }
+    assert.ok(body.map(g => g.unicode).join("").includes("Second body paragraph."));
+  });
+}
+
+it("anchors revision bars to the page text frame, independent of paragraph indentation", async () => {
+  const input = createStoredZipArchive({
+    "content.xml": encode(`<office:document-content ${namespaces}><office:body><office:text>${changes}<text:p text:style-name="Indented">${start}Changed${end}<text:line-break/>Plain line</text:p><text:p>Plain paragraph</text:p></office:text></office:body></office:document-content>`),
+    "styles.xml": encode(`<office:document-styles ${namespaces}><office:styles><style:style style:name="Indented" style:family="paragraph"><style:paragraph-properties fo:margin-left="24pt" fo:text-indent="12pt"/><style:text-properties fo:font-size="12pt" fo:font-family="Arial"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name="page"><style:page-layout-properties fo:page-width="612pt" fo:page-height="792pt" fo:margin-left="90pt" fo:margin-top="72pt" fo:margin-right="54pt" fo:margin-bottom="54pt"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="page"/></office:master-styles></office:document-styles>`)
+  });
+  const {height, body, bars} = await convert(input, "command");
+  assert.equal(bars.length, 1);
+  const [a, b] = bars[0]!.segments;
+  assert.ok(a?.kind === "move" && b?.kind === "line");
+  assert.ok(Math.abs(a.x - 82.95) < 0.1);
+  assert.ok(Math.abs(height - a.y - 72) < 0.1);
+  assert.ok(Math.abs(height - b.y - 85.8) < 0.1);
+  assert.equal(body[0]!.matrix[4], 126);
+  assert.equal(body.map(g => g.unicode).join(""), "ChangedPlain linePlain paragraph");
+});
 
 for (const route of ["command", "file"] as const) {
   it(`underlines only the supplied tracked insertion (${route})`, async () => {

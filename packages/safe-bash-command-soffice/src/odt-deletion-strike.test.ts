@@ -31,13 +31,14 @@ async function convert(body: string | Uint8Array) {
 const deleted = (text: string) => `<text:tracked-changes><text:changed-region text:id="deleted"><text:deletion><text:p>${text}</text:p></text:deletion></text:changed-region></text:tracked-changes>`;
 
 function checkStrike(display: Awaited<ReturnType<typeof convert>>, first: number, last: number) {
-  const lines = display.paths.map(path => {
+  const lines = display.paths.flatMap(path => {
     assert.equal(path.segments.length, 2);
     const [start, end] = path.segments;
     assert.ok(start?.kind === "move" && end?.kind === "line");
+    if (start.x === end.x) return [];
     assert.equal(start.y, end.y);
     assert.ok(path.strokeColor);
-    return {x: start.x, end: end.x, y: start.y};
+    return [{x: start.x, end: end.x, y: start.y}];
   });
   for (const [i, glyph] of display.glyphs.entries()) {
     const center = glyph.matrix[4] + glyph.advanceWidth / 2;

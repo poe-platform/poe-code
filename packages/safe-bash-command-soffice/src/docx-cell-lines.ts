@@ -1,5 +1,7 @@
 import {docxEmphasisMetrics, docxFontHeight, docxParagraphAscent, docxPosition} from "./docx-font-height.js";
 import {docxLineAdvance, type DocxLineSpacing} from "./docx-line-spacing.js";
+import {sameRunBorder} from "./docx-run-border.js";
+import type {DocxParagraphBorder} from "./docx-paragraph-borders.js";
 import type {DocxFontFamily} from "./docx-run-font.js";
 
 /** Greedy line spans; offsets may be UTF-8 bytes or UTF-16 units. No text is buffered. */
@@ -14,6 +16,7 @@ export class DocxCellLines {
   private breakWidth = 0;
   private beforeBreak = 0;
   private previousTracking = 0;
+  private border: DocxParagraphBorder | undefined;
   private wordTracking = 0;
   private size = 0;
   private wordSize = 0;
@@ -43,15 +46,19 @@ export class DocxCellLines {
     this.height += advance - (this.height ? 0 : leadingAdjustment);
     return {start, end, width, top, height: this.spacing ? advance - ascent + 10 - leadingAdjustment : 10 + Math.max(0, (size - 10) * 0.5)};
   }
-  *add(character: string, length: number, advance: number, size = 10, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0) {
+  *add(character: string, length: number, advance: number, size = 10, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxParagraphBorder) {
     const leadingTracking = tracking < 0 && tracking === this.previousTracking ? tracking : 0;
     advance += Math.max(0, tracking) + leadingTracking;
     this.previousTracking = tracking;
     const offset = this.spacing && imageHeight === undefined
       ? position !== undefined ? docxPosition(position, size, bold, italic, family) : emphasis ? docxEmphasisMetrics(emphasis, size, bold, italic, family) : undefined
       : undefined;
-    const ascent = imageHeight ?? offset?.ascent ?? (this.spacing ? docxParagraphAscent(size, bold, italic, family) : size);
-    const descent = offset?.descent ?? (imageHeight === undefined && this.spacing ? Math.round(docxFontHeight(size, bold, italic, family) * 20) / 20 - ascent : 0);
+    let ascent = imageHeight ?? offset?.ascent ?? (this.spacing ? docxParagraphAscent(size, bold, italic, family) : size);
+    let descent = offset?.descent ?? (imageHeight === undefined && this.spacing ? Math.round(docxFontHeight(size, bold, italic, family) * 20) / 20 - ascent : 0);
+    const clearance = border ? border.width + border.space : 0;
+    if (!sameRunBorder(this.border, border)) advance += 2 * clearance;
+    this.border = border;
+    ascent += clearance; descent += clearance;
     this.emptyAscent = ascent;
     this.emptyDescent = descent;
     if (character === '\n' || character === '\r') {
@@ -60,6 +67,7 @@ export class DocxCellLines {
       this.position += length;
       this.start = this.end = this.breakEnd = this.position;
       this.previousTracking = this.wordTracking = 0;
+      this.border = undefined;
       this.width = this.inkWidth = this.size = this.wordSize = this.descent = this.wordDescent = 0;
       return;
     }

@@ -483,7 +483,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         const reference = resolveNotes.has(name);
         const characterSpacing = !reference && !math && !image ? Number(await runProperties?.spacing.get(BigInt(run.name.start)) ?? 2147483648n) - 2147483648 : 0;
-        const runBorder = !table && !reference && !math && !image && !pageField ? unpackRunBorder(await runProperties?.borders.get(BigInt(run.name.start)) ?? 0n) : undefined;
+        const runBorder = !reference && !math && !image && !pageField ? unpackRunBorder(await runProperties?.borders.get(BigInt(run.name.start)) ?? 0n) : undefined;
         const shading = !reference && !math && !image && !pageField ? await runProperties?.shading.get(BigInt(run.name.start)) ?? 0n : 0n;
         const imprint = !reference && !math && !image && Boolean(await runProperties?.imprints.get(BigInt(run.name.start)));
         const shadow = !reference && !math && !image && Boolean(await runProperties?.shadows.get(BigInt(run.name.start)));

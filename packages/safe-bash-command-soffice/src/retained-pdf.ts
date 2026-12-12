@@ -646,12 +646,35 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               comment = await comments!.next();
             }
           };
-          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false) => {
+          let runBox: {border: DocxParagraphBorder; left: number; right: number; top: number; bottom: number} | undefined;
+          const finishCellBorder = async () => {
+            if (!runBox) return;
+            const {border, left, right, top, bottom} = runBox;
+            runX += border.width + border.space;
+            const color = [0, 2, 4].map(i => parseInt(border.color.slice(i, i + 2), 16) / 255).join(" ");
+            await pdf.append(`ET\nq\n${matrix} cm\n${color} RG\n${border.width} w\n`);
+            for (const [x1, y1, x2, y2] of runBorderLines(border, left, right + border.width + border.space, top, bottom))
+              await pdf.append(`${x1} ${y1} m\n${x2} ${y2} l S\n`);
+            await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
+            runBox = undefined;
+          };
+          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxParagraphBorder) => {
             const scale = horizontalScale / 100;
             await pdf.append(`${horizontalScale} Tz\n`);
             let chunk = "";
             const flush = async () => {
               if (!chunk) return;
+              if (!sameRunBorder(runBox?.border, border)) await finishCellBorder();
+              if (border) {
+                const clearance = border.width + border.space;
+                const ascent = docxParagraphAscent(size, bold, italic, family);
+                const top = runY + rise + ascent + clearance, bottom = runY + rise - (docxFontHeight(size, bold, italic, family) - ascent) - clearance;
+                if (!runBox) {
+                  runBox = {border, left: runX, right: runX + clearance, top, bottom};
+                  runX += clearance;
+                  await pdf.append(`${matrix} Tm\n${runX} ${runY} Td\n`);
+                } else { runBox.top = Math.max(runBox.top, top); runBox.bottom = Math.min(runBox.bottom, bottom); }
+              }
               if (highlighted) {
                 const width = docxRunWidth(chunk, size, bold, italic, family) * scale + [...chunk].length * docxCharacterSpacing(characterSpacing, size);
                 const {ascent, descent} = docxHighlightMetrics(size, bold, italic, family);
@@ -721,11 +744,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 for (const offset of metrics.offsets) await pdf.append(`${startX} ${runY + rise + offset} m\n${runX} ${runY + rise + offset} l S\n`);
                 await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               }
+              if (runBox) runBox.right = runX - docxCharacterSpacing(Math.max(0, characterSpacing), size);
               chunk = "";
             };
             for (const character of value) {
               if (characterPosition === nextLine) {
                 await flush();
+                await finishCellBorder();
                 const nextBaseline = Number(await cellLines!.baselines.get(BigInt(line + 1))) / 1000;
                 nextLine = ++line < cellLines!.count ? Number(await cellLines!.starts.get(BigInt(line))) : Infinity;
                 runX = await lineOffset(); runY += baseline - nextBaseline; previousSpacing = 0;
@@ -782,13 +807,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               hasPageFields ||= !!active?.pageField;
               if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
               if (value) await pdf.append(`${active?.baselineRise ?? 0} Ts\n`);
-              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise, active?.shadow, active?.color, active?.emboss, active?.imprint);
+              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise, active?.shadow, active?.color, active?.emboss, active?.imprint, active?.border);
               offset += length; position += length;
             }
           }
           await pdf.append("0 Ts\n");
           const tail = decoder.decode();
           if (tail) await paint(tail, false);
+          await finishCellBorder();
           await emitComments(Infinity, 10);
           await pdf.append("ET\nQ\n");
           }

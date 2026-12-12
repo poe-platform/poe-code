@@ -1,21 +1,40 @@
 import { mkdirFusePath, readFuseDirectory, readFuseFile, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 import {createPythonSourcePackageEnvironment} from './source-environment.js';
-const python=process.env.LLM_TEST_PYTHON??'python3';
-const available=spawnSync(python,['-B','-c','import pip; assert pip.__version__ == "21.2.4"'],{timeout:5000}).status===0;
-for(const fragment of ['subdirectory=src/pkg','subdirectory=src%2Fpkg','subdirectory=src+pkg','subdirectory=one&subdirectory=two','subdirectory=界','subdirectory=','other=first&subdirectory=second'])test('source URL subdirectory selection matches pinned pip: '+fragment,{skip:!available&&!process.env.LLM_TEST_PYTHON?'Requires pinned pip==21.2.4':false},async()=>{
+// Recorded from pip 21.2.4 on CPython 3.11.14.
+for(const [fragment,original] of [
+  [
+    "subdirectory=src/pkg",
+    "/source/src/pkg"
+  ],
+  [
+    "subdirectory=src%2Fpkg",
+    "/source/src%2Fpkg"
+  ],
+  [
+    "subdirectory=src+pkg",
+    "/source/src+pkg"
+  ],
+  [
+    "subdirectory=one&subdirectory=two",
+    "/source/one"
+  ],
+  [
+    "subdirectory=界",
+    "/source/界"
+  ],
+  [
+    "subdirectory=",
+    "/source/"
+  ],
+  [
+    "other=first&subdirectory=second",
+    "/source/second"
+  ]
+] as const)test('source URL subdirectory selection matches recorded pip: '+fragment,async()=>{
  const requirement='file:///source#'+fragment;
- const reference=spawnSync(python,['-B','-c',String.raw`
-import json,sys
-from pip._internal.req.constructors import install_req_from_line
-request=install_req_from_line(sys.argv[1]);request.source_dir='/source'
-print(json.dumps(request.unpacked_source_directory))
-`,requirement],{encoding:'utf8',timeout:5000});
- assert.ifError(reference.error);assert.equal(reference.status,0,reference.stderr);
- const original=(JSON.parse(reference.stdout) as string).replaceAll('//','/');
  const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, original, {recursive:true});await mkdirFusePath(fs, '/builds');
  await writeFuseFile(fs, original+'/proof', new TextEncoder().encode(fragment));let inspected=false;
  const environment=createPythonSourcePackageEnvironment({}, {directory:'/builds',python:{createExecutor:()=>({terminate(){},async run(start){

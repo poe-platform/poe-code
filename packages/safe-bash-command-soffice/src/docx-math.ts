@@ -116,18 +116,24 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       delete context.plus;
     };
     const sequence = (children: readonly MathElement[]) => {
+      let previous: DocxMathBox | undefined;
       for (const child of children) {
         const followsOperand = context.operand;
         const part = visit(child, size, normal, context);
         const first = part.runs[0];
+        const structured = !["r", "t", "box", "oMath", "oMathPara", "e", "sup", "sub", "num", "den", "deg", "lim"].includes(child.localName);
         // Separate OMML operands retain SmExpressionNode's horizontal distance
         // (1.2pt at 12pt). Text fragments within a run remain one lexical token;
         // operators already supply their own binary/unary spacing.
         if (node.localName !== "r" && box.width && followsOperand && first &&
             !first.symbol && !"+-=−)]},;*/<>≤≥≠×÷".includes(first.text[0]!) && first.text[0]!.trim()) {
+          // Separate text operands align their italic rectangles, including
+          // upright literal runs. Keep shaped advances when they are wider
+          // than the ink, and leave structured operand placement unchanged.
+          if (previous && !structured)
+            box.width += Math.max(0, mathBounds(previous).right - previous.width) - mathBounds(part).left;
           box.width += size * 0.1;
         }
-        const structured = !["r", "t", "box", "oMath", "oMathPara", "e", "sup", "sub", "num", "den", "deg", "lim"].includes(child.localName);
         const bounds = structured ? mathBounds(part) : undefined;
         if (bounds) alignPlusOperand(bounds.left);
         place(part, box.width, 0);
@@ -135,6 +141,7 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         // Runs share lexical context; structured operands have their own inner
         // expressions but count as one operand in the enclosing expression.
         if (structured && part.width) context.operand = true;
+        previous = structured ? undefined : part;
       }
     };
     if (node.localName === "t") {

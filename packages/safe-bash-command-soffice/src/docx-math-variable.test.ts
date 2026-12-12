@@ -37,7 +37,10 @@ it(`preserves variable and upright math faces (${mode}, ${property || "default"}
     for (const [index, char] of [...`a${expression}b`].entries()) {
       const glyph = glyphs[index + 6]!, font = "ab".includes(char) || !normal && "xy".includes(char) ? "Times-Italic" : "Times-Roman";
       const operator = !normal && "+/".includes(char);
-      if (index === 1 || index === expression.length + 1) x += 1.2;
+      // Separate runs reserve italic bearings in addition to the 1.2pt gap:
+      // a overhangs by 0.2pt; x starts 0.5/0.75pt left; 5/b add 0.2pt each.
+      if (index === 1) x += normal ? 1.9 : 2.15;
+      if (index === expression.length + 1) x += 1.6;
       if (operator && char === "+") {
         assert.ok(glyph.matrix[4] > glyphs[index + 5]!.bbox[2], "plus clears the variable's ink");
         x = glyph.matrix[4];

@@ -17,7 +17,7 @@ describe("obscure pdftohtml/pdftotext + htmlq/mdq/xmllint/xq/html-to-markdown ma
       pdftohtml -xml /workspace/report.pdf
       pdftohtml /workspace/report.pdf /workspace/custom-stem
       htmlq -t 'title' -f /workspace/report.html
-      htmlq -t '#page1' -f /workspace/custom-stem.html | grep -o 'Header Alpha'
+      htmlq -r 'ul' -t 'body' -f /workspace/custom-stems.html | grep -o 'Header Alpha'
       sed '/^<!DOCTYPE/d' /workspace/report.xml | xmllint --xpath 'string(//page[@number="1"]/fontspec[@id="0"]/@family)' -
     `);
     assert.equal(r.exitCode, 0, r.stderr);
@@ -128,7 +128,7 @@ describe("obscure pdftohtml/pdftotext + htmlq/mdq/xmllint/xq/html-to-markdown ma
       wkhtmltopdf /workspace/linked.html /workspace/raw.pdf
       pdftk /workspace/raw.pdf update_info_utf8 /workspace/bookmarks.txt output /workspace/bookmarked.pdf
       pdftohtml -stdout /workspace/bookmarked.pdf > /workspace/bookmarked.html
-      htmlq -a href '.page a' -f /workspace/bookmarked.html
+      htmlq -a href 'body > a[href]' -f /workspace/bookmarked.html
       htmlq -t 'ul li a' -f /workspace/bookmarked.html
       pdftohtml -xml -stdout /workspace/bookmarked.pdf | sed '/^<!DOCTYPE/d' | xmllint --xpath 'string(//outline/item/@page)' -
       pdftohtml -xml -stdout /workspace/bookmarked.pdf | sed '/^<!DOCTYPE/d' | xmllint --xpath 'string(//outline/item)' -
@@ -371,7 +371,7 @@ describe("obscure pdftohtml/pdftotext + htmlq/mdq/xmllint/xq/html-to-markdown ma
     const r = await h.exec(`
       set -e
       wkhtmltopdf /workspace/article.html /workspace/article.pdf
-      pdftohtml -stdout /workspace/article.pdf | htmlq '#page1' | html-to-markdown > /workspace/article.md
+      pdftohtml -stdout /workspace/article.pdf | htmlq 'body > a[href]' | html-to-markdown > /workspace/article.md
       mdq -o plain '[Core Service]()' /workspace/article.md
       cat /workspace/article.md | grep -o 'https://internal.service/v1'
     `);
@@ -507,8 +507,8 @@ describe("obscure pdftohtml/pdftotext + htmlq/mdq/xmllint/xq/html-to-markdown ma
       pdftohtml -xml /workspace/final.pdf /workspace/final.xml
       sed '/^<!DOCTYPE/d' /workspace/final.xml | xmllint --xpath 'count(//outline/item)' -
       htmlq -t 'title' -f /workspace/final.html
-      htmlq -a href '#page1 a, #page2 a' -f /workspace/final.html
-      htmlq 'ul' -f /workspace/final.html | html-to-markdown | mdq -o plain '- "Tier"' | less -N
+      htmlq -a href 'body > a[href]' -f /workspace/finals.html
+      htmlq 'ul' -f /workspace/finals.html | html-to-markdown | mdq -o plain '- "Tier"' | less -N
     `);
     assert.equal(r.exitCode, 0, r.stderr);
     assert.equal(

@@ -49,13 +49,13 @@ for (const route of ["command", "file", "sync"] as const) {
     const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y).map(g => g.unicode).join("").trim());
     assert.deepEqual(lines, ["Font metric", "marker repeats", "here"]);
   });
-  // Existing column tests cover this same 80-paragraph input on all five routes.
+  // Existing column tests cover this 80-paragraph input through sync and retained conversion.
   if (route === "command") for (const [fixture, pages, font] of [["../columns-one", 4, "NotoSerif-Regular"], ["columns-existing-arial", 3, "LiberationSans"]] as const)
     it(`preserves theme ${fixture} reference pagination (${route})`, async () => {
       const pdf = await convert(new Uint8Array(readFileSync(new URL(`./fixtures/aptos-fallback/${fixture}.docx`, import.meta.url))), route);
       assert.equal(pdf.pageCount, pages);
       const glyphs = Array.from({ length: pdf.pageCount }, (_, page) => pdf.getPage(page).evaluateDisplayList().glyphs).flat();
-      assert.equal(glyphs.map(g => g.unicode).join(""), Array.from({ length: 80 }, (_, index) => `Paragraph ${String(index + 1).padStart(3, "0")}.`).join(""));
+      assert.equal(glyphs.map(g => g.unicode).join(""), Array.from({ length: 80 }, (_, index) => `P${String(index + 1).padStart(3, "0")}`).join(""));
       assert.ok(glyphs.every(g => g.fontName?.endsWith(font)));
     });
   it(`uses honest styled fallback faces for Aptos Display and preserves Arial and Calibri (${route})`, async () => {

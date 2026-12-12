@@ -212,21 +212,6 @@ jobs:
           node scripts/finalize-public-package.mjs "./packages/$PACKAGE" out/npm-package/dependencies.json
           npm pack "./packages/$PACKAGE" --ignore-scripts --json --pack-destination out/npm-package > out/npm-package/pack.json
           rm out/npm-package/dependencies.json
-      - name: Verify the matching public SafeFS release before publishing Bash
-        if: inputs.publish && inputs.package == 'safe-bash'
-        env:
-          RELEASE_VERSION: ${{ inputs.version }}
-        run: |-
-          node --input-type=module <<'NODE'
-          import {readFileSync} from 'node:fs';
-          import {verifyNpmReceipt} from './scripts/verify-npm-receipt.mjs';
-          const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
-          await verifyNpmReceipt({
-           name:'@poe-platform/safe-fs',
-           version:process.env.RELEASE_VERSION,
-           integrity:lock.packages['node_modules/@poe-platform/safe-fs'].integrity
-          },process.env.GITHUB_SHA);
-          NODE
       - name: Verify credential-free npm and Bun installs and runtime
         if: steps.version.outputs.publish == 'true'
         run: |-
@@ -244,8 +229,10 @@ jobs:
           import assert from 'node:assert/strict';
           import {readFileSync,writeFileSync} from 'node:fs';
           import {execFileSync} from 'node:child_process';
+          import {relative} from 'node:path';
           const manifest = JSON.parse(readFileSync(process.env.GITHUB_WORKSPACE + '/packages/' + process.env.PACKAGE + '/package.json', 'utf8'));
           const pins = {...manifest.devDependencies, ...manifest.dependencies};
+          if (process.env.SAFE_FS_TARBALL) pins['@poe-platform/safe-fs'] = 'file:' + relative(process.cwd(), process.env.SAFE_FS_TARBALL);
           const peers = (process.env.PACKAGE === 'safe-bash' || process.env.PACKAGE === 'safe-js' ? ['safe-fs'] : [])
             .map(name => {
               const pin = pins['@poe-platform/' + name] ?? pins['@poe-code/' + name];
@@ -295,6 +282,7 @@ jobs:
           NPM_TOKEN: ""
           GITHUB_TOKEN: ""
           GH_TOKEN: ""
+          SAFE_FS_TARBALL: ${{ steps.filesystem.outputs.tarball }}
       - name: Upload the verified npm package
         if: steps.version.outputs.publish == 'true'
         uses: actions/upload-artifact@v7.0.1
@@ -307,6 +295,21 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+      - name: Verify the matching public SafeFS release before publishing Bash
+        if: inputs.publish && inputs.package == 'safe-bash'
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |-
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {verifyNpmReceipt} from './scripts/verify-npm-receipt.mjs';
+          const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
+          await verifyNpmReceipt({
+           name:'@poe-platform/safe-fs',
+           version:process.env.RELEASE_VERSION,
+           integrity:lock.packages['node_modules/@poe-platform/safe-fs'].integrity
+          },process.env.GITHUB_SHA);
+          NODE
       - name: Publish with npm provenance
         if: steps.version.outputs.publish == 'true'
         env:

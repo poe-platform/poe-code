@@ -45,8 +45,12 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
   };
   const spaces = async (owner: OfficeXml, element: OfficeElement): Promise<(string | undefined)[]> => {
     for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"], true))
-      for await (const spacing of owner.elements(properties.open + 1, properties.end, ["spacing"], true))
-        return [await value(owner, spacing, "before"), await value(owner, spacing, "after"), await value(owner, spacing, "line"), await value(owner, spacing, "lineRule")];
+      for await (const spacing of owner.elements(properties.open + 1, properties.end, ["spacing"], true)) {
+        const values = [await value(owner, spacing, "before"), await value(owner, spacing, "after"), await value(owner, spacing, "line"), await value(owner, spacing, "lineRule")];
+        // An explicit auto rule without a value resets inherited spacing to single.
+        if (values[3] === "auto") values[2] ??= "240";
+        return values;
+      }
     return [undefined, undefined, undefined, undefined];
   };
   let defaultSpacing: (string | undefined)[] = [];

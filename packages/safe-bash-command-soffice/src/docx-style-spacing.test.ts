@@ -49,9 +49,9 @@ for (const mode of ["sync", "async", "command"] as const) {
     ["inherited exact line rule", defaults('w:line="280" w:lineRule="exact"') + style("Normal", 'w:line="360"', "", true), "", [716.6, 698.6, 675.6]],
     ["inherited minimum line rule", defaults('w:line="280" w:lineRule="atLeast"') + style("Base", 'w:line="600"') + style("Child", "", "Base"), '<w:pStyle w:val="Child"/>', [702.65, 672.65, 637.65]],
     ["direct minimum value", style("Normal", 'w:line="600" w:lineRule="atLeast"', "", true), '<w:spacing w:line="800"/>', [692.65, 652.65, 607.65]],
-    ["direct minimum rule override", style("Normal", 'w:line="600" w:lineRule="atLeast"', "", true), '<w:spacing w:lineRule="auto"/>', [720, 688.4, 651.8]],
+    ["direct minimum rule override", style("Normal", 'w:line="600" w:lineRule="atLeast"', "", true), '<w:spacing w:lineRule="auto"/>', [720, 707.35, 689.7]],
     ["direct minimum rule", style("Normal", 'w:line="600" w:lineRule="auto"', "", true), '<w:spacing w:lineRule="atLeast"/>', [702.65, 672.65, 637.65]],
-    ["direct line rule", style("Normal", 'w:line="480" w:lineRule="exact"', "", true), '<w:spacing w:lineRule="auto"/>', [720, 694.7, 664.4]],
+    ["direct line rule", style("Normal", 'w:line="480" w:lineRule="exact"', "", true), '<w:spacing w:lineRule="auto"/>', [720, 707.35, 689.7]],
     ["unrelated style", style("Unused", 'w:before="720" w:line="480"'), "", [720, 707.35, 689.7]]
   ] as const) it(`resolves DOCX ${name} geometrically (${mode})`, async () => {
     const result = await convert(document(paragraph("A</w:t><w:br/><w:t>B", properties) + paragraph("C", properties), styles));

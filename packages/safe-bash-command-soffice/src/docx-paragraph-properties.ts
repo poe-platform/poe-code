@@ -18,7 +18,10 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
   };
   const spacing = (node: XmlElement | undefined) => {
     const element = child(child(node, "pPr"), "spacing");
-    return ["before", "after", "line", "lineRule"].map(name => attribute(element, name));
+    const values = ["before", "after", "line", "lineRule"].map(name => attribute(element, name));
+    // An explicit auto rule without a value resets inherited spacing to single.
+    if (values[3] === "auto") values[2] ??= "240";
+    return values;
   };
   const definitions = new Map<string, XmlElement>();
   let defaultStyle: XmlElement | undefined;

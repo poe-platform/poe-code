@@ -20,11 +20,25 @@ export function publicBundledManifest(manifest) {
 }
 
 export function removeDevelopmentArtifacts(directory) {
-  // These published dependencies include a test bundle and a static linker
-  // library. Neither is used by their runtime or public exports.
+  // These specific development paths are unused by runtime and public exports.
+  // Do not remove test-named directories generally: Ruby's lib/test is runtime.
   for (const filename of [
     "dist/node_modules/safe-bash-command-ssconvert/dist/testing",
     "dist/node_modules/safe-bash-command-ruby/dist/runtime/usr/local/lib/libruby-static.a",
+    "dist/node_modules/fengari/test",
+    "dist/node_modules/zod/src/v3/tests",
+    "dist/node_modules/zod/src/v3/benchmarks",
+    "dist/node_modules/zod/src/v4/classic/tests",
+    "dist/node_modules/zod/src/v4/core/tests",
+    "dist/node_modules/zod/src/v4/mini/tests",
+    "dist/node_modules/qs/test",
+    "dist/node_modules/fast-uri/test",
+    "dist/node_modules/fast-uri/benchmark",
+    "dist/node_modules/@lezer/javascript/test",
+    "dist/node_modules/@lezer/yaml/test",
+    "dist/node_modules/@lezer/css/test",
+    "dist/node_modules/@lezer/html/test",
+    "dist/node_modules/@lezer/json/test",
   ]) fs.rmSync(path.join(directory, filename), { recursive: true, force: true });
   const pending = [path.join(directory, "dist")];
   while (pending.length) {

@@ -42,16 +42,18 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       for (let row = 0; row < table.rows; row++) {
         const cells = await table.cells(row);
         for (let column = 0; column < cells; column++) {
-          for await (const paragraph of table.sourceParagraphs!(row, column)) for await (const run of paragraph.styles) {
-            await yieldTurn(signal);
-            if (run.sourceFontFamily) await fontId(run.sourceFontFamily);
+          for await (const paragraph of table.sourceParagraphs!(row, column)) {
+            if (paragraph.sourceFontFamily) await fontId(paragraph.sourceFontFamily);
+            for await (const run of paragraph.styles) {
+              await yieldTurn(signal);
+              if (run.sourceFontFamily) await fontId(run.sourceFontFamily);
+            }
           }
         }
       }
-    } else if (await document.image(snapshot, block)) {
-      const font = await document.imageParagraphFont(snapshot, block);
-      if (font.sourceFontFamily) await fontId(font.sourceFontFamily);
     } else if (!await document.pageBreak(snapshot, block)) {
+      const font = await document.paragraphFont(snapshot, block);
+      if (font.sourceFontFamily) await fontId(font.sourceFontFamily);
       for await (const run of document.styles(snapshot, block)) if (run.sourceFontFamily) await fontId(run.sourceFontFamily);
     }
   }
@@ -72,16 +74,31 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     await append(`{\\f${id}\\fnil ${escape(name)};}`);
   }
   await append("}\n");
-  // Writer reserves proportional picture-line space from the paragraph style,
-  // not direct character formatting on the picture.
+  // Writer derives paragraph-end and picture-line metrics from the paragraph
+  // style, even when the visible text has its own character formatting.
   await append("{\\stylesheet");
+  let paragraphStyle = 0;
+  const style = async (font: {size?: number | undefined; sourceFontFamily?: string | undefined; bold?: boolean; italic?: boolean}) => {
+    await append(`{\\s${++paragraphStyle}${font.sourceFontFamily ? `\\f${await fontId(font.sourceFontFamily)}` : ""}${font.size === undefined ? "" : `\\fs${font.size * 2}`}${font.bold ? "\\b" : ""}${font.italic ? "\\i" : ""} Paragraph${paragraphStyle};}`);
+  };
   for (let block = 0; block < snapshot.count; block++) {
     await yieldTurn(signal);
-    if (!await document.image(snapshot, block)) continue;
-    const font = await document.imageParagraphFont(snapshot, block);
-    await append(`{\\s${block + 1}${font.sourceFontFamily ? `\\f${await fontId(font.sourceFontFamily)}` : ""}\\fs${font.size * 2}${font.bold ? "\\b" : ""}${font.italic ? "\\i" : ""} Image${block + 1};}`);
+    if (await document.pageBreak(snapshot, block)) continue;
+    const table = await document.table(snapshot, block);
+    if (table) {
+      for (let row = 0; row < table.rows; row++) {
+        const cells = await table.cells(row);
+        for (let column = 0; column < cells; column++)
+          for await (const paragraph of table.sourceParagraphs!(row, column)) await style(paragraph);
+      }
+    } else {
+      const font = await document.paragraphFont(snapshot, block);
+      const image = await document.image(snapshot, block);
+      await style(image ? {...font, size: font.size ?? 11} : {size: font.size, sourceFontFamily: font.sourceFontFamily});
+    }
   }
   await append("}\n");
+  paragraphStyle = 0;
   // RGB keys and palette indices live in paged storage, including explicit black.
   const colors = new IntegerTable(storage);
   let colorCount = 0;
@@ -118,6 +135,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   }
   await append("}\n");
   const content = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
+    await append("{\\plain\\kerning0 ");
     const iterator = styles[Symbol.asyncIterator]();
     let next = await iterator.next(), position = 0, closing = "";
     let uri: SofficeSnapshot | undefined;
@@ -159,7 +177,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         position += end - offset; offset = end;
       }
     }
-    await append(escape(decoder.decode()) + closing + (uri ? "}}" : ""));
+    await append(escape(decoder.decode()) + closing + (uri ? "}}" : "") + "}");
   };
   let sectionIndex: number | undefined;
   const section = async (block: number) => {
@@ -217,7 +235,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       }
       const alignment = await document.alignment(snapshot, block);
       const spacing = await document.paragraphSpacing(snapshot, block);
-      await append(`{\\pard\\plain\\s${block + 1}\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : "ql"}${spacing.before === undefined ? "" : `\\sb${Math.round(spacing.before * 20)}`}${spacing.after === undefined ? "" : `\\sa${Math.round(spacing.after * 20)}`}`);
+      await append(`{\\pard\\plain\\s${++paragraphStyle}\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : "ql"}${spacing.before === undefined ? "" : `\\sb${Math.round(spacing.before * 20)}`}${spacing.after === undefined ? "" : `\\sa${Math.round(spacing.after * 20)}`}`);
       const lineSpacing = await document.lineSpacing(snapshot, block);
       if (lineSpacing) await append(`\\sl${lineSpacing.rule === "exact" ? -lineSpacing.line : lineSpacing.line}\\slmult${lineSpacing.rule === "auto" ? 1 : 0}`);
       let goalWidth = Math.round(image.width * 20), goalHeight = Math.round(image.height * 20), crop = "";
@@ -268,9 +286,11 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           for await (const paragraph of table.sourceParagraphs!(row, column)) {
             if (!first) await append("\\par\n");
             first = false;
-            await append(`\\pard\\plain\\kerning0\\intbl\\${paragraph.alignment === "center" ? "qc" : paragraph.alignment === "right" ? "qr" : paragraph.alignment === "both" ? "qj" : "ql"}${paragraph.before === undefined ? "" : `\\sb${Math.round(paragraph.before * 20)}`}${paragraph.after === undefined ? "" : `\\sa${Math.round(paragraph.after * 20)}`}`);
+            await append(`\\pard\\plain\\kerning0\\s${++paragraphStyle}\\intbl\\${paragraph.alignment === "center" ? "qc" : paragraph.alignment === "right" ? "qr" : paragraph.alignment === "both" ? "qj" : "ql"}${paragraph.before === undefined ? "" : `\\sb${Math.round(paragraph.before * 20)}`}${paragraph.after === undefined ? "" : `\\sa${Math.round(paragraph.after * 20)}`}`);
             const {lineSpacing} = paragraph;
             if (lineSpacing) await append(`\\sl${lineSpacing.rule === "exact" ? -lineSpacing.line : lineSpacing.line}\\slmult${lineSpacing.rule === "auto" ? 1 : 0}`);
+            if (paragraph.sourceFontFamily) await append(`\\f${await fontId(paragraph.sourceFontFamily)}`);
+            if (paragraph.size !== undefined) await append(`\\fs${paragraph.size * 2}`);
             await append(" ");
             await content(paragraph.text, paragraph.styles);
           }
@@ -282,9 +302,12 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     } else {
       const alignment = await document.alignment(snapshot, block);
       const spacing = await document.paragraphSpacing(snapshot, block);
-      await append(`{\\pard\\plain\\kerning0\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : "ql"}${spacing.before === undefined ? "" : `\\sb${Math.round(spacing.before * 20)}`}${spacing.after === undefined ? "" : `\\sa${Math.round(spacing.after * 20)}`}`);
+      await append(`{\\pard\\plain\\kerning0\\s${++paragraphStyle}\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : "ql"}${spacing.before === undefined ? "" : `\\sb${Math.round(spacing.before * 20)}`}${spacing.after === undefined ? "" : `\\sa${Math.round(spacing.after * 20)}`}`);
       const lineSpacing = await document.lineSpacing(snapshot, block);
       if (lineSpacing) await append(`\\sl${lineSpacing.rule === "exact" ? -lineSpacing.line : lineSpacing.line}\\slmult${lineSpacing.rule === "auto" ? 1 : 0}`);
+      const font = await document.paragraphFont(snapshot, block);
+      if (font.sourceFontFamily) await append(`\\f${await fontId(font.sourceFontFamily)}`);
+      if (font.size !== undefined) await append(`\\fs${font.size * 2}`);
       const indent = await document.indent(snapshot, block);
       if (indent && (indent.left || indent.right || indent.firstLine))
         await append(`\\li${Math.round(indent.left * 20)}\\ri${Math.round((indent.right ?? 0) * 20)}\\fi${Math.round(indent.firstLine * 20)}`);

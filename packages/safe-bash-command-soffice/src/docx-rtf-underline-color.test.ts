@@ -38,7 +38,7 @@ for (const route of ["command", "file"] as const) for (const table of [false, tr
     if (token.kind === "open") stack.push({...state});
     else if (token.kind === "close") state = stack.pop()!;
     else if (token.kind === "control") {
-      if (token.name === "fonttbl") state.hidden = true;
+      if ((token.name === "fonttbl" || token.name === "stylesheet")) state.hidden = true;
       else if (token.name === "colortbl") { state.hidden = true; state.palette = true; }
       else if (state.palette && token.name === "red") rgb += token.parameter! << 16;
       else if (state.palette && token.name === "green") rgb += token.parameter! << 8;

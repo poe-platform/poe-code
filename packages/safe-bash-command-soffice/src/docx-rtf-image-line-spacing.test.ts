@@ -60,7 +60,7 @@ for (const route of ["command", "file"] as const) it(`preserves editable inline-
       }
       assert.ok(rtf.includes(`${family};`), "retain paragraph font for automatic line reservation");
       assert.ok(controls.includes("s2"), "select the picture paragraph style");
-      assert.ok(rtf.includes(`\\fs${size} Image2;`), "style retains paragraph font size rather than picture run size");
+      assert.ok(rtf.includes(`\\fs${size} Paragraph2;`), "style retains paragraph font size rather than picture run size");
       assert.equal(rtf.split("\\pict").length, 2);
       assert.ok(!rtf.includes("\\pos"), `${name}: picture remains inline`);
       const picture = body[1]!.indexOf("{\\pict\\pngblip\\picw40\\pich40\\picwgoal720\\pichgoal720 ");

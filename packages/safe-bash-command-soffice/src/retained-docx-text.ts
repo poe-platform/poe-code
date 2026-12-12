@@ -1320,14 +1320,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
               const paragraphs = new RetainedSpans(storage, signal);
               const retainParagraph = async (paragraph: OfficeElement) => {
-                const span = await text(paragraph, true), bytes = new Uint8Array(72), view = new DataView(bytes.buffer);
+                const span = await text(paragraph, true), bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
                 const spacingIndex = BigInt(paragraph.first) * 4n;
                 [span.position, span.size, span.styles?.position ?? 0, span.styles?.size ?? 0,
                   Number(await paragraphProperties?.alignments.get(BigInt(paragraph.first)) ?? 0n),
                   Number(await paragraphProperties?.spacing.get(spacingIndex + 2n) ?? 0n),
                   Number(await paragraphProperties?.spacing.get(spacingIndex + 3n) ?? 0n),
                   Number(await paragraphProperties?.spacing.get(spacingIndex) ?? 0n),
-                  Number(await paragraphProperties?.spacing.get(spacingIndex + 1n) ?? 0n)].forEach((value, index) => view.setFloat64(index * 8, value));
+                  Number(await paragraphProperties?.spacing.get(spacingIndex + 1n) ?? 0n),
+                  Number(((await runProperties?.get(BigInt(paragraph.name.start)) ?? 0n) >> 5n) & 2047n) / 2,
+                  Number(await fonts?.get(BigInt(paragraph.first * 3 + 1)) ?? 0n),
+                  Number(await fonts?.get(BigInt(paragraph.first * 3 + 2)) ?? 0n)].forEach((value, index) => view.setFloat64(index * 8, value));
                 await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 return span;
               };
@@ -1546,7 +1549,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (documentBlocks && documentBlocks.snapshot().count === firstBlock)
           await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent, tabStops);
-        if (documentBlocks) await documentBlocks.setImageParagraphFont(firstBlock!, documentBlocks.snapshot().count,
+        if (documentBlocks) await documentBlocks.setParagraphFont(firstBlock!, documentBlocks.snapshot().count,
           await runProperties?.get(BigInt(block.name.start)) ?? 0n,
           {position: Number(await fonts?.get(BigInt(block.first * 3 + 1)) ?? 0n), size: Number(await fonts?.get(BigInt(block.first * 3 + 2)) ?? 0n)});
         if (documentBlocks && justification) await documentBlocks.setImageAlignment(firstBlock!, documentBlocks.snapshot().count, justification);

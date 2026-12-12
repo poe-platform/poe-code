@@ -138,7 +138,9 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (await word(document, node, "p")) {
         const selector = await child(document, await child(document, node, "pPr"), "pStyle");
         active = await inherit(await lookup(document, selector) ?? defaultStyle, defaults);
-        await runProperties.set(BigInt(node.name.start), active);
+        // Paragraph-mark formatting does not become the default for child runs.
+        const markSize = await size(document, await child(document, await child(document, node, "pPr"), "rPr"));
+        await runProperties.set(BigInt(node.name.start), markSize === undefined ? active : (active & ~(2047n << 5n)) | (markSize << 5n));
       } else if (await word(document, node, "r")) {
         const properties = await child(document, node, "rPr");
         active = await inherit(await lookup(document, await child(document, properties, "rStyle")), active);

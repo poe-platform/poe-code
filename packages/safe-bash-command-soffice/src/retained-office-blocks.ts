@@ -54,7 +54,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly outlines: IntegerTable;
   private readonly pageOutlines: IntegerTable;
   private readonly notes: IntegerTable;
-  private readonly imageParagraphFonts: IntegerTable;
+  private readonly paragraphFonts: IntegerTable;
   private readonly lineSpacings: IntegerTable;
   private readonly directions: IntegerTable;
   private readonly widows: IntegerTable;
@@ -121,7 +121,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.outlines = new IntegerTable(storage);
     this.pageOutlines = new IntegerTable(storage);
     this.notes = new IntegerTable(storage);
-    this.imageParagraphFonts = new IntegerTable(storage);
+    this.paragraphFonts = new IntegerTable(storage);
     this.lineSpacings = new IntegerTable(storage);
     this.keptLines = new IntegerTable(storage);
     this.keeps = new IntegerTable(storage);
@@ -355,20 +355,19 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   async widowControl(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
     return await this.widows.get(BigInt(snapshot.firstBlock + index)) === 1n;
   }
-  async setImageParagraphFont(first: number, end: number, font: bigint, source: SofficeSnapshot): Promise<void> {
+  async setParagraphFont(first: number, end: number, font: bigint, source: SofficeSnapshot): Promise<void> {
     for (let index = first; index < end; index++) {
       await yieldTurn(this.signal);
-      if (await this.blocks.get(BigInt(index * 4)) !== 3n) continue;
-      await this.imageParagraphFonts.set(BigInt(index * 3), font);
-      await this.imageParagraphFonts.set(BigInt(index * 3 + 1), BigInt(source.position));
-      await this.imageParagraphFonts.set(BigInt(index * 3 + 2), BigInt(source.size));
+      await this.paragraphFonts.set(BigInt(index * 3), font);
+      await this.paragraphFonts.set(BigInt(index * 3 + 1), BigInt(source.position));
+      await this.paragraphFonts.set(BigInt(index * 3 + 2), BigInt(source.size));
     }
   }
-  async imageParagraphFont(snapshot: RetainedTextSnapshot, index: number): Promise<{size: number; bold: boolean; italic: boolean; sourceFontFamily?: string | undefined}> {
+  async paragraphFont(snapshot: RetainedTextSnapshot, index: number): Promise<{size: number | undefined; bold: boolean; italic: boolean; sourceFontFamily?: string | undefined}> {
     const key = BigInt((snapshot.firstBlock + index) * 3);
-    const font = await this.imageParagraphFonts.get(key) ?? 0n;
-    const position = Number(await this.imageParagraphFonts.get(key + 1n) ?? 0n), length = Number(await this.imageParagraphFonts.get(key + 2n) ?? 0n);
-    return {size: Number((font >> 5n) & 2047n) / 2 || 11, bold: !!(font & 2n), italic: !!(font & 4n),
+    const font = await this.paragraphFonts.get(key) ?? 0n;
+    const position = Number(await this.paragraphFonts.get(key + 1n) ?? 0n), length = Number(await this.paragraphFonts.get(key + 2n) ?? 0n);
+    return {size: Number((font >> 5n) & 2047n) / 2 || undefined, bold: !!(font & 2n), italic: !!(font & 4n),
       sourceFontFamily: length ? new TextDecoder().decode(await this.storage.read(position, length)) : undefined};
   }
   async setLineSpacing(first: number, end: number, value: DocxLineSpacing | undefined): Promise<void> {
@@ -701,13 +700,15 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       async *sourceParagraphs(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const position = Number(await cellParagraphs.get(BigInt(cell * 2))), size = Number(await cellParagraphs.get(BigInt(cell * 2 + 1)) ?? 0n);
-        for (let offset = 0; offset < size; offset += 72) {
+        for (let offset = 0; offset < size; offset += 96) {
           signal.throwIfAborted();
-          const bytes = await storage.read(position + offset, 72), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+          const bytes = await storage.read(position + offset, 96), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
           const before = view.getFloat64(56), after = view.getFloat64(64);
           const alignment = view.getFloat64(32), line = view.getFloat64(40), rule = view.getFloat64(48);
           const lineSpacing: DocxLineSpacing | undefined = line ? {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"} : undefined;
-          yield {before: before ? (before - 1) / 20 : undefined, after: after ? (after - 1) / 20 : undefined, lineSpacing, text: read(view.getFloat64(0), view.getFloat64(8)), styles: readStyles(view.getFloat64(16), view.getFloat64(24), 0),
+          const fontLength = view.getFloat64(88);
+          const sourceFontFamily = fontLength ? new TextDecoder().decode(await storage.read(view.getFloat64(80), fontLength)) : undefined;
+          yield {size: view.getFloat64(72) || undefined, sourceFontFamily, before: before ? (before - 1) / 20 : undefined, after: after ? (after - 1) / 20 : undefined, lineSpacing, text: read(view.getFloat64(0), view.getFloat64(8)), styles: readStyles(view.getFloat64(16), view.getFloat64(24), 0),
             alignment: alignment === 1 ? "center" as const : alignment === 2 ? "right" as const : alignment === 3 ? "both" as const : "left" as const};
         }
       },
@@ -725,7 +726,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
             continue;
           }
           const left = view.getFloat64(72), right = view.getFloat64(80), available = Math.max(1, width - left - right);
-          const properties = await storage.read(paragraphPosition + offset / 88 * 72, 72);
+          const properties = await storage.read(paragraphPosition + offset / 88 * 96, 96);
           const spacing = new DataView(properties.buffer, properties.byteOffset, properties.length);
           const rule = spacing.getFloat64(48), before = spacing.getFloat64(56), after = spacing.getFloat64(64);
           paragraphTop += Math.max(previousAfter, before ? (before - 1) / 20 : 0);

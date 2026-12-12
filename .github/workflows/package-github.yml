@@ -65,16 +65,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh
-      - name: Install ImageMagick interoperability baseline
-        if: inputs.package == 'safe-bash-command-imagemagick'
-        run: |-
-          curl -fL --retry 3 -o "$RUNNER_TEMP/magick.AppImage" https://github.com/ImageMagick/ImageMagick/releases/download/7.1.2-35/ImageMagick-7.1.2-35-gcc-x86_64.AppImage
-          chmod +x "$RUNNER_TEMP/magick.AppImage"
-          cd "$RUNNER_TEMP"
-          ./magick.AppImage --appimage-extract > /dev/null
-          mkdir -p imagemagick-bin
-          ln -s "$RUNNER_TEMP/squashfs-root/AppRun" imagemagick-bin/magick
-          echo "$RUNNER_TEMP/imagemagick-bin" >> "$GITHUB_PATH"
       - name: Select the next package version
         id: publication
         if: inputs.publish

@@ -1,7 +1,7 @@
-import { realpathFusePath, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { realpathFusePath, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import type { MemoryRuntime } from "./filesystem.js";
 import { openDefaultFileSystem } from "#memory-platform";
-import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
+import { posixPath as path } from "@poe-platform/safe-fs/runtime-core";
 import { parseClaims } from "./confidence.js";
 import { hasOwnErrorCode } from "./errors.js";
 import { serializeSourceRef } from "./frontmatter.js";

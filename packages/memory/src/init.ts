@@ -4,10 +4,10 @@ import {
   rmdirFusePath,
   writeFuseFile,
   statFusePath
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import type { MemoryRuntime } from "./filesystem.js";
 import { openDefaultFileSystem } from "#memory-platform";
-import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
+import { posixPath as path } from "@poe-platform/safe-fs/runtime-core";
 import { hasOwnErrorCode } from "./errors.js";
 import {
   assertMemoryRootIsNotSymlink,

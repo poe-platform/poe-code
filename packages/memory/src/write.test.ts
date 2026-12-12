@@ -1,4 +1,4 @@
-import { statFusePath, symlinkFusePath, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath, symlinkFusePath, mkdirFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fs, resetFs, seedFs, readText, directoryNames } from "../testing/filesystem.js";
 const { appendToPage, clearMemory, writePage } = await import("./write.js");
@@ -350,7 +350,7 @@ describe("appendToPage", () => {
       [`${root}/LOG.md`]: ""
     });
     const create = fs.create!;
-    let doomed: import("@poe-code/safe-fs/contracts").FuseInode | undefined;
+    let doomed: import("@poe-platform/safe-fs/contracts").FuseInode | undefined;
     const write = fs.write!;
     vi.spyOn(fs, "create").mockImplementation(async (...args) => {
       if (new TextDecoder().decode(args[1]).startsWith("architecture.md.")) {

@@ -1,7 +1,7 @@
-import { statFusePath, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath, readlinkFusePath } from "@poe-platform/safe-fs/runtime-core";
 import type { MemoryRuntime } from "./filesystem.js";
 import { openDefaultFileSystem } from "#memory-platform";
-import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
+import { posixPath as path } from "@poe-platform/safe-fs/runtime-core";
 import { hasOwnErrorCode } from "./errors.js";
 import type { MemoryRoot } from "./types.js";
 export const MEMORY_INDEX_RELPATH = "INDEX.md";

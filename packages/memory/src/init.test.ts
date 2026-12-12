@@ -1,4 +1,4 @@
-import { statFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath, symlinkFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fs, resetFs, seedFs, readText } from "../testing/filesystem.js";
 const { initMemory } = await import("./init.js");
@@ -96,7 +96,7 @@ describe("initMemory", () => {
   });
   it("removes a partially written scaffold file when exclusive creation fails", async () => {
     const create = fs.create!;
-    let doomed: import("@poe-code/safe-fs/contracts").FuseInode | undefined;
+    let doomed: import("@poe-platform/safe-fs/contracts").FuseInode | undefined;
     const write = fs.write!;
     vi.spyOn(fs, "create").mockImplementation(async (...args) => {
       if (new TextDecoder().decode(args[1]).startsWith("INDEX.md")) {

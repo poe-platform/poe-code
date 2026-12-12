@@ -1,4 +1,4 @@
-import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { fs, resetFs, seedFs, readText, directoryNames } from "../testing/filesystem.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const { writeFileAtomically } = await import("./atomic-write.js");
@@ -65,7 +65,7 @@ describe("writeFileAtomically", () => {
     });
     let tempPath: string | undefined;
     const create = fs.create!;
-    let doomed: import("@poe-code/safe-fs/contracts").FuseInode | undefined;
+    let doomed: import("@poe-platform/safe-fs/contracts").FuseInode | undefined;
     vi.spyOn(fs, "create").mockImplementation(async (...args) => {
       const entry = await create(...args);
       tempPath = "/repo/.poe-code/memory/pages/" + new TextDecoder().decode(args[1]);

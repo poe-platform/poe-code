@@ -1,4 +1,4 @@
-import { symlinkFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { symlinkFusePath, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fs, resetFs, seedFs, readText } from "../testing/filesystem.js";
 const { cacheStatus, clearCache, computeIngestKey, readCacheEntry, writeCacheEntry } =
@@ -238,7 +238,7 @@ describe("readCacheEntry and writeCacheEntry", () => {
     const cachePath = "/repo/.poe-code/memory/.cache/ingest/abc123.json";
     await seedFs({ [cachePath]: `${JSON.stringify(baseEntry)}\n` });
     const create = fs.create!;
-    let doomed: import("@poe-code/safe-fs/contracts").FuseInode | undefined;
+    let doomed: import("@poe-platform/safe-fs/contracts").FuseInode | undefined;
     const write = fs.write!;
     vi.spyOn(fs, "create").mockImplementation(async (...args) => {
       if (new TextDecoder().decode(args[1]).startsWith("abc123.json.")) {

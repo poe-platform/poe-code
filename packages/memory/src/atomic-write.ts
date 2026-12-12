@@ -1,4 +1,4 @@
-import { writeFuseFile, renameFusePath, removeFusePath } from "@poe-code/safe-fs/runtime-core";
+import { writeFuseFile, renameFusePath, removeFusePath } from "@poe-platform/safe-fs/runtime-core";
 import type { MemoryRuntime } from "./filesystem.js";
 import { openDefaultFileSystem } from "#memory-platform";
 import { hasOwnErrorCode } from "./errors.js";

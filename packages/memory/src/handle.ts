@@ -1,5 +1,5 @@
 import { type MemoryRuntime } from "./filesystem.js";
-import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
+import { posixPath as path } from "@poe-platform/safe-fs/runtime-core";
 import type { AuditClaimsOptions, PageAudit } from "./audit.js";
 import { auditClaims as auditClaimsFree } from "./audit.js";
 import type { ExplainOptions } from "./explain.js";

@@ -1,4 +1,4 @@
-import { mkdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, symlinkFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fs, resetFs, seedFs } from "../testing/filesystem.js";
 const { searchMemory } = await import("./search.js");

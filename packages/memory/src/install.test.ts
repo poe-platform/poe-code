@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fs, resetFs, seedFs } from "../testing/filesystem.js";
-import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import type { SkillFile } from "@poe-code/agent-skill-config";
 import type { McpServerEntry } from "@poe-code/agent-mcp-config";
 const installSkill = vi.fn();

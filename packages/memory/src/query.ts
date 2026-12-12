@@ -1,7 +1,7 @@
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import type { MemoryRuntime } from "./filesystem.js";
 import { openDefaultFileSystem } from "#memory-platform";
-import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
+import { posixPath as path } from "@poe-platform/safe-fs/runtime-core";
 import { countTokens as defaultCountTokens } from "#memory-platform";
 import { defaultSpawn } from "#memory-platform";
 import { resolveAgent } from "@poe-code/poe-code-config/memory";

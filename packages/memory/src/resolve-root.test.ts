@@ -1,5 +1,5 @@
 import { createFs } from "../testing/filesystem.js";
-import { mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
 import { MEMORY_ROOT_ENV_VAR, resolveConfiguredMemoryRoot } from "./resolve-root.js";
 const cwd = "/repo";

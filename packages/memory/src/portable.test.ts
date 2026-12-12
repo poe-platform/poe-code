@@ -1,8 +1,8 @@
-import { writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { writeFuseFile, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { expect, it, onTestFinished } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 it("isolates memory handles and reconciles writes in a Worker without Node compatibility", async () => {
   const bundle = await build({
     entryPoints: [fileURLToPath(new URL("./index.ts", import.meta.url))],

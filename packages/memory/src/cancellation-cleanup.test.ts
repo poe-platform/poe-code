@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createFs } from "../testing/filesystem.js";
-import { readFuseFile, readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, readFuseDirectory, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { initMemory } from "./init.js";
 import { editPage } from "./edit.js";
 import { clearMemory, writePage } from "./write.js";

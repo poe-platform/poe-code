@@ -1,9 +1,9 @@
-import { readFuseFile, removeFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, removeFusePath } from "@poe-platform/safe-fs/runtime-core";
 import type { MemoryRuntime } from "./filesystem.js";
 import { openDefaultFileSystem } from "#memory-platform";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
+import { posixPath as path } from "@poe-platform/safe-fs/runtime-core";
 import { writeFileAtomically } from "./atomic-write.js";
 import { parseClaims } from "./confidence.js";
 import { hasOwnErrorCode } from "./errors.js";

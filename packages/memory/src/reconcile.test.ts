@@ -3,7 +3,7 @@ import {
   mkdirFusePath,
   removeFusePath,
   symlinkFusePath
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fs, resetFs, seedFs, readText } from "../testing/filesystem.js";
@@ -283,7 +283,7 @@ describe("reconcile", () => {
       new TextEncoder().encode("# New memory\n")
     );
     const create = fs.create!;
-    let doomed: import("@poe-code/safe-fs/contracts").FuseInode | undefined;
+    let doomed: import("@poe-platform/safe-fs/contracts").FuseInode | undefined;
     const write = fs.write!;
     vi.spyOn(fs, "create").mockImplementation(async (...args) => {
       if (new TextDecoder().decode(args[1]).startsWith("INDEX.md.")) {
@@ -314,7 +314,7 @@ describe("reconcile", () => {
       [logPath]: originalLog
     });
     const create = fs.create!;
-    let doomed: import("@poe-code/safe-fs/contracts").FuseInode | undefined;
+    let doomed: import("@poe-platform/safe-fs/contracts").FuseInode | undefined;
     const write = fs.write!;
     vi.spyOn(fs, "create").mockImplementation(async (...args) => {
       if (new TextDecoder().decode(args[1]).startsWith("LOG.md.")) {

@@ -1,4 +1,4 @@
-import { symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { symlinkFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fs, resetFs, seedFs } from "../testing/filesystem.js";
 const { auditClaims } = await import("./audit.js");

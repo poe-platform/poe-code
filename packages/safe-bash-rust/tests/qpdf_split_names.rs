@@ -55,10 +55,47 @@ fn qpdf_zero_and_nonnumeric_split_groups_preserve_existing_split_files() {
             .unwrap(),
             b"existing split"
         );
+        // Disabling splitting still rewrites the PDF, so compare its semantics.
+        let pages = shell.exec("qpdf out.pdf --show-npages").unwrap();
         assert_eq!(
-            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
-            input
+            (
+                pages.exit_code,
+                pages.stdout.as_str(),
+                pages.stderr.as_str()
+            ),
+            (0, "2\n", ""),
+            "{group}"
         );
+        assert!(!pages.used_typescript_bridge);
+        let check = shell.exec("qpdf out.pdf --check").unwrap();
+        assert_eq!((check.exit_code, check.stderr.as_str()), (0, ""), "{group}");
+        assert!(
+            check
+                .stdout
+                .contains("No syntax or stream encoding errors found")
+        );
+        assert!(!check.used_typescript_bridge);
+        // The fixture's first page references stream 6; its second page is blank.
+        for option in ["--show-pages", "--show-object=6 --filtered-stream-data"] {
+            let expected = shell.exec(&format!("qpdf in.pdf {option}")).unwrap();
+            let actual = shell.exec(&format!("qpdf out.pdf {option}")).unwrap();
+            assert_eq!(
+                (expected.exit_code, expected.stderr.as_str()),
+                (0, ""),
+                "{group}: {option}"
+            );
+            assert_eq!(
+                (
+                    actual.exit_code,
+                    actual.stdout.as_str(),
+                    actual.stderr.as_str()
+                ),
+                (0, expected.stdout.as_str(), ""),
+                "{group}: {option}"
+            );
+            assert!(!expected.used_typescript_bridge);
+            assert!(!actual.used_typescript_bridge);
+        }
         assert!(!stat_fuse_path(&fs.fuse(), b"/out-2.pdf", &Default::default()).is_ok());
         assert!(!result.used_typescript_bridge);
     }

@@ -38,6 +38,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     if (await document.table(snapshot, block) || await document.image(snapshot, block) || await document.pageBreak(snapshot, block)) continue;
     for await (const run of document.styles(snapshot, block)) if (run.sourceFontFamily) await fontId(run.sourceFontFamily);
   }
+  const stories = await document.sectionStories(0);
+  for (const part of stories?.header ?? []) if ("text" in part && part.sourceFontFamily) await fontId(part.sourceFontFamily);
   const escape = (value: string) => {
     let text = "";
     for (let at = 0; at < value.length; at++) {
@@ -75,6 +77,14 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         for (let column = 0; column < cells; column++) await palette(table.styles!(row, column));
       }
     } else await palette(document.styles(snapshot, block));
+  }
+  for (const part of stories?.header ?? []) {
+    await yieldTurn(signal);
+    if (!("text" in part) || !part.color) continue;
+    const rgb = parseInt(part.color, 16);
+    if (await colors.get(BigInt(rgb)) !== undefined) continue;
+    await colors.set(BigInt(rgb), BigInt(++colorCount));
+    await append(`\\red${rgb >> 16}\\green${rgb >> 8 & 255}\\blue${rgb & 255};`);
   }
   await append("}\n");
   const content = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
@@ -116,6 +126,19 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     return true;
   };
   await section(0);
+  if (stories?.headerPresent) {
+    await append(`\\headery${Math.round(stories.margins.header * 20)}{\\header \\pard\\plain `);
+    for (const part of stories.header) {
+      await yieldTurn(signal);
+      if ("alignment" in part) await append(`\\${part.alignment === "center" ? "qc" : part.alignment === "right" ? "qr" : "ql"} `);
+      else if ("text" in part) {
+        await append(`{\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.bold ? "\\b" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}${part.size === undefined ? "" : `\\fs${part.size * 2}`} `);
+        await append(part.text.split("\n").map(escape).join("\\par\n"));
+        await append("}");
+      }
+    }
+    await append("}\n");
+  }
   if (!snapshot.count) await append("\\pard\\plain\\par\n");
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();

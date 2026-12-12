@@ -10,7 +10,7 @@ import { DocxStoryTable } from "./docx-story-table.js";
 import { docxRunColor } from "./docx-color.js";
 import { docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
 
-export interface DocxStoryStyle { size?: number; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; color?: string | undefined; fontFamily?: DocxFontFamily | undefined }
+export interface DocxStoryStyle { sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; color?: string | undefined; fontFamily?: DocxFontFamily | undefined }
 
 export interface DocxStoryLine<Image> {
   height: number;
@@ -68,7 +68,7 @@ export class DocxStoryContent<Image = never> {
     if (!text) return;
     this.bounds.add(text, style);
     const last = this.parts.at(-1);
-    if (last && "text" in last && last.size === style.size && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.strike === style.strike && last.color === style.color && last.fontFamily === style.fontFamily) last.text += text;
+    if (last && "text" in last && last.size === style.size && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.strike === style.strike && last.color === style.color && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
     else this.parts.push({text, ...style});
   }
   simple(instruction: string): void {

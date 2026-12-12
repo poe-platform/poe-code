@@ -686,10 +686,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   }
                 } else if (["pPr", "rPr", "t", "fldSimple", "fldChar", "instrText"].includes(name)) {
                   for await (const element of story.elements(index, story.count, [name], true)) {
-                    if (name === "rPr") for await (const property of story.elements(element.open + 1, element.end, ["b", "color", "rPrChange"], true, true)) {
+                    if (name === "rPr") for await (const property of story.elements(element.open + 1, element.end, ["b", "color", "sz", "rFonts", "rPrChange"], true, true)) {
                       const propertyName = await story.name(property.name);
                       // Revision history follows the current run properties.
                       if (propertyName === "rPrChange") break;
+                      if (propertyName === "sz") { style.size = docxRunSize(await value(story, property, "val") ?? ""); continue; }
+                      if (propertyName === "rFonts") {
+                        style.sourceFontFamily = await value(story, property, "ascii") ?? await value(story, property, "hAnsi");
+                        continue;
+                      }
                       if (propertyName === "b") style.bold = !["0", "false", "off"].includes(await value(story, property, "val") ?? "");
                       else {
                         let themed = false;

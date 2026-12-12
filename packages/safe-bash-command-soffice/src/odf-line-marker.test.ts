@@ -59,7 +59,7 @@ it("counts both cubic controls toward the retained coordinate budget", () => {
   assert.throws(() => odfLineMarker("M0 0" + "C1 0 1 1 0 1".repeat(171), 12, false, head, tail), {message: "ODF marker point limit exceeded"});
 });
 
-for (const path of ["M0 0C1 2 3 4 5", "M0 0C1e309 0 1 1 0 1", "M1e308 0c1e308 0 1 1 0 1", "C1 0 1 1 0 1", "M0 0Q1 2 3 4"])
+for (const path of ["M0 0C1 2 3 4 5", "M0 0C1e309 0 1 1 0 1", "M1e308 0c1e308 0 1 1 0 1", "C1 0 1 1 0 1", "M0 0T3 4"])
 it(`rejects incomplete, nonfinite or unsupported curve geometry: ${path}`, () => {
   assert.throws(() => odfLineMarker(path, 12, false, head, tail));
 });

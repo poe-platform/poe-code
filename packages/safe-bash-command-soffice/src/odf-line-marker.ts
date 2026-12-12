@@ -33,7 +33,7 @@ export function odfLineMarker(path: string, width: number, centered: boolean, he
   while (at < path.length) {
     skip();
     if (at === path.length) break;
-    if ("MmLlHhVvCcSsZz".includes(path[at]!)) command = path[at++]!;
+    if ("MmLlHhVvCcSsQqZz".includes(path[at]!)) command = path[at++]!;
     else if (!command || !"0123456789.+-".includes(path[at]!)) throw new Error("Unsupported ODF marker path");
     const kind = command.toUpperCase(), relative = kind !== command;
     if (kind === "Z") { x = startX; y = startY; command = ""; closed = true; previousControl = undefined; continue; }
@@ -42,16 +42,24 @@ export function odfLineMarker(path: string, width: number, centered: boolean, he
       points.push({x, y, move: false}); coordinates++;
     }
     closed = false;
-    const controls: RetainedLineMarker["points"][number]["controls"] = kind === "C" || kind === "S" ? [
+    const previousX = x, previousY = y;
+    const quadratic = kind === "Q" ? {x: number() + (relative ? x : 0), y: number() + (relative ? y : 0)} : undefined;
+    let controls: RetainedLineMarker["points"][number]["controls"] = kind === "C" || kind === "S" ? [
       kind === "S" ? {x: x + (x - (previousControl?.x ?? x)), y: y + (y - (previousControl?.y ?? y))}
         : {x: number() + (relative ? x : 0), y: number() + (relative ? y : 0)},
       {x: number() + (relative ? x : 0), y: number() + (relative ? y : 0)}
     ] : undefined;
-    if (controls?.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y))) throw new Error("Invalid ODF marker coordinate");
     previousControl = controls?.[1];
     if (kind !== "V") x = number() + (relative ? x : 0);
     if (kind !== "H") y = number() + (relative ? y : 0);
     if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("Invalid ODF marker coordinate");
+    // Degree elevation preserves the quadratic exactly. Divide before adding to
+    // avoid overflowing finite coordinates while forming the weighted controls.
+    if (quadratic) controls = [
+      {x: previousX / 3 + quadratic.x / 3 * 2, y: previousY / 3 + quadratic.y / 3 * 2},
+      {x: x / 3 + quadratic.x / 3 * 2, y: y / 3 + quadratic.y / 3 * 2}
+    ];
+    if (controls?.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y))) throw new Error("Invalid ODF marker coordinate");
     if (kind === "M") { startX = x; startY = y; command = relative ? "l" : "L"; }
     coordinates += controls ? 3 : 1;
     if (coordinates > 512) throw new Error("ODF marker point limit exceeded");

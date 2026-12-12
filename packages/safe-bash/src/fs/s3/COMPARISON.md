@@ -75,8 +75,7 @@ The original compatibility fixture at SHA256
 uses faithful opaque clients. No fixture/input qualification change is needed or
 made. The bounded replay restores the five previously failing S3 existing-target
 workflows: one-mount copy, separate-client copy, cross-mount mv and both Memory
-copy directions. Exact counts and frozen old/new evidence are recorded in
-`tests/fs/s3/trusted-observation/REPORT.md`; this is not the entire original gate.
+copy directions.
 
 Real SDK or serialized responses without recognized identity or a truthful
 constructor comparison callback remain unknown for cross-view existing-target
@@ -107,9 +106,6 @@ literal/conflict/error validation remain required.
 
 `tests/fs/s3/adapter-overrides.test.ts` asserts actual buffered/streamed source,
 sentinel and provider-byte preservation, not only an unknown comparison result.
-`tests/fs/s3/authority-safety/REPORT.md` records the baseline loss and fixed
-validation, with core `0bee8e7` included in both snapshots. Earlier sealed reports
-are historical evidence, not claims that this subsequently found hole was absent.
 
 ## Late explicit authority followup (retained)
 
@@ -131,9 +127,7 @@ authorities, complete-identity priority and recursive-negotiation suppression.
 Constructor-time explicit subclasses use this same terminal dispatch rather than
 an unregistered bypass. Actual routing checks and the private
 `getOwnedS3Entry(view)` descriptor interface remain. No public registry or
-shared-helper API change is introduced. `tests/fs/s3/late-authority/REPORT.md`
-records the frozen baseline, exact bytes/request effects, failed first validation
-and final scoped replay. Those historical results do not claim current full-gate closure.
+shared-helper API change is introduced.
 
 ## Faithful filesystem decorators
 
@@ -149,6 +143,4 @@ A remapper must not reuse an unrelated provider's marked stat. Likewise, a cache
 must not present an old marked stat as a fresh observation: it must drop the private
 binding (returning a copied stat does so) or obtain fresh truthful authority. The
 private descriptor is not an age/lease oracle or a sandbox against lying host JS.
-`tests/fs/s3/faithful-decorators/REPORT.md` retains the exact valid-refusal baseline,
-old redirect/stale-cache inputs and their observed effects, plus the intentional
-compliant-input classification delta. No original compatibility fixture is changed.
+No original compatibility fixture is changed.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import test from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import { createBytePipe } from "../../src/contracts/io.js";
+import { createBytePipe } from "./io.js";
 
 test("endpoint review: interleaved leases cancel their own queued reads without becoming peer references", async context => {
   const pipe = createBytePipe({ highWaterMark: 1 });

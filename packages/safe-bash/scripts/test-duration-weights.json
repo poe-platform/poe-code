@@ -41,7 +41,6 @@
     "tests/commands/time-env/integration.test.ts": 490,
     "tests/contracts/command.test.ts": 243,
     "tests/contracts/contracts.test.ts": 407,
-    "tests/contracts/io.stress.test.ts": 257,
     "tests/contracts/io.test.ts": 234,
     "tests/contracts/value.test.ts": 203,
     "tests/fs/canonical-boundaries.test.ts": 245,

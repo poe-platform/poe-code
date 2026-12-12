@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import test from "node:test";
-import { createBytePipe, outputFailure, type BytePipe } from "../../src/contracts/io.js";
-import { FsError } from "../../src/contracts/errors.js";
+import { createBytePipe, outputFailure, type BytePipe } from "./io.js";
+import { FsError } from "./errors.js";
 
 for (const direction of ["read", "write"] as const) for (const buffered of [false, true]) for (const peerState of [0, 1, 2, 3]) {
   test(`pipe endpoint static topology: ${direction}, buffered=${buffered}, peer=${peerState}`, async context => {

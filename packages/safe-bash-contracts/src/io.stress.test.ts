@@ -5,7 +5,7 @@ import test from "node:test";
 import {
   collectBytes, collectText, createBytePipe, isFsError, pipeBytes, readBytes, toByteSource,
   type ByteSource,
-} from "../../src/contracts/index.js";
+} from "./index.js";
 
 async function within<T>(promise: Promise<T>): Promise<T> {
   const controller = new AbortController();

@@ -441,9 +441,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const family = await families.get(BigInt(at));
         const background = await backgrounds.get(BigInt(at));
         const runPosition = citation ? 58 : textPosition;
-        const runUnderline = underline || !!await insertions.get(BigInt(at));
         const runStrike = !!resume || strike;
-        if (runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || underline || runStrike || color || (background && background <= 0x1000000n) || family || uri) {
+        const runUnderline = underline || !!await insertions.get(BigInt(at));
+        if (runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || runUnderline || runStrike || color || (background && background <= 0x1000000n) || family || uri) {
           const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
           if (uri) { view.setFloat64(32, uri.position); view.setFloat64(40, uri.size); }

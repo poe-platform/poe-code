@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { parseHtmlBlocks } from "./html.js";
+import { createSofficeCommand, runSofficeFileCli } from "./index.js";
+
+async function convert(body: string, route: "command" | "file") {
+  const fs = createMemoryFuseFileSystem();
+  const source = new TextEncoder().encode(`<!DOCTYPE html><html><body>${body}</body></html>`);
+  try {
+    await writeFuseFile(fs, "/input.html", source);
+    const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.html"];
+    const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}};
+    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) :
+      await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+        signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual(await readFuseFile(fs, "/input.html"), source);
+    const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf"));
+    assert.equal(pdf.pageCount, 1);
+    return pdf.getPage(0).evaluateDisplayList();
+  } finally {await fs.destroy();}
+}
+
+for (const route of ["command", "file"] as const) {
+  // Recorded @matbee/libreoffice-converter@2.7.2 WASM path extents:
+  // 75.75 / 150.75 / 300.75pt, including the unchanged 0.75pt border.
+  for (const pixels of [100, 200, 400]) test(`HTML table width ${pixels}px reaches PDF geometry (${route})`, async () => {
+    const display = await convert(`<table border="1" width="${pixels}"><tr><td>A</td><td>B</td></tr></table>`, route);
+    const path = display.paths[0]!, rectangle = path.segments[0]!;
+    assert.equal(rectangle.kind, "rect");
+    if (rectangle.kind !== "rect") return;
+    assert.ok(Math.abs(rectangle.width + path.strokeWidth - (pixels * 0.75 + 0.75)) < 0.001);
+    assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "AB");
+    assert.ok(display.glyphs.every(glyph => glyph.bbox[0] >= rectangle.x && glyph.bbox[2] < rectangle.x + rectangle.width));
+    assert.ok(display.paths.slice(1).every(path => path.segments.every(segment =>
+      !("x" in segment) || segment.x > rectangle.x && segment.x < rectangle.x + rectangle.width)));
+  });
+
+  test(`HTML numeric widths retain one-cell and multi-row contents (${route})`, async () => {
+    for (const rows of ["<tr><td>A</td></tr>", "<tr><td>A</td><td>B</td></tr><tr><td>C</td><td>D</td></tr>"]) {
+      const display = await convert(`<table border="1" width="100">${rows}</table>`, route);
+      const rectangles = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
+      assert.ok(rectangles.length > 0);
+      assert.ok(rectangles.every(rectangle => Math.abs(rectangle.width - 75) < 0.001));
+      assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), rows.includes("B") ? "ABCD" : "A");
+      if (rows.includes("B")) {
+        assert.equal(display.glyphs[0]!.matrix[4], display.glyphs[2]!.matrix[4]);
+        assert.equal(display.glyphs[1]!.matrix[4], display.glyphs[3]!.matrix[4]);
+        assert.ok(display.glyphs[0]!.baselineY > display.glyphs[2]!.baselineY);
+      }
+    }
+  });
+
+  for (const pixels of [20, 200]) test(`HTML width ${pixels}px respects word minimums and wraps cells (${route})`, async () => {
+    const content = "WIDEWORD alpha beta gamma delta alpha beta gamma delta";
+    const display = await convert(`<table border="1" width="${pixels}"><tr><td>${content}</td><td>B</td></tr><tr><td>C</td><td>D</td></tr></table>`, route);
+    const rectangle = display.paths[0]!.segments[0]!;
+    assert.equal(rectangle.kind, "rect");
+    if (rectangle.kind !== "rect") return;
+    if (pixels === 20) assert.ok(rectangle.width > pixels * 0.75, "unbreakable words set a content minimum");
+    else assert.ok(Math.abs(rectangle.width - 150) < 0.001);
+    const cell = display.glyphs.slice(0, -3), neighbor = display.glyphs.at(-3)!;
+    assert.equal(cell.map(glyph => glyph.unicode).join("").split(" ").join(""), content.split(" ").join(""));
+    assert.equal(display.glyphs.slice(-3).map(glyph => glyph.unicode).join(""), "BCD");
+    assert.equal(new Set(cell.slice(0, 8).map(glyph => glyph.baselineY)).size, 1, "minimum-width word stays intact");
+    assert.ok(new Set(cell.map(glyph => glyph.baselineY)).size > 1);
+    assert.ok(cell.every(glyph => glyph.bbox[0] >= rectangle.x && glyph.bbox[2] < neighbor.matrix[4] - 6));
+    assert.ok(neighbor.bbox[2] < rectangle.x + rectangle.width);
+    assert.ok(display.glyphs.at(-2)!.bbox[3] < Math.min(...cell.map(glyph => glyph.bbox[1])));
+  });
+}
+
+test("HTML absent and nonnumeric table widths retain existing geometry", async () => {
+  for (const attribute of ["", 'width="50%"', 'style="width:100px"', 'width="0"', 'width="-1"', 'width="invalid"', 'width="1e100"']) {
+    const body = `<table border="1" ${attribute}><tr><td>A</td><td>B</td></tr></table>`;
+    assert.equal(parseHtmlBlocks(body)[0]!.columnWidths, undefined);
+    const display = await convert(body, "command"), rectangle = display.paths[0]!.segments[0]!;
+    assert.equal(rectangle.kind, "rect");
+    if (rectangle.kind === "rect") assert.equal(rectangle.width, 526.95);
+  }
+});
+
+for (const failure of ["input limit", "output limit", "cancellation"] as const) test(`width-constrained HTML preserves input and existing output on ${failure}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  const source = new TextEncoder().encode('<table width="100"><tr><td>alpha beta gamma delta</td><td>B</td></tr></table>');
+  const previous = Uint8Array.of(1, 2, 3);
+  try {
+    await writeFuseFile(fs, "/input.html", source); await writeFuseFile(fs, "/input.pdf", previous);
+    const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});
+    await assert.rejects(async () => command.execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--convert-to", "pdf", "/input.html"]), signal: controller.signal,
+      stdin: toByteSource(""), stdout: {async write() {if (failure === "cancellation") controller.abort();}}, stderr: {async write() {}}
+    }), failure === "cancellation" ? {name: "AbortError"} : /limit exceeded/i);
+    assert.deepEqual(await readFuseFile(fs, "/input.html"), source);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+  } finally {await fs.destroy();}
+});

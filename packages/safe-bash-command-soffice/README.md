@@ -24,6 +24,8 @@ for TXT, PDF, DOCX, and `--cat` output. Scripts, styles, and document metadata a
 HTML PDF table cells preserve separate `<p>` paragraphs with a gap between them;
 `<br>` stays a line break within the paragraph. Rows grow to fit paragraphs,
 wrapped text, and embedded pictures in their original order.
+Numeric HTML table `width` attributes set the PDF table width in pixels (96 DPI).
+Columns keep room for unbreakable words; longer cell text wraps inside the table.
 PDF paragraphs, headings, list text, and table cells preserve inline CSS `color: #RGB` and
 `color: #RRGGBB`, and Writer-supported named colors such as `red`, `green`, and
 `cornflowerblue` (case-insensitive), including inherited colors and nested span overrides. Invalid

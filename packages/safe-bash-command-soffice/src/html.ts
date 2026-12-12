@@ -15,6 +15,7 @@ import { parse as parseCss, ident, type CssNode } from "css-tree";
 import type { RetainedImage } from "./retained-blocks.js";
 import type { DocxMathBox } from "./docx-math.js";
 import { docxFontHeight } from "./docx-font-height.js";
+import { htmlTableWidths } from "./html-table-widths.js";
 
 import { formatCounter } from "./retained-docx-numbering.js";
 
@@ -447,8 +448,14 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (exit) {
         const table = tables.pop()!;
         const border = "attrs" in node ? node.attrs.find(attr => attr.name === "border")?.value : undefined;
+        const columnWidths = htmlTableWidths("attrs" in node ? node.attrs.find(attr => attr.name === "width")?.value : undefined, table.rows, table.cellStyles);
+        if (columnWidths) for (const [rowIndex, row] of table.rows.entries()) for (const [column, text] of row.entries()) {
+          const paragraphs = table.paragraphs[rowIndex]![column]!;
+          if (!paragraphs.length && text) paragraphs.push({left: 0, top: 0, text, styles: table.cellStyles[rowIndex]![column]!, margins: [6, 6]});
+        }
         if (tables.length) append(table.rows.map(row => row.join(" ")).join(" "));
         else blocks.push({ kind: "table", rows: table.rows,
+          ...(columnWidths ? {columnWidths} : {}),
           borders: border === undefined || Number.parseInt(border, 10) === 0 ? {} : undefined,
           ...(table.cellStyles.some(row => row.some(styles => styles.length)) ? {cellStyles: table.cellStyles} : {}),
           ...(table.paragraphs.some(row => row.some(cell => cell.length)) ? {cellParagraphs: table.paragraphs} : {}) });

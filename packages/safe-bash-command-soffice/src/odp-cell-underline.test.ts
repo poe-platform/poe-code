@@ -37,6 +37,40 @@ function near(actual: number, expected: number, tolerance = 0.05) {
   assert.ok(Math.abs(actual - expected) < tolerance, `${actual} should be ${expected}`);
 }
 for (const route of ["command", "file"] as const) {
+  // Recorded LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2)
+  // uses each span's text RGB for its default underline or strikethrough.
+  for (const name of [
+    "decor-color-underline-black", "decor-color-underline-red", "decor-color-underline-blue",
+    "decor-color-strike-black", "decor-color-strike-red", "decor-color-strike-blue",
+    "style-next-underline-reset", "style-next-underline-wrap"
+  ]) it(`uses text color for cell decorations: ${name} (${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/odp-cell-underline-color/odp-cell-${name}.odp`, import.meta.url)));
+    const {body, paths} = await convert(input, route);
+    const mixed = name.startsWith("style-next"), wrapped = name.endsWith("wrap"), strike = name.includes("strike");
+    const color = name.endsWith("black") ? [0, 0, 0] : name.endsWith("blue") ? [0, 0, 1] : [1, 0, 0];
+    const cellRuns = mixed ? [
+      ["Before ", color], ["Plain", [0, 0, 1]], [wrapped ? " After Alpha Beta Gamma Delta Epsilon" : " After", color]
+    ] as const : [["A1B1A2B2", color]] as const;
+    const runs = [...(mixed ? Array.from({length: 4}, () => cellRuns).flat() : cellRuns), ["BODY CONTROL", color] as const];
+    assert.deepEqual(body.map(g => [g.unicode, [g.color.r, g.color.g, g.color.b]]),
+      runs.flatMap(([text, rgb]) => Array.from(text, character => [character, rgb])));
+    assert.ok(body.every(g => g.fontSize === (wrapped ? 12 : 18)), "font sizes remain unchanged");
+    const cells = body.filter(g => g.matrix[4] < 360);
+    if (wrapped) assert.ok(new Set(cells.map(g => g.baselineY)).size > 2, "cell text wraps across lines");
+    assert.ok(paths.some(p => p.segments[0]?.kind === "move" && p.segments[0].x >= 360), "body decoration remains");
+    for (const glyph of body.filter(g => g.unicode !== " ")) {
+      const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+      const strokes = paths.filter(path => {
+        const [start, end] = path.segments;
+        return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle &&
+          (strike ? start.y > glyph.baselineY && start.y < glyph.baselineY + glyph.fontSize / 2 :
+            start.y < glyph.baselineY && start.y > glyph.baselineY - 3);
+      });
+      const decorated = !(mixed && glyph.color.b === 1);
+      assert.equal(strokes.length, Number(decorated), `${glyph.unicode} at ${glyph.matrix[4]}, ${glyph.baselineY}`);
+      for (const path of strokes) assert.deepEqual(path.strokeColor, glyph.color);
+    }
+  });
   it(`retains cell single underlines against the recorded WASM geometry (${route})`, async () => {
     const plain = await convert(await fixture("plain.odp"), route), marked = await convert(await fixture("underline.odp"), route);
     // Recorded LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2.

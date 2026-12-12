@@ -539,7 +539,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               runX += await pdf.text(chunk, bold, size, italic, family);
               if (underline === 1) {
                 const {offset, width} = docxSingleUnderline(size, bold, italic, family);
-                await pdf.append(`ET\nq\n${matrix} cm\n0 0 0 RG\n${width} w\n${startX} ${runY - offset} m\n${runX} ${runY - offset} l S\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
+                await pdf.append(`ET\nq\n${matrix} cm\n${textPaint} RG\n${width} w\n${startX} ${runY - offset} m\n${runX} ${runY - offset} l S\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               }
               if (strike) {
                 const {offset, width} = docxSingleStrike(size, bold, italic, family);

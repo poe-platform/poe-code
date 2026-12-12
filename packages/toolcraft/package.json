@@ -185,7 +185,7 @@
     "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.15",
     "mcp-oauth-server": "*",
     "tiny-http-mcp-server": "*",
-    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.2",
+    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.12",
     "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.30",
     "auth-store": "npm:@poe-platform/auth-store@0.0.13",
     "@poe-code/terminal-text": "npm:@poe-platform/terminal-text@0.0.1"

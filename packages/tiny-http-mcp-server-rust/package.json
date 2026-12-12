@@ -43,7 +43,7 @@
     "vitest": "4.1.11",
     "mcp-oauth-rust": "*",
     "jose": "6.2.3",
-    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.2",
+    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.12",
     "@modelcontextprotocol/sdk": "1.29.0",
     "auth-store-rust": "*",
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
@@ -70,7 +70,7 @@
   },
   "dependencies": {
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "imports": {
     "#tiny-mcp-spawn": {

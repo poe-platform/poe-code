@@ -39,6 +39,6 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.26.0",
-    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.2"
+    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.12"
   }
 }

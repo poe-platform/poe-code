@@ -32,7 +32,7 @@
     "minimatch": "^10.2.6",
     "openai": "^6.34.0",
     "shell-quote": "^1.10.0",
-    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.2",
+    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.12",
     "turndown": "^7.2.4",
     "@mixmark-io/domino": "2.2.0"
   },

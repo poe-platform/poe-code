@@ -33,7 +33,7 @@
     "terminal-pilot-rust": "*",
     "toolcraft-schema-rust": "*",
     "terminal-pilot-mcp": "*",
-    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.2",
+    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.12",
     "@modelcontextprotocol/sdk": "1.29.0",
     "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
     "vitest": "4.1.11",

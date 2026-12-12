@@ -40,7 +40,7 @@
     "toolcraft": "*",
     "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
     "@poe-code/poe-agent": "*",
-    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.14",
+    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.15",
     "@poe-code/worktree": "*",
     "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },

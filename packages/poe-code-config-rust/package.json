@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.14",
+    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.15",
     "@poe-code/config-extends-rust": "*",
     "@poe-code/config-mutations-rust": "*",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",

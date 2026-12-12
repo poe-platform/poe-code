@@ -7,7 +7,7 @@ import { createStoredZipArchive, runSofficeFileCli } from "./index.js";
 
 async function convert(heights: readonly number[], margins = '', content = 'Cell', source?: Uint8Array) {
   const fs = createMemoryFuseFileSystem();
-  const table = `<p:graphicFrame><a:tbl>${heights.map(height => `<a:tr h="${height * 12700}"><a:tc><a:txBody><a:p><a:r><a:t>${content}</a:t></a:r></a:p></a:txBody><a:tcPr ${margins}/></a:tc></a:tr>`).join('')}</a:tbl></p:graphicFrame>`;
+  const table = `<p:graphicFrame><a:ext cx="5080000" cy="2540000"/><a:tbl>${heights.map(height => `<a:tr h="${height * 12700}"><a:tc><a:txBody><a:p><a:r><a:t>${content}</a:t></a:r></a:p></a:txBody><a:tcPr ${margins}/></a:tc></a:tr>`).join('')}</a:tbl></p:graphicFrame>`;
   const input = source ?? createStoredZipArchive({'ppt/slides/slide1.xml': new TextEncoder().encode(table)});
   try {
     await writeFuseFile(fs, '/input.pptx', input);

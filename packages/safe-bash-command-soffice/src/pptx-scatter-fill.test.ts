@@ -33,6 +33,16 @@ async function convert(markerFill = "", seriesFill = "", overrides = "", symbol 
   } finally { await fs.destroy(); }
 }
 
+it("uses LibreOffice's automatic marker blue independently of series shape fill", async () => {
+  const blue = { r: 0.6, g: 0.8, b: 1 };
+  for (const seriesFill of ["", solid("FF0000")]) {
+    const paths = await convert("", seriesFill);
+    assert.deepEqual(paths.filter(p => p.fillColor).map(p => p.fillColor), [blue, blue, blue]);
+  }
+  const paths = await convert("", solid("FF0000"), `<c:dPt><c:idx val="1"/><c:marker>${solid("00FF00")}</c:marker></c:dPt>`);
+  assert.deepEqual(paths.filter(p => p.fillColor).map(p => p.fillColor), [blue, green, blue]);
+});
+
 it("uses authored scatter marker fill independently of series shape fill, preserving geometry", async () => {
   const baseline = await convert();
   for (const seriesFill of ["", solid("00FF00")]) {

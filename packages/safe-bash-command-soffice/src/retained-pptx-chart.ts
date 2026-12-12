@@ -89,7 +89,8 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   let positiveMinimum = Infinity, xPositiveMinimum = Infinity;
   for await (const entry of index.elements(data.open + 1, data.end, ["ser"])) {
     const labels = new IntegerTable(storage), cat = await child(entry, "cat"), values = await child(entry, scatter ? "yVal" : "val"), tx = await child(entry, "tx");
-    const seriesFill = await fill(entry) ?? -1, overrides = new IntegerTable(storage);
+    // LibreOffice markers retain the default data-point blue independently of series paint.
+    const seriesFill = await fill(entry) ?? (scatter ? 0x99ccff : -1), overrides = new IntegerTable(storage);
     const seriesMarker = scatter ? await markerSymbol(entry) ?? 0 : 0, markerOverrides = new IntegerTable(storage);
     for await (const point of index.elements(entry.open + 1, entry.end, ["dPt"])) {
       const id = Number(await property(point, "idx")), color = await fill(point);

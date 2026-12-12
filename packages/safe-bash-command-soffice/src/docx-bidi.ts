@@ -55,7 +55,7 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
     const cp = text.codePointAt(i)!, char = String.fromCodePoint(cp);
     while (styles[styleIndex] && styles[styleIndex]!.start + styles[styleIndex]!.length <= byte) styleIndex++;
     const style = styles[styleIndex] && styles[styleIndex]!.start <= byte ? styles[styleIndex] : undefined;
-    const bold = heading || !!style?.bold, italic = !!style?.italic;
+    const bold = style?.bold ?? heading, italic = !!style?.italic;
     const simple = arabic(cp) || control(cp) ? docxEmbeddedFont("Unicode", style?.fontFamily) : docxPdfFont(char, bold, italic, style?.fontFamily);
     const font = typeof simple !== "string" ? simple : simple === "standard"
       ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : docxEmbeddedFont("Unicode", style?.fontFamily);

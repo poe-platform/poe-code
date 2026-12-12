@@ -307,6 +307,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     const alignments = cell ? new RetainedSpans(storage, signal) : undefined;
     const notes: FootnoteLine[] = [];
     let {size, bold, italic, underline, strike, textPosition, hidden} = await font(element, "paragraph");
+    // Named paragraph styles own their weight; only unnamed headings use the fallback.
+    if (heading && await attribute(element, "style-name", 4096)) bold ??= false;
     if (presentation) size ??= 18;
     let stack = 0, length = 0, trim = -1, last = 0, hasTabs = false;
     let uri: SofficeSnapshot | undefined;
@@ -319,7 +321,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         // The story label uses its paragraph font, independently of the body reference.
         const style = new Uint8Array(112), view = new DataView(style.buffer);
         view.setFloat64(8, bytes.length);
-        view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false));
+        view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false));
         view.setFloat64(72, size ?? bodyFontSize);
         style[89] = Number(await families.get(BigInt(element.open)) ?? 0n);
         await formats.add({position: await storage.append(style), size: style.length});
@@ -568,7 +570,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const runUnderline = underline || insertion;
         if (runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || runUnderline || runStrike || color || (background && background <= 0x1000000n) || family || uri) {
           const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
-          view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
+          view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
           if (uri) { view.setFloat64(32, uri.position); view.setFloat64(40, uri.size); }
           bytes[86] = Number(runStrike ?? false);
           // The high underline bit retains displayed revision membership.
@@ -647,7 +649,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (!span.size) {
         const {size, bold, italic} = await font(element, "paragraph");
         const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
-        view.setFloat64(16, Number(bold ?? false));
+        view.setFloat64(16, Number(bold ?? (heading && !await attribute(element, "style-name", 4096))));
         view.setFloat64(24, Number(italic ?? false));
         view.setFloat64(72, size ?? (heading || presentation ? 18 : bodyFontSize));
         const formats = new RetainedSpans(storage, signal);

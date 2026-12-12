@@ -357,7 +357,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     return {position: span.position + Math.max(0, first), size: first < 0 ? 0 : last - first};
   };
-  const text = async (element: OfficeElement, preserveStyles = false, linkScope = element): Promise<SofficeSnapshot & { styles?: SofficeSnapshot; comments?: SofficeSnapshot }> => {
+  const text = async (element: OfficeElement, preserveStyles = false, linkScope = element, heading = false): Promise<SofficeSnapshot & { styles?: SofficeSnapshot; comments?: SofficeSnapshot }> => {
     const runs = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), points = new RetainedSpans(storage, signal);
     const links = xml.elements(linkScope.open + 1, linkScope.end, ["hyperlink"])[Symbol.asyncIterator]();
     let link = preserveStyles ? await links.next() : undefined, linkedOwner = -1, uri: SofficeSnapshot | undefined;
@@ -462,7 +462,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
-          for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
+          for (const [index, value] of [length, span.size, Number(bold || heading), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
           view.setFloat64(96, sourceFontPosition); view.setFloat64(104, sourceFontSize);
           bytes[91] = pageField === "NUMPAGES" ? 2 : Number(!!pageField);
           bytes[86] = strike === "double" ? 2 : Number(strike);
@@ -1512,7 +1512,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           mixedPictures &&= hasText;
           if (mixedPictures) await addImages(element, false, 0, block.end, true);
-          const value = await text(element, !!documentBlocks, block), list = firstSegment ? paragraphList : undefined;
+          const value = await text(element, !!documentBlocks, block, paragraphHeading), list = firstSegment ? paragraphList : undefined;
           firstSegment = false;
           if (html && list) {
             await closeLists(list.level);

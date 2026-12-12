@@ -42,7 +42,7 @@ describe("obscure iconv, dos2unix, unix2dos, getopt, shuf, expand, unexpand, fol
     );
   });
 
-  test("2. iconv locale-dependent default encoding and transliteration locale enforcement", async () => {
+  test("2. iconv locale-dependent default encoding and supported UTF-8 transliteration", async () => {
     const sh = createShell();
     const r = await sh.exec(`
       printf 'caf\\xc3\\xa9' > /work/cafe.txt
@@ -56,11 +56,13 @@ describe("obscure iconv, dos2unix, unix2dos, getopt, shuf, expand, unexpand, fol
       LC_ALL=C iconv -f UTF-8 -t ASCII//TRANSLIT /work/cafe.txt
       echo ""
 
-      LC_ALL=C.UTF-8 iconv -f UTF-8 -t ASCII//TRANSLIT /work/cafe.txt >/dev/null 2>/work/bad_loc.err
-      echo "bad_loc_rc=$?"
-      cat /work/bad_loc.err
+      LC_ALL=C.UTF-8 iconv -f UTF-8 -t ASCII//TRANSLIT /work/cafe.txt >/work/utf8.out 2>/work/utf8.err
+      echo "utf8_rc=$?"
+      xxd -p /work/utf8.out
+      cat /work/utf8.err
     `);
     assert.equal(r.exitCode, 0);
+    assert.equal(r.stderr, "");
     assert.equal(
       r.stdout,
       [
@@ -68,8 +70,8 @@ describe("obscure iconv, dos2unix, unix2dos, getopt, shuf, expand, unexpand, fol
         "iconv: illegal input sequence at position 3",
         "café",
         "caf?",
-        "bad_loc_rc=1",
-        "iconv: unsupported transliteration locale: C.UTF-8; supported: C, POSIX, or unset",
+        "utf8_rc=0",
+        "63616665",
         ""
       ].join("\n")
     );

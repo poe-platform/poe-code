@@ -661,7 +661,20 @@
         "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
         "$TURBO_ROOT$/vitest.package-scripts.config.ts",
         "$TURBO_ROOT$/vitest.config.ts",
-        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/packages/safe-bash-rust/tests/fixtures/attachment-inspection.json",
+        "$TURBO_ROOT$/packages/safe-bash-rust/tests/fixtures/qpdf-attachment-parity.json",
+        "$TURBO_ROOT$/packages/safe-bash-rust/tests/fixtures/qpdf-catalog-parity.json",
+        "$TURBO_ROOT$/packages/safe-bash-rust/tests/fixtures/qpdf-label-parity.json",
+        "$TURBO_ROOT$/packages/safe-bash-rust/tests/fixtures/qpdf-range-parity.json",
+        "$TURBO_ROOT$/packages/safe-bash-rust/tests/fixtures/qpdf-rewrite.pdf",
+        "$TURBO_ROOT$/packages/safe-bash-rust/tests/fixtures/qpdf-selection-parity.json",
+        "$TURBO_ROOT$/packages/safe-bash-rust/tests/fixtures/qpdf-stream-parity.json",
+        "$TURBO_ROOT$/packages/safe-bash-rust/tests/fixtures/qpdf-trailer-parity.json",
+        "$TURBO_ROOT$/packages/safe-bash-rust/tests/fixtures/recovered-catalogs.json",
+        "$TURBO_ROOT$/packages/safe-bash-rust/tests/fixtures/stream-recovery.json",
+        "$TURBO_ROOT$/packages/safe-bash-rust/tests/fixtures/strict-catalogs.json",
+        "$TURBO_ROOT$/tests/fixtures/media/form-need-appearances.pdf"
       ]
     },
     "safe-bash-command-soffice#test:unit": {

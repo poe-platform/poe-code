@@ -14,6 +14,19 @@ on:
       - vitest.config.ts
       - scripts/workspace-test-ownership.mjs
       - scripts/workerd-package.fixture.ts
+      - packages/safe-bash-rust/tests/fixtures/attachment-inspection.json
+      - packages/safe-bash-rust/tests/fixtures/qpdf-attachment-parity.json
+      - packages/safe-bash-rust/tests/fixtures/qpdf-catalog-parity.json
+      - packages/safe-bash-rust/tests/fixtures/qpdf-label-parity.json
+      - packages/safe-bash-rust/tests/fixtures/qpdf-range-parity.json
+      - packages/safe-bash-rust/tests/fixtures/qpdf-rewrite.pdf
+      - packages/safe-bash-rust/tests/fixtures/qpdf-selection-parity.json
+      - packages/safe-bash-rust/tests/fixtures/qpdf-stream-parity.json
+      - packages/safe-bash-rust/tests/fixtures/qpdf-trailer-parity.json
+      - packages/safe-bash-rust/tests/fixtures/recovered-catalogs.json
+      - packages/safe-bash-rust/tests/fixtures/stream-recovery.json
+      - packages/safe-bash-rust/tests/fixtures/strict-catalogs.json
+      - tests/fixtures/media/form-need-appearances.pdf
   pull_request:
     paths:
       - packages/safe-bash-command-qpdf/**
@@ -26,6 +39,19 @@ on:
       - vitest.config.ts
       - scripts/workspace-test-ownership.mjs
       - scripts/workerd-package.fixture.ts
+      - packages/safe-bash-rust/tests/fixtures/attachment-inspection.json
+      - packages/safe-bash-rust/tests/fixtures/qpdf-attachment-parity.json
+      - packages/safe-bash-rust/tests/fixtures/qpdf-catalog-parity.json
+      - packages/safe-bash-rust/tests/fixtures/qpdf-label-parity.json
+      - packages/safe-bash-rust/tests/fixtures/qpdf-range-parity.json
+      - packages/safe-bash-rust/tests/fixtures/qpdf-rewrite.pdf
+      - packages/safe-bash-rust/tests/fixtures/qpdf-selection-parity.json
+      - packages/safe-bash-rust/tests/fixtures/qpdf-stream-parity.json
+      - packages/safe-bash-rust/tests/fixtures/qpdf-trailer-parity.json
+      - packages/safe-bash-rust/tests/fixtures/recovered-catalogs.json
+      - packages/safe-bash-rust/tests/fixtures/stream-recovery.json
+      - packages/safe-bash-rust/tests/fixtures/strict-catalogs.json
+      - tests/fixtures/media/form-need-appearances.pdf
   workflow_dispatch: {}
 permissions:
   contents: read

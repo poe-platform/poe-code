@@ -80,3 +80,59 @@ for (const failure of ["input limit", "output limit", "cancel"] as const) {
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
   });
 }
+
+test("HTML justify inherits, respects importance and allows a left reset", () => {
+  const blocks = parseHtmlBlocks('<div style="text-align:justify"><p>Inherited</p>' +
+    '<p style="text-align:left">Reset</p><p style="text-align:justify!important;text-align:right">Important</p></div>');
+  assert.deepEqual(blocks.map(block => block.alignment), ["both", undefined, "both"]);
+});
+
+for (const words of [Array(28).fill("Alpha").join(" "), Array(6).fill("Alpha Beta Gamma Delta").join(" "), "Alpha Beta<br>Gamma Delta", "Alpha Beta"]) {
+  test(`HTML PDF justifies word gaps without changing glyphs or final lines: ${words.slice(0, 24)}`, async () => {
+    const outputs = [];
+    for (const alignment of ["left", "justify"]) {
+      const input = new TextEncoder().encode(`<p style="font-family:Arial;font-size:12pt;text-align:${alignment};margin:0">${words}</p>`);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.html", input);
+      const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+        ...createCommandArguments(["--convert-to", "pdf", "/input.html"]), signal: new AbortController().signal,
+        stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } });
+      assert.equal(result.exitCode, 0);
+      assert.deepEqual(await readFuseFile(fs, "/input.html"), input);
+      const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
+      assert.equal(pdf.pageCount, 1);
+      const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+      const lines = new Map<number, (typeof glyphs)[number][]>();
+      for (const glyph of glyphs) {
+        assert.equal(glyph.fontSize, 12);
+        if (!lines.has(glyph.baselineY)) lines.set(glyph.baselineY, []);
+        lines.get(glyph.baselineY)!.push(glyph);
+      }
+      for (const [index, baseline] of [...lines.keys()].entries()) {
+        assert.ok(Math.abs(pdf.getPage(0).height - baseline - (39.6 + index * 15.85)) < 0.02);
+      }
+      outputs.push([...lines.values()]);
+    }
+    const [left, justified] = outputs;
+    assert.equal(justified!.length, words === "Alpha Beta" ? 1 : 2);
+    assert.deepEqual(justified!.map(line => line.map(g => [g.unicode, g.baselineY, Number((g.bbox[2] - g.bbox[0]).toFixed(6))])),
+      left!.map(line => line.map(g => [g.unicode, g.baselineY, Number((g.bbox[2] - g.bbox[0]).toFixed(6))])));
+    assert.deepEqual(justified!.at(-1), left!.at(-1), "final or single line is unchanged");
+    if (justified!.length === 1) return;
+    const first = justified![0]!;
+    assert.ok(Math.abs(first.at(-1)!.bbox[2] - 583.65) < 0.02, "non-final line fills content width, including a manual break");
+    const origins = first.filter((g, i) => g.unicode !== " " && (i === 0 || first[i - 1]!.unicode === " ")).map(g => g.bbox[0]);
+    const control = left![0]!.filter((g, i, line) => g.unicode !== " " && (i === 0 || line[i - 1]!.unicode === " ")).map(g => g.bbox[0]);
+    if (words.includes("<br>")) return;
+    assert.equal(origins.length, 15);
+    // Recorded LibreOffice 24.8 WASM origins from the supplied Arial 12pt controls.
+    // Helvetica advances and WASM gap rounding differ slightly (up to 1.01pt
+    // over 14 gaps); compare absolute origins and the left-control expansion.
+    const reference = words.startsWith("Alpha Alpha") ? [552.22, 532.744] : [539.968, 536.632];
+    assert.ok(Math.abs(origins.at(-1)! - reference[0]!) < 1.1);
+    assert.ok(Math.abs(control.at(-1)! - reference[1]!) < 1);
+    assert.ok(Math.abs((origins.at(-1)! - control.at(-1)!) - (reference[0]! - reference[1]!)) < 1);
+    const added = origins.map((x, i) => x - control[i]!);
+    for (let i = 1; i < added.length; i++) assert.ok(Math.abs(added[i]! - i * added[1]!) < 0.001, "only word gaps expand uniformly");
+  });
+}

@@ -75,7 +75,7 @@ fn attachment_listing_and_extraction_match_both_javascript_routes() {
 }
 
 #[test]
-fn attachment_object_read_failures_are_not_silently_skipped() {
+fn damaged_attachment_objects_warn_and_preserve_later_duplicate_keys() {
     let sources = json::parse(
         include_bytes!("fixtures/attachment-inspection.json"),
         Default::default(),
@@ -110,18 +110,32 @@ fn attachment_object_read_failures_are_not_silently_skipped() {
             ..Default::default()
         },
     );
-    for flags in [
-        "--list-attachments",
-        "--show-attachment=alpha",
-        "--show-attachment=actual.bin",
+    // QPDF 12.4.2 recovers the later duplicate and reports a warning.
+    for (flags, status, stdout, ending) in [
+        (
+            "--list-attachments",
+            3,
+            "alpha -> 8,0\n",
+            "qpdf: operation succeeded with warnings\n",
+        ),
+        (
+            "--show-attachment=alpha",
+            3,
+            "XYZ",
+            "qpdf: operation succeeded with warnings\n",
+        ),
+        (
+            "--show-attachment=actual.bin",
+            2,
+            "",
+            "qpdf: attachment actual.bin not found\n",
+        ),
     ] {
         let result = shell.exec(&format!("qpdf in.pdf {flags}")).unwrap();
-        assert_eq!(result.exit_code, 2, "{flags}: {result:?}");
-        assert!(result.stdout.is_empty());
-        assert_eq!(
-            result.stderr,
-            "qpdf: in.pdf: invalid PDF object or stream\n"
-        );
+        assert_eq!(result.exit_code, status, "{flags}: {result:?}");
+        assert_eq!(result.stdout, stdout);
+        assert!(result.stderr.contains("WARNING: in.pdf: file is damaged\n"));
+        assert!(result.stderr.ends_with(ending));
         assert_eq!(
             run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
             bytes

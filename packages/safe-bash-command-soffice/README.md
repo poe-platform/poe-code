@@ -21,7 +21,7 @@ ODS HTML exports preserve explicit horizontal cell alignment, default and inheri
 
 HTML/HTM inputs parse headings, paragraphs, lists, and tables and decode HTML entities
 for TXT, PDF, DOCX, and `--cat` output. Scripts, styles, and document metadata are omitted.
-PDF paragraphs, headings, and list text preserve inline CSS `color: #RGB` and
+PDF paragraphs, headings, list text, and table cells preserve inline CSS `color: #RGB` and
 `color: #RRGGBB`, and Writer-supported named colors such as `red`, `green`, and
 `cornflowerblue` (case-insensitive), including inherited colors and nested span overrides. Invalid
 color declarations leave inherited or default text paint unchanged. Embedded simple `.class` rules also set text colors; inline colors override them. Like Writer, class names are case-sensitive and match the complete `class` attribute (multiple class tokens do not match a single class rule), and the last valid stylesheet color wins, including after `!important`. External stylesheets are not fetched. Comma-separated `rgb()` colors follow Writer’s channel clamping and truncation, including percentage values. Single strikethrough

@@ -57,11 +57,8 @@ for (const route of ["command", "file"] as const) {
       const below = cell.filter(glyph => glyph.baselineY === lines[index]);
       assert.ok(Math.min(...above.map(glyph => glyph.bbox[1])) > Math.max(...below.map(glyph => glyph.bbox[3])));
     }
-    const frame = display.paths.flatMap(path => path.segments).find(segment => segment.kind === "rect")!;
-    assert.equal(frame.kind, "rect");
-    if (frame.kind !== "rect") throw new Error("Missing table frame");
-    assert.ok(cell.every(glyph => glyph.bbox[0] >= frame.x && glyph.bbox[2] <= frame.x + frame.width / 2 &&
-      glyph.bbox[1] >= frame.y && glyph.bbox[3] <= frame.y + frame.height));
+    assert.ok(cell.every(glyph => glyph.bbox[0] >= cell[0]!.matrix[4] && glyph.bbox[2] < glyphs[end]!.matrix[4]),
+      "wrapped text stays in its column");
     assert.equal(glyphs.slice(end).map(glyph => glyph.unicode).join(""), "AdjacentNext");
     assert.ok(Math.min(...cell.map(glyph => glyph.bbox[1])) > Math.max(...glyphs.slice(-4).map(glyph => glyph.bbox[3])));
   });

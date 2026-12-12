@@ -183,3 +183,28 @@ it(`${kind} matches recorded WASM manual-break placement: ${spelling} (${mode})`
   for (const [index, baseline] of baselines.entries())
     assert.ok(Math.abs(baseline - expected[index]!) < 0.1, `${baseline} vs ${expected[index]}`);
 });
+
+for (const mode of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const)
+it(`${kind} preserves RGB runs, inherited color and black resets without moving text (${mode})`, async () => {
+  const runs = [
+    ["Before", "", [0, 0, 0]],
+    ["Red", '<w:color w:val="FF0000"/>', [255, 0, 0]],
+    ["After", "", [0, 0, 0]],
+    ["Blue", '<w:color w:val="0000FF"/>', [0, 0, 255]],
+    ["Black", '<w:rStyle w:val="Red"/><w:color w:val="000000"/>', [0, 0, 0]],
+    ["Inherited", '<w:rStyle w:val="Red"/>', [255, 0, 0]],
+    ["Reset", "", [0, 0, 0]]
+  ] as const;
+  const definitions = style("Normal", 12) + '<w:style w:type="character" w:styleId="Red"><w:rPr><w:color w:val="FF0000"/></w:rPr></w:style>';
+  const pdf = await convert(fixture(kind, runs.map(([text, properties]) => run(text, properties)).join(""), definitions), mode);
+  const plain = await convert(fixture(kind, runs.map(([text]) => run(text)).join("")), mode);
+  assert.equal(pdf.pageCount, plain.pageCount);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.deepEqual(glyphs.map(g => [g.unicode, g.matrix.map(value => Math.round(value * 1000) / 1000), g.fontSize]),
+    plain.getPage(0).evaluateDisplayList().glyphs.map(g => [g.unicode, g.matrix.map(value => Math.round(value * 1000) / 1000), g.fontSize]));
+  const start = glyphs.map(g => g.unicode).join("").indexOf("Before");
+  assert.ok(start > 0);
+  assert.ok(glyphs.slice(0, start).every(g => g.color.r === 0 && g.color.g === 0 && g.color.b === 0));
+  assert.deepEqual(glyphs.slice(start).map(g => [g.unicode, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255))]),
+    runs.flatMap(([text, , color]) => Array.from(text, char => [char, color])));
+});

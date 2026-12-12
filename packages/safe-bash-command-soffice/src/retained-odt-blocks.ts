@@ -793,6 +793,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           for await (const element of index.elements(content ? content.open + 1 : page.end, content?.end ?? page.end, ["p", "h", "table", "frame", "notes", "ellipse", "line", "rect"], true)) {
             const tag = await index.name(element.name);
             if (tag === "notes") continue;
+            // Impress PDF export selects visible objects, including their descendants.
+            const display = await attribute(element, "display");
+            if (display === "none" || display === "printer") continue;
             if (tag === "rect") {
               await rectangle(element);
               yield* index.elements(element.open + 1, element.end, ["p", "h", "table"], true);

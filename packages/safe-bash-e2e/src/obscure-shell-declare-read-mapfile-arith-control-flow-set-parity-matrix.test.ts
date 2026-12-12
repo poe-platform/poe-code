@@ -211,15 +211,30 @@ describe("obscure shell declare -F, read -n/-N, readonly builtins/arithmetic/loo
     });
   });
 
-  it("18. shift validates non-numeric, negative, out-of-range, and extra arguments", async () => {
+  // Nonnumeric shift returns 2 in the current Shell/Bash 5.3 contract; Bash 5.2 returns 1.
+  it("18a. shift preserves arguments after invalid counts and aborts on extra arguments", async () => {
     await withE2EHarness(async (h) => {
       const r = await h.exec(
         'set -- a b c; shift bad; echo "bad:$?:$*"; shift -1; echo "neg:$?:$*"; ' +
-          'shift 5; echo "over:$?:$*"; shift 1 2; echo "many:$?:$*"; shift -- 2; echo "ok:$?:$*"'
+          'shift 5; echo "over:$?:$*"; shift 1 2; echo "many:$?:$*"'
       );
+      assert.equal(r.exitCode, 1);
+      assert.equal(r.stdout, "bad:2:a b c\nneg:1:a b c\nover:1:a b c\n");
+      assert.equal(
+        r.stderr,
+        "shell: line 1: shift: bad: numeric argument required\n" +
+          "shell: line 1: shift: -1: shift count out of range\n" +
+          "shell: line 1: shift: too many arguments\n"
+      );
+    });
+  });
+
+  it("18b. shift accepts a count after the option terminator", async () => {
+    await withE2EHarness(async (h) => {
+      const r = await h.exec('set -- a b c; shift -- 2; echo "ok:$?:$*"');
       assert.equal(r.exitCode, 0);
-      assert.equal(r.stdout, "bad:2:a b c\nneg:1:a b c\nover:1:a b c\nmany:1:a b c\nok:0:c\n");
-      assert.equal(r.stderr, "shift: bad: numeric argument required\n");
+      assert.equal(r.stdout, "ok:0:c\n");
+      assert.equal(r.stderr, "");
     });
   });
 

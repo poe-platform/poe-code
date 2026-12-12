@@ -272,8 +272,7 @@ with a loader warning. Numeric star widths/precisions require Python integers,
 so spreadsheet float arguments are refused; boolean arguments are accepted.
 Range-object representations remain explicitly unsupported. Sample TypeErrors
 return `Python exception (<class 'Gnumeric.GnumericError'>: #VALUE!)`, matching
-activated native Python 3.12.13 and 3.14.7 profiles. See the
-[executed formatting evidence](python-printf-gap-proof.json).
+activated native Python 3.12.13 and 3.14.7 profiles.
 
 In `ConversionRequest`, `goalSeekExpressions` and `toolTest` use the built-in
 native-style protocols when no overriding binding is supplied. Structured

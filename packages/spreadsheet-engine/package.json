@@ -53,7 +53,7 @@
     "src/rendering/images/NOTICE.md"
   ],
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && tsc",
+    "build": "node ../../scripts/guard-package-dist.mjs && rm -rf dist && tsc",
     "test": "cd ../.. && vitest run --config packages/spreadsheet-engine/vitest.config.ts packages/spreadsheet-engine",
     "test:unit": "cd ../.. && vitest run --config packages/spreadsheet-engine/vitest.config.ts packages/spreadsheet-engine",
     "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json"

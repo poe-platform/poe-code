@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { renderCellText } from "./cell-text.js";
+import { createFormattingCapability } from "../formatting.js";
 import { recalculateWorkbook } from "../formulas/evaluator.js";
 import type { CapabilityContext } from "../contracts.js";
 
@@ -34,4 +35,23 @@ it("retains TEXT's deliberate blank-to-number coercion", () => {
     { row: 0, column: 1, value: { kind: "blank" }, formula: '=TEXT(A1,"0.00")' }
   ] }] }, context, true);
   expect(book.sheets[0]!.cells[1]!.value).toEqual({ kind: "string", value: "0.00" });
+});
+
+it("admits patterns by UTF8 bytes rather than UTF16 units", async () => {
+  await expect(createFormattingCapability().format({ kind: "number", value: 12 }, '"€€"0', {
+    ...context, limits: { ...context.limits, workbookTextBytes: 6 }
+  })).rejects.toThrow("pattern limit");
+});
+
+it("checks injected capability output by UTF8 bytes", async () => {
+  await expect(renderCellText({ row: 0, column: 0, value: { kind: "number", value: 12 }, format: "0" }, { sheets: [] }, {
+    ...context, limits: { ...context.limits, outputBytes: 2 }, formatting: { async format() { return "€"; } }
+  }, "preserve")).rejects.toThrow("text limit");
+});
+
+it("retains exact cancellation reason after an injected formatter resolves", async () => {
+  const controller = new AbortController(), reason = { cancelled: true };
+  await expect(renderCellText({ row: 0, column: 0, value: { kind: "number", value: 12 }, format: "0" }, { sheets: [] }, {
+    ...context, signal: controller.signal, formatting: { async format() { controller.abort(reason); return "12"; } }
+  }, "preserve")).rejects.toBe(reason);
 });

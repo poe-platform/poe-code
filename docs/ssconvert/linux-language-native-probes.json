@@ -6,10 +6,6 @@
       "sha256": "c9b84134b731d448c6c4c4ad599a595dc2db58221d5c82987b1806213fcd3787"
     },
     {
-      "path": "docs/ssconvert/python-printf-gap-proof.json",
-      "sha256": "ee9f8849f4185f75b118cbbf4abdb545bee56b3380d3f6161deedfe452bf876a"
-    },
-    {
       "path": "docs/ssconvert/capwords-native-loader-gap-proof.json",
       "sha256": "53843fca36258a45ed429e1c0b38adce2914dd462cfb078ee8e831fe5ec9b00d"
     }

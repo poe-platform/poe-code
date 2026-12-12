@@ -492,7 +492,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             return factor ? (cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6) - Number(await cellLines!.widths.get(BigInt(line))) / 1_000_000) * factor : 0;
           };
-          let runX = await lineOffset(), runY = 0;
+          let runX = await lineOffset(), runY = 0, textPaint = "0 0 0";
           const comments = exportNotes ? table.comments?.(row, cell)[Symbol.asyncIterator]() : undefined;
           let comment = await comments?.next();
           const emitComments = async (offset: number, size: number) => {
@@ -534,7 +534,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (math) {
                 await flush();
                 await pdf.append(`ET\nq\n${matrix} cm\n`);
-                await paintMath(math, runX, runY + docxMathRise(math, textAscent, textDescent), "0 0 0");
+                await paintMath(math, runX, runY + docxMathRise(math, textAscent, textDescent), textPaint);
                 runX += math.width * docxMathSize;
                 await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               } else if (character !== "\n") chunk += character;
@@ -567,6 +567,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
               const length = Math.min(bytes.length - offset, nextImage && !nextImage.done ? nextImage.value.textOffset - position : Infinity, (active ? active.start + active.length : next?.start ?? Infinity) - position);
               const value = decoder.decode(bytes.subarray(offset, offset + length), {stream: true});
+              const color = active?.color;
+              const nextPaint = color ? [0, 2, 4].map(start => parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : "0 0 0";
+              if (value && textPaint !== nextPaint) {
+                await pdf.append(`${nextPaint} rg\n`);
+                textPaint = nextPaint;
+              }
               hasPageFields ||= !!active?.pageField;
               if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
               if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline);

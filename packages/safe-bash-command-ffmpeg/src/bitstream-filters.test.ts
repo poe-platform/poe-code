@@ -1,6 +1,7 @@
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { encodeWav } from "@poe-code/audio-ast";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -16,7 +17,7 @@ for (const sync of [false, true]) {
       const source = aac ? "/in.m4a" : "/in.wav";
       const target = aac ? "/out.m4a" : "/out.wav";
       const volume = Volume.fromJSON({ [source]: Buffer.from(input), [target]: "EXISTING" });
-      const args = ["-v", "error", "-y", "-i", source, "-c:a", "copy", "-bsf:a", "null,aac_adtstoasc,null", target];
+      const args = ["-v", "error", "-y", "-i", source, "-vn", "-c:a", "copy", "-bsf:a", "null,aac_adtstoasc,null", target];
       if (sync) {
         const result = evalSyncFfmpeg(args, undefined,
           path => volume.readFileSync(path) as Buffer,
@@ -31,8 +32,12 @@ for (const sync of [false, true]) {
         }
       }
       if (aac) {
-        assert.deepEqual(parseMp4(volume.readFileSync(target) as Buffer).tracks[0]!.samples.map(sample => sample.data),
-          parseMp4(input).tracks[0]!.samples.map(sample => sample.data));
+        const actual = parseMp4(volume.readFileSync(target) as Buffer).tracks;
+        const expected = parseMp4(input).tracks.find(track => track.type === "audio")!;
+        assert.equal(actual.length, 1);
+        assert.equal(actual[0]!.type, "audio");
+        assert.deepEqual(actual[0]!.samples.map(sample => [sample.data.length, createHash("sha256").update(sample.data).digest("hex")]),
+          expected.samples.map(sample => [sample.data.length, createHash("sha256").update(sample.data).digest("hex")]));
       } else assert.equal(volume.readFileSync(target, "utf8"), "EXISTING");
     });
   }

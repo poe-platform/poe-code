@@ -77,16 +77,6 @@ it("rejects synchronous RTF conversion instead of writing text with an RTF exten
   assert.equal(decoder.decode(files.get("/input.rtf")), "old");
 });
 
-it("rejects unsupported merged tables without replacing output", async () => {
-  const source = docx('<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4320"/><w:gridCol w:w="4320"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:t>Merged cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>');
-  const files = new Map([["/input.docx", source], ["/input.rtf", encoder.encode("saved")]]);
-  const result = await runSofficeCli(["--convert-to", "rtf", "/input.docx"], files);
-  assert.equal(result.exitCode, 1);
-  assert.ok(result.stderr.includes("Unsupported RTF table"), result.stderr);
-  assert.equal(decoder.decode(files.get("/input.rtf")), "saved");
-  assert.deepEqual(files.get("/input.docx"), source);
-});
-
 for (const filter of ["rtf:Unknown", "rtf:rtf_Export"]) it(`rejects unrecognized filter ${filter}`, async () => {
   const files = new Map<string, Uint8Array>([["/input.docx", sample], ["/input.rtf", encoder.encode("saved")]]);
   const result = await runSofficeCli(["--convert-to", filter, "/input.docx"], files);

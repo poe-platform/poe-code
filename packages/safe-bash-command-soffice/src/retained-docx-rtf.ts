@@ -150,12 +150,14 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     const table = await document.table(snapshot, block);
     if (table) {
       for (let row = 0; row < table.rows; row++) {
-        await append("{\\trowd");
+        const left = table.indent ?? 0;
+        await append(`{\\trowd\\trleft${Math.round(left * 20)}`);
         const cells = await table.cells(row);
-        let edge = 0;
+        let edge = 0, width = left;
         for (let column = 0; column < cells; column++) {
-          edge += await table.colSpan!(row, column);
-          await append(`\\cellx${edge * 2160}`);
+          const end = edge + await table.colSpan!(row, column);
+          for (; edge < end; edge++) width += table.columnWidths?.[edge] ?? 108;
+          await append(`\\cellx${Math.round(width * 20)}`);
         }
         for (let column = 0; column < cells; column++) {
           await append("{\\pard\\plain\\intbl ");

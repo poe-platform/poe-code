@@ -41,8 +41,8 @@ async function inspect(output: Uint8Array) {
   return {edges, rows};
 }
 for (const route of ["command", "file"] as const) for (const [name, input, edges, rows] of [
-  ["attached merge", merged, [[4320], [2160, 4320]], [["FirstSecond"], ["Third", "Fourth"]]],
-  ["unmerged control", control, [[2160, 4320], [2160, 4320]], [["First", "Second"], ["Third", "Fourth"]]],
+  ["attached merge", merged, [[8640], [4320, 8640]], [["FirstSecond"], ["Third", "Fourth"]]],
+  ["unmerged control", control, [[4320, 8640], [4320, 8640]], [["First", "Second"], ["Third", "Fourth"]]],
   ["middle merge", document([[1, 2, 1], [1, 1, 1, 1]]), [[2160, 6480, 8640], [2160, 4320, 6480, 8640]], [["Cell 1", "Cell 2", "Cell 3"], ["Cell 4", "Cell 5", "Cell 6", "Cell 7"]]],
   ["adjacent merges in final row", document([[1, 1, 1, 1, 1], [2, 3]]), [[2160, 4320, 6480, 8640, 10800], [4320, 10800]], [["Cell 1", "Cell 2", "Cell 3", "Cell 4", "Cell 5"], ["Cell 6", "Cell 7"]]]
 ] as const) it(`preserves ${name} cell occupancy and text once (${route})`, async () => {

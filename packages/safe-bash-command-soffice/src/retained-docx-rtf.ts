@@ -199,7 +199,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     const startsSection = await section(block);
     const image = await document.image(snapshot, block);
     if (image) {
-      if (image.pagePosition || image.crop?.some(edge => edge !== 0) || image.rotation || image.flipHorizontal || image.flipVertical)
+      if (image.pagePosition || image.rotation || image.flipHorizontal || image.flipVertical)
         throw new Error("Unsupported DOCX-to-RTF positioned or transformed image");
       const header = await storage.read(image.position, Math.min(24, image.size));
       let width: number, height: number, format: string;
@@ -220,7 +220,16 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       await append(`{\\pard\\plain\\s${block + 1}\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : "ql"}${spacing.before === undefined ? "" : `\\sb${Math.round(spacing.before * 20)}`}${spacing.after === undefined ? "" : `\\sa${Math.round(spacing.after * 20)}`}`);
       const lineSpacing = await document.lineSpacing(snapshot, block);
       if (lineSpacing) await append(`\\sl${lineSpacing.rule === "exact" ? -lineSpacing.line : lineSpacing.line}\\slmult${lineSpacing.rule === "auto" ? 1 : 0}`);
-      await append(` {\\pict\\${format}\\picw${width}\\pich${height}\\picwgoal${Math.round(image.width * 20)}\\pichgoal${Math.round(image.height * 20)} `);
+      let goalWidth = Math.round(image.width * 20), goalHeight = Math.round(image.height * 20), crop = "";
+      if (image.crop?.some(edge => edge !== 0)) {
+        // RTF crops the unscaled image in twips, then scales the visible region.
+        // Use the 96-dpi bitmap size, matching Writer's picture export.
+        goalWidth = width * 15; goalHeight = height * 15;
+        const [left, top, right, bottom] = image.crop;
+        crop = `\\piccropl${Math.round(goalWidth * left / 100000)}\\piccropr${Math.round(goalWidth * right / 100000)}\\piccropt${Math.round(goalHeight * top / 100000)}\\piccropb${Math.round(goalHeight * bottom / 100000)}`;
+        crop += `\\picscalex${Math.trunc(image.width * 20 * 100 / (goalWidth * (1 - (left + right) / 100000)))}\\picscaley${Math.trunc(image.height * 20 * 100 / (goalHeight * (1 - (top + bottom) / 100000)))}`;
+      }
+      await append(` {\\pict\\${format}\\picw${width}\\pich${height}\\picwgoal${goalWidth}\\pichgoal${goalHeight}${crop} `);
       for (let offset = 0; offset < image.size; offset += 4096) {
         signal.throwIfAborted();
         const bytes = await storage.read(image.position + offset, Math.min(4096, image.size - offset));

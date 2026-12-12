@@ -65,7 +65,6 @@ for (const failure of ["output budget", "input budget", "cancellation", "invalid
 });
 
 for (const [name, before, after] of [
-  ["crop", "<a:blip r:embed=\"rId9\"/>", '<a:blip r:embed="rId9"/><a:srcRect l="25000"/>'],
   ["rotation", "<a:xfrm>", '<a:xfrm rot="5400000">'],
   ["horizontal reflection", "<a:xfrm>", '<a:xfrm flipH="1">'],
   ["vertical reflection", "<a:xfrm>", '<a:xfrm flipV="1">']

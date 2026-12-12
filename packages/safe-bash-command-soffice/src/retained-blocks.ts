@@ -69,6 +69,8 @@ export interface RetainedTable {
   readonly rows: number;
   readonly columns: number;
   readonly headerRows?: number;
+  /** Size ordinary rows from Writer font metrics without a synthetic minimum. */
+  readonly cellLineMetrics?: "writer";
   readonly cellBorderModel?: "separating" | "collapsing" | undefined;
   readonly borders?: DocxTableBorders | undefined;
   cellBorders?(row: number, column: number): Promise<import("./odp-cell-borders.js").OdpCellBorders>;

@@ -298,10 +298,10 @@ export class RetainedRtfText {
       this.signal.throwIfAborted();
       columnWidths.push(Number(await this.cellWidths.get(BigInt(first + column))) / 20);
     }
-    return {rows: (last - first) / columns, columns, columnWidths, borders: {},
+    return {rows: (last - first) / columns, columns, columnWidths, borders: {}, cellLineMetrics: "writer",
       cells: async () => columns,
-      // RTF text starts at the authored grid; retain the existing vertical spacing.
-      vertical: async () => ({left: 0, right: 0, top: 6, bottom: 6}),
+      // RTF cells start at the authored grid with no default vertical border distance.
+      vertical: async () => ({left: 0, right: 0, top: 0, bottom: 0}),
       styles: (row, cell) => this.blockStyles(first + row * columns + cell, this.cells),
       streamCell: (row, cell) => this.streamAt(snapshot.firstPage, first + row * columns + cell, this.cells)};
   }

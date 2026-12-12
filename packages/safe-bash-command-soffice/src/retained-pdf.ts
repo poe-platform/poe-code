@@ -295,7 +295,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       for (let row = 0; row < table.rows; row++) {
         signal.throwIfAborted();
         const exact = await table.exactRowHeight?.(row);
-        let height = Math.max(22, await table.minimumRowHeight?.(row) ?? 0);
+        let height = Math.max(table.cellLineMetrics ? 0 : 22, await table.minimumRowHeight?.(row) ?? 0);
         for (let cell = 0, column = 0, count = await table.cells(row); cell < count; cell++) {
           const colSpan = await table.colSpan?.(row, cell) ?? 1;
           const cellWidth = table.columnWidths?.slice(column, column + colSpan).reduce((sum, width) => sum + width, 0) ?? width * colSpan;
@@ -304,7 +304,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           hasRowSpans ||= rowSpan > 1;
           if (rowSpan > 1) await mergeEnds.set(BigInt(row), BigInt(Math.max(Number(await mergeEnds.get(BigInt(row)) ?? 0n), Math.min(table.rows, row + rowSpan))));
           if (!rowSpan) continue;
-          let contentHeight = 10;
+          let contentHeight = table.cellLineMetrics ? 0 : 10;
           if (table.paragraphs) for await (const paragraph of table.paragraphs(row, cell, cellWidth))
             contentHeight = Math.max(contentHeight, paragraph.top + (paragraph.height ?? 10));
           let imageHeight = 0, previousText = 0;
@@ -335,7 +335,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             for (const character of decoder.decode()) length += docxRunWidth(character, 10, false, false);
             contentHeight = Math.max(contentHeight, length);
           } else {
-            const lines = await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal, table.cellBorderModel ? "writer" : !!frame);
+            const lines = await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal, table.cellLineMetrics ?? (table.cellBorderModel ? "writer" : !!frame));
             contentHeight = Math.max(contentHeight, lines.height + imageHeight);
           }
           await cellHeights.set(BigInt(row * table.columns + cell), BigInt(Math.ceil(contentHeight * 1000)));
@@ -457,7 +457,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (table!.paragraphs) for await (const paragraph of table!.paragraphs(row, cell, cellWidth)) { nested = true; yield paragraph; }
             if (!nested) yield {left: 0, top: undefined, continuation: false, inset: undefined, text: table!.streamCell(row, cell), styles: table!.styles?.(row, cell)};
           }
-          const cellLines = !direction ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal, table.cellBorderModel ? "writer" : !!frame) : undefined;
+          const cellLines = !direction ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal, table.cellLineMetrics ?? (table.cellBorderModel ? "writer" : !!frame)) : undefined;
           if (cellLines) textY -= Number(await cellLines.baselines.get(0n)) / 1000 - 10;
           for await (const paragraph of contents()) {
           if (pdf.tags && !paragraph.continuation) await pdf.append(pdf.tags.end());

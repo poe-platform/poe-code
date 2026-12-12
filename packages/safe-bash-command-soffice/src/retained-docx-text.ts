@@ -484,7 +484,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         const reference = resolveNotes.has(name);
         const characterSpacing = !reference && !math && !image ? Number(await runProperties?.spacing.get(BigInt(run.name.start)) ?? 2147483648n) - 2147483648 : 0;
-        const runBorder = !reference && !math && !image && !pageField ? unpackRunBorder(await runProperties?.borders.get(BigInt(run.name.start)) ?? 0n) : undefined;
+        let runBorder = !reference && !math && !image && !pageField ? unpackRunBorder(await runProperties?.borders.get(BigInt(run.name.start)) ?? 0n) : undefined;
+        if (table && runBorder?.style === "dotted") runBorder = undefined;
         const shading = !reference && !math && !image && !pageField ? await runProperties?.shading.get(BigInt(run.name.start)) ?? 0n : 0n;
         const imprint = !reference && !math && !image && Boolean(await runProperties?.imprints.get(BigInt(run.name.start)));
         const shadow = !reference && !math && !image && Boolean(await runProperties?.shadows.get(BigInt(run.name.start)));
@@ -922,6 +923,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                         style.shadow = Boolean(await storyRuns?.shadows.get(BigInt(element.name.start)));
                         style.strike = await storyRuns?.doubleStrikes.get(BigInt(element.name.start)) ? "double" : Boolean((inherited ?? 0n) & (1n << 42n));
                         style.border = unpackRunBorder(await storyRuns?.borders.get(BigInt(element.name.start)) ?? 0n);
+                        if (style.border?.style === "dotted") style.border = undefined;
                         style.emphasis = Number(await storyRuns?.emphasis.get(BigInt(element.name.start)) ?? 0n) || undefined;
                         const shading = await storyRuns?.shading.get(BigInt(element.name.start)) ?? 0n;
                         style.highlight = Object.values(docxNoteHighlightColors)[Number(((inherited ?? 0n) >> 43n) & 31n) - 1]
@@ -1131,7 +1133,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   if ((properties >> 17n) & 33554431n) bytes.set(encoder.encode((Number((properties >> 17n) & 33554431n) - 1).toString(16).padStart(6, "0")), 80);
                   if (highlight) { bytes[88]! |= 2; view.setUint32(48, parseInt(highlight, 16)); }
                   const border = unpackRunBorder(await noteRuns?.borders.get(BigInt(element.name.start)) ?? 0n);
-                  if (border) {
+                  if (border && border.style !== "dotted") {
                     bytes[118]! |= 2; bytes[88]! &= ~2;
                     const payload = await literal(JSON.stringify({border, shading: highlight}));
                     view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);

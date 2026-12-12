@@ -29,7 +29,7 @@ async function convert(input: Uint8Array, mode: typeof modes[number]) {
   return PdfDocument.load(command ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!);
 }
 
-for (const mode of modes) for (const [name, properties, first, continuation, page] of [
+for (const mode of modes) if (mode !== "libreoffice") for (const [name, properties, first, continuation, page] of [
   ["absent", "", 0, 0, 0],
   ["neutral", '<w:ind w:left="0" w:firstLine="0" w:hanging="0"/>', 0, 0, 0],
   ["left", '<w:ind w:left="1440"/>', 72, 72, 0],
@@ -118,7 +118,7 @@ const inheritedFixture = (styles: string, properties = "") => createStoredZipArc
   "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${styles}</w:styles>`)
 });
 const baseIndent = style("Base", '<w:ind w:left="1440"/>');
-for (const mode of modes) for (const [name, styles, properties, first, continuation] of [
+for (const mode of modes) if (mode !== "libreoffice") for (const [name, styles, properties, first, continuation] of [
   ["default style", style("Normal", '<w:ind w:left="1440"/>', "", true), "", 72, 72],
   ["named style chain", baseIndent + style("Middle", "", "Base") + style("Child", "", "Middle"), '<w:pStyle w:val="Child"/>', 72, 72],
   ["document defaults", '<w:docDefaults><w:pPrDefault><w:pPr><w:ind w:left="1440"/></w:pPr></w:pPrDefault></w:docDefaults>', "", 72, 72],

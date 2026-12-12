@@ -14,7 +14,7 @@ import { docxFontFamilies } from "./docx-run-font.js";
 import { retainXmlText } from "./retained-xml-text.js";
 
 /** Resolve the initial Writer master page, its dimensions, margins and page-bounded header and footer. */
-export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: Pick<RetainedOfficeBlocks, "pageSize" | "stories">): Promise<DocxStories["margins"] | undefined> {
+export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: Pick<RetainedOfficeBlocks, "pageSize" | "stories" | "pageBackground">): Promise<DocxStories["margins"] | undefined> {
   const content = new OfficeXml(contentXml, storage, signal), styles = new OfficeXml(stylesXml, storage, signal);
   await content.retain();
   for await (const ignoredPresentation of content.elements(0, content.count, ["presentation"], true)) return;
@@ -64,6 +64,15 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
   if (!pageLayout) return;
   const {master, properties, size, layout} = pageLayout;
   Object.assign(blocks.pageSize, size);
+  if (properties) {
+    const range = await styles.attribute(properties, "background-color");
+    if (range && range.length <= 32) {
+      let color = "";
+      for await (const bytes of styles.xml.value(range, true)) color += new TextDecoder().decode(bytes);
+      if (color.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)))
+        blocks.pageBackground = color.slice(1);
+    }
+  }
   const margins = {top: 72 - 11, bottom: 54, left: 54, right: 54, header: 36, footer: 36};
   let hasMargins = false;
   const applyMargins = async (properties: OfficeElement) => {

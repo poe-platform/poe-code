@@ -48,15 +48,17 @@ for (const route of ["command", "file"] as const) {
     const style = 'style="font-family:Arial;font-size:12pt;margin:0"';
     const pdf = await convert(`<table border="1" cellpadding="0" cellspacing="0" ${style}>${"<tr><td>A</td></tr>".repeat(54)}</table>`, route);
     assert.equal(pdf.pageCount, 2);
-    for (const [index, count] of [53, 1].entries()) {
+    for (const [index, count] of [44, 10].entries()) {
       const page = pdf.getPage(index), display = page.evaluateDisplayList();
       assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "A".repeat(count));
       const rows = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
       assert.equal(rows.length, count);
       near(rows[0]!.y + rows[0]!.height, page.height - 28.35);
       for (let row = 0; row < count; row++) {
-        near(rows[row]!.height, 13.8);
-        near(page.height - display.glyphs[row]!.baselineY, 39.6 + row * 13.8);
+        const topBorder = index === 0 && row === 0 ? 0.75 : 0;
+        const bottomBorder = index === 1 && row === count - 1 ? 0.75 : 0.05;
+        near(rows[row]!.height, 13.8 + 2.8 + topBorder + bottomBorder);
+        near(page.height - display.glyphs[row]!.baselineY, (index === 0 ? 41.75 : 41) + row * 16.65);
         assert.ok(rows[row]!.y >= 28.35, "the complete row fits above the page margin");
       }
     }

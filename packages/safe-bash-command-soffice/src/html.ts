@@ -499,12 +499,23 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         const attribute = "attrs" in node ? node.attrs.find(attr => attr.name === "cellspacing")?.value.trim() : undefined;
         const pixels = attribute && Array.from(attribute).every(char => char >= "0" && char <= "9") ? Number(attribute) : NaN;
         const spacing = Number.isSafeInteger(pixels) ? pixels * 0.75 : 1.5;
+        const borderWidth = border === undefined ? 0 : Number.isNaN(borderPixels) ? 0.75 : Math.max(0, borderPixels) * 0.75;
+        if (borderWidth > 0) {
+          // Writer reserves the outer border and a bottom hairline between rows
+          // (one twip solid, three twips double), with a minimum border distance.
+          // Retain these insets so alignment, row height and pagination agree.
+          const distance = Math.max(table.padding, 28 / 20);
+          for (const [row, cells] of table.cellVerticals.entries()) for (const cell of cells) {
+            cell.top = distance + (row === 0 ? borderWidth : 0);
+            cell.bottom = distance + (row === table.rows.length - 1 ? borderWidth : spacing === 0 ? 1 / 20 : 3 / 20);
+          }
+        }
         const tableCss = parseCss("attrs" in node ? node.attrs.find(attr => attr.name === "style")?.value ?? "" : "", {context: "declarationList"});
         const cssWidth = tableCss.type === "DeclarationList" && tableCss.children.some(declaration => declaration.type === "Declaration" && ident.decode(declaration.property).toLowerCase() === "width");
         const columnWidths = htmlTableWidths("attrs" in node ? node.attrs.find(attr => attr.name === "width")?.value : undefined, table.rows, table.cellStyles, table.padding, undefined, table.paragraphs, border === undefined || Number.parseInt(border, 10) === 0 ? 0 : 0.75, spacing);
         if (tables.length) append(table.rows.map(row => row.join(" ")).join(" "));
         else blocks.splice(table.blockIndex, 0, { kind: "table", rows: table.rows, htmlCellPadding: table.padding, htmlCellSpacing: spacing, cellVerticals: table.cellVerticals,
-          ...(border === undefined ? {} : {htmlLayoutBorder: Number.isNaN(borderPixels) ? 0.75 : Math.max(0, borderPixels) * 0.75}),
+          ...(border === undefined ? {} : {htmlLayoutBorder: borderWidth}),
           ...(columnWidths ? {columnWidths} : {}),
           htmlAutoWidth: !cssWidth && !("attrs" in node && node.attrs.some(attr => attr.name === "width")),
           borders: border === undefined || Number.parseInt(border, 10) === 0 ? {} : undefined,

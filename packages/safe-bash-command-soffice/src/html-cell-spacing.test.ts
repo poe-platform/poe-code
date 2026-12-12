@@ -62,10 +62,14 @@ test(`HTML cellspacing composes with padding and borders across three columns (f
       for (const [column, positions] of [[0, [6, 13]], [1, [10, 14]], [2, [12, 15]]] as const) {
         for (const position of positions) near(display.glyphs[position]!.matrix[4] - zero.glyphs[position]!.matrix[4], column * delta);
       }
-      assert.deepEqual(display.glyphs.map(glyph => [glyph.fontSize, glyph.matrix.slice(0, 4), glyph.baselineY]),
-        zero.glyphs.map(glyph => [glyph.fontSize, glyph.matrix.slice(0, 4), glyph.baselineY]));
+      const ruleGrowth = border === 'border="1"' && index > 0 ? 0.1 : 0;
+      assert.deepEqual(display.glyphs.map(glyph => [glyph.fontSize, glyph.matrix.slice(0, 4)]),
+        zero.glyphs.map(glyph => [glyph.fontSize, glyph.matrix.slice(0, 4)]));
+      for (const [position, glyph] of display.glyphs.entries())
+        near(zero.glyphs[position]!.baselineY - glyph.baselineY, position >= 13 ? ruleGrowth : 0);
       assert.deepEqual(display.glyphs.slice(0, 6), zero.glyphs.slice(0, 6));
-      assert.deepEqual(display.glyphs.slice(16), zero.glyphs.slice(16), "spacing stays local to its table");
+      assert.deepEqual(display.glyphs.slice(16).map(glyph => [glyph.unicode, glyph.matrix[4]]),
+        zero.glyphs.slice(16).map(glyph => [glyph.unicode, glyph.matrix[4]]), "following tables retain their horizontal layout");
       assert.equal(display.paths.some(path => path.strokeColor), border === 'border="1"');
       if (border === 'border="1"') {
         const rows = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
@@ -74,7 +78,7 @@ test(`HTML cellspacing composes with padding and borders across three columns (f
         for (const [rowIndex, row] of rows.entries()) {
           // Three columns have four spacing contributions, including the trailing edge.
           near(row.width - zeroRows[rowIndex]!.width, 4 * delta);
-          near(row.height, zeroRows[rowIndex]!.height);
+          near(row.height - zeroRows[rowIndex]!.height, rowIndex === 0 ? ruleGrowth : 0);
         }
       }
     }

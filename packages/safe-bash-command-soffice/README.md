@@ -41,6 +41,8 @@ Columns share that width according to their text sizes across all rows, keeping 
 for unbreakable words and wrapping longer text inside each cell.
 Table `cellspacing` controls horizontal column spacing in pixels, including zero;
 omitting it keeps the 2px default without adding gaps between rows.
+Visible table borders reserve their thickness and at least 1.4pt cell clearance in
+row height, keeping following paragraphs and page breaks outside the table.
 PDF paragraphs, headings, list text, and table cells preserve inline CSS `color: #RGB` and
 `color: #RRGGBB`, and Writer-supported named colors such as `red`, `green`, and
 `cornflowerblue` (case-insensitive), including inherited colors and nested span overrides. Invalid

@@ -82,7 +82,7 @@ for (const route of ["command", "file"] as const) {
       const row = display.paths[0]!.segments[0]!;
       assert.ok(row.kind === "rect");
       const padding = 1.4;
-      near(control.images[0]!.matrix[5] - picture.matrix[5], (row.height - padding * 2 - 15) * factor);
+      near(control.images[0]!.matrix[5] - picture.matrix[5], (row.height - padding * 2 - 0.75 - 0.15 - 15) * factor);
       assert.deepEqual(picture.matrix.slice(0, 4), [15, 0, 0, 15]);
       assert.ok(picture.matrix[5] >= row.y + padding - 0.01);
       assert.ok(picture.matrix[5] + 15 <= row.y + row.height - padding + 0.01);

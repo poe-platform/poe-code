@@ -122,7 +122,8 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     }
     const story = new DocxStoryContent<SofficeSnapshot>(blocks.pageSize.width - margins.left - margins.right, blocks.pageSize.height);
     for await (const paragraph of styles.elements(element.open + 1, element.end, ["p", "h"], true)) {
-      story.align((await paragraphProperties(paragraph, styles)).alignment ?? "left");
+      const alignment = (await paragraphProperties(paragraph, styles)).alignment;
+      story.align(alignment === "center" || alignment === "right" ? alignment : "left");
       const resolved = await font(paragraph, "paragraph", undefined, styles);
       let size = resolved.size ?? 12, bold = Boolean(resolved.bold), italic = Boolean(resolved.italic), underline = Boolean(resolved.underline), strike = Boolean(resolved.strike);
       let scope = -1;

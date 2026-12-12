@@ -27,7 +27,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       if (color === "transparent") background = 0n;
       else if (color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char))) background = BigInt(parseInt(color.slice(1), 16) + 1);
       const value = await small(owner, properties, "text-align");
-      if (value !== undefined) alignment = value === "center" ? 1n : value === "right" || value === "end" ? 2n : 0n;
+      if (value !== undefined) alignment = value === "center" ? 1n : value === "right" || value === "end" ? 2n : value === "justify" ? 3n : 0n;
       const margin = await small(owner, properties, "margin-left"), indent = await small(owner, properties, "text-indent");
       if (margin !== undefined) left = odtLength(margin);
       if (indent !== undefined) firstLine = odtLength(indent);
@@ -99,6 +99,6 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       view.setFloat64(0, left); view.setFloat64(8, firstLine);
       await indents.set(BigInt(first), BigInt(await storage.append(bytes)));
     }
-    return {background: background ? (background - 1n).toString(16).padStart(6, "0") : undefined, indent: {left, firstLine}, alignment: value === 1n ? "center" as const : value === 2n ? "right" as const : undefined, breakBefore: breakBefore === 1n};
+    return {background: background ? (background - 1n).toString(16).padStart(6, "0") : undefined, indent: {left, firstLine}, alignment: value === 1n ? "center" as const : value === 2n ? "right" as const : value === 3n ? "both" as const : undefined, breakBefore: breakBefore === 1n};
   };
 }

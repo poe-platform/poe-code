@@ -131,3 +131,46 @@ for (const failure of ["input limit", "output limit", "cancel"] as const) {
     } finally {await fs.destroy();}
   });
 }
+
+for (const route of ["command", "file"] as const) for (const mode of ["fixture", "inherited", "left", "single"] as const) {
+  it(`justifies ODT word gaps while preserving final lines (${route}, ${mode})`, async () => {
+    const text = mode === "single" ? "One short line" : Array(5).fill("One two three four five six seven eight nine ten.").join(" ");
+    const make = async (left: boolean) => mode === "fixture"
+      ? new Uint8Array(await readFile(new URL(`./fixtures/odt-paragraph-wrap-${left ? "plain" : "justify"}.odt`, import.meta.url)))
+      : document(`<text:p text:style-name="Child">${text}</text:p>`, style("Child", left || mode === "left" ? "left" : "", "Parent"), style("Parent", "justify") + '<style:default-style style:family="paragraph"><style:text-properties fo:font-size="12pt"/></style:default-style>');
+    const lines = async (left: boolean) => {
+      const {result, diagnostic, output} = await convert(await make(left), route);
+      assert.equal(result.exitCode, 0, diagnostic);
+      const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
+      const grouped = new Map<number, (typeof glyphs)[number][]>();
+      for (const glyph of glyphs) {
+        const line = grouped.get(glyph.baselineY) ?? [];
+        line.push(glyph); grouped.set(glyph.baselineY, line);
+      }
+      return [...grouped.values()];
+    };
+    const actual = await lines(false), original = await lines(true);
+    assert.equal(actual.length, original.length);
+    assert.equal(actual.length, mode === "single" ? 1 : 3);
+    for (const [index, line] of actual.entries()) {
+      const before = original[index]!;
+      assert.equal(line.map(g => g.unicode).join(""), before.map(g => g.unicode).join(""));
+      assert.deepEqual(line.map(g => [g.fontName, g.fontSize]), before.map(g => [g.fontName, g.fontSize]));
+      assert.ok(line.every((g, i) => Math.abs(g.advanceWidth - before[i]!.advanceWidth) < 0.000001));
+      const expanded = index < actual.length - 1 && mode !== "left";
+      if (!expanded) assert.deepEqual(line.map(g => g.matrix), before.map(g => g.matrix));
+      else {
+        assert.equal(line[0]!.matrix[4], 54);
+        const last = line.at(-1)!;
+        assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - 558) < 0.02, `right edge ${last.matrix[4] + last.advanceWidth}`);
+        const gaps: number[] = [];
+        for (let i = 1; i < line.length; i++) {
+          const extra = (line[i]!.matrix[4] - line[i - 1]!.matrix[4]) - (before[i]!.matrix[4] - before[i - 1]!.matrix[4]);
+          if (line[i - 1]!.unicode === " ") gaps.push(extra);
+          else assert.ok(Math.abs(extra) < 0.003, "within-word positions stay unchanged");
+        }
+        assert.ok(gaps.length > 0 && gaps.every(gap => gap > 0 && Math.abs(gap - gaps[0]!) < 0.003), "only word gaps expand equally");
+      }
+    }
+  });
+}

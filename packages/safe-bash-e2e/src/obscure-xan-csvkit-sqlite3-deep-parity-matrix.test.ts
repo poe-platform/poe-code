@@ -505,6 +505,8 @@ SQL
           "      output: stdout",
           'colseparator: "|"',
           'rowseparator: "\\n"',
+          "       width: ",
+          "    filename: :memory:",
           "",
         ].join("\n"),
       );

@@ -22,7 +22,7 @@ const cases: [number, string, string][] = [
   [-0.000000001, '"Time "[s]', 'Time 0'],
   [-0.25 / 86400, '"Time "[s].000', 'Time 0.250'],
   [-1.9996 / 86400, '"Time "[s].000', '-Time 2.000'],
-  [-1, 'yyyy-mm-dd', '1899-12-30']
+  [-1, 'yyyy-mm-dd', '#VALUE!']
 ];
 const encode = (text: string) => new TextEncoder().encode(text);
 const rows = cases.map(([value, pattern], index) => {

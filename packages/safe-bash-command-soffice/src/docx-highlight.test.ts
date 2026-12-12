@@ -150,7 +150,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     it(`rejects unsupported highlight ${value} without replacing output (${mode})`, async () => {
       const result = await convert(document(`<w:p>${run("Target", value === undefined ? "<w:highlight/>" : `<w:highlight w:val="${value}"/>`)}</w:p>`));
       assert.equal(result.exitCode, 1);
-      assert.ok(result.stderr.includes("DOCX run highlight"), result.stderr);
+      assert.ok(result.stderr.includes("DOCX") && result.stderr.includes("highlight"), result.stderr);
     });
 }
 

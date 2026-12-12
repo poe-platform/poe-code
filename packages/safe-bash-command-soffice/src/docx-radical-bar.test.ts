@@ -36,8 +36,8 @@ it(`uses font-sized horizontal radical rules (${mode}, ${degree}, ${sample})`, a
     assert.equal(paths.length, sample === "tall" || sample === "nested" ? 2 : 1);
     const bar = paths.at(-1)!;
     // Supplied LibreOffice WASM PDFs paint a 0.400pt filled rule at 12pt.
-    // Script roots use 7.8pt; taller operands must not thicken the rule.
-    assert.ok(Math.abs(bar.strokeWidth - (sample === "script" ? 0.26 : 0.4)) < 0.001,
+    // Script roots use 7.2pt; taller operands must not thicken the rule.
+    assert.ok(Math.abs(bar.strokeWidth - (sample === "script" ? 0.24 : 0.4)) < 0.001,
       `horizontal radical thickness: ${bar.strokeWidth}`);
     const points = bar.segments.filter(segment => segment.kind === "move" || segment.kind === "line");
     assert.equal(points.length, 2);

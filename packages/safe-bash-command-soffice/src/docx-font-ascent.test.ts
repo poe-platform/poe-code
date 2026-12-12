@@ -96,6 +96,7 @@ it("resolves each run's font family before choosing the common baseline", async 
   assert.deepEqual(glyphs.map(g => g.unicode), ["m", "m", "s", "m"]);
   // Liberation Mono: 10pt ascent + leading, 13.6pt advance at 12pt;
   // Liberation Sans: 11.25pt ascent + leading, 13.8pt advance at 12pt.
-  [82, 96.85, 96.85, 109.4].forEach((top, index) =>
+  // The mixed line combines Sans ascent with Mono descent: 14.85pt total.
+  [82, 96.85, 96.85, 110.45].forEach((top, index) =>
     assert.ok(Math.abs(height - glyphs[index]!.baselineY - top) < 0.002));
 });

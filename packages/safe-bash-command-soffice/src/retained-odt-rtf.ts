@@ -227,6 +227,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     for (const part of footer) {
       await yieldTurn(signal);
       if (!("text" in part)) continue;
+      await append(`\\f${Math.max(0, bodyFonts.findIndex(font => font.family === part.fontFamily))} `);
       await append(`\\i${Number(!!part.italic)} `);
       await append(`\\b${Number(Boolean(part.bold))} `);
       await append(`\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0} `);

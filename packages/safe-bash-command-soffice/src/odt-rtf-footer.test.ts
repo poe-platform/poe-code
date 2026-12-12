@@ -51,6 +51,7 @@ async function inspect(output: Uint8Array, body: string[], footer?: string[], fo
     assert.deepEqual(posture(html), posture(footerHtml));
   }
   assert.equal(rtf.indexOf("{\\footer", end), -1, "one repeating footer story");
+  return story;
 }
 async function convert(input: Uint8Array, route: "command" | "file") {
   const fs = createMemoryFuseFileSystem();
@@ -74,6 +75,29 @@ for (const route of ["command", "file"] as const) {
     const input = document('<style:footer><text:p text:style-name="Italic">Italic<text:span text:style-name="Upright">Upright</text:span>Italic</text:p><text:p>Plain</text:p></style:footer>', undefined, undefined,
       '<style:style style:name="Italic" style:family="paragraph"><style:text-properties fo:font-style="italic"/></style:style><style:style style:name="Upright" style:family="text"><style:text-properties fo:font-style="normal"/></style:style>');
     await inspect(await convert(input, route), ["BODY marker"], ["ItalicUprightItalic", "Plain"], "<p><em>Italic</em>Upright<em>Italic</em></p><p>Plain</p>");
+  });
+  // Recorded LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2)
+  // reopens these footers as LiberationSerif 11pt and LiberationSans 11pt.
+  for (const [name, family] of [["times11", "Times New Roman"], ["arial11", "Arial"]]) {
+    it(`preserves the supplied ${family} footer font (${route})`, async () => {
+      const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-rtf-footer-${name}.odt`, import.meta.url)));
+      const footer = await inspect(await convert(input, route), ["BODY marker"], ["FOOTER marker"]);
+      let html = "";
+      for await (const bytes of renderRtf(toByteSource(footer!), {format: "html", signal: new AbortController().signal})) html += new TextDecoder().decode(bytes);
+      assert.ok(html.includes(`font-family:&#39;${family}&#39;;font-size:11pt">FOOTER marker</span>`), html);
+    });
+  }
+  it(`restores inherited footer families after adjacent and nested overrides (${route})`, async () => {
+    const styles = `<style:style style:name="Serif" style:family="paragraph"><style:text-properties fo:font-family="Times New Roman" fo:font-size="11pt"/></style:style>
+      <style:style style:name="Inherited" style:family="paragraph" style:parent-style-name="Serif"/>
+      <style:style style:name="Sans" style:family="text"><style:text-properties fo:font-family="Arial"/></style:style>
+      <style:style style:name="Mono" style:family="text"><style:text-properties fo:font-family="Courier New"/></style:style>`;
+    const input = document('<style:footer><text:p text:style-name="Inherited">A<text:span text:style-name="Sans">B<text:span text:style-name="Mono">C</text:span>D</text:span>E</text:p><text:p text:style-name="Inherited">F</text:p></style:footer>', undefined, undefined, styles);
+    const footer = await inspect(await convert(input, route), ["BODY marker"], ["ABCDE", "F"]);
+    let html = "";
+    for await (const bytes of renderRtf(toByteSource(footer!), {format: "html", signal: new AbortController().signal})) html += new TextDecoder().decode(bytes);
+    for (const [text, family] of [["A", "Times New Roman"], ["B", "Arial"], ["C", "Courier New"], ["D", "Arial"], ["E", "Times New Roman"], ["F", "Times New Roman"]])
+      assert.ok(html.includes(`font-family:&#39;${family}&#39;;font-size:11pt">${text}</span>`), html);
   });
   it(`preserves the supplied ODT footer as a separate RTF story (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-docx-footer.odt", import.meta.url)));

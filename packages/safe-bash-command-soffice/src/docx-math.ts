@@ -627,7 +627,8 @@ export function docxMathBox(root: MathElement): DocxMathBox {
           const top = base.alignTop ?? base.ascent, bottom = base.alignBottom ?? -base.descent;
           const y = child.localName === "sup"
             ? Math.max(top - (script.alignTop ?? script.ascent) + size * 0.2, bottom + (top - bottom) * 0.4 + script.descent)
-            : -Math.max(size * 0.25, base.descent) - script.ascent * 0.5;
+            // Lower scripts align bottom lines, then keep their full top below the same delimiter.
+            : Math.min(bottom - (script.alignBottom ?? -script.descent) - size * 0.2, bottom + (top - bottom) * 0.4 - script.ascent);
           // SmRect::AlignTo(Right) joins the operands' italic rectangles.
           // mathBounds already includes the inclusive right edge and borders,
           // including nested fraction rules and the script's negative bearing.

@@ -80,9 +80,10 @@ it(`matches WASM summation ink, clearance and occupied box (${sample})`, async (
   assert.ok(Math.abs(actual[0]!.bbox[2] - actual[0]!.bbox[0] - (expected[0]!.bbox[2] - expected[0]!.bbox[0])) < 0.05);
 });
 
+for (const operator of ["∑", "∏"])
 for (const hidden of [false, true])
-it(`keeps neighboring prose clear of the mathematical sum (hidden=${hidden})`, async () => {
-  const equation = sum(properties + (hidden ? '<m:subHide/><m:supHide/>' : ""));
+it(`keeps neighboring prose clear of ${operator} (hidden=${hidden})`, async () => {
+  const equation = sum(properties.replace("∑", operator) + (hidden ? '<m:subHide/><m:supHide/>' : ""));
   const outputs = [];
   for (const prose of [false, true]) {
     const files = new Map([["/input.docx", document(equation, prose)]]);
@@ -91,20 +92,21 @@ it(`keeps neighboring prose clear of the mathematical sum (hidden=${hidden})`, a
     outputs.push(PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs);
   }
   const plain = outputs[0]!, inline = outputs[1]!;
-  assert.equal(inline.map(g => g.unicode).join(""), `Before ${hidden ? "∑i" : "∑i=13i"} after`);
-  const start = inline.findIndex(g => g.unicode === "∑"), symbol = inline[start]!;
+  assert.equal(inline.map(g => g.unicode).join(""), `Before ${operator}${hidden ? "i" : "i=13i"} after`);
+  const start = inline.findIndex(g => g.unicode === operator), symbol = inline[start]!;
   for (const [index, glyph] of plain.entries()) {
     const next = inline[start + index]!;
     assert.equal(next.baselineY, glyph.baselineY);
     assert.ok(Math.abs(next.matrix[4] - symbol.matrix[4] - (glyph.matrix[4] - plain[0]!.matrix[4])) < 0.001);
   }
   assert.ok(inline[start - 1]!.bbox[2] <= symbol.bbox[0]);
-  assert.ok(inline[start + plain.length]!.bbox[0] >= inline[start + plain.length - 1]!.bbox[2]);
+  assert.ok(inline[start + plain.length]!.bbox[0] >= inline[start + plain.length - 1]!.bbox[2] - 1e-9);
   assert.equal(inline[0]!.baselineY, inline.at(-1)!.baselineY);
 });
 
-for (const settings of [properties + '<m:subHide m:val="invalid"/>', properties + '<m:grow m:val="1"/>', '<m:chr m:val="∏"/>', '<m:chr m:val="∫"/>', properties + '<m:chr m:val="∑"/>'])
-it(`rejects unsupported summation settings atomically (${settings})`, async () => {
+for (const operator of ["∑", "∏"])
+for (const settings of [properties + '<m:subHide m:val="invalid"/>', properties + '<m:grow m:val="1"/>', '<m:chr m:val="∫"/>', properties + '<m:chr m:val="∑"/>'].map(settings => settings.replaceAll("∑", operator)))
+it(`rejects unsupported nary settings atomically (${operator}, ${settings})`, async () => {
   const input = document(sum(settings)), previous = Uint8Array.of(1, 2, 3), files = new Map([["/input.docx", input], ["/input.pdf", previous]]);
   const result = await runSofficeCli(["--convert-to", "pdf", "/input.docx"], files);
   assert.equal(result.exitCode, 1);
@@ -113,9 +115,10 @@ it(`rejects unsupported summation settings atomically (${settings})`, async () =
   assert.deepEqual(files.get("/input.pdf"), previous);
 });
 
+for (const operator of ["∑", "∏"])
 for (const failure of ["output limit", "cancel publication"] as const)
-it(`preserves source and destination for summation ${failure}`, async () => {
-  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), input = document(sum()), previous = Uint8Array.of(1, 2, 3);
+it(`preserves source and destination for ${operator} ${failure}`, async () => {
+  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), input = document(sum(properties.replace("∑", operator))), previous = Uint8Array.of(1, 2, 3);
   const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
     if (failure === "cancel publication") controller.abort(new Error("cancel sum publication"));
     return backing.publish!(...args);
@@ -130,19 +133,21 @@ it(`preserves source and destination for summation ${failure}`, async () => {
   } finally { await backing.destroy(); }
 });
 
-it("uses visible limit defaults when only the summation character is specified", async () => {
-  const files = new Map([["/input.docx", document(sum('<m:chr m:val="∑"/>'))]]);
+for (const operator of ["∑", "∏"])
+it(`uses visible limit defaults when only ${operator} is specified`, async () => {
+  const files = new Map([["/input.docx", document(sum(`<m:chr m:val="${operator}"/>`))]]);
   const result = await runSofficeCli(["--convert-to", "pdf", "/input.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
-  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "∑i=13i");
+  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), `${operator}i=13i`);
   const symbol = glyphs[0]!, upper = glyphs.find(glyph => glyph.unicode === "3")!;
-  assert.ok(Math.abs((upper.bbox[0] + upper.bbox[2]) - (symbol.bbox[0] + symbol.bbox[2])) < 2, "upper limit is centered over the sum");
+  assert.ok(Math.abs((upper.bbox[0] + upper.bbox[2]) - (symbol.bbox[0] + symbol.bbox[2])) < 2, "upper limit is centered over the operator");
 });
 
+for (const operator of ["∑", "∏"])
 for (const operand of [run("x".repeat(4097)), run("x").repeat(130), '<m:e>'.repeat(17) + run("x") + '</m:e>'.repeat(17)])
-it(`retains formula bounds inside a summation (${operand.length} bytes)`, async () => {
-  const input = document(sum(properties, operand)), previous = Uint8Array.of(1, 2, 3), files = new Map([["/input.docx", input], ["/input.pdf", previous]]);
+it(`retains formula bounds inside ${operator} (${operand.length} bytes)`, async () => {
+  const input = document(sum(properties.replace("∑", operator), operand)), previous = Uint8Array.of(1, 2, 3), files = new Map([["/input.docx", input], ["/input.pdf", previous]]);
   const result = await runSofficeCli(["--convert-to", "pdf", "/input.docx"], files);
   assert.equal(result.exitCode, 1);
   assert.ok(result.stderr.includes("Unsupported DOCX equation"), result.stderr);

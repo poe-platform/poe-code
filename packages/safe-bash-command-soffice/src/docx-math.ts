@@ -389,12 +389,13 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       for (const property of properties.children) {
         const value = property.attributes.find(attribute => attribute.localName === "val")?.value ?? "1";
         if (property.children.length || settings.has(property.localName) ||
-            !(property.localName === "chr" && value === "∑" || property.localName === "limLoc" && value === "undOvr" ||
+            !(property.localName === "chr" && ["∑", "∏"].includes(value) || property.localName === "limLoc" && value === "undOvr" ||
               ["subHide", "supHide"].includes(property.localName) && ["0", "1", "false", "true", "off", "on"].includes(value))) unsupported("nary properties");
         settings.set(property.localName, value);
       }
-      // An omitted OMML character means integral, outside the summation profile.
-      if (settings.get("chr") !== "∑") unsupported("nary operator");
+      // An omitted OMML character means integral, outside the supported profile.
+      const operator = settings.get("chr");
+      if (operator !== "∑" && operator !== "∏") unsupported("nary operator");
       const sub = ["1", "true", "on"].includes(settings.get("subHide") ?? "0") ? undefined : visit(lower, size * 0.6);
       const sup = ["1", "true", "on"].includes(settings.get("supHide") ?? "0") ? undefined : visit(upper, size * 0.6);
       const body = visit(operand, size), font = docxMathSymbolFont();
@@ -403,13 +404,13 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       // SmMathSymbolNode occupies its glyph rectangle plus SmFace's 1/20-em
       // border, rather than the font-wide ascender/descender. The operator gap
       // is SmFormat's 20% of the base size, measured from the right ink border.
-      const outline = font.getGlyphOutline(0x2211).filter(point => "x" in point);
+      const outline = font.getGlyphOutline(operator.codePointAt(0)!).filter(point => "x" in point);
       const border = symbolSize / 20;
       const symbolWidth = Math.max(...outline.map(point => point.x)) * symbolSize + border;
       const width = Math.max(symbolWidth, sub?.width ?? 0, sup?.width ?? 0);
       place({width: symbolWidth, ascent: Math.max(...outline.map(point => point.y)) * symbolSize + border,
         descent: -Math.min(...outline.map(point => point.y)) * symbolSize + border,
-        display: false, runs: [{text: "∑", italic: false, symbol: true, x: 0, y: 0, size: symbolSize}], bars: []}, (width - symbolWidth) / 2, symbolY);
+        display: false, runs: [{text: operator, italic: false, symbol: true, x: 0, y: 0, size: symbolSize}], bars: []}, (width - symbolWidth) / 2, symbolY);
       if (sub) place(sub, (width - sub.width) / 2, -Math.max(size * 10.65 / 12, sub.ascent + size * 0.35));
       if (sup) place(sup, (width - sup.width) / 2, Math.max(size * 13.85 / 12, sup.descent + size));
       place(body, width + size * 0.2, 0);

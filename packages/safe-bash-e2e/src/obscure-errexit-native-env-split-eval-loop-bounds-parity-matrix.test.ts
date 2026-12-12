@@ -96,23 +96,26 @@ fi
     assert.equal(r.stdout, "cond_c=1\ncond_vfs=1\n");
   });
 
-  it("7. set -o / +o diagnostics include shell line prefix and reject xtrace as unsupported option", async () => {
+  it("7. set -o / +o diagnostics include shell line prefix and accept xtrace and posix", async () => {
     const bash = await createEnv();
     const r = await bash.exec(`
 set -o inherit_errexit 2>/tmp/e1; printf 'inv1=%s:%s\\n' "$?" "$(cat /tmp/e1)"
 set +o not-a-shell-option 2>/tmp/e2; printf 'inv2=%s:%s\\n' "$?" "$(cat /tmp/e2)"
-set -o xtrace 2>/tmp/e3; printf 'unsup1=%s:%s\\n' "$?" "$(cat /tmp/e3)"
-set +o posix 2>/tmp/e4; printf 'unsup2=%s:%s\\n' "$?" "$(cat /tmp/e4)"
+set -o xtrace 2>/tmp/e3; printf 'xtrace=%s:%s\\n' "$?" "$(cat /tmp/e3)"
+set +o posix 2>/tmp/e4; printf 'posix=%s:%s\\n' "$?" "$(cat /tmp/e4)"
 `);
-    assert.equal(r.stderr, "");
+    assert.equal(
+      r.stderr,
+      "++ cat /tmp/e3\n+ printf 'xtrace=%s:%s\\n' 0 ''\n++ cat /tmp/e4\n+ printf 'posix=%s:%s\\n' 0 '+ set +o posix'\n"
+    );
     assert.equal(r.exitCode, 0);
     assert.equal(
       r.stdout,
       [
         "inv1=2:shell: line 2: set: inherit_errexit: invalid option name",
         "inv2=2:shell: line 3: set: not-a-shell-option: invalid option name",
-        "unsup1=1:shell: line 4: set: xtrace: unsupported shell option",
-        "unsup2=1:shell: line 5: set: posix: unsupported shell option\n",
+        "xtrace=0:",
+        "posix=0:+ set +o posix\n",
       ].join("\n")
     );
   });
@@ -327,6 +330,6 @@ printf 'sub_rc=%s\\n' "$?"
     );
     assert.equal(r.stderr, "");
     assert.equal(r.exitCode, 0);
-    assert.equal(r.stdout, "[e]<{a,b}>[eB]<a><b>\n");
+    assert.equal(r.stdout, "[eh]<{a,b}>[ehB]<a><b>\n");
   });
 });

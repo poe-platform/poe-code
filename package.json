@@ -997,7 +997,7 @@
     "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.4",
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.2",
     "@poe-code/safe-playwright": "npm:@poe-platform/safe-playwright@0.0.1",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
     "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.1"
   },
   "description": "CLI tool to configure Poe API for developer workflows.",

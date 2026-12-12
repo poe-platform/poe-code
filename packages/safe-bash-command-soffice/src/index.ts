@@ -353,7 +353,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
             const directPosition = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "position");
             const position = directPosition ? docxRunPosition(attribute(directPosition, "val") ?? "") : undefined;
-            const runMetrics = {characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? {escapementSize: size ?? (lines ? 11 : 12), ...docxScript(size ?? (lines ? 11 : 12), inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily)} : {})};
+            const runMetrics = {horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? {escapementSize: size ?? (lines ? 11 : 12), ...docxScript(size ?? (lines ? 11 : 12), inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily)} : {})};
             const underline = inherited.underline;
             const highlight = inherited.highlight;
             for (const node of run.children) {
@@ -1084,7 +1084,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let advance = 0;
         for (const text of spacing ? [...run.text] : [run.text]) {
           page.drawText(text, {x: x + advance, y: baseline, size, font, color});
-          advance += font.widthOfTextAtSize(text, size) + spacing;
+          const scale = ("horizontalScale" in run ? run.horizontalScale ?? 100 : 100) / 100;
+          if (scale !== 1) {
+            const content = page.getContentAst(), drawing = content.pop()!;
+            content.push({kind: "graphics-group", ops: [
+              {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (x + advance) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+            ]});
+            page.setContentAst(content);
+          }
+          advance += (font.widthOfTextAtSize(text, size) + spacing) * scale;
         }
         if ("strike" in run && run.strike) {
           const metrics = docxSingleStrike(size, "bold" in run && run.bold, "italic" in run && run.italic, family), y = baseline + metrics.offset;

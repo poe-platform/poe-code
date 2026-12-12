@@ -527,13 +527,15 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const background = await backgrounds.get(BigInt(at));
         const runPosition = citation ? 58 : textPosition;
         const runStrike = !!resume || strike;
-        const runUnderline = underline || !!await insertions.get(BigInt(at));
+        const insertion = !!await insertions.get(BigInt(at));
+        const runUnderline = underline || insertion;
         if (runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || runUnderline || runStrike || color || (background && background <= 0x1000000n) || family || uri) {
           const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
           if (uri) { view.setFloat64(32, uri.position); view.setFloat64(40, uri.size); }
           bytes[86] = Number(runStrike ?? false);
-          bytes[87] = Number(runUnderline);
+          // The high underline bit retains displayed revision membership.
+          bytes[87] = Number(runUnderline) | (insertion || resume ? 128 : 0);
           if (background && background <= 0x1000000n) {
             // ODF text runs have no math payload; retain RGB in its unused slot.
             bytes[88] = 2; view.setUint32(48, Number(background) - 1);

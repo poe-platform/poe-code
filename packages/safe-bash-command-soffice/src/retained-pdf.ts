@@ -805,6 +805,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const {ascent, descent} = docxHighlightMetrics(size, bold, italic, family);
         await pdf.append(`ET\nq\n${typeof color === "string" ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${x} ${y + rise - descent} ${width} ${ascent + descent} re\nf\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
       };
+      const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string) => {
+        const runSize = active.size ?? size;
+        const paintSize = active.verticalAlign ? runSize * 0.65 : runSize;
+        const strike = active.fontStrike ? docxFontStrike(paintSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
+        // Helvetica AFM: underline position -100 and thickness 50 per 1000 em.
+        for (const offset of [...(active.underline === 2 ? [-0.1, -0.2] : active.underline ? [active.underlineOffset ?? -0.1] : []), ...docxStrikeOffsets(active.strike)]) {
+          const lineY = y + rise + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : paintSize * offset);
+          const linePaint = offset < 0 && active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
+          const thickness = offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && active.strike === "double" ? docxDoubleStrikeWidth(paintSize, heading || !!active.bold, !!active.italic, active.fontFamily) : paintSize * 0.05;
+          await pdf.append(`ET\nq\n${linePaint} RG\n${thickness} w\n${runLeft} ${lineY} m\n${runRight} ${lineY} l\nS\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+        }
+      };
       if (shaped) {
         await pdf.shapedLine(shaped, lineLeft, y);
         const last = Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)));
@@ -903,21 +915,26 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
             }
             if ((active?.underline || active?.strike) && !active.math) {
-              const paintSize = active.verticalAlign ? runSize * 0.65 : runSize;
-              const rise = range.space ? 0 : active?.baselineRise ?? (active.verticalAlign === "superscript" ? runSize * 0.35 : active.verticalAlign === "subscript" ? -runSize * 0.2 : 0);
-              const strike = active.fontStrike ? docxFontStrike(paintSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
-              // Helvetica AFM: underline position -100 and thickness 50 per 1000 em.
-              for (const offset of [...(active.underline === 2 ? [-0.1, -0.2] : active.underline ? [active.underlineOffset ?? -0.1] : []), ...docxStrikeOffsets(active.strike)]) {
-                const lineY = y + rise + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : paintSize * offset);
-                const linePaint = offset < 0 && active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
-                const thickness = offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && active.strike === "double" ? docxDoubleStrikeWidth(paintSize, heading || !!active.bold, !!active.italic, active.fontFamily) : paintSize * 0.05;
-                await pdf.append(`ET\nq\n${linePaint} RG\n${thickness} w\n${runLeft} ${lineY} m\n${x} ${lineY} l\nS\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
-              }
+              const rise = range.space ? 0 : active.baselineRise ?? (active.verticalAlign === "superscript" ? runSize * 0.35 : active.verticalAlign === "subscript" ? -runSize * 0.2 : 0);
+              await decorate(active, runLeft, x, rise, paint);
             }
             if (link) link.right = x;
             offset = end;
             await emitComments(offset);
           }
+        }
+      }
+      // A revision's soft-wrap gap belongs to this line's decoration, but contributes no
+      // text, justification spacing, or width to the next line.
+      if (!shaped && end > first && end < count && !manualBreak && await words.get(BigInt(end * 9 + 5))) {
+        const offset = Number(await words.get(BigInt(end * 9 + 6)));
+        while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
+        const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
+        if (active?.revision && (active.underline || active.strike) && !active.math) {
+          const paintSize = (active.size ?? size) * (active.verticalAlign ? 0.65 : 1);
+          const width = docxRunWidth(" ", paintSize, heading || !!active.bold, !!active.italic, active.fontFamily);
+          const color = active.color ? [0, 2, 4].map(i => parseInt(active.color!.slice(i, i + 2), 16) / 255).join(" ") : defaultPaint;
+          await decorate(active, x, x + width, 0, color);
         }
       }
       if (end >= count) { await emitBookmarks(Infinity); await emitComments(Infinity); }

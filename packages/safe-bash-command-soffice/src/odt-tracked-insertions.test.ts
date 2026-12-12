@@ -68,3 +68,64 @@ for (const route of ["command", "file"] as const) {
     }
   });
 }
+
+// Recorded LibreOffice WASM 24.8.8.0.0 geometry, including the changed space
+// at each soft wrap. Author colors and margin change bars are independent.
+const recorded: {name: string; strokes: number[][]; lines: [number, string][]}[] = JSON.parse(await readFile(new URL("./fixtures/odt-review-wrap/strokes.json", import.meta.url), "utf8"));
+for (const route of ["command", "file"] as const) for (const fixture of recorded) {
+  it(`preserves complete revision stroke extents: ${fixture.name} (${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-review-wrap/${fixture.name}.odt`, import.meta.url)));
+    const {height, body, paths} = await convert(input, route);
+    const lines = new Map<number, string>();
+    for (const glyph of body) {
+      const y = Math.round((height - glyph.baselineY) * 100) / 100;
+      lines.set(y, (lines.get(y) ?? "") + glyph.unicode);
+    }
+    assert.deepEqual([...lines].map(([y, text]) => [y, text.trimEnd()]), fixture.lines);
+    const strokes = new Map<number, {left: number; right: number}>();
+    for (const path of paths) {
+      const [a, b] = path.segments;
+      assert.ok(a?.kind === "move" && b?.kind === "line" && a.y === b.y);
+      const y = Math.round((height - a.y) * 100) / 100;
+      const expected = fixture.strokes.find(stroke => stroke[0] === y);
+      assert.ok(expected, `unexpected decoration at ${y}`);
+      assert.ok(Math.abs(path.strokeWidth - expected[1]!) < 0.001);
+      const line = strokes.get(y);
+      if (line) {
+        assert.ok(Math.abs(a.x - line.right) < 0.001, "decoration remains continuous");
+        line.right = b.x;
+      } else strokes.set(y, {left: a.x, right: b.x});
+    }
+    assert.equal(strokes.size, fixture.strokes.length);
+    for (const [y, , left, right] of fixture.strokes) {
+      const actual = strokes.get(y!)!;
+      assert.ok(Math.abs(actual.left - left!) < 0.2, `stroke start at ${y}: ${actual.left} versus ${left}`);
+      assert.ok(Math.abs(actual.right - right!) < 0.2, `stroke end at ${y}: ${actual.right} versus ${right}`);
+    }
+  });
+}
+
+for (const route of ["command", "file"] as const) it(`decorates a wrap space only when the insertion includes it (${route})`, async () => {
+  const word = "W".repeat(42), tail = "unchanged words";
+  const styles = '<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="12pt"/></style:default-style>';
+  const plain = await convert(document(`<text:p>${word} ${tail}</text:p>`, styles), route);
+  assert.equal(plain.paths.length, 0);
+  assert.equal(new Set(plain.body.map(g => g.baselineY)).size, 2);
+  const authored = await convert(document(`<text:p><text:span text:style-name="On">${word} </text:span>${tail}</text:p>`, styles +
+    '<style:style style:name="On" style:family="text"><style:text-properties style:text-underline-style="solid"/></style:style>'), route);
+  for (const changedSpace of [false, true]) {
+    const body = changes + `<text:p>${start}${word}${changedSpace ? " " + end : end + " "}${tail}</text:p>`;
+    const marked = await convert(document(body, styles), route);
+    assert.deepEqual(marked.body, plain.body, "decorations preserve all glyphs and positions");
+    if (!changedSpace) assert.deepEqual(marked.paths, authored.paths, "authored underlines keep their existing wrap extent");
+    const last = marked.body[41]!, space = marked.body.find(g => g.unicode === " ")!;
+    const right = last.matrix[4] + last.advanceWidth + (changedSpace ? space.advanceWidth : 0);
+    const endpoints = marked.paths.map(path => {
+      const segment = path.segments[1];
+      assert.ok(segment?.kind === "line");
+      assert.ok(Math.abs(segment.y - last.baselineY + 1.3) < 0.001);
+      return segment.x;
+    });
+    assert.ok(Math.abs(Math.max(...endpoints) - right) < 0.001);
+  }
+});

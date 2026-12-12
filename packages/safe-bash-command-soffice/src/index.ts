@@ -475,7 +475,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
               const pageField = pdf && (part.localName === "fldSimple" && docxPageField(attribute(part, "instr") ?? "") || part.localName === "fldChar" && fields.marker(attribute(part, "fldCharType")));
               if (pageField || part.localName === "t" && !fields.suppress) {
                 const value = pageField ? "1" : part.text;
-                if (pdf && (fontFamily || bold || italic || pageField || highlight || verticalAlign || size !== undefined)) spans.push({start: text.length, end: text.length + value.length, bold, italic, pageField, size, fontFamily, highlight, ...(verticalAlign === "superscript" ? {escapementSize: size ?? 10, ...docxScript(size ?? 10, "superscript", bold, italic, fontFamily)} : {})});
+                if (pdf && (fontFamily || bold || italic || pageField || highlight || verticalAlign || size !== undefined)) spans.push({start: text.length, end: text.length + value.length, bold, italic, pageField, size, fontFamily, highlight, ...(verticalAlign === "superscript" || verticalAlign === "subscript" ? {escapementSize: size ?? 10, ...docxScript(size ?? 10, verticalAlign, bold, italic, fontFamily)} : {})});
                 text += value;
                 return;
               }

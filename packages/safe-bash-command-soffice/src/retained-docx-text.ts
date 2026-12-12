@@ -484,7 +484,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[89] = fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
           bytes[90] = Number(Boolean(inherited & 16n) && !(inherited & 1n) && !reference);
           // Table script runs retain their source size for row layout.
-          if (table && !reference && !math && !image && verticalAlign === "superscript") bytes[88] |= 32;
+          if (table && !reference && !math && !image && verticalAlign) bytes[88] |= 32;
           // Strike uses the low bits; keep automatic kerning in the high bit.
           if (inherited & 65536n) bytes[86] |= 128;
           if (reference) {

@@ -1,0 +1,34 @@
+[
+  {
+    "name": "inherited",
+    "text": "Before X AfterSecond body paragraph.",
+    "size": 7.0,
+    "rise": -1.0,
+    "font": "LiberationSans",
+    "afterAdvance": 7.974
+  },
+  {
+    "name": "reset",
+    "text": "Before X AfterSecond body paragraph.",
+    "size": 12.0,
+    "rise": 0.0,
+    "font": "LiberationSans",
+    "afterAdvance": 11.324
+  },
+  {
+    "name": "bolditalic",
+    "text": "Before X AfterSecond body paragraph.",
+    "size": 7.0,
+    "rise": -1.0,
+    "font": "LiberationSans-BoldItali",
+    "afterAdvance": 7.974
+  },
+  {
+    "name": "split",
+    "text": "Before XY AfterSecond body paragraph.",
+    "size": 7.0,
+    "rise": -1.0,
+    "font": "LiberationSans",
+    "afterAdvance": 12.574
+  }
+]

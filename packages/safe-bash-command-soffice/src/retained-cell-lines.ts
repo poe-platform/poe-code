@@ -20,8 +20,10 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
   const finishLine = async (lineSize: number, lineDescent: number, lineWidth = inkWidth) => {
     await widths.set(BigInt(count), BigInt(Math.round(lineWidth * 1_000_000)));
     if (!lineSize) {
-      lineSize = writer ? docxParagraphAscent(10) : impress ? deviceMetric(docxFontAscent(10)) : 10;
-      lineDescent = writer ? Math.round(docxFontHeight(10) * 20) / 20 - lineSize : impress ? deviceMetric(docxFontDescent(10)) : 0;
+      const active = writer && style && !style.done && style.value.start <= position ? style.value : undefined;
+      const size = active?.size ?? 10;
+      lineSize = writer ? docxParagraphAscent(size, !!active?.bold, !!active?.italic, active?.fontFamily) : impress ? deviceMetric(docxFontAscent(10)) : 10;
+      lineDescent = writer ? Math.round(docxFontHeight(size, !!active?.bold, !!active?.italic, active?.fontFamily) * 20) / 20 - lineSize : impress ? deviceMetric(docxFontDescent(10)) : 0;
     }
     baseline += (impress || writer ? previousDescent : previousSize * 0.5) + lineSize;
     await baselines.set(BigInt(count), BigInt(Math.ceil(baseline * 1000)));

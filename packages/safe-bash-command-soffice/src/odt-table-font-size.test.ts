@@ -49,6 +49,20 @@ it("wraps authored cell sizes and grows rows without clipping", async () => {
   assert.ok(glyphs.every(g => g.bbox[1] > display.glyphs.at(-4)!.bbox[3]));
 });
 
+for (const [content, first, gap] of [
+  ["<text:line-break/>A<text:line-break/>B", 27.6, 27.6],
+  ["A<text:line-break/><text:line-break/>B", 0, 55.2],
+  ["A<text:line-break/>B<text:line-break/>", 0, 27.6]
+] as const) it(`preserves blank cell line metrics and row growth: ${content}`, async () => {
+  const control = (await convert(document(table('<text:p text:style-name="Large">A<text:line-break/>B</text:p>')))).getPage(0).evaluateDisplayList().glyphs;
+  const glyphs = (await convert(document(table(`<text:p text:style-name="Large">${content}</text:p>`)))).getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(glyphs.map(g => g.unicode).join(""), "ABAdjacentNext");
+  assert.ok(Math.abs(control[0]!.baselineY - glyphs[0]!.baselineY - first) < 0.002);
+  assert.ok(Math.abs(glyphs[0]!.baselineY - glyphs[1]!.baselineY - gap) < 0.002);
+  assert.ok(Math.abs(control.at(-1)!.baselineY - glyphs.at(-1)!.baselineY - 27.6) < 0.002);
+  assert.deepEqual(glyphs.map(g => g.fontSize), control.map(g => g.fontSize));
+});
+
 for (const failure of ["output limit", "cancel publication"] as const) it(`preserves sized ODT table source and existing output on ${failure}`, async () => {
   const input = document(table('<text:p text:style-name="Large">Marker</text:p>')), previous = Uint8Array.of(1, 2, 3);
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();

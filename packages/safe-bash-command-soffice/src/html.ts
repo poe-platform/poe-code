@@ -510,6 +510,11 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
           // (one twip solid, three twips double), with a minimum border distance.
           // Retain these insets so alignment, row height and pagination agree.
           const distance = Math.max(table.padding, 28 / 20);
+          // Text distances also constrain wrapping, independently of the
+          // authored padding used to allocate natural column widths.
+          for (const row of table.paragraphs) for (const cell of row) for (const paragraph of cell) {
+            if (!paragraph.image) paragraph.margins = [distance, distance];
+          }
           for (const [row, cells] of table.cellVerticals.entries()) for (const cell of cells) {
             cell.top = distance + (row === 0 ? borderWidth : 0);
             cell.bottom = distance + (row === table.rows.length - 1 ? borderWidth : spacing === 0 ? 1 / 20 : 3 / 20);

@@ -60,7 +60,7 @@ for (const route of ["command", "file"] as const) {
       assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "WideBCD");
       near(display.glyphs[0]!.matrix[4], display.glyphs[5]!.matrix[4]);
       near(display.glyphs[4]!.matrix[4], display.glyphs[6]!.matrix[4]);
-      near(display.glyphs[0]!.matrix[4] - rows[0]!.x, padding);
+      near(display.glyphs[0]!.matrix[4] - rows[0]!.x, Math.max(padding, 1.4));
       for (const [index, row] of rows.entries()) {
         const glyphs = display.glyphs.slice(index ? 5 : 0, index ? 7 : 5);
         assert.ok(glyphs.every(glyph => glyph.bbox[1] >= row.y + padding - 0.05 && glyph.bbox[3] <= row.y + row.height - padding + 0.05));
@@ -126,7 +126,7 @@ test("HTML zero padding keeps empty fixed-width columns finite", async () => {
 test("HTML padding reduces wrapping space without changing line pitch or table width", async () => {
   const text = "alpha beta alpha beta alpha beta";
   const displays = [];
-  for (const padding of [0, 8]) {
+  for (const padding of [0, 24]) {
     const display = await convert(`<table border="1" width="120" cellpadding="${padding}" ${style}><tr><td>${text}</td></tr><tr><td>Next</td></tr></table>`, "command");
     const row = display.rows[0]!;
     near(row.width, 90);
@@ -140,3 +140,32 @@ test("HTML padding reduces wrapping space without changing line pitch or table w
   }
   assert.ok(displays[1]! > displays[0]!);
 });
+
+// Recorded LibreOffice WASM 2.7.2: visible borders enforce 28 twips even
+// with cellpadding=0; borderless controls retain zero. Explicit cell fonts
+// avoid the oracle's independent table font inheritance difference.
+for (const route of ["command", "file"] as const) {
+  for (const columns of [1, 2]) for (const border of columns === 1 ? [0, 1, 4, 8] : [0, 4])
+    for (const spacing of columns === 1 ? [0, 2] : [0]) for (const padding of columns === 1 ? [0, 1, 4] : [0, 4]) {
+      test(`HTML border clearance c${columns} b${border} s${spacing} p${padding} (${route})`, async () => {
+        const display = await convert(`<table border="${border}" cellspacing="${spacing}" cellpadding="${padding}" width="200"><tr>${`<td ${style}>A</td>`.repeat(columns)}</tr></table><p ${style}>After</p>`, route);
+        const expected = padding === 4 ? 3 : border > 0 || padding > 0 ? 1.4 : 0;
+        near(display.glyphs[0]!.matrix[4] - display.glyphs[columns]!.matrix[4], expected);
+        assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "A".repeat(columns) + "After");
+        assert.ok(display.glyphs.every(glyph => glyph.fontSize === 12 && glyph.fontName === "LiberationSans"));
+        assert.ok(display.glyphs.every(glyph => glyph.color.r === 0 && glyph.color.g === 0 && glyph.color.b === 0));
+        // Recorded matching-font baselines: 39.6/53.4pt for the zero control,
+        // plus border thickness and resolved vertical distance on each side.
+        near(792 - display.glyphs[0]!.baselineY, 39.6 + border * 0.75 + expected);
+        near(792 - display.glyphs[columns]!.baselineY, 53.4 + 2 * (border * 0.75 + expected));
+        assert.equal(display.paths.some(path => path.strokeColor), border > 0);
+      });
+    }
+  test(`HTML border clearance reduces wrapping width on both sides (${route})`, async () => {
+    const displays = [];
+    for (const padding of [0, 1]) displays.push(await convert(`<table border="4" cellpadding="${padding}" cellspacing="0" width="100"><tr><td ${style}>alpha beta gamma delta alpha beta gamma delta</td></tr></table>`, route));
+    const positions = displays.map(display => display.glyphs.map(glyph => [glyph.unicode, glyph.matrix[4], glyph.baselineY - display.glyphs[0]!.baselineY]));
+    assert.deepEqual(positions[0], positions[1]);
+    assert.ok(new Set(displays[0]!.glyphs.map(glyph => glyph.baselineY)).size > 1);
+  });
+}

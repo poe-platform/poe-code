@@ -26,7 +26,7 @@ const style = 'style="font-family:Arial;font-size:12pt"';
 
 // Recorded LibreOfficeDev 24.8.8.0.0 WASM, @matbee/libreoffice-converter 2.7.2,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Baselines are from its PDFs;
-// x origins retain our existing output (horizontal layout and font parity are separate).
+// x origins retain the original controls plus the visible-border text distance.
 for (const route of ["command", "sync"] as const) {
   for (const {border, spacing, padding, rows, baselines, origins} of controls) {
     test(`HTML border ${border}, spacing ${spacing}, padding ${padding}, rows ${rows} reserves vertical space (${route})`, async () => {
@@ -38,7 +38,7 @@ for (const route of ["command", "sync"] as const) {
       assert.ok(glyphs.every(glyph => glyph.fontSize === 12 && glyph.fontName === "LiberationSans"));
       for (let index = 0; index < baselines.length; index++) {
         near(page.height - glyphs[index]!.baselineY, baselines[index]!);
-        near(glyphs[index]!.matrix[4], origins[index]!);
+        near(glyphs[index]!.matrix[4], origins[index]! + (border > 0 && padding === 0 && index < rows * 2 ? 1.4 : 0));
       }
     });
   }

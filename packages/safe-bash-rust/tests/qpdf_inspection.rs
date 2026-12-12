@@ -279,10 +279,9 @@ fn inspection_keeps_incremental_trailers_separate_from_inherited_metadata() {
     let object = text.len();
     text.push_str("5 0 obj\n(updated)\nendobj\n");
     let newest = text.len();
-    text.push_str(&format!("xref\n5 1\n{object:010} 00000 n \ntrailer << /Size 6 /Prev {previous} >>\nstartxref\n{newest}\n%%EOF\n"));
-    // Independently checked against all three JavaScript execution paths:
-    // inspection shows the physical newest trailer, not inherited Root/Info.
-    let expected = format!("<< /Prev {previous} /Size 6 >>\n");
+    text.push_str(&format!("xref\n5 1\n{object:010} 00000 n \ntrailer << /Size 6 /Root 1 0 R /Prev {previous} >>\nstartxref\n{newest}\n%%EOF\n"));
+    // The newest trailer must declare Root; inspection must not inherit Info.
+    let expected = format!("<< /Prev {previous} /Root 1 0 R /Size 6 >>\n");
     for prefix in ["", "leading bytes\n"] {
         run_fuse_future(write_fuse_file(
             &fs.fuse(),

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { buildForTypecheck, verifyTypecheckInputs, requireBuiltPackage, parseTypecheckArguments } from "./typecheck-inputs.mjs";
@@ -13,7 +13,7 @@ if (reportPath) { assert.equal(existsSync(reportPath), false, "typecheck report 
 const report = { startedAt: new Date().toISOString(), node: process.version, buildRequested: build, consumersOnly, compilerTimeoutMs: compilerTimeout, builds: 0, phases: [], runtimeExecutions: 0 };
 mkdirSync(join(root, "out"), { recursive: true });
 const temporary = mkdtempSync(join(root, "out", "typecheck-"));
-const compiler = createRequire(import.meta.url).resolve("typescript/bin/tsc");
+const compiler = join(dirname(createRequire(import.meta.url).resolve("@typescript/native/package.json")), "bin/tsc");
 const compile = (label, compilerArgs) => {
   const args = label === "build" ? compilerArgs : [compiler, ...compilerArgs];
   const result = spawnSync(process.execPath, args, { cwd: root, env: { ...process.env, TSX_DISABLE_CACHE: "1" }, encoding: "utf8", timeout: compilerTimeout, maxBuffer: 32 * 1024 * 1024 });

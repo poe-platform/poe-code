@@ -578,7 +578,7 @@
     "@poe-code/memory": "*",
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
     "safe-bash-command-expr": "npm:@poe-platform/safe-bash-command-expr@0.0.2",
-    "typescript-eslint": "8.55.0",
+    "typescript-eslint": "8.75.0",
     "safe-bash-pdf-engine": "npm:@poe-platform/safe-bash-pdf-engine@0.0.2",
     "safe-bash-command-xq": "npm:@poe-platform/safe-bash-command-xq@0.0.2",
     "safe-bash-command-soffice": "npm:@poe-platform/safe-bash-command-soffice@0.0.2",
@@ -649,7 +649,7 @@
     "toolcraft-codemode": "*",
     "safe-bash-command-mdq": "npm:@poe-platform/safe-bash-command-mdq@0.0.2",
     "safe-bash-command-xz": "npm:@poe-platform/safe-bash-command-xz@0.0.3",
-    "typescript": "^5.9.3",
+    "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
     "safe-bash-command-git": "npm:@poe-platform/safe-bash-command-git@0.0.2",
     "safe-bash-command-csvcut": "npm:@poe-platform/safe-bash-command-csvcut@0.0.2",
     "safe-bash-command-join": "npm:@poe-platform/safe-bash-command-join@0.0.2",
@@ -795,7 +795,8 @@
     "safe-bash-command-printf": "npm:@poe-platform/safe-bash-command-printf@0.0.2",
     "safe-bash-command-mcpfs": "npm:@poe-platform/safe-bash-command-mcpfs@0.0.2",
     "@poe-platform/safe-bash-node-libraries": "0.0.1",
-    "pako": "3.0.1"
+    "pako": "3.0.1",
+    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
   },
   "version": "0.0.0-dev",
   "repository": {

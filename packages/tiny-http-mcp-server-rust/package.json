@@ -39,13 +39,14 @@
     "@napi-rs/cli": "3.10.4",
     "tiny-stdio-mcp-server-rust": "*",
     "tiny-http-mcp-server": "*",
-    "typescript": "5.9.3",
+    "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
     "vitest": "4.1.11",
     "mcp-oauth-rust": "*",
     "jose": "6.2.3",
     "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.2",
     "@modelcontextprotocol/sdk": "1.29.0",
-    "auth-store-rust": "*"
+    "auth-store-rust": "*",
+    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
   },
   "files": [
     "dist",

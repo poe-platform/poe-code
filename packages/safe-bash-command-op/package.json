@@ -41,8 +41,9 @@
     "@types/node": "^25.2.2",
     "memfs": "4.56.10",
     "tsx": ">=4.21.0",
-    "typescript": "^5.9.3",
+    "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
   }
 }

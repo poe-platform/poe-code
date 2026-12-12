@@ -10,7 +10,43 @@ import ts from "typescript";
 
 import { createFsFromVolume, Volume } from "memfs";
 
-import { buildPackage } from "./build.mjs";
+import { buildPackage as guardedBuildPackage, publishedSpec } from "./build.mjs";
+
+test("compiler tarball aliases retain their published identities", () => {
+  assert.equal(publishedSpec("https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"), "npm:typescript@7.0.2");
+  assert.equal(publishedSpec("https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz"), "npm:@typescript/typescript6@6.0.2");
+});
+
+// Keep filesystem-contract tests in memory. Real native check/emit is exercised
+// by the package build and installed-consumer checks.
+function buildPackage(options) {
+  return guardedBuildPackage({ ...options, compiler({ root, configuration, host, checkCancellation }) {
+    const parsed = ts.parseJsonConfigFileContent(configuration, host, root);
+    const emitted = [];
+    const compilerHost = {
+      ...ts.createCompilerHost(parsed.options), ...host,
+      useCaseSensitiveFileNames: () => true,
+      getCanonicalFileName: path => path,
+      getDefaultLibFileName: settings => options.tools.typescriptLib + "/" + ts.getDefaultLibFileName(settings),
+      getDefaultLibLocation: () => options.tools.typescriptLib,
+      getSourceFile(filename, languageVersion) {
+        const text = host.readFile(filename);
+        return text === undefined ? undefined : ts.createSourceFile(filename, text, languageVersion, true);
+      },
+      writeFile(filename, text) { emitted.push({ filename, text }); },
+    };
+    const program = ts.createProgram(parsed.fileNames, parsed.options, compilerHost);
+    const diagnostics = ts.getPreEmitDiagnostics(program);
+    const result = program.emit();
+    checkCancellation();
+    return {
+      status: diagnostics.length ? (result.emitSkipped ? 1 : 2) : 0,
+      diagnostics: ts.formatDiagnostics(diagnostics, { getCanonicalFileName: path => path, getCurrentDirectory: () => root, getNewLine: () => "\n" }),
+      sources: program.getSourceFiles().map(source => ({ filename: source.fileName, text: source.text })),
+      emitted,
+    };
+  } });
+}
 
 const root = "/owned/package";
 
@@ -141,7 +177,7 @@ test("build emits current ESM, declarations and maps without historical boundary
 });
 
 test("build preserves an admitted paths mapping and compiler noEmit option", async () => {
-  const owned = fixture({ "src/index.ts": 'export { value } from "mapped";', "src/value.ts": "export const value = 7;" }, { baseUrl: ".", paths: { mapped: ["src/value.ts"] } });
+  const owned = fixture({ "src/index.ts": 'export { value } from "mapped";', "src/value.ts": "export const value = 7;" }, { paths: { mapped: ["./src/value.ts"] } });
   const result = await owned.run(["--noEmit"]);
   assert.equal(result.status, 0, owned.output.join(""));
   assert.equal(owned.writes.length, 0);

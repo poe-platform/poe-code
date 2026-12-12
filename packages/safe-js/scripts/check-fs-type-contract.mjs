@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { API } from "@typescript/native/unstable/sync";
 import assert from "node:assert/strict";
 
 const directory = join(dirname(fileURLToPath(import.meta.url)), "../src/modules");
@@ -80,46 +81,47 @@ for (const resolution of ["NodeNext", "Bundler"]) {
         ].join("\n")
       ]
     ]);
-    const options = {
-      strict: true,
-      skipLibCheck: false,
-      noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-      module: resolution === "NodeNext" ? ts.ModuleKind.NodeNext : ts.ModuleKind.ESNext,
-      moduleResolution:
-        resolution === "NodeNext"
-          ? ts.ModuleResolutionKind.NodeNext
-          : ts.ModuleResolutionKind.Bundler,
-      lib: dom ? ["lib.es2022.d.ts", "lib.dom.d.ts"] : ["lib.es2022.d.ts"],
-      types: ["node"]
-    };
-    const host = ts.createCompilerHost(options);
-    const readFile = host.readFile.bind(host);
-    const fileExists = host.fileExists.bind(host);
-    host.readFile = (path) => files.get(path) ?? readFile(path);
-    host.fileExists = (path) => files.has(path) || fileExists(path);
-    host.getSourceFile = (path, languageVersion) => {
-      const text = host.readFile(path);
-      return text === undefined ? undefined : ts.createSourceFile(path, text, languageVersion);
-    };
-    const program = ts.createProgram([virtualConsumer], options, host);
-    const diagnostics = ts.getPreEmitDiagnostics(program);
+    const configPath = join(directory, "tsconfig.contract.virtual.json");
+    files.set(configPath, JSON.stringify({
+      compilerOptions: {
+        strict: true, skipLibCheck: false, noEmit: true,
+        target: "es2022", module: resolution === "NodeNext" ? "nodenext" : "esnext",
+        moduleResolution: resolution.toLowerCase(),
+        lib: dom ? ["es2022", "dom"] : ["es2022"], types: ["node"],
+      },
+      files: [virtualConsumer],
+    }));
+    const api = new API({ fs: {
+      readFile: filename => files.get(filename),
+      fileExists: filename => files.has(filename) ? true : undefined,
+    } });
+    let diagnostics;
+    try {
+      const snapshot = api.updateSnapshot({ openProjects: [configPath] });
+      const program = snapshot.getProject(configPath).program;
+      diagnostics = [
+        ...program.getConfigFileParsingDiagnostics(), ...program.getProgramDiagnostics(),
+        ...program.getSyntacticDiagnostics(), ...program.getGlobalDiagnostics(),
+        ...program.getSemanticDiagnostics(),
+      ];
+      snapshot.dispose();
+    } finally { api.close(); }
     const unexpected = diagnostics.filter(
       (diagnostic) =>
-        diagnostic.file?.fileName !== virtualConsumer ||
-        diagnostic.start === undefined ||
-        diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start).line < preamble.length
+        diagnostic.fileName !== virtualConsumer ||
+        diagnostic.pos < 0 ||
+        files.get(virtualConsumer).slice(0, diagnostic.pos).split("\n").length - 1 < preamble.length
     );
     assert.deepEqual(
-      unexpected.map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")),
+      unexpected.map((diagnostic) => diagnostic.text),
       []
     );
     for (const [index, [name, , valid]] of cases.entries()) {
       const errors = diagnostics.filter(
         (diagnostic) =>
-          diagnostic.file?.fileName === virtualConsumer &&
-          diagnostic.start !== undefined &&
-          diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start).line ===
+          diagnostic.fileName === virtualConsumer &&
+          diagnostic.pos >= 0 &&
+          files.get(virtualConsumer).slice(0, diagnostic.pos).split("\n").length - 1 ===
             preamble.length + index
       );
       assert.equal(errors.length === 0, valid, name);

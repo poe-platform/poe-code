@@ -4311,7 +4311,7 @@
     "safe-bash-command-md5sum": "npm:@poe-platform/safe-bash-command-md5sum@0.0.2",
     "safe-bash-command-mdq": "npm:@poe-platform/safe-bash-command-mdq@0.0.2",
     "safe-bash-command-xz": "npm:@poe-platform/safe-bash-command-xz@0.0.3",
-    "typescript": "5.9",
+    "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
     "safe-bash-command-git": "npm:@poe-platform/safe-bash-command-git@0.0.2",
     "safe-bash-command-join": "npm:@poe-platform/safe-bash-command-join@0.0.2",
     "safe-bash-command-csvcut": "npm:@poe-platform/safe-bash-command-csvcut@0.0.2",
@@ -4451,7 +4451,8 @@
     "esbuild": "0.28.1",
     "miniflare": "4.20260708.1",
     "@poe-code/safe-playwright-cloudflare": "npm:@poe-platform/safe-playwright-cloudflare@0.0.1",
-    "safe-bash-command-ruby": "npm:@poe-platform/safe-bash-command-ruby@0.0.3"
+    "safe-bash-command-ruby": "npm:@poe-platform/safe-bash-command-ruby@0.0.3",
+    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
   },
   "main": "./dist/index.js",
   "imports": {
@@ -4515,7 +4516,7 @@
     "typecheck:consumers": "node scripts/typecheck.mjs --consumers",
     "test": "node scripts/test.mjs",
     "test:contracts": "node --import tsx --test \"tests/contracts/**/*.test.ts\"",
-    "test:runner": "node scripts/test-reporting.mjs scripts/integration-inputs.test.mjs scripts/build.test.mjs scripts/test-reporting.test.mjs scripts/command-workspaces.test.mjs scripts/lazy-imports.test.mjs scripts/share-bundled-font-data.test.mjs",
+    "test:runner": "node scripts/test-reporting.mjs scripts/integration-inputs.test.mjs scripts/build.test.mjs scripts/compile-native.test.mjs scripts/test-reporting.test.mjs scripts/command-workspaces.test.mjs scripts/lazy-imports.test.mjs scripts/share-bundled-font-data.test.mjs",
     "test:unit": "npm run test:commands && npm run test:runner && node scripts/test.mjs --aggregate",
     "provision:python:integration": "npm --prefix tests/integration/pyodide-runtime ci && npm --prefix tests/integration/pyodide-runtime run provision:public",
     "test:python:integration": "npm --prefix tests/integration/pyodide-runtime run test:public",

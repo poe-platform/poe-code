@@ -40,12 +40,13 @@
     "@napi-rs/cli": "3.10.4",
     "jsonc-parser": "^3.3.1",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
-    "typescript": "5.9.3",
+    "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
     "smol-toml": "1.7.1",
     "yaml": "^2.9.0",
     "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.3",
     "vitest": "4.1.11",
-    "toolcraft-template-rust": "*"
+    "toolcraft-template-rust": "*",
+    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
   },
   "files": [
     "dist",

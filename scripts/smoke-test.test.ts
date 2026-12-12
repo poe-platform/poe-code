@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import ts from "typescript";
+import ts from "@typescript/native";
 import { Volume } from "memfs";
 
 vi.mock("./package-safe.mjs", () => ({
@@ -32,7 +32,7 @@ describe("packed smoke build selection", () => {
     process.argv = [process.execPath, "scripts/smoke-test.ts", "--prebuilt"];
     await expect(import("./smoke-test.js")).rejects.toBe(stop);
     expect(execSync).toHaveBeenCalledWith(
-      `npm install "/smoke-owned/pack/poe-code.tgz" "typescript@${ts.version}" --loglevel=error`,
+      `npm install "/smoke-owned/pack/poe-code.tgz" "https://registry.npmjs.org/typescript/-/typescript-${ts.version}.tgz" --loglevel=error`,
       { cwd: "/smoke-owned/sdk", stdio: "pipe" }
     );
   });
@@ -88,7 +88,7 @@ describe("packed smoke build selection", () => {
     process.argv = [process.execPath, "scripts/smoke-test.ts", "--prebuilt"];
     await expect(import("./smoke-test.js")).rejects.toBe(failure);
     expect(execSync).toHaveBeenLastCalledWith(
-      `npm install "/smoke-owned/pack/poe-code.tgz" "typescript@${ts.version}" --loglevel=error`,
+      `npm install "/smoke-owned/pack/poe-code.tgz" "https://registry.npmjs.org/typescript/-/typescript-${ts.version}.tgz" --loglevel=error`,
       { cwd: "/smoke-owned/sdk", stdio: "pipe" }
     );
   });

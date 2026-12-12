@@ -37,7 +37,8 @@
     "auth-store": "npm:@poe-platform/auth-store@0.0.2",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "tsx": ">=4.21.0",
-    "typescript": "5.9.3"
+    "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
+    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
   },
   "files": [
     "dist",

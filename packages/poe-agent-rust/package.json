@@ -26,11 +26,12 @@
     "memfs": "4.56.10",
     "openai": "6.49.0",
     "tiny-mcp-client-rust": "*",
-    "typescript": "5.9.3",
+    "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
     "vitest": "4.1.11",
     "@poe-code/poe-acp-client-rust": "*",
     "@poe-code/user-error-rust": "*",
-    "@poe-code/agent-skill-config-rust": "*"
+    "@poe-code/agent-skill-config-rust": "*",
+    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
   },
   "files": [
     "dist",

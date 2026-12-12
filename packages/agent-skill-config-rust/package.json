@@ -24,11 +24,12 @@
     "@poe-code/agent-defs-rust": "*",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "memfs": "4.56.10",
-    "typescript": "5.9.3",
+    "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
     "vitest": "4.1.11",
     "@poe-code/config-mutations-rust": "*",
     "mcp-oauth-rust": "*",
-    "toolcraft-template-rust": "*"
+    "toolcraft-template-rust": "*",
+    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
   },
   "files": [
     "dist",

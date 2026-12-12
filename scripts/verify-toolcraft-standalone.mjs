@@ -15,7 +15,7 @@ import { runNpm } from "./npm-command.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
-const rootTscPath = path.join(repoRoot, "node_modules", "typescript", "bin", "tsc");
+const rootTscPath = path.join(repoRoot, "node_modules", "@typescript", "native", "bin", "tsc");
 
 function packPackage(relativeDir, packDir) {
   const result = JSON.parse(

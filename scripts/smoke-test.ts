@@ -5,7 +5,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { parse } from "shell-quote";
-import ts from "typescript";
+import ts from "@typescript/native";
 
 // ── Smoke test commands ──────────────────────────────────────
 // Each entry is a command that must exit 0.
@@ -67,7 +67,7 @@ async function install(): Promise<InstallContext> {
     }
 
     execSync("npm init -y", { cwd: sdkProjectDir, stdio: "pipe" });
-    execSync(`npm install ${tarballs.map(name => `"${path.join(tmpDir, name)}"`).join(" ")} "typescript@${ts.version}" --loglevel=error`, {
+    execSync(`npm install ${tarballs.map(name => `"${path.join(tmpDir, name)}"`).join(" ")} "https://registry.npmjs.org/typescript/-/typescript-${ts.version}.tgz" --loglevel=error`, {
       cwd: sdkProjectDir,
       stdio: "pipe"
     });

@@ -13,10 +13,7 @@ function runCommand(command, args) {
   }
 }
 
-const tsgoBin = process.env.POE_TSGO_BIN || path.join(root, "node_modules", ".bin", "tsgo");
-const useTsgo = process.env.POE_USE_TSGO !== "0" && fs.existsSync(tsgoBin);
 const tscBin = path.join(root, "node_modules", ".bin", "tsc");
-const compilerBin = useTsgo ? tsgoBin : tscBin;
 // Workspace declarations must reflect current sources before root checking.
 // The maintained builder owns dependency discovery and complete build cache keys.
 // Do not cache successful typechecks separately: contracts and imported workspace
@@ -24,7 +21,7 @@ const compilerBin = useTsgo ? tsgoBin : tscBin;
 runCommand(process.execPath, ["scripts/build-workspaces.mjs", ...(noCache ? ["--no-cache"] : [])]);
 
 fs.mkdirSync(path.join(root, ".turbo", "types"), { recursive: true });
-runCommand(compilerBin, [
+runCommand(tscBin, [
   "-p",
   "tsconfig.build.json",
   "--noEmit",

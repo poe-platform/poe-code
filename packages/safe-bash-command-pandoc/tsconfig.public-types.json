@@ -7,7 +7,6 @@
     "types": [
       "node"
     ],
-    "baseUrl": ".",
     "paths": {
       "poe-code/safe-fs/core": [
         "../safe-fs/dist/core.d.ts"

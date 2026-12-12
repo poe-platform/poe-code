@@ -17,8 +17,7 @@
     "types": [
       "node"
     ],
-    "paths": {},
-    "baseUrl": "."
+    "paths": {}
   },
   "include": [
     "src/**/*.ts",

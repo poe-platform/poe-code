@@ -11,7 +11,6 @@
       "@cloudflare/workers-types"
     ],
     "noEmit": true,
-    "baseUrl": ".",
     "paths": {
       "@cloudflare/sandbox": [
         "./node_modules/@cloudflare/sandbox/dist/index"

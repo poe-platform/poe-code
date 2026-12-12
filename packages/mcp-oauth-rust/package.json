@@ -27,8 +27,9 @@
     "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.2",
     "tiny-http-mcp-server": "*",
     "tsx": ">=4.21.0",
-    "typescript": "5.9.3",
-    "vitest": "4.1.11"
+    "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
+    "vitest": "4.1.11",
+    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
   },
   "files": [
     "dist",

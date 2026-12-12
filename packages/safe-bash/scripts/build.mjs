@@ -6,6 +6,8 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import semver from "semver";
+import { compileNative } from "./compile-native.mjs";
+import { rewriteModuleSpecifiers } from "../../../scripts/module-specifiers.mjs";
 import { assertSafeOutputDirectory } from "../../../scripts/guard-package-dist.mjs";
 import { assertLiteralInputPath } from "./typecheck-integration-inputs.mjs";
 
@@ -13,11 +15,12 @@ const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const require = createRequire(import.meta.url);
 
 export function publishedSpec(spec) {
-  if (!spec.startsWith("https://registry.npmjs.org/@poe-platform/")) return spec;
+  if (!spec.startsWith("https://registry.npmjs.org/")) return spec;
   const parts = new URL(spec).pathname.split("/");
-  const published = parts.slice(1, 3).join("/");
-  const version = parts.at(-1).slice(parts[2].length + 1, -4);
-  assert.equal(spec, `https://registry.npmjs.org/${published}/-/${parts[2]}-${version}.tgz`, "Expected an exact npm tarball URL");
+  const published = parts.slice(1, parts[1].startsWith("@") ? 3 : 2).join("/");
+  const name = published.split("/").at(-1);
+  const version = parts.at(-1).slice(name.length + 1, -4);
+  assert.equal(spec, `https://registry.npmjs.org/${published}/-/${name}-${version}.tgz`, "Expected an exact npm tarball URL");
   return `npm:${published}@${version}`;
 }
 
@@ -35,7 +38,7 @@ function selectConditionalTarget(target, conditions) {
 function declarationTools(optional) {
   const nodeTypes = dirname(require.resolve("@types/node/package.json"));
   return {
-    typescriptLib: dirname(require.resolve("typescript")),
+    typescriptLib: join(dirname(require.resolve(`@typescript/typescript-${process.platform}-${process.arch}/package.json`, { paths: [dirname(require.resolve("@typescript/native/package.json"))] })), "lib"),
     nodeTypes,
     undiciTypes: dirname(require.resolve("undici-types/package.json", { paths: [nodeTypes] })),
     ...(optional ? { yaml: dirname(require.resolve("yaml/package.json")) } : {}),
@@ -228,6 +231,7 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
     fileExists: path => metadata(path)?.isFile() ?? false,
     directoryExists: path => metadata(path)?.isDirectory() ?? false,
     getDirectories: path => entries(path).directories.map(name => join(path, name)),
+    getAccessibleEntries: entries,
     readDirectory: (path, extensions, excludes, includes, depth) => ts.matchFiles(resolve(root, path), extensions, excludes, includes, true, root, depth, entries, path => {
       assert.ok(metadata(path), "unadmitted compiler realpath: " + path);
       return resolve(root, path);
@@ -285,9 +289,11 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
           if (aliased) {
             const at = spec.lastIndexOf("@");
             const version = spec.slice(at + 1);
-            assert.ok(version.split(".").length === 3 && [...version].every(character => "0123456789.".includes(character)), "Published dependencies require exact versions");
             assert.equal(dependency.name, spec.slice(4, at), "published dependency identity");
-            assert.equal(dependency.version, version, "published dependency version");
+            if (spec.startsWith("npm:@poe-platform/")) {
+              assert.ok(version.split(".").length === 3 && [...version].every(character => "0123456789.".includes(character)), "Published dependencies require exact versions");
+              assert.equal(dependency.version, version, "published dependency version");
+            } else assert.ok(semver.satisfies(dependency.version, version), "published dependency version");
           } else assert.equal(dependency.name, name, "declaration dependency identity");
           if (aliased) {
             for (const [route, target] of Object.entries(dependency.exports ?? {})) {
@@ -680,7 +686,7 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
   };
 }
 
-export async function buildPackage({ root = packageRoot, args = [], profile = "default", signal, fileSystem = fs, tools, write = text => process.stdout.write(text) } = {}) {
+export async function buildPackage({ root = packageRoot, args = [], profile = "default", signal, fileSystem = fs, tools, compiler = compileNative, write = text => process.stdout.write(text) } = {}) {
   assert.ok(profile === "default" || profile === "optional", "unknown guarded compiler profile");
   const flags = args.filter(argument => argument === "--optional").length;
   assert.ok(flags <= 1 && !(flags && profile === "optional"), "duplicate optional compiler profile");
@@ -733,93 +739,51 @@ export async function buildPackage({ root = packageRoot, args = [], profile = "d
   const peerPaths = inputs.admitPeer();
   if (peerPaths) parsed.options.paths = { ...parsed.options.paths, ...peerPaths };
   inputs.admitSources(parsed.fileNames);
-  const emittedFiles = [];
-  let emissionFailed = false, emissionFailure;
-  const host = {
-    ...ts.createCompilerHost(parsed.options),
-    ...inputs.host,
-    useCaseSensitiveFileNames: () => true,
-    getCanonicalFileName: path => path,
-    getDefaultLibFileName: options => join(tools.typescriptLib, ts.getDefaultLibFileName(options)),
-    getDefaultLibLocation: () => tools.typescriptLib,
-    getSourceFile(path, languageVersion) {
-      const text = inputs.host.readFile(path);
-      return text === undefined ? undefined : ts.createSourceFile(path, text, languageVersion, true);
-    },
-    trace: text => write(text + "\n"),
-    writeFile(path, data, writeByteOrderMark) {
-      if (emissionFailed) throw emissionFailure;
-      try {
-        inputs.writeFile(path, data, writeByteOrderMark);
-        emittedFiles.push(path);
-      } catch (error) {
-        if (optional) { emissionFailed = true; emissionFailure = error; }
-        throw error;
-      }
-    },
-  };
-  const program = ts.createProgram(parsed.fileNames, parsed.options, host);
-  const diagnostics = ts.getPreEmitDiagnostics(program);
+  const nativeConfig = ts.convertToTSConfig(parsed, join(root, configName), {
+    ...formatHost, useCaseSensitiveFileNames: () => true,
+  });
+  if (optional) nativeConfig.compilerOptions.noEmitOnError = true;
+  const compiled = await compiler({ root, configName, configuration: nativeConfig, host: inputs.host, checkCancellation });
   checkCancellation();
-  if (optional) {
-    inputs.bindings();
-    if (diagnostics.some(diagnostic => diagnostic.category === ts.DiagnosticCategory.Error)) {
-      report(diagnostics);
-      return { status: 1, rootNames: parsed.fileNames, emittedFiles: [], ...inputs.bindings() };
-    }
+  if (optional) inputs.bindings();
+  write(compiled.diagnostics);
+  const emittedFiles = [];
+  if (optional && compiled.status !== 0) {
+    return { status: 1, rootNames: parsed.fileNames, emittedFiles, ...inputs.bindings() };
   }
   const opEntry = peerPaths?.["safe-bash-command-op"]?.[0];
   const opDeclarations = opEntry ? dirname(opEntry) : undefined;
   const localOpDeclarations = join(root, "dist/internal/op");
-  const declarationImports = context => source => {
-    const outputFile = join(parsed.options.declarationDir ?? parsed.options.outDir, relative(parsed.options.rootDir, source.fileName));
-    let target = relative(dirname(outputFile), join(localOpDeclarations, "index.js")).split(sep).join("/");
-    if (!target.startsWith(".")) target = "./" + target;
-    const rewrite = literal => opEntry && literal && ts.isStringLiteral(literal) && literal.text === "safe-bash-command-op"
-      ? context.factory.createStringLiteral(target) : literal;
-    const visit = node => {
-      if (ts.isImportDeclaration(node)) return context.factory.updateImportDeclaration(node, node.modifiers, node.importClause, rewrite(node.moduleSpecifier), node.attributes);
-      if (ts.isExportDeclaration(node)) return context.factory.updateExportDeclaration(node, node.modifiers, node.isTypeOnly, node.exportClause, rewrite(node.moduleSpecifier), node.attributes);
-      if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) return context.factory.updateImportTypeNode(node, context.factory.updateLiteralTypeNode(node.argument, rewrite(node.argument.literal)), node.attributes, node.qualifier, node.typeArguments, node.isTypeOf);
-      return ts.visitEachChild(node, visit, context);
-    };
-    return ts.visitNode(source, visit);
-  };
-  let emitted;
-  try { emitted = program.emit(undefined, undefined, undefined, undefined, { afterDeclarations: [declarationImports] }); }
-  catch (error) { throw emissionFailed ? emissionFailure : error; }
-  if (emissionFailed) throw emissionFailure;
-  if (opDeclarations && parsed.options.declaration && !emitted.emitSkipped) {
-    for (const source of program.getSourceFiles()) {
-      if (!source.isDeclarationFile || !below(opDeclarations, source.fileName)) continue;
-      let changed = false;
-      const canonicalImports = context => tree => {
-        const visit = node => {
-          if (ts.isStringLiteral(node) && node.text.startsWith(".") && (ts.isImportDeclaration(node.parent) || ts.isExportDeclaration(node.parent) || ts.isLiteralTypeNode(node.parent) && ts.isImportTypeNode(node.parent.parent))) {
-            const linked = resolve(dirname(source.fileName), node.text);
-            if (!below(opDeclarations, linked)) {
-              const entry = Object.entries(peerPaths).find(([, paths]) => paths.some(path => path === linked || path.endsWith(".d.ts") && path.slice(0, -5) + ".js" === linked));
-              assert.ok(entry, "relocated op import must resolve to an admitted declaration export");
-              changed = true;
-              return context.factory.createStringLiteral(entry[0]);
-            }
-          }
-          return ts.visitEachChild(node, visit, context);
-        };
-        return ts.visitNode(tree, visit);
-      };
-      const transformed = ts.transform(source, [canonicalImports]);
-      try {
-        host.writeFile(join(localOpDeclarations, relative(opDeclarations, source.fileName)), changed ? ts.createPrinter().printFile(transformed.transformed[0]) : source.text, false);
-      } finally { transformed.dispose(); }
+  for (const { filename, text } of compiled.emitted) {
+    let output = text;
+    if (opEntry && [".d.ts", ".d.mts", ".d.cts"].some(extension => filename.endsWith(extension))) {
+      let target = relative(dirname(filename), join(localOpDeclarations, "index.js")).split(sep).join("/");
+      if (!target.startsWith(".")) target = "./" + target;
+      output = rewriteModuleSpecifiers(filename, output, specifier => specifier === "safe-bash-command-op" ? target : specifier);
+    }
+    inputs.writeFile(filename, output, false);
+    emittedFiles.push(filename);
+  }
+  if (opDeclarations && parsed.options.declaration && emittedFiles.length) {
+    for (const source of compiled.sources) {
+      if (![".d.ts", ".d.mts", ".d.cts"].some(extension => source.filename.endsWith(extension)) || !below(opDeclarations, source.filename)) continue;
+      const output = rewriteModuleSpecifiers(source.filename, source.text, specifier => {
+        if (!specifier.startsWith(".")) return specifier;
+        const linked = resolve(dirname(source.filename), specifier);
+        if (below(opDeclarations, linked)) return specifier;
+        const entry = Object.entries(peerPaths).find(([, paths]) => paths.some(path => path === linked || path.endsWith(".d.ts") && path.slice(0, -5) + ".js" === linked));
+        assert.ok(entry, "relocated op import must resolve to an admitted declaration export");
+        return entry[0];
+      });
+      const filename = join(localOpDeclarations, relative(opDeclarations, source.filename));
+      inputs.writeFile(filename, output, false);
+      emittedFiles.push(filename);
     }
   }
-  const allDiagnostics = ts.sortAndDeduplicateDiagnostics([...diagnostics, ...emitted.diagnostics]);
-  report(allDiagnostics);
-  if (parsed.options.listFiles) for (const source of program.getSourceFiles()) write(source.fileName + "\n");
+  if (parsed.options.listFiles) for (const source of compiled.sources) write(source.filename + "\n");
   if (parsed.options.listEmittedFiles) for (const path of emittedFiles) write("TSFILE: " + path + "\n");
   checkCancellation();
-  return { status: allDiagnostics.some(diagnostic => diagnostic.category === ts.DiagnosticCategory.Error) ? (emitted.emitSkipped ? 1 : 2) : 0, rootNames: parsed.fileNames, emittedFiles, ...(optional ? inputs.bindings() : {}) };
+  return { status: compiled.status, rootNames: parsed.fileNames, emittedFiles, ...(optional ? inputs.bindings() : {}) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

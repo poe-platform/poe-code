@@ -31,7 +31,7 @@
     "@poe-code/agent-defs-rust": "*",
     "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.3",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
-    "typescript": "5.9.3",
+    "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
     "vitest": "4.1.11",
     "@poe-code/poe-acp-client-rust": "*",
     "@poe-code/agent-harness-tools-rust": "*",
@@ -39,7 +39,8 @@
     "memfs": "4.56.10",
     "@poe-code/agent-skill-config-rust": "*",
     "@poe-code/agent-hook-config-rust": "*",
-    "toolcraft-design-rust": "*"
+    "toolcraft-design-rust": "*",
+    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
   },
   "files": [
     "dist",

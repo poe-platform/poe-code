@@ -32,6 +32,19 @@ The lint diagnostic cache only stores clean ordinary results; authenticated inpu
 reads and boundary receipts run every time. Processor and type-aware checks run
 fresh. Root TypeScript noEmit checks retain incremental state in `.turbo/types`.
 
+`tsc` is the pinned native TypeScript 7 compiler. The `typescript` import uses
+Microsoft's TypeScript 6 compatibility package for ESLint, AST transformations,
+and existing tooling APIs; its separate executable is `tsc6`. It is not a
+fallback for native builds. This follows Microsoft's [side-by-side installation
+guidance](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-60).
+Safe Bash discovers its admitted inputs through the native filesystem API, then
+checks and emits those bytes once with native `tsc`. Its declaration import
+rewrites and guarded output publication run after emit. Lint remains separate
+and does not repeat that typecheck.
+The already-published `@poe-platform/package-lint@0.0.1` dependency retains its
+own TypeScript 5 API dependency; updating its source does not change that
+published artifact. Neither compatibility dependency selects the build compiler.
+
 For a focused build closure:
 
 ```sh

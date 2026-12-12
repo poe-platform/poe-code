@@ -59,8 +59,10 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
     const adequate = targetRatio !== undefined && components !== 4 && (width >= 32 || height >= 32)
       && maxResolution === 0 && !image.crop?.some(value => value !== 0)
       && Math.floor(400 * width * height / image.size) > targetRatio;
-    if ((lossless || adequate) && reduced.width === width && reduced.height === height) return {width, height, components, jpeg: true, position: image.position, size: image.size, alpha: 0};
+    if (components !== 4 && (lossless || adequate) && reduced.width === width && reduced.height === height) return {width, height, components, jpeg: true, position: image.position, size: image.size, alpha: 0};
     decoded = await decodeJpegToStorage(source, storage, signal);
+    // The decoder resolves CMYK inks to RGBA; encode those RGB samples, not CMYK.
+    if (decoded.space === "cmyk") decoded = {...decoded, space: "srgb", channels: 3};
   } else return undefined;
   const reduced = dimensions(decoded.width, decoded.height);
   if (reduced.width !== decoded.width || reduced.height !== decoded.height) decoded = await resampleStoredImage(decoded, storage, reduced, signal);

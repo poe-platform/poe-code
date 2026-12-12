@@ -26,6 +26,9 @@ PDF paragraphs, headings, and list text preserve inline CSS `color: #RGB` and
 color declarations leave inherited or default text paint unchanged. Single strikethrough
 from `<s>`, `<strike>`, and inline `text-decoration:line-through` stays on its authored
 text, including nested styles, spaces, and wrapped lines.
+HTML PDF paragraphs honor inline CSS `line-height`: absolute lengths set a minimum
+height that grows for taller text, while numbers and percentages scale the font's
+line metrics. Default paragraphs keep 115% spacing and their authored margins.
 Asynchronous DOCX conversion preserves bullet and decimal list markers in TXT and PDF,
 and emits nested HTML lists with their starting numbers. DOCX HTML exports preserve
 inline bold and italic text in paragraphs, headings, lists, and tables.

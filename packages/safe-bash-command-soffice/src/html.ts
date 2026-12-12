@@ -147,14 +147,30 @@ function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
 
 function paragraphSpacing(style: string): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing"> {
   // Writer's HTML Text Body style: 115% leading and 5mm below, in twips.
-  const result = { spaceBefore: 0, spaceAfter: 283 / 20, lineSpacing: { line: 276, rule: "auto" as const } };
+  const result: {spaceBefore: number; spaceAfter: number; lineSpacing: DocxLineSpacing} = { spaceBefore: 0, spaceAfter: 283 / 20, lineSpacing: { line: 276, rule: "auto" } };
   const declarations = parseCss(style, { context: "declarationList" });
   const important = new Set<string>();
   if (declarations.type !== "DeclarationList") return result;
   declarations.children.forEach(declaration => {
     if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
     const property = ident.decode(declaration.property).toLowerCase();
-    if (!["margin", "margin-top", "margin-bottom"].includes(property)) return;
+    if (!["margin", "margin-top", "margin-bottom", "line-height"].includes(property)) return;
+    if (property === "line-height") {
+      if (important.has(property) && !declaration.important) return;
+      const values = declaration.value.children.toArray(), value = values[0];
+      if (values.length !== 1) return;
+      if (value?.type === "Identifier" && ident.decode(value.name).toLowerCase() === "normal") {
+        result.lineSpacing = {line: 276, rule: "auto"};
+      } else if (value?.type === "Number" || value?.type === "Percentage") {
+        const number = Number(value.value), line = Math.round(number * (value.type === "Number" ? 240 : 2.4));
+        if (number < 0 || !Number.isSafeInteger(line) || line > 2147483647) return;
+        result.lineSpacing = {line, rule: "auto"};
+      } else if (value?.type !== "Dimension") return;
+      if (value?.type !== "Dimension") {
+        if (declaration.important) important.add(property);
+        return;
+      }
+    }
     const values = declaration.value.children.toArray().map(value => {
       if (value.type === "Number" && Number(value.value) === 0) return 0;
       if (value.type !== "Dimension") return undefined;
@@ -164,6 +180,14 @@ function paragraphSpacing(style: string): Pick<DocBlock, "spaceBefore" | "spaceA
       return scale !== undefined && Number.isFinite(number) && number >= 0 ? Math.round(number * scale * 20) / 20 : undefined;
     });
     if (!values.length || values.length > (property === "margin" ? 4 : 1) || values.some(value => value === undefined)) return;
+    if (property === "line-height") {
+      // Writer imports absolute CSS lengths as minimum, not exact, heights.
+      const line = Math.round(values[0]! * 20);
+      if (!Number.isSafeInteger(line) || line > 2147483647) return;
+      result.lineSpacing = {line, rule: "atLeast"};
+      if (declaration.important) important.add(property);
+      return;
+    }
     for (const [name, field, value] of [
       ["margin-top", "spaceBefore", values[0]],
       ["margin-bottom", "spaceAfter", property === "margin" ? values[2] ?? values[0] : values[0]],

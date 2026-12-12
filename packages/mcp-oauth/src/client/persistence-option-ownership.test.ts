@@ -1,4 +1,4 @@
-import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory } from "@poe-platform/safe-fs/runtime-core";
 import { createFs } from "../../testing/native.js";
 import { expect, it, vi } from "vitest";
 import type { CreateSecretStoreInput } from "auth-store";

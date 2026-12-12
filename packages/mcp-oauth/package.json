@@ -24,14 +24,14 @@
     "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {
-    "auth-store": "npm:@poe-platform/auth-store@0.0.2",
+    "auth-store": "npm:@poe-platform/auth-store@0.0.13",
     "jose": "^6.1.2",
     "@noble/hashes": "2.4.0"
   },
   "devDependencies": {
     "tiny-oauth-test-server": "npm:@poe-platform/tiny-oauth-test-server@0.1.1",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
-    "esbuild": "0.28.1"
+    "esbuild": "0.28.1",
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "files": [
     "dist",

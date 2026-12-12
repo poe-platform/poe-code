@@ -1,4 +1,4 @@
-import { readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
 import { createFs } from "../../testing/native.js";
 import { createAuthStoreClientStore, createAuthStoreSessionStore } from "./auth-store-session-store.js";

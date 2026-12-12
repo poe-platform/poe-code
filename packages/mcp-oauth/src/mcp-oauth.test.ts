@@ -1,4 +1,4 @@
-import { mkdirFusePath, symlinkFusePath, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, symlinkFusePath, readFuseDirectory, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 vi.mock("node:crypto", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:crypto")>();
   return {
@@ -13,7 +13,7 @@ vi.mock("node:crypto", async (importOriginal) => {
 import crypto from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { createFs } from "../testing/native.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { installInMemoryHttp, nodeFetch } from "tiny-oauth-test-server/test-support";
 import {
   createAuthStoreSessionStore,

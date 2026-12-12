@@ -441,9 +441,10 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         const value = property.attributes.find(attribute => attribute.localName === "val")?.value ?? "1";
         if (property.children.length || settings.has(property.localName) ||
             !(property.localName === "chr" && ["∑", "∏", "∫"].includes(value) || property.localName === "limLoc" && ["undOvr", "subSup"].includes(value) ||
-              ["subHide", "supHide"].includes(property.localName) && ["0", "1", "false", "true", "off", "on"].includes(value))) unsupported("nary properties");
+              ["subHide", "supHide", "grow"].includes(property.localName) && ["0", "1", "false", "true", "off", "on"].includes(value))) unsupported("nary properties");
         settings.set(property.localName, value);
       }
+      // WASM ignores nary grow; it does not change operator or limit sizing.
       // OMML defaults to an integral when the character is omitted.
       const operator = settings.get("chr") ?? "∫";
       const sub = ["1", "true", "on"].includes(settings.get("subHide") ?? "0") ? undefined : visit(lower, size * 0.6);

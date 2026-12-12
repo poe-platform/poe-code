@@ -1,4 +1,5 @@
 import { STANDARD_14_FONTS } from "../fonts/standard14.js";
+import { formTextLines } from "./form-text-lines.js";
 import { encodeFormWinAnsi } from "./form-appearance-font.js";
 
 export interface FormAppearanceOptions {
@@ -88,6 +89,16 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
       if (index) yield " ";
       yield `1 0 0 1 ${Number((index * cell + Math.max(1, (cell - 6) / 2)).toFixed(2))} ${Math.round(startY)} Tm (`;
       yield* literal(text, at, end, password, options.encodeCharacter ?? encodeFormWinAnsi); yield ") Tj"; at = end;
+    }
+  } else if (options.multiline) {
+    const advance = options.characterWidth ?? (character => (STANDARD_14_FONTS.Helvetica.widthsByCode[encodeFormWinAnsi(character)] ?? STANDARD_14_FONTS.Helvetica.defaultWidth) / 1000);
+    let previousX = 0, first = true;
+    for (const line of formTextLines(text, Math.max(0, options.width - 4), character => advance(character) * fontSize, password, options.signal)) {
+      const x = options.alignment === 1 ? Math.max(2, (options.width - line.width) / 2) : options.alignment === 2 ? Math.max(2, options.width - line.width - 2) : 2;
+      if (!first) yield " ";
+      yield `${x - previousX} ${first ? Math.round(startY) : -lineHeight} Td (`;
+      yield* literal(text, line.start, line.end, password, options.encodeCharacter ?? encodeFormWinAnsi); yield ") Tj";
+      previousX = x; first = false;
     }
   } else {
     let start = 0, previousX = 0, first = true, newline = firstNewline;

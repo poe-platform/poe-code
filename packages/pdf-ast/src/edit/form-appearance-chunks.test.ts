@@ -33,9 +33,9 @@ for (const text of ["", "one", "one\r\ntwo\n", "\r\n\n", "(a)\\", "A".repeat(163
   }
 }
 
-it("owns yielded bytes and responds to cancellation while suspended", () => {
+it.each([false, true])("owns yielded bytes and responds to cancellation while suspended (multiline=%s)", multiline => {
   const controller = new AbortController();
-  const chunks = serializeFormAppearanceChunks("é".repeat(50000), { width: 120, height: 20, signal: controller.signal });
+  const chunks = serializeFormAppearanceChunks("é".repeat(50000), { width: 120, height: 20, multiline, signal: controller.signal });
   const first = chunks.next().value as Uint8Array, saved = first.slice();
   expect(chunks.next().done).toBe(false); expect(first).toEqual(saved);
   controller.abort(new Error("appearance cancelled"));
@@ -50,13 +50,13 @@ it("checks cancellation after the final chunk and before any output", () => {
   expect(() => serializeFormAppearanceChunks("", { width: 120, height: 20, signal: controller.signal }).next()).toThrow("stop");
 });
 
-it("does not split, replace or enumerate the complete input to produce output", () => {
+it.each([false, true])("does not split, replace or enumerate the complete input (multiline=%s)", multiline => {
   // A proxy makes whole-input convenience operations observable without a heap-size assertion.
   const text = new Proxy(new String("a\n".repeat(100000)), { get(target, key) {
     if (["split", "replaceAll", Symbol.iterator].includes(key)) throw new Error("whole input operation");
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
   } }) as unknown as string;
-  const output = serializeFormAppearanceChunks(text, { width: 120, height: 20 });
+  const output = serializeFormAppearanceChunks(text, { width: 120, height: 20, multiline });
   expect((output.next().value as Uint8Array).length).toBeLessThanOrEqual(16384);
   output.return();
 });
@@ -75,4 +75,14 @@ it("keeps accented comb cells, blank lines and password masking", () => {
   expect(content("ëí", { comb: true, maxLength: 2 })).toContain(String.raw`(\353) Tj 1 0 0 1 87 4 Tm (\355) Tj`);
   expect(content("Zoë\r\n\nLucía", {})).toContain(String.raw`(Zo\353) Tj 0 -13 Td () Tj 0 -13 Td (Luc\355a) Tj`);
   expect(content("é😀漢", { password: true })).toContain("(****) Tj");
+});
+
+it("wraps multiline text into three fitting lines without losing words", () => {
+  const output = Buffer.concat([...serializeFormAppearanceChunks("One two three four five six seven eight nine ten eleven twelve END", { width: 200, height: 70, fontSize: 14, multiline: true })]).toString();
+  expect(output).toContain("2 54 Td (One two three four five six) Tj 0 -16 Td (seven eight nine ten eleven) Tj 0 -16 Td (twelve END) Tj");
+});
+
+it("wraps long words and preserves explicit blank lines", () => {
+  const output = Buffer.concat([...serializeFormAppearanceChunks("WWWW\r\n\nWW", { width: 24, height: 70, fontSize: 10, multiline: true })]).toString();
+  expect(output).toContain("(WW) Tj 0 -12 Td (WW) Tj 0 -12 Td () Tj 0 -12 Td (WW) Tj");
 });

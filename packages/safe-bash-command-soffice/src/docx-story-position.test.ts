@@ -36,7 +36,13 @@ function close(actual: number, expected: number, label: string, tolerance = 0.00
 // Recorded LibreOffice WASM 24.8.8.0 (@matbee/libreoffice-converter 2.7.2,
 // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1); no runtime oracle.
 // Original document/story/style parts are retained; unused Office metadata is omitted.
-for (const route of ["command", "file", "async", "sync"] as const) for (const sample of [...measurements, ...footerMeasurements])
+// Command and sync cover both renderers; file and async retain signed/zero-position wrapper controls.
+for (const route of ["command", "file", "async", "sync"] as const)
+for (const sample of [...measurements, ...footerMeasurements].filter(sample => route === "command" || route === "sync" || [
+  "position-context-next-header-arial-12--6",
+  "position-context-next-footer-arial-24-6",
+  "position-footer-zero-footer-arial-24-0"
+].includes(sample.name)))
 it(`DOCX story position matches ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-position/${sample.name}.docx`, import.meta.url)));
   const glyphs = await convert(input, route);

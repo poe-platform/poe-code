@@ -1,11 +1,10 @@
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 import {createPythonPackageEnvironment} from './provisioning.js';
 
-test('requirement file continuations and comments match native pip preprocessing',async()=>{
+test('requirement file continuations and comments match recorded pip preprocessing',async()=>{
  const sources=[
   'alpha\\\n==1\nbeta',
   'alpha \\\n >=1,\\\n <3 # constraint',
@@ -19,9 +18,19 @@ test('requirement file continuations and comments match native pip preprocessing
   'alpha\\ \nbeta',
   'alpha\vbeta\fgamma\u0085delta\u2028epsilon\u2029zeta',
  ];
- const native=spawnSync(process.env.LLM_TEST_PYTHON??'python3',['-B','-c','import json,sys; from pip._internal.req.req_file import preprocess; print(json.dumps([[line for _,line in preprocess(source)] for source in json.load(sys.stdin)]))'],{input:JSON.stringify(sources),encoding:'utf8',timeout:5000});
- assert.ifError(native.error);assert.equal(native.status,0,native.stderr);
- const expected=JSON.parse(native.stdout) as string[][];
+ // Recorded from pip 21.2.4 on CPython 3.11.14.
+ const expected=[["alpha==1","beta"],
+ ["alpha  >=1, <3"],
+ ["alpha==1"],
+ ["alpha","beta"],
+ ["alpha","gamma"],
+ ["alpha"],
+ ["alpha==1","beta"],
+ ["alpha==1","beta"],
+ ["alpha @ https://example.test/a.whl#sha256=abc123"],
+ ["alpha\\","beta"],
+ ["alpha","beta","gamma","delta","epsilon","zeta"]] as const;
+
  for(const [index,source] of sources.entries()){
   const fs=createMemoryFuseFileSystem();await writeFuseFile(fs, '/requirements.txt', new TextEncoder().encode(source));
   const environment=createPythonPackageEnvironment();
@@ -33,14 +42,29 @@ test('requirement file continuations and comments match native pip preprocessing
  }
 });
 
-test('requirements expand only caller environment values using native pip substitution order',async()=>{
+test('requirements expand only caller environment values using recorded pip substitution order',async()=>{
  const env=Object.setPrototypeOf({VERSION:'1.2',NEXT:'${VERSION}',EMPTY:'',lower:'wrong',DOLLARS:'$&$$',_1:'allowed'},{INHERITED:'not-visible'});
  const sources=['alpha==${VERSION}','alpha==${MISSING}','alpha==${EMPTY}','alpha==${lower}','alpha==${_1}',
   'alpha==${NEXT}','alpha==${NEXT}-${VERSION}','alpha==${VERSION}-${NEXT}',
   'alpha==${DOLLARS}','alpha==${INHERITED}','alpha==${}','alpha==$VERSION','alpha==${BAD-NAME}','alpha==${VERSION','alpha==${VER\\\nSION} # ${NEXT}', 'alpha==${bad${VERSION}}'];
- const native=spawnSync(process.env.LLM_TEST_PYTHON??'python3',['-B','-c','import json,sys,os; from pip._internal.req.req_file import preprocess; sources,env=json.load(sys.stdin); os.environ.clear(); os.environ.update(env); print(json.dumps([[line for _,line in preprocess(source)] for source in sources]))'],{input:JSON.stringify([sources,env]),encoding:'utf8',timeout:5000});
- assert.ifError(native.error);assert.equal(native.status,0,native.stderr);
- const expected=JSON.parse(native.stdout) as string[][];
+ // Recorded from pip 21.2.4 on CPython 3.11.14.
+ const expected=[["alpha==1.2"],
+ ["alpha==${MISSING}"],
+ ["alpha==${EMPTY}"],
+ ["alpha==${lower}"],
+ ["alpha==allowed"],
+ ["alpha==${VERSION}"],
+ ["alpha==1.2-1.2"],
+ ["alpha==1.2-${VERSION}"],
+ ["alpha==$&$$"],
+ ["alpha==${INHERITED}"],
+ ["alpha==${}"],
+ ["alpha==$VERSION"],
+ ["alpha==${BAD-NAME}"],
+ ["alpha==${VERSION"],
+ ["alpha==1.2"],
+ ["alpha==${bad1.2}"]] as const;
+
  for(const [index,source] of sources.entries()){
   const fs=createMemoryFuseFileSystem();await writeFuseFile(fs, '/requirements.txt', new TextEncoder().encode(source));
   const environment=createPythonPackageEnvironment();

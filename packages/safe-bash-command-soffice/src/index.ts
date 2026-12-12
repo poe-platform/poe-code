@@ -1504,8 +1504,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (!sameRunBorder(runBox?.border, active?.border)) finishRunBorder();
             if (!active?.border) return;
             const border = active.border, clearance = border.width + border.space;
-            const a = docxParagraphAscent(active.size ?? size, active.bold, !!active.italic, active.fontFamily) + clearance;
-            const d = docxFontHeight(active.size ?? size, active.bold, !!active.italic, active.fontFamily) + 2 * clearance - a;
+            const portionSize = active.escapementSize ?? active.size ?? size;
+            const a = docxParagraphAscent(portionSize, active.bold, !!active.italic, active.fontFamily) + clearance;
+            const d = docxFontHeight(portionSize, active.bold, !!active.italic, active.fontFamily) + 2 * clearance - a;
             if (!runBox) { runBox = {border, left: x, right: x + clearance, ascent: a, descent: d}; x += clearance; }
             else { runBox.ascent = Math.max(runBox.ascent, a); runBox.descent = Math.max(runBox.descent, d); }
           };

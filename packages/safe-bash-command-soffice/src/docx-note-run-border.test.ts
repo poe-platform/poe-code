@@ -27,12 +27,13 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 // Recorded LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2.
-const references = JSON.parse(await readFile(new URL("./fixtures/docx-note-run-border/wasm.json", import.meta.url), "utf8")) as {
-  name: string; glyphs: {text: string; x: number; y: number; size: number; color: number[]}[];
+const references = (await Promise.all(["wasm", "composition-wasm"].map(async name =>
+  JSON.parse(await readFile(new URL(`./fixtures/docx-note-run-border/${name}.json`, import.meta.url), "utf8")) as unknown[]))).flat() as {
+  name: string; glyphs: {text: string; x: number; y: number; size: number; color: number[]; font?: string}[];
   paths: {rect: number[]; width: number; color: number[]}[];
 }[];
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const reference of references.filter(value => route === "command" || route === "sync" || value.name.endsWith("size12-pad3"))) {
+for (const reference of references.filter(value => route === "command" || route === "sync" || value.name.endsWith("size12-pad3") || value.name.endsWith("-super") || value.name.endsWith("-sub"))) {
   it(`preserves note run border ${reference.name} (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-run-border/${reference.name}.docx`, import.meta.url)));
     const pdf = await convert(input, route), page = pdf.getPage(0), display = page.evaluateDisplayList();
@@ -47,6 +48,7 @@ for (const reference of references.filter(value => route === "command" || route 
       assert.ok(Math.abs(glyph.matrix[4] - target.x) < 0.3, `${index} ${target.text} x: ${glyph.matrix[4]} vs ${target.x}`);
       assert.ok(Math.abs(792 - glyph.baselineY - target.y) < 0.1, `${index} ${target.text} y: ${792 - glyph.baselineY} vs ${target.y}`);
       assert.equal(glyph.fontSize, target.size);
+      if (target.font) assert.equal(glyph.fontName.replaceAll("-", ""), target.font.replaceAll("-", ""));
       assert.deepEqual(glyph.color, {r: Math.round(target.color[0]! * 255) / 255, g: Math.round(target.color[1]! * 255) / 255, b: Math.round(target.color[2]! * 255) / 255});
     }
     if (bordered) {

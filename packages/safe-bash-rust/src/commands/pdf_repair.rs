@@ -125,10 +125,12 @@ pub(super) fn recover<'a>(
     let mut missing_page_tree = false;
     for t in trailers {
         if qpdf {
-            // A later rootless trailer must not replace the trailer that
+            // A later rootless (including null) trailer must not replace the trailer that
             // supplies the recovered document's catalog and metadata.
-            if t.get(b"Root").is_some()
-                || selected.as_ref().is_none_or(|previous| previous.get(b"Root").is_none())
+            if t.get(b"Root").is_some_and(|value| value.word() != Some(b"null"))
+                || selected.as_ref().is_none_or(|previous| {
+                    previous.get(b"Root").is_none_or(|value| value.word() == Some(b"null"))
+                })
             {
                 selected = Some(t);
             }
@@ -213,13 +215,14 @@ pub(super) fn recover<'a>(
     if root.is_none() && missing_page_tree && !trailer.iter().any(|(key, _)| key.as_ref() == b"Root") {
         return Err(super::NO_PAGE_TREE);
     }
-    // A reconstructed xref may have a dangling trailer root. Resolve after
+    // A reconstructed xref may have a null or dangling trailer root. Resolve after
     // authentication and compressed-member discovery before using the catalog
     // found by the scan. Strict xrefs and existing root objects are untouched.
     if qpdf
         && let Some(root) = root
         && let Some((_, value)) = trailer.iter_mut().find(|(key, _)| key.as_ref() == b"Root")
-        && value.reference().is_some_and(|id| objects.object(id).is_none())
+        && (value.word() == Some(b"null")
+            || value.reference().is_some_and(|id| objects.object(id).is_none()))
     {
         *value = Value::Ref(root);
         objects.recovered_trailer = Some(Value::Dict(trailer.clone()));

@@ -20,6 +20,21 @@ export function docxRunPosition(value: string): number {
   return position;
 }
 
+/** Fixed character spacing is signed twips, including an explicit zero reset. */
+export function docxRunSpacing(value: string): number {
+  const digits = value.startsWith("-") || value.startsWith("+") ? value.slice(1) : value;
+  const spacing = Number(value);
+  if (!digits || [...digits].some(char => char < "0" || char > "9") || !Number.isInteger(spacing) || spacing < -2147483648 || spacing > 2147483647)
+    throw new Error("Invalid DOCX character spacing");
+  return spacing;
+}
+
+export function docxCharacterSpacing(twips: number | undefined, size: number): number {
+  const points = Math.max((twips ?? 0) / 20, -size / 6);
+  // Writer emits integer PDF text adjustments in thousandths of the font size.
+  return Math.trunc(points * 1000 / size) * size / 1000;
+}
+
 /** Match the PDF writer's selected standard/Unicode font selection and advances. */
 export function docxRunWidth(character: string, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily, autoKerning = false): number {
   if (!character) return 0;

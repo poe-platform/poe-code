@@ -5,7 +5,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 
 /** Comment values stream into caller storage; the high style-record flag marks a zero-width anchor. */
 export async function retainOdtComment(index: OfficeXml, element: OfficeElement, storage: PagedStorage, signal: AbortSignal, offset: number): Promise<SofficeSnapshot> {
-  const record = new Uint8Array(112), view = new DataView(record.buffer);
+  const record = new Uint8Array(120), view = new DataView(record.buffer);
   record[90] = 128; view.setFloat64(0, offset);
   for (const [name, slot] of [["creator", 32], ["date", 48], ["p", 96]] as const) {
     let position = storage.allocate(0), size = 0, paragraphs = 0;

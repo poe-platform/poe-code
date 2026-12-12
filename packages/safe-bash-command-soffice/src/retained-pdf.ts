@@ -16,7 +16,7 @@ import { docxPageBorderLines } from "./docx-page-borders.js";
 import { docxTableBorderLines } from "./docx-table-borders.js";
 import { nextDocxTab, docxTabLeader } from "./docx-tab-stops.js";
 import { docxSmallCaps } from "./docx-small-caps.js";
-import { docxRunWidth } from "./docx-run-size.js";
+import { docxRunWidth, docxCharacterSpacing } from "./docx-run-size.js";
 import { waveUnderlineRanges, wordUnderlineRanges } from "./docx-underline.js";
 import { docxBidiParagraph } from "./docx-bidi.js";
 import { docxColumnTextWidth } from "./docx-columns.js";
@@ -776,7 +776,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (text.styles) for await (const style of text.styles(snapshot, block)) {
       hasInlineImages ||= !!style.image;
       hasEscapement ||= style.escapementSize !== undefined;
-      if (style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) sized = true;
+      if (style.characterSpacing || style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) sized = true;
     }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
@@ -848,7 +848,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await words.set(BigInt(count * 9 + 2), BigInt(wordUnits));
       await words.set(BigInt(count * 9 + 3), BigInt(Math.ceil(ascent * 1000)));
       await words.set(BigInt(count * 9 + 4), BigInt(Math.ceil(descent * 1000)));
-      await words.set(BigInt(count * 9 + 5), BigInt(gapUnits));
+      // Condensation can make the gap negative; zigzag keeps the integer table unsigned.
+      await words.set(BigInt(count * 9 + 5), gapUnits < 0 ? BigInt(-gapUnits) * 2n - 1n : BigInt(gapUnits) * 2n);
       await words.set(BigInt(count * 9 + 6), BigInt(gapPosition));
       // Record kind: ordinary word (0), tab (1), or inline image (2).
       await words.set(BigInt(count * 9 + 7), hasImage ? 2n : 0n);
@@ -881,7 +882,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           && !previousStyle?.math && !previousStyle?.image && !previousStyle?.pageField
           && active.verticalAlign === previousStyle?.verticalAlign && active.smallCaps === previousStyle?.smallCaps && !bidi
           ? runKerning(previousCharacter, display, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * previousPaintSize : 0;
-        const kernUnits = Math.round(kern * unitScale);
+        const tracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
+        // Spacing belongs between glyphs. A line's final positive tracking must
+        // not force the last word to wrap; the next gap owns that advance.
+        const trackingAdvance = previousCharacter ? Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
+          + (tracking < 0 && previousStyle?.characterSpacing === active?.characterSpacing ? tracking : 0) : 0;
+        const kernUnits = Math.round((kern + trackingAdvance) * unitScale);
         previousStyle = active;
         previousPaintSize = paintSize;
         previousCharacter = character === "\n" || character === "\t" ? "" : display;
@@ -968,7 +974,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let lines = 1, units = 0, mathHeight = 0;
       for (let word = 0; word < count; word++) {
         const next = Number(await words.get(BigInt(word * 9 + 2)));
-        const space = Number(await words.get(BigInt(word * 9 + 5)));
+        const encodedGap = Number(await words.get(BigInt(word * 9 + 5)));
+        const space = encodedGap % 2 ? -(encodedGap + 1) / 2 : encodedGap / 2;
         if (next) mathHeight += Math.max(0, Number(await words.get(BigInt(word * 9 + 3))) / 1000 - size) + Math.max(0, Number(await words.get(BigInt(word * 9 + 4))) / 1000 - size * 0.25);
         if (await words.get(BigInt(word * 9 + 7)) === 1n) {
           units = (await tabPosition(word, lineIndent(lines === 1) + units / unitScale) - lineIndent(lines === 1)) * unitScale;
@@ -1003,7 +1010,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           end++; continue;
         }
         const next = Number(await words.get(BigInt(end * 9 + 2)));
-        const space = Number(await words.get(BigInt(end * 9 + 5)));
+        const encodedGap = Number(await words.get(BigInt(end * 9 + 5)));
+        const space = encodedGap % 2 ? -(encodedGap + 1) / 2 : encodedGap / 2;
         if (next === 0 && !Number(await words.get(BigInt(end * 9 + 1)))) {
           if (!natural) natural = Number(await words.get(BigInt(end * 9 + 8))) / 1_000_000;
           break;
@@ -1337,7 +1345,27 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const kern = kernEnabled ? runKerning(paintedCharacter, " ", previousPaintedStyle?.bold ?? heading, !!previousPaintedStyle?.italic, previousPaintedStyle?.fontFamily) * paintedSize : 0;
               if (kern) { x += kern; await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`); }
               paintedCharacter = " "; paintedSize = paintSize;
-              if (!retainGaps) x += await pdf.text(" ", active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
+              const tracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
+              if (tracking) {
+                let previous = previousPaintedStyle;
+                const drawSpaces = async (value: string) => {
+                  for (const character of value) {
+                    if (tracking < 0 && previous?.characterSpacing === active?.characterSpacing) x += tracking;
+                    await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
+                    x += await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
+                    if (tracking > 0) x += tracking;
+                    previous = active;
+                  }
+                  await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
+                };
+                if (!retainGaps) await drawSpaces(" ");
+                else {
+                  const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+                  for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) await drawSpaces(decoder.decode(bytes, {stream: true}));
+                  await drawSpaces(decoder.decode());
+                }
+              }
+              else if (!retainGaps) x += await pdf.text(" ", active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
               else {
                 const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
                 let spaceOffset = offset;
@@ -1429,11 +1457,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     }
                     await highlight(width, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight, rise);
                   }
-                  if (active && (active.autoKerning || kernEnabled)) {
+                  const tracking = docxCharacterSpacing(active?.characterSpacing, part.size);
+                  if (active && (tracking || active.autoKerning || kernEnabled)) {
                     let run = "";
                     for (const character of part.text) {
                       const previousStyle = firstCharacter ? previousPaintedStyle : active;
-                      const kern = kernEnabled ? runKerning(paintedCharacter, character, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * paintedSize : 0;
+                      const kern = (kernEnabled ? runKerning(paintedCharacter, character, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * paintedSize : 0)
+                        + (tracking < 0 && paintedCharacter && previousStyle?.characterSpacing === active.characterSpacing ? tracking : 0);
                       kernEnabled = !!active.autoKerning;
                       if (firstCharacter && (active.underline === 3 || active.underline === 4 && wave?.active !== active)) { runLeft += kern; waveLeft += kern; }
                       firstCharacter = false;
@@ -1445,6 +1475,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                         await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`); run = "";
                       }
                       run += character; paintedCharacter = character; paintedSize = part.size;
+                      if (tracking > 0) {
+                        x += await pdf.text(run, active.bold ?? heading, part.size, active.italic, active.fontFamily) + tracking;
+                        await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`); run = "";
+                      }
                     }
                     if (run) x += await pdf.text(run, active.bold ?? heading, part.size, active.italic, active.fontFamily);
                   } else {

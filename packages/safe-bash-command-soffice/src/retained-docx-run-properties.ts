@@ -4,7 +4,7 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { openRetainedXmlDocument, type RetainedXmlDocument, type RetainedXmlNode } from "@poe-code/office-xml";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { OfficeXml, SpanMap } from "./retained-office-xml.js";
-import { docxRunSize } from "./docx-run-size.js";
+import { docxRunSize, docxRunSpacing } from "./docx-run-size.js";
 import { docxRunUnderline } from "./docx-underline.js";
 import { docxRunStrike } from "./docx-strike.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
@@ -42,10 +42,10 @@ async function enabled(document: RetainedXmlDocument, node: RetainedXmlNode): Pr
 }
 
 /** Index run flags, half-point size and color by source text position, using bounded backing storage. */
-export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false): Promise<{runs: IntegerTable; paragraphStyles: IntegerTable} | undefined> {
+export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false): Promise<{runs: IntegerTable; paragraphStyles: IntegerTable; spacing: IntegerTable} | undefined> {
   let found = false;
   for (const source of [xml, styles]) {
-    if (source) for await (const ignored of source.elements(0, source.count, ["caps", "smallCaps", "b", "i", "strike", "sz", ...(pdf ? ["color", "kern", "highlight", "u", "vertAlign"] : [])], true, true)) { found = true; break; }
+    if (source) for await (const ignored of source.elements(0, source.count, ["caps", "smallCaps", "b", "i", "strike", "sz", ...(pdf ? ["color", "kern", "highlight", "u", "vertAlign", "spacing"] : [])], true, true)) { found = true; break; }
   }
   if (!found) return undefined;
   const open = (source: OfficeXml) => openRetainedXmlDocument(source.xml.read({start: 0, length: source.xml.byteLength}), {
@@ -56,6 +56,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
   try {
     definitions = styles ? await open(styles) : undefined;
     const names = new SpanMap(storage, context.signal), runProperties = new IntegerTable(storage), paragraphStyles = new IntegerTable(storage), scopes = new IntegerTable(storage);
+    const spacing = new IntegerTable(storage), spacingScopes = new IntegerTable(storage);
     const retain = async (source: AsyncIterable<Uint8Array>): Promise<SofficeSnapshot> => {
       const position = storage.allocate(0); let size = 0;
       for await (const bytes of source) { context.signal.throwIfAborted(); await storage.append(bytes); size += bytes.length; }
@@ -66,6 +67,12 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (!property) return undefined;
       const value = await attribute(owner, property, "val");
       return BigInt(docxRunSize(value ? await small(owner.text(value)) : "") * 2);
+    };
+    const tracking = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
+      const property = pdf && await child(owner, properties, "spacing");
+      if (!property) return undefined;
+      const value = await attribute(owner, property, "val");
+      return docxRunSpacing(value ? await small(owner.text(value)) : "");
     };
     const kerning = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
       const property = pdf && await child(owner, properties, "kern");
@@ -104,10 +111,12 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const color = docxNoteHighlight(value ? await small(owner.text(value)) : undefined);
       return (active & ~(31n << 43n)) | (BigInt(color === undefined ? 0 : Object.values(docxNoteHighlightColors).indexOf(color) + 1) << 43n);
     };
+    let defaultSpacing = 0;
     let defaults = 0n, defaultStyle: RetainedXmlNode | undefined, styleCount = 0;
     if (definitions) {
       const documentDefaults = await child(definitions, definitions.root, "docDefaults");
       const properties = await child(definitions, await child(definitions, documentDefaults, "rPrDefault"), "rPr");
+      defaultSpacing = await tracking(definitions, properties) ?? 0;
       defaults = (await size(definitions, properties) ?? 0n) << 5n;
       for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n], ["strike", 1n << 42n]] as const) {
         const value = await child(definitions, properties, name);
@@ -131,13 +140,15 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const entry = id && await names.get(await retain(owner.text(id)));
       return entry && definitions ? definitions.node(entry.position) : undefined;
     };
-    const inherit = async (style: RetainedXmlNode | undefined, active: bigint, paragraph = false) => {
+    const inherit = async (style: RetainedXmlNode | undefined, active: bigint, paragraph = false, activeSpacing = defaultSpacing) => {
+      let inheritedSpacing: number | undefined;
       let inheritedSize: bigint | undefined, inheritedUnderline: bigint | undefined, inheritedAlignment: bigint | undefined;
       let colored = false, highlighted = false, inheritedKerning: boolean | undefined;
       for (let visited = 0; style && definitions; visited++) {
         if (visited % 64 === 0) await yieldTurn(context.signal);
         if (visited >= styleCount) throw new Error("Invalid DOCX style inheritance cycle");
         const properties = await child(definitions, style, "rPr");
+        inheritedSpacing ??= await tracking(definitions, properties);
         inheritedAlignment ??= await verticalAlign(definitions, properties);
         inheritedSize ??= await size(definitions, properties);
         inheritedUnderline ??= await underline(definitions, properties);
@@ -159,26 +170,28 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (inheritedAlignment !== undefined) active = (active & ~(3n << 50n)) | (inheritedAlignment << 50n);
       if (inheritedUnderline !== undefined) active = (active & ~(3n << 48n)) | (inheritedUnderline << 48n);
       if (inheritedKerning !== undefined) active = inheritedKerning ? active | 65536n : active & ~65536n;
-      return inheritedSize === undefined ? active : (active & ~(2047n << 5n)) | (inheritedSize << 5n);
+      return {active: inheritedSize === undefined ? active : (active & ~(2047n << 5n)) | (inheritedSize << 5n), activeSpacing: inheritedSpacing ?? activeSpacing};
     };
     // Source element names start after byte zero; reserve zero for the default paragraph font.
-    await runProperties.set(0n, await inherit(defaultStyle, defaults, true));
+    await runProperties.set(0n, (await inherit(defaultStyle, defaults, true)).active);
     let count = 0;
     for await (const {node, depth} of document.nodes()) {
       context.signal.throwIfAborted();
       if (++count % 256 === 0) await yieldTurn(context.signal);
       if (node.kind !== "element") continue;
       let active = depth > 1 ? await scopes.get(BigInt(depth - 1)) ?? defaults : defaults;
+      let activeSpacing = depth > 1 ? Number(await spacingScopes.get(BigInt(depth - 1)) ?? BigInt(defaultSpacing + 2147483648)) - 2147483648 : defaultSpacing;
       if (await word(document, node, "p")) {
         const selector = await child(document, await child(document, node, "pPr"), "pStyle");
-        active = await inherit(await lookup(document, selector) ?? defaultStyle, defaults, true);
+        ({active, activeSpacing} = await inherit(await lookup(document, selector) ?? defaultStyle, defaults, true));
         await paragraphStyles.set(BigInt(node.name.start), active);
         // Paragraph-mark formatting does not become the default for child runs.
         const markSize = await size(document, await child(document, await child(document, node, "pPr"), "rPr"));
         await runProperties.set(BigInt(node.name.start), markSize === undefined ? active : (active & ~(2047n << 5n)) | (markSize << 5n));
       } else if (await word(document, node, "r")) {
         const properties = await child(document, node, "rPr");
-        active = await inherit(await lookup(document, await child(document, properties, "rStyle")), active);
+        ({active, activeSpacing} = await inherit(await lookup(document, await child(document, properties, "rStyle")), active, false, activeSpacing));
+        activeSpacing = await tracking(document, properties) ?? activeSpacing;
         const directAlignment = await verticalAlign(document, properties);
         if (directAlignment !== undefined) active = (active & ~(3n << 50n)) | (directAlignment << 50n);
         const directKerning = await kerning(document, properties);
@@ -195,11 +208,15 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (color) active = await paint(document, color, active);
         const background = pdf && await child(document, properties, "highlight");
         if (background) active = await highlight(document, background, active);
-      } else if (await word(document, node, "t") || ["tab", "br", "cr", "oMath", "oMathPara", "footnoteRef", "endnoteRef", "footnoteReference", "endnoteReference"].includes(await small(document.raw(node.localName)))) await runProperties.set(BigInt(node.name.start), active | 8n);
+      } else if (await word(document, node, "t") || ["tab", "br", "cr", "oMath", "oMathPara", "footnoteRef", "endnoteRef", "footnoteReference", "endnoteReference"].includes(await small(document.raw(node.localName)))) {
+        await runProperties.set(BigInt(node.name.start), active | 8n);
+        if (activeSpacing) await spacing.set(BigInt(node.name.start), BigInt(activeSpacing + 2147483648));
+      }
       await scopes.set(BigInt(depth), active);
+      await spacingScopes.set(BigInt(depth), BigInt(activeSpacing + 2147483648));
     }
     failed = false;
-    return {runs: runProperties, paragraphStyles};
+    return {runs: runProperties, paragraphStyles, spacing};
   } finally {
     try { await definitions?.close().catch(error => { if (!failed) throw error; }); }
     finally { await document.close().catch(error => { if (!failed) throw error; }); }

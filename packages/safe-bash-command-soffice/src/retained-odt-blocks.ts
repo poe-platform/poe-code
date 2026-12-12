@@ -377,7 +377,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     let emptyParagraph: {start: number; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; family: bigint} | undefined;
     const retainEmptyParagraph = async () => {
       if (!emptyParagraph || length !== emptyParagraph.start) return;
-      const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
+      const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
       // Include the preceding separator so a final empty paragraph has an active
       // font when the cell measurer finishes its last line. No glyph is added.
       view.setFloat64(0, Math.max(0, length - 1)); view.setFloat64(8, length ? 2 : 1);
@@ -394,7 +394,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       length = last = bytes.length; trim = 0; hasTabs = list.label.includes("\t");
       if (endnotesStarted) {
         // The story label uses its paragraph font, independently of the body reference.
-        const style = new Uint8Array(112), view = new DataView(style.buffer);
+        const style = new Uint8Array(120), view = new DataView(style.buffer);
         view.setFloat64(8, bytes.length);
         view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false));
         view.setFloat64(72, size ?? bodyFontSize);
@@ -652,7 +652,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const runUnderline = underline || insertion;
         const underlineColor = runUnderline ? await underlineColors?.get(BigInt(at)) : undefined;
         if (runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || runUnderline || runStrike || color || (background && background <= 0x1000000n) || family || uri) {
-          const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
+          const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
           if (uri) { view.setFloat64(32, uri.position); view.setFloat64(40, uri.size); }
           bytes[86] = Number(runStrike ?? false);
@@ -699,8 +699,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           }
           if (color) bytes.set(new TextEncoder().encode((Number(color) - 1).toString(16).padStart(6, "0")), 80);
           bytes[89] = Number(family ?? 0n);
-          const position = storage.allocate(112); await storage.write(position, bytes);
-          await formats.add({position, size: 112});
+          const position = storage.allocate(120); await storage.write(position, bytes);
+          await formats.add({position, size: 120});
         }
         await runs.add(run); length += run.size;
         if (pageCount) {
@@ -733,7 +733,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (span.size || !presentation && first === element.open + 1 && end === element.end) {
       if (!span.size) {
         const {size, bold, italic} = await font(element, "paragraph");
-        const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
+        const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
         view.setFloat64(16, Number(bold ?? (heading && !await attribute(element, "style-name", 4096))));
         view.setFloat64(24, Number(italic ?? false));
         view.setFloat64(72, size ?? (heading || presentation ? 18 : bodyFontSize));
@@ -777,7 +777,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const imageMargins = await margins(await attribute(element, "style-name", 4096));
       if (inline) {
         const payload = new TextEncoder().encode(JSON.stringify({...resource, ...placement, margins: imageMargins}));
-        const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
+        const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
         view.setFloat64(0, inline.offset); view.setFloat64(8, 3);
         view.setFloat64(48, await storage.append(payload)); view.setFloat64(56, payload.length);
         bytes[88] = 3; // Retained image payload, sharing the math payload slots.

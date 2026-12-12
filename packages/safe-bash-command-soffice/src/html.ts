@@ -286,6 +286,10 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         }
       } else if (tag === "li") {
         const list = lists.at(-1);
+        if (!exit && list?.next !== undefined && "attrs" in node) {
+          const value = Number.parseInt(node.attrs.find(attr => attr.name === "value")?.value ?? "", 10);
+          if (Number.isFinite(value)) list.next = value;
+        }
         marker = exit || !list ? "" : list.next === undefined ? "• " : `${list.next++}. `;
       }
     } else if (tag === "br" && !exit) append("\n", style);

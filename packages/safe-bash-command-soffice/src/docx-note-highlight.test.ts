@@ -109,3 +109,29 @@ it(`${kind} highlight preserves source and existing output on ${failure}`, async
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
   assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
 });
+
+for (const mode of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const)
+for (const source of ["paragraph", "basedOn", "style reset", "character"] as const)
+it(`${kind} inherits only paragraph highlighting and resets individual runs (${source}, ${mode})`, async () => {
+  const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const input = createStoredZipArchive(Object.fromEntries(Object.entries({
+    "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body><w:p>${run("Body")}<w:r><w:${kind}Reference w:id="1"/></w:r></w:p></w:body></w:document>`,
+    "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
+    "word/styles.xml": `<w:styles xmlns:w="${namespace}"><w:style w:type="${source === "character" ? "character" : "paragraph"}" w:styleId="Paint"><w:rPr><w:highlight w:val="yellow"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Derived"><w:basedOn w:val="Paint"/>${source === "style reset" ? '<w:rPr><w:highlight w:val="none"/></w:rPr>' : ""}</w:style></w:styles>`,
+    [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${namespace}"><w:${kind} w:id="1"><w:p><w:pPr><w:pStyle w:val="${source === "character" ? "Normal" : source === "basedOn" || source === "style reset" ? "Derived" : "Paint"}"/></w:pPr><w:r><w:${kind}Ref/></w:r>${run("Before", '<w:rStyle w:val="Paint"/>')}${run("MARKER", '<w:highlight w:val="none"/>')}${run("After")}${run("Green", '<w:highlight w:val="green"/>')}${run("Yellow", '<w:highlight w:val="yellow"/>')}</w:p><w:p>${run("Plain")}</w:p></w:${kind}></w:${kind}s>`
+  }).map(([name, text]) => [name, new TextEncoder().encode(text)])));
+  const page = await convert(input, mode);
+  const painted = (r: number, g: number, b: number) => {
+    const rectangles = page.paths.filter(path => path.fillColor?.r === r && path.fillColor.g === g && path.fillColor.b === b).map(bounds);
+    for (const rect of rectangles) {
+      const glyphs = page.glyphs.filter(glyph => glyph.matrix[4] + glyph.advanceWidth / 2 > rect[0]! && glyph.matrix[4] + glyph.advanceWidth / 2 < rect[2]! && glyph.baselineY > rect[1]! && glyph.baselineY < rect[3]!);
+      assert.ok(glyphs.length);
+      assert.ok(Math.abs(rect[0]! - glyphs[0]!.matrix[4]) < 0.002);
+      assert.ok(Math.abs(rect[2]! - glyphs.at(-1)!.matrix[4] - glyphs.at(-1)!.advanceWidth) < 0.002);
+    }
+    return page.glyphs.filter(glyph => rectangles.some(rect => glyph.matrix[4] + glyph.advanceWidth / 2 > rect[0]! && glyph.matrix[4] + glyph.advanceWidth / 2 < rect[2]! && glyph.baselineY > rect[1]! && glyph.baselineY < rect[3]!)).map(glyph => glyph.unicode).join("");
+  };
+  assert.equal(painted(1, 1, 0), source === "character" || source === "style reset" ? "Yellow" : `${kind === "footnote" ? "1" : "i"}BeforeAfterYellow`);
+  assert.equal(painted(0, 1, 0), "Green");
+  for (const glyph of page.glyphs) assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
+});

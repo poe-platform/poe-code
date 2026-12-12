@@ -1,3 +1,4 @@
+import { docxNoteHighlight } from "./docx-highlight.js";
 import { docxRunColor } from "./docx-color.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { docxRunSize } from "./docx-run-size.js";
@@ -61,16 +62,17 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false) {
     };
     const fallbackSize = child(defaults, "sz");
     const size = inheritSize(characterStyle) ?? inheritSize(paragraphStyle) ?? (fallbackSize ? docxRunSize(attribute(fallbackSize, "val") ?? "") : undefined);
-    const inheritedColor = (style: XmlElement | undefined): XmlElement | undefined => {
+    const inheritedPaint = (style: XmlElement | undefined, name: "color" | "highlight"): XmlElement | undefined => {
       for (let count = 0; style; count++) {
         if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
-        const color = child(child(style, "rPr"), "color");
-        if (color) return color;
+        const property = child(child(style, "rPr"), name);
+        if (property && (name === "color" || attribute(style, "type") === "paragraph")) return property;
         style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
       }
       return undefined;
     };
-    const color = pdf ? child(properties, "color") ?? inheritedColor(characterStyle) ?? inheritedColor(paragraphStyle) ?? child(defaults, "color") : undefined;
-    return {size, color: color ? docxRunColor(attribute(color, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(color, name) !== undefined)) : undefined, strike: resolve("strike"), bold: resolve("b"), italic: resolve("i"), smallCaps: resolve("smallCaps") && !resolve("caps")};
+    const color = pdf ? child(properties, "color") ?? inheritedPaint(characterStyle, "color") ?? inheritedPaint(paragraphStyle, "color") ?? child(defaults, "color") : undefined;
+    const highlight = pdf ? child(properties, "highlight") ?? inheritedPaint(paragraphStyle, "highlight") : undefined;
+    return {size, highlight: highlight ? docxNoteHighlight(attribute(highlight, "val")) : undefined, color: color ? docxRunColor(attribute(color, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(color, name) !== undefined)) : undefined, strike: resolve("strike"), bold: resolve("b"), italic: resolve("i"), smallCaps: resolve("smallCaps") && !resolve("caps")};
   };
 }

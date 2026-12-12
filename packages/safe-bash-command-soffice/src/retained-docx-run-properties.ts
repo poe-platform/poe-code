@@ -1,3 +1,4 @@
+import { docxNoteHighlight, docxNoteHighlightColors } from "./docx-highlight.js";
 import { docxRunColor } from "./docx-color.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { openRetainedXmlDocument, type RetainedXmlDocument, type RetainedXmlNode } from "@poe-code/office-xml";
@@ -43,7 +44,7 @@ async function enabled(document: RetainedXmlDocument, node: RetainedXmlNode): Pr
 export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false): Promise<{runs: IntegerTable; paragraphStyles: IntegerTable} | undefined> {
   let found = false;
   for (const source of [xml, styles]) {
-    if (source) for await (const ignored of source.elements(0, source.count, ["caps", "smallCaps", "b", "i", "strike", "sz", ...(pdf ? ["color", "kern"] : [])], true, true)) { found = true; break; }
+    if (source) for await (const ignored of source.elements(0, source.count, ["caps", "smallCaps", "b", "i", "strike", "sz", ...(pdf ? ["color", "kern", "highlight"] : [])], true, true)) { found = true; break; }
   }
   if (!found) return undefined;
   const open = (source: OfficeXml) => openRetainedXmlDocument(source.xml.read({start: 0, length: source.xml.byteLength}), {
@@ -75,12 +76,17 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       return threshold !== 0;
     };
     // Low five bits hold flags, the next eleven hold half-point size, bit 16
-    // holds automatic kerning, bits 17–41 hold RGB + 1, and bit 42 holds strike.
+    // holds automatic kerning, bits 17–41 hold RGB + 1, bit 42 holds strike, and bits 43–47 hold the highlight palette index + 1.
     const paint = async (owner: RetainedXmlDocument, property: RetainedXmlNode, active: bigint) => {
       const value = await attribute(owner, property, "val");
       const themed = !!(await attribute(owner, property, "themeColor") || await attribute(owner, property, "themeTint") || await attribute(owner, property, "themeShade"));
       const color = docxRunColor(value ? await small(owner.text(value)) : undefined, themed);
       return (active & ~(33554431n << 17n)) | (color === undefined ? 0n : BigInt(parseInt(color, 16) + 1) << 17n);
+    };
+    const highlight = async (owner: RetainedXmlDocument, property: RetainedXmlNode, active: bigint) => {
+      const value = await attribute(owner, property, "val");
+      const color = docxNoteHighlight(value ? await small(owner.text(value)) : undefined);
+      return (active & ~(31n << 43n)) | (BigInt(color === undefined ? 0 : Object.values(docxNoteHighlightColors).indexOf(color) + 1) << 43n);
     };
     let defaults = 0n, defaultStyle: RetainedXmlNode | undefined, styleCount = 0;
     if (definitions) {
@@ -107,9 +113,9 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const entry = id && await names.get(await retain(owner.text(id)));
       return entry && definitions ? definitions.node(entry.position) : undefined;
     };
-    const inherit = async (style: RetainedXmlNode | undefined, active: bigint) => {
+    const inherit = async (style: RetainedXmlNode | undefined, active: bigint, paragraph = false) => {
       let inheritedSize: bigint | undefined;
-      let colored = false, inheritedKerning: boolean | undefined;
+      let colored = false, highlighted = false, inheritedKerning: boolean | undefined;
       for (let visited = 0; style && definitions; visited++) {
         if (visited % 64 === 0) await yieldTurn(context.signal);
         if (visited >= styleCount) throw new Error("Invalid DOCX style inheritance cycle");
@@ -124,13 +130,17 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         }
         const color = pdf && !colored && await child(definitions, properties, "color");
         if (color) { active = await paint(definitions, color, active); colored = true; }
+        // Writer ignores highlighting defined by character styles.
+        const type = paragraph && await attribute(definitions, style, "type");
+        const background = pdf && !highlighted && type && await small(definitions.text(type)) === "paragraph" && await child(definitions, properties, "highlight");
+        if (background) { active = await highlight(definitions, background, active); highlighted = true; }
         style = await lookup(definitions, await child(definitions, style, "basedOn"));
       }
       if (inheritedKerning !== undefined) active = inheritedKerning ? active | 65536n : active & ~65536n;
       return inheritedSize === undefined ? active : (active & ~(2047n << 5n)) | (inheritedSize << 5n);
     };
     // Source element names start after byte zero; reserve zero for the default paragraph font.
-    await runProperties.set(0n, await inherit(defaultStyle, defaults));
+    await runProperties.set(0n, await inherit(defaultStyle, defaults, true));
     let count = 0;
     for await (const {node, depth} of document.nodes()) {
       context.signal.throwIfAborted();
@@ -139,7 +149,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       let active = depth > 1 ? await scopes.get(BigInt(depth - 1)) ?? defaults : defaults;
       if (await word(document, node, "p")) {
         const selector = await child(document, await child(document, node, "pPr"), "pStyle");
-        active = await inherit(await lookup(document, selector) ?? defaultStyle, defaults);
+        active = await inherit(await lookup(document, selector) ?? defaultStyle, defaults, true);
         await paragraphStyles.set(BigInt(node.name.start), active);
         // Paragraph-mark formatting does not become the default for child runs.
         const markSize = await size(document, await child(document, await child(document, node, "pPr"), "rPr"));
@@ -157,6 +167,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         }
         const color = pdf && await child(document, properties, "color");
         if (color) active = await paint(document, color, active);
+        const background = pdf && await child(document, properties, "highlight");
+        if (background) active = await highlight(document, background, active);
       } else if (await word(document, node, "t") || ["br", "cr", "oMath", "oMathPara", "footnoteRef", "endnoteRef", "footnoteReference", "endnoteReference"].includes(await small(document.raw(node.localName)))) await runProperties.set(BigInt(node.name.start), active | 8n);
       await scopes.set(BigInt(depth), active);
     }

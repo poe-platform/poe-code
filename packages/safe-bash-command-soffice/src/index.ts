@@ -34,7 +34,7 @@ import { docxSmallCaps } from "./docx-small-caps.js";
 import { docxRunSize, docxRunWidth } from "./docx-run-size.js";
 import { docxColumnTextWidth, wrapDocxColumnText } from "./docx-columns.js";
 import { docxMathBox, docxMathFont, docxMathSize, docxMathRise } from "./docx-math.js";
-import { docxRunHighlight, docxNoteHighlight } from "./docx-highlight.js";
+import { docxRunHighlight } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
 import { docxRunColor } from "./docx-color.js";
 import { docxShading } from "./docx-shading.js";
@@ -318,7 +318,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
               const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
               const inherited = styleFonts(paragraph, run);
               const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
-              lines.add(text, {bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily: fonts?.resolve(paragraph, run), ...(size === undefined ? {} : {size})});
+              lines.add(text, {highlight: inherited.highlight, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily: fonts?.resolve(paragraph, run), ...(size === undefined ? {} : {size})});
             }
           }
           noteLineSpacing = docxLineSpacing(spacing?.[2], spacing?.[3]);
@@ -334,11 +334,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
             const decoration = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "u");
             const underline = decoration ? docxRunUnderline(attribute(decoration, "val")) : 0;
-            const background = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "highlight");
-            const highlight = background ? docxNoteHighlight(attribute(background, "val")) : undefined;
+            const highlight = inherited.highlight;
             for (const node of run.children) {
               if (kind === "endnote" && node.localName === "endnoteRef") {
-                styles.push({start: text.length, end: text.length + marker.length, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size});
+                styles.push({start: text.length, end: text.length + marker.length, highlight, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size});
                 text += marker; continue;
               }
               if (kind === "endnote" && node.localName === "br" && attribute(node, "type") === "page") { flush(); destination.push({kind: "pageBreak"}); continue; }

@@ -23,7 +23,7 @@ import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
 import { docxRunSize } from "./docx-run-size.js";
 import { docxFontHeight, rtfSuperscript } from "./docx-font-height.js";
 import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
-import { docxRunHighlight, docxNoteHighlight } from "./docx-highlight.js";
+import { docxRunHighlight, docxNoteHighlightColors } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
 import { docxRunColor } from "./docx-color.js";
 import { docxShading } from "./docx-shading.js";
@@ -965,7 +965,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (!id || await notes.get(key)) throw new Error(`Invalid duplicate DOCX ${kind} id`);
             const content = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), paragraphs = new RetainedSpans(storage, signal);
             let markers = 0, length = 0, family = 0, underline = 0, labelRun = 0n, labelFamily = 0;
-            let highlight: string | undefined;
             for (let index = note.open + 1; index < note.end; index++) {
               const token = await noteXml.token(index);
               if (token.kind === "end-name" && await noteXml.name(token.range) === "p") { await content.add(await literal("\x1e")); length++; }
@@ -992,10 +991,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   await content.add(await literal(name === "endnoteRef" ? "\0" : name === "br" ? "\f" : "\v")); length++;
                 }
                 if (name === "tab") { await content.add(tab); length++; }
-                if (name === "r") { family = Number(await noteFonts?.runs.get(BigInt(element.first * 3)) ?? 0n); underline = 0; highlight = undefined; }
+                if (name === "r") { family = Number(await noteFonts?.runs.get(BigInt(element.first * 3)) ?? 0n); underline = 0; }
                 if (name === "u") underline = docxRunUnderline(setting);
-                if (name === "highlight") highlight = docxNoteHighlight(setting);
                 const properties = await noteRuns?.runs.get(BigInt(element.name.start)) ?? 0n;
+                const highlight = Object.values(docxNoteHighlightColors)[Number((properties >> 43n) & 31n) - 1];
                 const halfPoints = Number((properties >> 5n) & 2047n);
                 if (name === `${kind}Ref`) { markers++; labelRun = properties; labelFamily = family; }
                 if (name === "t" || name === "cr" || name === "br" && setting !== "page") {
@@ -1031,6 +1030,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const labelRun = (await labelRuns.get(BigInt(note.position)))!;
           const labelSize = Number((labelRun >> 5n) & 2047n) / 2, labelBold = Boolean(labelRun & 2n), labelItalic = Boolean(labelRun & 4n);
           const labelFamily = Number(await labelFamilies.get(BigInt(note.position)));
+          const labelHighlight = Object.values(docxNoteHighlightColors)[Number((labelRun >> 43n) & 31n) - 1];
           if (kind === "endnote") {
             let markerOffset = 0;
             const content = await retain((async function* () {
@@ -1049,6 +1049,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const key = await literal(`${sectionEnd ? sectionIndex : "document"}:${sectionEnd ? sectionEndnoteCount++ : endnoteCount++}`), source = (await noteStyles.get(await literal(id)))!;
             const shifted = new RetainedSpans(storage, signal), label = new Uint8Array(112), labelView = new DataView(label.buffer);
             labelView.setFloat64(0, markerOffset); labelView.setFloat64(8, marker.length); labelView.setFloat64(16, Number(labelBold)); labelView.setFloat64(24, Number(labelItalic)); labelView.setFloat64(72, labelSize); label[89] = labelFamily; label[86] = Number(Boolean(labelRun & (1n << 42n)));
+            if (labelHighlight) { label[88] = 2; labelView.setUint32(48, parseInt(labelHighlight, 16)); }
             await shifted.add({position: await storage.append(label), size: label.length});
             for (let offset = 0; offset < source.size; offset += 112) {
               signal.throwIfAborted();
@@ -1068,7 +1069,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             lines.setIndent({left: indentView.getFloat64(8), firstLine: indentView.getFloat64(16), right: indentView.getFloat64(24)});
             const alignment = indentView.getFloat64(0);
             lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : "left";
-            lines.add(marker, {bold: labelBold, italic: labelItalic, strike: Boolean(labelRun & (1n << 42n)), fontFamily: docxFontFamilies[labelFamily - 1], ...(labelSize ? {size: labelSize} : {})});
+            lines.add(marker, {highlight: labelHighlight, bold: labelBold, italic: labelItalic, strike: Boolean(labelRun & (1n << 42n)), fontFamily: docxFontFamilies[labelFamily - 1], ...(labelSize ? {size: labelSize} : {})});
             const styles = (await noteStyles.get(key))!;
             let cursor = 0, paragraph = 0, firstLine = 0;
             const finishParagraph = async () => {

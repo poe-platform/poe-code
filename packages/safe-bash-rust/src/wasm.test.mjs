@@ -14762,9 +14762,12 @@ test("awk preserves non-finite arithmetic and math function results", async () =
       const r = await sh.exec("awk 'BEGIN{print 1;"+expr+";print 2}END{print 3}'");
       assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,"1\n2\n3\n",""],expr);
     }
-    for (const [expr,value] of [["sqrt(-1)","-nan"],["log(0)","-inf"],["exp(1000)","+inf"]]) {
+    // Arithmetic-generated NaN signs depend on the host; all other output stays exact.
+    for (const [expr,value] of [["sqrt(-1)",/^1\n[+-]nan\n2\n3\n$(?!\n)/],["log(0)","-inf"],["exp(1000)","+inf"]]) {
       const r=await sh.exec("awk 'BEGIN{print 1;print "+expr+";print 2}END{print 3}'");
-      assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,"1\n"+value+"\n2\n3\n",""],expr);
+      assert.deepEqual([r.exitCode,r.stderr],[0,""],expr);
+      if (value instanceof RegExp) assert.match(r.stdout,value,expr);
+      else assert.equal(r.stdout,"1\n"+value+"\n2\n3\n",expr);
     }
   } finally { await sh.dispose(); }
 });

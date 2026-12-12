@@ -102,3 +102,71 @@ fn primary_trailer_selection_matches_qualified_expectations() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn dangling_final_root_recovers_for_count_and_copy_like_native_qpdf() {
+    // Native QPDF 11.9.0/12.4.2: exit 3 for recovery, exit 0 for the repaired copy.
+    let Value::Array(fixtures) = json::parse(
+        include_bytes!("fixtures/qpdf-selection-parity.json"),
+        Default::default(),
+    )
+    .unwrap() else {
+        panic!()
+    };
+    let fixture = fixtures
+        .iter()
+        .find(|fixture| {
+            fixture.get("name") == Some(&Value::String("missing".encode_utf16().collect()))
+        })
+        .unwrap();
+    let Value::String(pdf) = fixture.get("pdf").unwrap() else {
+        panic!()
+    };
+    let bytes = base64_decode(&String::from_utf16(pdf).unwrap()).unwrap();
+    let fs = Arc::new(MemoryVfs::new());
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.pdf",
+        &bytes,
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/out.pdf",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut shell = Shell::new(
+        Arc::new(fs.fuse()),
+        ShellOptions {
+            cwd: Some("/".into()),
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    for (command, stdout) in [
+        ("qpdf in.pdf --show-npages", "1\n"),
+        ("qpdf in.pdf out.pdf", ""),
+    ] {
+        let result = shell.exec(command).unwrap();
+        assert_eq!(result.exit_code, 3, "{}", result.stderr);
+        assert_eq!(result.stdout, stdout);
+        assert!(
+            result
+                .stderr
+                .contains("cross-reference table")
+        );
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
+            bytes
+        );
+    }
+    let result = shell.exec("qpdf out.pdf --show-npages").unwrap();
+    assert_eq!(
+        (result.exit_code, result.stdout, result.stderr),
+        (0, "1\n".into(), String::new())
+    );
+}

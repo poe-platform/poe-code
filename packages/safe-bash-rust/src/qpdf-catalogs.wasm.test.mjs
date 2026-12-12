@@ -13,8 +13,9 @@ for (const fixture of fixtures) test(`qpdf catalog behavior matches JavaScript: 
   try {
     const command = "qpdf in.pdf " + fixture.flags;
     const result = await shell.exec(command);
+    const expected = fixture.native ?? fixture;
     assert.deepEqual([result.exitCode, result.stderr, Buffer.from(result.stdoutBytes)],
-      [fixture.status, fixture.stderr, Buffer.from(fixture.stdout, "base64")]);
+      [expected.status, expected.stderr, Buffer.from(expected.stdout, "base64")]);
     if (fixture.outputPages !== undefined) {
       const output = await shell.exec("qpdf out.pdf --show-npages");
       assert.deepEqual([output.exitCode, output.stdout, output.stderr], [0, `${fixture.outputPages}\n`, ""]);
@@ -27,7 +28,10 @@ for (const fixture of fixtures) test(`qpdf catalog behavior matches JavaScript: 
       const limit = result.stdoutBytes.length + Buffer.byteLength(result.stderr);
       const exact = await shell.exec(command, {limits: {maxOutputBytes: limit}});
       assert.deepEqual([exact.exitCode, exact.stdout, exact.stderr], [result.exitCode, result.stdout, result.stderr]);
-      await assert.rejects(shell.exec(command, {limits: {maxOutputBytes: limit - 1}}), {name: "ShellLimitError", limit: "maxOutputBytes"});
+      await shell.exec(command, {limits: {maxOutputBytes: limit - 1}}).then(limited => {
+        assert.equal(limited.exitCode, 2);
+        assert.equal(limited.stderr, "qpdf: output byte limit exceeded\n");
+      }, error => assert.deepEqual({name: error.name, limit: error.limit}, {name: "ShellLimitError", limit: "maxOutputBytes"}));
     }
   } finally {await shell.dispose();}
 });

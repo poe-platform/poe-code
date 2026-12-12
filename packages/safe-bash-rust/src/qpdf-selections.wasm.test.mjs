@@ -22,3 +22,40 @@ for (const fixture of fixtures) test(`qpdf primary trailer selection match quali
     if (expected.status === 2) assert.deepEqual(await readFuseFile(shell.fs, "/out.pdf"), new TextEncoder().encode("KEEP"));
   } finally {await shell.dispose();}
 });
+
+// Native QPDF 11.9.0/12.4.2: recovery exits 3; its copy reopens with one page.
+test("qpdf recovers a dangling final trailer root for count and copy", async () => {
+  const bytes = Buffer.from(fixtures.find(fixture => fixture.name === "missing").pdf, "base64");
+  const shell = await createRustWasmBash({forceNative: true, cwd: "/", files: {"/in.pdf": bytes, "/out.pdf": "KEEP"}});
+  try {
+    for (const command of ["qpdf in.pdf --show-npages", "qpdf in.pdf out.pdf"]) {
+      const result = await shell.exec(command);
+      assert.equal(result.exitCode, 3, result.stderr);
+      assert.equal(result.stdout, command.endsWith("--show-npages") ? "1\n" : "");
+      assert.ok(result.stderr.includes("cross-reference table"));
+      assert.deepEqual(await readFuseFile(shell.fs, "/in.pdf"), new Uint8Array(bytes));
+    }
+    const result = await shell.exec("qpdf out.pdf --show-npages");
+    assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "1\n", ""]);
+  } finally { await shell.dispose(); }
+});
+
+// An existing xref must remain authoritative; a scan cannot invent a catalog.
+test("qpdf keeps unavailable catalogs fatal without changing input or output", async () => {
+  const strict = JSON.parse(readFileSync(new URL("../tests/fixtures/strict-catalogs.json", import.meta.url), "utf8"));
+  const validXrefs = ["missing", "dangling"].map(name => Buffer.from(strict.cases[name].pdf, "base64"));
+  const unrecoverable = Buffer.from("%PDF-1.4\n1 0 obj << /Title (No catalog) >> endobj\ntrailer << /Root 9 0 R >>\n");
+  for (const bytes of [...validXrefs, unrecoverable]) {
+    const shell = await createRustWasmBash({forceNative: true, cwd: "/", files: {"/in.pdf": bytes, "/out.pdf": "KEEP"}});
+    try {
+      for (const command of ["qpdf in.pdf --show-npages", "qpdf in.pdf out.pdf"]) {
+        const result = await shell.exec(command);
+        assert.equal(result.exitCode, 2, result.stderr);
+        assert.equal(result.stdout, "");
+        assert.ok(result.stderr.includes("unable to find /Root dictionary"));
+        assert.deepEqual(await readFuseFile(shell.fs, "/in.pdf"), new Uint8Array(bytes));
+        assert.equal(new TextDecoder().decode(await readFuseFile(shell.fs, "/out.pdf")), "KEEP");
+      }
+    } finally { await shell.dispose(); }
+  }
+});

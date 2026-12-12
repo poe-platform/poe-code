@@ -181,13 +181,13 @@
       "--show-npages"
     ],
     "defaultPages": 1,
-    "status": 2,
-    "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
-    "buffered": {
-      "status": 2,
-      "stdout": "",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    "status": 3,
+    "stdout": "MQo=",
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "MQo=",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
   {
@@ -198,13 +198,13 @@
       "--check"
     ],
     "defaultPages": 1,
-    "status": 2,
-    "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
-    "buffered": {
-      "status": 2,
-      "stdout": "",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    "status": 3,
+    "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
   {
@@ -215,13 +215,13 @@
       "--show-xref"
     ],
     "defaultPages": 1,
-    "status": 2,
-    "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
-    "buffered": {
-      "status": 2,
-      "stdout": "",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    "status": 3,
+    "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDkKMi8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDU4CjMvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAxMTUK",
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "MS8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDkKMi8wOiB1bmNvbXByZXNzZWQ7IG9mZnNldCA9IDU4CjMvMDogdW5jb21wcmVzc2VkOyBvZmZzZXQgPSAxMTUK",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
   {
@@ -232,13 +232,18 @@
       "--show-object=trailer"
     ],
     "defaultPages": 1,
-    "status": 2,
-    "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
+    "status": 3,
+    "stdout": "PDwgL1Jvb3QgMSAwIFIgPj4K",
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "buffered": {
-      "status": 2,
-      "stdout": "",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+      "status": 3,
+      "stdout": "bnVsbAo=",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "status": 3,
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgPj4K",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
   {
@@ -250,13 +255,13 @@
       "--json-key=pages"
     ],
     "defaultPages": 1,
-    "status": 2,
-    "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
-    "buffered": {
-      "status": 2,
-      "stdout": "",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+    "status": 3,
+    "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFsKICAgIHsKICAgICAgImNvbnRlbnRzIjogW10sCiAgICAgICJpbWFnZXMiOiBbXSwKICAgICAgImxhYmVsIjogbnVsbCwKICAgICAgIm9iamVjdCI6ICIzIDAgUiIsCiAgICAgICJvdXRsaW5lcyI6IFtdLAogICAgICAicGFnZXBvc2Zyb20xIjogMQogICAgfQogIF0KfQo=",
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "native": {
+      "status": 3,
+      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFsKICAgIHsKICAgICAgImNvbnRlbnRzIjogW10sCiAgICAgICJpbWFnZXMiOiBbXSwKICAgICAgImxhYmVsIjogbnVsbCwKICAgICAgIm9iamVjdCI6ICIzIDAgUiIsCiAgICAgICJvdXRsaW5lcyI6IFtdLAogICAgICAicGFnZXBvc2Zyb20xIjogMQogICAgfQogIF0KfQo=",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
   {
@@ -267,13 +272,14 @@
       "out.pdf"
     ],
     "defaultPages": 1,
-    "status": 2,
+    "status": 3,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
-    "buffered": {
-      "status": 2,
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "outputPages": 1,
+    "native": {
+      "status": 3,
       "stdout": "",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
     }
   },
   {
@@ -286,7 +292,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\n"
+    }
   },
   {
     "name": "missing",
@@ -298,7 +309,12 @@
     "defaultPages": 1,
     "status": 2,
     "stdout": "",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\n"
+    }
   },
   {
     "name": "missing",
@@ -312,13 +328,14 @@
       "out.pdf"
     ],
     "defaultPages": 1,
-    "status": 2,
+    "status": 3,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
-    "buffered": {
-      "status": 2,
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "outputPages": 1,
+    "native": {
+      "status": 3,
       "stdout": "",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
     }
   },
   {
@@ -332,13 +349,14 @@
       "out.pdf"
     ],
     "defaultPages": 1,
-    "status": 2,
+    "status": 3,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
-    "buffered": {
-      "status": 2,
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "outputPages": 1,
+    "native": {
+      "status": 3,
       "stdout": "",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
     }
   },
   {

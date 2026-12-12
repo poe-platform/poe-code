@@ -5,7 +5,7 @@ import type { ValueArrayStorage } from "./value-parser.js";
 import { resolvePdfStreamDictionary } from "./filter-dictionary.js";
 import { scanCosRangeObjects } from "./range-repair.js";
 import { recoveredBodies, recoverPdfReferences } from "./recovered-reference.js";
-import { cosRef, dictGet, type PdfXRefEntry, type PdfCosDict, type PdfCosNode, type PdfCosRef, type PdfEncryptionState } from "../ast.js";
+import { cosRef, dictGet, dictSet, type PdfXRefEntry, type PdfCosDict, type PdfCosNode, type PdfCosRef, type PdfEncryptionState } from "../ast.js";
 import { PdfError } from "../errors.js";
 import { PdfFileSource } from "../source.js";
 import { decodePdfStreamChunks, type PdfStreamDecodeOptions } from "./filter-stream.js";
@@ -504,7 +504,12 @@ export async function openPdfObjectReader(source: PdfFileSource, storage: PdfInd
       reader = new PdfObjectReader(source, recovered, storage, { ...options, ...(encryption ? { encryption } : {}),
         ...(encrypt?.kind === "ref" ? { encryptionObjectNumber: encrypt.objectNumber } : {}),
       });
-      if (crossReference.rootRef.objectNumber === 0 || !crossReference.infoRef) {
+      // Only a reconstructed index may replace a dangling trailer root.
+      // Resolve after authentication and object-stream discovery so compressed
+      // catalogs retain their declared identity.
+      const missingRoot = crossReference.rootRef.objectNumber === 0 ||
+        options.xref?.xrefMode === "qpdf" && !await reader.get(crossReference.rootRef.objectNumber, crossReference.rootRef.generationNumber);
+      if (missingRoot || !crossReference.infoRef) {
         let root = crossReference.rootRef; let info = crossReference.infoRef;
         for await (const entry of recovered.entries(options.signal)) {
           let object: PdfRangeObject | undefined;
@@ -512,9 +517,10 @@ export async function openPdfObjectReader(source: PdfFileSource, storage: PdfInd
           catch (error) { if (canRepair(error)) continue; throw error; }
           if (object?.value.kind !== "dict") continue;
           const type = dictGet(object.value, "Type");
-          if (crossReference.rootRef.objectNumber === 0 && type?.kind === "name" && type.decoded === "Catalog") root = cosRef(object.objectNumber, object.generationNumber);
+          if (missingRoot && type?.kind === "name" && type.decoded === "Catalog") root = cosRef(object.objectNumber, object.generationNumber);
           if (!crossReference.infoRef && ["Title", "Producer", "Author"].some(key => dictGet(object.value as PdfCosDict, key))) info = cosRef(object.objectNumber, object.generationNumber);
         }
+        if (options.xref?.xrefMode === "qpdf" && missingRoot && root !== crossReference.rootRef) dictSet(crossReference.trailer, "Root", root);
         crossReference = { ...crossReference, rootRef: root, ...(info ? { infoRef: info } : {}) };
       }
       if (crossReference.rootRef.objectNumber === 0) throw new PdfError("E_PARSE", "Unable to repair PDF: no /Type /Catalog object found");

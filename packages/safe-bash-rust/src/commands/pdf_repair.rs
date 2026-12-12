@@ -207,6 +207,17 @@ pub(super) fn recover<'a>(
     if root.is_none() && missing_page_tree && !trailer.iter().any(|(key, _)| key.as_ref() == b"Root") {
         return Err(super::NO_PAGE_TREE);
     }
+    // A reconstructed xref may have a dangling trailer root. Resolve after
+    // authentication and compressed-member discovery before using the catalog
+    // found by the scan. Strict xrefs and existing root objects are untouched.
+    if qpdf
+        && let Some(root) = root
+        && let Some((_, value)) = trailer.iter_mut().find(|(key, _)| key.as_ref() == b"Root")
+        && value.reference().is_some_and(|id| objects.object(id).is_none())
+    {
+        *value = Value::Ref(root);
+        objects.recovered_trailer = Some(Value::Dict(trailer.clone()));
+    }
     for (k, id) in [(b"Root".as_slice(), root), (b"Info", info)] {
         if let Some(id) = id
             && !trailer.iter().any(|(key, _)| key.as_ref() == k)

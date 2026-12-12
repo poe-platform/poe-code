@@ -5,6 +5,7 @@ import { assertDecodedByteBudget } from "./limits.js";
 import {
   decodePdfString,
   dictGet,
+  dictSet,
   type PdfCosArray,
   type PdfCosDict,
   type PdfCosNode,
@@ -21,7 +22,7 @@ import { CosByteLexer, type CosToken } from "./lexer.js";
 import { authenticateStandardEncryption, decryptCosDocumentSteps } from "./security.js";
 
 export interface ParseCosOptions {
-  /** Match qpdf: unknown xref entries are null; recovery preserves declared roots. */
+  /** Match qpdf: unknown xref entries are null; recovery replaces dangling roots with discovered catalogs. */
   readonly xrefMode?: "qpdf";
   /** Report tolerated syntax damage without changing recovery behavior. */
   readonly onWarning?: ((message: string) => void) | undefined;
@@ -885,7 +886,12 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
 
   if (useRepair) {
     (yield* unpackRecoveredObjectsSteps(objects, maxObjects, maxDecompressedBytes, maxRecursionDepth));
-    doc.infoRef ??= recoveredReferences(objects).infoRef;
+    const fallback = recoveredReferences(objects);
+    if (options.xrefMode === "qpdf" && !doc.getObject(doc.rootRef.objectNumber) && fallback.rootRef) {
+      doc.rootRef = fallback.rootRef;
+      if (doc.trailer) dictSet(doc.trailer, "Root", doc.rootRef);
+    }
+    doc.infoRef ??= fallback.infoRef;
   }
 
   // Unpack compressed objects from /ObjStm streams after decryption

@@ -1,4 +1,4 @@
-import { dirname } from "@poe-code/safe-fs/contracts";
+import { dirname } from "@poe-platform/safe-fs/contracts";
 import {
   runMutations,
   configMutation,

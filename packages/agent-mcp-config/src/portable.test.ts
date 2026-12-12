@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { readText } from "../../../tests/helpers/config-filesystem.js";
+import { readText } from "../tests/filesystem.js";
 import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, onTestFinished } from "vitest";

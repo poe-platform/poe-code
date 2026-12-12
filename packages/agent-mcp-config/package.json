@@ -27,8 +27,13 @@
   },
   "dependencies": {
     "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
-    "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.3",
-    "yaml": "^2.8.3",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
+    "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.16",
+    "yaml": "^2.8.3"
+  },
+  "peerDependencies": {
+    "@poe-platform/safe-fs": "1.0.43"
+  },
+  "devDependencies": {
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   }
 }

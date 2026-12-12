@@ -13,7 +13,7 @@
   "devDependencies": {
     "@jspm/core": "2.1.0",
     "@noble/hashes": "2.4.0",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1",
-    "@poe-platform/safe-bash": "1.0.5"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+    "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.43.tgz"
   }
 }

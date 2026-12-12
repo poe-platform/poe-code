@@ -44,7 +44,7 @@
     "test:browser": "node tests/browser/run.mjs"
   },
   "dependencies": {
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "peerDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3"
@@ -56,7 +56,7 @@
   },
   "devDependencies": {
     "@poe-code/config-mutations-rust": "*",
-    "@poe-platform/safe-bash": "1.0.5",
+    "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.43.tgz",
     "esbuild": "0.28.1",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "workerd": "1.20260708.1",

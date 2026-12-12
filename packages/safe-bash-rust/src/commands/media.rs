@@ -7802,7 +7802,9 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
         format!("qpdf: there are warnings; original file kept in {}.~qpdf-orig\n", primary_arg.as_deref().unwrap_or("empty"))
     } else { String::new() };
     warning_output_bytes.set(if no_warn { 0 } else { warnings.len() + if warning_status { summary.len() + backup_notice.len() } else { 0 } });
-    if warning_output_bytes.get() > budget.remaining_output_bytes() {
+    // Only the warnings are certain before execution. Publication still reserves
+    // the success summary and backup notice, which fatal results do not emit.
+    if !no_warn && warnings.len() > budget.remaining_output_bytes() {
         return err_out("qpdf: output byte limit exceeded\n", 2);
     }
     let mut backup_kept = false;

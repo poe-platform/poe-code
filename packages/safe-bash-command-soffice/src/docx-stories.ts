@@ -12,6 +12,7 @@ import { docxRunWidth } from "./docx-run-size.js";
 import { docxRunColor } from "./docx-color.js";
 import { docxFontDescent, docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
 import { nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
+import { PdfError } from "@poe-code/pdf-ast";
 
 export interface DocxStoryStyle { spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
 
@@ -46,19 +47,36 @@ export interface DocxStories<Image = Uint8Array> {
 type DocxStoryPart<Image> = {paragraphFont?: Pick<DocxStoryStyle, "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; numberFormat?: "ROMAN" | "roman" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[] } | {image: Image; width: number; height: number};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
+// Collection bounds must also admit text that DOCX/RTF can preserve but our PDF
+// fonts cannot render. Charge one em per unsupported character; rendering still
+// uses docxRunWidth and reports its font/shaping error.
+const retainedStoryWidth: typeof docxRunWidth = (text, size, bold, italic, family, autoKerning) => {
+  let width = 0, previous = "";
+  for (const char of text) {
+    try { width += docxRunWidth(char, size, bold, italic, family); }
+    catch (error) {
+      if (!(error instanceof PdfError) || error.code !== "E_CAPABILITY") throw error;
+      width += size;
+    }
+    if (autoKerning) width += runKerning(previous, char, bold, italic, family) * size;
+    previous = char;
+  }
+  return width;
+};
+
 /** Only pagination fields are interpreted; cached results never enter the story. */
 export class DocxStoryContent<Image = never> {
   readonly parts: DocxStoryPart<Image>[] = [];
   private field: { instruction: string; result: boolean; style: DocxStoryStyle; styled: boolean } | undefined;
   private readonly bounds: DocxStoryLines<Image>;
-  constructor(private readonly width: number, private readonly height: number) { this.bounds = new DocxStoryLines<Image>(width, height); }
+  constructor(private readonly width: number, private readonly height: number) { this.bounds = new DocxStoryLines<Image>(width, height, 0, false, retainedStoryWidth); }
   align(alignment: "left" | "center" | "right", lineSpacing?: DocxLineSpacing): void {
     this.bounds.alignment = alignment;
     this.parts.push({alignment, ...(lineSpacing ? {lineSpacing} : {})});
   }
   addRow(cells: DocxStoryCell<Image>[]): void {
     this.finish();
-    for (const line of renderDocxStory([{row: cells}], this.width, this.height, 1, 1)) this.bounds.endLine(line.height);
+    for (const line of renderDocxStory([{row: cells}], this.width, this.height, 1, 1, "decimal", false, retainedStoryWidth)) this.bounds.endLine(line.height);
     this.parts.push({row: cells});
   }
   addImage(image: Image, width: number, height: number): void {
@@ -129,9 +147,9 @@ export class DocxStoryContent<Image = never> {
   }
 }
 
-export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics = false): DocxStoryLine<Image>[] {
+export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics = false, measure = docxRunWidth): DocxStoryLine<Image>[] {
   const result: DocxStoryLine<Image>[] = [];
-  let lines = new DocxStoryLines<Image>(width, height, 0, fontMetrics), usedHeight = 0;
+  let lines = new DocxStoryLines<Image>(width, height, 0, fontMetrics, measure), usedHeight = 0;
   for (const part of parts) {
     if ("alignment" in part) { lines.alignment = part.alignment; lines.lineSpacing = part.lineSpacing; }
     else if ("text" in part) lines.add(part.text, part);
@@ -143,7 +161,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       const row: DocxStoryLine<Image>[] = [{height: 15, runs: []}];
       let x = 0;
       for (const cell of part.row) {
-        for (const [index, line] of renderDocxStory(cell.parts, cell.width, height - usedHeight, page, total, pageNumberFormat, fontMetrics).entries()) {
+        for (const [index, line] of renderDocxStory(cell.parts, cell.width, height - usedHeight, page, total, pageNumberFormat, fontMetrics, measure).entries()) {
           const target = row[index] ??= {height: 15, runs: []};
           target.height = Math.max(target.height, line.height);
           target.runs.push(...line.runs.map(run => ({...run, x: x + run.x})));
@@ -153,7 +171,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       result.push(...row);
       usedHeight += row.reduce((sum, line) => sum + line.height, 0);
       if (usedHeight > height) throw new Error("DOCX header/footer does not fit on the page");
-      lines = new DocxStoryLines<Image>(width, height - usedHeight, 0, fontMetrics);
+      lines = new DocxStoryLines<Image>(width, height - usedHeight, 0, fontMetrics, measure);
     }
   }
   result.push(...lines.lines);
@@ -195,7 +213,7 @@ export class DocxStoryLines<Image = never> {
   private lineHeight = 0;
   private usedHeight = 0;
   private style: DocxStoryStyle = {};
-  constructor(private readonly maximum: number, private readonly height: number, firstLine = 0, private readonly fontMetrics = false) {
+  constructor(private readonly maximum: number, private readonly height: number, firstLine = 0, private readonly fontMetrics = false, private readonly measure = docxRunWidth) {
     if (maximum < 11) throw new Error("DOCX header/footer has no usable page width");
     if (firstLine >= maximum) throw new Error("Unsupported DOCX paragraph indent: no text width");
     this.width = firstLine; this.textX = firstLine;
@@ -243,8 +261,8 @@ export class DocxStoryLines<Image = never> {
             if (!end) run.underline = false;
             else {
               const size = run.size ?? 11;
-              const advance = docxRunWidth(run.text.slice(0, end + 1), size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning)
-                - docxRunWidth(" ", size, !!run.bold, !!run.italic, run.fontFamily);
+              const advance = this.measure(run.text.slice(0, end + 1), size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning)
+                - this.measure(" ", size, !!run.bold, !!run.italic, run.fontFamily);
               this.runs.splice(index + 1, 0, {...run, text: run.text.slice(end), x: run.x + advance, underline: false});
               run.text = run.text.slice(0, end);
             }
@@ -264,7 +282,7 @@ export class DocxStoryLines<Image = never> {
         continue;
       }
       const expansion = char === " " ? style.spaceExpansion ?? 0 : 0;
-      const width = expansion + docxRunWidth(char, size, !!style.bold, !!style.italic, style.fontFamily);
+      const width = expansion + this.measure(char, size, !!style.bold, !!style.italic, style.fontFamily);
       const kern = continuesRunKerning(previousStyle, style) ? runKerning(this.previousCharacter, char, !!previousStyle.bold, !!previousStyle.italic, previousStyle.fontFamily) * (previousStyle.size ?? 11) : 0;
       if (this.width + width + kern > this.maximum - this.right && (this.line || this.runs.length || this.width > this.left)) {
         if (char === " ") {
@@ -280,7 +298,7 @@ export class DocxStoryLines<Image = never> {
             if (end === run.text.length) break;
             const previousWidth = this.width;
             run.text = run.text.slice(0, end);
-            this.width = run.x + docxRunWidth(run.text, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning);
+            this.width = run.x + this.measure(run.text, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning);
             this.overflowingSpace += previousWidth - this.width;
             if (end) break;
             this.runs.pop();
@@ -316,7 +334,7 @@ export class DocxStoryLines<Image = never> {
       const run = this.runs[index]!;
       if (!("text" in run) || run.tabWidth !== undefined) break;
       const size = run.size ?? 11;
-      const measure = (text: string) => docxRunWidth(text, size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning);
+      const measure = (text: string) => this.measure(text, size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning);
       if (nextX - run.x - measure(run.text) > 0.001) break;
       nextX = run.x;
       const space = run.text.lastIndexOf(" ");
@@ -370,7 +388,7 @@ export class DocxStoryLines<Image = never> {
         while (end && run.text[end - 1] === " ") end--;
         const text = run.text.slice(0, end);
         if (text.length === run.text.length) break;
-        this.width = run.x + docxRunWidth(text, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning);
+        this.width = run.x + this.measure(text, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning);
         run.text = text;
         if (text) break;
       }
@@ -379,7 +397,7 @@ export class DocxStoryLines<Image = never> {
       // Keep the existing unrounded advances for painting and wrapping.
       const width = this.runs.reduce((width, run) => {
         if (!("text" in run)) return width;
-        const measured = docxRunWidth(run.text, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily);
+        const measured = this.measure(run.text, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily);
         return width + Math.round(measured * 20) / 20 - measured;
       }, this.width);
       const spacing = gaps ? Math.max(0, this.maximum - this.right - width) / gaps : 0;
@@ -392,7 +410,7 @@ export class DocxStoryLines<Image = never> {
             const text = word + (index < words.length - 1 ? " " : "");
             if (index && run.autoKerning) x += runKerning(" ", word.slice(0, 1), !!run.bold, !!run.italic, run.fontFamily) * (run.size ?? 11);
             const result = {...run, text, x: x + offset - loss};
-            x += docxRunWidth(text, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning);
+            x += this.measure(text, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning);
             if (index < words.length - 1) {
               // Writer lays out in twips, then exports integer PDF adjustments.
               // A space inside a run shares its expansion across both sides.

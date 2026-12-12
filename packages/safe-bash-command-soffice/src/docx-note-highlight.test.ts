@@ -60,14 +60,41 @@ it(`${kind} paints ${color} highlight with exact run bounds and none reset (wrap
     assert.equal(behind.length, Number(index >= first && index < last), `highlight coverage for ${index}: ${glyph.unicode}`);
     assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
   }
+  let wrapSpaces = 0;
   for (const rect of rectangles) {
     const glyphs = page.glyphs.filter(g => g.matrix[4] + g.advanceWidth / 2 > rect[0]! && g.matrix[4] + g.advanceWidth / 2 < rect[2]! && g.baselineY > rect[1]! && g.baselineY < rect[3]!);
+    if (!glyphs.length) {
+      assert.equal(kind, "endnote");
+      assert.equal(wrapped, true);
+      const previous = page.glyphs.filter(g => g.baselineY > rect[1]! && g.baselineY < rect[3]!).at(-1);
+      assert.ok(previous);
+      assert.equal(previous.unicode, "R");
+      assert.ok(Math.abs(rect[0]! - previous.matrix[4] - previous.advanceWidth) < 0.002);
+      assert.ok(Math.abs(rect[3]! - previous.baselineY - 11.25) < 0.002);
+      assert.ok(Math.abs(previous.baselineY - rect[1]! - 2.5) < 0.002);
+      wrapSpaces++;
+      continue;
+    }
     const start = glyphs[0]!, end = glyphs.at(-1)!;
     // Recorded LibreOffice WASM Arial 12pt highlight metrics, relative to its baseline.
     assert.ok(Math.abs(rect[3]! - start.baselineY - 11.25) < 0.002);
     assert.ok(Math.abs(start.baselineY - rect[1]! - 2.5) < 0.002);
     assert.ok(Math.abs(rect[0]! - start.matrix[4]) < 0.002);
     assert.ok(Math.abs(rect[2]! - end.matrix[4] - end.advanceWidth) < 0.002);
+  }
+  assert.equal(wrapSpaces, kind === "endnote" && wrapped ? 2 : 0);
+  if (kind === "endnote" && wrapped) {
+    // LibreOffice WASM 24.8.8.0.0 / converter 2.7.2 paints the two wrap spaces.
+    // Recorded horizontal unions include them; allow 0.15pt font rounding.
+    const expected = [[109.9, 164.45], [72, 181.35], [72, 123.35]];
+    const rows = [...new Set(rectangles.map(rect => rect[1]!))].sort((a, b) => b - a);
+    assert.equal(rows.length, expected.length);
+    for (const [index, bottom] of rows.entries()) {
+      const row = rectangles.filter(rect => rect[1] === bottom).sort((a, b) => a[0]! - b[0]!);
+      assert.ok(Math.abs(row[0]![0]! - expected[index]![0]!) < 0.15);
+      assert.ok(Math.abs(row.at(-1)![2]! - expected[index]![1]!) < 0.15);
+      for (let part = 1; part < row.length; part++) assert.ok(Math.abs(row[part]![0]! - row[part - 1]![2]!) < 0.002);
+    }
   }
 });
 

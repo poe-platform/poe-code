@@ -143,7 +143,21 @@ grep -Fxq '<hr />' gfm.html`);
   it("11. pandoc CSV and TSV table inputs converted to HTML tables and Markdown pipe tables", async () => {
     const h = await SafeBashE2EHarness.create();
     try {
-      const res = await h.exec("set -euo pipefail\nprintf 'col1,col2\\nval1,val2\\n' > data.csv\npandoc data.csv -t html > csv.html\ngrep -q '<tr><th scope=\"col\">col1</th><th scope=\"col\">col2</th></tr>' csv.html\ngrep -q '<tr><td>val1</td><td>val2</td></tr>' csv.html\n\nprintf 'col1\\tcol2\\nval1\\tval2\\n' > data.tsv\npandoc data.tsv -t markdown > tsv.md\ncat > expected_tsv.md <<'MD'\n| col1 | col2 |\n| --- | --- |\n| val1 | val2 |\nMD\ndiff -u expected_tsv.md tsv.md\necho \"OK_PANDOC_CSV_TSV\"");
+      const res = await h.exec(`set -euo pipefail
+printf 'col1,col2\\nval1,val2\\n' > data.csv
+pandoc data.csv -t html > csv.html
+test "$(htmlq -t 'thead th' < csv.html)" = "$(printf 'col1\\ncol2')"
+test "$(htmlq -t 'tbody td' < csv.html)" = "$(printf 'val1\\nval2')"
+
+printf 'col1\\tcol2\\nval1\\tval2\\n' > data.tsv
+pandoc data.tsv -t markdown > tsv.md
+cat > expected_tsv.md <<'MD'
+| col1 | col2 |
+| --- | --- |
+| val1 | val2 |
+MD
+diff -u expected_tsv.md tsv.md
+echo "OK_PANDOC_CSV_TSV"`);
       assert.equal(res.exitCode, 0, `stderr: ${res.stderr}`);
       assert.match(res.stdout, /OK_PANDOC_CSV_TSV/);
     } finally {

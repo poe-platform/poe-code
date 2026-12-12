@@ -139,7 +139,8 @@ impl Image {
                             | b"/RL"
                     )
                 ) {
-                    return Some(None);
+                    // An unsupported painted image is a failure, not an absent image.
+                    return None;
                 }
             }
         }

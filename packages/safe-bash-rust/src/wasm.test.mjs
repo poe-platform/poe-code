@@ -302,6 +302,7 @@ import "./gnu-information.wasm.test.mjs";
 import "./pdf-postscript.wasm.test.mjs";
 
 import "./pdf-jbig2-raster.wasm.test.mjs";
+import "./pdf-jpx.wasm.test.mjs";
 
 import "./pdf-header-offset.wasm.test.mjs";
 

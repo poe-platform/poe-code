@@ -11406,7 +11406,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                                 ((b.abs()+d.abs())*zoom).round() as usize, bytes)
                         },
                     )
-                    .ok_or("PDF Error: Invalid or oversized PDF image\n")?;
+                    .ok_or("PDF Error: Invalid, unsupported or oversized PDF image\n")?;
                 }
             } else if let Some(pg) = doc.pages.get(pno - 1) {
                 for &(w, h, _) in &pg.images {
@@ -12454,7 +12454,7 @@ fn cmd_pdftoppm(
             let ordinal = index + 1;
             let header = format!("%%Page: {ordinal} {ordinal}\n");
             let Some(page) = render(*pno) else {
-                return err_out("PDF raster limit or invalid content stream\n", 1);
+                return err_out("PDF raster limit or invalid or unsupported content stream\n", 1);
             };
             let additional = header
                 .len()
@@ -12499,7 +12499,7 @@ fn cmd_pdftoppm(
         let mut status = ok_out("");
         for pno in selected_pages {
             let Some(page) = render(pno) else {
-                return err_out("PDF raster limit or invalid content stream\n", 1);
+                return err_out("PDF raster limit or invalid or unsupported content stream\n", 1);
             };
             if page.len() > budget.limits.max_input_bytes.saturating_sub(bytes.len()) {
                 return err_out("PDF raster output exceeds byte limit\n", 1);
@@ -12520,7 +12520,7 @@ fn cmd_pdftoppm(
     let mut remaining = budget.limits.max_output_bytes;
     for pno in &selected_pages {
         let Some(bytes) = render(*pno) else {
-            return err_out("PDF raster limit or invalid content stream\n", 1);
+            return err_out("PDF raster limit or invalid or unsupported content stream\n", 1);
         };
         let Some(rest) = remaining.checked_sub(bytes.len()) else {
             return err_out("PDF raster output exceeds byte limit\n", 1);
@@ -12815,7 +12815,7 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                     Some(())
                 });
                 if done.is_none() {
-                    return err_out("PDF Error: Invalid or oversized PDF image\n", 1);
+                    return err_out("PDF Error: Invalid, unsupported or oversized PDF image\n", 1);
                 }
             }
             for (name, data) in outputs {

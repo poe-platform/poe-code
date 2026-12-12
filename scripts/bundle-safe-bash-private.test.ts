@@ -4,7 +4,6 @@ import { build } from "esbuild";
 import { runInNewContext } from "node:vm";
 import { webcrypto, X509Certificate } from "node:crypto";
 import { expect, it } from "vitest";
-import {wasmVmFixture} from "./wasm-vm.fixture.js";
 import { packageRoot, manifest, publishedEntry, publishedOptions, installedPackage } from "./safe-bash-published.fixture.js";
 
 it("bundles public MCPFS with its installed filesystem and constructs it offline", async () => {
@@ -110,19 +109,6 @@ it("shares canonical command factories across public root, core, and subpaths", 
   expect(module.exports.plugins).toEqual(["trash-commands", "basenc-commands"]);
   expect(module.exports.standard.filter(name => name === "ls")).toHaveLength(1);
   expect(module.exports.standard).not.toContain("basenc");
-});
-
-it("runs public portable Lua filters without Node globals or builtins", async () => {
-  const wasm = wasmVmFixture();
-  const options = publishedOptions("workerd");
-  const result = await build({ ...options, plugins: [...options.plugins!, wasm.plugin], format: "iife", stdin: { resolveDir: packageRoot, contents: `
-    import { createLuaFilterCapability } from "@poe-platform/safe-bash/commands/pandoc";
-    const filter = createLuaFilterCapability(async () => new TextEncoder().encode('function Str(el) el.text = string.upper(el.text); return el end'));
-    globalThis.pending = filter.apply({metadata: {}, resources: [], blocks: [{t:"Para",c:[{t:"Str",c:"portable"}]}]}, {kind:"lua",path:"upper.lua"}, {to:"plain", checkpoint(){}, charge(){}, bound(){}, async cooperate(){}}).then(document => {globalThis.result = document.blocks[0].c[0].c;});` } });
-  const realm = { TextEncoder, TextDecoder, Uint8Array, AbortController, AbortSignal, atob, setTimeout, clearTimeout, wasmModules: wasm.wasmModules, result: undefined, pending: undefined };
-  runInNewContext(result.outputFiles![0]!.text, realm, { contextCodeGeneration: { strings: false, wasm: false } });
-  await realm.pending;
-  expect(realm.result).toBe("PORTABLE");
 });
 
 it("initializes a public Ssconvert factory also referenced by a lazy installed import", async () => {

@@ -434,7 +434,7 @@
     "@poe-code/agent-mcp-config-rust": "*",
     "@poe-code/frontmatter-rust": "*",
     "@poe-code/process-runner-rust": "*",
-    "@poe-platform/safe-bash": "1.0.5",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
+    "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.43.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   }
 }

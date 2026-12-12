@@ -6,6 +6,7 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import { PdfWatermark } from "./pdf-watermark.js";
 
 const encoder = new TextEncoder();
 const source = new Uint8Array(readFileSync(new URL("./fixtures/pdf-watermark.docx", import.meta.url)));
@@ -28,15 +29,19 @@ async function convert(input: Uint8Array, watermark: unknown, route: "sync" | "f
 // Recorded LibreOffice WASM 24.8.8.0.0, core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
 // The supplied fixture is Letter (612x792), despite the original report calling it A4.
 for (const route of ["sync", "file", "command"] as const) {
-  for (const [text, size, x, y] of [["DRAFT", 237, 217, 791], ["FINAL", 279, 201, 792]] as const) {
+  for (const [text, size, x, y] of [
+    ["DRAFT", 237, 217, 791], ["FINAL", 279, 201, 792], ["AVATAR", 213, 226, 791],
+    ["To To To", 214, 226, 791], ["CONFIDENTIAL COPY", 76, 277, 792],
+    ["CONFIDENTIALCOPY", 77, 277, 788], ["REVIEW", 200, 230, 791]
+  ] as const) {
     it(`paints the fitted green translucent ${text} watermark (${route})`, async () => {
       const plain = await convert(source, undefined, route), pdf = await convert(source, {type: "string", value: text}, route);
       const page = pdf.getPage(0), display = page.evaluateDisplayList();
-      const marks = display.glyphs.filter(g => g.fontSize > 100);
+      const marks = display.glyphs.filter(g => g.color.g === 1);
       assert.equal(marks.map(g => g.unicode).join(""), text);
       assert.equal(page.width, plain.getPage(0).width);
       assert.equal(page.height, plain.getPage(0).height);
-      assert.deepEqual(display.glyphs.filter(g => g.fontSize < 100).map(g => [g.unicode, g.matrix, g.color]),
+      assert.deepEqual(display.glyphs.filter(g => g.color.g !== 1).map(g => [g.unicode, g.matrix, g.color]),
         plain.getPage(0).evaluateDisplayList().glyphs.map(g => [g.unicode, g.matrix, g.color]));
       for (const mark of marks) assert.deepEqual(mark.color, {r: 0, g: 1, b: 0});
       const resources = page.getResourcesDict();
@@ -45,8 +50,12 @@ for (const route of ["sync", "file", "command"] as const) {
       const opacity = dictGet(alpha, "ca");
       assert.equal(opacity?.kind === "number" && opacity.value, 0.5);
       assert.equal(marks[0]!.fontSize, size);
-      assert.ok(Math.abs(marks[0]!.matrix[4] - x) <= 1);
-      assert.ok(Math.abs(marks[0]!.matrix[5] - y) <= 1);
+      assert.equal(marks[0]!.matrix[4], x);
+      assert.equal(marks[0]!.matrix[5], y);
+      // Recorded glyph origins verify fitting and painting use the same pairs,
+      // including repeated pairs and the space before T.
+      if (text === "AVATAR") assert.deepEqual(marks.map(g => g.matrix[5]), [791, 665, 538, 412, 298, 156]);
+      if (text === "To To To") assert.deepEqual(marks.map(g => g.matrix[5]), [791, 684, 565, 509, 402, 283, 228, 121]);
       assert.ok(marks[0]!.matrix[1] < 0 && Math.abs(marks[0]!.matrix[0]) < 0.001);
       assert.match(new TextDecoder().decode(page.getRawContentStream()), /\/Artifact\s*<<[^>]*\/Subtype\s*\/Watermark/);
       assert.equal(display.images.length, 0);
@@ -64,6 +73,21 @@ for (const route of ["sync", "file", "command"] as const) {
 const pages = createStoredZipArchive({"word/document.xml": encoder.encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
   '<w:p><w:pPr><w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:pPr><w:r><w:t>Portrait body</w:t></w:r></w:p>' +
   '<w:p><w:r><w:t>Landscape body</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/></w:sectPr></w:body></w:document>')});
+it("centers the fitted watermark on a landscape Letter page", async () => {
+  const input = createStoredZipArchive({"word/document.xml": encoder.encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Landscape body</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/></w:sectPr></w:body></w:document>')});
+  const pdf = await convert(input, "REVIEW", "command"), page = pdf.getPage(0);
+  assert.deepEqual([page.width, page.height], [792, 612]);
+  const marks = page.evaluateDisplayList().glyphs.filter(g => g.color.g === 1);
+  assert.equal(marks.map(g => g.unicode).join(""), "REVIEW");
+  assert.equal(marks[0]!.fontSize, 200);
+  const origins = [1, 145.4, 278.6, 411.8, 467.2, 600.4];
+  for (const [index, mark] of marks.entries()) {
+    assert.equal(mark.matrix[5], 230);
+    assert.ok(Math.abs(mark.matrix[4] - origins[index]!) < 1);
+    assert.ok(mark.matrix[0] > 0 && mark.matrix[1] === 0);
+  }
+});
+
 it("fits each selected page using its own dimensions and the requested text", async () => {
   const pdf = await convert(pages, "REVIEW", "command", {PageRange: "2,1,2", UseTaggedPDF: true});
   assert.equal(pdf.pageCount, 3);
@@ -99,4 +123,19 @@ for (const cancel of [false, true]) it(`preserves source and destination when wa
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), source);
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), sentinel);
   } finally {await fs.destroy();}
+});
+
+it("streams long pair-adjusted watermarks in bounded chunks and honors cancellation", () => {
+  const controller = new AbortController(), reason = new Error("cancel watermark layout");
+  const watermark = new PdfWatermark("AVATAR To ".repeat(100), controller.signal);
+  let chunks = 0;
+  for (const chunk of watermark.content(612, 792)) {
+    assert.ok(encoder.encode(chunk).length <= 8192);
+    chunks++;
+  }
+  assert.ok(chunks > 3);
+  const content = watermark.content(612, 792);
+  content.next(); content.next();
+  controller.abort(reason);
+  assert.throws(() => content.next(), error => error === reason);
 });

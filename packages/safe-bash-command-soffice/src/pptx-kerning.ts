@@ -11,6 +11,11 @@ export function slideKerning(left: string, right: string, bold: boolean, italic:
   const key = family + style;
   let font = fonts.get(key);
   if (!font) { font = fontkit.create(docxEmbeddedFont(style, family).bytes) as Font; fonts.set(key, font); }
+  return fontPairKerning(font, left, right);
+}
+
+export function fontPairKerning(font: Font, left: string, right: string): number {
+  if (!left || !right) return 0;
   const run = font.layout(left + right, {kern: true, liga: false, clig: false});
   return run.positions.reduce((sum, position, index) => sum + position.xAdvance - run.glyphs[index]!.advanceWidth, 0) / font.unitsPerEm;
 }

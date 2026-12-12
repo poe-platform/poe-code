@@ -63,9 +63,7 @@ export interface E2EHarnessOptions {
   readonly env?: Readonly<Record<string, string>>;
   readonly limits?: sb.ShellLimits;
   readonly fs?: FuseFileSystem;
-  readonly memoryFsOptions?: MemoryFileSystemOptions & {
-    readonly maxFiles?: number;
-  };
+  readonly memoryFsOptions?: MemoryFileSystemOptions;
   readonly mountDev?: boolean;
   readonly shellExtensions?: boolean;
   readonly bareShell?: boolean;

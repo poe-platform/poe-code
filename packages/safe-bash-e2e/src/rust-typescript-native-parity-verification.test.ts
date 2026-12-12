@@ -208,7 +208,7 @@ describe("Rust <-> TypeScript 100% native parity verification across all 5 repor
       await withE2EHarness(
         {
           mountDev: true,
-          memoryFsOptions: { maxBytes: 1024 * 1024, maxFileBytes: 512 * 1024, maxFiles: 128 },
+          memoryFsOptions: { maxBytes: 1024 * 1024, maxFileBytes: 512 * 1024, maxMetadataUnits: 128 },
         },
         async (h) => {
           const shellAny = h.shell as unknown as {

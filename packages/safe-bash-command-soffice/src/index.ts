@@ -303,7 +303,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
             const inherited = styleFonts(paragraph, run);
             const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
-            lines.add(text, {bold: inherited.bold, fontFamily: fonts?.resolve(paragraph, run), ...(size === undefined ? {} : {size})});
+            lines.add(text, {bold: inherited.bold, italic: inherited.italic, fontFamily: fonts?.resolve(paragraph, run), ...(size === undefined ? {} : {size})});
           }
         }
         for (const paragraph of pptxElements(note, "p")) {
@@ -324,13 +324,13 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             const underline = decoration ? docxRunUnderline(attribute(decoration, "val")) : 0;
             for (const node of run.children) {
               if (kind === "endnote" && node.localName === "endnoteRef") {
-                styles.push({start: text.length, end: text.length + marker.length, bold: inherited.bold, italic: false, fontFamily, size});
+                styles.push({start: text.length, end: text.length + marker.length, bold: inherited.bold, italic: inherited.italic, fontFamily, size});
                 text += marker; continue;
               }
               if (kind === "endnote" && node.localName === "br" && attribute(node, "type") === "page") { flush(); destination.push({kind: "pageBreak"}); continue; }
               if (node.localName === "br" || node.localName === "cr") {
-                styles.push({start: text.length, end: text.length + 1, bold: inherited.bold, italic: false, fontFamily, size, underline});
-                text += "\n"; lines?.add("\n", {bold: inherited.bold, fontFamily, underline: !!underline, ...(size === undefined ? {} : {size})});
+                styles.push({start: text.length, end: text.length + 1, bold: inherited.bold, italic: inherited.italic, fontFamily, size, underline});
+                text += "\n"; lines?.add("\n", {bold: inherited.bold, italic: inherited.italic, fontFamily, underline: !!underline, ...(size === undefined ? {} : {size})});
                 continue;
               }
               if (node.localName !== "t") continue;
@@ -341,8 +341,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
                 while (end > start && " \t\r\n".includes(node.text[end - 1]!)) end--;
               }
               const value = node.text.slice(start, end);
-              styles.push({preserveSpace: space === "preserve", start: text.length, end: text.length + value.length, bold: inherited.bold, italic: false, fontFamily, size, underline});
-              text += value; lines?.add(value, {bold: inherited.bold, fontFamily, underline: !!underline, ...(size === undefined ? {} : {size})});
+              styles.push({preserveSpace: space === "preserve", start: text.length, end: text.length + value.length, bold: inherited.bold, italic: inherited.italic, fontFamily, size, underline});
+              text += value; lines?.add(value, {bold: inherited.bold, italic: inherited.italic, fontFamily, underline: !!underline, ...(size === undefined ? {} : {size})});
             }
           }
           if (kind === "endnote") {
@@ -1018,10 +1018,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
         if (!("text" in run)) continue;
         const size = "size" in run ? run.size ?? 11 : 11, family = "fontFamily" in run ? run.fontFamily : undefined;
-        const font = runFont(family, "bold" in run && run.bold, false, run.text), x = layout.left + run.x;
+        const font = runFont(family, "bold" in run && run.bold, "italic" in run && run.italic, run.text), x = layout.left + run.x;
         page.drawText(run.text, {x, y: baselines[index]!, size, font});
         if ("underline" in run && run.underline) {
-          const metrics = docxSingleUnderline(size, "bold" in run && run.bold, false, family), y = baselines[index]! - metrics.offset;
+          const metrics = docxSingleUnderline(size, "bold" in run && run.bold, "italic" in run && run.italic, family), y = baselines[index]! - metrics.offset;
           page.drawLine({x1: x, x2: x + font.widthOfTextAtSize(run.text, size), y1: y, y2: y, strokeWidth: metrics.width});
         }
       }

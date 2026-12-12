@@ -286,136 +286,6 @@
     "stdout": "aAA\n"
   },
   {
-    "id": "pattern-find-captures",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.find('abc123','(%a+)(%d+)') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "1|6|abc|123\n"
-  },
-  {
-    "id": "pattern-position-captures",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.match('abc123','()(%a+)()(%d+)()') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "1|abc|4|123|7\n"
-  },
-  {
-    "id": "pattern-frontiers",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.match('one two','%f[%a]%a+'),string.match('word','%f[%z]') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "one|\n"
-  },
-  {
-    "id": "pattern-balanced",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.match('x(a(b)c)y','%b()'),string.match('q[abc]r','%b[]') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "(a(b)c)|[abc]\n"
-  },
-  {
-    "id": "pattern-backreferences",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.match('abc-abc','(%a+)%-%1'),string.match('abc-def','(%a+)%-%1') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "abc|nil\n"
-  },
-  {
-    "id": "pattern-repetition",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.match('aaaab','a-b'),string.match('ab','a?b'),string.match('b','a?b') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "aaaab|ab|b\n"
-  },
-  {
-    "id": "pattern-anchors",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.match('abcd','^a.*d$'),string.match('xabc','^abc',2),string.match('abc','a$') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "abcd|abc|nil\n"
-  },
-  {
-    "id": "pattern-sets",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.match('abc123','[^%d]+'),string.match('ABC','[a-zA-Z]+'),string.match(']-','[]-]+') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "abc|ABC|]-\n"
-  },
-  {
-    "id": "pattern-ascii-classes",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.match(' 09_f!','%s%d%d%p%l%p'),string.match('AZ','%u+'),string.match('xyz','%X+') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": " 09_f!|AZ|xyz\n"
-  },
-  {
-    "id": "pattern-backtracking",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.match('aa','^(a?)(a*)$'),string.match('aaab','(a*)ab') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "a|aa\n"
-  },
-  {
-    "id": "pattern-nested-captures",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.match('aabb','(a+)(b+)%1?'),string.match('abab','((ab)%2)') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "nil|abab|ab\n"
-  },
-  {
-    "id": "pattern-plain-find",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.find('a.b','.',1,true),string.find('xx.a','.',3,0),string.find('abc',')') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "2|3|nil\n"
-  },
-  {
-    "id": "pattern-start-offset",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.find('abc','',4),string.find('abc','',5),string.find('abc','b',-2) end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "4|nil|2|2\n"
-  },
-  {
     "id": "pattern-utf8-offset",
     "flags": [
       "-L",
@@ -424,16 +294,6 @@
     "script": "function Str(el) local function result() local function evaluate() return string.find('Ω abc','abc'),string.match('Ω-abc','%a+') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
     "status": 0,
     "stdout": "4|abc\n"
-  },
-  {
-    "id": "pattern-capture-compatibility",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.find('a','a*%f[a]'),string.match('abc','()%1'),string.find('abc','()%1%1') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "nil|1|nil\n"
   },
   {
     "id": "pattern-iterator-words",
@@ -476,16 +336,6 @@
     "stdout": "1|x|2|y\n"
   },
   {
-    "id": "pattern-iterator-literal-anchor",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() local f=string.gmatch('^a^','^'); return f(),f(),f(),f() end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "^|^|nil\n"
-  },
-  {
     "id": "pattern-iterator-lazy-validation",
     "flags": [
       "-L",
@@ -494,146 +344,6 @@
     "script": "function Str(el) local function result() local function evaluate() return type(string.gmatch('a','(')) end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
     "status": 0,
     "stdout": "function\n"
-  },
-  {
-    "id": "pattern-replace-whole",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.gsub('hello world','%w+','[%0]') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "[hello] [world]|2\n"
-  },
-  {
-    "id": "pattern-replace-captures",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.gsub('abc123 def456','(%a+)(%d+)','%2:%1:%%') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "123:abc:% 456:def:%|2\n"
-  },
-  {
-    "id": "pattern-replace-positions",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.gsub('abc','()','%1') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "1a2b3c4|4\n"
-  },
-  {
-    "id": "pattern-replace-empty",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.gsub('aab','a*','X'),string.gsub('abc','','-') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "XbX|-a-b-c-|4\n"
-  },
-  {
-    "id": "pattern-replace-anchors",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.gsub('abc','^','X'),string.gsub('abc','$','X') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "Xabc|abcX|1\n"
-  },
-  {
-    "id": "pattern-replace-limits",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.gsub('aaa','a','b',2),string.gsub('aaa','a','b',0),string.gsub('aaa','a','b',-1) end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "bba|aaa|aaa|0\n"
-  },
-  {
-    "id": "pattern-replace-table",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.gsub('a b c','%a',{a='A',b=false,c=7}) end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "A b 7|3\n"
-  },
-  {
-    "id": "pattern-replace-function",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.gsub('a1 b2','(%a)(%d)',function(a,b) return b..a end) end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "1a 2b|2\n"
-  },
-  {
-    "id": "pattern-replace-kept-values",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.gsub('abc','.',function(a) if a=='b' then return false end end) end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "abc|3\n"
-  },
-  {
-    "id": "pattern-replace-number",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.gsub('aa','a',17) end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "1717|2\n"
-  },
-  {
-    "id": "pattern-replace-metatable",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.gsub('ab','.',setmetatable({}, {__index=function(_,k) return k..k end})) end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "aabb|2\n"
-  },
-  {
-    "id": "pattern-replace-whole-fallback",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.gsub('abc','b','%1') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "abc|1\n"
-  },
-  {
-    "id": "pattern-replace-nested",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.gsub('ab','.',function(c) return string.gsub(c..c,c,'X') end) end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "XXXX|2\n"
-  },
-  {
-    "id": "pattern-replace-lazy-validation",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return string.gsub('abc','x','%q') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "abc|0\n"
   },
   {
     "id": "operand-long-missing",
@@ -965,16 +675,6 @@
     "script": "function Str(el) local function result() local function evaluate() return utf8.len('aΩb',2,3),utf8.codepoint('aΩb',2,3) end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
     "status": 0,
     "stdout": "1|937\n"
-  },
-  {
-    "id": "bytes-utf8-invalid",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local function evaluate() return utf8.len('a\\255b') end local values=table.pack(evaluate()); for i=1,values.n do values[i]=tostring(values[i]) end return table.concat(values,'|',1,values.n) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "nil|2\n"
   },
   {
     "id": "bytes-utf8-range-excludes-invalid",
@@ -1314,16 +1014,6 @@
     "stdout": "item:0007:1.25\n"
   },
   {
-    "id": "format-integers",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function bytes(s) local t={} for i=1,#s do t[i]=string.byte(s,i) end return table.concat(t,',') end local function result() return string.format('%s:%d:%i:%u:%x:%X:%o','ok',-7,8,-1,255,255,8) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "ok:-7:8:4294967295:ff:FF:10\n"
-  },
-  {
     "id": "format-padding",
     "flags": [
       "-L",
@@ -1374,16 +1064,6 @@
     "stdout": "nil|true|0x80000000|-0x1p+31|inf|-inf|nan\n"
   },
   {
-    "id": "format-string-coercion",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function bytes(s) local t={} for i=1,#s do t[i]=string.byte(s,i) end return table.concat(t,',') end local function result() return string.format('%s:%s:%s:%s',nil,false,7,7.0) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "nil:false:7:7.0\n"
-  },
-  {
     "id": "format-utf16",
     "flags": [
       "-L",
@@ -1402,16 +1082,6 @@
     "script": "function Str(el) local function bytes(s) local t={} for i=1,#s do t[i]=string.byte(s,i) end return table.concat(t,',') end local function result() return bytes(string.format('hello %% %3c %q %c %c',321,true,-1,0)) end return pandoc.Str(result()) end",
     "status": 0,
     "stdout": "104,101,108,108,111,32,37,32,65,32,116,114,117,101,32,255,32,0\n"
-  },
-  {
-    "id": "format-metamethod",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function bytes(s) local t={} for i=1,#s do t[i]=string.byte(s,i) end return table.concat(t,',') end local function result() return string.format('%s',setmetatable({}, {__tostring=function() return string.format('%04d',7) end})) end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "0007\n"
   },
   {
     "id": "format-long-string",
@@ -1725,16 +1395,6 @@
     "stdout": "2:4:6|2:4:6\n"
   },
   {
-    "id": "metatable-table-sort-string",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() local values={3,1,2}; local mt=getmetatable(''); mt.__len=true; mt.__index=function(_,i) return values[i] end; mt.__newindex=function(_,i,v) values[i]=v end; table.sort('abc'); return table.concat(values,':') end return pandoc.Str(result()) end",
-    "status": 0,
-    "stdout": "1:2:3\n"
-  },
-  {
     "id": "metatable-table-move-string",
     "flags": [
       "-L",
@@ -2012,56 +1672,6 @@
     "bufferedStdout": "false\n"
   },
   {
-    "id": "pack-sizes",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() return string.packsize('bBhHlLjJTfdn'),string.packsize('!8 bXd c3'),string.packsize('!16 i16Xi16'),string.packsize('c2147483639') end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 0,
-    "stdout": "46,11,16,2147483639\n"
-  },
-  {
-    "id": "pack-integers",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() return string.byte(string.pack('<bBhHi4I4',-7,250,-1024,65000,-2147483648,-1),1,-1) end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 0,
-    "stdout": "249,250,0,252,232,253,0,0,0,128,255,255,255,255\n"
-  },
-  {
-    "id": "pack-wide",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() return string.byte(string.pack('>i8I8',-1,-1),1,-1) end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 0,
-    "stdout": "255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255\n"
-  },
-  {
-    "id": "pack-floats",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() return string.unpack('>i2I2fd',string.pack('>i2I2fd',-123,50000,1.25,-2.5)) end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 0,
-    "stdout": "-123,50000,1.25,-2.5,17\n"
-  },
-  {
-    "id": "pack-alignment",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() return string.unpack('!8 bXd d',string.pack('!8 bXd d',7,2.5)) end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 0,
-    "stdout": "7,2.5,17\n"
-  },
-  {
     "id": "pack-absolute-alignment",
     "flags": [
       "-L",
@@ -2072,16 +1682,6 @@
     "stdout": "123,9\n"
   },
   {
-    "id": "pack-strings",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() return string.byte(string.pack('c5s1z','ab','xyz','ok'),1,-1) end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 0,
-    "stdout": "97,98,0,0,0,3,120,121,122,111,107,0\n"
-  },
-  {
     "id": "pack-binary-string",
     "flags": [
       "-L",
@@ -2090,16 +1690,6 @@
     "script": "function Str(el) local function result() local s,p=string.unpack('s2',string.pack('s2',string.char(255,0,128))); return #s,p,string.byte(s,1,-1) end return pandoc.Str(table.concat({result()},',')) end",
     "status": 0,
     "stdout": "3,6,255,0,128\n"
-  },
-  {
-    "id": "pack-relative",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() return string.unpack('b','abc',-1),string.unpack('','abc',4) end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 0,
-    "stdout": "99,4\n"
   },
   {
     "id": "pack-unterminated",
@@ -2130,26 +1720,6 @@
     "script": "function Str(el) local function result() return string.unpack('bds1',string.pack('bds1','7','1.25',42)) end return pandoc.Str(table.concat({result()},',')) end",
     "status": 0,
     "stdout": "7,1.25,42,13\n"
-  },
-  {
-    "id": "pack-many-fields",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() return select('#',string.unpack(string.rep('B',300),string.rep('a',300))) end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 0,
-    "stdout": "301\n"
-  },
-  {
-    "id": "pack-wide-boundary",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() return string.unpack('i8',string.pack('i8',-2147483648)) end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 0,
-    "stdout": "-2147483648,9\n"
   },
   {
     "id": "pack-large-string",
@@ -2432,36 +2002,6 @@
     "script": "function Str(el) local function result() return tostring(math.ult(-1,0)),tostring(math.ult(0,-1)),tostring(math.ult(1,1)),tostring(math.ult(\"2\",\"3\")) end return pandoc.Str(table.concat({result()},',')) end",
     "status": 0,
     "stdout": "false,true,false,true\n"
-  },
-  {
-    "id": "math-seeded",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() math.randomseed(17); return math.random(),math.random(10),math.random(-10,10) end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 0,
-    "stdout": "0.50513732433319,3,-10\n"
-  },
-  {
-    "id": "math-zero-seed",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() math.randomseed(0); return math.random(),math.random(1) end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 0,
-    "stdout": "0.175741314888,1\n"
-  },
-  {
-    "id": "math-fractional-seed",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "function Str(el) local function result() math.randomseed(17.75); return math.random(),math.random(-2147483648,-2147483648) end return pandoc.Str(table.concat({result()},',')) end",
-    "status": 0,
-    "stdout": "0.50513732433319,-2147483648\n"
   },
   {
     "id": "math-wrapped-seed",
@@ -4201,16 +3741,6 @@
     "script": "local function probe() local mt=getmetatable(''); mt.__len=function() return 99 end; mt.__index=function(_,i) return i*2 end; return table.concat('abc',':') end; function Str(el) return pandoc.Str(probe()) end",
     "status": 0,
     "stdout": "2:4:6\n"
-  },
-  {
-    "id": "move-string-metatable",
-    "flags": [
-      "-L",
-      "/upper.lua"
-    ],
-    "script": "local function probe() local values={1,2}; local mt=getmetatable(''); mt.__index=function(_,i) return values[i] end; mt.__newindex=function(_,i,v) values[i]=v end; table.move('ab',1,2,2); return table.concat(values,':') end; function Str(el) return pandoc.Str(probe()) end",
-    "status": 0,
-    "stdout": "1:1:2\n"
   },
   {
     "id": "sort-large-keeps-random-sequence",

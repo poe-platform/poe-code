@@ -361,7 +361,11 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         ...box.runs.filter(run => !run.symbol).map(run => run.y + docxFontInkAscent(run.text, run.size, run.italic, docxMathFont)),
         ...box.bars.map(bar => bar.y + Math.max(0, bar.rise ?? 0) + (bar.thickness ?? 0.045) / 2));
       const top = inkTop + 2 * border + thickness / 2;
-      box.bars.push({x: border, y: top, width: Math.max(0, box.width - 2 * border), thickness});
+      // SmAttributeNode stretches and centers the rule on the operand's
+      // italic rectangle, including bearings and nested ornaments.
+      const bounds = mathBounds(box);
+      box.bars.push({x: bounds.left + border, y: top,
+        width: Math.max(0, bounds.right - bounds.left - 2 * border), thickness});
       box.ascent = Math.max(box.ascent, top + thickness / 2 + border);
     } else if (node.localName === "acc") {
       const [properties, operand] = node.children;

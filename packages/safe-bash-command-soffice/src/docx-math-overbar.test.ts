@@ -48,7 +48,8 @@ it(`renders a selectable overbar with operand-driven geometry (${mode}, ${operan
       // Attached LibreOffice WASM 24.8.8 reference: selectable 12, 11.955pt,
       // one 10.8pt-wide bar about 9.33pt above the text baseline.
       assert.ok(Math.abs(display.glyphs[0]!.fontSize - 11.955) < 0.1);
-      assert.ok(Math.abs(points[1]!.x - points[0]!.x - (operand === "supplied" ? 10.8 : 52.8)) < 0.1);
+      // The long numeral extends its italic rectangle 0.15pt beyond its advance.
+      assert.ok(Math.abs(points[1]!.x - points[0]!.x - (operand === "supplied" ? 10.8 : 52.95)) < 0.1);
       assert.ok(Math.abs(points[0]!.y - display.glyphs[0]!.baselineY - 9.33) < 0.1);
       assert.ok(Math.abs(overbar.strokeWidth - 0.397) < 0.02);
       if (operand === "supplied") {

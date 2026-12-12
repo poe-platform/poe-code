@@ -96,15 +96,15 @@ describe("obscure env, umask, builtin, command, shopt, readonly, cd, and timeout
     });
   });
 
-  it("6. env - operand clears environment and prepends added variables in reverse addition order", async () => {
+  it("6. env - operand clears environment and preserves assignment insertion order", async () => {
     await withE2EHarness(async (h) => {
       const r1 = await h.exec("export BASE=keep; env - FIRST=1 SECOND=2 THIRD=3");
       assert.equal(r1.exitCode, 0);
-      assert.equal(r1.stdout, "THIRD=3\nSECOND=2\nFIRST=1\n");
+      assert.equal(r1.stdout, "FIRST=1\nSECOND=2\nTHIRD=3\n");
 
       const r2 = await h.exec("env -i -0 A=1 B=2");
       assert.equal(r2.exitCode, 0);
-      assert.equal(r2.stdout, "B=2\0A=1\0");
+      assert.equal(r2.stdout, "A=1\0B=2\0");
     });
   });
 

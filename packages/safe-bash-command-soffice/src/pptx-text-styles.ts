@@ -109,10 +109,10 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
         hsl = undefined;
       }
     };
-    for await (const transform of index.elements(paint.open + 1, paint.end, ['tint', 'shade', 'lumMod'], true)) {
+    for await (const transform of index.elements(paint.open + 1, paint.end, ['tint', 'shade', 'lumMod', 'lumOff'], true)) {
       const name = await index.name(transform.name);
       const amount = Number(await attribute(index, transform, 'val'));
-      if (!Number.isInteger(amount) || amount < 0 || amount > (name === 'lumMod' ? 2147483647 : 100000))
+      if (!Number.isInteger(amount) || amount < (name === 'lumOff' ? -100000 : 0) || amount > (name === 'lumMod' ? 2147483647 : 100000))
         throw new Error(`Invalid PPTX ${name}`);
       if (name === 'tint' || name === 'shade') {
         // Retain gamma-corrected integer components and authored tint/shade order.
@@ -135,9 +135,10 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
             saturation:luminance === 0 || luminance === 100000 ? 0
               : Math.round(delta / (luminance <= 50000 ? min+max : 2-max-min) * 100000)};
         }
-        // DrawingML multiplies HSL luminance, retaining integer precision and
+        // DrawingML adjusts HSL luminance, retaining integer precision and
         // authored order. Reaching black/white permanently removes saturation.
-        hsl.luminance = Math.min(100000, Math.trunc(hsl.luminance * amount / 100000));
+        hsl.luminance = name === 'lumOff' ? Math.max(0, Math.min(100000, hsl.luminance + amount))
+          : Math.min(100000, Math.trunc(hsl.luminance * amount / 100000));
         if (hsl.luminance === 0 || hsl.luminance === 100000) hsl.saturation = 0;
       }
     }

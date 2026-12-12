@@ -24,7 +24,7 @@ async function convert(input: Uint8Array) {
 }
 
 // Supplied outputs from LibreOffice WASM 24.8.8.0.0 (converter 2.7.2).
-for (const kind of ["scheme", "direct"]) for (const transform of ["plain", "tint", "shade", "alpha"])
+for (const kind of ["scheme", "direct"]) for (const transform of ["plain", "tint", "shade", "lumoff", "alpha"])
   it(`matches WASM shape fill and pixels: ${kind} ${transform}`, async () => {
     const name = `pptx-fill-transform-${kind}-${transform}`;
     const pdf = await convert(fixture(`${name}.pptx`));
@@ -81,7 +81,7 @@ for (const [transforms, expected] of [
   assert.deepEqual([color.r,color.g,color.b].map(value => Math.round(value * 255)), expected);
 });
 
-for (const transform of ["tint", "shade"]) for (const mode of ["budget", "cancel"] as const)
+for (const transform of ["tint", "shade", "lumOff"]) for (const mode of ["budget", "cancel"] as const)
   it(`keeps ${transform} output atomic on ${mode}`, async () => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController();
   const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
@@ -103,6 +103,49 @@ for (const transform of ["tint", "shade"]) for (const mode of ["budget", "cancel
 for (const attributes of ['', 'val="-1"', 'val="100001"', 'val="0.5"', 'val="invalid"', `val="${"1".repeat(65)}"`])
   it(`rejects invalid or oversized shade without replacing output: ${attributes}`, async () => {
     const fs = createMemoryFuseFileSystem(), input = deck(`<a:shade ${attributes}/>`), previous = encode("previous PDF");
+    try {
+      await writeFuseFile(fs, "/input.pptx", input); await writeFuseFile(fs, "/input.pdf", previous);
+      let stderr = "";
+      const result = await runSofficeFileCli(["--convert-to", "pdf", "/input.pptx"], {
+        filesystem:fs, signal:new AbortController().signal,
+        stdout:{async write() {}}, stderr:{async write(bytes) { stderr += new TextDecoder().decode(bytes); }}
+      });
+      assert.equal(result.exitCode, 1);
+      assert.match(stderr, /Invalid PPTX/);
+      assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+      assert.deepEqual(await readFuseFile(fs, "/input.pptx"), input);
+    } finally { await fs.destroy(); }
+  });
+
+for (const [transforms, expected] of [
+  ['<a:lumOff val="0"/>', [128,64,192]],
+  ['<a:lumMod val="50000"/><a:lumOff val="20000"/>', [115,57,173]],
+  ['<a:lumOff val="20000"/><a:lumMod val="50000"/>', [89,44,135]],
+  ['<a:lumOff val="1"/>', [128,64,192]],
+  ['<a:lumOff val="20000"/>', [179,141,217]],
+  ['<a:lumOff val="-20000"/>', [77,38,116]],
+  ['<a:lumOff val="100000"/>', [255,255,255]],
+  ['<a:lumOff val="99999"/>', [255,255,255]],
+  ['<a:lumOff val="-100000"/>', [0,0,0]],
+  ['<a:lumOff val="-99999"/>', [0,0,0]],
+  ['<a:lumOff val="10000"/><a:lumOff val="10000"/>', [179,141,217]],
+  ['<a:lumOff val="100"/><a:lumOff val="100"/>', [129,65,192]],
+  ['<a:lumOff val="20000"/><a:lumOff val="-20000"/>', [128,64,192]],
+  ['<a:lumOff val="100000"/><a:lumOff val="-50000"/>', [128,128,128]],
+  ['<a:lumOff val="-100000"/><a:lumOff val="50000"/>', [128,128,128]],
+  ['<a:tint val="0"/><a:lumOff val="-50000"/>', [128,128,128]],
+  ['<a:lumOff val="-50000"/><a:tint val="0"/>', [255,255,255]],
+  ['<a:shade val="0"/><a:lumOff val="50000"/>', [128,128,128]],
+  ['<a:lumOff val="50000"/><a:shade val="0"/>', [0,0,0]]
+] as const) it(`applies luminance offset boundaries and authored transform order: ${transforms}`, async () => {
+  const pdf = await convert(deck(transforms));
+  const color = pdf.getPage(0).evaluateDisplayList().paths[0]!.fillColor!;
+  assert.deepEqual([color.r,color.g,color.b].map(value => Math.round(value * 255)), expected);
+});
+
+for (const attributes of ['', 'val="-100001"', 'val="100001"', 'val="0.5"', 'val="invalid"', `val="${"1".repeat(65)}"`])
+  it(`rejects invalid or oversized luminance offset without replacing output: ${attributes}`, async () => {
+    const fs = createMemoryFuseFileSystem(), input = deck(`<a:lumOff ${attributes}/>`), previous = encode("previous PDF");
     try {
       await writeFuseFile(fs, "/input.pptx", input); await writeFuseFile(fs, "/input.pdf", previous);
       let stderr = "";

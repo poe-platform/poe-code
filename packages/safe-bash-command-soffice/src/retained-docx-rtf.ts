@@ -61,7 +61,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   const palette = async (styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
     for await (const run of styles) {
       await yieldTurn(signal);
-      for (const color of [run.color, run.highlight ? "FFFF00" : undefined]) {
+      for (const color of [run.color, run.underlineColor, run.highlight ? "FFFF00" : undefined]) {
         if (!color) continue;
         const rgb = parseInt(color, 16);
         if (await colors.get(BigInt(rgb)) !== undefined) continue;
@@ -120,6 +120,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             await append(escape(target.decode(), true) + '"}{\\fldrslt ');
           }
           await append(`{\\cf${run.color ? await colors.get(BigInt(parseInt(run.color, 16))) : 0}`);
+          if (run.underlineColor) await append(`\\ulc${await colors.get(BigInt(parseInt(run.underlineColor, 16)))}`);
           if (run.highlight) await append(`\\highlight${await colors.get(0xffff00n)}`);
           await append(`${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}${run.size === undefined ? "" : `\\fs${run.size * 2}`} `);
           if (run.pageField === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt }}");

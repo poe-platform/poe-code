@@ -65,6 +65,7 @@ import { rtfTextSteps } from "./rtf-text.js";
 import { catRetainedText } from "./retained-text.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { ByteSink } from "safe-bash-contracts/io";
+import { renderHtmlSvg } from "./html-image.js";
 import { parseHtmlBlocks, escapeHtmlText, type DocBlock } from "./html.js";
 import { parseMarkdownTableRows } from "./text-table.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -2416,6 +2417,12 @@ function* runSofficeSteps(
             : { kind: "paragraph", text: l }
         );
         if (targetExt === "pdf") {
+          if (isHtml) for (const block of blocks) {
+            if (block.imageBytes) block.imageBytes = yield* renderHtmlSvg(block.imageBytes);
+            for (const row of block.cellParagraphs ?? []) for (const cell of row) for (const paragraph of cell) {
+              if (paragraph.image) paragraph.image.bytes = yield* renderHtmlSvg(paragraph.image.bytes);
+            }
+          }
           // Writer HTML uses 2cm left and 1cm right/top/bottom page margins, in twips.
           const stories: DocxStories[] | undefined = isHtml ? [{header: [], footer: [],
             margins: {left: 1134 / 20, right: 567 / 20, top: 567 / 20, bottom: 567 / 20, header: 0, footer: 0}}] : preserveEmptyLines ? [plainTextStories] : undefined;

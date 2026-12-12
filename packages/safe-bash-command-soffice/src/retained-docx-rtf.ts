@@ -40,11 +40,12 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   }
   const stories = await document.sectionStories(0);
   for (const kind of ["header", "footer"] as const) for (const part of stories?.[kind] ?? []) if ("text" in part && part.sourceFontFamily) await fontId(part.sourceFontFamily);
-  const escape = (value: string) => {
+  const escape = (value: string, instruction = false) => {
     let text = "";
     for (let at = 0; at < value.length; at++) {
       const code = value.charCodeAt(at), char = value[at]!;
-      text += "\\{}".includes(char) ? "\\" + char : char === "\n" ? "\\line " : char === "\t" ? "\\tab " : code >= 32 && code < 127 ? char : `\\u${code > 32767 ? code - 65536 : code}?`;
+      // Keep literal URI quotes from terminating the field operand.
+      text += instruction && char === '"' ? "%22" : "\\{}".includes(char) ? "\\" + char : char === "\n" ? "\\line " : char === "\t" ? "\\tab " : code >= 32 && code < 127 ? char : `\\u${code > 32767 ? code - 65536 : code}?`;
     }
     return text;
   };
@@ -90,6 +91,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   const content = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
     const iterator = styles[Symbol.asyncIterator]();
     let next = await iterator.next(), position = 0, opened = false;
+    let uri: SofficeSnapshot | undefined;
     const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
     for await (const chunk of bytes) {
       await yieldTurn(signal);
@@ -98,10 +100,23 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         while (!next.done && position >= next.value.start + next.value.length) {
           if (opened) { await append(escape(decoder.decode()) + "}"); opened = false; }
           next = await iterator.next();
+          if (uri && (next.done || next.value.start !== position || next.value.uri?.position !== uri.position || next.value.uri.size !== uri.size)) {
+            await append("}}"); uri = undefined;
+          }
         }
         const run = next.done ? undefined : next.value;
         if (run && position >= run.start && !opened) {
           await append(escape(decoder.decode()));
+          if (run.uri && !uri) {
+            uri = run.uri;
+            await append('{\\field{\\*\\fldinst HYPERLINK "');
+            const target = new TextDecoder("utf-8", {ignoreBOM: true});
+            for (let offset = 0; offset < uri.size; offset += 16384) {
+              await yieldTurn(signal);
+              await append(escape(target.decode(await storage.read(uri.position + offset, Math.min(16384, uri.size - offset)), {stream: true}), true));
+            }
+            await append(escape(target.decode(), true) + '"}{\\fldrslt ');
+          }
           await append(`{\\cf${run.color ? await colors.get(BigInt(parseInt(run.color, 16))) : 0}`);
           await append(`${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}${run.size === undefined ? "" : `\\fs${run.size * 2}`} `);
           opened = true;
@@ -111,7 +126,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         position += end - offset; offset = end;
       }
     }
-    await append(escape(decoder.decode()) + (opened ? "}" : ""));
+    await append(escape(decoder.decode()) + (opened ? "}" : "") + (uri ? "}}" : ""));
   };
   let sectionIndex: number | undefined;
   const section = async (block: number) => {
@@ -133,7 +148,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       if ("alignment" in part) await append(`\\${part.alignment === "center" ? "qc" : part.alignment === "right" ? "qr" : "ql"} `);
       else if ("text" in part) {
         await append(`{\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.bold ? "\\b" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}${part.size === undefined ? "" : `\\fs${part.size * 2}`} `);
-        await append(part.text.split("\n").map(escape).join("\\par\n"));
+        await append(part.text.split("\n").map(text => escape(text)).join("\\par\n"));
         await append("}");
       }
     }

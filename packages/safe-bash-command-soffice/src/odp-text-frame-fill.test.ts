@@ -39,7 +39,9 @@ for (const route of ["command", "file"] as const) {
     assert.deepEqual(pdf.extractPages().map(page => [page.width, page.height]), [[720, 540]]);
     const painted = pdf.getPage(0).evaluateDisplayList(), neutral = control.getPage(0).evaluateDisplayList();
     assert.equal(pdf.extractText().trim(), "MARKER");
-    assert.deepEqual(painted.glyphs, neutral.glyphs);
+    assert.deepEqual(painted.glyphs.map(g => [g.unicode, g.fontName, g.fontSize, g.bbox, g.matrix, g.advanceWidth, g.outline?.segments]),
+      neutral.glyphs.map(g => [g.unicode, g.fontName, g.fontSize, g.bbox, g.matrix, g.advanceWidth, g.outline?.segments]));
+    assert.ok(painted.glyphs.every(g => g.color.r === 1 && g.color.g === 1 && g.color.b === 1));
     assert.equal(neutral.paths.length, 0);
     assert.equal(painted.paths.length, 1);
     assert.deepEqual(painted.paths[0]!.segments, [{kind: "rect", x: 72, y: 324, width: 144, height: 144}]);

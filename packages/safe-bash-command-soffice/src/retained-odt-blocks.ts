@@ -258,6 +258,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     const width = odtLength(await attribute(element, "width")), height = odtLength(await attribute(element, "height"));
     if (width <= 0 || height <= 0) throw new Error("Invalid ODP rectangle dimensions");
     await blocks.addRectangle({x, y, width, height, color, opacity, stroke: outline?.color ?? -1, strokeWidth: outline?.width ?? 0});
+    return color;
   };
   const tableProperties = async (element: OfficeElement, styles: SpanMap) => {
     let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
@@ -298,6 +299,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   }
   let textFrame: {x: number; y: number; width: number; height: number; first: boolean; rotation: number; verticalAlign?: string | undefined} | undefined;
   let tableFrame: typeof textFrame;
+  let frameTextColor: bigint | undefined;
   let firstParagraph: number | undefined, lastParagraph: number | undefined;
   let endnotesStarted = false, inlinePictures = false;
   const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement, cell = false, inline = false): Promise<SofficeSnapshot & {styles: SofficeSnapshot; trim: number; alignments?: SofficeSnapshot; hasTabs: boolean; notes: FootnoteLine[]; bookmarks: SofficeSnapshot}> => {
@@ -557,7 +559,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         } };
         for (let offset = 0; offset < run.size; offset += 16384) inspect(decoder.decode(await storage.read(run.position + offset, Math.min(16384, run.size - offset)), {stream: true}));
         inspect(decoder.decode());
-        const color = await colors.get(BigInt(at));
+        const color = await colors.get(BigInt(at)) ?? (cell ? undefined : frameTextColor);
         const family = await families.get(BigInt(at));
         const background = await backgrounds.get(BigInt(at));
         const runPosition = citation ? 58 : textPosition;
@@ -776,7 +778,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             }
             if (tag !== "frame") { yield element; continue; }
             if (await frame(element)) continue;
-            await rectangle(element);
+            const background = await rectangle(element);
+            if (background !== undefined && background >= 0) {
+              // LibreOffice Color::IsDark (24.8): perceived luminance, with its
+              // default-shape blue exception. Explicit run colors take priority.
+              const luminance = ((background & 255) * 29 + (background >> 8 & 255) * 151 + (background >> 16) * 76) >> 8;
+              frameTextColor = luminance <= (background === 0x729fcf ? 62 : 156) ? 0x1000000n : 1n;
+            }
             const width = await attribute(element, "width"), height = await attribute(element, "height");
             if (width !== undefined && height !== undefined) {
               const padding = await margins(await attribute(element, "style-name", 4096), "padding");
@@ -793,7 +801,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
               if (textFrame.width <= 0 || textFrame.height <= 0) throw new Error("Invalid ODP text frame dimensions");
             }
             yield* lists(element.open + 1, element.end);
-            textFrame = undefined; tableFrame = undefined;
+            textFrame = undefined; tableFrame = undefined; frameTextColor = undefined;
           }
           if (blocks.snapshot().count === first) await blocks.paragraph({position: storage.allocate(0), size: 0}, false);
         }

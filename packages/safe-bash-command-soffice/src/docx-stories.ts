@@ -375,7 +375,14 @@ export class DocxStoryLines<Image = never> {
         if (text) break;
       }
       const gaps = this.runs.reduce((count, run) => count + ("text" in run ? run.text.split(" ").length - 1 : 0), 0);
-      const spacing = gaps ? Math.max(0, this.maximum - this.right - this.width) / gaps : 0;
+      // Writer rounds each text portion to twips before distributing space.
+      // Keep the existing unrounded advances for painting and wrapping.
+      const width = this.runs.reduce((width, run) => {
+        if (!("text" in run)) return width;
+        const measured = docxRunWidth(run.text, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily);
+        return width + Math.round(measured * 20) / 20 - measured;
+      }, this.width);
+      const spacing = gaps ? Math.max(0, this.maximum - this.right - width) / gaps : 0;
       if (spacing) {
         let offset = 0;
         this.runs = this.runs.flatMap((run): DocxStoryLine<Image>["runs"] => {

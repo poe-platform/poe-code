@@ -30,13 +30,20 @@ it(`${mode} matches WASM note justification spacing: ${name}`, async () => {
     assert.deepEqual(mode === "sync" ? files.get("/input.docx") : await readFuseFile(fs, "/input.docx"), original);
     const pdf = PdfDocument.load(mode === "sync" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
     assert.equal(pdf.pageCount, 1);
-    const lines: {text: string; top: number; x: number[]}[] = [];
+    const lines: {text: string; top: number; x: number[]; expansion: number[]}[] = [];
+    let naturalX = 0;
     for (const glyph of pdf.getPage(0).evaluateDisplayList().glyphs) {
-      if (!glyph.unicode.trim()) continue;
       const top = 792 - glyph.baselineY;
-      if (!lines.length || Math.abs(lines.at(-1)!.top - top) > 0.1) lines.push({text: "", top, x: []});
-      lines.at(-1)!.text += glyph.unicode;
-      lines.at(-1)!.x.push(glyph.matrix[4]);
+      if (!lines.length || Math.abs(lines.at(-1)!.top - top) > 0.1) {
+        lines.push({text: "", top, x: [], expansion: []});
+        naturalX = glyph.matrix[4];
+      }
+      if (glyph.unicode.trim()) {
+        lines.at(-1)!.text += glyph.unicode;
+        lines.at(-1)!.x.push(glyph.matrix[4]);
+        lines.at(-1)!.expansion.push(glyph.matrix[4] - naturalX);
+      }
+      naturalX += glyph.advanceWidth;
     }
     assert.deepEqual(lines.map(line => line.text), expected.map(line => line.text));
     for (const [index, line] of lines.entries()) {
@@ -44,6 +51,13 @@ it(`${mode} matches WASM note justification spacing: ${name}`, async () => {
       assert.ok(Math.abs(line.top - reference.top) < 0.1, `line ${index} baseline: ${line.top} vs ${reference.top}`);
       const error = Math.max(...line.x.map((x, i) => Math.abs(x - reference.x[i]!)));
       assert.ok(error < 0.5, `line ${index} visible glyph X error: ${error}pt`);
+      // The original long controls straddle a whole-twip expansion boundary.
+      // Remove ordinary font advances so a left-control offset cannot hide it.
+      if (name.startsWith("note-") && !name.endsWith("left") && line.text.includes("Beforenotetext")) {
+        const left = baselines[name.includes("footnote") ? "note-justify-footnote-left" : "note-justify-endnote-left"][index]!;
+        const error = Math.max(...line.expansion.map((expansion, i) => Math.abs(expansion - (reference.x[i]! - left.x[i]!))));
+        assert.ok(error < 0.3, `line ${index} justification expansion error: ${error}pt`);
+      }
     }
   } finally { await fs.destroy(); }
 });

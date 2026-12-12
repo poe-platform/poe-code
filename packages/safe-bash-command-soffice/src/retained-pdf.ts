@@ -1010,12 +1010,32 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (end > first && space) gaps++;
         units += (end > first ? space : 0) + next; end++;
       }
+      let justificationWidth = units / unitScale;
       if (endnoteSeparator !== undefined && alignment === "both" && end > first) {
         gaps = 0;
         const start = Number(await words.get(BigInt(first * 9)));
         const last = Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)));
-        for await (const bytes of text.streamBlock(snapshot, block, {start, length: last - start}))
-          for (const byte of bytes) if (byte === 32) gaps++;
+        // Round complete styled portions, including blanks, before expansion.
+        const portions = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
+        let portion = await portions?.next(), offset = start, portionWidth = 0;
+        const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+        for await (const bytes of text.streamBlock(snapshot, block, {start, length: last - start})) {
+          for (const character of decoder.decode(bytes, {stream: true})) {
+            while (portion && !portion.done && portion.value.start + portion.value.length <= offset) {
+              justificationWidth += Math.round(portionWidth * 20) / 20 - portionWidth;
+              portionWidth = 0;
+              portion = await portions!.next();
+            }
+            const active = portion && !portion.done && portion.value.start <= offset ? portion.value : undefined;
+            const paintSize = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).size;
+            portionWidth += docxRunWidth(character, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
+            if (character === " ") gaps++;
+            const point = character.codePointAt(0)!;
+            offset += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+          }
+        }
+        justificationWidth = Math.round((justificationWidth - portionWidth) * 20) / 20 + Math.round(portionWidth * 20) / 20;
+        await portions?.return?.();
       }
       if (!frame && first === count && count > 0 && await words.get(BigInt((count - 1) * 9 + 1)) === 0n) {
         const font = await text.paragraphFont?.(snapshot, block);
@@ -1053,13 +1073,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (paragraphBox && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported ODT paragraph box: does not fit on page with its line");
       if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
       const next = end < count && await words.get(BigInt(end * 9 + 2)) === 0n ? end + 1 : end;
-      return {end, next, units, ascent, descent, natural, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
+      return {end, next, units, justificationWidth, ascent, descent, natural, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
     };
     const widowControl = !frame && await text.widowControl?.(snapshot, block);
     let first = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
     let currentLine: Awaited<ReturnType<typeof measureLine>> | undefined = await measureLine(first, firstLine);
     while (currentLine) {
-      const {end, units, ascent, descent, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset}: Awaited<ReturnType<typeof measureLine>> = currentLine;
+      const {end, units, justificationWidth, ascent, descent, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset}: Awaited<ReturnType<typeof measureLine>> = currentLine;
       const following: Awaited<ReturnType<typeof measureLine>> | undefined = end < count ? await measureLine(currentLine.next, false) : undefined;
       const leading = spacingRule?.rule === "auto" ? advance - docxLineAdvance(currentLine.natural, undefined) : 0;
       // Subsequent lines take proportional leading from their own font height.
@@ -1165,7 +1185,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${lineLeft} ${y} Tm\n`);
       const manualBreak = end < count && await words.get(BigInt(end * 9 + 2)) === 0n;
       const wordSpacing = alignment === "both" && gaps && end < count && !hasTab && !shaped && !(manualBreak && text.doNotExpandShiftReturn)
-        ? Math.max(0, lineWidth(firstLine) - units / unitScale) / gaps : 0;
+        ? Math.max(0, lineWidth(firstLine) - justificationWidth) / gaps : 0;
       let spacingLoss = 0;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
       const emitBookmarks = async (offset: number) => {

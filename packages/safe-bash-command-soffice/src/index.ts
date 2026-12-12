@@ -1273,6 +1273,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // Layouts without page margins already anchor the default-font baseline.
         const ascentOffset = layout.baselineInset ? 0 : size - docxParagraphAscent(size, heading);
         let ascent = 0, descent = 0, natural = 0, covered = start, hasImage = false;
+        let justificationWidth = lineWidths[lineIndex]!;
         for (let index = styleIndex; styles[index] && styles[index]!.start < end; index++) {
           const style = styles[index]!;
           if (style.end <= start) continue;
@@ -1283,6 +1284,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             natural = Math.max(natural, docxFontHeight(size, heading));
             ascent = Math.max(ascent, docxParagraphAscent(size, heading) + ascentOffset);
             descent = Math.max(descent, Math.round(docxFontHeight(size, heading) * 20) / 20 - docxParagraphAscent(size, heading));
+          }
+          // Note justification uses integer-twip portion widths, not PDF advances.
+          if (alignment === "both" && block.endnoteSeparator !== undefined) {
+            const paintSize = docxScript(runSize, style.verticalAlign, style.bold, !!style.italic, style.fontFamily).size;
+            const width = docxRunWidth(text.slice(Math.max(start, style.start), Math.min(end, style.end)), paintSize, style.bold, !!style.italic, style.fontFamily);
+            justificationWidth += Math.round(width * 20) / 20 - width;
           }
           covered = Math.max(covered, style.end);
           natural = Math.max(natural, docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily));
@@ -1357,7 +1364,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const contentStart = tags ? page.getContentAst().length : 0;
         const gaps = line.split(" ").length - 1;
         const wordSpacing = alignment === "both" && gaps && lineIndex < lines.length - 1 && !(manualBreaks.has(lineIndex) && block.doNotExpandShiftReturn) && !line.includes("\t")
-          ? Math.max(0, lineWidth(lineIndex === 0) - lineWidths[lineIndex]!) / gaps : 0;
+          ? Math.max(0, lineWidth(lineIndex === 0) - (block.endnoteSeparator === undefined ? justificationWidth : Math.round(justificationWidth * 20) / 20)) / gaps : 0;
         if (!styles.length && !tabStops && !wordSpacing) page.drawText(line, {x: lineLeft, y, size, font, color});
         else {
           const display = line === "\ufffc" && equations[0]?.display ? equations[0] : undefined;

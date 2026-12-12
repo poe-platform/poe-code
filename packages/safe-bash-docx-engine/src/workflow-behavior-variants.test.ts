@@ -2393,13 +2393,6 @@ target.is_linked_to_previous = true;
 expect(target.is_linked_to_previous).toBe(true);
 });
 
-it("workflow-071 observes header binding variant", async () => {
- const document = await Document(undefined, textContext);
- const target = document.sections.at(0).header;
-target.is_linked_to_previous = false;
-expect(target.is_linked_to_previous).toBe(false);
-});
-
 it("workflow-072 observes header binding variant", async () => {
  const document = await Document(undefined, textContext);
  const target = document.sections.at(0).header;
@@ -2450,13 +2443,6 @@ it("workflow-079 observes footer binding variant", async () => {
 target.is_linked_to_previous = false;
 target.is_linked_to_previous = true;
 expect(target.is_linked_to_previous).toBe(true);
-});
-
-it("workflow-080 observes footer binding variant", async () => {
- const document = await Document(undefined, textContext);
- const target = document.sections.at(0).footer;
-target.is_linked_to_previous = false;
-expect(target.is_linked_to_previous).toBe(false);
 });
 
 it("workflow-081 observes footer binding variant", async () => {
@@ -3047,11 +3033,6 @@ it("workflow-004 observes original SDK lifecycle variant", async () => {
  const table=document.add_table(2,2); expect(document.tables[0]).toBe(table);
 });
 
-it("workflow-005 observes original SDK lifecycle variant", async () => {
- const document = await Document(undefined, textContext);
- const table=document.add_table(2,2); expect(document.tables[0]).toBe(table);
-});
-
 it("workflow-028 observes original SDK lifecycle variant", async () => {
  const document = await Document(await textFixture("<w:p><w:pPr><w:sectPr/></w:pPr></w:p><w:p><w:pPr><w:sectPr/></w:pPr></w:p><w:p/><w:sectPr/>"), textContext);
  expect(document.sections).toBeInstanceOf(Sections); expect(document.sections.length).toBe(3); expect([...document.sections]).toHaveLength(3); for (let index = 0; index < 3; index++) expect(document.sections.at(index)).toBeInstanceOf(Section);
@@ -3165,17 +3146,7 @@ it("workflow-374 observes original SDK lifecycle variant", async () => {
  const table = document.add_table(2,2); const collection = table.rows; expect(collection.length).toBe(2); expect([...collection]).toHaveLength(2); expect(collection.at(0)).toBe(collection[0]); expect(collection.at(1)).toBe(collection[1]);
 });
 
-it("workflow-375 observes original SDK lifecycle variant", async () => {
- const document = await Document(undefined, textContext);
- const table = document.add_table(2,2); const collection = table.rows; expect(collection.length).toBe(2); expect([...collection]).toHaveLength(2); expect(collection.at(0)).toBe(collection[0]); expect(collection.at(1)).toBe(collection[1]);
-});
-
 it("workflow-376 observes original SDK lifecycle variant", async () => {
- const document = await Document(undefined, textContext);
- const table = document.add_table(2,2); const collection = table.columns; expect(collection.length).toBe(2); expect([...collection]).toHaveLength(2); expect(collection.at(0)).toBe(collection[0]); expect(collection.at(1)).toBe(collection[1]);
-});
-
-it("workflow-377 observes original SDK lifecycle variant", async () => {
  const document = await Document(undefined, textContext);
  const table = document.add_table(2,2); const collection = table.columns; expect(collection.length).toBe(2); expect([...collection]).toHaveLength(2); expect(collection.at(0)).toBe(collection[0]); expect(collection.at(1)).toBe(collection[1]);
 });
@@ -3281,15 +3252,6 @@ target.style = "Strong";
 expect(target.style!.name).toBe("Strong");
 });
 
-it("workflow-157 observes owner style variant", async () => {
- const document = await Document(undefined,textContext);
- const target = document.paragraphs[0]!.add_run();
-if (!document.styles.has("Emphasis")) document.styles.add_style("Emphasis", WD_STYLE_TYPE.CHARACTER);
-if (!document.styles.has("Strong")) document.styles.add_style("Strong", WD_STYLE_TYPE.CHARACTER);
-target.style = "Emphasis";
-expect(target.style!.name).toBe("Emphasis");
-});
-
 it("workflow-158 observes owner style variant", async () => {
  const document = await Document(undefined,textContext);
  const target = document.paragraphs[0]!.add_run();
@@ -3353,15 +3315,6 @@ if (!document.styles.has("Table Grid")) document.styles.add_style("Table Grid", 
 if (!document.styles.has("Light Shading Accent 1")) document.styles.add_style("Light Shading Accent 1", WD_STYLE_TYPE.TABLE);
 target.style = "Light Shading Accent 1";
 expect(target.style!.name).toBe("Light Shading Accent 1");
-});
-
-it("workflow-438 observes owner style variant", async () => {
- const document = await Document(undefined,textContext);
- const target = document.add_table(1,1);
-if (!document.styles.has("Table Grid")) document.styles.add_style("Table Grid", WD_STYLE_TYPE.TABLE);
-if (!document.styles.has("Light Shading Accent 1")) document.styles.add_style("Light Shading Accent 1", WD_STYLE_TYPE.TABLE);
-target.style = "Table Grid";
-expect(target.style!.name).toBe("Table Grid");
 });
 
 it("workflow-439 observes owner style variant", async () => {

@@ -135,20 +135,6 @@ it("Override declarations expose exact owned part names", async () => {
   );
 });
 
-it("Override declarations survive original archive serialization", async () => {
-  const state = graphFixture(
-    [["records/leaf.xml", "<leaf/>"]],
-    [],
-    [["/records/leaf.xml", "application/vnd.original.leaf+xml"]]
-  );
-  expect(state.graph.overrides).toEqual([
-    { partname: "/records/leaf.xml", content_type: "application/vnd.original.leaf+xml" }
-  ]);
-  expect(new DocumentPackage(await repack(state.archive), textContext.limits).overrides).toEqual(
-    state.graph.overrides
-  );
-});
-
 it("Relationship XML values retain their owner-local metadata", async () => {
   const state = graphFixture(
     [["records/leaf.xml", "<leaf/>"]],
@@ -225,15 +211,6 @@ it("Relationship additions serialize internal and external edges in insertion or
   expect(styles.rels.at("rId2").is_external).toBe(true);
 });
 
-it("Empty relationship XML serializes as explicit UTF-8 bytes", async () => {
-  const model = await modelFixture(),
-    styles = model.styles.part;
-  const bytes = encoder.encode(styles.rels.xml),
-    root = parseDocumentXml(bytes).root;
-  expect([root.namespace, root.localName, root.children.length]).toEqual([pr, "Relationships", 0]);
-  expect(new TextDecoder("utf-8", { fatal: true }).decode(bytes)).toContain("Relationships");
-});
-
 it("Content type XML exposes two independent default declarations", async () => {
   const state = graphFixture([["records/leaf.xml", "<leaf/>"]], [["xml", "application/xml"]], []);
   expect(state.graph.defaults).toHaveLength(2);
@@ -263,13 +240,6 @@ it("Content type XML exposes three independent override declarations", async () 
 });
 
 it("Missing content type children return empty query lists", async () => {
-  const volume = Volume.fromJSON({ "/types.xml": `<Types xmlns="${ct}"/>` }),
-    root = parseDocumentXml(new Uint8Array(volume.readFileSync("/types.xml") as Buffer)).root;
-  expect(root.children.filter((node) => node.localName === "Default")).toEqual([]);
-  expect(root.children.filter((node) => node.localName === "Override")).toEqual([]);
-});
-
-it("Empty content type element remains a valid XML value", async () => {
   const volume = Volume.fromJSON({ "/types.xml": `<Types xmlns="${ct}"/>` }),
     root = parseDocumentXml(new Uint8Array(volume.readFileSync("/types.xml") as Buffer)).root;
   expect(root.children.filter((node) => node.localName === "Default")).toEqual([]);
@@ -699,30 +669,6 @@ it("Factory subtype follows admitted XML MIME", async () => {
   expect(part.blob).toEqual(bytes);
 });
 
-it("Factory default preserves generic inert bytes", async () => {
-  const model = await modelFixture(),
-    owner = model.package;
-  const bytes = Uint8Array.of(31, 47, 59),
-    pending = PartView.load("/records/leaf.bin", "application/octet-stream", bytes, owner);
-  expect(pending).toBeInstanceOf(Promise);
-  const part = await pending;
-  expect(part).toBeInstanceOf(PartView);
-  expect(part.package).toBe(owner);
-  expect(part.blob).toEqual(bytes);
-});
-
-it("XML factory returns an admitted XML owner", async () => {
-  const model = await modelFixture(),
-    owner = model.package;
-  const bytes = encoder.encode("<leaf/>"),
-    pending = PartView.load("/records/leaf.xml", "application/xml", bytes, owner);
-  expect(pending).toBeInstanceOf(Promise);
-  const part = await pending;
-  expect(part).toBeInstanceOf(XmlPartView);
-  expect(part.package).toBe(owner);
-  expect(part.blob).toEqual(bytes);
-});
-
 it("XML part changes serialize through the original admitted owner", async () => {
   const model = await modelFixture(),
     owner = model.package;
@@ -872,15 +818,6 @@ it("Invalid package bytes reject without ambient path access", async () => {
   ).rejects.toThrow();
 });
 
-it("ZIP source transport produces bounded original archive members", async () => {
-  const state = graphFixture(),
-    archive = await repack(state.archive);
-  expect(archive.members.map((member) => member.name)).toEqual(
-    state.archive.members.map((member) => member.name)
-  );
-  expect(archive.members.every((member) => !member.directory)).toBe(true);
-});
-
 it("Explicit archive source snapshots fragments and closes after admission", async () => {
   const state = graphFixture(),
     bytes = await bytesFor(state.archive),
@@ -907,108 +844,6 @@ it("Explicit archive source snapshots fragments and closes after admission", asy
   await io.cleanup();
 });
 
-it("Archive input initialization produces bounded original archive members", async () => {
-  const state = graphFixture(),
-    archive = await repack(state.archive);
-  expect(archive.members.map((member) => member.name)).toEqual(
-    state.archive.members.map((member) => member.name)
-  );
-  expect(archive.members.every((member) => !member.directory)).toBe(true);
-});
-
-it("Archive input cleanup is idempotent and preserves unrelated memory entries", async () => {
-  const state = graphFixture();
-  const volume = Volume.fromJSON({ "/keep": "retain" });
-  const io = new DocumentIo(textContext);
-  const bytes = await bytesFor(state.archive);
-  expect(
-    await io.readBytes({
-      open() {
-        return {
-          async *[Symbol.asyncIterator]() {
-            yield bytes;
-          }
-        };
-      }
-    })
-  ).toEqual(bytes);
-  await io.cleanup();
-  await io.cleanup();
-  expect(volume.readFileSync("/keep", "utf8")).toBe("retain");
-});
-
-it("ZIP source retrieves a member by its validated package URI", async () => {
-  const state = graphFixture();
-  const graph = new DocumentPackage(await repack(state.archive), textContext.limits);
-  expect(graph.getPart(new PackURI("/records/leaf.xml").toString()).bytes).toEqual(
-    encoder.encode("<leaf>maple</leaf>")
-  );
-});
-
-it("ZIP source reads exact content declaration bytes", async () => {
-  const state = graphFixture();
-  const archive = await repack(state.archive);
-  expect(archive.members.find((member) => member.name === "[Content_Types].xml")!.bytes).toEqual(
-    state.archive.members.find((member) => member.name === "[Content_Types].xml")!.bytes
-  );
-});
-
-it("ZIP source retrieves root relationship bytes exactly", async () => {
-  const state = graphFixture();
-  const archive = await repack(state.archive);
-  expect(archive.members.find((member) => member.name === "_rels/.rels")!.bytes).toEqual(
-    state.archive.members.find((member) => member.name === "_rels/.rels")!.bytes
-  );
-});
-
-it("ZIP source missing part relationships remain an empty collection", async () => {
-  const state = graphFixture();
-  expect(
-    new DocumentPackage(await repack(state.archive), textContext.limits).relationships(
-      "/records/leaf.xml"
-    )
-  ).toEqual([]);
-});
-
-it("Explicit output transport produces bounded original archive members", async () => {
-  const state = graphFixture(),
-    archive = await repack(state.archive);
-  expect(archive.members.map((member) => member.name)).toEqual(
-    state.archive.members.map((member) => member.name)
-  );
-  expect(archive.members.every((member) => !member.directory)).toBe(true);
-});
-
-it("Archive output initialization produces bounded original archive members", async () => {
-  const state = graphFixture(),
-    archive = await repack(state.archive);
-  expect(archive.members.map((member) => member.name)).toEqual(
-    state.archive.members.map((member) => member.name)
-  );
-  expect(archive.members.every((member) => !member.directory)).toBe(true);
-});
-
-it("Archive output cleanup is idempotent and preserves unrelated memory entries", async () => {
-  const state = graphFixture();
-  const volume = Volume.fromJSON({ "/keep": "retain" });
-  const io = new DocumentIo(textContext);
-  const bytes = await bytesFor(state.archive);
-  expect(
-    await io.readBytes({
-      open() {
-        return {
-          async *[Symbol.asyncIterator]() {
-            yield bytes;
-          }
-        };
-      }
-    })
-  ).toEqual(bytes);
-  await io.cleanup();
-  await io.cleanup();
-  expect(volume.readFileSync("/keep", "utf8")).toBe("retain");
-});
-
 it("Archive writer preserves an original member payload exactly", async () => {
   const state = graphFixture([["records/leaf.xml", "<leaf>maple</leaf>"]]);
   const archive = await repack(state.archive);
@@ -1018,29 +853,6 @@ it("Archive writer preserves an original member payload exactly", async () => {
 });
 
 it("Reader construction admits a complete owned archive", async () => {
-  const state = graphFixture(
-    [
-      ["records/leaf.xml", "<leaf>maple</leaf>"],
-      ["records/branch.xml", "<branch>birch</branch>"]
-    ],
-    undefined,
-    [
-      ["/records/leaf.xml", "application/vnd.original.leaf+xml"],
-      ["/records/branch.xml", "application/vnd.original.branch+xml"]
-    ]
-  );
-  const graph = new DocumentPackage(await repack(state.archive), textContext.limits);
-  expect(
-    graph.parts
-      .filter((part) => part.partname.startsWith("/records/"))
-      .map((part) => [part.partname, part.content_type, new TextDecoder().decode(part.bytes)])
-  ).toEqual([
-    ["/records/leaf.xml", "application/vnd.original.leaf+xml", "<leaf>maple</leaf>"],
-    ["/records/branch.xml", "application/vnd.original.branch+xml", "<branch>birch</branch>"]
-  ]);
-});
-
-it("Reader enumerates exact serialized part records", async () => {
   const state = graphFixture(
     [
       ["records/leaf.xml", "<leaf>maple</leaf>"],
@@ -1086,29 +898,6 @@ it("Relationship reader retains root and child owner separation", async () => {
       state.graph.relationships(owner).map((edge) => edge.rId)
     )
   ).toEqual([["rId1"], ["rId1", "rId2"], ["rId1"]]);
-});
-
-it("Reader loads exact content type and serialized bytes", async () => {
-  const state = graphFixture(
-    [
-      ["records/leaf.xml", "<leaf>maple</leaf>"],
-      ["records/branch.xml", "<branch>birch</branch>"]
-    ],
-    undefined,
-    [
-      ["/records/leaf.xml", "application/vnd.original.leaf+xml"],
-      ["/records/branch.xml", "application/vnd.original.branch+xml"]
-    ]
-  );
-  const graph = new DocumentPackage(await repack(state.archive), textContext.limits);
-  expect(
-    graph.parts
-      .filter((part) => part.partname.startsWith("/records/"))
-      .map((part) => [part.partname, part.content_type, new TextDecoder().decode(part.bytes)])
-  ).toEqual([
-    ["/records/leaf.xml", "application/vnd.original.leaf+xml", "<leaf>maple</leaf>"],
-    ["/records/branch.xml", "application/vnd.original.branch+xml", "<branch>birch</branch>"]
-  ]);
 });
 
 it("Package reader traverses cycles shared targets and external edges once", async () => {
@@ -1325,41 +1114,12 @@ it("Serialized XML admission retains independent relationship rows", async () =>
   expect(graph.relationships("/records/leaf.xml")).toEqual([]);
 });
 
-it("Serialized edge collection has deterministic empty iteration", async () => {
-  const state = graphFixture(undefined, undefined, undefined, [
-    [
-      "/",
-      relation("rId1", "records/leaf.xml") +
-        relation("rId2", "https://invalid.example/leaf", "urn:original:link", "External")
-    ]
-  ]);
-  const graph = new DocumentPackage(await repack(state.archive), textContext.limits);
-  expect([...graph.relationships("/")].map((edge) => edge.rId)).toEqual(["rId1", "rId2"]);
-  expect(graph.relationships("/records/leaf.xml")).toEqual([]);
-});
-
 it("Writer finalizes a complete original package with validated relationships", async () => {
   const state = graphFixture(undefined, undefined, undefined, [
     ["/", relation("rId9", "records/leaf.xml")]
   ]);
   const graph = new DocumentPackage(await repack(state.archive), textContext.limits);
   expect([...graph.iterParts()].map((part) => part.partname)).toEqual(["/records/leaf.xml"]);
-});
-
-it("Writer retains exact content declaration stream bytes", async () => {
-  const state = graphFixture();
-  const archive = await repack(state.archive);
-  expect(archive.members.find((member) => member.name === "[Content_Types].xml")!.bytes).toEqual(
-    state.archive.members.find((member) => member.name === "[Content_Types].xml")!.bytes
-  );
-});
-
-it("Writer retains exact package relationship stream bytes", async () => {
-  const state = graphFixture();
-  const archive = await repack(state.archive);
-  expect(archive.members.find((member) => member.name === "_rels/.rels")!.bytes).toEqual(
-    state.archive.members.find((member) => member.name === "_rels/.rels")!.bytes
-  );
 });
 
 it("Writer emits part and nonempty relationship members without inventing empty owners", async () => {

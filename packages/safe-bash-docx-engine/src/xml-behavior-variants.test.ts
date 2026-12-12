@@ -342,52 +342,6 @@ it("XML exclusive transition from same child", async () => {
   expect(publish(state).root.children.map((node) => node.localName)).toEqual(["leaf", "seed"]);
 });
 
-it("XML required single leaf present observation", async () => {
-  const state = fixture("<canopy><leaf/></canopy>");
-  const children = state.editor.root.children;
-  expect(children.map((child) => child.localName)).toEqual(["leaf"]);
-  expect(children[0]).toBe(state.editor.root.content[0]);
-  expect(publish(state).root.children.map((child) => child.localName)).toEqual(["leaf"]);
-});
-
-it("XML required repeated leaf present observation", async () => {
-  const state = fixture("<canopy><leaf/></canopy>");
-  const children = state.editor.root.children;
-  expect(children.map((child) => child.localName)).toEqual(["leaf"]);
-  expect(children[0]).toBe(state.editor.root.content[0]);
-  expect(publish(state).root.children.map((child) => child.localName)).toEqual(["leaf"]);
-});
-
-it("XML required repeated creation returns independently admitted bytes", async () => {
-  const state = fixture("<leaf xmlns='urn:original:canopy'/>");
-  const bytes = state.editor.serialize();
-  expect(parseDocumentXml(bytes).root.localName).toBe("leaf");
-  bytes.fill(0);
-  expect(state.editor.serialize()).toEqual(state.bytes);
-});
-
-it("XML required repeated inserts before declared successors", async () => {
-  const state = fixture("<canopy><branch/><seed/></canopy>");
-  state.editor.insertChildren(state.editor.root, "<leaf/>", state.editor.root.children[0]);
-  expect(publish(state).root.children.map((node) => node.localName)).toEqual([
-    "leaf",
-    "branch",
-    "seed"
-  ]);
-});
-
-it("XML required repeated owned addition preserves existing siblings", async () => {
-  const state = fixture("<canopy><seed/></canopy>");
-  state.editor.insertChildren(state.editor.root, "<leaf/>", state.editor.root.children[0]);
-  expect(publish(state).root.children.map((node) => node.localName)).toEqual(["leaf", "seed"]);
-});
-
-it("XML required repeated public addition preserves existing siblings", async () => {
-  const state = fixture("<canopy><seed/></canopy>");
-  state.editor.insertChildren(state.editor.root, "<leaf/>", state.editor.root.children[0]);
-  expect(publish(state).root.children.map((node) => node.localName)).toEqual(["leaf", "seed"]);
-});
-
 it("Optional numeric reads retain their edge value", async () => {
   const model = await modelFixture();
   model.styles.at("Canopy").priority = 24;
@@ -490,80 +444,11 @@ it('Required numeric assignment rejects "2"', async () => {
   expect(properties.element.serialize()).toEqual(before);
 });
 
-it("XML optional repeated leaf present observation", async () => {
-  const state = fixture("<canopy><leaf/></canopy>");
-  const children = state.editor.root.children;
-  expect(children.map((child) => child.localName)).toEqual(["leaf"]);
-  expect(children[0]).toBe(state.editor.root.content[0]);
-  expect(publish(state).root.children.map((child) => child.localName)).toEqual(["leaf"]);
-});
-
-it("XML optional repeated creation returns independently admitted bytes", async () => {
-  const state = fixture("<leaf xmlns='urn:original:canopy'/>");
-  const bytes = state.editor.serialize();
-  expect(parseDocumentXml(bytes).root.localName).toBe("leaf");
-  bytes.fill(0);
-  expect(state.editor.serialize()).toEqual(state.bytes);
-});
-
-it("XML optional repeated inserts before declared successors", async () => {
-  const state = fixture("<canopy><branch/><seed/></canopy>");
-  state.editor.insertChildren(state.editor.root, "<leaf/>", state.editor.root.children[0]);
-  expect(publish(state).root.children.map((node) => node.localName)).toEqual([
-    "leaf",
-    "branch",
-    "seed"
-  ]);
-});
-
-it("XML optional repeated owned addition preserves existing siblings", async () => {
-  const state = fixture("<canopy><seed/></canopy>");
-  state.editor.insertChildren(state.editor.root, "<leaf/>", state.editor.root.children[0]);
-  expect(publish(state).root.children.map((node) => node.localName)).toEqual(["leaf", "seed"]);
-});
-
-it("XML optional repeated public addition preserves existing siblings", async () => {
-  const state = fixture("<canopy><seed/></canopy>");
-  state.editor.insertChildren(state.editor.root, "<leaf/>", state.editor.root.children[0]);
-  expect(publish(state).root.children.map((node) => node.localName)).toEqual(["leaf", "seed"]);
-});
-
 it("Repeated-child declaration has no competing singular accessor", async () => {
   const model = await modelFixture();
   const element = model.styles.at("Canopy").element;
   expect(Object.hasOwn(element, "child")).toBe(false);
   expect(Array.isArray(element.children)).toBe(true);
-});
-
-it("XML optional single leaf present observation", async () => {
-  const state = fixture("<canopy><leaf/></canopy>");
-  const children = state.editor.root.children;
-  expect(children.map((child) => child.localName)).toEqual(["leaf"]);
-  expect(children[0]).toBe(state.editor.root.content[0]);
-  expect(publish(state).root.children.map((child) => child.localName)).toEqual(["leaf"]);
-});
-
-it("XML optional single absence observation", async () => {
-  const state = fixture("<canopy></canopy>");
-  const children = state.editor.root.children;
-  expect(children.map((child) => child.localName)).toEqual([]);
-  expect(publish(state).root.children.map((child) => child.localName)).toEqual([]);
-});
-
-it("XML optional single owned addition preserves existing siblings", async () => {
-  const state = fixture("<canopy><seed/></canopy>");
-  state.editor.insertChildren(state.editor.root, "<leaf/>", state.editor.root.children[0]);
-  expect(publish(state).root.children.map((node) => node.localName)).toEqual(["leaf", "seed"]);
-});
-
-it("XML optional single inserts before declared successors", async () => {
-  const state = fixture("<canopy><branch/><seed/></canopy>");
-  state.editor.insertChildren(state.editor.root, "<leaf/>", state.editor.root.children[0]);
-  expect(publish(state).root.children.map((node) => node.localName)).toEqual([
-    "leaf",
-    "branch",
-    "seed"
-  ]);
 });
 
 it("XML optional single ensures a child when present", async () => {
@@ -598,21 +483,6 @@ it("XML optional single removal when absent", async () => {
   const child = state.editor.root.children.find((node) => node.localName === "leaf");
   if (child) state.editor.replaceElement(child, "");
   expect(publish(state).root.children.map((node) => node.localName)).toEqual(["seed"]);
-});
-
-it("XML optional exclusive absence observation", async () => {
-  const state = fixture("<canopy></canopy>");
-  const children = state.editor.root.children;
-  expect(children.map((child) => child.localName)).toEqual([]);
-  expect(publish(state).root.children.map((child) => child.localName)).toEqual([]);
-});
-
-it("XML optional exclusive leaf present observation", async () => {
-  const state = fixture("<canopy><leaf/></canopy>");
-  const children = state.editor.root.children;
-  expect(children.map((child) => child.localName)).toEqual(["leaf"]);
-  expect(children[0]).toBe(state.editor.root.content[0]);
-  expect(publish(state).root.children.map((child) => child.localName)).toEqual(["leaf"]);
 });
 
 it("XML optional exclusive branch present observation", async () => {

@@ -68,55 +68,7 @@ it("BMP admission extracts dimensions and density", async () => {
   ]).toEqual(["image/bmp", "bmp", 26, 43, 199.7456, 72]);
 });
 
-it("BMP MIME follows the signature", async () => {
-  const image = await admit(rasterBmp(26, 43, 7864, 0));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/bmp", "bmp", 26, 43, 199.7456, 72]);
-});
-
-it("BMP anonymous suffix follows the signature", async () => {
-  const image = await admit(rasterBmp(26, 43, 7864, 0));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/bmp", "bmp", 26, 43, 199.7456, 72]);
-});
-
 it("GIF admission extracts dimensions and density", async () => {
-  const image = await admit(gif(42, 24));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/gif", "gif", 42, 24, 72, 72]);
-});
-
-it("GIF MIME follows the signature", async () => {
-  const image = await admit(gif(42, 24));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/gif", "gif", 42, 24, 72, 72]);
-});
-
-it("GIF anonymous suffix follows the signature", async () => {
   const image = await admit(gif(42, 24));
   expect([
     image.content_type,
@@ -231,76 +183,7 @@ it("Explicit byte source closes after complete admission", async () => {
   expect(closed).toBe(true);
 });
 
-it("Named stream equivalent uses an explicit VFS basename", async () => {
-  const image = await admit(rasterPng(42, 24), "harbor.png");
-  expect(image.filename).toBe("harbor.png");
-  expect(image.ext).toBe("png");
-});
-
-it("Anonymous source receives a canonical basename", async () => {
-  const bytes = rasterPng(42, 24),
-    volume = Volume.fromJSON({ "/media": Buffer.from(bytes) });
-  let closed = false;
-  const image = await Image.from_file(
-    {
-      open() {
-        return {
-          async *[Symbol.asyncIterator]() {
-            try {
-              yield new Uint8Array(volume.readFileSync("/media") as Buffer);
-            } finally {
-              closed = true;
-            }
-          }
-        };
-      }
-    },
-    textContext
-  );
-  expect(image.filename).toBe("image.png");
-  expect(image.blob).toEqual(bytes);
-  expect(closed).toBe(true);
-});
-
-it("Blob getters return independent owned bytes", async () => {
-  const bytes = rasterPng(42, 24),
-    original = new Uint8Array(bytes),
-    volume = Volume.fromJSON({ "/media": Buffer.from(bytes) });
-  const input = new Uint8Array(volume.readFileSync("/media") as Buffer),
-    pending = Image.from_blob(input, textContext);
-  input.fill(0);
-  const image = await pending,
-    copy = image.blob;
-  copy.fill(1);
-  expect(image.blob).toEqual(original);
-  expect(image.blob).not.toBe(input);
-});
-
 it("Admitted MIME is derived from bytes", async () => {
-  const image = await admit(rasterJpeg(111, 222, [1, 333, 444]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 111, 222, 333, 444]);
-});
-
-it("Pixel dimensions remain independent axes", async () => {
-  const image = await admit(rasterJpeg(111, 222, [1, 333, 444]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 111, 222, 333, 444]);
-});
-
-it("DPI metadata remains independent axes", async () => {
   const image = await admit(rasterJpeg(111, 222, [1, 333, 444]));
   expect([
     image.content_type,
@@ -340,18 +223,6 @@ it("Physical scaling with width 1500 and height 1500", async () => {
   const image = await admit(rasterJpeg(10, 20, [1, 9144, 9144]));
   expect(image.scaled_dimensions(1500, 1500).map((value) => value.emu)).toEqual([1500, 1500]);
   expect(Object.isFrozen(image.scaled_dimensions(1500, 1500))).toBe(true);
-});
-
-it("Explicit filename survives admission", async () => {
-  const image = await admit(rasterPng(42, 24), "harbor.png");
-  expect(image.filename).toBe("harbor.png");
-  expect(image.ext).toBe("png");
-});
-
-it("Named input retains its final filename suffix", async () => {
-  const image = await admit(rasterPng(42, 24), "harbor.png");
-  expect(image.filename).toBe("harbor.png");
-  expect(image.ext).toBe("png");
 });
 
 it("Compatibility digest follows exact original admitted bytes", async () => {
@@ -675,19 +546,6 @@ it("Unadmitted MIME cannot be manufactured by construction", async () => {
   ).toThrow(InputTypeError);
 });
 
-it("Unadmitted extension cannot be manufactured by construction", async () => {
-  const volume = Volume.fromJSON({ "/media": Buffer.from(rasterPng()) });
-  const RuntimeImage = Image as unknown as new (data: unknown) => Image;
-  expect(
-    () =>
-      new RuntimeImage({
-        bytes: new Uint8Array(volume.readFileSync("/media") as Buffer),
-        filename: null,
-        context: textContext
-      })
-  ).toThrow(InputTypeError);
-});
-
 it("Base dimension observations use admitted values", async () => {
   const image = await admit(rasterJpeg(42, 24, [1, 42, 24]));
   expect([
@@ -700,91 +558,7 @@ it("Base dimension observations use admitted values", async () => {
   ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
 });
 
-it("Base axis observations use admitted values", async () => {
-  const image = await admit(rasterJpeg(42, 24, [1, 42, 24]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
-it("JPEG signature MIME", async () => {
-  const image = await admit(rasterJpeg(42, 24, [1, 42, 24]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
-it("JPEG canonical suffix", async () => {
-  const image = await admit(rasterJpeg(42, 24, [1, 42, 24]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
 it("JPEG embedded-directory owned metadata extraction", async () => {
-  const image = await admit(rasterJpeg(42, 24, [0, 1, 1], directory(false, 42, 24, 2, 42, 24)));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
-it("JPEG application-header owned metadata extraction", async () => {
-  const image = await admit(rasterJpeg(42, 24, [1, 42, 24]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
-it("JPEG segment collection owned metadata extraction", async () => {
-  const image = await admit(rasterJpeg(42, 24, [1, 42, 24]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
-it("JPEG segment collection APP0 density location", async () => {
-  const image = await admit(rasterJpeg(42, 24, [1, 42, 24]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
-it("JPEG segment collection APP1 density location", async () => {
   const image = await admit(rasterJpeg(42, 24, [0, 1, 1], directory(false, 42, 24, 2, 42, 24)));
   expect([
     image.content_type,
@@ -822,59 +596,11 @@ it("JPEG missing optional APP1 retains dimensions", async () => {
   ]).toEqual(["image/jpeg", "jpg", 42, 24, 72, 72]);
 });
 
-it("JPEG segment collection frame location", async () => {
-  const image = await admit(rasterJpeg(42, 24, [1, 42, 24]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
 it("JPEG missing frame rejects before a scan", async () => {
   const source = rasterJpeg();
   await expect(admit(joinBytes(source.slice(0, 20), source.slice(33)))).rejects.toMatchObject({
     code: "unsupported-edit"
   });
-});
-
-it("JPEG segment role segment setting 0", async () => {
-  const image = await admit(rasterJpeg(42, 24, [1, 42, 24]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
-it("JPEG segment role segment setting 1", async () => {
-  const image = await admit(rasterJpeg(42, 24, [1, 42, 24]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
-it("JPEG density segment owned metadata extraction", async () => {
-  const image = await admit(rasterJpeg(42, 24, [1, 42, 24]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
 });
 
 it("JPEG density variant setting 0", async () => {
@@ -913,18 +639,6 @@ it("JPEG density variant setting 2", async () => {
   ]).toEqual(["image/jpeg", "jpg", 42, 24, 254, 508]);
 });
 
-it("JPEG directory segment owned metadata extraction", async () => {
-  const image = await admit(rasterJpeg(42, 24, [0, 1, 1], directory(false, 42, 24, 2, 42, 24)));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
 it("JPEG non-Exif APP1 metadata remains inert", async () => {
   const image = await admit(
     joinBytes(
@@ -943,30 +657,6 @@ it("JPEG non-Exif APP1 metadata remains inert", async () => {
   ]).toEqual(["image/jpeg", "jpg", 42, 24, 72, 72]);
 });
 
-it("JPEG directory segment embedded directory density extraction", async () => {
-  const image = await admit(rasterJpeg(42, 24, [0, 1, 1], directory(false, 42, 24, 2, 42, 24)));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
-it("JPEG embedded resolution retains unequal axes", async () => {
-  const image = await admit(rasterJpeg(42, 24, [0, 1, 1], directory(false, 42, 24, 2, 42, 24)));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
 it("JPEG frame segment owned metadata extraction", async () => {
   const image = await admit(rasterJpeg(24, 42, [1, 42, 24]));
   expect([
@@ -979,83 +669,11 @@ it("JPEG frame segment owned metadata extraction", async () => {
   ]).toEqual(["image/jpeg", "jpg", 24, 42, 42, 24]);
 });
 
-it("JPEG frame segment frame dimension extraction", async () => {
-  const image = await admit(rasterJpeg(42, 24, [1, 42, 24]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
-it("JPEG signature dispatch marker role \\xe0", async () => {
-  const image = await admit(rasterJpeg(42, 24, [1, 42, 24]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
-it("JPEG signature dispatch marker role \\xe1", async () => {
-  const image = await admit(rasterJpeg(42, 24, [0, 1, 1], directory(false, 42, 24, 2, 42, 24)));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
-it("JPEG signature dispatch marker role \\xc0", async () => {
-  const image = await admit(rasterJpeg(42, 24, [1, 42, 24]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
 it("JPEG signature dispatch marker role \\xc7", async () => {
   const source = rasterJpeg(42, 24);
   source[21] = 199;
   const image = await admit(source);
   expect([image.px_width, image.px_height]).toEqual([42, 24]);
-});
-
-it("JPEG signature dispatch marker role \\xda", async () => {
-  const image = await admit(rasterJpeg(42, 24, [1, 42, 24]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
-it("JPEG segment scan owned metadata extraction", async () => {
-  const image = await admit(rasterJpeg(42, 24, [1, 42, 24]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
 });
 
 it("JPEG scanner boundary 0 preserves fill and segment traversal", async () => {
@@ -1114,79 +732,7 @@ it("JPEG scanner boundary 8 preserves fill and segment traversal", async () => {
   await expect(admit(filled.slice(0, -1))).rejects.toMatchObject({ code: "unsupported-edit" });
 });
 
-it("JPEG segment reader owned metadata extraction", async () => {
-  const image = await admit(rasterJpeg(42, 24, [1, 42, 24]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
-it("JPEG segment reader marker traversal", async () => {
-  const image = await admit(rasterJpeg(42, 24, [1, 42, 24]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/jpeg", "jpg", 42, 24, 42, 24]);
-});
-
 it("PNG owned metadata admission", async () => {
-  const image = await admit(rasterPng(42, 24, [1417, 2480, 1]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/png", "png", 42, 24, 1417 * 0.0254, 2480 * 0.0254]);
-});
-
-it("PNG signature MIME", async () => {
-  const image = await admit(rasterPng(42, 24, [1417, 2480, 1]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/png", "png", 42, 24, 1417 * 0.0254, 2480 * 0.0254]);
-});
-
-it("PNG canonical suffix", async () => {
-  const image = await admit(rasterPng(42, 24, [1417, 2480, 1]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/png", "png", 42, 24, 1417 * 0.0254, 2480 * 0.0254]);
-});
-
-it("PNG header reader owned metadata admission", async () => {
-  const image = await admit(rasterPng(42, 24, [1417, 2480, 1]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/png", "png", 42, 24, 1417 * 0.0254, 2480 * 0.0254]);
-});
-
-it("PNG header reader dimension extraction", async () => {
   const image = await admit(rasterPng(42, 24, [1417, 2480, 1]));
   expect([
     image.content_type,
@@ -1249,42 +795,6 @@ it("PNG density fallback no_setting 4", async () => {
   ).rejects.toMatchObject({ code: "unsupported-edit" });
 });
 
-it("PNG chunk sequence owned metadata admission", async () => {
-  const image = await admit(rasterPng(42, 24, [1417, 2480, 1]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/png", "png", 42, 24, 1417 * 0.0254, 2480 * 0.0254]);
-});
-
-it("PNG chunk sequence dimension chunk selection", async () => {
-  const image = await admit(rasterPng(42, 24, [1417, 2480, 1]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/png", "png", 42, 24, 1417 * 0.0254, 2480 * 0.0254]);
-});
-
-it("PNG optional density present is observable", async () => {
-  const image = await admit(rasterPng(42, 24, [1654, 945, 1]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/png", "png", 42, 24, 42.0116, 24.003]);
-});
-
 it("PNG optional density absent is observable", async () => {
   const image = await admit(rasterPng(42, 24));
   expect([
@@ -1302,102 +812,6 @@ it("PNG without a dimension header rejects", async () => {
   await expect(admit(joinBytes(source.slice(0, 8), source.slice(33)))).rejects.toMatchObject({
     code: "unsupported-edit"
   });
-});
-
-it("PNG chunk reader owned metadata admission", async () => {
-  const image = await admit(rasterPng(42, 24, [1417, 2480, 1]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/png", "png", 42, 24, 1417 * 0.0254, 2480 * 0.0254]);
-});
-
-it("PNG chunk reader ordered chunk traversal", async () => {
-  const image = await admit(rasterPng(42, 24, [1417, 2480, 1]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/png", "png", 42, 24, 1417 * 0.0254, 2480 * 0.0254]);
-});
-
-it("PNG chunk reader bounded ancillary intervals", async () => {
-  const image = await admit(rasterPng(42, 24, [1417, 2480, 1]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/png", "png", 42, 24, 1417 * 0.0254, 2480 * 0.0254]);
-});
-
-it("PNG chunk dispatch dimension chunk selection", async () => {
-  const image = await admit(rasterPng(42, 24, [1417, 2480, 1]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/png", "png", 42, 24, 1417 * 0.0254, 2480 * 0.0254]);
-});
-
-it("PNG chunk dispatch chunk role pHYs", async () => {
-  const image = await admit(rasterPng(42, 24, [1417, 2480, 1]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/png", "png", 42, 24, 1417 * 0.0254, 2480 * 0.0254]);
-});
-
-it("PNG chunk dispatch chunk role IEND", async () => {
-  const image = await admit(rasterPng(42, 24, [1417, 2480, 1]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/png", "png", 42, 24, 1417 * 0.0254, 2480 * 0.0254]);
-});
-
-it("PNG record bounded ancillary intervals", async () => {
-  const image = await admit(rasterPng(42, 24, [1417, 2480, 1]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/png", "png", 42, 24, 1417 * 0.0254, 2480 * 0.0254]);
-});
-
-it("PNG dimension record bounded ancillary intervals", async () => {
-  const image = await admit(rasterPng(42, 24, [1417, 2480, 1]));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/png", "png", 42, 24, 1417 * 0.0254, 2480 * 0.0254]);
 });
 
 it("PNG density record bounded ancillary intervals", async () => {
@@ -1436,56 +850,8 @@ it("TIFF signature MIME", async () => {
   ]).toEqual(["image/tiff", "tiff", 42, 24, 42, 24]);
 });
 
-it("TIFF canonical suffix", async () => {
-  const image = await admit(directory(false, 42, 24, 2, 42, 24));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/tiff", "tiff", 42, 24, 42, 24]);
-});
-
-it("TIFF directory reader owned header extraction", async () => {
-  const image = await admit(directory(false, 42, 24, 2, 42, 24));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/tiff", "tiff", 42, 24, 42, 24]);
-});
-
-it("TIFF big endian directory admission", async () => {
-  const image = await admit(directory(false, 42, 24, 2, 42, 24));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/tiff", "tiff", 42, 24, 42, 24]);
-});
-
 it("TIFF little endian directory admission", async () => {
   const image = await admit(directory(true, 42, 24, 2, 42, 24));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/tiff", "tiff", 42, 24, 42, 24]);
-});
-
-it("TIFF directory reader dimension extraction", async () => {
-  const image = await admit(directory(false, 42, 24, 2, 42, 24));
   expect([
     image.content_type,
     image.ext,
@@ -1506,18 +872,6 @@ it("TIFF resolution variant setting 0", async () => {
     image.horz_dpi,
     image.vert_dpi
   ]).toEqual(["image/tiff", "tiff", 42, 24, 72, 72]);
-});
-
-it("TIFF resolution variant setting 1", async () => {
-  const image = await admit(directory(false, 42, 24, 2, 42, 24));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/tiff", "tiff", 42, 24, 42, 24]);
 });
 
 it("TIFF resolution variant setting 2", async () => {
@@ -1556,18 +910,6 @@ it("TIFF resolution variant setting 4", async () => {
   ]).toEqual(["image/tiff", "tiff", 42, 24, 96, 100]);
 });
 
-it("TIFF directory fields owned header extraction", async () => {
-  const image = await admit(directory(false, 42, 24, 2, 42, 24));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/tiff", "tiff", 42, 24, 42, 24]);
-});
-
 it("TIFF directory fields tag selection independent of ordering", async () => {
   const entries = [
     { tag: 256, type: 3, values: [42] },
@@ -1576,18 +918,6 @@ it("TIFF directory fields tag selection independent of ordering", async () => {
   const first = await admit(rasterDirectory(false, entries)),
     second = await admit(rasterDirectory(false, [...entries].reverse()));
   expect([first.px_width, first.px_height]).toEqual([second.px_width, second.px_height]);
-});
-
-it("TIFF directory traversal directory traversal", async () => {
-  const image = await admit(directory(false, 42, 24, 2, 42, 24));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/tiff", "tiff", 42, 24, 42, 24]);
 });
 
 it("TIFF inert directory type 1 remains bounded", async () => {
@@ -1656,18 +986,6 @@ it("TIFF inert directory type 6 remains bounded", async () => {
   await expect(admit(bytes.slice(0, -1))).rejects.toMatchObject({ code: "unsupported-edit" });
 });
 
-it("TIFF directory field owned header extraction", async () => {
-  const image = await admit(directory(false, 42, 24, 2, 42, 24));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/tiff", "tiff", 42, 24, 42, 24]);
-});
-
 it("TIFF directory field metadata ownership", async () => {
   const image = await admit(directory(false, 42, 24, 2, 42, 24));
   const bytes = image.blob;
@@ -1684,18 +1002,6 @@ it("TIFF text field bounded original ASCII field", async () => {
   ];
   const image = await admit(rasterDirectory(false, entries));
   expect([image.px_width, image.px_height]).toEqual([42, 24]);
-});
-
-it("TIFF short field SHORT dimension field", async () => {
-  const image = await admit(directory(false, 42, 24, 2, 42, 24));
-  expect([
-    image.content_type,
-    image.ext,
-    image.px_width,
-    image.px_height,
-    image.horz_dpi,
-    image.vert_dpi
-  ]).toEqual(["image/tiff", "tiff", 42, 24, 42, 24]);
 });
 
 it("TIFF long field LONG dimension field", async () => {

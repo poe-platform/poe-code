@@ -653,6 +653,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     const comments = exportNotes && !measuring ? text.comments?.(snapshot, block)[Symbol.asyncIterator]() : undefined;
     let comment = await comments?.next();
+    const bookmarks = !measuring ? text.bookmarks?.(snapshot, block)[Symbol.asyncIterator]() : undefined;
+    let bookmark = await bookmarks?.next();
     const styles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let style = await styles?.next();
     const nextSize = measuring && block + 1 < snapshot.count ? await text.pageSizeAt?.(snapshot, block + 1) : undefined;
@@ -727,6 +729,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const wordSpacing = alignment === "both" && gaps && end < count && !hasTab && !shaped && !(manualBreak && text.doNotExpandShiftReturn)
         ? Math.max(0, lineWidth(firstLine) - units / unitScale) / gaps : 0;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
+      const emitBookmarks = async (offset: number) => {
+        while (bookmark && !bookmark.done && bookmark.value.offset <= offset) {
+          const left = frameTransform ? frameTransform[0]! * x + frameTransform[2]! * y + frameTransform[4]! : x;
+          const top = frameTransform ? frameTransform[1]! * x + frameTransform[3]! * y + frameTransform[5]! : y;
+          await pdf.bookmark(bookmark.value.name, left, top);
+          bookmark = await bookmarks!.next();
+        }
+      };
       const emitComments = async (offset: number) => {
         while (comment && !comment.done && comment.value.offset <= offset) {
           const left = frameTransform ? frameTransform[0]! * x + frameTransform[2]! * y + frameTransform[4]! : x;
@@ -752,6 +762,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (shaped) {
         await pdf.shapedLine(shaped, lineLeft, y);
         const last = Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)));
+        while (bookmark && !bookmark.done && bookmark.value.offset <= last) {
+          x = lineLeft + shaped.anchor(bookmark.value.offset);
+          await emitBookmarks(bookmark.value.offset);
+        }
         while (comment && !comment.done && comment.value.offset <= last) {
           x = lineLeft + shaped.anchor(comment.value.offset);
           await emitComments(comment.value.offset);
@@ -775,6 +789,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.text(leader, heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily);
             if (rise) await pdf.append("0 Ts\n");
           }
+          await emitBookmarks(offset);
           await emitComments(offset);
           x = next;
           await emitComments(offset + 1);
@@ -789,8 +804,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           while (offset < limit) {
             while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
             const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
+            await emitBookmarks(offset);
             await emitComments(offset);
-            const end = Math.min(limit, comment && !comment.done ? comment.value.offset : limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
+            const end = Math.min(limit, bookmark && !bookmark.done ? bookmark.value.offset : limit, comment && !comment.done ? comment.value.offset : limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
             const color = active?.color;
             const nextPaint = color ? [0, 2, 4].map(start => Number.parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
             if (paint !== nextPaint) { await pdf.append(`${nextPaint} rg\n`); paint = nextPaint; }
@@ -858,7 +874,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
         }
       }
-      if (end >= count) await emitComments(Infinity);
+      if (end >= count) { await emitBookmarks(Infinity); await emitComments(Infinity); }
       await finishLink();
       if (first === end) await pdf.append("() Tj\n");
       await pdf.append("ET\nQ\n");

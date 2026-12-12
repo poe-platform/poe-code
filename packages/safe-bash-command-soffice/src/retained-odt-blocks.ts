@@ -4,7 +4,7 @@ import { docxFontDescent, rtfSuperscript } from "./docx-font-height.js";
 import { docxFontFamilies } from "./docx-run-font.js";
 import { odpCellBorders, type OdpCellBorders } from "./odp-cell-borders.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import type { PagedStorage } from "@poe-code/safe-fs/storage";
+import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml } from "@poe-code/office-xml";
 import { OfficeXml, type OfficeElement, SpanMap } from "./retained-office-xml.js";
 import type { SofficeSnapshot } from "./retained-input.js";
@@ -26,6 +26,16 @@ import { odtImagePath, odtImagePlacement, odtGraphicMargins, type OdtImageMargin
 
 /** ODT PDF blocks retain text, frame order and packaged media in caller storage. */
 export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: RetainedOfficeBlocks, resources: SpanMap, stylesXml?: RetainedXml, bodyFontSize = 11, filterOptions?: string): Promise<void> {
+  const bookmarkBlocks = new IntegerTable(storage);
+  blocks.bookmarks = async function* (snapshot, index) {
+    const position = Number(await bookmarkBlocks.get(BigInt((snapshot.firstBlock + index) * 2)));
+    const size = Number(await bookmarkBlocks.get(BigInt((snapshot.firstBlock + index) * 2 + 1)));
+    for (let at = 0; at < size; at += 24) {
+      signal.throwIfAborted();
+      const bytes = await storage.read(position + at, 24), view = new DataView(bytes.buffer, bytes.byteOffset, 24);
+      yield {offset: view.getFloat64(0), name: {position: view.getFloat64(8), size: view.getFloat64(16)}};
+    }
+  };
   const index = new OfficeXml(xml, storage, signal);
   await index.retain();
   const definitions = stylesXml ? new OfficeXml(stylesXml, storage, signal) : undefined;
@@ -265,8 +275,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   let textFrame: {x: number; y: number; width: number; height: number; first: boolean; rotation: number; verticalAlign?: string | undefined} | undefined;
   let tableFrame: typeof textFrame;
   let firstParagraph: number | undefined, lastParagraph: number | undefined;
-  const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement, cell = false): Promise<SofficeSnapshot & {styles: SofficeSnapshot; trim: number; hasTabs: boolean; notes: string[]}> => {
-    const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal);
+  const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement, cell = false): Promise<SofficeSnapshot & {styles: SofficeSnapshot; trim: number; hasTabs: boolean; notes: string[]; bookmarks: SofficeSnapshot}> => {
+    const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal), bookmarks = new RetainedSpans(storage, signal);
     const notes: string[] = [];
     let {size, bold, italic, underline, strike, textPosition, hidden} = await font(element, "paragraph");
     if (presentation) size ??= 18;
@@ -351,6 +361,23 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           noteEnd = note.end; break;
         }
       }
+      if (token.kind === "start-name" && ["bookmark", "bookmark-start"].includes(await index.name(token.range))) {
+        for await (const mark of index.elements(at, end, ["bookmark", "bookmark-start"], true, true)) {
+          const name = await index.attribute(mark, "name");
+          if (name && !hidden) {
+            const span = {position: storage.allocate(0), size: 0};
+            for await (const bytes of xml.value(name, true)) {
+              signal.throwIfAborted();
+              await storage.append(bytes); span.size += bytes.length;
+            }
+            const bytes = new Uint8Array(24), view = new DataView(bytes.buffer);
+            view.setFloat64(0, length); view.setFloat64(8, span.position); view.setFloat64(16, span.size);
+            await bookmarks.add({position: await storage.append(bytes), size: 24});
+          }
+          at = mark.open; break;
+        }
+        continue;
+      }
       const pageCount = token.kind === "start-name" && await index.name(token.range) === "page-count";
       let pageField = false, pageFieldFormat = 0, fieldEnd = at;
       if (token.kind === "start-name" && await index.name(token.range) === "page-number") {
@@ -387,7 +414,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
               signal.throwIfAborted();
               await storage.append(bytes); size += bytes.length;
             }
-            if (size && (await storage.read(position, 1))[0] !== 35) uri = {position, size};
+            if (size) uri = {position, size};
           }
           at = link.open; break;
         }
@@ -510,8 +537,15 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
     }
     const joined = await runs.finish();
+    const marks = await bookmarks.finish();
+    for (let at = 0; at < marks.size; at += 24) {
+      signal.throwIfAborted();
+      const bytes = new Uint8Array(await storage.read(marks.position + at, 24)), view = new DataView(bytes.buffer);
+      view.setFloat64(0, Math.min(Math.max(0, last - Math.max(0, trim)), Math.max(0, view.getFloat64(0) - Math.max(0, trim))));
+      await storage.write(marks.position + at, bytes);
+    }
     return {position: joined.position + Math.max(0, trim), size: trim < 0 ? 0 : last - trim,
-      styles: await formats.finish(), trim: Math.max(0, trim), hasTabs, notes};
+      styles: await formats.finish(), trim: Math.max(0, trim), hasTabs, notes, bookmarks: marks};
   };
   const paragraph = async (first: number, end: number, heading: boolean, element: OdtListElement, properties: Awaited<ReturnType<typeof paragraphProperties>>) => {
     const span = await formattedText(first, end, heading, element);
@@ -541,6 +575,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       lastParagraph = blocks.snapshot().count;
       if (list?.bullet || list?.numbering) await blocks.setOdtList(list);
       await blocks.addFootnotes(span.notes);
+      if (span.bookmarks.size) {
+        await bookmarkBlocks.set(BigInt(lastParagraph * 2), BigInt(span.bookmarks.position));
+        await bookmarkBlocks.set(BigInt(lastParagraph * 2 + 1), BigInt(span.bookmarks.size));
+      }
       await blocks.paragraph(span, heading, span.styles, -span.trim, properties.alignment, {...properties.indent, ...(list?.indent ?? {firstLine: firstParagraph === lastParagraph ? properties.indent.firstLine : 0})}, stops);
       await blocks.setParagraphFill(lastParagraph, blocks.snapshot().count, properties.background);
       if (list) element.list = {label: "", indent: {left: list.indent.left, firstLine: 0}, tabStops: []};

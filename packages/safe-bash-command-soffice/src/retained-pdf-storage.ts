@@ -8,6 +8,7 @@ import type { RetainedImage } from "./retained-blocks.js";
 import { pdfPageIndices } from "./pdf-filter.js";
 import { pdfaCjkFont, pdfaMetadata, pdfaStandardFont, usePdfa } from "./pdfa.js";
 import { finalizeRetainedPdfa } from "./pdfa-flatten.js";
+import { SpanMap } from "./retained-office-xml.js";
 import { RetainedPdfTags } from "./retained-pdf-tags.js";
 import { docxImageRotationMatrix } from "./docx-image-rotation.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
@@ -45,6 +46,11 @@ async function* readChain(storage: PagedStorage, first: number, signal: AbortSig
 export class RetainedPdf {
   readonly tags: RetainedPdfTags | undefined;
   private readonly encoder = new TextEncoder();
+  private readonly destinations: SpanMap;
+  private readonly links: IntegerTable;
+  private readonly pageLinks: IntegerTable;
+  private linkCount = 0;
+  private pageLinkFirst = 0;
   private readonly outlines: IntegerTable;
   private outlineCount = 0;
   private readonly pageSizes: IntegerTable;
@@ -70,6 +76,9 @@ export class RetainedPdf {
   constructor(private readonly storage: PagedStorage, private readonly context: RetainedSofficeContext, tagged = false) {
     this.signal = context.signal;
     this.tags = tagged ? new RetainedPdfTags(storage, this.signal) : undefined;
+    this.destinations = new SpanMap(storage, this.signal);
+    this.links = new IntegerTable(storage);
+    this.pageLinks = new IntegerTable(storage);
     this.outlines = new IntegerTable(storage);
     this.pageSizes = new IntegerTable(storage);
     this.shapedLines = new IntegerTable(storage);
@@ -213,19 +222,15 @@ export class RetainedPdf {
     await this.annotations.append(this.encoder.encode(" >>\n"));
   }
   async link(uri: {position: number; size: number}, rect: readonly number[]): Promise<void> {
-    await this.annotations.append(this.encoder.encode(`<< /Type /Annot /Subtype /Link /Rect [${rect.map(formatPdfNumber).join(" ")}] /Border [0 0 0] /A << /Type /Action /S /URI /URI <FEFF`));
-    const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
-    const append = async (text: string) => {
-      let hex = "";
-      for (let index = 0; index < text.length; index++) hex += text.charCodeAt(index).toString(16).padStart(4, "0");
-      await this.annotations.append(this.encoder.encode(hex));
-    };
-    for (let offset = 0; offset < uri.size; offset += 4096) {
-      this.signal.throwIfAborted();
-      await append(decoder.decode(await this.storage.read(uri.position + offset, Math.min(4096, uri.size - offset)), {stream: true}));
-    }
-    await append(decoder.decode());
-    await this.annotations.append(this.encoder.encode("> >> >>\n"));
+    const values = [uri.position, uri.size, ...rect.map(value => Math.round(value * 1_000_000))];
+    for (const [field, value] of values.entries()) await this.links.set(BigInt(this.linkCount * 6 + field), BigInt(value));
+    this.linkCount++;
+  }
+  async bookmark(name: {position: number; size: number}, x: number, y: number): Promise<void> {
+    if (await this.destinations.get(name)) return;
+    const bytes = new Uint8Array(24), view = new DataView(bytes.buffer);
+    view.setFloat64(0, this.pageCount); view.setFloat64(8, x); view.setFloat64(16, y);
+    await this.destinations.set(name, {position: await this.storage.append(bytes), size: bytes.length});
   }
   async outline(level: number, title: AsyncIterable<Uint8Array>, y: number): Promise<void> {
     const bytes = new ByteChain(this.storage, this.signal), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
@@ -244,6 +249,9 @@ export class RetainedPdf {
     this.outlineCount++;
   }
   async finishPage(size?: {width: number; height: number}): Promise<void> {
+    await this.pageLinks.set(BigInt(this.pageCount * 2), BigInt(this.pageLinkFirst));
+    await this.pageLinks.set(BigInt(this.pageCount * 2 + 1), BigInt(this.linkCount));
+    this.pageLinkFirst = this.linkCount;
     if (this.tags) {
       await this.append(this.tags.end());
       await this.tags.finishPage(this.pageCount);
@@ -306,6 +314,7 @@ export class RetainedPdf {
   }
   async save(options: {title?: string; creator: string; width?: number; height?: number; filterOptions?: string | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
     const pageSize = this.pageSize.bind(this);
+    const {destinations, links, pageLinks} = this;
     const {storage, context, signal, encoder, pages, shapedLines, shapedLineCount, images, pageImages, imageCount, pageCount, unicodeMappings, pageAnnotations, pageGraphicsStates, standardFonts, embeddedFonts, outlines, tags} = this;
     let {outlineCount} = this;
     const unicode = unicodeMappings.size > 0;
@@ -402,6 +411,40 @@ export class RetainedPdf {
     }
     yield encoder.encode(" >>");
   }
+  async function* linkAnnotations(page: number) {
+    const first = Number(await pageLinks.get(BigInt(page * 2))), end = Number(await pageLinks.get(BigInt(page * 2 + 1)));
+    for (let row = first; row < end; row++) {
+      signal.throwIfAborted();
+      const position = Number(await links.get(BigInt(row * 6))), size = Number(await links.get(BigInt(row * 6 + 1)));
+      const internal = (await storage.read(position, 1))[0] === 35;
+      let destination: string | undefined;
+      if (internal) {
+        const target = await destinations.get({position: position + 1, size: size - 1});
+        if (!target) continue;
+        const bytes = await storage.read(target.position, target.size), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        const sourcePage = view.getFloat64(0), outputPage = selectedPages ? selectedPages.indexOf(sourcePage) : sourcePage;
+        if (outputPage < 0) continue;
+        destination = `[${6 + outputPage * 2} 0 R /XYZ ${formatPdfNumber(view.getFloat64(8))} ${formatPdfNumber(view.getFloat64(16))} null]`;
+      }
+      const rect: number[] = [];
+      for (let field = 2; field < 6; field++) rect.push(Number(await links.get(BigInt(row * 6 + field))) / 1_000_000);
+      yield encoder.encode(`<< /Type /Annot /Subtype /Link /Rect [${rect.map(formatPdfNumber).join(" ")}] /Border [0 0 0] /A << /Type /Action `);
+      if (destination) yield encoder.encode(`/S /GoTo /D ${destination}`);
+      else {
+        yield encoder.encode("/S /URI /URI <FEFF");
+        const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+        for (let at = 0; at < size; at += 4096) {
+          signal.throwIfAborted();
+          const value = decoder.decode(await storage.read(position + at, Math.min(4096, size - at)), {stream: at + 4096 < size});
+          let hex = "";
+          for (let i = 0; i < value.length; i++) hex += value.charCodeAt(i).toString(16).padStart(4, "0");
+          yield encoder.encode(hex);
+        }
+        yield encoder.encode(">");
+      }
+      yield encoder.encode(" >> >>\n");
+    }
+  }
   let kidsLength = 0; for await (const bytes of kids()) kidsLength += bytes.length;
   async function* objects(): AsyncGenerator<PdfRetainedOutputObject | PdfSerializedOutputObject> {
     yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...metadata, ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
@@ -430,9 +473,10 @@ export class RetainedPdf {
         yield encoder.encode(` >> /Contents ${7 + index * 2} 0 R`);
         if (tags) yield encoder.encode(` /StructParents ${index}`);
         const annotations = Number(await pageAnnotations.get(BigInt(selectedPages?.[index] ?? index)));
-        if (annotations) {
+        if (annotations || await pageLinks.get(BigInt(page * 2 + 1)) !== await pageLinks.get(BigInt(page * 2))) {
           yield encoder.encode(" /Annots [");
-          yield* readChain(storage, annotations, signal);
+          if (annotations) yield* readChain(storage, annotations, signal);
+          yield* linkAnnotations(page);
           yield encoder.encode("]");
         }
         yield encoder.encode(" >>");

@@ -7,7 +7,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { runSofficeCli, runSofficeFileCli } from "./index.js";
 
 for (const [extension, input] of [
-  ["txt", new TextEncoder().encode(Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join("\n"))],
+  ["txt", new TextEncoder().encode(Array.from({ length: 80 }, (_, i) => `Line ${i + 1}`).join("\n"))],
   ["xlsx", readFileSync(new URL("./fixtures/column-style.xlsx", import.meta.url))]
 ] as const)
 for (const route of ["buffered", "retained"]) it(`preserves ordered ${extension} PDF selections through ${route}`, async () => {

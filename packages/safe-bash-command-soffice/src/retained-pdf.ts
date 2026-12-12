@@ -135,6 +135,24 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (spacing) await pdf.append(`${spacing / scale} Tc\n`);
         const advance = await pdf.text(run.text, !!style.bold, size, style.italic, style.fontFamily) * scale + trackingWidth;
         await pdf.append("ET\n");
+        if (style.emphasis) {
+          let x = left + run.x;
+          for (const character of run.text) {
+            signal.throwIfAborted();
+            const segments = docxEmphasisPath(character, style.emphasis, x, baseline, size, !!style.bold, !!style.italic, style.fontFamily, scale);
+            if (segments.length) {
+              let path = "";
+              for (const segment of segments) {
+                if (segment.kind === "move") path += `${segment.x} ${segment.y} m\n`;
+                else if (segment.kind === "line") path += `${segment.x} ${segment.y} l\n`;
+                else if (segment.kind === "cubic") path += `${segment.x1} ${segment.y1} ${segment.x2} ${segment.y2} ${segment.x} ${segment.y} c\n`;
+                else if (segment.kind === "close") path += "h\n";
+              }
+              await pdf.append(`${rgb} rg\n${path}f*\n`);
+            }
+            x += docxRunWidth(character, size, !!style.bold, !!style.italic, style.fontFamily) * scale + spacing;
+          }
+        }
         if (style.underline) {
           const metrics = docxSingleUnderline(size, !!style.bold, !!style.italic, style.fontFamily), bottom = baseline - metrics.offset;
           await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + run.x} ${bottom} m ${left + run.x + ("tabWidth" in run ? run.tabWidth ?? advance : advance)} ${bottom} l S\n`);

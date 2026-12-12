@@ -105,7 +105,7 @@ jobs:
           git checkout -B stable-publication "$GITHUB_SHA"
           git push origin "HEAD:$publication_ref"
           node --input-type=module <<'JS'
-          import { readFileSync, appendFileSync, createWriteStream, mkdtempSync, rmSync } from 'node:fs';
+          import { readFileSync, writeFileSync, appendFileSync, createWriteStream, mkdtempSync, rmSync } from 'node:fs';
           import { pipeline } from 'node:stream/promises';
           import { createHash } from 'node:crypto';
           import { setTimeout } from 'node:timers/promises';
@@ -116,6 +116,8 @@ jobs:
           let analyzed = false;
           let releaseType;
           let npmPublished = false;
+          let packed;
+          let packedTarball;
           const hooks = new Set(['verifyConditions', 'analyzeCommits', 'verifyRelease', 'generateNotes', 'prepare', 'publish', 'addChannel', 'success', 'fail']);
           const plugins = await Promise.all(config.plugins.map(async (entry) => {
             const [name, options = {}] = Array.isArray(entry) ? entry : [entry];
@@ -124,12 +126,30 @@ jobs:
             const wrapped = Object.fromEntries(Object.entries(plugin).filter(([hook]) => hooks.has(hook)).map(([hook, fn]) => [hook, async (settings, context) => {
               // env-ci uses the real checked-out publication branch. Plugins keep the
               // authentic Actions context, including main's ref/SHA and OIDC provenance.
+              const env = { ...context.env, GITHUB_ACTIONS: process.env.GITHUB_ACTIONS };
+              let result;
               if (name === '@semantic-release/npm' && hook === 'publish') {
+                if (!packedTarball) throw new Error('Missing qualified root package archive.');
+                const integrity = 'sha512-' + createHash('sha512').update(readFileSync(packedTarball)).digest('base64');
+                if (integrity !== packed.integrity) throw new Error('Qualified root package archive changed before publication.');
+                const channel = context.nextRelease.channel || 'latest';
+                execFileSync('npm', ['publish', packedTarball, '--registry', 'https://registry.npmjs.org', '--tag', channel, '--provenance'], { env, stdio: 'inherit' });
+                result = { name: `npm package (@${channel} dist-tag)`, url: `https://www.npmjs.com/package/poe-code/v/${packed.version}`, channel };
+              } else {
+                result = await fn(settings, { ...context, env });
+              }
+              if (name === '@semantic-release/npm' && hook === 'prepare') {
                 const dependencies = JSON.parse(execFileSync('npm', ['query', '.bundled', '--workspaces=false'], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }));
                 await stageRootPackage(context.cwd, 'out/root-publication', dependencies);
-                settings = { ...settings, pkgRoot: 'out/root-publication' };
+                const manifestPath = 'out/root-publication/package.json';
+                const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+                manifest.gitHead = context.nextRelease.gitHead;
+                writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+                [packed] = JSON.parse(execFileSync('npm', ['pack', './out/root-publication', '--pack-destination', 'out', '--json', '--ignore-scripts'], { encoding: 'utf8', env }));
+                if (packed.name !== 'poe-code' || packed.version !== context.nextRelease.version) throw new Error('Packed root package identity differs from the selected release.');
+                packedTarball = 'out/' + packed.filename;
+                execFileSync('npm', ['run', 'smoke', '--', '--tarball', packedTarball], { env, stdio: 'inherit' });
               }
-              const result = await fn(settings, { ...context, env: { ...context.env, GITHUB_ACTIONS: process.env.GITHUB_ACTIONS } });
               if (hook === 'analyzeCommits') {
                 analyzed = true;
                 releaseType = result;
@@ -164,8 +184,8 @@ jobs:
                   context.logger.log(`Waiting for npm poe-code@${version} metadata and latest tag.`);
                   await setTimeout(10_000);
                 }
-                if (!metadata.dist?.integrity?.startsWith('sha512-') || !metadata.dist?.tarball) {
-                  throw new Error('Published npm metadata is missing the tarball or SHA512 integrity.');
+                if (metadata.dist?.integrity !== packed.integrity || !metadata.dist?.tarball) {
+                  throw new Error('Published npm metadata differs from the qualified root package archive.');
                 }
                 const tarballUrl = new URL(metadata.dist.tarball);
                 let tarball;

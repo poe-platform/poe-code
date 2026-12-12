@@ -166,8 +166,8 @@ export class RetainedPdf {
         await this.append(`ET\nq\n${typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${left} ${bottom - descent} ${glyph.advance} ${ascent + descent} re f\nQ\nBT\n`);
       }
       const color = style?.color ? [0, 2, 4].map(i => parseInt(style.color!.slice(i, i + 2), 16) / 255).join(" ") : "0.15 0.15 0.15";
-      if (style?.emboss) await this.emboss(docxEmbossPaths(glyph.unicode, left, bottom, glyph.size, !!style.bold, !!style.italic, style.fontFamily, 1, {font: glyph.font, id: glyph.id}), color);
-      if (style?.shadow && !style.emboss) {
+      if (style?.emboss || style?.imprint) await this.emboss(docxEmbossPaths(glyph.unicode, left, bottom, glyph.size, !!style.bold, !!style.italic, style.fontFamily, 1, {font: glyph.font, id: glyph.id}, style.imprint ? -0.3 : 0.3), color);
+      if (style?.shadow && !style.emboss && !style.imprint) {
         await this.append("ET\n");
         await this.append(serializeContentAst([docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left, bottom, glyph.size,
           docxShadowOffset(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font), style.color)]));
@@ -178,7 +178,7 @@ export class RetainedPdf {
         await this.append(serializeCosNodeBytes(cosString(glyph.actualText)));
         await this.append(" >> BDC\n");
       }
-      await this.append(`${style?.outline && !style.emboss ? `2 Tr\n0.25 w\n${color} RG\n1 1 1` : `0 Tr\n${(style?.emboss) && color === "0 0 0" ? "1 1 1" : color}`} rg\n/${resource.name} ${glyph.size} Tf\n1 0 0 1 ${left} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`);
+      await this.append(`${style?.outline && !style.emboss && !style.imprint ? `2 Tr\n0.25 w\n${color} RG\n1 1 1` : `0 Tr\n${(style?.emboss || style?.imprint) && color === "0 0 0" ? "1 1 1" : color}`} rg\n/${resource.name} ${glyph.size} Tf\n1 0 0 1 ${left} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`);
       if (glyph.actualText !== undefined) await this.append("EMC\n");
       if (style?.underline || style?.strike) {
         const doubleStrike = style.strike === "double" ? docxDoubleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;

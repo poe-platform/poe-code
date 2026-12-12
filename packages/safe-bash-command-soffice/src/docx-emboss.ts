@@ -6,8 +6,8 @@ import {docxRunWidth} from "./docx-run-size.js";
 const standardFonts = new Map<string, NonNullable<ResolvedPageFont["standardOutlines"]>>();
 
 /** One glyph at a time: relief is paint, never a second accessible text run.
- * Writer's 720dpi PDF device puts embossed relief three pixels right/down. */
-export function* docxEmbossPaths(text: string, x: number, y: number, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily, scale = 1, shaped?: {font: ParsedTrueTypeFont; id: number}): Generator<PdfPathSegment[]> {
+ * Writer's 720dpi PDF device puts relief three pixels right/down for emboss, left/up for engraving. */
+export function* docxEmbossPaths(text: string, x: number, y: number, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily, scale = 1, shaped?: {font: ParsedTrueTypeFont; id: number}, offset = 0.3): Generator<PdfPathSegment[]> {
   for (const character of text) {
     const selected = shaped?.font ?? docxPdfFont(character, bold, italic, family);
     let segments: PdfPathSegment[];
@@ -23,7 +23,7 @@ export function* docxEmbossPaths(text: string, x: number, y: number, size: numbe
       }
       segments = font.getGlyphOutline(character.codePointAt(0)!);
     }
-    const left = x + 0.3, bottom = y - 0.3;
+    const left = x + offset, bottom = y - offset;
     if (segments.length) yield segments.map(segment => {
       if (segment.kind === "close") return segment;
       const point = {...segment, x: left + segment.x * size * scale, y: bottom + segment.y * size};

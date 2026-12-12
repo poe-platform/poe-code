@@ -32,6 +32,8 @@ async function convert(input: Uint8Array, mode: typeof modes[number]) {
 // page as 484,704 pixels of the expected RGB at 72 dpi.
 for (const mode of modes)
 for (const [name, color] of [["green", [146, 208, 80, 255]], ["white", [255, 255, 255, 255]]] as const)
+// File SDK and alias share the command implementation; retain the green check.
+if (name === "green" || (mode !== "retained" && mode !== "libreoffice"))
 it(`preserves the blank Word ${name} page background (${mode})`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/page-background/${name}.docx`, import.meta.url)));
   const pdf = await convert(input, mode);

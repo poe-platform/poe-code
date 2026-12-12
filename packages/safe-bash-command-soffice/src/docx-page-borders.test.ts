@@ -42,7 +42,8 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
     }
   });
 
-  it(`preserves solid page frames without changing text layout (${mode})`, async () => {
+  // File SDK and alias wiring are covered by the native fixture above.
+  if (mode !== "file" && mode !== "libreoffice") it(`preserves solid page frames without changing text layout (${mode})`, async () => {
     for (const pages of [1, 2]) {
       const plain = await convert(document(false, pages)), framed = await convert(document(true, pages));
       assert.equal(plain.exitCode, 0, plain.stderr);

@@ -62,7 +62,8 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
     }
   });
 
-  it(`uses the last line and paragraph width, with absent/none controls (${mode})`, async () => {
+  // File SDK and alias keep the native fixture and one invalid-border check.
+  if (mode !== "file" && mode !== "libreoffice") it(`uses the last line and paragraph width, with absent/none controls (${mode})`, async () => {
     for (const style of ["single", "none", "nil", "absent"]) {
       const input = document(paragraph("First</w:t><w:br/><w:t>Last", '<w:ind w:left="720" w:firstLine="360"/>' + (style === "absent" ? "" : border(12, 9, "008000", style))) + paragraph("After"));
       const result = await convert(input);
@@ -83,7 +84,7 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
     }
   });
 
-  it(`keeps the final line and border on the same page (${mode})`, async () => {
+  if (mode !== "file" && mode !== "libreoffice") it(`keeps the final line and border on the same page (${mode})`, async () => {
     const filler = paragraph("Filler</w:t><w:br/><w:t>Filler</w:t><w:br/><w:t>Filler");
     const control = await convert(document(filler + paragraph("Target") + paragraph("After"), 4320));
     assert.equal(control.exitCode, 0, control.stderr);
@@ -98,7 +99,7 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
     assert.equal(display.glyphs.map(g => g.unicode).join(""), "TargetAfter");
   });
 
-  it(`draws an empty paragraph border without formatting the next paragraph (${mode})`, async () => {
+  if (mode !== "file" && mode !== "libreoffice") it(`draws an empty paragraph border without formatting the next paragraph (${mode})`, async () => {
     const result = await convert(document(paragraph("", border(4, 0, "auto")) + paragraph("After")));
     assert.equal(result.exitCode, 0, result.stderr);
     const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
@@ -108,14 +109,14 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
     assert.equal(display.glyphs.map(g => g.unicode).join(""), "After");
   });
 
-  for (const properties of [border(1), border(24, 32), border(24, 4, "broken"), border(24, 4, "FF0000", "double"), border().replace('w:space="4"', `w:space="${"0".repeat(65)}"`)])
+  for (const properties of mode === "file" || mode === "libreoffice" ? [border(1)] : [border(1), border(24, 32), border(24, 4, "broken"), border(24, 4, "FF0000", "double"), border().replace('w:space="4"', `w:space="${"0".repeat(65)}"`)])
     it(`rejects invalid paragraph borders atomically (${mode}, ${properties})`, async () => {
       const result = await convert(document(paragraph("Target", properties)));
       assert.notEqual(result.exitCode, 0);
       assert.match(result.stderr, /border/);
     });
 
-  it(`rejects a border that cannot fit with its final line (${mode})`, async () => {
+  if (mode !== "file" && mode !== "libreoffice") it(`rejects a border that cannot fit with its final line (${mode})`, async () => {
     const result = await convert(document(paragraph("Target", border(96, 31)), 4000));
     assert.notEqual(result.exitCode, 0);
     assert.match(result.stderr, /paragraph border/);

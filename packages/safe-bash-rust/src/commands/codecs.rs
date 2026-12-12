@@ -651,7 +651,7 @@ mod tests {
         use mcp_protocol_rust::json::{self, Value};
         use std::borrow::Cow;
         let fixture = json::parse(
-            include_bytes!("../../../safe-bash/tests/commands/fixtures/zip-crypto-infozip.json"),
+            include_bytes!("../../tests/fixtures/zip-crypto-infozip.json"),
             Default::default(),
         )
         .unwrap();

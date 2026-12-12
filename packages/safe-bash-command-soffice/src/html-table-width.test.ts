@@ -91,7 +91,7 @@ for (const route of ["command", "file"] as const) {
     assert.equal(display.glyphs.slice(-3).map(glyph => glyph.unicode).join(""), "BCD");
     assert.equal(new Set(cell.slice(0, 8).map(glyph => glyph.baselineY)).size, 1, "minimum-width word stays intact");
     assert.ok(new Set(cell.map(glyph => glyph.baselineY)).size > 1);
-    assert.ok(cell.every(glyph => glyph.bbox[0] >= rectangle.x && glyph.bbox[2] < neighbor.matrix[4] - 6));
+    assert.ok(cell.every(glyph => glyph.bbox[0] >= rectangle.x && glyph.bbox[2] < neighbor.matrix[4] - 1.4));
     assert.ok(neighbor.bbox[2] < rectangle.x + rectangle.width);
     assert.ok(display.glyphs.at(-2)!.bbox[3] < Math.min(...cell.map(glyph => glyph.bbox[1])));
   });

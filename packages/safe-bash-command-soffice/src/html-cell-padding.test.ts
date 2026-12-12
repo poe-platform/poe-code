@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {PdfDocument, encodePng} from "@poe-code/pdf-ast";
+import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {parseHtmlBlocks} from "./html.js";
+import {createSofficeCommand, runSofficeFileCli} from "./index.js";
+
+async function convert(body: string, route: "command" | "file") {
+  const fs = createMemoryFuseFileSystem();
+  const source = new TextEncoder().encode(`<!doctype html><html><body>${body}</body></html>`);
+  try {
+    await writeFuseFile(fs, "/input.html", source);
+    const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.html"];
+    const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}};
+    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) :
+      await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+        signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual(await readFuseFile(fs, "/input.html"), source);
+    const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf"));
+    assert.equal(pdf.pageCount, 1);
+    return pdf.getPage(0).evaluateDisplayList();
+  } finally {await fs.destroy();}
+}
+const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 0.051, `${actual} != ${expected}`);
+const style = 'style="font-family:Arial;font-size:12pt"';
+// Recorded LibreOffice WASM 2.7.2: omitted/0/2/8px insets are 1.4/0/1.5/6pt.
+// Positive pixel padding has Writer's 28-twip minimum. Cell spacing is independent.
+const cases = [["", 1.4], ['cellpadding="0"', 0], ['cellpadding="1"', 1.4],
+  ['cellpadding="2"', 1.5], ['cellpadding="8"', 6], ['cellspacing="0"', 1.4],
+  ['cellpadding="0" cellspacing="0"', 0]] as const;
+
+for (const route of ["command", "file"] as const) {
+  test(`HTML cellpadding controls horizontal and vertical PDF insets (${route})`, async () => {
+    const zero = await convert(`<p ${style}>Body</p><table border="0" cellpadding="0"><tr><td ${style}>Cell</td></tr></table>`, route);
+    for (const [attribute, padding] of cases) {
+      const display = await convert(`<p ${style}>Body</p><table border="0" ${attribute}><tr><td ${style}>Cell</td></tr></table>`, route);
+      assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "BodyCell");
+      near(display.glyphs[4]!.matrix[4] - display.glyphs[0]!.matrix[4], padding);
+      near(zero.glyphs[4]!.baselineY - display.glyphs[4]!.baselineY, padding);
+      near(display.glyphs[0]!.baselineY, zero.glyphs[0]!.baselineY);
+      assert.equal(display.paths.length, 0);
+    }
+  });
+
+  for (const width of ['', 'width="1"']) test(`HTML padding contributes to ${width ? "minimum" : "natural"} column and row sizes (${route})`, async () => {
+    const displays = [];
+    for (const [attribute, padding] of cases.slice(0, 5)) {
+      const display = await convert(`<table border="1" ${width} ${attribute} ${style}><tr><td>Wide</td><td>B</td></tr><tr><td>C</td><td>D</td></tr></table>`, route);
+      const rows = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
+      assert.equal(rows.length, 2);
+      assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "WideBCD");
+      near(display.glyphs[0]!.matrix[4], display.glyphs[5]!.matrix[4]);
+      near(display.glyphs[4]!.matrix[4], display.glyphs[6]!.matrix[4]);
+      near(display.glyphs[0]!.matrix[4] - rows[0]!.x, padding);
+      for (const [index, row] of rows.entries()) {
+        const glyphs = display.glyphs.slice(index ? 5 : 0, index ? 7 : 5);
+        assert.ok(glyphs.every(glyph => glyph.bbox[1] >= row.y + padding - 0.05 && glyph.bbox[3] <= row.y + row.height - padding + 0.05));
+      }
+      displays.push({display, rows, padding});
+    }
+    const zero = displays[1]!;
+    for (const {display, rows, padding} of displays) {
+      near(rows[0]!.width - zero.rows[0]!.width, 4 * padding);
+      near(rows[0]!.height - zero.rows[0]!.height, 2 * padding);
+      near(display.glyphs[4]!.matrix[4] - display.glyphs[0]!.matrix[4] -
+        (zero.display.glyphs[4]!.matrix[4] - zero.display.glyphs[0]!.matrix[4]), 2 * padding);
+    }
+  });
+
+  test(`HTML table padding stays local and contains large fonts and images (${route})`, async () => {
+    const png = Buffer.from(encodePng({width: 1, height: 1, data: Uint8Array.of(255, 0, 0, 255)})).toString("base64");
+    const displays = [];
+    for (const [attribute, padding] of cases.slice(0, 5)) {
+      const display = await convert(`<p ${style}>Body</p><table border="1" width="1" ${attribute}><tr><td style="font-family:Arial;font-size:36pt">Big</td><td><img src="data:image/png;base64,${png}" width="80" height="40"></td></tr><tr><td ${style}>Next</td><td>Peer</td></tr></table><table border="0"><tr><td ${style}>Default</td></tr></table><p ${style}>After</p>`, route);
+      const row = display.paths[0]!.segments[0]!;
+      assert.ok(row.kind === "rect");
+      const big = display.glyphs.slice(4, 7), picture = display.images[0]!;
+      assert.equal(big.map(glyph => glyph.unicode).join(""), "Big");
+      assert.ok(big.every(glyph => glyph.bbox[1] >= row.y + padding - 0.05 && glyph.bbox[3] <= row.y + row.height - padding + 0.05));
+      assert.deepEqual(picture.matrix.slice(0, 4), [60, 0, 0, 30]);
+      assert.ok(picture.matrix[4] >= Math.max(...big.map(glyph => glyph.bbox[2])) + padding);
+      near(picture.matrix[4] + picture.matrix[0] + padding, row.x + row.width);
+      near(picture.matrix[5] + picture.matrix[3] + padding, row.y + row.height);
+      assert.ok(picture.matrix[5] >= row.y + padding - 0.05);
+      const text = display.glyphs.map(glyph => glyph.unicode).join("");
+      assert.equal(text, "BodyBigNextPeerDefaultAfter");
+      near(display.glyphs[text.indexOf("Default")]!.matrix[4] - display.glyphs[0]!.matrix[4], 1.4);
+      near(display.glyphs[text.indexOf("After")]!.matrix[4], display.glyphs[0]!.matrix[4]);
+      assert.ok(display.glyphs[7]!.bbox[3] < row.y);
+      displays.push({width: row.width, padding});
+    }
+    for (const {width, padding} of displays) near(width - displays[1]!.width, 4 * padding);
+  });
+}
+
+test("HTML cellpadding preserves zero, defaults and the positive pixel minimum during parsing", () => {
+  for (const [attribute, padding] of cases) {
+    const blocks = parseHtmlBlocks(`<table ${attribute} width="1"><tr><td>Cell</td></tr></table><table><tr><td>Default</td></tr></table>`);
+    assert.deepEqual(blocks[0]!.cellParagraphs![0]![0]![0]!.margins, [padding, padding]);
+    assert.deepEqual(blocks[1]!.cellParagraphs![0]![0]![0]!.margins, [1.4, 1.4]);
+  }
+});
+
+test("HTML zero padding keeps empty fixed-width columns finite", async () => {
+  const body = '<table border="1" width="100" cellpadding="0"><tr><td></td><td></td></tr></table><p>After</p>';
+  assert.deepEqual(parseHtmlBlocks(body)[0]!.columnWidths, [37.5, 37.5]);
+  const display = await convert(body, "command");
+  const row = display.paths[0]!.segments[0]!;
+  assert.ok(row.kind === "rect");
+  near(row.width, 75);
+  assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "After");
+});
+
+test("HTML padding reduces wrapping space without changing line pitch or table width", async () => {
+  const text = "alpha beta alpha beta alpha beta";
+  const displays = [];
+  for (const padding of [0, 8]) {
+    const display = await convert(`<table border="1" width="120" cellpadding="${padding}" ${style}><tr><td>${text}</td></tr><tr><td>Next</td></tr></table>`, "command");
+    const row = display.paths[0]!.segments[0]!;
+    assert.ok(row.kind === "rect");
+    near(row.width, 90);
+    const glyphs = display.glyphs.slice(0, -4);
+    assert.equal(glyphs.map(glyph => glyph.unicode).join("").split(" ").join(""), text.split(" ").join(""));
+    const lines = [...new Set(glyphs.map(glyph => glyph.baselineY))];
+    for (let index = 1; index < lines.length; index++) near(lines[index - 1]! - lines[index]!, 13.8);
+    assert.ok(glyphs.every(glyph => glyph.bbox[2] <= row.x + row.width - padding * 0.75));
+    assert.ok(display.glyphs.at(-4)!.bbox[3] < row.y);
+    displays.push(lines.length);
+  }
+  assert.ok(displays[1]! > displays[0]!);
+});

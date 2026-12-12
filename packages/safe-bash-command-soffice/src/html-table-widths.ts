@@ -1,14 +1,14 @@
 import type { DocBlock } from "./html.js";
 import { docxRunWidth } from "./docx-run-size.js";
 
-export function htmlTableWidths(value: string | undefined, rows: string[][], cellStyles: NonNullable<DocBlock["cellStyles"]>, available?: number, paragraphs?: DocBlock["cellParagraphs"]): number[] | undefined {
+export function htmlTableWidths(value: string | undefined, rows: string[][], cellStyles: NonNullable<DocBlock["cellStyles"]>, cellPadding: number, available?: number, paragraphs?: DocBlock["cellParagraphs"]): number[] | undefined {
   const attribute = value?.trim();
   if (available === undefined && (!attribute || !Array.from(attribute).every(char => char >= "0" && char <= "9"))) return;
   const pixels = Number(attribute);
   if (available === undefined && (!Number.isSafeInteger(pixels) || pixels <= 0)) return;
   const minimums: number[] = [], maximums: number[] = [];
-  // Writer natural columns include 106 twips of cell spacing; retain numeric-width margins.
-  const padding = available === undefined ? 12 : 5.3;
+  // Keep the existing natural-column spacing separate from authored cell padding.
+  const padding = cellPadding * 2 + (available === undefined ? 0 : 2.5);
   for (const [rowIndex, row] of rows.entries()) for (const [column, text] of row.entries()) {
     const contents = paragraphs?.[rowIndex]?.[column];
     for (const paragraph of contents?.length ? contents : [{text, styles: cellStyles[rowIndex]?.[column] ?? []}]) {
@@ -24,7 +24,7 @@ export function htmlTableWidths(value: string | undefined, rows: string[][], cel
         maximum = Math.max(maximum, line);
         offset += character.length;
       }
-      const imageWidth = "image" in paragraph && paragraph.image ? paragraph.image.width + 12 : 0;
+      const imageWidth = "image" in paragraph && paragraph.image ? paragraph.image.width + padding : 0;
       minimums[column] = Math.max(minimums[column] ?? 0, Math.ceil((minimum + padding) * 20) / 20, imageWidth);
       maximums[column] = Math.max(maximums[column] ?? 0, Math.ceil((maximum + padding) * 20) / 20, imageWidth);
     }
@@ -46,7 +46,7 @@ export function htmlTableWidths(value: string | undefined, rows: string[][], cel
   if (requested <= minimum) return minimums;
   const maximum = maximums.reduce((sum, width) => sum + width, 0);
   // Beyond natural line widths, preserve the columns' content proportions.
-  if (requested >= maximum) return maximums.map(width => width * requested / maximum);
+  if (requested >= maximum) return maximums.map(width => maximum ? width * requested / maximum : requested / maximums.length);
   // While cells still wrap, distribute space according to their room to grow.
   return minimums.map((width, column) => width + (maximums[column]! - width) * (requested - minimum) / (maximum - minimum));
 }

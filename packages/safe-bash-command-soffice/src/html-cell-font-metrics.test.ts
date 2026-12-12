@@ -48,7 +48,7 @@ for (const route of ["command", "file"] as const) {
     near(glyphs[4]!.baselineY - glyphs[5]!.baselineY, 13.8);
     const row = paths.flatMap(path => path.segments).find(segment => segment.kind === "rect");
     assert.ok(row?.kind === "rect");
-    assert.ok(glyphs[5]!.baselineY - 2.55 >= row.y + 6, "final descenders clear the row's bottom padding");
+    assert.ok(glyphs[5]!.baselineY - 2.55 >= row.y + 1.4 - 0.001, "final descenders clear the row's bottom padding");
     assert.ok(glyphs[6]!.baselineY < row.y, "following row clears all text");
   });
 

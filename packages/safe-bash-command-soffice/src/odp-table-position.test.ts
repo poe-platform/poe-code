@@ -47,7 +47,7 @@ it("anchors two tables independently, including below the normal flow margin", a
 it("keeps Writer tables in document flow", async () => {
   const pdf = await convert([], "odt");
   assert.equal(pdf.glyphs.map(g => g.unicode).join(""), "A1B1A2B2A1B1A2B2");
-  assert.equal(pdf.glyphs[0]!.matrix[4], 60);
-  assert.equal(pdf.glyphs[8]!.matrix[4], 60);
+  assert.equal(pdf.glyphs[0]!.matrix[4], 61);
+  assert.equal(pdf.glyphs[8]!.matrix[4], 61);
   assert.ok(pdf.glyphs[8]!.baselineY < pdf.glyphs[6]!.baselineY);
 });

@@ -461,6 +461,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const flips = Number(await this.images.get(BigInt(index * 3 + 1)));
     return {alt: view.getFloat64(136) ? {position: view.getFloat64(128), size: view.getFloat64(136)} : undefined, margins: {left: view.getFloat64(88), top: view.getFloat64(96), right: view.getFloat64(104), bottom: view.getFloat64(112)}, continues: !!view.getFloat64(120), textOffset: Number(await this.images.get(BigInt(index * 3 + 2))), pagePosition: Number.isNaN(view.getFloat64(72)) ? undefined : {x: view.getFloat64(72), y: view.getFloat64(80)}, position: view.getFloat64(0), size: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), rotation: view.getFloat64(32), flipHorizontal: !!(flips & 1), flipVertical: !!(flips & 2), crop: [view.getFloat64(40), view.getFloat64(48), view.getFloat64(56), view.getFloat64(64)]};
   }
+  separateCellBorders = false;
   beginTable(): void { this.tableFirst = this.rowCount; this.columns = 0; }
   async cell(span: SofficeSnapshot & {styles?: SofficeSnapshot; trim?: number; alignments?: SofficeSnapshot}, numeric = false, text = !numeric, fill?: string, direction?: "tbRl" | "btLr", layout?: SofficeSnapshot, vertical?: DocxCellVertical, colSpan = 1, borders?: OdpCellBorders, rowSpan = 1): Promise<void> {
     if (borders) {
@@ -622,7 +623,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const indentBytes = indentPointer === undefined ? undefined : await storage.read(Number(indentPointer), 8);
     const indent = indentBytes ? new DataView(indentBytes.buffer, indentBytes.byteOffset, 8).getFloat64(0) : 0;
     const alignment = await this.tableAlignments.get(BigInt(snapshot.firstBlock + index));
-    return { rows, columns, headerRows, borders, columnWidths, indent, alignment: alignment === 1n ? "center" : alignment === 2n ? "right" : "left",
+    return { rows, columns, headerRows, borders, columnWidths, indent, separateCellBorders: this.separateCellBorders, alignment: alignment === 1n ? "center" : alignment === 2n ? "right" : "left",
       ...(hasCellBorders ? {async cellBorders(row: number, column: number): Promise<OdpCellBorders> {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const size = Number(await cellBorders.get(BigInt(cell * 2 + 1)));

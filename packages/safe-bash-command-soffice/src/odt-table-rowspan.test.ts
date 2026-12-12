@@ -73,11 +73,12 @@ for (const columns of [1, 2]) it(`retains a three-row merge across ${columns} co
     return start?.kind === "move" && end?.kind === "line" && start.y === end.y ? [{x1: start.x, x2: end.x, y: start.y}] : [];
   });
   for (const y of [mergedFill.y + 30, mergedFill.y + 60]) {
-    const lines = horizontal.filter(line => Math.abs(line.y - y) < 0.001);
-    assert.equal(lines.length, 2, "row separators stop on either side of the merged cell");
+    const lines = horizontal.filter(line => Math.abs(line.y - y) < 0.6);
+    assert.equal(lines.length, 4, "each adjacent cell paints its own inset edge without crossing the merge");
     assert.ok(lines.every(line => line.x2 < mergedFill.x + 1 || line.x1 > mergedFill.x + mergedFill.width - 1));
   }
-  assert.ok(horizontal.some(line => line.y === mergedFill.y && line.x1 < mergedFill.x && line.x2 > mergedFill.x + mergedFill.width));
+  assert.ok(horizontal.some(line => Math.abs(line.y - mergedFill.y - 0.55) < 0.001
+    && line.x1 === mergedFill.x && Math.abs(line.x2 - mergedFill.x - mergedFill.width + 0.05) < 0.001));
 });
 
 it("fits wrapped merged content in the combined rows without inflating the first row", async () => {

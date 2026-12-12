@@ -56,6 +56,28 @@ export class OdpTableBorderLines {
     return result;
   }
   async *rowLines(row: number, left: number, top: number, bottom: number, width: number, first: boolean, last: boolean): AsyncIterable<Line> {
+    if (this.table.separateCellBorders) {
+      const count = await this.table.cells(row);
+      for (let cell = 0, column = 0; cell < count; cell++) {
+        this.signal.throwIfAborted();
+        const borders = await this.table.cellBorders!(row, cell);
+        const span = await this.table.colSpan?.(row, cell) ?? 1;
+        const cellWidth = this.table.columnWidths?.slice(column, column + span).reduce((sum, value) => sum + value, 0) ?? width * span;
+        // Writer's inclusive twip rectangle ends one twip before the next cell.
+        const right = left + cellWidth - 1 / 20, lower = bottom + 1 / 20;
+        for (const side of ["top", "right", "bottom", "left"] as const) {
+          const border = borders[side];
+          if (!border) continue;
+          const horizontal = side === "top" || side === "bottom";
+          const x = side === "left" ? left + border.width / 2 : right - border.width / 2;
+          const y = side === "top" ? top - border.width / 2 : lower + border.width / 2;
+          yield {x1: horizontal ? left : x, y1: horizontal ? y : top,
+            x2: horizontal ? right : x, y2: horizontal ? y : lower, border};
+        }
+        left += cellWidth; column += span;
+      }
+      return;
+    }
     const cells = await this.row(row), above = first ? [] : await this.row(row - 1), below = last ? [] : await this.row(row + 1);
     const xs = [left];
     for (let column = 0; column < cells.length; column++) xs.push(xs[column]! + (this.table.columnWidths?.[column] ?? width));

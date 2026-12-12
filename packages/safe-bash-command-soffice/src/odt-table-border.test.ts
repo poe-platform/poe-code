@@ -19,20 +19,22 @@ async function convert(input: Uint8Array) {
   } finally { await fs.destroy(); }
 }
 
-it("preserves recorded Writer no-border and 2pt red borders without changing table content or geometry", async () => {
+it("preserves recorded Writer no-border and 2pt red borders inside each cell box", async () => {
   // Recorded @matbee/libreoffice-converter 2.7.2 / LibreOfficeDev 24.8.8.0.0:
   // explicit none emits no paths; authored 2pt solid #ff0000 emits red 2pt strokes.
   const plain = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-table-layout-plain.odt", import.meta.url))));
   const bordered = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-table-layout-border.odt", import.meta.url))));
   assert.equal(plain.paths.filter(path => path.strokeColor).length, 0);
   const paths = bordered.paths.filter(path => path.strokeColor);
-  assert.equal(paths.length, 6);
+  assert.equal(paths.length, 16);
   for (const path of paths) {
     assert.deepEqual(path.strokeColor, {r: 1, g: 0, b: 0});
     assert.equal(path.strokeWidth, 2);
   }
   assert.equal(plain.glyphs.map(glyph => glyph.unicode).join(""), "R1C1R1C2R2C1R2C2After");
-  assert.deepEqual(bordered.glyphs, plain.glyphs);
+  assert.equal(bordered.glyphs[0]!.matrix[4] - plain.glyphs[0]!.matrix[4], 2);
+  assert.equal(plain.glyphs[0]!.baselineY - bordered.glyphs[0]!.baselineY, 2);
+  assert.deepEqual(paths[0]!.segments, [{kind: "move", x: 54, y: 737}, {kind: "line", x: 197.95, y: 737}]);
 });
 
 function styled(attributes: string, parent = 'fo:border="2pt solid #ff0000"', defaults = "") {
@@ -77,4 +79,26 @@ for (const mode of ["cancel", "budget"] as const) it(`preserves existing output 
     assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
   } finally { await fs.destroy(); }
+});
+
+for (const [name, dx, dy, rowHeight, strokes] of [
+  ["all1", 1, 1, 28.8, 16], ["all4", 4, 4, 28.8, 16],
+  ["left4", 4, 0, 28.8, 4], ["top4", 0, 4, 28.8, 4],
+  ["padding6", 6, 6, 28.8, 0], ["border4-padding6", 10, 10, 33.8, 16]
+] as const) it(`matches recorded Writer border-box control ${name}`, async () => {
+  const plain = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-table-layout-plain.odt", import.meta.url))));
+  const result = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-cell-border-next-${name}.odt`, import.meta.url))));
+  assert.ok(Math.abs(result.glyphs[0]!.matrix[4] - plain.glyphs[0]!.matrix[4] - dx) < 0.01);
+  assert.ok(Math.abs(plain.glyphs[0]!.baselineY - result.glyphs[0]!.baselineY - dy) < 0.01);
+  assert.ok(Math.abs(result.glyphs[0]!.baselineY - result.glyphs[8]!.baselineY - rowHeight) < 0.01);
+  const paths = result.paths.filter(path => path.strokeColor);
+  assert.equal(paths.length, strokes);
+  if (name === "all4") {
+    assert.deepEqual(paths.slice(0, 4).map(path => path.segments), [
+      [{kind: "move", x: 54, y: 736}, {kind: "line", x: 197.95, y: 736}],
+      [{kind: "move", x: 195.95, y: 738}, {kind: "line", x: 195.95, y: 709.25}],
+      [{kind: "move", x: 54, y: 711.25}, {kind: "line", x: 197.95, y: 711.25}],
+      [{kind: "move", x: 56, y: 738}, {kind: "line", x: 56, y: 709.25}]
+    ]);
+  }
 });

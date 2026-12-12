@@ -811,6 +811,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     const tag = await index.name(element.name);
     if (tag === "frame") { await frame(element); continue; }
     if (tag === "table") {
+      blocks.separateCellBorders = !presentation;
       // Retain the loss of structure so editable exporters can reject atomically.
       for await (const part of index.elements(element.open + 1, element.end,
         ["table", "covered-table-cell", "table-cell", "table-row"], true, true)) {
@@ -862,6 +863,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           const styleName = await attribute(cell, "style-name", 4096), padding = await margins(styleName, "padding", true);
           const alignment = await verticalAlign(styleName, true);
           const borders = await cellBorders(styleName);
+          if (!presentation) for (const side of ["top", "right", "bottom", "left"] as const)
+            padding[side] = (padding[side] ?? 6) + (borders[side]?.width ?? 0);
           if (rowSpan > 1) merges[rowColumns] = {end: rows + rowSpan - 1, columns: colSpan, borders};
           covered = colSpan - 1; rowColumns += colSpan;
           await blocks.cell(await formattedText(cell.open + 1, cell.end, false, cell, true), false, true, await cellFill(styleName), undefined, undefined,

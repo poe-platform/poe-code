@@ -2,11 +2,12 @@ import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import {yieldTurn} from "safe-bash-contracts/yield";
 import type {RetainedTextBlocks} from "./retained-blocks.js";
 import {docxMathSize} from "./docx-math.js";
-import {docxFontAscent, docxFontDescent} from "./docx-font-height.js";
+import {docxFontAscent, docxFontDescent, docxParagraphAscent} from "./docx-font-height.js";
 import {docxRunWidth} from "./docx-run-size.js";
 
 /** Byte positions of line starts, kept in caller storage even for large cells. */
-export async function retainCellLines(storage: PagedStorage, text: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>> | undefined, width: number, signal: AbortSignal, impress = false) {
+export async function retainCellLines(storage: PagedStorage, text: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>> | undefined, width: number, signal: AbortSignal, mode: boolean | "writer" = false) {
+  const impress = mode === true, writer = mode === "writer";
   const widths = new IntegerTable(storage);
   const starts = new IntegerTable(storage), baselines = new IntegerTable(storage), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
   const iterator = styles?.[Symbol.asyncIterator]();
@@ -19,10 +20,10 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
   const finishLine = async (lineSize: number, lineDescent: number, lineWidth = inkWidth) => {
     await widths.set(BigInt(count), BigInt(Math.round(lineWidth * 1_000_000)));
     if (!lineSize) {
-      lineSize = impress ? deviceMetric(docxFontAscent(10)) : 10;
-      lineDescent = impress ? deviceMetric(docxFontDescent(10)) : 0;
+      lineSize = writer ? docxParagraphAscent(10) : impress ? deviceMetric(docxFontAscent(10)) : 10;
+      lineDescent = writer ? Math.round(docxFontDescent(10) * 20) / 20 : impress ? deviceMetric(docxFontDescent(10)) : 0;
     }
-    baseline += (impress ? previousDescent : previousSize * 0.5) + lineSize;
+    baseline += (impress || writer ? previousDescent : previousSize * 0.5) + lineSize;
     await baselines.set(BigInt(count), BigInt(Math.ceil(baseline * 1000)));
     previousSize = lineSize;
     previousDescent = lineDescent;
@@ -42,8 +43,8 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
         if (!blank && space) { wordStart = position; wordWidth = 0; beforeWordWidth = inkWidth; beforeWordSize = size; beforeWordDescent = descent; wordSize = wordDescent = 0; }
         const math = active?.math;
         const runSize = math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : active?.size ?? 10;
-        const ascent = impress ? deviceMetric(docxFontAscent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily)) : runSize;
-        const below = impress ? deviceMetric(docxFontDescent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily)) : 0;
+        const ascent = writer ? docxParagraphAscent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily) : impress ? deviceMetric(docxFontAscent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily)) : runSize;
+        const below = writer ? Math.round(docxFontDescent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily) * 20) / 20 : impress ? deviceMetric(docxFontDescent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily)) : 0;
         const advance = math ? math.width * docxMathSize : docxRunWidth(character, runSize, !!active?.bold, !!active?.italic, active?.fontFamily);
         if (math && advance > width) throw new Error("Unsupported DOCX equation: wider than the table cell");
         if (!blank && used && used + advance > width) {
@@ -68,5 +69,5 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
   for await (const bytes of text) { signal.throwIfAborted(); await consume(decoder.decode(bytes, {stream: true})); await yieldTurn(signal); }
   await consume(decoder.decode());
   await finishLine(size, descent);
-  return {starts, count, baselines, widths, height: baseline + (impress ? previousDescent + 72 / 2540 : Math.max(0, previousSize * 0.5 - 5))};
+  return {starts, count, baselines, widths, height: baseline + (writer ? previousDescent : impress ? previousDescent + 72 / 2540 : Math.max(0, previousSize * 0.5 - 5))};
 }

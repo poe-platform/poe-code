@@ -1,6 +1,6 @@
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { retainedInfoUpdates } from "./retained-info-updates.js";
 
@@ -128,4 +128,12 @@ it("preserves exact style matching, whitespace and overwritten oversized styles"
   }
   expect(styles).toEqual([undefined, "r", "D"]);
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
+// Exercise spill ownership without depending on the production cache capacity.
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const storage = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+  return { ...storage, PagedStorage: class extends storage.PagedStorage {
+    constructor(...args: ConstructorParameters<typeof storage.PagedStorage>) { super(args[0], args[1] ?? 1, args[2]); }
+  } };
 });

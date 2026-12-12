@@ -1,6 +1,6 @@
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, dictSet, dictDelete } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
@@ -101,4 +101,12 @@ for (const count of [1200, 2400]) it(`spills ${count} pending label branches thr
   const result = await createPdftkCommand().execute({ command: "pdftk", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
     signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { output.push(bytes.slice()); } }, stderr: { async write() {} } });
   expect(result.exitCode).toBe(0); expect(new TextDecoder().decode(Uint8Array.from(output.flatMap(chunk => Array.from(chunk))))).toBe(expected.stdout); expect(backingBytes).toBeGreaterThan(count * 32); expect(peak).toBeLessThanOrEqual(65536); expect(pending).toBe(0); expect(opened).toBe(closed); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
+// Exercise spill ownership without depending on the production cache capacity.
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const storage = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+  return { ...storage, PagedStorage: class extends storage.PagedStorage {
+    constructor(...args: ConstructorParameters<typeof storage.PagedStorage>) { super(args[0], args[1] ?? 1, args[2]); }
+  } };
 });

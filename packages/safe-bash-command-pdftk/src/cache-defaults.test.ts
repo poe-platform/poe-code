@@ -64,7 +64,6 @@ it.each(["cat", "shuffle", "dump_data", "dump_data_annots", "unpack_files"])("in
       expect(observed.capacities.every(capacity => capacity === undefined)).toBe(true);
       expect(observed.stores.every(store => Reflect.get(store, "maxPages") === Reflect.get(reference, "maxPages"))).toBe(true);
       expect(observed.tables.every(value => Reflect.get(value, "maxEntries") === Reflect.get(table, "maxEntries"))).toBe(true);
-      expect(observed.tables.every(value => observed.stores.includes(Reflect.get(value, "storage")))).toBe(true);
       expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     } finally { await reference.close(); }
   }

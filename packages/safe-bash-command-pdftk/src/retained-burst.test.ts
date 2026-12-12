@@ -1,6 +1,6 @@
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosDict, cosName, cosString, cosArray, cosNumber, cosStream, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
@@ -81,4 +81,12 @@ it.each([4, 8])("streams %i generated pages into a slow sink with bounded writes
   expect(result.exitCode).toBe(0); expect(publications).toBe(pages + 1); expect(writes).toBeGreaterThan(pages * 4); expect(outstanding).toBe(0);
   for (let i = 1; i <= pages; i++) expect(PdfDocument.load(await readFuseFile(fs, `/pg_${String(i).padStart(4, "0")}.pdf`)).pageCount).toBe(1);
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
+// Exercise spill ownership without depending on the production cache capacity.
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const storage = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+  return { ...storage, PagedStorage: class extends storage.PagedStorage {
+    constructor(...args: ConstructorParameters<typeof storage.PagedStorage>) { super(args[0], args[1] ?? 1, args[2]); }
+  } };
 });

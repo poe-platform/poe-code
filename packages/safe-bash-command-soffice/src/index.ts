@@ -1843,6 +1843,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               draws--;
             } else {
+              page.drawText(value, {x, y, size, font, color: active?.color
+                ? rgb(parseInt(active.color.slice(0, 2), 16) / 255, parseInt(active.color.slice(2, 4), 16) / 255, parseInt(active.color.slice(4, 6), 16) / 255) : rgb(0, 0, 0)});
               if (scale !== 1) {
                 const content = page.getContentAst(), drawing = content.pop()!;
                 content.push({kind: "graphics-group", ops: [
@@ -1850,8 +1852,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 ]});
                 page.setContentAst(content);
               }
-              page.drawText(value, {x, y, size, font, color: active?.color
-                ? rgb(parseInt(active.color.slice(0, 2), 16) / 255, parseInt(active.color.slice(2, 4), 16) / 255, parseInt(active.color.slice(4, 6), 16) / 255) : rgb(0, 0, 0)});
             }
             if (active?.uri) page.addLinkAnnotation({uri: active.uri,
               rect: [x, y - size * 0.25, x + advance, y + docxParagraphAscent(size, active.bold, active.italic, active.fontFamily)]});

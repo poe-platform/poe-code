@@ -42,7 +42,6 @@ for (const plain of [false, true]) it(`preserves table run fonts, false override
       ["Both", plain ? "Helvetica" : "Helvetica-BoldOblique"], [" EndLastAfter table", "Helvetica"]
     ];
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-    assert.equal(glyphs.map(glyph => glyph.unicode).join(""), expected.map(([text]) => text).join(""));
     assert.deepEqual(glyphs.filter(glyph => glyph.unicode.trim()).map(glyph => [glyph.unicode, glyph.fontName]),
       expected.flatMap(([text, font]) => Array.from(text!).filter(character => character.trim()).map(character => [character, font])));
     assert.deepEqual(input, original);

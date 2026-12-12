@@ -13,6 +13,10 @@ const cases = seeds.flatMap(seed => {
   return Array.from({ length: 8 }, (_, index) => ({ seed, index,
     value: 1 + randomInt(random, 8), resize: randomInt(random, 4) }));
 });
+// Different seed draws can produce identical guest inputs. Retain the first reproducer.
+const distinctCases = cases.filter((entry, index) => cases.findIndex(other => other.value === entry.value && other.resize === entry.resize) === index);
+const disposalCases = cases.filter((entry, index) => cases.findIndex(other => other.value === entry.value && other.resize % 2 === entry.resize % 2) === index);
+const cancellationCases = cases.filter((entry, index) => cases.findIndex(other => other.seed === entry.seed && other.value === entry.value) === index);
 
 function budget() {
   return new Budget({ maxSteps: 10_000, maxCallDepth: 32, arrayLength: 128,
@@ -35,7 +39,7 @@ async function qualify(source: string, expected: unknown, seed: number, replay =
   }
 }
 
-it.each(cases)("Proxy resize seed=$seed case=$index", async ({ seed, value, resize }) => {
+it.each(distinctCases)("Proxy resize seed=$seed case=$index", async ({ seed, value, resize }) => {
   const source = `const events=[];const a=[${value},2,3,4];
 const length=new Proxy({valueOf(){events.push('convert');return ${resize}}},
 {get(t,k,r){events.push(String(k));return Reflect.get(t,k,r)}});
@@ -46,7 +50,7 @@ a.length=length;return [a.length,events,a.join(',')];`;
   await qualify(source, expected, seed, true);
 });
 
-it.each(cases)("async disposal finally seed=$seed case=$index", async ({ seed, value, resize }) => {
+it.each(disposalCases)("async disposal finally seed=$seed case=$index", async ({ seed, value, resize }) => {
   const abrupt = resize % 2 === 1;
   const source = `const events=[];async function f(){try{
 await using resource={async [Symbol.asyncDispose](){events.push('dispose:start');await 0;events.push('dispose:end')}};
@@ -56,7 +60,7 @@ let result;try{result=await f()}catch(e){result=e}return [result,events];`;
   await qualify(source, [value, ["body", "dispose:start", "dispose:end", "finally", "finally:end"]], seed, true);
 });
 
-it.each(cases)("eval closure snapshot seed=$seed case=$index", async ({ seed, value, resize }) => {
+it.each(distinctCases)("eval closure snapshot seed=$seed case=$index", async ({ seed, value, resize }) => {
   const source = `let x=${value};const f=eval("()=>++x");const before=f();await 0;
 const values=[];for(let i=0;i<${resize + 1};i++)values.push(f());return [before,x,values];`;
   const expected = [value + 1, value + resize + 2,
@@ -65,7 +69,7 @@ const values=[];for(let i=0;i<${resize + 1};i++)values.push(f());return [before,
   await qualify(source, expected, seed, true);
 });
 
-it.each(cases)("module cycle TLA seed=$seed case=$index", async ({ seed, value, resize }) => {
+it.each(distinctCases)("module cycle TLA seed=$seed case=$index", async ({ seed, value, resize }) => {
   const sources: Record<string, string> = {
     root: `import {read} from 'leaf';export function base(){return ${value}};await 0;export const result=read()+${resize}`,
     leaf: "import {base} from 'root';await 0;export function read(){return base()}"
@@ -78,7 +82,7 @@ it.each(cases)("module cycle TLA seed=$seed case=$index", async ({ seed, value, 
   expect(result, `seed=${seed}; sources=${JSON.stringify(sources)}`).toMatchObject({ ok: true, returnValue: { result: value + resize } });
 });
 
-it.each(cases)("weak shared cancellation seed=$seed case=$index", async ({ seed, value }) => {
+it.each(cancellationCases)("weak shared cancellation seed=$seed case=$index", async ({ seed, value }) => {
   const controller = new AbortController();
   const reason = new Error(`seed=${seed}: cancel`);
   const source = `import {stop} from 'cap';const key={};const map=new WeakMap([[key,${value}]]);

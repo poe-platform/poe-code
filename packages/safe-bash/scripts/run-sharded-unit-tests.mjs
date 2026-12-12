@@ -39,7 +39,6 @@ function walkFiles(fileSystem, baseDir, relDir = "", results = []) {
     .sort((a, b) => a.name.localeCompare(b.name));
   for (const entry of entries) {
     if (["node_modules", "dist", ".git", ".turbo", ".cache", "out", "target", "coverage"].includes(entry.name)) continue;
-    if (entry.isDirectory() && ["tests", "test", "fixtures", "benchmarks", "docs", "examples", "integration", "conformance", "stress"].includes(entry.name)) continue;
     if (entry.name.endsWith(".tsbuildinfo") || [".test.ts", ".test.mjs", ".spec.ts", ".schema-test.ts"].some(suffix => entry.name.endsWith(suffix))) continue;
     const relPath = relDir ? path.posix.join(relDir, entry.name) : entry.name;
     assert.ok(!entry.isSymbolicLink(), `Symlink cache input: ${path.join(baseDir, relPath)}`);

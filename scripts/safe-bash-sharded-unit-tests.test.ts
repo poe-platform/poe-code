@@ -29,6 +29,22 @@ function createSafeBashFixture() {
 }
 
 describe("safe-bash sharded unit runner", () => {
+  it.each(["tests/helpers.ts", "tests/fixtures/expected.json", "tests/integration/native.txt"])("reruns a cached test after %s changes", input => {
+    const fileSystem = createSafeBashFixture();
+    const root = "/repo/packages/safe-bash";
+    fileSystem.mkdirSync(`${root}/${input.slice(0, input.lastIndexOf("/"))}`, { recursive: true });
+    fileSystem.writeFileSync(`${root}/${input}`, "first reference");
+    let calls = 0;
+    const run = () => runSafeBashShardedUnitTests({ root, fileSystem, env: {}, files: ["src/a.test.ts"],
+      spawn: () => { calls++; return { status: 0 }; } });
+    expect(run()).toBe(0);
+    expect(run()).toBe(0);
+    expect(calls).toBe(1);
+    fileSystem.writeFileSync(`${root}/${input}`, "changed reference");
+    expect(run()).toBe(0);
+    expect(calls).toBe(2);
+  });
+
   it("keys isolated checks from published pins without reading dependency workspaces", () => {
     const fileSystem = createSafeBashFixture();
     const root = "/repo/packages/safe-bash";

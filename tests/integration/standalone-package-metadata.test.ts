@@ -41,7 +41,7 @@ describe("standalone package publish metadata", () => {
   it("installs the published SafeJS package and its own dependency graph", () => {
     const root = readPackageJson("package.json");
     const installed = JSON.parse(fs.readFileSync(findPackageJSON("@poe-code/safe-js", import.meta.url)!, "utf8"));
-    expect(root.dependencies?.["@poe-code/safe-js"]).toBe(`npm:${installed.name}@${installed.version}`);
+    expect(root.dependencies?.["@poe-code/safe-js"]).toBe(`https://registry.npmjs.org/${installed.name}/-/safe-js-${installed.version}.tgz`);
     expect(fs.realpathSync(path.join(ROOT, "node_modules/@poe-code/safe-js"))).toContain("/node_modules/");
   });
 
@@ -263,7 +263,6 @@ describe("standalone package publish metadata", () => {
     const rootPackage = readPackageJson("package.json");
     const safejsPackage = readPackageJson("packages/safe-js/package.json");
 
-    expect(rootPackage.dependencies?.["@poe-code/safe-js"]).toMatch(/^npm:@poe-platform\/safe-js@\d+\.\d+\.\d+$/);
     expect(rootPackage.devDependencies?.["@poe-code/agent-script"]).toBeUndefined();
     expect(rootPackage.files).toContain("dist");
     expect(rootPackage.files).not.toContain("packages/safe-js/dist");

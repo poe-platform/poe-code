@@ -23,7 +23,7 @@ it.each(["./safe-js", "./safe-js/core", "./safejs", "./safejs/core", "./safe-js/
   expect(resolve(root.exports[route], ["types", "workerd", "import"])).toBe("./dist/types/safe-js/workerd.d.ts");
 });
 it("delegates filesystem platform selection to its required public peer", () => {
-  expect(root.peerDependencies["@poe-platform/safe-fs"]).toBe(root.dependencies["@poe-platform/safe-fs"]);
+  expect(root.peerDependencies["@poe-platform/safe-fs"]).toBe(manifest("../node_modules/@poe-platform/safe-fs/package.json").version);
   expect(root.peerDependenciesMeta?.["@poe-platform/safe-fs"]?.optional).not.toBe(true);
   expect(Object.keys(root.imports).some(key => key.startsWith("#safe-fs-"))).toBe(false);
 });

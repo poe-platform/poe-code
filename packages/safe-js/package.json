@@ -101,7 +101,10 @@
     "test:conformance": "tsx test/conformance/command.ts",
     "typecheck:fs": "node scripts/fs-type-contract.mjs",
     "test:workerd": "node --test scripts/workerd.test.mjs",
-    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts",
+    "pretest:release": "node scripts/numberformat-data.mjs && npm run typecheck:fs",
+    "test:release": "cd ../.. && vitest run packages/safe-js/src/portable-api.test.ts packages/safe-js/src/run.test.ts packages/safe-js/src/realm.test.ts packages/safe-js/src/realm.source-modules.test.ts packages/safe-js/src/run.snapshot.test.ts packages/safe-js/src/interp/cancel.test.ts packages/safe-js/test/integration/budgets.test.ts packages/safe-js/src/modules/source-authority.test.ts",
+    "posttest:release": "cd ../.. && vitest run --config vitest.package-scripts.config.ts scripts/package-safe-js-portable.test.ts scripts/workerd-safe-js.test.ts"
   },
   "files": [
     "dist",

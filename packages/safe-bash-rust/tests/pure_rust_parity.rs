@@ -752,7 +752,7 @@ fn fd_executes_matches_during_traversal_and_stops_at_the_result_limit() {
             "fd -I -tf -q --search-path missing --search-path tree",
             0,
             "",
-            "fd: ENOENT: no such file or directory, stat '/work/missing'\n",
+            "fd: ENOENT: missing entry\n",
         ),
     ] {
         let (mut shell, fs) = new_pure_rust_shell(BTreeMap::new());

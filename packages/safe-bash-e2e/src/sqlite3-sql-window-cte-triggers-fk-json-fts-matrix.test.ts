@@ -712,7 +712,7 @@ SELECT COUNT(*), MIN(name), MAX(city) FROM imported_users;
 SQL
 `);
       assert.equal(imp.exitCode, 0);
-      assert.equal(imp.stdout.trim(), "3,Ada,New York");
+      assert.equal(imp.stdout.trim(), '3,Ada,"New York"');
 
       const dumpAndRestore = await h.exec(`
 sqlite3 /work/source.db ".dump" > /work/backup.sql

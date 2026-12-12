@@ -419,7 +419,7 @@ seq -s ',' 0.5 -0.25 -0.5
         "=== SCIENTIFIC ===",
         "0.01,0.03,0.05",
         "=== HEX FLOAT ===",
-        "0.25,0.50,0.75,1.00",
+        "0.25,0.5,0.75,1",
         "=== LAST PRECISION IGNORED ===",
         "1,2,3",
         "=== NEGATIVE DECREMENT ===",

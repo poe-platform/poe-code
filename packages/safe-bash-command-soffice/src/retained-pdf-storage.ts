@@ -423,6 +423,7 @@ export class RetainedPdf {
     const source = selectedPages?.[page] ?? page;
     await outputAnnotations.set(BigInt(page), BigInt(nextAnnotation));
     nextAnnotation += Number(await pageAnnotations.get(BigInt(source * 2 + 1))) - Number(await pageAnnotations.get(BigInt(source * 2)));
+    nextAnnotation += Number(await pageLinks.get(BigInt(source * 2 + 1))) - Number(await pageLinks.get(BigInt(source * 2)));
   }
   const structureRoot = nextAnnotation;
   const tree = new IntegerTable(storage), ancestors: {level: number; index: number}[] = [{level: 0, index: 0}];
@@ -462,7 +463,7 @@ export class RetainedPdf {
     }
     yield encoder.encode(" >>");
   }
-  async function* linkAnnotations(page: number) {
+  async function* linkAnnotations(page: number, firstObject: number) {
     const first = Number(await pageLinks.get(BigInt(page * 2))), end = Number(await pageLinks.get(BigInt(page * 2 + 1)));
     for (let row = first; row < end; row++) {
       signal.throwIfAborted();
@@ -477,23 +478,26 @@ export class RetainedPdf {
         if (outputPage < 0) continue;
         destination = `[${6 + outputPage * 2} 0 R /XYZ ${formatPdfNumber(view.getFloat64(8))} ${formatPdfNumber(view.getFloat64(16))} null]`;
       }
-      const rect: number[] = [];
-      for (let field = 2; field < 6; field++) rect.push(Number(await links.get(BigInt(row * 6 + field))) / 1_000_000);
-      yield encoder.encode(`<< /Type /Annot /Subtype /Link /Rect [${rect.map(formatPdfNumber).join(" ")}] /Border [0 0 0] /A << /Type /Action `);
-      if (destination) yield encoder.encode(`/S /GoTo /D ${destination}`);
-      else {
-        yield encoder.encode("/S /URI /URI <FEFF");
-        const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
-        for (let at = 0; at < size; at += 4096) {
-          signal.throwIfAborted();
-          const value = decoder.decode(await storage.read(position + at, Math.min(4096, size - at)), {stream: at + 4096 < size});
-          let hex = "";
-          for (let i = 0; i < value.length; i++) hex += value.charCodeAt(i).toString(16).padStart(4, "0");
-          yield encoder.encode(hex);
+      async function* body() {
+        const rect: number[] = [];
+        for (let field = 2; field < 6; field++) rect.push(Number(await links.get(BigInt(row * 6 + field))) / 1_000_000);
+        yield encoder.encode(`<< /Type /Annot /Subtype /Link /Rect [${rect.map(formatPdfNumber).join(" ")}] /Border [0 0 0] /A << /Type /Action `);
+        if (destination) yield encoder.encode(`/S /GoTo /D ${destination}`);
+        else {
+          yield encoder.encode("/S /URI /URI <FEFF");
+          const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+          for (let at = 0; at < size; at += 4096) {
+            signal.throwIfAborted();
+            const value = decoder.decode(await storage.read(position + at, Math.min(4096, size - at)), {stream: at + 4096 < size});
+            let hex = "";
+            for (let i = 0; i < value.length; i++) hex += value.charCodeAt(i).toString(16).padStart(4, "0");
+            yield encoder.encode(hex);
+          }
+          yield encoder.encode(">");
         }
-        yield encoder.encode(">");
+        yield encoder.encode(" >> >>\n");
       }
-      yield encoder.encode(" >> >>\n");
+      yield {objectNumber: firstObject + row - first, body};
     }
   }
   async function* metadataText(value: string | {position: number; size: number} | undefined) {
@@ -575,7 +579,9 @@ export class RetainedPdf {
             signal.throwIfAborted();
             yield encoder.encode(`${Number(await outputAnnotations.get(BigInt(index))) + note - firstNote} 0 R `);
           }
-          yield* linkAnnotations(page);
+          for await (const link of linkAnnotations(page, Number(await outputAnnotations.get(BigInt(index))) + end - firstNote)) {
+            yield encoder.encode(`${link.objectNumber} 0 R `);
+          }
           yield encoder.encode("]");
         }
         yield encoder.encode(" >>");
@@ -661,6 +667,10 @@ export class RetainedPdf {
           length: Number(await annotations.get(BigInt(note * 2 + 1))),
           chunks: readChain(storage, Number(await annotations.get(BigInt(note * 2))), signal)
         }};
+      }
+      for await (const link of linkAnnotations(source, Number(await outputAnnotations.get(BigInt(page))) + end - first)) {
+        let length = 0; for await (const bytes of link.body()) length += bytes.length;
+        yield {objectNumber: link.objectNumber, generationNumber: 0, body: {length, chunks: link.body()}};
       }
     }
     if (tags) yield* tags.objects(structureRoot, outputPages, selectedPages);

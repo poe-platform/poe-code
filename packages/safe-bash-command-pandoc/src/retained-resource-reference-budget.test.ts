@@ -19,20 +19,10 @@ it.each(["html5", "rtf", "odt"].flatMap(to => ["file", "data", "search", "intrin
   const options = {from: ["intrinsic", "removed"].includes(kind) ? "rtf" : "json", to, ...(kind === "removed" ? {filters: [{kind: "lua" as const, path: "/filter.lua"}]} : {}), ...(to === "html5" ? {embedResources: true} : {}), ...(kind === "search" ? {resourcePath: ["/missing", "/images"]} : {})};
   for (const outputBytes of [undefined, 0, 1000]) {
   let success = false;
-  let required = 0;
-  if (kind === "removed") {
-    const original = ExecutionContext.prototype.charge;
-    const charge = vi.spyOn(ExecutionContext.prototype, "charge").mockImplementation(function(this: ExecutionContext, ...args) {
-      const result = original.apply(this, args);
-      if (args[0] === "references") required = Math.max(required, 2000000 - this.remaining("references"));
-      return result;
-    });
-    try {await convert([input], options, {resourceFiles: resourceFilesFor(fs), limits: {references: 2000000, ...(outputBytes === undefined ? {} : {outputBytes})}, filters: createLuaFilterCapability({readStream: () => [new TextEncoder().encode("function Image(el) return {} end")]})}).catch(() => {});}
-    finally {charge.mockRestore();}
-    expect(required).toBeGreaterThan(2);
-  }
+  // Recorded Lua-removal thresholds, including HTML's early zero-output limit.
+  const required = to === "html5" && outputBytes !== 0 ? 82 : 75;
   // RTF hex emission repeats one charge site per byte; retain both sides of each transition.
-  const quotas = kind === "removed" ? [required - 2, required - 1, required, required + 1]
+  const quotas = kind === "removed" ? [required - 2, required - 1, required]
     : to !== "rtf" ? Array.from({length: 2000}, (_, index) => index)
     : kind === "data" ? [...Array.from({length: 67}, (_, index) => index), 202, 203, 204, 205, 341, 342, 343, 344, 345]
     : kind === "intrinsic" ? [...Array.from({length: 28}, (_, index) => index), 163, 164, 165, 166, 167]
@@ -60,6 +50,7 @@ it.each(["html5", "rtf", "odt"].flatMap(to => ["file", "data", "search", "intrin
       }
     } finally {acquire.mockRestore(); readFile.mockRestore();}
     expect(await readFuseDirectory(fs, "/spill")).toEqual([]);
+    if (kind === "removed") expect(success, String(references)).toBe(references === required);
     if (success) break;
   }
   expect(success).toBe(true);

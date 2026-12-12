@@ -1,3 +1,4 @@
+import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { runKerning } from "./pptx-kerning.js";
 import { htmlTableWidths } from "./html-table-widths.js";
 import { createTrueTypeFontHandle } from "@poe-code/pdf-ast";
@@ -1879,10 +1880,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     for (const kind of ["header", "footer"] as const) {
       let top = kind === "header" ? finalLayout.headerY : finalLayout.footerY;
       for (const line of finalLayout[kind]) {
-        const baseline = top - line.height + 4;
+        const baseline = top - (line.ascent ?? line.height - 4);
         for (const run of line.runs) {
           if ("text" in run) {
-            const baseline = top - line.height + 4 + (run.baselineRise ?? 0);
+            const baseline = top - (line.ascent ?? line.height - 4) + (run.baselineRise ?? 0);
             const color = run.color ?? "000000";
             const font = runFont(run.fontFamily, !!run.bold, !!run.italic, run.text), size = run.size ?? 11;
             const paint = {r: Number.parseInt(color.slice(0, 2), 16) / 255, g: Number.parseInt(color.slice(2, 4), 16) / 255, b: Number.parseInt(color.slice(4, 6), 16) / 255};
@@ -2146,6 +2147,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
   const stories: DocxStories = {header: [], footer: [], margins: pageSize.margins};
   let story: DocxStoryContent | undefined, storyFirstLine = true, footerLineDescent = 0;
   let storyKind: "header" | "footer" = "header";
+  let storyLineSpacing: DocxLineSpacing | undefined;
   let storyAlignment: "left" | "center" | "right" = "left";
   let leftIndent = 0, firstLineIndent = 0;
   let lineSpacing: DocBlock["lineSpacing"];
@@ -2184,12 +2186,15 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
       else if (step.kind === "font-write") fonts.set(step.index, step.value);
       else if (step.kind === "color-write") colors.set(step.index, step.value);
       else if (step.kind === "header" || step.kind === "footer") {
-        if (step.active) { story = new DocxStoryContent(612 - pageSize.margins.left - pageSize.margins.right, 792); storyKind = step.kind; storyAlignment = "left"; storyFirstLine = true; footerLineDescent = 0;
+        if (step.active) { story = new DocxStoryContent(612 - pageSize.margins.left - pageSize.margins.right, 792); storyKind = step.kind; storyAlignment = "left"; storyLineSpacing = undefined; storyFirstLine = true; footerLineDescent = 0;
           if (storyKind === "header") delete stories.headerAscent; else delete stories.footerDescent; }
         else if (story) { story.finish(); stories[storyKind] = story.parts; story = undefined; }
       }
       else if (story && step.kind === "text") {
-        if (storyAlignment !== (step.alignment ?? "left")) { storyAlignment = step.alignment ?? "left"; story.align(storyAlignment); }
+        if (storyAlignment !== (step.alignment ?? "left") || storyLineSpacing?.line !== step.lineSpacing?.line || storyLineSpacing?.rule !== step.lineSpacing?.rule) {
+          storyAlignment = step.alignment ?? "left"; storyLineSpacing = step.lineSpacing;
+          story.align(storyAlignment, storyLineSpacing);
+        }
         if (step.value === "\n") { story.endLine(); storyFirstLine = false; footerLineDescent = 0; }
         else {
           const fontFamily = step.font === -1 ? "Times-Roman" : docxFontFamilies[fonts.get(step.font) ?? 0]!;

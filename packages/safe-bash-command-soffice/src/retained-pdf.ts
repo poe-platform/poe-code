@@ -1519,11 +1519,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     for (const kind of ["header", "footer"] as const) {
       let top = kind === "header" ? finalLayout.headerY : finalLayout.footerY;
       for (const line of finalLayout[kind]) {
-        const baseline = top - line.height + 4;
+        const baseline = top - (line.ascent ?? line.height - 4);
         for (const run of line.runs) {
           signal.throwIfAborted();
           if ("text" in run) {
-            const baseline = top - line.height + 4 + (run.baselineRise ?? 0);
+            const baseline = top - (line.ascent ?? line.height - 4) + (run.baselineRise ?? 0);
             const color = run.color ?? "000000";
             const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
             await pdf.append(`q\n${rgb} rg\nBT\n1 0 0 1 ${finalLayout.left + run.x} ${baseline} Tm\n`);

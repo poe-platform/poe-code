@@ -1,0 +1,506 @@
+[
+  {
+    "name": "rtf-mixed-line-metrics-body-first12-last36-font0",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 \\pard\\f0\\fs24 FIRST\\line {\\f0\\fs72 SECOND}\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 83.25,
+        "size": 12.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 119.6,
+        "size": 36.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-mixed-line-metrics-body-first12-last36-font1",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 \\pard\\f0\\fs24 FIRST\\line {\\f1\\fs72 SECOND}\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 83.25,
+        "size": 12.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 119.45,
+        "size": 36.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-mixed-line-metrics-body-first36-last12-font0",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 \\pard\\f0\\fs72 FIRST\\line {\\f0\\fs24 SECOND}\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 105.8,
+        "size": 36.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 124.65,
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-mixed-line-metrics-body-first36-last12-font1",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 \\pard\\f0\\fs72 FIRST\\line {\\f1\\fs24 SECOND}\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 105.8,
+        "size": 36.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 124.6,
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-mixed-line-metrics-body-first24-last8-font0",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 \\pard\\f0\\fs48 FIRST\\line {\\f0\\fs16 SECOND}\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 94.55,
+        "size": 24.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 107.1,
+        "size": 8.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-mixed-line-metrics-body-first24-last8-font1",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 \\pard\\f0\\fs48 FIRST\\line {\\f1\\fs16 SECOND}\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 94.55,
+        "size": 24.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 107.1,
+        "size": 8.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-mixed-line-metrics-body-first8-last24-font0",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 \\pard\\f0\\fs16 FIRST\\line {\\f0\\fs48 SECOND}\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 79.5,
+        "size": 8.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 103.75,
+        "size": 24.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-mixed-line-metrics-body-first8-last24-font1",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 \\pard\\f0\\fs16 FIRST\\line {\\f1\\fs48 SECOND}\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 79.5,
+        "size": 8.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 103.6,
+        "size": 24.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-header-metrics-first12-last36-font0-head36-body12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header\\pard\\f0\\fs24 FIRST\\line {\\f0\\fs72 SECOND}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 47.25,
+        "size": 12.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 83.6,
+        "size": 36.0
+      },
+      {
+        "text": "Body",
+        "baseline": 102.45,
+        "size": 12.0
+      },
+      {
+        "text": "Next",
+        "baseline": 116.25,
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-header-metrics-first12-last36-font1-head36-body12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header\\pard\\f0\\fs24 FIRST\\line {\\f1\\fs72 SECOND}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 47.25,
+        "size": 12.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 83.45,
+        "size": 36.0
+      },
+      {
+        "text": "Body",
+        "baseline": 102.45,
+        "size": 12.0
+      },
+      {
+        "text": "Next",
+        "baseline": 116.25,
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-header-metrics-first36-last12-font0-head36-body12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header\\pard\\f0\\fs72 FIRST\\line {\\f0\\fs24 SECOND}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 69.8,
+        "size": 36.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 88.65,
+        "size": 12.0
+      },
+      {
+        "text": "Body",
+        "baseline": 102.45,
+        "size": 12.0
+      },
+      {
+        "text": "Next",
+        "baseline": 116.25,
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-header-metrics-first36-last12-font1-head36-body12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header\\pard\\f0\\fs72 FIRST\\line {\\f1\\fs24 SECOND}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 69.8,
+        "size": 36.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 88.6,
+        "size": 12.0
+      },
+      {
+        "text": "Body",
+        "baseline": 102.45,
+        "size": 12.0
+      },
+      {
+        "text": "Next",
+        "baseline": 116.25,
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-header-metrics-first24-last8-font0-head36-body12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header\\pard\\f0\\fs48 FIRST\\line {\\f0\\fs16 SECOND}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 58.55,
+        "size": 24.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 71.1,
+        "size": 8.0
+      },
+      {
+        "text": "Body",
+        "baseline": 84.05,
+        "size": 12.0
+      },
+      {
+        "text": "Next",
+        "baseline": 97.85,
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-header-metrics-first24-last8-font1-head36-body12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header\\pard\\f0\\fs48 FIRST\\line {\\f1\\fs16 SECOND}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 58.55,
+        "size": 24.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 71.1,
+        "size": 8.0
+      },
+      {
+        "text": "Body",
+        "baseline": 84.05,
+        "size": 12.0
+      },
+      {
+        "text": "Next",
+        "baseline": 97.85,
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-header-metrics-first8-last24-font0-head36-body12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header\\pard\\f0\\fs16 FIRST\\line {\\f0\\fs48 SECOND}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 43.5,
+        "size": 8.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 67.75,
+        "size": 24.0
+      },
+      {
+        "text": "Body",
+        "baseline": 84.05,
+        "size": 12.0
+      },
+      {
+        "text": "Next",
+        "baseline": 97.85,
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-header-metrics-first8-last24-font1-head36-body12",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\header\\pard\\f0\\fs16 FIRST\\line {\\f1\\fs48 SECOND}\\par}\\pard\\f0\\fs24 Body\\par Next\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 43.5,
+        "size": 8.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 67.6,
+        "size": 24.0
+      },
+      {
+        "text": "Body",
+        "baseline": 84.05,
+        "size": 12.0
+      },
+      {
+        "text": "Next",
+        "baseline": 97.85,
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-mixed-line-metrics-footer-first12-last36-font0",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs24 FIRST\\line {\\f0\\fs72 SECOND}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 712.05,
+        "size": 12.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 748.4,
+        "size": 36.0
+      },
+      {
+        "text": "Body",
+        "baseline": 83.25,
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-mixed-line-metrics-footer-first12-last36-font1",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs24 FIRST\\line {\\f1\\fs72 SECOND}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 712.05,
+        "size": 12.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 748.25,
+        "size": 36.0
+      },
+      {
+        "text": "Body",
+        "baseline": 83.25,
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-mixed-line-metrics-footer-first36-last12-font0",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs72 FIRST\\line {\\f0\\fs24 SECOND}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 734.6,
+        "size": 36.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 753.45,
+        "size": 12.0
+      },
+      {
+        "text": "Body",
+        "baseline": 83.25,
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-mixed-line-metrics-footer-first36-last12-font1",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs72 FIRST\\line {\\f1\\fs24 SECOND}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 734.6,
+        "size": 36.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 753.4,
+        "size": 12.0
+      },
+      {
+        "text": "Body",
+        "baseline": 83.25,
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-mixed-line-metrics-footer-first24-last8-font0",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs48 FIRST\\line {\\f0\\fs16 SECOND}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 741.75,
+        "size": 24.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 754.3,
+        "size": 8.0
+      },
+      {
+        "text": "Body",
+        "baseline": 83.25,
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-mixed-line-metrics-footer-first24-last8-font1",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs48 FIRST\\line {\\f1\\fs16 SECOND}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 741.75,
+        "size": 24.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 754.3,
+        "size": 8.0
+      },
+      {
+        "text": "Body",
+        "baseline": 83.25,
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-mixed-line-metrics-footer-first8-last24-font0",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs16 FIRST\\line {\\f0\\fs48 SECOND}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 726.7,
+        "size": 8.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 750.95,
+        "size": 24.0
+      },
+      {
+        "text": "Body",
+        "baseline": 83.25,
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "rtf-mixed-line-metrics-footer-first8-last24-font1",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720 {\\footer \\pard\\f0\\fs16 FIRST\\line {\\f1\\fs48 SECOND}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "spans": [
+      {
+        "text": "FIRST",
+        "baseline": 726.7,
+        "size": 8.0
+      },
+      {
+        "text": "SECOND",
+        "baseline": 750.8,
+        "size": 24.0
+      },
+      {
+        "text": "Body",
+        "baseline": 83.25,
+        "size": 12.0
+      }
+    ]
+  }
+]

@@ -1,5 +1,5 @@
 import type { DocxIndent } from "./docx-indent.js";
-import type { DocxLineSpacing } from "./docx-line-spacing.js";
+import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
@@ -17,6 +17,8 @@ export interface DocxStoryStyle { spaceExpansion?: number; baselineRise?: number
 
 export interface DocxStoryLine<Image> {
   height: number;
+  /** Baseline below the line top; height also includes descent and spacing. */
+  ascent?: number;
   runs: ({text: string; x: number; tabWidth?: number; breakSpace?: number} & DocxStoryStyle | {image: Image; x: number; width: number; height: number})[];
 }
 
@@ -50,9 +52,9 @@ export class DocxStoryContent<Image = never> {
   private field: { instruction: string; result: boolean; style: DocxStoryStyle; styled: boolean } | undefined;
   private readonly bounds: DocxStoryLines<Image>;
   constructor(private readonly width: number, private readonly height: number) { this.bounds = new DocxStoryLines<Image>(width, height); }
-  align(alignment: "left" | "center" | "right"): void {
+  align(alignment: "left" | "center" | "right", lineSpacing?: DocxLineSpacing): void {
     this.bounds.alignment = alignment;
-    this.parts.push({alignment});
+    this.parts.push({alignment, ...(lineSpacing ? {lineSpacing} : {})});
   }
   addRow(cells: DocxStoryCell<Image>[]): void {
     this.finish();
@@ -127,11 +129,11 @@ export class DocxStoryContent<Image = never> {
   }
 }
 
-export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal"): DocxStoryLine<Image>[] {
+export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics = false): DocxStoryLine<Image>[] {
   const result: DocxStoryLine<Image>[] = [];
-  let lines = new DocxStoryLines<Image>(width, height), usedHeight = 0;
+  let lines = new DocxStoryLines<Image>(width, height, 0, fontMetrics), usedHeight = 0;
   for (const part of parts) {
-    if ("alignment" in part) lines.alignment = part.alignment;
+    if ("alignment" in part) { lines.alignment = part.alignment; lines.lineSpacing = part.lineSpacing; }
     else if ("text" in part) lines.add(part.text, part);
     else if ("field" in part) lines.add(part.field === "PAGE" ? formatCounter(page, part.numberFormat === "ROMAN" ? "upperRoman" : part.numberFormat === "roman" ? "lowerRoman" : pageNumberFormat) : String(total), part);
     else if ("image" in part) lines.addImage(part.image, part.width, part.height);
@@ -141,7 +143,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       const row: DocxStoryLine<Image>[] = [{height: 15, runs: []}];
       let x = 0;
       for (const cell of part.row) {
-        for (const [index, line] of renderDocxStory(cell.parts, cell.width, height - usedHeight, page, total, pageNumberFormat).entries()) {
+        for (const [index, line] of renderDocxStory(cell.parts, cell.width, height - usedHeight, page, total, pageNumberFormat, fontMetrics).entries()) {
           const target = row[index] ??= {height: 15, runs: []};
           target.height = Math.max(target.height, line.height);
           target.runs.push(...line.runs.map(run => ({...run, x: x + run.x})));
@@ -151,7 +153,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       result.push(...row);
       usedHeight += row.reduce((sum, line) => sum + line.height, 0);
       if (usedHeight > height) throw new Error("DOCX header/footer does not fit on the page");
-      lines = new DocxStoryLines<Image>(width, height - usedHeight);
+      lines = new DocxStoryLines<Image>(width, height - usedHeight, 0, fontMetrics);
     }
   }
   result.push(...lines.lines);
@@ -179,6 +181,7 @@ export class DocxStoryLines<Image = never> {
   readonly lines: DocxStoryLine<Image>[] = [];
   alignment: "left" | "center" | "right" | "both" = "left";
   doNotExpandShiftReturn = false;
+  lineSpacing: DocxLineSpacing | undefined;
   tabStops: readonly DocxTabStop[] = [];
   private hasTab = false;
   private overflowingSpace = 0;
@@ -192,7 +195,7 @@ export class DocxStoryLines<Image = never> {
   private lineHeight = 0;
   private usedHeight = 0;
   private style: DocxStoryStyle = {};
-  constructor(private readonly maximum: number, private readonly height: number, firstLine = 0) {
+  constructor(private readonly maximum: number, private readonly height: number, firstLine = 0, private readonly fontMetrics = false) {
     if (maximum < 11) throw new Error("DOCX header/footer has no usable page width");
     if (firstLine >= maximum) throw new Error("Unsupported DOCX paragraph indent: no text width");
     this.width = firstLine; this.textX = firstLine;
@@ -350,7 +353,7 @@ export class DocxStoryLines<Image = never> {
     if (this.usedHeight + this.lineHeight > this.height) throw new Error("DOCX header/footer does not fit on the page");
   }
   endLine(height = this.lineHeight || 15, justify = false): void {
-    if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
+    if (!this.fontMetrics && this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     this.flushText();
     if (justify && this.alignment === "both" && !this.hasTab) {
       const gaps = this.runs.reduce((count, run) => count + ("text" in run ? run.text.split(" ").length - 1 : 0), 0);
@@ -373,7 +376,31 @@ export class DocxStoryLines<Image = never> {
     }
     const offset = (this.maximum - this.right - this.width) * (this.alignment === "center" ? 0.5 : this.alignment === "right" ? 1 : 0);
     for (const run of this.runs) run.x += offset;
-    this.lines.push({height, runs: this.runs});
+    let ascent: number | undefined;
+    if (this.fontMetrics) {
+      // Adjacent baselines span this line's descent and the next line's ascent.
+      // Resolve both from the complete line, including raised text and images.
+      ascent = 0;
+      let descent = 0;
+      for (const run of this.runs) {
+        if ("text" in run) {
+          const size = run.size ?? 11, rise = run.baselineRise ?? 0;
+          const above = docxParagraphAscent(size, run.bold, run.italic, run.fontFamily);
+          ascent = Math.max(ascent, above + rise);
+          descent = Math.max(descent, docxFontHeight(size, run.bold, run.italic, run.fontFamily) - above - rise);
+        } else ascent = Math.max(ascent, run.height);
+      }
+      if (!this.runs.length) {
+        ascent = docxParagraphAscent(11);
+        descent = docxFontHeight(11) - ascent;
+      }
+      const natural = ascent + descent;
+      height = docxLineAdvance(natural, this.lineSpacing);
+      if (this.lineSpacing?.rule === "exact") ascent = Math.trunc(height * 20 * 4 / 5) / 20;
+      else if (this.lineSpacing?.rule === "atLeast") ascent += height - natural;
+      if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
+    }
+    this.lines.push({height, ...(ascent === undefined ? {} : {ascent}), runs: this.runs});
     this.usedHeight += height;
     this.hasTab = false;
     this.previousCharacter = "";
@@ -389,19 +416,19 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   const contentWidth = stories.columnGap === undefined ? storyWidth : (storyWidth - stories.columnGap * ((stories.columnCount ?? 2) - 1)) / (stories.columnCount ?? 2);
   if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
   if (contentWidth < 11) throw new Error("DOCX header/footer leaves no usable body area");
-  const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat);
-  const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat);
+  const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, stories.headerAscent !== undefined);
+  const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat, stories.footerDescent !== undefined);
   // Reserve the widest page number before placing body content.
-  const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat);
+  const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, stories.headerAscent !== undefined);
   const headerHeight = reservedHeader.reduce((sum, line) => sum + line.height, 0);
-  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat).reduce((sum, line) => sum + line.height, 0);
+  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, stories.footerDescent !== undefined).reduce((sum, line) => sum + line.height, 0);
   // Imported RTF headers retain their font ascent; Writer emits the PDF baseline in tenths.
   const headerY = header.length && stories.headerAscent !== undefined
-    ? Math.round((height - margins.header - stories.headerAscent) * 10) / 10 + header[0]!.height - 4
+    ? Math.round((height - margins.header - stories.headerAscent) * 10) / 10 + (header[0]!.ascent ?? header[0]!.height - 4)
     : height - margins.header;
   const renderedFooterHeight = footer.reduce((sum, line) => sum + line.height, 0);
-  let footerY = stories.footerDescent === undefined ? margins.footer - 1 + renderedFooterHeight
-    : Math.round((margins.footer + stories.footerDescent) * 10) / 10 + renderedFooterHeight - 4;
+  let footerY = stories.footerDescent === undefined || !footer.length ? margins.footer - 1 + renderedFooterHeight
+    : Math.round((margins.footer + stories.footerDescent) * 10) / 10 + renderedFooterHeight - (footer.at(-1)!.height - footer.at(-1)!.ascent!);
   if (stories.footerMinHeight !== undefined && footer.length) {
     const first = footer[0]!, last = footer.at(-1)!;
     let ascent = 0, descent = 0;
@@ -432,7 +459,7 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     // Reserve the unrounded text frame, independently of PDF baseline rounding.
     // The body renderer adds its own resolved ascent below this occupied edge.
     headerBottom = height - margins.header - stories.headerAscent
-      - headerHeight + reservedHeader[0]!.height - descent;
+      - headerHeight + last.height - last.ascent! + reservedHeader[0]!.ascent! - descent;
   }
   const top = Math.min(height - margins.top, headerBottom) - baselineInset;
   // RTF footers consume the authored bottom-margin spacing as they grow.

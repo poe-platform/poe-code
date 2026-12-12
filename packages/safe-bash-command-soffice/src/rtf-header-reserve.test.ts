@@ -9,8 +9,8 @@ import cases from "./rtf-header-reserve-cases.json" with { type: "json" };
 for (const runs of [String.raw`\f1\fs72 Tall\f0\fs24 small`, String.raw`\f0\fs24 small\f1\fs72 Tall`]) cases.push({
   name: `mixed final header runs ${runs}`,
   input: String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}{\f1 Times New Roman;}}\paperw12240\paperh15840\margt1440\margb1440\headery720{\header\pard\f0\fs48 FIRST\line ${runs}\par}\pard\f0\fs24 Body\par Next\par}`,
-  // First ascent 22.55, final line advance 41.4, deepest descent 7.75.
-  baselines: [58.5, 99.9, 118.95, 132.75]
+  // Adjacent descent/ascent give 38.7pt pitch; final descent is 7.75.
+  baselines: [58.5, 97.2, 116.25, 130.05]
 });
 
 // Recorded LibreOffice WASM 24.8.8.0.0 baselines, measured from the page top.

@@ -51,6 +51,7 @@ export class RetainedRtfText {
     const stories: DocxStories<never> = {header: [], footer: [], margins};
     let story: DocxStoryContent | undefined, storyFirstLine = true, footerLineDescent = 0;
     let storyKind: "header" | "footer" = "header";
+    let storyLineSpacing: DocxLineSpacing | undefined;
     let storyAlignment: "left" | "center" | "right" = "left";
     const fonts = new IntegerTable(storage), colors = new IntegerTable(storage), links = new IntegerTable(storage);
     const uriSpans = new RetainedSpans(storage, signal);
@@ -156,13 +157,16 @@ export class RetainedRtfText {
       else if (step.kind === "color-write") { await colors.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
       else if (step.kind === "font-write") { await fonts.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
       else if (step.kind === "header" || step.kind === "footer") {
-        if (step.active) { story = new DocxStoryContent(612 - margins.left - margins.right, 792); storyKind = step.kind; storyAlignment = "left"; storyFirstLine = true; footerLineDescent = 0;
+        if (step.active) { story = new DocxStoryContent(612 - margins.left - margins.right, 792); storyKind = step.kind; storyAlignment = "left"; storyLineSpacing = undefined; storyFirstLine = true; footerLineDescent = 0;
           if (storyKind === "header") delete stories.headerAscent; else delete stories.footerDescent; }
         else if (story) { story.finish(); stories[storyKind] = story.parts; story = undefined; }
         next = steps.next();
       }
       else if (story && step.kind === "text") {
-        if (storyAlignment !== (step.alignment ?? "left")) { storyAlignment = step.alignment ?? "left"; story.align(storyAlignment); }
+        if (storyAlignment !== (step.alignment ?? "left") || storyLineSpacing?.line !== step.lineSpacing?.line || storyLineSpacing?.rule !== step.lineSpacing?.rule) {
+          storyAlignment = step.alignment ?? "left"; storyLineSpacing = step.lineSpacing;
+          story.align(storyAlignment, storyLineSpacing);
+        }
         if (step.value === "\n") { story.endLine(); storyFirstLine = false; footerLineDescent = 0; }
         else {
           const fontFamily = step.font === -1 ? "Times-Roman" : docxFontFamilies[Number(await fonts.get(BigInt(step.font)) ?? 0n)]!;

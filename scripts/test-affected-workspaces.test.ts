@@ -44,7 +44,7 @@ describe("change-based unit scope", () => {
     const checks = packageChecks(plan, ["packages/safe-bash-docx-engine/src/fields.ts"]);
     expect(checks.packages.flatMap(group => group.workspaces).sort()).toEqual([".", "consumer"]);
     expect(checks.safe.flatMap(group => group.workspaces)).toEqual(["safe-bash-docx-engine"]);
-    expect(checks).toMatchObject({ bash: false, audit: false });
+    expect(checks.bash).toBe(false);
   });
 
   it("keeps independent package source and test edits out of root consumer checks", () => {

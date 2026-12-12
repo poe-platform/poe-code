@@ -124,9 +124,9 @@ test("HTML nonnumeric table widths retain existing geometry", async () => {
   }
 });
 
-for (const failure of ["input limit", "output limit", "cancellation"] as const) test(`width-constrained HTML preserves input and existing output on ${failure}`, async () => {
+for (const width of [' width="100"', ""]) for (const failure of ["input limit", "output limit", "cancellation"] as const) test(`HTML table${width} preserves input and existing output on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const source = new TextEncoder().encode('<table width="100"><tr><td>alpha beta gamma delta</td><td>B</td></tr></table>');
+  const source = new TextEncoder().encode(`<table${width}><tr><td>alpha beta gamma delta</td><td>B</td></tr></table>`);
   const previous = Uint8Array.of(1, 2, 3);
   try {
     await writeFuseFile(fs, "/input.html", source); await writeFuseFile(fs, "/input.pdf", previous);
@@ -138,4 +138,44 @@ for (const failure of ["input limit", "output limit", "cancellation"] as const) 
     assert.deepEqual(await readFuseFile(fs, "/input.html"), source);
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
   } finally {await fs.destroy();}
+});
+
+for (const route of ["command", "file"] as const) {
+  // Recorded LibreOffice WASM 2.7.2: first-cell origin 58.2pt in all controls.
+  for (const [text, origin] of [["A", 71.5], ["AAAAAAAAAAAA", 159.55], ["WWWWWWWWWWWW", 199.4]] as const) {
+    test(`HTML natural table measures ${text} (${route})`, async () => {
+      const display = await convert(`<table border="0"><tr><td style="font-family:Arial;font-size:12pt">${text}</td><td style="font-family:Arial;font-size:12pt">Z</td></tr></table>`, route);
+      assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), text + "Z");
+      assert.ok(Math.abs(display.glyphs.at(-1)!.matrix[4] - display.glyphs[0]!.matrix[4] - (origin - 58.2)) < 0.1);
+      assert.equal(new Set(display.glyphs.map(glyph => glyph.baselineY)).size, 1);
+      assert.equal(display.paths.length, 0);
+    });
+  }
+  test(`HTML natural columns use widest row and effective styles (${route})`, async () => {
+    const display = await convert('<table border="1" style="font-family:Arial;font-size:12pt"><tr><td>A</td><td>Z</td></tr><tr><td>WWWWWWWWWWWW</td><td>Z</td></tr></table>', route);
+    const neighbors = display.glyphs.filter(glyph => glyph.unicode === "Z");
+    assert.equal(neighbors[0]!.matrix[4], neighbors[1]!.matrix[4]);
+    assert.ok(Math.abs(neighbors[0]!.matrix[4] - display.glyphs[0]!.matrix[4] - 141.2) < 0.1);
+  });
+  for (const text of ["alpha beta gamma delta ".repeat(20).trim(), "W".repeat(150)]) {
+    test(`HTML natural table bounds and wraps ${text.slice(0, 10)} (${route})`, async () => {
+      const display = await convert(`<table border="1"><tr><td>${text}</td><td>Z</td></tr></table>`, route);
+      const rectangle = display.paths[0]!.segments[0]!;
+      assert.equal(rectangle.kind, "rect");
+      if (rectangle.kind !== "rect") return;
+      assert.ok(rectangle.width <= 526.95);
+      assert.ok(new Set(display.glyphs.map(glyph => glyph.baselineY)).size > 1);
+      assert.equal(display.glyphs.map(glyph => glyph.unicode).join("").split(" ").join(""), (text + "Z").split(" ").join(""));
+      assert.ok(display.glyphs.every(glyph => glyph.bbox[2] <= rectangle.x + rectangle.width + 1));
+    });
+  }
+}
+
+test("HTML natural table retains cell image dimensions", async () => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC";
+  const display = await convert(`<table border="1"><tr><td><img src="data:image/png;base64,${png}" width="160" height="80"></td><td>Z</td></tr></table>`, "command");
+  assert.equal(display.images.length, 1);
+  assert.deepEqual(display.images[0]!.matrix.slice(0, 4), [120, 0, 0, 60]);
+  assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "Z");
+  assert.ok(display.glyphs[0]!.matrix[4] >= display.images[0]!.matrix[4] + 120);
 });

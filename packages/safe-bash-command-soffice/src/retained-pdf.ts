@@ -858,7 +858,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       count++; wordBytes = 0; wordUnits = 0; wordDecimal = undefined; ascent = 0; descent = 0; natural = 0; hasImage = false;
     };
-    let previousCharacter = "", previousStyle = paragraphStyle;
+    let previousCharacter = "", previousStyle = paragraphStyle, previousPaintSize = size;
     const scan = async (value: string) => {
       for (const character of value) {
         const point = character.codePointAt(0)!;
@@ -878,9 +878,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const kern = continuesRunKerning(previousStyle, active) && active && !active.math && !active.image && !active.pageField
           && !previousStyle?.math && !previousStyle?.image && !previousStyle?.pageField
           && active.verticalAlign === previousStyle?.verticalAlign && active.smallCaps === previousStyle?.smallCaps && !bidi
-          ? runKerning(previousCharacter, display, active.bold ?? heading, !!active.italic, active.fontFamily) * paintSize : 0;
+          ? runKerning(previousCharacter, display, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * previousPaintSize : 0;
         const kernUnits = Math.round(kern * unitScale);
         previousStyle = active;
+        previousPaintSize = paintSize;
         previousCharacter = character === "\n" || character === "\t" ? "" : display;
         if (character !== "\u00a0" && !character.trim() && !active?.preserveSpace) {
           await finishWord();
@@ -1220,7 +1221,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await emitComments(comment.value.offset);
         }
       }
-      let paintedCharacter = "", paintedStyle: typeof paragraphStyle;
+      let paintedCharacter = "", paintedStyle: typeof paragraphStyle, paintedSize = size;
       for (let word = first; !shaped && word < end; word++) {
         if (await words.get(BigInt(word * 9 + 7)) === 1n) {
           paintedCharacter = "";
@@ -1279,12 +1280,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             let kernEnabled = continuesRunKerning(paintedStyle, active) && !active?.math && !active?.image && !active?.pageField
               && !paintedStyle?.math && !paintedStyle?.image && !paintedStyle?.pageField
               && active?.verticalAlign === paintedStyle?.verticalAlign && active?.smallCaps === paintedStyle?.smallCaps;
+            const previousPaintedStyle = paintedStyle;
             paintedStyle = active;
             if (range.space) {
               const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
-              const kern = kernEnabled ? runKerning(paintedCharacter, " ", active?.bold ?? heading, !!active?.italic, active?.fontFamily) : 0;
-              if (kern) { await pdf.append(`[${formatPdfNumber(-kern * 1000)}] TJ\n`); x += kern * paintSize; }
-              paintedCharacter = " ";
+              const kern = kernEnabled ? runKerning(paintedCharacter, " ", previousPaintedStyle?.bold ?? heading, !!previousPaintedStyle?.italic, previousPaintedStyle?.fontFamily) * paintedSize : 0;
+              if (kern) { x += kern; await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`); }
+              paintedCharacter = " "; paintedSize = paintSize;
               if (!retainGaps) x += await pdf.text(" ", active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
               else {
                 const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
@@ -1348,31 +1350,35 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     let width = 0;
                     let previous = paintedCharacter;
                     let enabled = kernEnabled;
+                    let previousStyle = firstCharacter ? previousPaintedStyle : active, previousSize = paintedSize;
                     for (const character of part.text) {
                       width += docxRunWidth(character, part.size, active.bold ?? heading, !!active.italic, active.fontFamily);
-                      if (enabled) width += runKerning(previous, character, active.bold ?? heading, !!active.italic, active.fontFamily) * part.size;
-                      previous = character; enabled = !!active.autoKerning;
+                      if (enabled) width += runKerning(previous, character, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * previousSize;
+                      previous = character; enabled = !!active.autoKerning; previousStyle = active; previousSize = part.size;
                     }
                     await highlight(width, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight, rise);
                   }
                   if (active && (active.autoKerning || kernEnabled)) {
                     let run = "";
                     for (const character of part.text) {
-                      const kern = kernEnabled ? runKerning(paintedCharacter, character, active.bold ?? heading, !!active.italic, active.fontFamily) : 0;
+                      const previousStyle = firstCharacter ? previousPaintedStyle : active;
+                      const kern = kernEnabled ? runKerning(paintedCharacter, character, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * paintedSize : 0;
                       kernEnabled = !!active.autoKerning;
-                      if (firstCharacter && active.underline === 3) runLeft += kern * part.size;
+                      if (firstCharacter && active.underline === 3) runLeft += kern;
                       firstCharacter = false;
                       if (kern) {
                         if (run) x += await pdf.text(run, active.bold ?? heading, part.size, active.italic, active.fontFamily);
-                        await pdf.append(`[${formatPdfNumber(-kern * 1000)}] TJ\n`);
-                        x += kern * part.size; run = "";
+                        // Position in points: the preceding font owns this advance,
+                        // while text() selects the next run's PDF font and size.
+                        x += kern;
+                        await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`); run = "";
                       }
-                      run += character; paintedCharacter = character;
+                      run += character; paintedCharacter = character; paintedSize = part.size;
                     }
                     if (run) x += await pdf.text(run, active.bold ?? heading, part.size, active.italic, active.fontFamily);
                   } else {
                     x += await pdf.text(part.text, active?.bold ?? heading, part.size, active?.italic, active?.fontFamily);
-                    paintedCharacter = part.text.slice(-1);
+                    paintedCharacter = part.text.slice(-1); paintedSize = part.size; firstCharacter = false;
                   }
                 }
               };

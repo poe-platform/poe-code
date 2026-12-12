@@ -23,16 +23,11 @@ export function fontPairKerning(font: Font, left: string, right: string): number
 interface KerningStyle {
   autoKerning?: boolean | undefined;
   spaceExpansion?: number | undefined;
-  size?: number | undefined;
-  bold?: boolean | undefined;
-  italic?: boolean | undefined;
-  fontFamily?: DocxFontFamily | undefined;
   baselineRise?: number | undefined;
 }
 
 /** Pair advance belongs to the preceding run; paint changes do not end its context. */
 export function continuesRunKerning(left: KerningStyle | undefined, right: KerningStyle | undefined): boolean {
   return !!left?.autoKerning && !!right && !left.spaceExpansion && !right.spaceExpansion
-    && left.size === right?.size && !!left.bold === !!right?.bold && !!left.italic === !!right?.italic
-    && left.fontFamily === right?.fontFamily && left.baselineRise === right?.baselineRise;
+    && left.baselineRise === right.baselineRise;
 }

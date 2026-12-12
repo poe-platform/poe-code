@@ -1,0 +1,338 @@
+[
+  {
+    "name": "body-font0-size",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 \\pard\\f0\\fs24 H {\\f0\\fs48 A}\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.35
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      24.0
+    ]
+  },
+  {
+    "name": "body-font0-family",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 \\pard\\f0\\fs24 H {\\f1\\fs24 A}\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.35
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      12.0
+    ]
+  },
+  {
+    "name": "body-font0-both",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 \\pard\\f0\\fs24 H {\\f1\\fs48 A}\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.35
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      24.0
+    ]
+  },
+  {
+    "name": "body-font0-zero-size",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 \\pard\\f0\\fs24 \\kerning0 H {\\f0\\fs48 A}\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      12.0
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      24.0
+    ]
+  },
+  {
+    "name": "body-font1-size",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 \\pard\\f1\\fs24 H {\\f1\\fs48 A}\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.0
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      24.0
+    ]
+  },
+  {
+    "name": "body-font1-family",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 \\pard\\f1\\fs24 H {\\f0\\fs24 A}\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.0
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      12.0
+    ]
+  },
+  {
+    "name": "body-font1-both",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 \\pard\\f1\\fs24 H {\\f0\\fs48 A}\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.0
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      24.0
+    ]
+  },
+  {
+    "name": "body-font1-zero-size",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 \\pard\\f1\\fs24 \\kerning0 H {\\f1\\fs48 A}\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.65
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      24.0
+    ]
+  },
+  {
+    "name": "header-font0-size",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 {\\header \\pard\\f0\\fs24 H {\\f0\\fs48 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.35
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      24.0
+    ]
+  },
+  {
+    "name": "header-font0-family",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 {\\header \\pard\\f0\\fs24 H {\\f1\\fs24 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.35
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      12.0
+    ]
+  },
+  {
+    "name": "header-font0-both",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 {\\header \\pard\\f0\\fs24 H {\\f1\\fs48 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.35
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      24.0
+    ]
+  },
+  {
+    "name": "header-font0-zero-size",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 {\\header \\pard\\f0\\fs24 \\kerning0 H {\\f0\\fs48 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      12.0
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      24.0
+    ]
+  },
+  {
+    "name": "header-font1-size",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 {\\header \\pard\\f1\\fs24 H {\\f1\\fs48 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.0
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      24.0
+    ]
+  },
+  {
+    "name": "header-font1-family",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 {\\header \\pard\\f1\\fs24 H {\\f0\\fs24 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.0
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      12.0
+    ]
+  },
+  {
+    "name": "header-font1-both",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 {\\header \\pard\\f1\\fs24 H {\\f0\\fs48 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.0
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      24.0
+    ]
+  },
+  {
+    "name": "header-font1-zero-size",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 {\\header \\pard\\f1\\fs24 \\kerning0 H {\\f1\\fs48 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.65
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      24.0
+    ]
+  },
+  {
+    "name": "footer-font0-size",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 {\\footer \\pard\\f0\\fs24 H {\\f0\\fs48 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.35
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      24.0
+    ]
+  },
+  {
+    "name": "footer-font0-family",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 {\\footer \\pard\\f0\\fs24 H {\\f1\\fs24 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.35
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      12.0
+    ]
+  },
+  {
+    "name": "footer-font0-both",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 {\\footer \\pard\\f0\\fs24 H {\\f1\\fs48 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.35
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      24.0
+    ]
+  },
+  {
+    "name": "footer-font0-zero-size",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 {\\footer \\pard\\f0\\fs24 \\kerning0 H {\\f0\\fs48 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      12.0
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      24.0
+    ]
+  },
+  {
+    "name": "footer-font1-size",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 {\\footer \\pard\\f1\\fs24 H {\\f1\\fs48 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.0
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      24.0
+    ]
+  },
+  {
+    "name": "footer-font1-family",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 {\\footer \\pard\\f1\\fs24 H {\\f0\\fs24 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.0
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      12.0
+    ]
+  },
+  {
+    "name": "footer-font1-both",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 {\\footer \\pard\\f1\\fs24 H {\\f0\\fs48 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.0
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      24.0
+    ]
+  },
+  {
+    "name": "footer-font1-zero-size",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt2880\\margb2880\\headery720\\footery720 {\\footer \\pard\\f1\\fs24 \\kerning0 H {\\f1\\fs48 A}\\par}\\pard\\f0\\fs24 Body\\par}",
+    "origins": [
+      0.0,
+      8.664,
+      11.65
+    ],
+    "sizes": [
+      12.0,
+      12.0,
+      24.0
+    ]
+  }
+]

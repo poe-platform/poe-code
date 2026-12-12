@@ -103,7 +103,7 @@ export class DocxStoryContent<Image = never> {
         (numberFormat && words[4]?.toUpperCase() === "MERGEFORMAT" ||
           name === "PAGE" && words[2]?.toUpperCase() === "MERGEFORMAT" && (words[4] === "ROMAN" || words[4] === "roman"))))
       throw new Error("Unsupported DOCX header/footer field instruction");
-    this.bounds.add(numberFormat === "ROMAN" ? "I" : numberFormat === "roman" ? "i" : "1", style);
+    this.bounds.addField(numberFormat === "ROMAN" ? "I" : numberFormat === "roman" ? "i" : "1", style);
     this.parts.push({field: name, ...(numberFormat ? {numberFormat} : {}), ...style});
   }
   marker(type: string | undefined, style: DocxStoryStyle = {}): void {
@@ -135,7 +135,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
   for (const part of parts) {
     if ("alignment" in part) { lines.alignment = part.alignment; lines.lineSpacing = part.lineSpacing; }
     else if ("text" in part) lines.add(part.text, part);
-    else if ("field" in part) lines.add(part.field === "PAGE" ? formatCounter(page, part.numberFormat === "ROMAN" ? "upperRoman" : part.numberFormat === "roman" ? "lowerRoman" : pageNumberFormat) : String(total), part);
+    else if ("field" in part) lines.addField(part.field === "PAGE" ? formatCounter(page, part.numberFormat === "ROMAN" ? "upperRoman" : part.numberFormat === "roman" ? "lowerRoman" : pageNumberFormat) : String(total), part);
     else if ("image" in part) lines.addImage(part.image, part.width, part.height);
     else {
       result.push(...lines.lines);
@@ -265,7 +265,7 @@ export class DocxStoryLines<Image = never> {
       }
       const expansion = char === " " ? style.spaceExpansion ?? 0 : 0;
       const width = expansion + docxRunWidth(char, size, !!style.bold, !!style.italic, style.fontFamily);
-      const kern = continuesRunKerning(previousStyle, style) ? runKerning(this.previousCharacter, char, !!style.bold, !!style.italic, style.fontFamily) * size : 0;
+      const kern = continuesRunKerning(previousStyle, style) ? runKerning(this.previousCharacter, char, !!previousStyle.bold, !!previousStyle.italic, previousStyle.fontFamily) * (previousStyle.size ?? 11) : 0;
       if (this.width + width + kern > this.maximum - this.right && (this.line || this.runs.length || this.width > this.left)) {
         if (char === " ") {
           // A blank cannot displace a fitted word. Consume the boundary blank run,
@@ -341,6 +341,11 @@ export class DocxStoryLines<Image = never> {
   private flushText(): void {
     if (this.line) this.runs.push({...(this.style.autoKerning === undefined ? {} : {autoKerning: this.style.autoKerning}), ...(this.style.baselineRise === undefined ? {} : {baselineRise: this.style.baselineRise}), text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), bold: !!this.style.bold, ...(this.style.italic === undefined ? {} : {italic: this.style.italic}), underline: this.style.underline ?? false, strike: this.style.strike ?? false, color: this.style.color, highlight: this.style.highlight, fontFamily: this.style.fontFamily});
     this.line = "";
+  }
+  addField(text: string, style: DocxStoryStyle): void {
+    this.flushText(); this.textX = this.width; this.previousCharacter = "";
+    this.add(text, style);
+    this.flushText(); this.textX = this.width; this.previousCharacter = "";
   }
   addImage(image: Image, width: number, height: number): void {
     if (this.overflowingSpace) this.endLine(undefined, true);

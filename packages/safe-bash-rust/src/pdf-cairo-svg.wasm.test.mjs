@@ -256,26 +256,22 @@ for (const runtime of ["TypeScript", "Rust"])
       }
     );
   }
-for (const runtime of ["TypeScript", "Rust"])
-  for (const rotation of [0, 90, 180, 270]) {
-    test(
-      `${runtime} Cairo SVG preserves page geometry rotation ${rotation}`,
-      { skip: !WebAssembly.Suspending },
-      async () => {
-        for (const cropped of [false, true])
-          for (const option of [
-            "-r 72",
-            "-rx 144 -ry 72",
-            "-r 72 -x 10 -y 15 -W 80 -H 65",
-            "-scale-to-x 240 -scale-to-y 120 -x 10 -y 15 -W 80 -H 65"
-          ]) {
-            const flags = `${cropped ? "-cropbox " : ""}${option}`;
-            const source = document(rotation, cropped);
-            const actual = new TextDecoder().decode(await output(runtime, source, flags));
-            const expected =
-              runtime === "TypeScript"
-                ? actual
-                : new TextDecoder().decode(await output("TypeScript", source, flags));
+for (const rotation of [0, 90, 180, 270]) {
+  test(
+    `TypeScript and Rust Cairo SVG preserve page geometry rotation ${rotation}`,
+    { skip: !WebAssembly.Suspending },
+    async () => {
+      for (const cropped of [false, true])
+        for (const option of [
+          "-r 72",
+          "-rx 144 -ry 72",
+          "-r 72 -x 10 -y 15 -W 80 -H 65",
+          "-scale-to-x 240 -scale-to-y 120 -x 10 -y 15 -W 80 -H 65"
+        ]) {
+          const flags = `${cropped ? "-cropbox " : ""}${option}`;
+          const source = document(rotation, cropped);
+          const expected = new TextDecoder().decode(await output("TypeScript", source, flags));
+          for (const actual of [expected, new TextDecoder().decode(await output("Rust", source, flags))]) {
             const dimensions = (text) => {
               const values = {};
               const parser = new SaxesParser();
@@ -304,9 +300,10 @@ for (const runtime of ["TypeScript", "Rust"])
             for (let i = 0; i < 2; i++)
               assert.ok(Math.abs(a[i] - physical[i]) < 1e-5, `${flags}: ${a} vs ${physical}`);
           }
-      }
-    );
-  }
+        }
+    }
+  );
+}
 
 for (const runtime of ["TypeScript", "Rust"]) {
   test(
@@ -353,23 +350,19 @@ for (const runtime of ["TypeScript", "Rust"]) {
   );
 }
 
-for (const runtime of ["TypeScript", "Rust"])
-  test(
-    `${runtime} Cairo SVG composite retains rotated scale and crop geometry`,
-    { skip: !WebAssembly.Suspending },
-    async () => {
-      for (const rotation of [0, 90, 180, 270])
-        for (const flags of [
-          "-rx 144 -ry 72",
-          "-scale-to-x 240 -scale-to-y 120",
-          "-scale-to-x 240 -scale-to-y 120 -x 10 -y 15 -W 80 -H 65"
-        ]) {
-          const input = special("group-backdrop", rotation);
-          const actual = new TextDecoder().decode(await output(runtime, input, flags));
-          const expected =
-            runtime === "TypeScript"
-              ? actual
-              : new TextDecoder().decode(await output("TypeScript", input, flags));
+test(
+  "TypeScript and Rust Cairo SVG composites retain rotated scale and crop geometry",
+  { skip: !WebAssembly.Suspending },
+  async () => {
+    for (const rotation of [0, 90, 180, 270])
+      for (const flags of [
+        "-rx 144 -ry 72",
+        "-scale-to-x 240 -scale-to-y 120",
+        "-scale-to-x 240 -scale-to-y 120 -x 10 -y 15 -W 80 -H 65"
+      ]) {
+        const input = special("group-backdrop", rotation);
+        const expected = new TextDecoder().decode(await output("TypeScript", input, flags));
+        for (const actual of [expected, new TextDecoder().decode(await output("Rust", input, flags))]) {
           const dims = (svg) => {
             let attrs;
             const parser = new SaxesParser();
@@ -427,8 +420,9 @@ for (const runtime of ["TypeScript", "Rust"])
               );
           }
         }
-    }
-  );
+      }
+  }
+);
 
 test(
   "Rust SVG retains the sharp end of a nonlinear axial gradient",

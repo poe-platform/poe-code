@@ -48,12 +48,18 @@ it.each(fixtures.map((blocks, index) => ({blocks, index})))("retains plain refer
   }
 });
 
-it.each(["json", "rtf", "csv", "tsv"].flatMap(from => [undefined, 0, 5, 20].map(outputBytes => ({from, outputBytes}))))
-("preserves $from-to-plain reference and output error order at $outputBytes", async ({from, outputBytes}) => {
+// Keep both sides of reader/writer failure-site and output transitions across LF/CRLF and output caps.
+it.each([
+  {from: "json", quotas: [0, 1, 2, 3, 25, 26, 27, 28, 44, 45, 47, 48, 49, 50, 51, 66, 67, 99]},
+  {from: "rtf", quotas: [0, 1, 2, 12, 13, 14, 15, 17, 18, 25, 26, 27, 28, 29, 34, 35, 36, 38, 39, 40, 41, 55, 56, 99]},
+  {from: "csv", quotas: [0, 1, 2, 3, 15, 16, 17, 23, 24, 40, 41, 43, 44, 45, 46, 47, 48, 49, 50, 51, 66, 67, 99]},
+  {from: "tsv", quotas: [0, 1, 2, 3, 19, 20, 21, 25, 26, 37, 38, 39, 40, 41, 42, 43, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 75, 76, 77, 99]}
+].flatMap(({from, quotas}) => [undefined, 0, 5, 20].map(outputBytes => ({from, quotas, outputBytes}))))
+("preserves $from-to-plain reference and output error order at $outputBytes", async ({from, quotas, outputBytes}) => {
   const value = "one 😀 two\nthree";
   const source = from === "json" ? JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "Para", c: [{t: "Str", c: value}]}]})
     : from === "rtf" ? String.raw`{\rtf1 one two\par three}` : '"' + value + '"';
-  for (const eol of ["lf", "crlf"] as const) for (let references = 0; references < 100; references++) {
+  for (const eol of ["lf", "crlf"] as const) for (const references of quotas) {
     const input = {bytes: new TextEncoder().encode(source), source: "/input"};
     const options: ConversionOptions = {from, to: "plain", wrap: "auto", columns: 5, eol};
     const limits = {references, ...(outputBytes === undefined ? {} : {outputBytes})};

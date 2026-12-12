@@ -7772,6 +7772,16 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     } else {
         pdf_reader::RecoveryInspection::All { pages: !edits.selections.is_empty() || !edits.rotations.is_empty() || edits.linearize || edits.split_pages.is_some() || edits.inline_images.is_some() || edits.prune_resources || edits.flatten_annotations.is_some() || edits.flatten_rotation || !edits.layers.is_empty() || !edits.label_specs.is_empty() || edits.generate_appearances }
     };
+    edits.password = password.as_deref().unwrap_or("");
+    let range_error = if (!edits.selections.is_empty() || !edits.layers.is_empty())
+        && !check_mode && !show_lin && !check_lin && !show_pages && !show_npages
+        && !show_xref && !show_enc && !list_att && show_att.is_none()
+        && show_object.is_none() && json_version.is_none() && !json_input && update_from_json.is_empty()
+    {
+        original_bytes.as_deref().filter(|bytes| !is_legacy_pdf(bytes) && pdf_reader::header_version(bytes).is_some())
+            .and_then(|bytes| pdf_reader::validate_page_ranges(bytes, primary_arg.as_deref(), &edits, read, &budget.limits).err())
+    } else { None };
+    let inspection = if range_error.is_some() { pdf_reader::RecoveryInspection::Pages } else { inspection };
     let mut warnings = String::new();
     if !empty_input && !json_input {
         if let Some(input) = primary_arg.as_deref() && let Some(bytes) = &original_bytes && !is_legacy_pdf(bytes) {
@@ -7789,7 +7799,8 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     for (input, (password, affects_status)) in sources {
         if Some(input) == primary_arg.as_deref() { continue; }
         if let Some(bytes) = read(input) {
-            let diagnostic = pdf_reader::recovery_warnings(&bytes, password, input, pdf_reader::RecoveryInspection::All { pages: true });
+            let diagnostic = pdf_reader::recovery_warnings(&bytes, password, input,
+                if range_error.is_some() { pdf_reader::RecoveryInspection::Pages } else { pdf_reader::RecoveryInspection::All { pages: true } });
             secondary_warnings |= affects_status && !diagnostic.is_empty();
             warnings.push_str(&diagnostic);
         }
@@ -7812,6 +7823,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     let mut original = || original_bytes.take();
     let mut public_encryption_report = false;
     let mut result = (|| {
+        if let Some(error) = range_error { return err_out(&format!("qpdf: {error}\n"), 2); }
         let mut rebuilt = if json_input && !empty_input || !update_from_json.is_empty() {
             let name = primary_arg.as_deref().unwrap_or("empty");
             let Some(mut bytes) = original() else {
@@ -8459,7 +8471,6 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
         let out_arg = pos_files
             .get(usize::from(!replace_input && !empty_input))
             .cloned();
-        edits.password = password.as_deref().unwrap_or("");
         if let Some(dst_arg) = out_arg.as_deref() {
             let input = primary();
             if let Some(bytes) = input

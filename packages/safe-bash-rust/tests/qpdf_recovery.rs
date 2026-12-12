@@ -458,3 +458,125 @@ fn qpdf_stream_recovery_preserves_line_endings_and_declared_lengths() {
         }
     }
 }
+
+#[test]
+fn qpdf_validates_ranges_before_recovering_content_streams() {
+    use mcp_protocol_rust::json::{self, Value};
+    use safe_bash_rust::commands::archive::base64_decode;
+    // Native QPDF 12.4.2 rejects these ranges without inspecting /Contents.
+    let fixture = json::parse(
+        include_bytes!("fixtures/stream-recovery.json"),
+        Default::default(),
+    )
+    .unwrap();
+    let Some(Value::String(pdf)) = fixture
+        .get("cases")
+        .and_then(|cases| cases.get("short"))
+        .and_then(|case| case.get("pdf"))
+    else {
+        panic!("missing short-stream fixture")
+    };
+    let input =
+        String::from_utf8(base64_decode(&String::from_utf16(pdf).unwrap()).unwrap()).unwrap();
+    let offset = input.find("stream\n").unwrap() + "stream\n".len();
+    for length in [1, 3, 4] {
+        // Single-digit corrections preserve the strict xref offsets.
+        let input = input
+            .replace("/Length 1", &format!("/Length {length}"))
+            .into_bytes();
+        let fs = Arc::new(MemoryVfs::new());
+        for path in [b"/in.pdf".as_slice(), b"/source.pdf"] {
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                path,
+                &input,
+                &Default::default(),
+            ))
+            .unwrap();
+        }
+        let mut shell = Shell::new(
+            Arc::new(fs.fuse()),
+            ShellOptions {
+                cwd: Some("/".into()),
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        for flags in [
+            "",
+            "--warning-exit-0",
+            "--no-warn",
+            "--no-warn --warning-exit-0",
+        ] {
+            for (operation, context) in [
+                ("--pages . 99 --", "in.pdf"),
+                ("--pages source.pdf 99 --", "source.pdf"),
+                ("--pages . 1 . 99 --", "in.pdf"),
+                ("--overlay in.pdf --from=99 --", "overlay file in.pdf"),
+                ("--underlay in.pdf --from=99 --", "underlay file in.pdf"),
+                ("--overlay source.pdf --to=99 --", "overlay \"to\" pages"),
+                (
+                    "--underlay source.pdf --repeat=99 --",
+                    "underlay file source.pdf",
+                ),
+            ] {
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/out.pdf",
+                    b"KEEP",
+                    &Default::default(),
+                ))
+                .unwrap();
+                let command = format!("qpdf in.pdf {operation} out.pdf {flags}");
+                let result = shell.exec(&command).unwrap();
+                assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()),
+                    (2, "", format!("qpdf: parsing numeric range for {context}: error at * in numeric range *99: number 99 out of range\n").as_str()),
+                    "length {length}, {command}");
+                assert!(!result.used_typescript_bridge);
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default()))
+                        .unwrap(),
+                    b"KEEP"
+                );
+            }
+            for operation in [
+                "--pages . 1 --",
+                "--overlay in.pdf --from=1 --",
+                "--underlay in.pdf --from=1 --",
+                "--pages . 1,1 -- --overlay in.pdf --to=2 --",
+            ] {
+                let command = format!("qpdf in.pdf {operation} out.pdf {flags}");
+                let result = shell.exec(&command).unwrap();
+                assert_eq!(
+                    result.exit_code,
+                    if length == 1 && !flags.contains("--warning-exit-0") {
+                        3
+                    } else {
+                        0
+                    },
+                    "{command}: {}",
+                    result.stderr
+                );
+                assert_eq!(
+                    result.stderr,
+                    if length == 1 && !flags.contains("--no-warn") {
+                        format!(
+                            "WARNING: in.pdf: Recovered stream length at byte offset {offset}\nqpdf: operation succeeded with warnings; resulting file may have some problems\n"
+                        )
+                    } else {
+                        String::new()
+                    },
+                    "{command}"
+                );
+                assert!(result.stdout.is_empty());
+                assert!(!result.used_typescript_bridge);
+            }
+        }
+        for path in [b"/in.pdf".as_slice(), b"/source.pdf"] {
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), path, &Default::default())).unwrap(),
+                input
+            );
+        }
+    }
+}

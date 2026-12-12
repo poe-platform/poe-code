@@ -8,7 +8,7 @@ pub(super) mod attachments;
 mod pdf_rewrite;
 #[path = "pdf_rotation.rs"]
 mod pdf_rotation;
-pub(super) use pdf_rewrite::{Layer, PageEdits, empty_pdf, rewrite};
+pub(super) use pdf_rewrite::{Layer, PageEdits, empty_pdf, rewrite, validate_page_ranges};
 pub(super) use pdf_rotation::{Rotation, pdftk_selection, rotations};
 #[path = "pdf_json_input.rs"]
 mod pdf_json_input;

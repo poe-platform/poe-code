@@ -211,6 +211,66 @@ fn page_labels(specs: &[&str], page_count: usize, limit: usize) -> Result<Vec<u8
     Ok(body)
 }
 
+// Range validation needs page trees, never page contents. Keep it ahead of the
+// full recovery inspection so fatal range errors cannot recover unrelated streams.
+pub(in super::super) fn validate_page_ranges(
+    bytes: &[u8],
+    primary: Option<&str>,
+    edits: &PageEdits<'_>,
+    mut read: impl FnMut(&str) -> Option<Vec<u8>>,
+    limits: &crate::budget::ShellLimits,
+) -> Result<(), String> {
+    let count = super::PageSource::open(bytes, edits.password, true)
+        .map_err(|error| format!("{}: {}", primary.unwrap_or("empty"), if error == super::PASSWORD { "invalid password" } else { error }))?
+        .len();
+    let mut counts = BTreeMap::new();
+    let mut remaining = limits.max_input_bytes;
+    if let Some(primary) = primary {
+        remaining = remaining.checked_sub(bytes.len()).ok_or("input byte limit exceeded")?;
+        counts.insert(primary, count);
+    }
+    let mut selected = 0usize;
+    let mut available = limits.max_output_bytes / 20;
+    for (name, range, password) in &edits.selections {
+        let name = if name == "." { primary.ok_or("cannot open .")? } else { name };
+        let count = match counts.entry(name) {
+            std::collections::btree_map::Entry::Occupied(entry) => *entry.get(),
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                let bytes = read(name).ok_or_else(|| format!("cannot open {name}"))?;
+                remaining = remaining.checked_sub(bytes.len()).ok_or("input byte limit exceeded")?;
+                if super::super::is_legacy_pdf(&bytes) { return Ok(()); }
+                let source = super::PageSource::open(&bytes, password.unwrap_or(edits.password), true)
+                    .map_err(|error| format!("{name}: {}", if error == super::PASSWORD { "invalid password" } else { error }))?;
+                *entry.insert(source.len())
+            }
+        };
+        super::pdf_rotation::visit_range(range, count, |_| {
+            available = available.checked_sub(1).ok_or("invalid page selection")?;
+            selected += 1;
+            Ok(())
+        }).map_err(|error| format!("parsing numeric range for {name}: {error}"))?;
+    }
+    let count = if edits.selections.is_empty() { count } else { selected };
+    for layer in &edits.layers {
+        let bytes = read(layer.path).ok_or_else(|| format!("cannot open {}", layer.path))?;
+        let source = super::PageSource::open(&bytes, layer.password.unwrap_or(edits.password), false)
+            .map_err(|error| format!("{}: {}", layer.path, if error == super::PASSWORD { "invalid password" } else { error }))?;
+        let mut available = limits.max_output_bytes / 8;
+        let mode = if layer.overlay { "overlay" } else { "underlay" };
+        for (range, count, context) in [
+            (layer.from, source.len(), format!("{mode} file {}", layer.path)),
+            (layer.to, count, format!("{mode} \"to\" pages")),
+            (layer.repeat, source.len(), format!("{mode} file {}", layer.path)),
+        ] {
+            super::pdf_rotation::visit_range(range, count, |_| {
+                available = available.checked_sub(1).ok_or("invalid layer page range")?;
+                Ok(())
+            }).map_err(|error| format!("parsing numeric range for {context}: {error}"))?;
+        }
+    }
+    Ok(())
+}
+
 pub(in super::super) fn rewrite(
     bytes: &[u8],
     edits: &PageEdits,

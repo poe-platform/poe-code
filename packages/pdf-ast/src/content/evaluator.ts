@@ -2347,9 +2347,10 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
               // Vertical advance is independent of DW and horizontal scaling.
               const [nextX, nextY] = transformPoint(totalMatrix,
                 font?.type3TextScale !== undefined ? advUser : advance1000 * st.fontSize / 1000 * scaleH, 0);
+              // Text rise moves the glyph without changing its baseline advance.
               const glyphWidth = vertical
                 ? Math.abs(verticalAdvance * st.fontSize / 1000) * Math.hypot(totalMatrix[2], totalMatrix[3])
-                : Math.hypot(nextX - px, nextY - py);
+                : Math.hypot(nextX - px, nextY - totalMatrix[5]);
               // Type3 extraction metrics use the estimated text size, as word
               // ordering does. Glyph painting keeps the original font matrix.
               const verticalFontSize = st.fontSize * Math.hypot(totalMatrix[2], totalMatrix[3]) * (font?.type3TextScale ?? 1);

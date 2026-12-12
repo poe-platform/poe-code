@@ -33,6 +33,26 @@ async function evaluate(bytes: Uint8Array, retained: boolean) {
 }
 
 for (const retained of [false, true]) {
+  it.each([
+    ["untransformed", "", "1 0 0 1 10 400", 100, 2.1312, [10, 400]],
+    ["rotated and scaled CTM", "0 2 -3 0 25 40 cm", "1 0 0 1 10 100", 125, 5.328, [-275, 60]],
+    ["rotated text and scaled CTM", "2 0 0 0.5 25 40 cm", "0 3 -2 0 10 100", 80, 2.55744, [45, 90]],
+  ] as const)(`keeps %s glyph advances independent of text rise (retained=${retained})`, async (name, ctm, matrix, scale, width, origin) => {
+    const document = PdfDocument.create(), page = document.addPage();
+    page.drawText("r", { x: 10, y: 400 });
+    for (const rise of [0, 4.45, -4.45]) {
+      page.setRawContentStream(`${ctm} BT /F1 6.4 Tf ${scale} Tz 2 Tc ${rise} Ts ${matrix} Tm (rr) Tj ET`);
+      const glyphs = (await evaluate(document.save(), retained)).filter(op => op.kind === "glyph").map(op => op.value);
+      expect(glyphs.map(glyph => glyph.unicode)).toEqual(["r", "r"]);
+      // Helvetica's r advances 333/1000 em; character spacing is excluded.
+      for (const glyph of glyphs) expect(glyph.advanceWidth).toBeCloseTo(width, 10);
+      expect(glyphs[0]!.matrix.slice(4)).toEqual(origin);
+      if (name === "untransformed") expect(glyphs[0]!.baselineY).toBeCloseTo(400 + rise, 10);
+      const distance = Math.hypot(glyphs[1]!.matrix[4] - glyphs[0]!.matrix[4], glyphs[1]!.matrix[5] - glyphs[0]!.matrix[5]);
+      expect(distance).toBeCloseTo(width * (2.1312 + 2) / 2.1312, 10);
+    }
+  });
+
   it.each(["(a) '", '0 0 (a) "', "T* (a) Tj"])(`uses PDF leading defaults and preserves explicit leading for %s (retained=${retained})`, async show => {
     const document = PdfDocument.create(), page = document.addPage();
     page.drawText("a", { x: 10, y: 400 });

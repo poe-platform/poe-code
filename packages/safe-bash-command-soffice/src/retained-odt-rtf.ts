@@ -149,7 +149,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
         const hex = (value: number) => `\\'${value.toString(16).padStart(2, "0")}`;
         await append(`{\\list\\listtemplateid${id}`);
         for (let level = 0; level <= number.level; level++) {
-          await append(`{\\listlevel\\levelnfc0\\leveljc0\\levelstartat${number.start}\\levelfollow${number.separator === "\t" ? 0 : number.separator === " " ? 1 : 2}{\\leveltext ${hex(length)}`);
+          await append(`{\\listlevel\\levelnfc${number.format === "upperRoman" ? 1 : 0}\\leveljc0\\levelstartat${number.start}\\levelfollow${number.separator === "\t" ? 0 : number.separator === " " ? 1 : 2}{\\leveltext ${hex(length)}`);
           await escaped(number.prefix);
           await append(hex(level));
           await escaped(number.suffix);

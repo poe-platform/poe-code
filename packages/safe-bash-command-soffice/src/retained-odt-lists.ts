@@ -4,9 +4,10 @@ import { retainXmlText } from "./retained-xml-text.js";
 import { retainOdtFonts } from "./retained-odt-fonts.js";
 import { odtLength } from "./odt-length.js";
 import type { DocxIndent } from "./docx-indent.js";
+import { formatCounter } from "./retained-docx-numbering.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 
-export type OdtListElement = OfficeElement & {list?: {label: string; indent: DocxIndent; tabStops: DocxTabStop[]; unlabeledBulletLevel?: number; bullet?: {style: number; level: number; character: string; font?: string}; numbering?: {id: number; level: number; start: number; prefix: string; suffix: string; separator: string; font?: string; size?: number}}};
+export type OdtListElement = OfficeElement & {list?: {label: string; indent: DocxIndent; tabStops: DocxTabStop[]; unlabeledBulletLevel?: number; bullet?: {style: number; level: number; character: string; font?: string}; numbering?: {format: "decimal" | "upperRoman"; id: number; level: number; start: number; prefix: string; suffix: string; separator: string; font?: string; size?: number}}};
 
 /** Named rules stay in caller storage; only the active, bounded list ancestry is live. */
 export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
@@ -54,15 +55,16 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
       }
       const name = await key(content, element, "style-name") ?? inherited;
       const span = name ? await named.get(name) : undefined;
-      let rule: {start: number; prefix: string; suffix: string; bullet?: string; font?: string; size?: number; indent: DocxIndent; separator: string; tabStop: number} | undefined;
+      let rule: {format: "decimal" | "upperRoman"; start: number; prefix: string; suffix: string; bullet?: string; font?: string; size?: number; indent: DocxIndent; separator: string; tabStop: number} | undefined;
       if (span) {
         const owner = span.position >= offset ? content : styles!;
         const start = span.position - (owner === content ? offset : 0);
         for await (const level of owner.elements(start, start + span.size, ["list-level-style-number", "list-level-style-bullet"], true)) {
           if (number(await value(owner, level, "level"), 1) !== depth + 1) continue;
           const bullet = await owner.name(level.name) === "list-level-style-bullet";
-          if (!bullet && await value(owner, level, "num-format") !== "1") continue;
-          rule = {start: number(await value(owner, level, "start-value"), 1), prefix: await value(owner, level, "num-prefix") ?? "", suffix: await value(owner, level, "num-suffix") ?? "", indent: {left: 18 * (depth + 1), firstLine: -18}, separator: "\t", tabStop: 18 * (depth + 1)};
+          const format = await value(owner, level, "num-format");
+          if (!bullet && format !== "1" && format !== "I") continue;
+          rule = {format: format === "I" ? "upperRoman" : "decimal", start: number(await value(owner, level, "start-value"), 1), prefix: await value(owner, level, "num-prefix") ?? "", suffix: await value(owner, level, "num-suffix") ?? "", indent: {left: 18 * (depth + 1), firstLine: -18}, separator: "\t", tabStop: 18 * (depth + 1)};
           if (bullet) rule.bullet = await value(owner, level, "bullet-char") ?? "";
           else {
             const resolved = await fonts(level, "text", undefined, owner);
@@ -107,12 +109,12 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
         const start = await value(content, child, "start-value");
         counter = number(start, counter);
         if (!header && rule && rule.bullet === undefined && (!numbering || start !== undefined)) {
-          numbering = {id: ++listId, level: depth, start: counter, prefix: rule.prefix, suffix: rule.suffix, separator: rule.separator, ...(rule.font !== undefined ? {font: rule.font} : {}), ...(rule.size !== undefined ? {size: rule.size} : {})};
+          numbering = {format: rule.format, id: ++listId, level: depth, start: counter, prefix: rule.prefix, suffix: rule.suffix, separator: rule.separator, ...(rule.font !== undefined ? {font: rule.font} : {}), ...(rule.size !== undefined ? {size: rule.size} : {})};
         }
         yield* walk(child.open + 1, child.end, depth + 1, name, rule ? {
           ...(header && rule.bullet !== undefined ? {unlabeledBulletLevel: depth} : {}),
           ...(!header && rule.bullet !== undefined ? {bullet: {style: span!.position, level: depth, character: rule.bullet, ...(rule.font !== undefined ? {font: rule.font} : {})}} : {}),
-          label: header ? "" : (rule.bullet ?? `${rule.prefix}${counter}${rule.suffix}`) + rule.separator,
+          label: header ? "" : (rule.bullet ?? `${rule.prefix}${formatCounter(counter, rule.format)}${rule.suffix}`) + rule.separator,
           indent: header ? {left: rule.indent.left, firstLine: 0} : rule.indent,
           ...(!header && numbering ? {numbering} : {}),
           tabStops: !header && rule.separator === "\t" ? [{position: rule.tabStop, alignment: "left"}] : []

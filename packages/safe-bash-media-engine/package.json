@@ -46,7 +46,7 @@
     "saxes": "^6.0.0",
     "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.2",
     "@noble/hashes": "2.4.0",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "files": [
     "dist",

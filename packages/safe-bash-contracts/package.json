@@ -112,7 +112,7 @@
     "test": "node --import tsx --test src/*.test.ts"
   },
   "dependencies": {
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.7"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "poeCode": {
     "bundle": {

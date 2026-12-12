@@ -1,4 +1,5 @@
 import type { DocxIndent } from "./docx-indent.js";
+import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxParagraphProperties } from "./docx-paragraph-properties.js";
 import { docxLineAdvance, docxLineSpacing, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { formatCounter } from "./retained-docx-numbering.js";
@@ -20,6 +21,7 @@ export interface DocxStoryStyle { escapementSize?: number | undefined; spaceExpa
 
 export interface DocxStoryLine<Image> {
   height: number;
+  spaceAfter?: number;
   /** Baseline below the line top; height also includes descent and spacing. */
   ascent?: number;
   runs: ({text: string; x: number; tabWidth?: number; breakSpace?: number} & DocxStoryStyle | {image: Image; x: number; width: number; height: number})[];
@@ -151,11 +153,26 @@ export class DocxStoryContent<Image = never> {
   }
 }
 
-export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics: boolean | "ascent" = false, measure = docxRunWidth): DocxStoryLine<Image>[] {
+export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics: boolean | "ascent" = false, measure = docxRunWidth, paragraphSpacing = false): DocxStoryLine<Image>[] {
   const result: DocxStoryLine<Image>[] = [];
   let lines = new DocxStoryLines<Image>(width, height, 0, fontMetrics, measure), usedHeight = 0;
+  let paragraphStart = 0, before = 0, after = 0;
+  const finishParagraph = () => {
+    if (!paragraphSpacing || lines.lines.length <= paragraphStart) return;
+    const first = lines.lines[paragraphStart]!, last = lines.lines.at(-1)!;
+    // Keep the text baseline separate from space above and below its line box.
+    first.ascent = (first.ascent ?? first.height - 4) + before;
+    first.height += before;
+    last.ascent ??= last.height - 4;
+    last.height += after;
+    if (after) last.spaceAfter = after;
+  };
   for (const part of parts) {
     if ("alignment" in part) {
+      finishParagraph();
+      paragraphStart = lines.lines.length;
+      before = Math.max(0, (part.before ?? 0) - after);
+      after = part.after ?? 0;
       lines.alignment = part.alignment; lines.lineSpacing = part.lineSpacing;
       lines.tabStops = part.tabStops ?? [];
     }
@@ -163,6 +180,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
     else if ("field" in part) lines.addField(part.field === "PAGE" ? formatCounter(page, part.numberFormat === "ROMAN" ? "upperRoman" : part.numberFormat === "roman" ? "lowerRoman" : pageNumberFormat) : String(total), part);
     else if ("image" in part) lines.addImage(part.image, part.width, part.height);
     else {
+      finishParagraph();
       result.push(...lines.lines);
       usedHeight += lines.lines.reduce((sum, line) => sum + line.height, 0);
       const row: DocxStoryLine<Image>[] = [{height: 15, runs: []}];
@@ -179,9 +197,13 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       usedHeight += row.reduce((sum, line) => sum + line.height, 0);
       if (usedHeight > height) throw new Error("DOCX header/footer does not fit on the page");
       lines = new DocxStoryLines<Image>(width, height - usedHeight, 0, fontMetrics, measure);
+      paragraphStart = 0; before = 0; after = 0;
     }
   }
+  finishParagraph();
   result.push(...lines.lines);
+  if (result.reduce((sum, line) => sum + line.height, 0) > height)
+    throw new Error("DOCX header/footer does not fit on the page");
   return result;
 }
 
@@ -482,13 +504,14 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
   if (contentWidth < 11) throw new Error("DOCX header/footer leaves no usable body area");
   const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, stories.headerFontMetrics ? "ascent" : stories.headerAscent !== undefined);
+  const footerSpacing = stories.footerDescent === undefined && stories.footerMinHeight === undefined;
   const footerMetrics = stories.footerDescent !== undefined ? true
     : stories.footerMinHeight === undefined && !selected.footer.some(part => "row" in part) ? "ascent" : false;
-  const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat, footerMetrics);
+  const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat, footerMetrics, docxRunWidth, footerSpacing);
   // Reserve the widest page number before placing body content.
   const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, stories.headerFontMetrics ? "ascent" : stories.headerAscent !== undefined);
   const headerHeight = reservedHeader.reduce((sum, line) => sum + line.height, 0);
-  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, footerMetrics).reduce((sum, line) => sum + line.height, 0);
+  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, footerMetrics, docxRunWidth, footerSpacing).reduce((sum, line) => sum + line.height, 0);
   // Anchor imported RTF headers using the resolved first line, including scripts,
   // images and line spacing. Runs that wrapped away cannot move its top.
   const headerAscent = header[0]?.ascent ?? 0;
@@ -514,7 +537,7 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     }
   }
   let footerY = !footerMetrics || !footer.length ? margins.footer - 1 + renderedFooterHeight
-    : (stories.footerDescent === undefined ? margins.footer + footerDescent + footerLeading : Math.round((margins.footer + footerDescent) * 10) / 10) + renderedFooterHeight - (footer.at(-1)!.height - footer.at(-1)!.ascent!);
+    : (stories.footerDescent === undefined ? margins.footer + footerDescent + footerLeading : Math.round((margins.footer + footerDescent) * 10) / 10) + renderedFooterHeight - (footer.at(-1)!.height - footer.at(-1)!.ascent! - (footer.at(-1)!.spaceAfter ?? 0));
   if (stories.footerMinHeight !== undefined && footer.length) {
     const first = footer[0]!, last = footer.at(-1)!;
     let ascent = 0, descent = 0;
@@ -635,7 +658,8 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
         if (element.localName === "p" && kind === "footer") {
           const {spacing, tabStops} = properties(element), font = styleFonts(element, element);
           const lineSpacing = docxLineSpacing(spacing[2], spacing[3]);
-          content.parts.push({alignment: "left", tabStops, ...(lineSpacing ? {lineSpacing} : {}), paragraphFont: {
+          const before = docxParagraphSpacing(spacing[0]), after = docxParagraphSpacing(spacing[1]);
+          content.parts.push({alignment: "left", tabStops, ...(before === undefined ? {} : {before}), ...(after === undefined ? {} : {after}), ...(lineSpacing ? {lineSpacing} : {}), paragraphFont: {
             ...(font.size === undefined ? {} : {size: font.size}), bold: font.bold, italic: font.italic,
             sourceFontFamily: fonts.resolve(element, element)
           }});

@@ -128,6 +128,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const color = typeof highlight === "string" ? [0, 2, 4].map(offset => parseInt(highlight.slice(offset, offset + 2), 16) / 255).join(" ") : "1 1 0";
           await pdf.append(`q\n${color} rg\n${left + run.x} ${baseline - descent} ${width} ${ascent + descent} re f\nQ\n`);
         }
+        if (style.shadow) {
+          for (const shadow of docxTextShadow(run.text, left + run.x, baseline, size, !!style.bold, !!style.italic, style.fontFamily, style.color, scale, spacing)) {
+            signal.throwIfAborted();
+            await pdf.append(serializeContentAst([shadow]));
+          }
+        }
         const color = style.color ?? "000000";
         const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
         await pdf.append(`q\n${style.outline ? `2 Tr\n0.25 w\n${rgb} RG\n1 1 1` : rgb} rg\nBT\n${scale} 0 0 1 ${left + run.x} ${baseline} Tm\n`);

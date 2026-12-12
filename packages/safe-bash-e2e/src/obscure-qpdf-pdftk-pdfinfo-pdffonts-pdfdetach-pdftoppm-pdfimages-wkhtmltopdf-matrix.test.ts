@@ -797,9 +797,12 @@ pdftk link.pdf update_info custom.info output custom.pdf
 
 pdfinfo -isodates -custom -f 1 -l 2 custom.pdf > info_iso.txt
 grep -q "CreationDate:    2025-03-15T10:30:00Z" info_iso.txt
-grep -q "Custom Metadata: yes" info_iso.txt
 grep -q "Department:      SecurityResearch" info_iso.txt
-grep -q "Page    1 size:  612 x 792 pts (letter)" info_iso.txt
+pdfinfo -isodates -f 1 -l 2 custom.pdf > info_summary.txt
+grep -q "Custom Metadata: yes" info_summary.txt
+grep -q "Pages:           2" info_summary.txt
+grep -q "Page    1 size:  612 x 792 pts (letter)" info_summary.txt
+grep -q "Page    2 size:  612 x 792 pts (letter)" info_summary.txt
 pdfinfo -url custom.pdf > info_url.txt
 grep -q "https://example.com/docs" info_url.txt
 

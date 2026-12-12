@@ -412,7 +412,7 @@ describe("obscure cp, mv, rm, ln, readlink, realpath, touch, mkdir, rmdir, and l
     const rMultiNQuiet = await h.exec("readlink -nq s1 s2");
     assert.equal(rMultiNQuiet.exitCode, 0);
     assert.equal(rMultiNQuiet.stdout, "reg.txt\nreg.txt\n");
-    assert.equal(rMultiNQuiet.stderr, "");
+    assert.equal(rMultiNQuiet.stderr, "readlink: ignoring --no-newline with multiple arguments\n");
 
     // Default readlink on non-symlink is quiet on stderr
     const rDefaultErr = await h.exec("readlink reg.txt");

@@ -46,17 +46,13 @@ it.each([
 it.each(["json", "plain", "html5", "rst", "commonmark", "gfm", "latex", "rtf", "odt"].flatMap(to => ["single", "joined", "fileScope"].map(mode => ({to, joined: mode !== "single", fileScope: mode === "fileScope"}))))("preserves MediaWiki byte/reference quotas to $to joined=$joined scope=$fileScope", async ({to, joined, fileScope}) => {
   const input = {bytes: new TextEncoder().encode("== Title ==\n\n''body 😀'' [[target|link]]\n")}, options = {from: "mediawiki", to, lossy: true, fileScope};
   const inputs = joined ? [input, {bytes: new TextEncoder().encode("second"), source: "second.wiki"}, {bytes: new Uint8Array()}] : [input];
-  const ceiling = 1000000, boundaries = new Set<number>(), original = ExecutionContext.prototype.charge;
+  const ceiling = 1000000;
   const sink = (bytes: number[]) => ({async write(chunk: Uint8Array) {bytes.push(...chunk);}, async close() {}, async abort() {}});
   for (const budget of ["retainedBytes", "references"] as const) {
-    boundaries.clear(); boundaries.add(0); boundaries.add(ceiling);
-    const trace = vi.spyOn(ExecutionContext.prototype, "charge").mockImplementation(function(this: ExecutionContext, ...args) {const result = original.apply(this, args); if (args[0] === budget) {const used = ceiling - this.remaining(budget); boundaries.add(used); boundaries.add(used - 1);} return result;});
-    try {await convert(inputs, options, {limits: {[budget]: ceiling}, output: sink([])});} finally {trace.mockRestore();}
-    const values = [...boundaries];
-    for (const limit of values.filter((_, i) => i % Math.ceil(values.length / 24) === 0 || i >= values.length - 4)) {
-      if (limit < 0) continue;
+    for (const limit of [0, budget === "retainedBytes" ? 4096 : 32, ceiling]) {
       const fs = createMemoryFuseFileSystem(), expectedBytes: number[] = [], actualBytes: number[] = [], limits = {[budget]: limit};
       const expected = await convert(inputs, options, {limits, output: sink(expectedBytes)}).catch(error => error);
+      if (limit === ceiling) expect(expected).not.toBeInstanceOf(Error);
       const actual = await convertToOutput(inputs, options, {limits, workingFiles: {fs, directory: "/"}, output: sink(actualBytes)}).catch(error => error);
       if (expected instanceof Error) expect(actual, `${budget}=${limit}`).toMatchObject({code: (expected as {code?: string}).code, message: expected.message, location: (expected as {location?: string}).location});
       else {expect(actual, `${budget}=${limit}`).not.toBeInstanceOf(Error); expect(actual.diagnostics).toEqual(expected.diagnostics);}

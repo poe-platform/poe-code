@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
 import * as api from "./resumable.js";
 
@@ -121,7 +122,7 @@ it.each(["unsupported", "missing-secret", "registration-mismatch"])("rejects inv
 it("imports and executes the Worker bundle without Buffer, filesystem or listener APIs", async () => {
   const { build } = await import("esbuild");
   const { runInNewContext } = await import("node:vm");
-  const bundle = await build({ entryPoints: ["packages/mcp-oauth/src/index.browser.ts"], bundle: true, platform: "neutral",
+  const bundle = await build({ entryPoints: [fileURLToPath(new URL("../index.browser.ts", import.meta.url))], bundle: true, platform: "neutral",
     format: "cjs", write: false, metafile: true });
   expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports)).toEqual([]);
   expect(Object.keys(bundle.metafile!.inputs).some(path => path.includes("auth-store") || path.includes("loopback"))).toBe(false);

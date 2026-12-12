@@ -21,10 +21,11 @@ const ACROFORM_FONT_ALIAS_MAP: Record<string, string> = {
 export function parseDefaultAppearanceString(
   daStr: string,
   boxHeight: number
-): { baseFont: string; fontName: string; fontSize: number; colorOp?: string | undefined } {
+): { baseFont: string; fontName: string; fontSize: number; automatic: boolean; colorOp?: string | undefined } {
   let baseFont = "Helvetica";
   let fontName = "Helv";
   let fontSize = 11;
+  let automatic = false;
   let colorOp: string | undefined;
   const tokens = tokenizeCos(new TextEncoder().encode(daStr));
   for (let i = 0; i < tokens.length; i++) {
@@ -38,6 +39,7 @@ export function parseDefaultAppearanceString(
           baseFont = ACROFORM_FONT_ALIAS_MAP[nameTok.decoded] ?? (Object.values(ACROFORM_FONT_ALIAS_MAP).includes(nameTok.decoded) ? nameTok.decoded : "Helvetica");
         }
         if (sizeTok.kind === "number") {
+          automatic = sizeTok.value === 0;
           fontSize =
             sizeTok.value > 0
               ? sizeTok.value
@@ -71,7 +73,7 @@ export function parseDefaultAppearanceString(
       }
     }
   }
-  return { baseFont, fontName, fontSize, colorOp };
+  return { baseFont, fontName, fontSize, automatic, colorOp };
 }
 
 type Resolve<T> = Generator<PdfCosNode | undefined, T, PdfCosNode | undefined>;

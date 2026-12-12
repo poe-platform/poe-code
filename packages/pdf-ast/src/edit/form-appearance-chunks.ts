@@ -1,7 +1,9 @@
+import { STANDARD_14_FONTS } from "../fonts/standard14.js";
 import { encodeFormWinAnsi } from "./form-appearance-font.js";
 
 export interface FormAppearanceOptions {
   readonly encodeCharacter?: (character: string) => number;
+  readonly characterWidth?: (character: string) => number;
   readonly width: number;
   readonly height: number;
   readonly fontSize?: number;
@@ -59,12 +61,25 @@ function* literal(text: string, start: number, end: number, password: boolean, e
 function* operators(text: string, options: FormAppearanceOptions): Generator<string> {
   const password = options.password ?? false;
   const firstNewline = password ? -1 : text.indexOf("\n");
-  const lineHeight = options.multiline ? (options.fontSize ?? 11) + 2 : 13;
+  let fontSize = options.fontSize ?? 11;
+  let automaticWidth = 0;
+  const automatic = fontSize === 0 && !options.multiline && !options.comb && firstNewline < 0;
+  if (fontSize === 0) fontSize = Math.max(0, Math.min(18, Math.floor(options.height * 0.65), options.height - 4));
+  if (automatic) {
+    for (let at = 0; at < text.length;) {
+      options.signal?.throwIfAborted();
+      const point = password ? 42 : text.codePointAt(at)!;
+      automaticWidth += options.characterWidth?.(String.fromCodePoint(point)) ?? (STANDARD_14_FONTS.Helvetica.widthsByCode[encodeFormWinAnsi(String.fromCodePoint(point))] ?? STANDARD_14_FONTS.Helvetica.defaultWidth) / 1000;
+      at += point > 0xffff ? 2 : 1;
+    }
+    if (automaticWidth > 0) fontSize = Math.min(fontSize, Math.max(0, options.width - 4) / automaticWidth);
+  }
+  const lineHeight = options.multiline ? fontSize + 2 : 13;
   const startY = options.multiline || firstNewline >= 0 ? Math.max(4, options.height - lineHeight) : 4;
   if (options.frame) yield options.frame;
   yield "/Tx BMC q BT ";
   if (options.colorOp) { yield options.colorOp; yield " "; }
-  yield `/F1 ${options.fontSize ?? 11} Tf `;
+  yield `/F1 ${fontSize} Tf `;
   if (options.comb && options.maxLength && options.maxLength > 0 && firstNewline < 0) {
     const cell = options.width / options.maxLength;
     for (let at = 0, index = 0; at < text.length && index < Math.floor(options.maxLength); index++) {
@@ -79,8 +94,8 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
     while (true) {
       let end = newline < 0 ? text.length : newline;
       if (newline >= 0 && end > start && text[end - 1] === "\r") end--;
-      const width = (end - start) * 6;
-      const x = options.alignment === 1 ? Math.max(2, Math.round((options.width - width) / 2)) : options.alignment === 2 ? Math.max(2, Math.round(options.width - width - 2)) : 2;
+      const width = automatic ? automaticWidth * fontSize : (end - start) * 6;
+      const x = options.alignment === 1 ? Math.max(2, (automatic ? (options.width - width) / 2 : Math.round((options.width - width) / 2))) : options.alignment === 2 ? Math.max(2, (automatic ? options.width - width - 2 : Math.round(options.width - width - 2))) : 2;
       if (!first) yield " ";
       yield `${first ? x : x - previousX} ${first ? Math.round(startY) : -lineHeight} Td (`;
       yield* literal(text, start, end, password, options.encodeCharacter ?? encodeFormWinAnsi); yield ") Tj";

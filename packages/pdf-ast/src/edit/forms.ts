@@ -1,4 +1,4 @@
-import { formAppearanceEncodingSteps } from "./form-appearance-font.js";
+import { formAppearanceFontSteps } from "./form-appearance-font.js";
 import { serializeFormAppearanceChunks } from "./form-appearance-chunks.js";
 import { listAppearanceSteps } from "./list-appearance.js";
 import { formAppearanceFrameSteps } from "./form-appearance-frame.js";
@@ -342,15 +342,15 @@ function synthesizeTextAppearanceStream(
     list = next.value;
   }
   const font = list?.font ?? (da.font.kind === "ref" ? da.font : doc.allocateObject(da.font));
-  let encodeCharacter: ((character: string) => number) | undefined;
+  let fontMetrics: { encodeCharacter: (character: string) => number; characterWidth: (character: string) => number } | undefined;
   if (!list) {
-    const encoding = formAppearanceEncodingSteps(da.font);
+    const encoding = formAppearanceFontSteps(da.font);
     let nextEncoding = encoding.next();
     while (!nextEncoding.done) nextEncoding = encoding.next(doc.resolve(nextEncoding.value));
-    encodeCharacter = nextEncoding.value;
+    fontMetrics = nextEncoding.value;
   }
   const chunks = [...(list?.chunks ?? serializeFormAppearanceChunks(textValue, {
-    width, height, frame: step.value.content, fontSize: da.fontSize, ...(encodeCharacter ? { encodeCharacter } : {}),
+    width, height, frame: step.value.content, fontSize: da.automatic ? 0 : da.fontSize, ...fontMetrics,
     ...(da.colorOp ? { colorOp: da.colorOp } : {}), alignment: qAlign,
     ...(maxLen === undefined ? {} : { maxLength: maxLen }), comb: isComb, password: isPassword, multiline: isMultiline,
   }))];

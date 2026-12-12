@@ -14,6 +14,7 @@ pub(super) fn appearance(
 ) -> Option<(String, String)> {
     let mut font = "Helvetica".to_owned();
     let mut size = 11.;
+    let mut automatic = false;
     let mut color = String::new();
     let mut cursor = Cursor(da.as_bytes());
     let mut tokens = da.len() + 1;
@@ -47,6 +48,7 @@ pub(super) fn appearance(
                     .to_owned();
                 }
                 if let Some(n) = previous[i + 1].number() {
+                    automatic = n == 0.;
                     size = if n > 0. {
                         n
                     } else {
@@ -83,6 +85,10 @@ pub(super) fn appearance(
             previous.pop_front();
         }
         previous.push_back(v);
+    }
+    // Reject impossible output before measuring or allocating a password mask.
+    if text.len() > limit {
+        return None;
     }
     let mask;
     let text = if flags & (1 << 13) != 0 {
@@ -136,6 +142,39 @@ pub(super) fn appearance(
         out.push_str("Q EMC\n");
         return (out.len() <= limit).then_some((font, out));
     }
+    automatic = automatic && flags & ((1 << 12) | (1 << 24)) == 0 && !text.contains('\n');
+    let mut automatic_width = 0.;
+    let row = match font.as_str() {
+        "Helvetica" | "Helvetica-Oblique" => Some(0),
+        "Helvetica-Bold" | "Helvetica-BoldOblique" => Some(1),
+        "Times-Roman" => Some(2),
+        "Times-Bold" => Some(3),
+        "Times-Italic" => Some(4),
+        "Times-BoldItalic" => Some(5),
+        "Symbol" => Some(6),
+        "ZapfDingbats" => Some(7),
+        _ => None,
+    };
+    let advance = |ch: char| {
+        let byte = super::pdf_render::win_ansi(ch.encode_utf8(&mut [0; 4]))[0];
+        row.map_or(
+            if font.starts_with("Courier") {
+                600.
+            } else {
+                500.
+            },
+            |row| f64::from(super::pdf_copy::WIDTHS[row][usize::from(byte)]),
+        ) / 1000.
+    };
+    if automatic {
+        for ch in text.chars() {
+            automatic_width += advance(ch);
+        }
+        size = (h * 0.65).floor().min(h - 4.).clamp(0., 18.);
+        if automatic_width > 0. {
+            size = size.min((w - 4.).max(0.) / automatic_width);
+        }
+    }
     let mut out = format!("/Tx BMC q BT {color}/F1 {size} Tf ");
     let escape = |s: &str, out: &mut String| {
         for byte in super::pdf_render::win_ansi(s) {
@@ -179,11 +218,23 @@ pub(super) fn appearance(
             } else {
                 line
             };
-            let width = line.encode_utf16().count() as f64 * 6.;
+            let width = if automatic {
+                automatic_width * size
+            } else {
+                line.encode_utf16().count() as f64 * 6.
+            };
             let x = if align == 1. {
-                ((w - width) / 2.).round().max(2.)
+                if automatic {
+                    ((w - width) / 2.).max(2.)
+                } else {
+                    ((w - width) / 2.).round().max(2.)
+                }
             } else if align == 2. {
-                (w - width - 2.).round().max(2.)
+                if automatic {
+                    (w - width - 2.).max(2.)
+                } else {
+                    (w - width - 2.).round().max(2.)
+                }
             } else {
                 2.
             };
@@ -210,12 +261,78 @@ pub(super) fn appearance(
         }
     }
     out.push_str(" ET Q EMC\n");
-    Some((font, out))
+    (out.len() <= limit).then_some((font, out))
 }
 
+// Return borrowed slices; only the last word boundary is retained while scanning.
 #[cfg(test)]
 mod tests {
     use super::appearance;
+
+    #[test]
+    fn automatic_size_fits_long_values() {
+        for alignment in [0., 1., 2.] {
+            let (_, paint) = appearance(
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789 END",
+                200.,
+                70.,
+                "/Helv 0 Tf",
+                alignment,
+                0,
+                None,
+                None,
+                1024,
+            )
+            .unwrap();
+            let size: f64 = paint
+                .split("/F1 ")
+                .nth(1)
+                .unwrap()
+                .split_whitespace()
+                .next()
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert!(size > 7. && size < 8., "{paint}");
+        }
+    }
+
+    #[test]
+    fn automatic_size_uses_selected_glyph_widths_and_preserves_explicit_size() {
+        let size = |text: &str, da: &str| {
+            let (_, paint) = appearance(text, 40., 70., da, 0., 0, None, None, 1024).unwrap();
+            paint
+                .split("/F1 ")
+                .nth(1)
+                .unwrap()
+                .split_whitespace()
+                .next()
+                .unwrap()
+                .parse::<f64>()
+                .unwrap()
+        };
+        assert_eq!(size("", "/Helv 0 Tf"), 18.);
+        assert_eq!(size("Hi", "/Helv 0 Tf"), 18.);
+        assert_eq!(size("iiii", "/Helv 0 Tf"), 18.);
+        assert!((size("WWWW", "/Helv 0 Tf") - 36. / (4. * 0.944)).abs() < 1e-10);
+        assert_eq!(size("WWWW", "/Cour 0 Tf"), 15.);
+        assert_eq!(size("WWWWWWWW", "/Helv 12 Tf"), 12.);
+        assert!(size(&"W".repeat(100), "/Helv 0 Tf") < 1.);
+        assert!(
+            appearance(
+                &"W".repeat(100),
+                40.,
+                70.,
+                "/Helv 0 Tf",
+                0.,
+                0,
+                None,
+                None,
+                32
+            )
+            .is_none()
+        );
+    }
 
     #[test]
     fn text_appearance_uses_win_ansi_literal_bytes() {

@@ -491,7 +491,6 @@ export const nonCodeDirectoryIgnores = [
   "packages/safe-bash/tests/fs/webdav/atomic-extension/evidence/source-final/**",
   "packages/safe-bash/tests/fs/webdav/atomic-extension/evidence/source-qualified/**",
   "packages/safe-bash/tests/fs/webdav/atomic-extension/evidence/unit-before/**",
-  "packages/safe-bash/tests/fs/webdav/directory-access-independent-20260828/review-ca1d3342/raw/**",
   "packages/safe-bash/tests/fs/webdav/real-service-independent/evidence/attempt1/apache/**",
   "packages/safe-bash/tests/fs/webdav/real-service-independent/evidence/attempt1/wsgidav/**",
   "packages/safe-bash/tests/fs/webdav/real-service-independent/evidence/attempt2/apache/**",

@@ -64,8 +64,3 @@ cannot publish successful metadata. This is a deliberate fixture profile, not a
 claim that Apache or WsgiDAV supplies matching timestamp semantics. The helper
 accepts only one timestamp `set`, not arbitrary WebDAV property transactions.
 Its dev/inode/size/mtime stamp is not protection against concurrent ABA changes.
-
-The original missing-readback failure, corrected-helper regressions, strict
-extracted-package consumer replay and exact runtime hashes are preserved in
-`../release-timestamp/README.md`. That runner accepts an explicit commit and does
-not use the repository package as a self-reference.

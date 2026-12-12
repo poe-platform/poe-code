@@ -485,8 +485,6 @@ export const nonCodeDirectoryIgnores = [
   "packages/safe-bash/tests/fs/s3/rmdir-independent/primary-evidence/**",
   "packages/safe-bash/tests/fs/s3/rmdir-independent/primary-evidence-CjXkmB/**",
   "packages/safe-bash/tests/fs/s3/rmdir-independent/primary-evidence-jrKWp8/**",
-  "packages/safe-bash/tests/fs/webdav/release-timestamp-independent/evidence/**",
-  "packages/safe-bash/tests/fs/webdav/release-timestamp/evidence/**",
   "packages/safe-bash/tests/integration/adapter-tools/atomic-webdav-profile-independent/evidence/**",
   "packages/safe-bash/tests/integration/adapter-tools/atomic-webdav-profile/evidence/**",
   "packages/safe-bash/tests/integration/adapter-tools/preflight-review/evidence/**",

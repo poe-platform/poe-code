@@ -558,14 +558,15 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       // SmRect::AlignTo(Left) joins each script's italic right edge to
       // the base's italic left edge, including nested fraction borders.
       place(base, edge - mathBounds(base).left, 0);
-      // SmSubSupNode keeps the complete lower script below its separation
-      // line. Retain the scalar's rounded baseline and move taller boxes down
-      // by their extra ascent; their descent then reserves the following line.
-      const scriptAscent = scriptSize * docxFontAscent(docxMathSize, false, false, docxMathFont) / docxMathSize;
-      place(sub, edge - subBounds.right, -size * 2.8 / 12 - Math.max(0, sub.ascent - scriptAscent));
+      const top = base.alignTop ?? base.ascent, bottom = base.alignBottom ?? -base.descent;
+      // SmSubSupNode bottom-aligns lower scripts to the complete base, then
+      // keeps their full top below the body's 40% separation line.
+      const lowerY = Math.min(bottom - (sub.alignBottom ?? -sub.descent) - size * 0.2,
+        bottom + (top - bottom) * 0.4 - sub.ascent);
+      // Preserve the lower baseline's PDF twip rounding, including scalar bases.
+      place(sub, edge - subBounds.right, Math.round(lowerY * docxMathSize * 20) / (docxMathSize * 20));
       // SmSubSupNode top-aligns upper scripts, then keeps their complete
       // rectangle above the body's 40% delimiter, including nested fractions.
-      const top = base.alignTop ?? base.ascent, bottom = base.alignBottom ?? -base.descent;
       place(sup, edge - supBounds.right, Math.max(top - (sup.alignTop ?? sup.ascent) + size * 0.2,
         bottom + (top - bottom) * 0.4 + sup.descent));
     } else if (["sSup", "sSub", "sSubSup", "f"].includes(node.localName)) {

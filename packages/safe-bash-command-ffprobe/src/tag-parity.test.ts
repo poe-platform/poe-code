@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { encodeWav, probeWavSource } from "@poe-code/audio-ast";
 import { SourceAudioTags } from "./source-tags.js";
@@ -6,6 +6,12 @@ import { formatTaggedAudio } from "./tag-format.js";
 import { probe } from "./probe.js";
 
 // Keep spill and cleanup coverage independent of the production cache budget.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.doUnmock("@poe-code/safe-fs/storage");
+  vi.resetModules();
+});
+
 vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
   const actual = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
   return { ...actual, PagedStorage: class extends actual.PagedStorage {

@@ -1,5 +1,5 @@
 import { FsError, type FuseFileHandle, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { expect, it, vi } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { encodeWav } from "@poe-code/audio-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
@@ -7,6 +7,12 @@ import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 // Exercise spill failures with a small explicit storage budget, independently
 // of the shared production default.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.doUnmock("@poe-code/safe-fs/storage");
+  vi.resetModules();
+});
+
 vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
   const actual = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
   return { ...actual, PagedStorage: class extends actual.PagedStorage {

@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { MediaBudgetTracker } from "@poe-code/mp4-ast";
@@ -8,6 +8,12 @@ import { resolveFfprobeLimits } from "./options.js";
 
 // Vary the owning abstraction's default without adding a command tuning option.
 const defaults = vi.hoisted(() => ({ pages: 1 }));
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.doUnmock("@poe-code/safe-fs/storage");
+  vi.resetModules();
+});
+
 vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
   const actual = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
   return { ...actual, PagedStorage: class extends actual.PagedStorage {

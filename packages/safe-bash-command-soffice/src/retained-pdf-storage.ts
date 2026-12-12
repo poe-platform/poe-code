@@ -159,7 +159,7 @@ export class RetainedPdf {
       resource.glyphs.set(glyph.id, glyph.unicode);
       const style = glyph.style, size = style?.size ?? glyph.size;
       const rise = style?.baselineRise ?? docxScript(size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;
-      const left = x + glyph.x, bottom = y + glyph.y + rise;
+      const left = x + glyph.x, bottom = y + glyph.y + rise, scale = (style?.horizontalScale ?? 100) / 100;
       if (style?.highlight) {
         const highlight = style.highlight;
         const {ascent, descent} = docxHighlightMetrics(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
@@ -178,7 +178,7 @@ export class RetainedPdf {
         await this.append(serializeCosNodeBytes(cosString(glyph.actualText)));
         await this.append(" >> BDC\n");
       }
-      await this.append(`${style?.outline && !style.emboss && !style.imprint ? `2 Tr\n0.25 w\n${color} RG\n1 1 1` : `0 Tr\n${(style?.emboss || style?.imprint) && color === "0 0 0" ? "1 1 1" : color}`} rg\n/${resource.name} ${glyph.size} Tf\n1 0 ${glyph.skew} 1 ${left} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`);
+      await this.append(`${style?.outline && !style.emboss && !style.imprint ? `2 Tr\n0.25 w\n${color} RG\n1 1 1` : `0 Tr\n${(style?.emboss || style?.imprint) && color === "0 0 0" ? "1 1 1" : color}`} rg\n/${resource.name} ${glyph.size} Tf\n${scale} 0 ${glyph.skew * scale} 1 ${left} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`);
       if (glyph.actualText !== undefined) await this.append("EMC\n");
       if (style?.underline || style?.strike) {
         const doubleStrike = style.strike === "double" ? docxDoubleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;

@@ -11,11 +11,11 @@ export function drawDocxBidiLine(page: PdfPage, glyphs: DocxShapedGlyph<NonNulla
     let font = fonts.get(glyph.font);
     if (!font) { font = {name: `F${fonts.size}`, glyphs: new Map()}; fonts.set(glyph.font, font); }
     font.glyphs.set(glyph.id, glyph.unicode);
-    const color = glyph.style?.color;
+    const color = glyph.style?.color, scale = (glyph.style?.horizontalScale ?? 100) / 100;
     const text: PdfContentNode = {kind: "text-object", commands: [
       {kind: "state-op", operator: "rg", operands: (color ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255) : [0.15, 0.15, 0.15]).map(value => cosNumber(value))},
       {kind: "font", fontName: font.name, size: glyph.size},
-      {kind: "matrix", matrix: [1, 0, glyph.skew, 1, x + glyph.x, y + glyph.y + (glyph.style?.baselineRise ?? 0)]},
+      {kind: "matrix", matrix: [scale, 0, glyph.skew * scale, 1, x + glyph.x, y + glyph.y + (glyph.style?.baselineRise ?? 0)]},
       {kind: "show-text", token: cosHexString(glyph.id.toString(16).padStart(4, "0"))}
     ]};
     content.push(glyph.actualText === undefined ? text : {kind: "marked-content", tag: "Span", actualText: glyph.actualText, children: [text]});

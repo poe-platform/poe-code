@@ -52,7 +52,7 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "characterSpacing" | "verticalAlign" | "fontFamily">>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
+export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily">>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
   let needed = direction === "rtl";
   for (const char of text) if (isComplexScript(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
   if (!needed) return undefined;
@@ -101,12 +101,12 @@ export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" |
       if (!engine) {engine = fontkit.create(font.bytes) as Font; metrics.set(font, engine);}
       // fontkit 1.1.1 implements these arguments but omits them from its declarations.
       const shaped = (engine.layout as (text: string, features: undefined, script: undefined, language: undefined, direction: "ltr" | "rtl") => GlyphRun)(value, undefined, undefined, undefined, level % 2 ? "rtl" : "ltr");
-      const scale = size / engine.unitsPerEm;
+      const scale = size / engine.unitsPerEm, widthScale = scale * (style?.horizontalScale ?? 100) / 100;
       let x = 0;
       const glyphs = shaped.glyphs.map((glyph, index): DocxShapedGlyph<T> => {
         const position = shaped.positions[index]!;
         const item = {font, id: glyph.id, unicode: String.fromCodePoint(...glyph.codePoints), index: start,
-          x: x + position.xOffset * scale, y: position.yOffset * scale, advance: position.xAdvance * scale, size, style, skew};
+          x: x + position.xOffset * widthScale, y: position.yOffset * scale, advance: position.xAdvance * widthScale, size, style, skew};
         x += item.advance;
         return item;
       });

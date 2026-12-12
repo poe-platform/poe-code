@@ -1,6 +1,7 @@
 import type {PdfPixelStorage,PdfRect} from '../ast.js';
 import type {PdfIndexStorage} from '../cos/object-index.js';
 import {appendStoredRecord,readStoredRecord} from '../content/stored-record.js';
+import {readTextGlyphRecord} from './text-glyph-record.js';
 import {mergeBBox} from './text-glyphs.js';
 import {PdfTextRecordOrder,type PdfTextRecordOrderOptions} from './text-record-order.js';
 import {glyphText} from './stored-text-glyphs.js';
@@ -11,6 +12,7 @@ interface Line extends LogicalLine {first:number}
 /** Glyph chains, learned columns and region assignments all use caller backing. */
 export async function* logicalTextGlyphs(input:AsyncIterable<PdfOrderedTextGlyph>,backing:PdfPixelStorage,storage:PdfIndexStorage,options:PdfTextRecordOrderOptions&{readonly colSpacing?:number|undefined}={}):AsyncGenerator<PdfOrderedTextGlyph,void,void>{
   const signal=options.signal??new AbortController().signal;
+  const buffer=new Uint8Array(24),view=new DataView(buffer.buffer),io={signal};
   let firstLine=-1,lastLine=-1,count=0,directionBalance=0;
   let first=-1,last=-1,box:PdfRect|undefined,reference:PdfOrderedTextGlyph|undefined,fontSize=0,numeric=true;
   async function finish(){if(!box)return;lastLine=await appendStoredRecord(backing,{first,...logicalLineGeometry(box,reference!),fontSize,numeric},lastLine,options.signal);if(firstLine===-1)firstLine=lastLine;count++;}
@@ -18,11 +20,17 @@ export async function* logicalTextGlyphs(input:AsyncIterable<PdfOrderedTextGlyph
     options.signal?.throwIfAborted();
     if(glyph.lineStart){await finish();first=last=-1;box=undefined;numeric=true;reference=glyph;fontSize=glyph.fontSize;}
     for await(const part of glyphText(glyph,signal)){directionBalance+=textDirectionBalance(part);if(numeric&&!numericTextPart(part))numeric=false;}
-    last=await appendStoredRecord(backing,glyph,last,options.signal);if(first===-1)first=last;
+    // Keep the immutable ordered record in place; only links and ordering flags
+    // belong to this chain. Never rewrite the original run/duplicate links.
+    const position=backing.allocate(24);
+    view.setFloat64(0,-1);view.setFloat64(8,glyph.recordPosition);
+    view.setFloat64(16,Number(glyph.lineStart)|(glyph.wordStart===undefined?0:glyph.wordStart?6:2));
+    await backing.write(position,buffer,io);
+    if(last!==-1){view.setFloat64(0,position);await backing.write(last,buffer.subarray(0,8),io);}
+    last=position;if(first===-1)first=last;
     if(glyph.unicode!==' '&&glyph.unicode!=='\t')box=box?mergeBBox(box,glyph.bbox):[...glyph.bbox];
   }
   await finish();
-  const buffer=new Uint8Array(24),view=new DataView(buffer.buffer),io=options.signal?{signal:options.signal}:undefined;
   async function write(position:number,values:readonly number[]){values.forEach((value,i)=>view.setFloat64(i*8,value));await backing.write(position,buffer.subarray(0,values.length*8),io);}
   async function read(position:number,length:number){const bytes=await backing.read(position,length*8,io),data=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);return Array.from({length},(_,i)=>data.getFloat64(i*8));}
   const lines=backing.allocate(count*24);
@@ -44,6 +52,14 @@ export async function* logicalTextGlyphs(input:AsyncIterable<PdfOrderedTextGlyph
   try{for await(const identity of order.values()){
     const [position,,join]=await read(identity,3),line=(await readStoredRecord<Line>(backing,position!,options.signal)).value;
     let at=line.first,work=0;
-    while(at!==-1){if(++work%64===0)await new Promise<void>(resolve=>setTimeout(resolve,0));options.signal?.throwIfAborted();const record=await readStoredRecord<PdfOrderedTextGlyph>(backing,at,options.signal);yield join&&at===line.first?{...record.value,lineStart:false}:record.value;at=record.next;}
+    while(at!==-1){
+      if(++work%64===0)await new Promise<void>(resolve=>setTimeout(resolve,0));
+      signal.throwIfAborted();
+      const [next,recordPosition,flags]=await read(at,3);
+      const record=await readTextGlyphRecord(backing,recordPosition!,signal);
+      yield {...record.value,recordPosition:recordPosition!,lineStart:!!(flags!&1)&&!(join&&at===line.first),
+        ...(flags!&2?{wordStart:!!(flags!&4)}:{})};
+      at=next!;
+    }
   }}catch(error){failed=true;throw error;}finally{await order.close().catch(error=>{if(!failed)throw error;});}
 }

@@ -6,7 +6,8 @@ import {PdfTextRuns,compareTextRuns,type PdfTextRunGlyph,PdfTextAccentNormalizer
 import {glyphText,glyphFontName,sameReplacement,sameGlyphText,type PdfTextGlyph} from './stored-text-glyphs.js';
 import {PdfTextRecordOrder,type PdfTextRecordOrderOptions} from './text-record-order.js';
 import type {ExtractTextOptions} from './text.js';
-export type PdfOrderedTextGlyph = PdfTextGlyph & {readonly lineStart:boolean;readonly wordStart?:boolean};
+/** recordPosition borrows the immutable glyph record in the caller backing. */
+export type PdfOrderedTextGlyph = PdfTextGlyph & {readonly recordPosition:number;readonly lineStart:boolean;readonly wordStart?:boolean};
 /** Normalize before sorting, retain UTF-16 code units without decoding lone
  * surrogates, and order each geometric line separately. No glyph/line array is
  * collected. The caller keeps record storage alive through the last yield. */
@@ -149,7 +150,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
           let first=true;
           for(let position=request.first;position!==request.end;){
             const record=await readTextGlyphRecord(backing,position,signal);
-            yield {...record.value,lineStart:first&&request.lineStart,wordStart:first&&request.wordStart};first=false;position=record.next;
+            yield {...record.value,recordPosition:position,lineStart:first&&request.lineStart,wordStart:first&&request.wordStart};first=false;position=record.next;
           }
         }
       }
@@ -178,7 +179,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
             if (!emitted) first = glyph;
             const wordStart = !prior || ((options.mode === 'bbox' || options.splitReversedGlyphs) && (textDirection(prior, options.preserveMirroredOrder).reversed || textDirection(glyph, options.preserveMirroredOrder).reversed)) || textWordBreak(prior, glyph, false, options.wordBreakThreshold, spacing.gap, first, options.preserveMirroredOrder);
             if (prior && (wordStart || space)) first = undefined;
-            yield { ...glyph, lineStart: !emitted, wordStart };
+            yield { ...glyph, recordPosition:position.value, lineStart: !emitted, wordStart };
             emitted = true;
             if (!space || options.preserveSpaces) prior = glyph;
           }

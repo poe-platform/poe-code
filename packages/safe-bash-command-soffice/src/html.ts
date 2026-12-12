@@ -42,7 +42,7 @@ export interface DocBlock {
   alignment?: "center" | "right" | "both" | undefined;
   doNotExpandShiftReturn?: boolean;
   preformatted?: boolean;
-  styles?: { start: number; end: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strike?: boolean | "double"; fontStrike?: boolean; underline?: number | undefined; underlineOffset?: number | undefined; underlineColor?: string | undefined; color?: string | undefined; highlight?: boolean | string | undefined; size?: number | undefined; baselineRise?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; pageField?: false | "PAGE" | "NUMPAGES" | undefined; math?: DocxMathBox | undefined; image?: {bytes: Uint8Array; width: number; height: number} }[];
+  styles?: { start: number; end: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strike?: boolean | "double"; fontStrike?: boolean; underline?: number | undefined; underlineOffset?: number | undefined; underlineColor?: string | undefined; color?: string | undefined; highlight?: boolean | string | undefined; size?: number | undefined; baselineRise?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; pageField?: false | "PAGE" | "NUMPAGES" | undefined; math?: DocxMathBox | undefined; image?: {bytes: Uint8Array; width: number; height: number; crop?: RetainedImage["crop"]} }[];
   rows?: string[][];
   cellVerticals?: DocxCellVertical[][];
   cellColSpans?: number[][];

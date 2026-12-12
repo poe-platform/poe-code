@@ -1328,7 +1328,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const png = bytes[0] === 0x89 && bytes[1] === 0x50;
                 if (!png) decodeJpegImage(bytes);
                 const embedded = png ? doc.embedPng(bytes) : doc.embedJpg(bytes);
-                page.drawImage(embedded, {x, y, width, height});
+                const crop = active.image.crop;
+                const imageWidth = crop ? width * 100000 / (100000 - crop[0] - crop[2]) : width;
+                const imageHeight = crop ? height * 100000 / (100000 - crop[1] - crop[3]) : height;
+                page.drawImage(embedded, {x: x - imageWidth * (crop?.[0] ?? 0) / 100000, y: y - imageHeight * (crop?.[3] ?? 0) / 100000, width: imageWidth, height: imageHeight});
+                if (crop?.some(value => value !== 0)) {
+                  const nodes = page.getContentAst(), image = nodes.pop()!;
+                  nodes.push({kind: "graphics-group", ops: [
+                    {kind: "path-op", segments: [{kind: "rect", x, y, width, height}], paint: "n", clip: "W"}, image
+                  ]});
+                  page.setContentAst(nodes);
+                }
                 x += width;
               } else if (active?.math) {
                 const mathY = y + docxMathRise(active.math, textAscent, textDescent);
@@ -1956,7 +1966,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
     if (image) {
       const previous = blocks.at(-1);
       if (previous?.kind === "paragraph") previous.spaceAfter = 0;
-      blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height,
+      blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height, crop: image.crop,
         imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
     } else if (value) blocks.push({kind: "paragraph", text: value, pageSize, lineSpacing, indent: pdf ? {left: leftIndent / 20, firstLine: firstLineIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
       styles: styles.filter(style => style.start < value.length).map(style => ({...style, end: Math.min(style.end, value.length)}))});
@@ -2021,7 +2031,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
         const decoded = step.binary ? {bytes: payload, nibble: -1} : rtfPictureHex(payload, -1);
         if (decoded.nibble >= 0) throw new Error("Truncated RTF PNG picture");
         decodePngImage(decoded.bytes);
-        const dimensions = rtfPictureSize(decoded.bytes, step.width, step.height, step.scaleX, step.scaleY);
+        const dimensions = rtfPictureSize(decoded.bytes, step.width, step.height, step.scaleX, step.scaleY, step.crop);
         styles.push({bold: false, italic: false, ...styles.at(-1), start: text.length, end: text.length + 1,
           image: {bytes: decoded.bytes, ...dimensions}});
         text += "\ufffc";

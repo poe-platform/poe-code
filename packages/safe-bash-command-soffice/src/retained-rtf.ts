@@ -219,11 +219,16 @@ export class RetainedRtfText {
           await storage.write(imagePosition + imageSize, decoded.bytes); imageSize += decoded.bytes.length;
         }
         if (nibble >= 0 || imageSize < 24) throw new Error("Truncated RTF PNG picture");
-        const {width, height} = rtfPictureSize(await storage.read(imagePosition, 24), step.width, step.height, step.scaleX, step.scaleY);
+        const {width, height, crop} = rtfPictureSize(await storage.read(imagePosition, 24), step.width, step.height, step.scaleX, step.scaleY, step.crop);
         const images = pdf ? this.inlineImages : this.images;
-        const row = BigInt((pdf ? this.runCount : this.count) * 4);
+        const row = BigInt((pdf ? this.runCount : this.count) * 5);
         await images.set(row, BigInt(imagePosition)); await images.set(row + 1n, BigInt(imageSize));
         await images.set(row + 2n, BigInt(Math.round(width * 20))); await images.set(row + 3n, BigInt(Math.round(height * 20)));
+        const cropBytes = new Uint8Array(32), cropView = new DataView(cropBytes.buffer);
+        crop.forEach((value, index) => cropView.setFloat64(index * 8, value));
+        const cropPosition = storage.allocate(cropBytes.length);
+        await storage.write(cropPosition, cropBytes);
+        await images.set(row + 4n, BigInt(cropPosition));
         if (pdf) {
           start ??= length;
           for (const byte of encoder.encode("\ufffc")) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
@@ -317,11 +322,14 @@ export class RetainedRtfText {
     const block = snapshot.firstBlock + index, at = BigInt(block * 6);
     const first = await this.blocks.get(at + 2n), last = await this.blocks.get(at + 3n);
     // An authored picture-only paragraph keeps its existing block layout.
-    const inline = first !== undefined && last === first + 1n && await this.inlineImages.get(first * 4n + 1n);
+    const inline = first !== undefined && last === first + 1n && await this.inlineImages.get(first * 5n + 1n);
     const images = inline ? this.inlineImages : this.images;
-    const row = inline ? first * 4n : BigInt(block * 4), size = Number(await images.get(row + 1n));
+    const row = inline ? first * 5n : BigInt(block * 5), size = Number(await images.get(row + 1n));
     if (!size) return undefined;
-    return {position: Number(await images.get(row)), size, width: Number(await images.get(row + 2n)) / 20, height: Number(await images.get(row + 3n)) / 20};
+    const cropBytes = await this.storage.read(Number(await images.get(row + 4n)), 32);
+    const cropView = new DataView(cropBytes.buffer, cropBytes.byteOffset, cropBytes.byteLength);
+    const crop: [number, number, number, number] = [cropView.getFloat64(0), cropView.getFloat64(8), cropView.getFloat64(16), cropView.getFloat64(24)];
+    return {crop, position: Number(await images.get(row)), size, width: Number(await images.get(row + 2n)) / 20, height: Number(await images.get(row + 3n)) / 20};
   }
   async paragraphSpacing(snapshot: RetainedTextSnapshot, index: number) {
     const row = BigInt((snapshot.firstBlock + index) * 2);
@@ -347,9 +355,15 @@ export class RetainedRtfText {
       const rise = Number(await this.runs.get(at + 9n));
       const uriId = Number(await this.runs.get(at + 11n));
       const uriSize = uriId ? Number(await this.uris.get(BigInt(uriId * 2 + 1))) : 0;
-      const imageAt = BigInt(run * 4), imageSize = Number(await this.inlineImages.get(imageAt + 1n));
+      const imageAt = BigInt(run * 5), imageSize = Number(await this.inlineImages.get(imageAt + 1n));
+      let crop: [number, number, number, number] | undefined;
+      if (imageSize) {
+        const bytes = await this.storage.read(Number(await this.inlineImages.get(imageAt + 4n)), 32);
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        crop = [view.getFloat64(0), view.getFloat64(8), view.getFloat64(16), view.getFloat64(24)];
+      }
       if (to > from) yield {pageField: await this.runs.get(at + 10n) === 2n ? "PAGE" as const : await this.runs.get(at + 10n) ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
-        ...(imageSize ? {image: {position: Number(await this.inlineImages.get(imageAt)), size: imageSize,
+        ...(imageSize ? {image: {crop, position: Number(await this.inlineImages.get(imageAt)), size: imageSize,
           width: Number(await this.inlineImages.get(imageAt + 2n)) / 20, height: Number(await this.inlineImages.get(imageAt + 3n)) / 20}} : {}),
         ...(uriSize ? {uri: {position: Number(await this.uris.get(BigInt(uriId * 2))), size: uriSize}} : {}),
         baselineRise: Math.floor(rise / 2) / 20 * (rise % 2 ? -1 : 1),
@@ -363,7 +377,7 @@ export class RetainedRtfText {
   async *stream(snapshot: RetainedTextSnapshot, separator = "\n"): AsyncGenerator<Uint8Array> {
     let separated = false;
     for (let index = 0; index < snapshot.count; index++) {
-      if (await this.images.get(BigInt((snapshot.firstBlock + index) * 4 + 1))) continue;
+      if (await this.images.get(BigInt((snapshot.firstBlock + index) * 5 + 1))) continue;
       if (separated) yield new TextEncoder().encode(separator);
       separated = true;
       yield* this.streamBlock(snapshot, index);

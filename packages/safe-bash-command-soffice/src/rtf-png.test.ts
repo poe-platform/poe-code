@@ -5,6 +5,7 @@ import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { RetainedRtfText } from "./retained-rtf.js";
+import { decodePngImage } from "@poe-code/image-ast";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
@@ -51,6 +52,57 @@ for (const route of ["command", "file", "async", "sync"] as const) {
     assert.ok(display.glyphs[6]!.baselineY < y);
   });
 
+  it(`keeps cropping through inline placement (${route})`, async () => {
+    const inline = source.replace("Before\\par", "Before ").replace("}\\par After", "} After");
+    const control = await convert(encode(inline));
+    const cropped = await convert(encode(inline.replace("\\pichgoal800", "\\pichgoal800\\piccropl400")));
+    assert.equal(control.result.exitCode, 0, control.stderr);
+    assert.equal(cropped.result.exitCode, 0, cropped.stderr);
+    const before = PdfDocument.load(control.output).getPage(0).evaluateDisplayList();
+    const page = PdfDocument.load(cropped.output).getPage(0), after = page.evaluateDisplayList();
+    assert.deepEqual(after.glyphs.map(g => [g.unicode, g.matrix]), before.glyphs.map(g => [g.unicode, g.matrix]));
+    const frame = before.images[0]!, image = after.images[0]!;
+    assert.ok(Math.abs(image.matrix[0] - 120) < 0.01);
+    assert.deepEqual(image.clipRect, [frame.matrix[4], frame.matrix[5], frame.matrix[4] + 80, frame.matrix[5] + 40]);
+    const raster = decodePngImage(page.renderToPng({scale: 1}));
+    const offset = (Math.floor(page.height - frame.matrix[5] - 30) * raster.width + Math.floor(frame.matrix[4] + 30)) * 4;
+    assert.deepEqual([...raster.data.slice(offset, offset + 3)], [0, 255, 0]);
+  });
+
+  // Recorded LibreOffice WASM 24.8.8.0.0: each one-sided crop moves
+  // the quadrant boundary from the middle to one quarter of the same frame.
+  for (const [controls, horizontal, vertical] of [
+    ["", 112, 106],
+    ["\\piccropl400", 92, 106],
+    ["\\piccropr400", 132, 106],
+    ["\\piccropt200", 112, 96],
+    ["\\piccropb200", 112, 116],
+    ["\\piccropl200\\piccropr200\\piccropt100\\piccropb100", 112, 106]
+  ] as const) it(`paints cropped quadrants inside the unchanged frame ${controls || "control"} (${route})`, async () => {
+    const {result, stderr, output} = await convert(encode(source.replace("\\pichgoal800", "\\pichgoal800" + controls)));
+    assert.equal(result.exitCode, 0, stderr);
+    const page = PdfDocument.load(output).getPage(0), display = page.evaluateDisplayList();
+    const image = display.images[0]!;
+    assert.equal(createHash("sha256").update(image.decodedRgba!.filter((_, index) => index % 4 !== 3)).digest("hex"), "0c1137f9b39d2e51597206946cd094e83843c54df16d058828a6e3112ced5df5");
+    assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "BeforeAfter");
+    assert.ok(Math.abs(page.height - display.glyphs[6]!.baselineY - 137.05) < 0.1);
+    const raster = decodePngImage(page.renderToPng({scale: 1}));
+    for (const y of [90, 100, 110, 120]) for (const x of [80, 100, 120, 140]) {
+      const offset = (y * raster.width + x) * 4;
+      const expected = y < vertical ? (x < horizontal ? [255, 0, 0] : [0, 255, 0]) : (x < horizontal ? [0, 0, 255] : [255, 255, 0]);
+      assert.deepEqual([...raster.data.slice(offset, offset + 3)], expected, `pixel ${x},${y}`);
+    }
+    for (const [x, y] of [[70, 100], [154, 100], [110, 84], [110, 128]]) {
+      const offset = (y! * raster.width + x!) * 4;
+      assert.deepEqual([...raster.data.slice(offset, offset + 3)], [255, 255, 255], `outside frame ${x},${y}`);
+    }
+    if (controls) {
+      assert.ok(image.clipRect);
+      assert.equal(image.clipRect[0], 72); assert.equal(image.clipRect[2], 152);
+      assert.ok(Math.abs(image.clipRect[3] - image.clipRect[1] - 40) < 0.01);
+    }
+  });
+
   for (const [name, bytes, width, height] of [
     ["split hexadecimal byte", encode(source.slice(0, payloadStart) + payload[0] + " ".repeat(4095) + payload.slice(1) + source.slice(payloadEnd)), 80, 40],
     ["authored size over pixel hints", encode(source.replace("\\picw80", "\\picw999").replace("\\picwgoal1600", "\\picwgoal3200").replace("\\pichgoal800", "\\pichgoal400")), 160, 20],
@@ -88,6 +140,8 @@ for (const route of ["command", "file", "async", "sync"] as const) {
     ["invalid goal", source.replace("\\picwgoal1600", "\\picwgoal-1")],
     ["zero X percentage", source.replace("\\pichgoal800", "\\pichgoal800\\picscalex0")],
     ["negative Y percentage", source.replace("\\pichgoal800", "\\pichgoal800\\picscaley-50")],
+    ["missing crop", source.replace("\\pichgoal800", "\\pichgoal800\\piccropl")],
+    ["empty crop rectangle", source.replace("\\pichgoal800", "\\pichgoal800\\piccropl1200")],
     ["missing percentage", source.replace("\\pichgoal800", "\\pichgoal800\\picscalex")],
     ["unclosed picture", source.slice(0, source.indexOf("}\\par After"))]
   ]) it(`rejects ${name} without replacing output (${route})`, async () => {

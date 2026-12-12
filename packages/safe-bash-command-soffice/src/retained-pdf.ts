@@ -1365,9 +1365,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await pdf.append(`${rgb} RG\n${size * 0.05} w\n${left} ${bottom} m ${left + advance} ${bottom} l S\n`);
             }
             if (run.strike) {
-              const metrics = docxFontStrike(run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily);
-              const left = finalLayout.left + run.x, y = baseline + Math.round(metrics.offset * 20) / 20;
-              await pdf.append(`${rgb} RG\n${Math.round(metrics.width * 20) / 20} w\n${left} ${y} m ${left + advance} ${y} l S\n`);
+              const metrics = docxSingleStrike(run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily);
+              const left = finalLayout.left + run.x, y = baseline + metrics.offset;
+              await pdf.append(`${rgb} RG\n${metrics.width} w\n${left} ${y} m ${left + advance} ${y} l S\n`);
             }
             await pdf.append("Q\n");
           } else {

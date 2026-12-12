@@ -1757,8 +1757,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               page.drawLine({x1: x, x2: x + advance, y1: y, y2: y, stroke: paint, strokeWidth: size * 0.05});
             }
             if (run.strike) {
-              const metrics = docxFontStrike(size, !!run.bold, !!run.italic, run.fontFamily), y = baseline + Math.round(metrics.offset * 20) / 20;
-              page.drawLine({x1: x, x2: x + advance, y1: y, y2: y, stroke: paint, strokeWidth: Math.round(metrics.width * 20) / 20});
+              const metrics = docxSingleStrike(size, !!run.bold, !!run.italic, run.fontFamily), y = baseline + metrics.offset;
+              page.drawLine({x1: x, x2: x + advance, y1: y, y2: y, stroke: paint, strokeWidth: metrics.width});
             }
           }
           else {

@@ -359,7 +359,7 @@ describe("obscure read mapfile readarray fd delim ifs callback parity matrix", (
     assert.equal(r.exitCode, 0);
     assert.equal(
       r.stdout,
-      "scalar=<hello world>\nread_a=<x,y,z>|target=<unset>\nmf=<m1,m2>|target=<unset>\n",
+      "scalar=<hello world>\nread_a=<x,y,z>|target=<x>\nmf=<m1,m2>|target=<m1>\n",
     );
     assert.equal(r.stderr, "");
   });

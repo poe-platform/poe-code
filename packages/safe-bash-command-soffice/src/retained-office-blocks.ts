@@ -1,3 +1,4 @@
+import type { FootnoteLine } from "./docx-footnotes.js";
 import type { OdpCellBorders } from "./odp-cell-borders.js";
 import type { RetainedEllipse } from "./retained-blocks.js";
 import { docxPageNumberFormats, docxMarginNames, type DocxPageSize } from "./docx-page-size.js";
@@ -181,18 +182,18 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     if (!width) return undefined;
     return {width, color: Number(await this.paragraphBorders.get(BigInt(key + 1))).toString(16).padStart(6, "0"), space: Number(await this.paragraphBorders.get(BigInt(key + 2)))};
   }
-  async addFootnotes(lines: string[]): Promise<void> {
+  async addFootnotes(lines: FootnoteLine[]): Promise<void> {
     if (!lines.length) return;
-    const bytes = new TextEncoder().encode(lines.join("\n")), position = this.storage.allocate(bytes.length);
+    const bytes = new TextEncoder().encode(JSON.stringify(lines)), position = this.storage.allocate(bytes.length);
     await this.storage.write(position, bytes);
     await this.notes.set(BigInt(this.count * 2), BigInt(position));
     await this.notes.set(BigInt(this.count * 2 + 1), BigInt(bytes.length));
   }
-  async footnotes(snapshot: RetainedTextSnapshot, index: number): Promise<string[]> {
+  async footnotes(snapshot: RetainedTextSnapshot, index: number): Promise<FootnoteLine[]> {
     const key = (snapshot.firstBlock + index) * 2, size = Number(await this.notes.get(BigInt(key + 1)) ?? 0n);
     if (!size) return [];
     const position = Number(await this.notes.get(BigInt(key)));
-    return new TextDecoder().decode(await this.storage.read(position, size)).split("\n");
+    return JSON.parse(new TextDecoder().decode(await this.storage.read(position, size)));
   }
   async addRectangle(rectangle: RetainedRectangle): Promise<void> {
     const bytes = new Uint8Array(48), view = new DataView(bytes.buffer);

@@ -1,3 +1,5 @@
+import { DocxStoryLines } from "./docx-stories.js";
+import type { FootnoteLine } from "./docx-footnotes.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxFontDescent, docxHighlightMetrics, docxFontHeight, docxParagraphAscent, docxDoubleStrikeWidth, docxFontStrike, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
 import { docxTableProperties } from "./docx-table-properties.js";
@@ -44,7 +46,7 @@ import { docxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotation.js";
-import { footnoteLines, validateNoteElement } from "./docx-footnotes.js";
+import { validateNoteElement } from "./docx-footnotes.js";
 import { DocxStoryContent, parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageBackground } from "./docx-page-background.js";
 import { sameDocxPageSize, type DocxPageSize, docxPageDimension, docxPageSizes } from "./docx-page-size.js";
@@ -231,7 +233,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   let contentWidth = docxStoryLayout(width, height, stories?.[0]).contentWidth;
   const endnotes: DocBlock[] = [];
   const resolveNotes = new Map<string, (reference: XmlElement) => string>();
-  let remainingNotes = 0, pendingFootnotes: string[] = [];
+  let remainingNotes = 0, pendingFootnotes: FootnoteLine[] = [];
   for (const kind of ["footnote", "endnote"] as const) {
     const references = pdf ? [...pptxElements(root, `${kind}Reference`)] : [];
     if (!references.length) continue;
@@ -266,20 +268,37 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       if (kind === "footnote" && previous || attribute(reference, "customMarkFollows")) throw new Error(`Unsupported DOCX ${kind} reference`);
       remainingNotes--;
       if (previous) return previous;
-      let text = "", markers = 0;
+      let markers = 0;
       const visit = (element: XmlElement) => {
-        validateNoteElement(element.localName, attribute(element, "val"), kind);
+        validateNoteElement(element.localName, kind);
         if (element.localName === `${kind}Ref`) markers++;
-        if (element.localName === "t") text += element.text;
         for (const child of element.children) visit(child);
-        if (element.localName === "p") text += "\n";
       };
       visit(note);
       if (markers !== 1) throw new Error(`Invalid DOCX ${kind} marker`);
       const number = usedNotes.size + 1, marker = `[${formatCounter(number, kind === "endnote" ? "lowerRoman" : "decimal")}]`;
       usedNotes.set(id, marker);
-      if (kind === "endnote") endnotes.push({kind: "paragraph", text: `${marker} ${text.trim()}`});
-      else pendingFootnotes.push(...footnoteLines(text, number, contentWidth, height));
+      let text = marker + " ";
+      const styles: NonNullable<DocBlock["styles"]> = [];
+      const lines = kind === "footnote" ? new DocxStoryLines(contentWidth, height) : undefined;
+      try {
+        lines?.add(text);
+        for (const paragraph of pptxElements(note, "p")) {
+          for (const run of pptxElements(paragraph, "r")) {
+            const fontFamily = fonts?.resolve(paragraph, run);
+            for (const node of pptxElements(run, "t")) {
+              if (fontFamily) styles.push({start: text.length, end: text.length + node.text.length, bold: false, italic: false, fontFamily});
+              text += node.text; lines?.add(node.text, {fontFamily});
+            }
+          }
+          text += "\n"; lines?.endLine();
+        }
+      } catch (error) {
+        if (kind === "endnote") throw error;
+        throw new Error("Unsupported DOCX footnote: note does not fit on the page", {cause: error});
+      }
+      if (kind === "endnote") endnotes.push({kind: "paragraph", text: text.trimEnd(), styles});
+      else pendingFootnotes.push(...lines!.lines);
       return marker;
     });
   }
@@ -912,11 +931,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     return page;
   };
   let page = addPage();
-  let y = layout.top, column = 0, previousAfter = 0, pageNotes: string[] = [];
+  let y = layout.top, column = 0, previousAfter = 0, pageNotes: FootnoteLine[] = [];
   const left = () => layout.left + column * (layout.contentWidth + (stories?.columnGap ?? 0));
   const finishNotes = () => {
     for (const [index, line] of pageNotes.entries())
-      page.drawText(line, {x: layout.left, y: layout.bottom + (pageNotes.length - index - 1) * 15, size: 11, font: "Helvetica"});
+      for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
+        if (!("text" in run)) continue;
+        page.drawText(run.text, {x: layout.left + run.x, y: layout.bottom + (pageNotes.length - index - 1) * 15, size: 11, font: runFont("fontFamily" in run ? run.fontFamily : undefined, false, false, run.text)});
+      }
     pageNotes = [];
   };
 

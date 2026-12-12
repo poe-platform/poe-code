@@ -1,3 +1,4 @@
+import type { FootnoteLine } from "./docx-footnotes.js";
 import { OdpTableBorderLines } from "./odp-cell-borders.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
@@ -68,7 +69,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let hasPageFields = false;
   let page = 1, layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins, 1, pageNumberFormat);
   let {contentWidth, left} = layout;
-  let y = layout.top, column = 0, previousAfter = 0, pageNotes: string[] = [];
+  let y = layout.top, column = 0, previousAfter = 0, pageNotes: FootnoteLine[] = [];
   let frameY = 0;
   let imageAdvance = 0, imageLineHeight = 0;
   const columnLeft = () => left + column * (contentWidth + (stories?.columnGap ?? 0));
@@ -77,8 +78,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   const finishPage = async () => {
     if (pdf.tags) await pdf.append(pdf.tags.end());
     for (const [index, line] of pageNotes.entries()) {
-      await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${left} ${layout.bottom + (pageNotes.length - index - 1) * 15} Tm\n`);
-      await pdf.text(line, false, 11); await pdf.append("ET\nQ\n");
+      for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
+        if (!("text" in run)) continue;
+        await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${left + run.x} ${layout.bottom + (pageNotes.length - index - 1) * 15} Tm\n`);
+        await pdf.text(run.text, false, 11, false, "fontFamily" in run ? run.fontFamily : undefined); await pdf.append("ET\nQ\n");
+      }
     }
     pageNotes = [];
     for (const line of docxPageBorderLines(text.pageBorders, width, height)) {

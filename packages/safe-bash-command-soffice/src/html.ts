@@ -1,3 +1,4 @@
+import type { FootnoteLine } from "./docx-footnotes.js";
 import type { DocxPageSize } from "./docx-page-size.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
@@ -30,7 +31,7 @@ export interface DocBlock {
   spaceBefore?: number;
   spaceAfter?: number;
   bottomBorder?: DocxParagraphBorder;
-  footnotes?: string[];
+  footnotes?: FootnoteLine[];
   lineSpacing?: DocxLineSpacing | undefined;
   keepLines?: boolean;
   keepNext?: boolean;

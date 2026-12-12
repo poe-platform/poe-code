@@ -1,3 +1,4 @@
+import type { FootnoteLine } from "./docx-footnotes.js";
 import type { DocxPageSize } from "./docx-page-size.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
@@ -35,7 +36,7 @@ export interface RetainedTextBlocks {
   lineSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxLineSpacing | undefined>;
   readonly hasKeepLines?: boolean;
   keepLines?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
-  footnotes?(snapshot: RetainedTextSnapshot, index: number): Promise<string[]>;
+  footnotes?(snapshot: RetainedTextSnapshot, index: number): Promise<FootnoteLine[]>;
   alignment?(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | "both" | undefined>;
   direction?(snapshot: RetainedTextSnapshot, index: number): Promise<"ltr" | "rtl">;
   pageBreak?(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | "column" | undefined>;

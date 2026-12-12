@@ -26,13 +26,21 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it("waits for the receipt and tarball, then checks the exact uploaded bytes", async () => {
+it("waits for the receipt and tarball, then checks uploaded bytes without buffering the archive", async () => {
+  const response = new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(archive.slice(0, 10)));
+      controller.enqueue(new TextEncoder().encode(archive.slice(10)));
+      controller.close();
+    },
+  }));
+  vi.spyOn(response, "arrayBuffer").mockRejectedValue(new Error("Whole archive buffering is not allowed"));
   const fetch = vi.fn()
     .mockResolvedValueOnce(new Response(null, { status: 404 }))
     .mockResolvedValueOnce(Response.json(receipt))
     .mockResolvedValueOnce(new Response(null, { status: 404 }))
     .mockResolvedValueOnce(Response.json(receipt))
-    .mockResolvedValueOnce(new Response(archive));
+    .mockResolvedValueOnce(response);
   vi.stubGlobal("fetch", fetch);
   await expect(verifyNpmReceipt(packed, receipt.gitHead)).resolves.toEqual(receipt);
   expect(setTimeout).toHaveBeenCalledTimes(2);

@@ -4,6 +4,7 @@ import { setTimeout } from "node:timers/promises";
 
 export async function verifyNpmReceipt(packed, sourceCommit) {
   assert.ok(sourceCommit, "Missing source commit");
+  console.log(`${packed.name}@${packed.version}: waiting for the public npm metadata and tarball`);
   const url = "https://registry.npmjs.org/" + encodeURIComponent(packed.name) + "/" + packed.version;
   for (let attempt = 0; ; attempt++) {
     const response = await fetch(url);
@@ -23,8 +24,13 @@ export async function verifyNpmReceipt(packed, sourceCommit) {
     assert.equal(archive.status, 200, archive.status === 404
       ? "npm accepted the upload, but its public tarball is still unavailable after one hour. Registry review may still be pending; do not republish or bump the version."
       : "npm tarball download failed");
-    const integrity = "sha512-" + createHash("sha512").update(Buffer.from(await archive.arrayBuffer())).digest("base64");
+    console.log(`${packed.name}@${packed.version}: public tarball available; downloading and hashing`);
+    assert.ok(archive.body, "npm tarball response has no body");
+    const hash = createHash("sha512");
+    for await (const chunk of archive.body) hash.update(chunk);
+    const integrity = "sha512-" + hash.digest("base64");
     assert.equal(integrity, packed.integrity, "Downloaded npm archive differs from the tested package");
+    console.log(`${packed.name}@${packed.version}: downloaded tarball matches the published package`);
     return receipt;
   }
 }

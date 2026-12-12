@@ -1032,13 +1032,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         while (measurementStyle && !measurementStyle.done && measurementStyle.value.start + measurementStyle.value.length <= position) measurementStyle = await measurementStyles!.next();
         const active = measurementStyle && !measurementStyle.done && measurementStyle.value.start <= position ? measurementStyle.value : undefined;
         hasPageFields ||= !!active?.pageField;
-        const runSize = active?.math ? docxMathSize : active?.size ?? size;
+        const bidiFont = bidi?.fontAt(position);
+        const runSize = active?.math ? docxMathSize : bidiFont?.size ?? active?.size ?? size;
         const lineSize = active?.citationSize ?? runSize;
         const frameMetrics = frame ? odpFontMetrics(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) : undefined;
         // Impress line boxes exclude external font leading.
         const runHeight = frameMetrics
           ? frameMetrics.height
-          : docxFontHeight(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
+          : docxFontHeight(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, bidiFont?.font);
         const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? (active.turkishCase ? character.toLocaleUpperCase("tr") : character.toUpperCase()) : character;
         const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
         const kern = continuesRunKerning(previousStyle, active) && active && !active.math && !active.image && !active.pageField
@@ -1142,10 +1143,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             } else {
               // Ordinary text keeps its rounded total height; retain the band below
               // its baseline so another face can contribute a taller ascent.
-              descent = Math.max(descent, frameMetrics ? frameMetrics.descent : math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, textAscent, textDescent)) : Math.round(runHeight * 20) / 20 - docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
+              descent = Math.max(descent, frameMetrics ? frameMetrics.descent : math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, textAscent, textDescent)) : Math.round(runHeight * 20) / 20 - docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, bidiFont?.font));
               natural = Math.max(natural, runHeight, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) + descent : 0, math ? Math.max(textAscent + textDescent, (math.ascent + math.descent) * runSize) : 0);
               ascent = Math.max(ascent, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : frameMetrics ? frameMetrics.ascent
-                : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, textAscent, textDescent)) : docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) + ascentOffset);
+                : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, textAscent, textDescent)) : docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, bidiFont?.font) + ascentOffset);
             }
           }
           if (!wordBytes) start = position;

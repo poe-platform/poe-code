@@ -11,9 +11,9 @@ type Style = ReturnType<NonNullable<RetainedTextBlocks["styles"]>> extends Async
 const metrics = new Map<ParsedTrueTypeFont, Font>();
 const arabic = (cp: number) => cp >= 0x600 && cp <= 0x6ff || cp >= 0x750 && cp <= 0x77f || cp >= 0x8a0 && cp <= 0x8ff;
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
-export interface DocxShapedGlyph {
+export interface DocxShapedGlyph<T = Style> {
   font: ParsedTrueTypeFont; id: number; unicode: string; x: number; y: number; advance: number; size: number;
-  style: Style | undefined; index: number; actualText?: string;
+  style: T | undefined; skew: number; index: number; actualText?: string;
 }
 
 /** Resolve a paragraph once, then reorder and reshape only its wrapped lines.
@@ -41,40 +41,57 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
     await yieldTurn(signal);
   }
   text += decoder.decode();
-  const embedding = bidi.getEmbeddingLevels(text, direction);
   const styles: Style[] = [];
   if (blocks.styles) for await (const style of blocks.styles(snapshot, block)) {
     signal.throwIfAborted();
     if (styles.length >= 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
     styles.push(style);
   }
+  return docxBidiText(text, styles, heading, signal, direction);
+}
+
+/** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
+export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "verticalAlign" | "fontFamily">>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
+  let needed = direction === "rtl";
+  for (const char of text) if (arabic(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
+  if (!needed) return undefined;
+  if (text.length > 65536) throw new RangeError("Word PDF bidi paragraph working limit exceeded");
+  if (styles.length > 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
+  const embedding = bidi.getEmbeddingLevels(text, direction);
   const byteOffsets = new Uint32Array(text.length + 1), indices = new Map<number, number>();
-  const selected: {font: ParsedTrueTypeFont; style: Style | undefined; size: number}[] = [];
+  const selected: {font: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number}[] = [];
   let byte = 0, styleIndex = 0;
+  let previousArabic = false, previousStyle: T | undefined;
   for (let i = 0; i < text.length;) {
     signal.throwIfAborted();
     const cp = text.codePointAt(i)!, char = String.fromCodePoint(cp);
     while (styles[styleIndex] && styles[styleIndex]!.start + styles[styleIndex]!.length <= byte) styleIndex++;
     const style = styles[styleIndex] && styles[styleIndex]!.start <= byte ? styles[styleIndex] : undefined;
+    // Keep the authored complex face on its trailing spaces; absent that
+    // selection, preserve the existing fallback-space metrics.
+    const complex: boolean = arabic(cp) || char === " " && (style?.fontFamilyCs === "DejaVu Sans" || style?.sizeCs !== undefined && style.sizeCs !== (style.size ?? (heading ? 18 : 11))) && previousArabic && style === previousStyle;
+    previousArabic = complex; previousStyle = style;
     const bold = style?.bold ?? heading, italic = !!style?.italic;
-    const simple = arabic(cp) || control(cp) ? docxEmbeddedFont("Unicode", style?.fontFamily) : docxPdfFont(char, bold, italic, style?.fontFamily);
+    const simple = complex || control(cp) ? docxEmbeddedFont(style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily) : docxPdfFont(char, bold, italic, style?.fontFamily);
     const font = typeof simple !== "string" ? simple : simple === "standard"
       ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : docxEmbeddedFont("Unicode", style?.fontFamily);
     if (!control(cp) && !font.getGlyphId(cp) && char.trim()) throw new PdfError("E_CAPABILITY", `Word PDF has no supported font for U+${cp.toString(16).toUpperCase()}`);
-    const size = docxScript(style?.size ?? (heading ? 18 : 11), style?.verticalAlign, bold, italic, style?.fontFamily).size;
+    const size = docxScript((complex ? style?.sizeCs : undefined) ?? style?.size ?? (heading ? 18 : 11), style?.verticalAlign, bold, italic, style?.fontFamily).size;
+    // Writer synthesizes complex-script italic on the regular Arabic face.
+    const skew = complex && style?.italicCs ? 0.3462535606 : 0;
     indices.set(byte, i);
-    for (let j = 0; j < char.length; j++) {byteOffsets[i + j] = byte; selected[i + j] = {font, style, size};}
+    for (let j = 0; j < char.length; j++) {byteOffsets[i + j] = byte; selected[i + j] = {font, style, size, skew};}
     byte += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4; i += char.length;
   }
   byteOffsets[text.length] = byte; indices.set(byte, text.length);
   const shape = (first: number, end: number) => {
-    const runs: {first: number; end: number; glyphs: DocxShapedGlyph[]; width: number}[] = [];
+    const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number}[] = [];
     for (let start = first; start < end;) {
       signal.throwIfAborted();
-      const {font, style, size} = selected[start]!;
+      const {font, style, size, skew} = selected[start]!;
       const level = embedding.levels[start]!;
       let stop = start + 1;
-      while (stop < end && embedding.levels[stop] === level && selected[stop]!.font === font && selected[stop]!.style === style) stop++;
+      while (stop < end && embedding.levels[stop] === level && selected[stop]!.font === font && selected[stop]!.style === style && selected[stop]!.size === size && selected[stop]!.skew === skew) stop++;
       let value = "";
       for (const char of text.slice(start, stop)) if (!control(char.codePointAt(0)!))
         value += level % 2 ? bidi.getMirroredCharacter(char) ?? char : char;
@@ -84,10 +101,10 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
       const shaped = (engine.layout as (text: string, features: undefined, script: undefined, language: undefined, direction: "ltr" | "rtl") => GlyphRun)(value, undefined, undefined, undefined, level % 2 ? "rtl" : "ltr");
       const scale = size / engine.unitsPerEm;
       let x = 0;
-      const glyphs = shaped.glyphs.map((glyph, index): DocxShapedGlyph => {
+      const glyphs = shaped.glyphs.map((glyph, index): DocxShapedGlyph<T> => {
         const position = shaped.positions[index]!;
         const item = {font, id: glyph.id, unicode: String.fromCodePoint(...glyph.codePoints), index: start,
-          x: x + position.xOffset * scale, y: position.yOffset * scale, advance: position.xAdvance * scale, size, style};
+          x: x + position.xOffset * scale, y: position.yOffset * scale, advance: position.xAdvance * scale, size, style, skew};
         x += item.advance;
         return item;
       });
@@ -107,12 +124,13 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
     for (const glyph of run.glyphs) widths.set(byteOffsets[glyph.index]!, (widths.get(byteOffsets[glyph.index]!) ?? 0) + glyph.advance);
   }
   return {
+    fontAt(byte: number) { return selected[indices.get(byte)!]; },
     widthAt(byte: number) { return widths.get(byte) ?? 0; },
     line(startByte: number, endByte: number) {
       const first = indices.get(startByte)!, end = indices.get(endByte)!;
       const runs = shape(first, end), membership = new Map<number, typeof runs[number]>();
       for (const run of runs) for (let i = run.first; i < run.end; i++) membership.set(i, run);
-      const seen = new Set<typeof runs[number]>(), glyphs: DocxShapedGlyph[] = [];
+      const seen = new Set<typeof runs[number]>(), glyphs: DocxShapedGlyph<T>[] = [];
       let width = 0;
       const order = Array.from({length: end - first}, (_, i) => first + i);
       for (const [a, b] of bidi.getReorderSegments(text, embedding, first, end - 1)) {
@@ -137,7 +155,7 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
       }
       return {text: text.slice(first, end), glyphs, width,
         anchor(byte: number) {
-          let previous: DocxShapedGlyph | undefined;
+          let previous: DocxShapedGlyph<T> | undefined;
           for (const glyph of glyphs) {
             if (byteOffsets[glyph.index]! >= byte) break;
             previous = glyph;

@@ -29,8 +29,8 @@ function metrics(bold: boolean, italic: boolean, family: DocxFontFamily, resolve
 /** Writer's MSO1 reference device uses 8640 dpi (six pixels per twip).
  * Map the combined device ascent/descent and external leading separately to
  * twips, as OutputDevice::GetFontMetric does, before adding the line height. */
-export function docxFontHeight(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica"): number {
-  const {font} = metrics(bold, italic, family);
+export function docxFontHeight(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont): number {
+  const {font} = metrics(bold, italic, family, resolved);
   const scale = Math.round(size * 120) / font.unitsPerEm;
   const ascent = Math.round(font.ascent * scale), descent = Math.round(-font.descent * scale);
   return (Math.round((ascent + descent) / 6) + Math.round(Math.round(font.lineGap * scale) / 6)) / 20;
@@ -76,8 +76,8 @@ export function docxFontDescent(size: number, bold = false, italic = false, fami
 
 /** Writer places paragraph baselines below ascent plus external leading.
  * Round on the MSO1 device before mapping each metric to integer twips. */
-export function docxParagraphAscent(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica"): number {
-  const {font} = metrics(bold, italic, family);
+export function docxParagraphAscent(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont): number {
+  const {font} = metrics(bold, italic, family, resolved);
   const scale = Math.round(size * 120) / font.unitsPerEm;
   return (Math.round(Math.round(font.ascent * scale) / 6) + Math.round(Math.round(font.lineGap * scale) / 6)) / 20;
 }

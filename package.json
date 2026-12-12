@@ -981,7 +981,7 @@
     "@poe-code/task-list": "npm:@poe-platform/task-list@0.0.3",
     "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.30",
     "@poe-code/poe-acp-client": "npm:@poe-platform/poe-acp-client@0.0.1",
-    "@poe-platform/safe-bash": "1.0.5",
+    "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.43.tgz",
     "auth-store": "npm:@poe-platform/auth-store@0.0.2",
     "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.2",
     "terminal-png": "npm:@poe-platform/terminal-png@0.1.0",
@@ -1008,6 +1008,6 @@
   ],
   "peerDependencies": {
     "@poe-platform/safe-fs": "1.0.43",
-    "@poe-platform/safe-bash": "1.0.5"
+    "@poe-platform/safe-bash": "1.0.43"
   }
 }

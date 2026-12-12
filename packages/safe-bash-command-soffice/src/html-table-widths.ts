@@ -33,7 +33,10 @@ export function htmlTableWidths(value: string | undefined, rows: string[][], cel
         // font heights (VCL ImplNewFont / FreetypeFont). Keep PDF run sizes intact.
         const measuredSize = available === undefined ? size : Math.max(1, Math.round(size / 0.75)) * 0.75;
         const width = active?.image ? active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0) : docxRunWidth(character, measuredSize, !!active?.bold, !!active?.italic, active?.fontFamily);
-        if (" \t\r\n".includes(character)) word = 0;
+        if (active?.image) {
+          minimum = Math.max(minimum, word, width);
+          word = 0;
+        } else if (" \t\r\n".includes(character)) word = 0;
         else word += width;
         line = "\r\n".includes(character) ? 0 : line + width;
         minimum = Math.max(minimum, word);
@@ -41,7 +44,7 @@ export function htmlTableWidths(value: string | undefined, rows: string[][], cel
         offset += character.length;
       }
       // The 1pt text allowance belongs to measured text, never to images.
-      const textPadding = padding + (maximum > 0 ? 1 : 0);
+      const textPadding = padding + (maximum > 0 && Array.from(paragraph.text).some(character => !"\ufffc \t\r\n".includes(character)) ? 1 : 0);
       const imageWidth = "image" in paragraph && paragraph.image ? paragraph.image.width + padding : 0;
       minimums[column] = Math.max(minimums[column] ?? 0, Math.ceil((minimum + textPadding) * 20) / 20, imageWidth);
       maximums[column] = Math.max(maximums[column] ?? 0, Math.ceil((maximum + textPadding) * 20) / 20, imageWidth);

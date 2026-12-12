@@ -53,10 +53,38 @@ for (const route of ["command", "file"] as const) {
     assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "ABC");
     assert.equal(display.images.length, 3);
     const [first, second, third] = display.images;
-    near(first!.matrix[5] - (second!.matrix[5] + second!.matrix[3]), 0);
+    near(first!.matrix[5], second!.matrix[5]);
+    near(second!.matrix[4] - first!.matrix[4], 30);
     near(second!.matrix[5] - display.glyphs[1]!.baselineY, 25.45);
     near(third!.matrix[5] - display.glyphs[2]!.baselineY, 25.45);
   });
+
+  for (const shape of ["bare", "paragraph", "wide", "break", "narrow", "space", "unequal"] as const)
+    test(`HTML image-only cell keeps inline grouping: ${shape} (${route})`, async () => {
+      const pictures = picture(shape === "unequal" ? 20 : 40) + (shape === "break" ? "<br>" : shape === "space" ? " " : "") + picture(40);
+      const content = shape === "paragraph" ? `<p>${pictures}</p>` : pictures;
+      const width = shape === "wide" ? ' width="300"' : shape === "narrow" ? ' width="60"' : "";
+      const display = await convert(`<table border="0" cellpadding="0"${width} style="font-family:Arial;font-size:12pt"><tr><td>${content}</td><td>Z</td></tr></table>`, route);
+      assert.equal(display.images.length, 2);
+      assert.equal(display.glyphs.map(glyph => glyph.unicode).join("").trim(), "Z");
+      const [first, second] = display.images;
+      for (const [index, image] of display.images.entries()) {
+        assert.deepEqual([image.width, image.height], [40, 20]);
+        assert.deepEqual(image.matrix.slice(0, 4), [30, 0, 0, shape === "unequal" && index === 0 ? 15 : 30]);
+        assert.deepEqual(image.decodedRgba, Uint8Array.from({length: 40 * 20 * 4}, (_, index) => index % 4 === 0 || index % 4 === 3 ? 255 : 0));
+      }
+      near(first!.matrix[4], 56.7);
+      // Recorded WASM: adjacent pictures share a baseline; BR stacks by 30pt.
+      near(792 - first!.matrix[5], 58.35);
+      if (shape === "break" || shape === "narrow") {
+        near(second!.matrix[4], first!.matrix[4]);
+        near(first!.matrix[5] - second!.matrix[5], 30);
+      } else {
+        near(second!.matrix[5], first!.matrix[5]);
+        near(second!.matrix[4] - first!.matrix[4], shape === "space" ? 33.336 : 30);
+        if (shape === "bare") near(display.glyphs[0]!.matrix[4] - first!.matrix[4], 61.5);
+      }
+    });
 
   test(`HTML body image retains its recorded baseline (${route})`, async () => {
     const display = await convert(`<div style="font-family:Arial;font-size:12pt"><p>A</p>${picture(40)}<p>B</p></div>`, route);

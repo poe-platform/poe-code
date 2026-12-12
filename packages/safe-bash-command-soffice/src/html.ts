@@ -365,13 +365,14 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       const paragraphs = table.paragraphs.at(-1)!.at(-1)!, previous = paragraphs.at(-1);
       // Carry the gap between imported blocks separately from their measured lines.
       const before = table.top - (previous ? previous.top + (previous.image?.height ?? 15) : 0);
-      if (content.styles.every(style => style.image) && content.text === "\ufffc".repeat(content.styles.length)) {
-        for (const [index, style] of content.styles.entries()) {
-          paragraphs.push({left: 0, top: table.top, before: index ? 0 : before, after: 283 / 20, text: "", styles: [], image: style.image!});
-          table.top += style.image!.height;
-        }
+      if (content.text === "\ufffc" && content.styles[0]?.image) {
+        const image = content.styles[0].image;
+        paragraphs.push({left: 0, top: table.top, before, after: 283 / 20, text: "", styles: [], image});
+        table.top += image.height;
       } else {
-        paragraphs.push({left: 0, top: table.top, before, ...content, margins: [table.padding, table.padding], lineSpacing: table.lineSpacing ?? {line: 240, rule: "auto"}});
+        // Keep adjacent graphics in one paragraph so the line layout owns wrapping.
+        const imageOnly = content.styles.some(style => style.image) && Array.from(content.text).every(character => "\ufffc \n".includes(character));
+        paragraphs.push({left: 0, top: table.top, before, after: imageOnly ? 283 / 20 : undefined, ...content, margins: [table.padding, table.padding], lineSpacing: table.lineSpacing ?? {line: 240, rule: "auto"}});
         table.top += 15;
       }
     }

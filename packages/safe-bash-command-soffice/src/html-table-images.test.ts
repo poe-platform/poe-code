@@ -56,7 +56,8 @@ it("sizes table rows around multiple cell pictures and keeps following content b
   const pdf = (await convert(table(contents(image.repeat(2))) + "<p>Next</p>"))!;
   const display = pdf.getPage(0).evaluateDisplayList();
   assert.equal(display.images.length, 2);
-  assert.equal(display.images[0]!.matrix[5] - display.images[1]!.matrix[5], 30);
+  assert.equal(display.images[0]!.matrix[5], display.images[1]!.matrix[5]);
+  assert.ok(Math.abs(display.images[1]!.matrix[4] - display.images[0]!.matrix[4] - 60) < 0.001);
   const after = display.glyphs.find(glyph => glyph.unicode === "A")!, next = display.glyphs.find(glyph => glyph.unicode === "N")!;
   assert.ok(after.baselineY < display.images[1]!.matrix[5]);
   assert.ok(next.baselineY < after.baselineY);

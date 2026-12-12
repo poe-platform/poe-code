@@ -59,15 +59,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes zsh
           test -x /bin/zsh
-      - name: Install pinned LLM reference for Python conformance tests
-        shell: bash
-        run: |
-          set -euo pipefail
-          LLM_REFERENCE_ROOT="$RUNNER_TEMP/llm-reference"
-          python3 -m venv "$LLM_REFERENCE_ROOT"
-          "$LLM_REFERENCE_ROOT/bin/python" -m pip install --disable-pip-version-check "llm==0.27.1" "pydantic==2.12.5" "httpx==0.28.1"
-          echo "LLM_TEST_PYTHON=$LLM_REFERENCE_ROOT/bin/python" >> "$GITHUB_ENV"
-          echo "LLM_REFERENCE_PYTHON=$LLM_REFERENCE_ROOT/bin/python" >> "$GITHUB_ENV"
       - name: Run workspace unit stages serially
         # Each stage has its own workers; overlapping stages oversubscribe runner CPUs.
         run: npm test -- --concurrency=1

@@ -1,5 +1,6 @@
 import { docxShadowPath } from "./docx-shadow.js";
 import { docxShadowOffset } from "./docx-font-height.js";
+import {docxEmbossPaths} from "./docx-emboss.js";
 import { docxCharacterSpacing } from "./docx-run-size.js";
 import {docxScript} from "./docx-font-height.js";
 import { PdfWatermark } from "./pdf-watermark.js";
@@ -7,7 +8,7 @@ import { courierPdfFont } from "./courier-pdf-font.js";
 import { docxWaveUnderline, docxHighlightMetrics, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
 import { docxPdfFont } from "./docx-pdf-font.js";
 import type { DocxShapedGlyph } from "./docx-bidi.js";
-import { ParsedCosDocument, serializeContentAst, embedTrueTypeFontInCos, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
+import { ParsedCosDocument, serializeContentAst, embedTrueTypeFontInCos, type ParsedTrueTypeFont, type PdfPathSegment } from "@poe-code/pdf-ast";
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import type { RetainedImage } from "./retained-blocks.js";
 import { pdfOpeningDestination, pdfPageIndices, pdfPageLayout } from "./pdf-filter.js";
@@ -99,6 +100,20 @@ export class RetainedPdf {
     this.unicodeMappings = new ByteChain(storage, this.signal);
   }
   async append(value: string | Uint8Array): Promise<void> { await this.page.append(typeof value === "string" ? this.encoder.encode(value) : value); }
+  async emboss(paths: Iterable<PdfPathSegment[]>, color: string): Promise<void> {
+    await this.append(`ET\nq\n/Artifact BMC\n${color === "0 0 0" || color === "1 1 1" ? "0 0 0" : "0.7529411764705882 0.7529411764705882 0.7529411764705882"} rg\n`);
+    for (const segments of paths) {
+      this.signal.throwIfAborted();
+      for (const segment of segments) {
+        await this.append(segment.kind === "close" ? "h\n"
+          : segment.kind === "cubic" ? `${segment.x1} ${segment.y1} ${segment.x2} ${segment.y2} ${segment.x} ${segment.y} c\n`
+          : segment.kind === "rect" ? `${segment.x} ${segment.y} ${segment.width} ${segment.height} re\n`
+          : `${segment.x} ${segment.y} ${segment.kind === "move" ? "m" : "l"}\n`);
+      }
+      await this.append("f\n");
+    }
+    await this.append("EMC\nQ\nBT\n");
+  }
   async waveUnderline(left: number, right: number, baseline: number, size: number, bold = false, italic = false, family?: DocxFontFamily, resolved?: ParsedTrueTypeFont): Promise<void> {
     await this.append("0.05 w\n");
     for (const segment of docxWaveUnderline(left, right, baseline, size, bold, italic, family, resolved)) {
@@ -151,7 +166,8 @@ export class RetainedPdf {
         await this.append(`ET\nq\n${typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${left} ${bottom - descent} ${glyph.advance} ${ascent + descent} re f\nQ\nBT\n`);
       }
       const color = style?.color ? [0, 2, 4].map(i => parseInt(style.color!.slice(i, i + 2), 16) / 255).join(" ") : "0.15 0.15 0.15";
-      if (style?.shadow) {
+      if (style?.emboss) await this.emboss(docxEmbossPaths(glyph.unicode, left, bottom, glyph.size, !!style.bold, !!style.italic, style.fontFamily, 1, {font: glyph.font, id: glyph.id}), color);
+      if (style?.shadow && !style.emboss) {
         await this.append("ET\n");
         await this.append(serializeContentAst([docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left, bottom, glyph.size,
           docxShadowOffset(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font), style.color)]));
@@ -162,7 +178,7 @@ export class RetainedPdf {
         await this.append(serializeCosNodeBytes(cosString(glyph.actualText)));
         await this.append(" >> BDC\n");
       }
-      await this.append(`${style?.outline ? `2 Tr\n0.25 w\n${color} RG\n1 1 1` : `0 Tr\n${color}`} rg\n/${resource.name} ${glyph.size} Tf\n1 0 0 1 ${left} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`);
+      await this.append(`${style?.outline && !style.emboss ? `2 Tr\n0.25 w\n${color} RG\n1 1 1` : `0 Tr\n${(style?.emboss) && color === "0 0 0" ? "1 1 1" : color}`} rg\n/${resource.name} ${glyph.size} Tf\n1 0 0 1 ${left} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`);
       if (glyph.actualText !== undefined) await this.append("EMC\n");
       if (style?.underline || style?.strike) {
         const doubleStrike = style.strike === "double" ? docxDoubleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;

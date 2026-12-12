@@ -1,4 +1,5 @@
 import { docxTextShadow } from "./docx-shadow.js";
+import {docxEmbossPaths} from "./docx-emboss.js";
 import { drawOutlinedText } from "./docx-text-outline.js";
 import { docxScript, docxPosition } from "./docx-font-height.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
@@ -589,11 +590,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         text = ""; styles = []; pendingFootnotes = [];
       };
       const fields = new DocxBodyFields();
-      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, smallCaps: false, shadow: false, outline: false, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, smallCaps: false, shadow: false, emboss: false, outline: false, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         let {run} = current;
-        let {bold, italic, smallCaps, shadow, outline, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, uri} = current;
+        let {bold, italic, smallCaps, shadow, emboss, outline, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, uri} = current;
         if (pdf && run.localName === "instrText") { fields.addInstruction(run.text); continue; }
         const pageField = pdf && (run.localName === "fldSimple" && docxPageField(attribute(run, "instr") ?? "") || run.localName === "fldChar" && fields.marker(attribute(run, "fldCharType")));
         if (pageField && run.localName === "fldSimple") run = [...pptxElements(run, "r")][0] ?? run;
@@ -601,7 +602,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         if (run.localName === "hyperlink") uri = hyperlinks.get(attribute(run, "id") ?? "");
         if (run.localName === "r") {
           fontFamily = fonts?.resolve(element, run);
-          ({bold, italic, smallCaps, shadow, outline, emphasis, horizontalScale, characterSpacing, size, color, verticalAlign, shading: highlight = false} = styleFonts(element, run)); strike = false; underline = 0; underlineColor = undefined;
+          ({bold, italic, smallCaps, shadow, emboss, outline, emphasis, horizontalScale, characterSpacing, size, color, verticalAlign, shading: highlight = false} = styleFonts(element, run)); strike = false; underline = 0; underlineColor = undefined;
           for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
             const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
             if (property.localName === "b") bold = enabled;
@@ -631,7 +632,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           baselineRise: docxPosition(position, size ?? (kind === "heading" ? 18 : 11), bold, italic, fontFamily).baselineRise
         };
         if (pageField) {
-          styles.push({start: text.length, end: text.length + 1, bold, italic, smallCaps, shadow, outline, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, uri, pageField, ...offset});
+          styles.push({start: text.length, end: text.length + 1, bold, italic, smallCaps, shadow, emboss, outline, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, uri, pageField, ...offset});
           text += "1";
           continue;
         }
@@ -644,7 +645,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         }
         else if (run.localName === "t" || run.localName === "tab") {
           const value = run.localName === "tab" ? "\t" : run.text;
-          if (pdf && (shadow || outline || emphasis || horizontalScale || characterSpacing || smallCaps || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri)) styles.push({start: text.length, end: text.length + value.length, bold, italic, smallCaps, shadow, outline, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, uri, ...offset});
+          if (pdf && (shadow || emboss || outline || emphasis || horizontalScale || characterSpacing || smallCaps || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri)) styles.push({start: text.length, end: text.length + value.length, bold, italic, smallCaps, shadow, emboss, outline, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, uri, ...offset});
           text += value;
         }
         else if (pdf && resolveNotes.has(run.localName)) {
@@ -698,7 +699,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           const alt = properties ? [attribute(properties, "title"), attribute(properties, "descr")].filter(Boolean).join(" - ") : "";
           if (imageMargins && previousImage?.imageMargins) previousImage.imageContinues = true;
           blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt});
-        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, smallCaps, shadow, outline, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, uri})));
+        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, smallCaps, shadow, emboss, outline, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, uri})));
       }
       flush();
       if (blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill});
@@ -1575,13 +1576,24 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   if (tracking < 0 && previousSpacing === active?.characterSpacing) x += tracking;
                   previousSpacing = active?.characterSpacing;
                   const paint = active?.color;
-                  if (active?.shadow) {
+                  if (active?.shadow && !active.emboss) {
                     const content = page.getContentAst();
                     for (const shadow of docxTextShadow(segment.text, x, y + rise, segment.size, active.bold ?? heading, !!active.italic, active.fontFamily, paint, (active.horizontalScale ?? 100) / 100)) content.push(shadow);
                     page.setContentAst(content);
                   }
                   const textOptions = {x, y: y + rise, size: segment.size, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color};
-                  if (active?.outline) drawOutlinedText(page, segment.text, textOptions);
+                  if (active?.emboss) {
+                    const black = textOptions.color.r === 0 && textOptions.color.g === 0 && textOptions.color.b === 0;
+                    const white = textOptions.color.r === 1 && textOptions.color.g === 1 && textOptions.color.b === 1;
+                    const relief = black || white ? rgb(0, 0, 0) : rgb(192 / 255, 192 / 255, 192 / 255);
+                    const content = page.getContentAst();
+                    for (const segments of docxEmbossPaths(segment.text, x, y + rise, segment.size, active.bold ?? heading, !!active.italic, active.fontFamily, (active.horizontalScale ?? 100) / 100)) content.push({kind: "marked-content", tag: "Artifact", children: [{kind: "graphics-group", ops: [
+                      {kind: "state-op", operator: "rg", operands: [relief.r, relief.g, relief.b].map(value => cosNumber(value))},
+                      {kind: "path-op", segments, paint: "f"}
+                    ]}]});
+                    page.setContentAst(content);
+                    page.drawText(segment.text, {...textOptions, color: black ? rgb(1, 1, 1) : textOptions.color});
+                  } else if (active?.outline) drawOutlinedText(page, segment.text, textOptions);
                   else page.drawText(segment.text, textOptions);
                   if (active?.horizontalScale !== undefined && active.horizontalScale !== 100) {
                     const scale = active.horizontalScale / 100, content = page.getContentAst(), drawing = content.pop()!;

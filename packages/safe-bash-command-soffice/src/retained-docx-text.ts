@@ -485,13 +485,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const shadow = !reference && !math && !image && Boolean(await runProperties?.shadows.get(BigInt(run.name.start)));
         const emphasis = !reference && !math && !image ? Number(await runProperties?.emphasis.get(BigInt(run.name.start)) ?? 0n) : 0;
         const horizontalScale = !reference && !math && !image ? Number((inherited >> 52n) & 1023n) : 0;
+        const emboss = Boolean(inherited & (1n << 63n)) && !reference && !math && !image;
         const outline = !reference && !math && !image && Boolean(inherited & (1n << 62n));
-        if (shadow || shading || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
+        if (shadow || shading || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold || heading), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
           view.setInt32(112, characterSpacing);
           view.setUint16(116, horizontalScale);
+          bytes[119] = Number(emboss);
           bytes[118] = Number(outline);
           if (shadow) bytes[118] |= 4;
           // Keep emphasis separate from the independent low-bit run effects.

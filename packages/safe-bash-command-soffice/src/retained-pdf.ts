@@ -1,4 +1,5 @@
 import { docxTextShadow } from "./docx-shadow.js";
+import {docxEmbossPaths} from "./docx-emboss.js";
 import { rectanglePdfPath } from "./rectangle-pdf-path.js";
 import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
 import { docxNoteSeparator, footnoteHeight, footnoteBaselines, type FootnoteLine } from "./docx-footnotes.js";
@@ -1347,7 +1348,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const color = active?.color;
             const nextPaint = color ? [0, 2, 4].map(start => Number.parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
             if (paint !== nextPaint) { await pdf.append(`${nextPaint} rg\n`); paint = nextPaint; }
-            if (active?.outline) await pdf.append(`2 Tr\n0.25 w\n${paint} RG\n1 1 1 rg\n`);
+            if (active?.outline && !active.emboss) await pdf.append(`2 Tr\n0.25 w\n${paint} RG\n1 1 1 rg\n`);
             if (link?.uri.position !== active?.uri?.position) await finishLink();
             if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
             const runSize = active?.math ? docxMathSize : active?.size ?? size;
@@ -1469,13 +1470,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).baselineRise;
               if (rise) await pdf.append(`${rise} Ts\n`);
               const paintText = async (value: string, fontSize: number) => {
-                if (active?.shadow && value) {
+                if (active?.shadow && !active.emboss && value) {
                   await pdf.append("ET\n");
                   for (const shadow of docxTextShadow(value, x, y + rise, fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.color, scale)) {
                     signal.throwIfAborted();
                     await pdf.append(serializeContentAst([shadow]));
                   }
                   await pdf.append(`BT\n${scale} 0 0 1 ${x} ${y} Tm\n`);
+                }
+                if ((active?.emboss) && value) {
+                  await pdf.emboss(docxEmbossPaths(value, x, y + rise, fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, scale), paint);
+                  await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n${paint === "0 0 0" ? "1 1 1" : paint} rg\n`);
                 }
                 return pdf.text(value, active?.bold ?? heading, fontSize, active?.italic, active?.fontFamily);
               };
@@ -1556,12 +1561,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
               const tail = decoder.decode();
               await draw(tail);
+              if (active?.emboss) await pdf.append(`${paint} rg\n`);
               if (rise) {
                 await pdf.append("0 Ts\n");
                 await pdf.text("", active?.bold ?? heading, runSize, active?.italic, active?.fontFamily);
               }
             }
-            if (active?.outline) await pdf.append(`0 Tr\n${paint} rg\n`);
+            if (active?.outline && !active.emboss) await pdf.append(`0 Tr\n${paint} rg\n`);
             if (scale !== 1) await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
             if ((active?.underline || active?.strike) && !active.math && !active.image) {
               const rise = active.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).baselineRise;

@@ -1,0 +1,37 @@
+import {cosDict, createStandard14FontDict, PdfDocument, resolvePageFonts, type ParsedTrueTypeFont, type PdfPathSegment, type ResolvedPageFont} from "@poe-code/pdf-ast";
+import {docxEmbeddedFont, docxPdfFont} from "./docx-pdf-font.js";
+import {docxFontName, type DocxFontFamily} from "./docx-run-font.js";
+import {docxRunWidth} from "./docx-run-size.js";
+
+const standardFonts = new Map<string, NonNullable<ResolvedPageFont["standardOutlines"]>>();
+
+/** One glyph at a time: relief is paint, never a second accessible text run.
+ * Writer's 720dpi PDF device puts embossed relief three pixels right/down. */
+export function* docxEmbossPaths(text: string, x: number, y: number, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily, scale = 1, shaped?: {font: ParsedTrueTypeFont; id: number}): Generator<PdfPathSegment[]> {
+  for (const character of text) {
+    const selected = shaped?.font ?? docxPdfFont(character, bold, italic, family);
+    let segments: PdfPathSegment[];
+    if (shaped) segments = shaped.font.getGlyphOutlineByGid(shaped.id);
+    else if (typeof selected !== "string") segments = selected.getGlyphOutline(character.codePointAt(0)!);
+    else if (family === "Courier" && selected === "standard") segments = docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family).getGlyphOutline(character.codePointAt(0)!);
+    else {
+      const name = docxFontName(family, bold, italic);
+      let font = standardFonts.get(name);
+      if (!font) {
+        font = resolvePageFonts(PdfDocument.create().cos, cosDict({Font: cosDict({Text: createStandard14FontDict(name)})})).get("Text")!.standardOutlines!;
+        standardFonts.set(name, font);
+      }
+      segments = font.getGlyphOutline(character.codePointAt(0)!);
+    }
+    const left = x + 0.3, bottom = y - 0.3;
+    if (segments.length) yield segments.map(segment => {
+      if (segment.kind === "close") return segment;
+      const point = {...segment, x: left + segment.x * size * scale, y: bottom + segment.y * size};
+      if (segment.kind === "cubic") return {...point, kind: "cubic", x1: left + segment.x1 * size * scale, y1: bottom + segment.y1 * size, x2: left + segment.x2 * size * scale, y2: bottom + segment.y2 * size};
+      if (segment.kind === "rect") return {...point, kind: "rect", width: segment.width * size * scale, height: segment.height * size};
+      return point;
+    });
+    if (shaped) return;
+    x += docxRunWidth(character, size, bold, italic, family) * scale;
+  }
+}

@@ -838,7 +838,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     if (name === "t" || name === "instrText") {
                       if (name === "t") {
                         const inherited = await storyRuns?.get(BigInt(element.name.start));
-                        if (inherited !== undefined) style.italic = Boolean(inherited & 4n);
+                        if (inherited !== undefined) {
+                          style.bold = Boolean(inherited & 2n);
+                          style.italic = Boolean(inherited & 4n);
+                        }
                         const size = Number(((inherited ?? 0n) >> 5n) & 2047n) / 2;
                         if (size) style.size = size;
                         style.autoKerning = Boolean((inherited ?? 0n) & 65536n);

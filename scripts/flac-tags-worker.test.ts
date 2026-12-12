@@ -5,9 +5,10 @@ import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { probe } from "../packages/safe-bash-command-ffprobe/src/probe.js";
 
-const encoder = new TextEncoder(), keyPattern = encoder.encode("ß😀"), keyLength = keyPattern.length * 15000;
-const pattern = encoder.encode('é😀"\\\n\r||x '), repeated = pattern.length * 20000;
-const chunks = Array.from({ length: 1500 }, (_, i) => {
+// Exceed the 64 KiB allocation, 32 Ki-character string, and 128-entry index bounds.
+const encoder = new TextEncoder(), keyPattern = encoder.encode("ß😀"), keyLength = keyPattern.length * 11000;
+const pattern = encoder.encode('é😀"\\\n\r||x '), repeated = pattern.length * 5000;
+const chunks = Array.from({ length: 300 }, (_, i) => {
   const value = encoder.encode(`field${i}=value${i}`), bytes = new Uint8Array(value.length + 4);
   new DataView(bytes.buffer).setUint32(0, value.length, true); bytes.set(value, 4); return bytes;
 });
@@ -16,7 +17,7 @@ const prefix = new Uint8Array(58); prefix.set(encoder.encode("fLaC")); prefix.se
 new DataView(prefix.buffer).setBigUint64(18,(48000n<<44n)|(1n<<41n)|(15n<<36n)|96000n);
 const commentLength = keyLength + 1 + repeated, blockLength = 12 + commentLength + tail.length;
 prefix.set([132,blockLength>>>16,blockLength>>>8&255,blockLength&255],42);
-new DataView(prefix.buffer).setUint32(50,1501,true);new DataView(prefix.buffer).setUint32(54,commentLength,true);
+new DataView(prefix.buffer).setUint32(50,chunks.length+1,true);new DataView(prefix.buffer).setUint32(54,commentLength,true);
 const valueStart = prefix.length + keyLength + 1, size = valueStart + repeated + tail.length;
 const bytes = new Uint8Array(size);bytes.set(prefix);
 for(let i=0;i<keyLength;i++)bytes[prefix.length+i]=keyPattern[i%keyPattern.length]!;

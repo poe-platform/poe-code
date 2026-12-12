@@ -6,8 +6,9 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { encodeWav } from "@poe-code/audio-ast";
 import { probe } from "../packages/safe-bash-command-ffprobe/src/probe.js";
 
-const pattern = new TextEncoder().encode('é😀"\\\n\r||x '), repeated = pattern.length * 20000, valueLength = repeated + 4;
-const chunks = Array.from({ length: 1500 }, (_, i) => {
+// Exceed the 64 KiB allocation, 32 Ki-character string, and 128-entry index bounds.
+const pattern = new TextEncoder().encode('é😀"\\\n\r||x '), repeated = pattern.length * 6000, valueLength = repeated + 4;
+const chunks = Array.from({ length: 300 }, (_, i) => {
   const key = "k" + i.toString(36).padStart(3, "0"), value = new TextEncoder().encode("v" + i + "\0"), bytes = new Uint8Array(8 + value.length + value.length % 2);
   bytes.set(new TextEncoder().encode(key)); new DataView(bytes.buffer).setUint32(4, value.length, true); bytes.set(value, 8); return bytes;
 });

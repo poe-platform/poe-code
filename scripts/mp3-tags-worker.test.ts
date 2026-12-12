@@ -5,11 +5,12 @@ import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { probe } from "../packages/safe-bash-command-ffprobe/src/probe.js";
 
-const encoder = new TextEncoder(), pattern = Uint8Array.of(65,255,0,34,10), repeated = pattern.length * 70000;
+// Exceed the 64 KiB allocation, 32 Ki-character string, and 128-entry index bounds.
+const encoder = new TextEncoder(), pattern = Uint8Array.of(65,255,0,34,10), repeated = pattern.length * 15000;
 const sync = (value: number) => [value >>> 21 & 127,value >>> 14 & 127,value >>> 7 & 127,value & 127];
 const frame = (id: string, data: number[]) => [...encoder.encode(id),...sync(data.length),0,0,...data];
 const fields = [...frame("TPE2",[2,0,65,0,108,0,98,0,117,0,109,0,32,0,65]),...frame("COMM",[3,101,110,103,0,...encoder.encode('note é😀')])];
-for(let i=0;i<1500;i++)fields.push(...frame('T'+i.toString(36).padStart(3,'0'),[3,...encoder.encode('value'+i)]));
+for(let i=0;i<300;i++)fields.push(...frame('T'+i.toString(36).padStart(3,'0'),[3,...encoder.encode('value'+i)]));
 const metadata = new Uint8Array(fields), audio = new Uint8Array(417 * 4 + 128);
 for(let i=0;i<4;i++)audio.set([255,251,144,0],i*417);
 audio.set(encoder.encode('Xing'),36);const view=new DataView(audio.buffer);view.setUint32(40,3);view.setUint32(44,3);view.setUint32(48,2048);

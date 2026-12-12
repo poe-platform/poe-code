@@ -274,8 +274,42 @@ function paragraphStyle(style: string): Pick<DocBlock, "spaceBefore" | "spaceAft
   return result;
 }
 
+function htmlClassColors(document: Node): Map<string, string> {
+  const colors = new Map<string, string>();
+  const stack = [document];
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (!("childNodes" in node)) continue;
+    if ("tagName" in node && node.tagName === "style") {
+      const source = node.childNodes.map(child => child.nodeName === "#text" && "value" in child ? child.value : "").join("");
+      const sheet = parseCss(source);
+      if (sheet.type !== "StyleSheet") continue;
+      sheet.children.forEach(rule => {
+        // Only standalone class selectors participate; no external resources or nested rules.
+        if (rule.type !== "Rule" || rule.prelude?.type !== "SelectorList" || rule.prelude.children.size !== 1) return;
+        const selector = rule.prelude.children.first;
+        if (selector?.type !== "Selector" || selector.children.size !== 1) return;
+        const name = selector.children.first;
+        if (name?.type !== "ClassSelector") return;
+        const className = ident.decode(name.name);
+        rule.block.children.forEach(declaration => {
+          if (declaration.type !== "Declaration" || ident.decode(declaration.property).toLowerCase() !== "color" ||
+            declaration.value.type !== "Value" || declaration.value.children.size !== 1) return;
+          const color = cssColor(declaration.value.children.first!);
+          // Writer applies the last valid stylesheet declaration, including after !important.
+          if (color !== undefined) colors.set(className, color);
+        });
+      });
+    } else {
+      for (let index = node.childNodes.length - 1; index >= 0; index--) stack.push(node.childNodes[index]!);
+    }
+  }
+  return colors;
+}
+
 /** HTML5 parsing repairs optional closing tags and decodes named/numeric entities. */
 export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
+  const document = parse(source), classColors = htmlClassColors(document);
   const blocks: DocBlock[] = [];
   let text = "";
   let kind: "heading" | "paragraph" = "paragraph";
@@ -353,7 +387,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       text += value;
     }
   };
-  const stack: { node: Node; exit?: boolean; style: InlineStyle; left: number }[] = [{ node: parse(source), style: {}, left: 0 }];
+  const stack: { node: Node; exit?: boolean; style: InlineStyle; left: number }[] = [{ node: document, style: {}, left: 0 }];
   while (stack.length) {
     const { node, exit, style: inherited, left } = stack.pop()!;
     if ("value" in node && node.nodeName === "#text") {
@@ -370,6 +404,11 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     if (!exit && (tag === "i" || tag === "em")) style = { ...style, italic: true };
     if (!exit && (tag === "s" || tag === "strike")) style = { ...style, strike: true };
     if (tag === "u" && !exit) style = { ...style, underline: 1 };
+    if (!exit && "attrs" in node) {
+      // Writer looks up the complete class attribute, rather than splitting class tokens.
+      const color = classColors.get(node.attrs.find(attr => attr.name === "class")?.value ?? "");
+      if (color !== undefined) style = {...style, color};
+    }
     if (attribute !== undefined) style = inlineStyle(attribute, style, tag);
     if (tag === "a" && !exit && "attrs" in node) {
       const uri = node.attrs.find(attr => attr.name === "href")?.value;

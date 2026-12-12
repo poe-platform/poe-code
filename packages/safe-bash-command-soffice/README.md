@@ -24,7 +24,7 @@ for TXT, PDF, DOCX, and `--cat` output. Scripts, styles, and document metadata a
 PDF paragraphs, headings, and list text preserve inline CSS `color: #RGB` and
 `color: #RRGGBB`, and Writer-supported named colors such as `red`, `green`, and
 `cornflowerblue` (case-insensitive), including inherited colors and nested span overrides. Invalid
-color declarations leave inherited or default text paint unchanged. Comma-separated `rgb()` colors follow Writer’s channel clamping and truncation, including percentage values. Single strikethrough
+color declarations leave inherited or default text paint unchanged. Embedded simple `.class` rules also set text colors; inline colors override them. Like Writer, class names are case-sensitive and match the complete `class` attribute (multiple class tokens do not match a single class rule), and the last valid stylesheet color wins, including after `!important`. External stylesheets are not fetched. Comma-separated `rgb()` colors follow Writer’s channel clamping and truncation, including percentage values. Single strikethrough
 from `<s>`, `<strike>`, and inline `text-decoration:line-through` stays on its authored
 text, including nested styles, spaces, and wrapped lines.
 HTML PDF paragraphs honor inline CSS `line-height`: absolute lengths set a minimum

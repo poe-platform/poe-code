@@ -74,7 +74,7 @@ htmlq -t 'thead th' < gfm.html
 htmlq -t 'tbody td' < gfm.html
 htmlq -t 'li label' < gfm.html
 htmlq -t 'blockquote p' < gfm.html
-htmlq -t 'pre.js code, pre code.js' < gfm.html
+htmlq -t 'pre.js code, pre code.js, pre code.javascript' < gfm.html
 grep -Fq '<input type="checkbox" checked="" />done</label>' gfm.html
 grep -Fq '<input type="checkbox" />todo</label>' gfm.html
 grep -Fxq '<hr />' gfm.html`);

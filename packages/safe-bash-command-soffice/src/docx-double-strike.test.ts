@@ -44,22 +44,23 @@ async function convert(family: string, size: number, shaped: boolean, decorated:
   return PdfDocument.load(await readFuseFile(fs, "/doc.pdf"));
 }
 
-for (const shaped of [false, true]) for (const properties of ["<w:b/>", "<w:i/>", "<w:b/><w:i/>", '<w:vertAlign w:val="superscript"/>', '<w:vertAlign w:val="subscript"/>']) {
-  it(`preserves styled runs and wrapping (${properties}, shaped=${shaped})`, async () => {
-    const text = "Styled words ".repeat(4);
-    const pdf = await convert("Courier New", 24, shaped, true, properties, text);
-    const control = await convert("Courier New", 24, shaped, false, properties, text);
+for (const mode of ["command", "sync"] as const) for (const shaped of mode === "sync" ? [false] : [false, true]) for (const properties of ["<w:b/>", "<w:i/>", "<w:b/><w:i/>", '<w:vertAlign w:val="superscript"/>', '<w:vertAlign w:val="subscript"/>']) {
+  it(`preserves styled runs and wrapping (${properties}, shaped=${shaped}, ${mode})`, async () => {
+    const text = "Styled words ".repeat(6);
+    const pdf = await convert("Courier New", 24, shaped, true, properties, text, mode);
+    const control = await convert("Courier New", 24, shaped, false, properties, text, mode);
     const page = pdf.getPage(0).evaluateDisplayList();
     assert.deepEqual(layout(pdf), layout(control));
-    assert.ok(new Set(page.glyphs.map(glyph => glyph.baselineY)).size > 1);
+    const styled = page.glyphs.slice(0, -5), reduced = properties.includes("vertAlign");
+    // Recorded Writer scripts paint 24pt text at 13.9pt (58%), including decoration.
+    assert.ok(styled.every(glyph => glyph.fontSize === (reduced ? 13.9 : 24)));
+    assert.ok(new Set(styled.filter(glyph => glyph.unicode.trim()).map(glyph => glyph.baselineY)).size > 1);
     for (const [index, glyph] of page.glyphs.entries()) {
-      if (!glyph.unicode.trim()) continue;
+      if (!glyph.unicode.trim()) assert.equal(glyph.baselineY, page.glyphs[index - 1]!.baselineY, "spaces follow the script baseline");
       const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
       const paths = page.paths.filter(path => { const points = path.segments.filter(s => s.kind === "move" || s.kind === "line"); return points.length === 2 && points[0]!.x <= middle && points[1]!.x >= middle && points[0]!.y > glyph.baselineY && points[0]!.y < glyph.baselineY + glyph.fontSize / 2; });
       assert.equal(paths.length, index >= page.glyphs.length - 5 ? 0 : 2);
       if (paths.length) {
-        // Writer scales 24pt scripts to 13.9pt; 720dpi metrics use that painted size.
-        const reduced = properties.includes("vertAlign");
         assert.deepEqual(paths.map(path => Math.round(((path.segments[0] as {y: number}).y - glyph.baselineY) * 1000) / 1000), reduced ? [3.8, 2] : [6.7, 3.4]);
         for (const path of paths) {
           assert.equal(path.strokeWidth, reduced ? 0.6 : 1.1);

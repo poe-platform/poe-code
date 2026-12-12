@@ -1414,7 +1414,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (index && !(tabStops && words[index - 1] === "\t")) {
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
-              const spaceSize = sized ? docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).size : size;
+              const script = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
+              const spaceSize = sized ? script.size : size, rise = active?.baselineRise ?? script.baselineRise;
               if (sized) font = runFont(active?.fontFamily, active?.bold ?? heading, active?.italic);
               // Writer paints each styled portion at its layout origin. Within
               // a portion it uses whole-twip spacing and integer PDF adjustments.
@@ -1428,21 +1429,21 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const advance = font.widthOfTextAtSize(" ", spaceSize) + expansion + beforeSpace + afterSpace;
               if (active?.highlight) {
                 const {ascent, descent} = docxHighlightMetrics(spaceSize, active.bold, !!active.italic, active.fontFamily);
-                page.drawRect({x, y: y - descent, width: advance, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
+                page.drawRect({x, y: y + rise - descent, width: advance, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
               }
               const paint = active?.color;
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
-              page.drawText(" ", {x: x + beforeSpace + expansion, y, size: spaceSize, font, color: spaceColor});
+              page.drawText(" ", {x: x + beforeSpace + expansion, y: y + rise, size: spaceSize, font, color: spaceColor});
               spacingLoss += wordSpacing - beforeSpace - afterSpace;
               const underline = active?.underline === 1 && active.underlineOffset === undefined ? docxSingleUnderline(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               const underlinePaint = active?.underlineColor;
-              if (active?.underline === 4) addWave(active, x, x + advance, spaceSize, 0, spaceColor);
+              if (active?.underline === 4) addWave(active, x, x + advance, spaceSize, rise, spaceColor);
               const doubleUnderline = active?.underline === 2 ? docxDoubleUnderline(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
-              for (const offset of doubleUnderline?.offsets ?? (active?.underline && active.underline !== 3 && active.underline !== 4 ? [underline ? -underline.offset : spaceSize * (active.underlineOffset ?? -0.1)] : [])) page.drawLine({x1: x, x2: x + advance, y1: y + offset, y2: y + offset, stroke: underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : spaceColor, strokeWidth: underline?.width ?? doubleUnderline?.width ?? spaceSize * 0.05});
+              for (const offset of doubleUnderline?.offsets ?? (active?.underline && active.underline !== 3 && active.underline !== 4 ? [underline ? -underline.offset : spaceSize * (active.underlineOffset ?? -0.1)] : [])) page.drawLine({x1: x, x2: x + advance, y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : spaceColor, strokeWidth: underline?.width ?? doubleUnderline?.width ?? spaceSize * 0.05});
               const doubleStrike = active?.strike === "double" ? docxDoubleStrike(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               const strike = active?.fontStrike ? docxFontStrike(spaceSize, active.bold, !!active.italic, active.fontFamily) : active?.strike === true ? docxSingleStrike(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               for (const offset of doubleStrike?.offsets ?? (active?.strike ? [spaceSize * 0.3] : [])) {
-                const lineY = y + (strike ? Math.round(strike.offset * 20) / 20 : offset);
+                const lineY = y + rise + (strike ? Math.round(strike.offset * 20) / 20 : offset);
                 page.drawLine({x1: x, x2: x + advance, y1: lineY, y2: lineY, stroke: spaceColor, strokeWidth: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? spaceSize * 0.05});
               }
               x += advance;
@@ -1552,15 +1553,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             while (text[offset] === " ") {
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
-              const paintSize = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).size;
+              const {size: paintSize, baselineRise} = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
+              const rise = active?.baselineRise ?? baselineRise;
               const width = docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
               const paint = active?.underlineColor ?? active?.color;
               const stroke = paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color;
-              if (active?.underline === 4) addWave(active, x, x + width, paintSize, 0, stroke);
+              if (active?.underline === 4) addWave(active, x, x + width, paintSize, rise, stroke);
               const single = active?.underline === 1 && active.underlineOffset === undefined ? docxSingleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               const double = active?.underline === 2 ? docxDoubleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               for (const shift of double?.offsets ?? (active?.underline === 1 ? [single ? -single.offset : paintSize * (active.underlineOffset ?? -0.1)] : []))
-                page.drawLine({x1: x, x2: x + width, y1: y + shift, y2: y + shift, stroke, strokeWidth: single?.width ?? double?.width ?? paintSize * 0.05});
+                page.drawLine({x1: x, x2: x + width, y1: y + rise + shift, y2: y + rise + shift, stroke, strokeWidth: single?.width ?? double?.width ?? paintSize * 0.05});
               x += width;
               offset++;
             }

@@ -131,6 +131,20 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.ok(Math.abs(rect[3]! - (target[0]!.baselineY + 10.9)) < 0.00001);
   });
 
+  for (const alignment of ["superscript", "subscript"]) it(`keeps highlighted spaces on the ${alignment} baseline (${mode})`, async () => {
+    const properties = yellow + `<w:sz w:val="40"/><w:vertAlign w:val="${alignment}"/>`;
+    const result = await convert(document(`<w:p>${run("Target words", properties)}${run("After")}</w:p>`));
+    assert.equal(result.exitCode, 0, result.stderr);
+    const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+    const target = display.glyphs.slice(0, -5), rectangles = display.paths.filter(path => path.fillColor).map(bounds);
+    assert.equal(target.map(glyph => glyph.unicode).join(""), "Target words");
+    assert.ok(target.every(glyph => glyph.baselineY === target[0]!.baselineY));
+    assert.equal(new Set(rectangles.map(rect => rect[1])).size, 1, "space background shares the text bottom");
+    assert.equal(new Set(rectangles.map(rect => rect[3])).size, 1, "space background shares the text top");
+    const space = target.find(glyph => glyph.unicode === " ")!, x = space.matrix[4] + space.advanceWidth / 2;
+    assert.ok(rectangles.some(rect => x > rect[0]! && x < rect[2]! && space.baselineY > rect[1]! && space.baselineY < rect[3]!));
+  });
+
   it(`paints the supplied table highlight at its rendered run (${mode})`, async () => {
     const result = await convert(new Uint8Array(readFileSync(new URL("./fixtures/docx-cell-highlight.docx", import.meta.url))));
     assert.equal(result.exitCode, 0, result.stderr);

@@ -1,7 +1,7 @@
 import { readFuseFile, writeFuseFile, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { encodeBase64 as encodeBytesBase64 } from "safe-bash-byte-codec-engine";
 import { reachableFormFields, checkPageWidgets } from "./check-widgets.js";
-import { attachmentDetails } from "./attachments.js";
+import { attachmentDetails, emptyAttachmentTreeWarning } from "./attachments.js";
 import { copySelectedPageLabels } from "./selection-labels.js";
 import { qpdfJsonAttachment } from "./json-attachments.js";
 import { qpdfJsonEncryption } from "./json-encryption.js";
@@ -1648,6 +1648,11 @@ function* executeQpdfCli(
       const names = root && asDict(baseDoc.cos.resolve(dictGet(root, "Names")));
       const tree = names && asDict(baseDoc.cos.resolve(dictGet(names, "EmbeddedFiles")));
       if (!tree) listing = `${inputFile ?? ""} has no embedded files\n`;
+      else {
+        const warning = emptyAttachmentTreeWarning(baseDoc.cos.resolve(dictGet(tree, "Names")),
+          baseDoc.cos.resolve(dictGet(tree, "Kids")), inputFile ?? "");
+        if (warning) warnings.add(warning);
+      }
     }
     if (showAttachmentKey !== undefined) {
       const found = entries.find((e) => e.key === showAttachmentKey);

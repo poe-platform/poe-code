@@ -337,9 +337,9 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
       if (!chunks.length && (options.listAttachments || options.showAttachmentKey !== undefined)) {
         if (options.listAttachments && options.showAttachmentKey !== undefined) {
-          await publishInspection(attachmentChunks(document, storage, undefined, signal, inputName ?? "", options.verbose), context.stderr);
+          await publishInspection(attachmentChunks(document, storage, undefined, signal, inputName ?? "", options.verbose, warnings), context.stderr);
         }
-        chunks.push(attachmentChunks(document, storage, options.showAttachmentKey, signal, inputName ?? "", options.verbose));
+        chunks.push(attachmentChunks(document, storage, options.showAttachmentKey, signal, inputName ?? "", options.verbose, warnings));
       }
       await publishInspection((async function* () { for (const part of chunks) yield* part; })());
       return await success();

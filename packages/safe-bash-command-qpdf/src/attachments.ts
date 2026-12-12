@@ -6,6 +6,13 @@ export class QpdfMissingAttachment extends Error {
   constructor(key: string) { super(`qpdf: attachment ${key} not found\n`); }
 }
 
+export function emptyAttachmentTreeWarning(names: PdfCosNode | undefined, kids: PdfCosNode | undefined, inputName: string): string | undefined {
+  if (names?.kind === "array" || kids?.kind !== "array" || kids.items.length) return undefined;
+  // Native qpdf reports this empty branch twice. Keep both occurrences together
+  // so the shared warning collector does not deduplicate them.
+  return `WARNING: ${inputName} (Name/Number tree node): name/number tree node has neither non-empty /Names nor /Kids\n`.repeat(2);
+}
+
 /** Match qpdf's key-based collection, including root AF and page annotations.
  * Traversal frames and membership live on caller storage; output is consumed
  * into publication staging so a later decoding failure cannot leak a prefix. */
@@ -129,7 +136,7 @@ export function* attachmentDetails(filespec: PdfCosNode): Generator<PdfCosNode |
 }
 
 export async function* attachmentChunks(document: PdfRetainedDocument, storage: PdfIndexStorage, key: string | undefined,
-  signal: AbortSignal, inputName: string, verbose: boolean): AsyncGenerator<Uint8Array> {
+  signal: AbortSignal, inputName: string, verbose: boolean, warnings: Set<string>): AsyncGenerator<Uint8Array> {
   let found = false, hasAttachments = false;
   try {
     for await (const attachment of retainedAttachments(document, storage, signal)) {
@@ -159,6 +166,11 @@ export async function* attachmentChunks(document: PdfRetainedDocument, storage: 
       const names = (await document.lookup(root?.kind === "dict" ? dictGet(root, "Names") : undefined))?.value;
       const tree = await document.lookup(names?.kind === "dict" ? dictGet(names, "EmbeddedFiles") : undefined);
       if (tree?.value.kind !== "dict" || tree.stream) yield* encodeDisplayParts([inputName, " has no embedded files\n"], signal);
+      else {
+        const warning = emptyAttachmentTreeWarning((await document.lookup(dictGet(tree.value, "Names")))?.value,
+          (await document.lookup(dictGet(tree.value, "Kids")))?.value, inputName);
+        if (warning) warnings.add(warning);
+      }
     }
   } catch (error) {
     if (error instanceof PdfError && error.message.startsWith("Unsupported streaming PDF filter: ")) {

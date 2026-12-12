@@ -103,6 +103,20 @@ for (const route of ["command", "file"] as const) {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-docx-footer.odt", import.meta.url)));
     await inspect(await convert(input, route), ["BODY marker"], ["FOOTER marker"]);
   });
+  // LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2) reopens
+  // this field as 2 on both pages, then 3 or 1 when the RTF page count changes.
+  it(`retains the supplied total-page footer field as an editable NUMPAGES field (${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL("./fixtures/odt-footer-count.odt", import.meta.url)));
+    const output = await convert(input, route);
+    const footer = await inspect(output, ["First page", "Second page"], ["Total: 1"]);
+    assert.ok(footer!.includes("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 1}}"), footer);
+    assert.equal(new TextDecoder().decode(output).split("\\page\n").length - 1, 1);
+  });
+  it(`keeps adjacent total-page fields in the footer and discards stale cached values (${route})`, async () => {
+    const input = document('<style:footer><text:p><text:page-count>99</text:page-count>/<text:page-count>88</text:page-count> total</text:p></style:footer>');
+    const footer = await inspect(await convert(input, route), ["BODY marker"], ["1/1 total"]);
+    assert.equal(footer!.split("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 1}}").length - 1, 2);
+  });
   it(`retains one repeating footer across an explicit two-page body (${route})`, async () => {
     const input = document('<style:footer><text:p>FOOTER marker</text:p></style:footer>', '<text:p>First page</text:p><text:p text:style-name="Next">Second page</text:p>');
     const output = await convert(input, route);

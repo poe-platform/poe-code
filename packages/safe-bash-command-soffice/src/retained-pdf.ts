@@ -270,12 +270,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         signal.throwIfAborted();
         const exact = await table.exactRowHeight?.(row);
         let height = Math.max(22, await table.minimumRowHeight?.(row) ?? 0);
-        for (let cell = 0, count = await table.cells(row); cell < count; cell++) {
+        for (let cell = 0, column = 0, count = await table.cells(row); cell < count; cell++) {
+          const colSpan = await table.colSpan?.(row, cell) ?? 1;
+          const cellWidth = table.columnWidths?.slice(column, column + colSpan).reduce((sum, width) => sum + width, 0) ?? width * colSpan;
+          column += colSpan;
           let contentHeight = 10;
-          if (table.paragraphs) for await (const paragraph of table.paragraphs(row, cell, table.columnWidths?.[cell] ?? width))
+          if (table.paragraphs) for await (const paragraph of table.paragraphs(row, cell, cellWidth))
             contentHeight = Math.max(contentHeight, paragraph.top + (paragraph.height ?? 10));
           let imageHeight = 0, previousText = 0;
-          const cellWidth = table.columnWidths?.[cell] ?? width;
           const vertical = await table.vertical?.(row, cell);
           if (table.images) for await (const image of table.images(row, cell)) {
             imageHeight += image.height * Math.min(1, Math.max(1, cellWidth - 12) / image.width) + (image.textOffset > previousText ? 16 : 0);
@@ -336,9 +338,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const tableLeft = left + (table.alignment === "center" ? (contentWidth - tableWidth) / 2 :
           table.alignment === "right" ? contentWidth - tableWidth : table.indent ?? 0);
         let fillX = tableLeft;
-        for (let cell = 0; cell < cells; cell++) {
+        for (let cell = 0, column = 0; cell < cells; cell++) {
           signal.throwIfAborted();
-          const fill = await table.fill?.(row, cell), cellWidth = table.columnWidths?.[cell] ?? width;
+          const colSpan = await table.colSpan?.(row, cell) ?? 1;
+          const cellWidth = table.columnWidths?.slice(column, column + colSpan).reduce((sum, width) => sum + width, 0) ?? width * colSpan;
+          column += colSpan;
+          const fill = await table.fill?.(row, cell);
           if (fill) await pdf.append(`q\n${[0, 2, 4].map(offset => Number.parseInt(fill.slice(offset, offset + 2), 16) / 255).join(" ")} rg\n${fillX} ${bottom} ${cellWidth} ${height} re\nf\nQ\n`);
           fillX += cellWidth;
         }
@@ -349,10 +354,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
         } else if (!cellBorderLines) await pdf.append(row === 0 ? `q\n0.5 0.55 0.62 RG\n0.75 w\n${tableLeft} ${bottom} ${tableWidth} ${height} re\nS\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${tableLeft} ${bottom} ${tableWidth} ${height} re\nS\nQ\n`);
         let x = tableLeft;
-        for (let cell = 0; cell < cells; cell++) {
+        for (let cell = 0, column = 0; cell < cells; cell++) {
+          const colSpan = await table.colSpan?.(row, cell) ?? 1;
+          const cellWidth = table.columnWidths?.slice(column, column + colSpan).reduce((sum, width) => sum + width, 0) ?? width * colSpan;
+          column += colSpan;
           if (cell && !table.borders && !cellBorderLines) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${top} l\nS\nQ\n`);
-          const cellTag = await pdf.tags?.structure("TD", rowTag, await table.colSpan?.(row, cell));
-          const direction = await table.direction?.(row, cell), cellWidth = table.columnWidths?.[cell] ?? width;
+          const cellTag = await pdf.tags?.structure("TD", rowTag, colSpan);
+          const direction = await table.direction?.(row, cell);
           const vertical = await table.vertical?.(row, cell);
           let textAscent = 0, textDescent = 0;
           if (table.styles) for await (const style of table.styles(row, cell)) {
@@ -482,7 +490,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.append("Q\n");
             imageTop -= imageHeight;
           }
-          x += table.columnWidths?.[cell] ?? width;
+          x += cellWidth;
         }
         if (cellBorderLines) for await (const line of cellBorderLines.rowLines(row, tableLeft, top, bottom, width, first, last)) {
           signal.throwIfAborted();

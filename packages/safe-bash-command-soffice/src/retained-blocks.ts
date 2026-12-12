@@ -66,6 +66,7 @@ export interface RetainedTable {
   vertical?(row: number, column: number): Promise<DocxCellVertical | undefined>;
   direction?(row: number, column: number): Promise<"tbRl" | "btLr" | undefined>;
   fill?(row: number, column: number): Promise<string | undefined>;
+  minimumRowHeight?(row: number): Promise<number>;
   exactRowHeight?(row: number): Promise<number | undefined>;
   isText?(row: number, column: number): Promise<boolean>;
   isNumeric?(row: number, column: number): Promise<boolean>;

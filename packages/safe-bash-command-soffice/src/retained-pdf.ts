@@ -237,10 +237,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const width = tableWidth / table.columns;
       const headerRows = table.headerRows ?? 0;
       const rowHeights = new IntegerTable(storage), cellHeights = new IntegerTable(storage);
+      let tableHeight = 0;
       for (let row = 0; row < table.rows; row++) {
         signal.throwIfAborted();
         const exact = await table.exactRowHeight?.(row);
-        let height = 22;
+        let height = Math.max(22, await table.minimumRowHeight?.(row) ?? 0);
         for (let cell = 0, count = await table.cells(row); cell < count; cell++) {
           let contentHeight = 10;
           if (table.paragraphs) for await (const paragraph of table.paragraphs(row, cell, table.columnWidths?.[cell] ?? width))
@@ -280,10 +281,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await cellHeights.set(BigInt(row * table.columns + cell), BigInt(Math.ceil(contentHeight * 1000)));
           height = Math.max(height, contentHeight + (vertical?.top ?? 6) + (vertical?.bottom ?? 6));
         }
+        tableHeight += exact ?? height;
         await rowHeights.set(BigInt(row), BigInt(Math.ceil((exact ?? height) * 1000)));
         await yieldTurn(signal);
       }
-      const rowHeight = async (row: number) => Number(await rowHeights.get(BigInt(row))) / 1000;
+      // Impress distributes unused frame height evenly, but lets content enlarge the table.
+      const extra = frame && table.rows ? Math.max(0, frame.height - tableHeight) / table.rows : 0;
+      const rowHeight = async (row: number) => Number(await rowHeights.get(BigInt(row))) / 1000 + extra;
       let headerHeight = 0;
       for (let header = 0; header < headerRows; header++) headerHeight += await rowHeight(header);
       if (headerRows) {

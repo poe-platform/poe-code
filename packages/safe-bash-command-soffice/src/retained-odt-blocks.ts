@@ -39,7 +39,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     for await (const bytes of source.xml.value(range, true)) value += decoder.decode(bytes, {stream: true});
     return value + decoder.decode();
   };
-  const pageStyles = new SpanMap(storage, signal);
+  const pageStyles = new SpanMap(storage, signal), rowStyles = new SpanMap(storage, signal);
   const graphicStyles = new SpanMap(storage, signal), cellStyles = new SpanMap(storage, signal), tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal);
   let defaultVerticalAlign: string | undefined;
   let defaultFill: {fill?: string | undefined; fillColor?: string | undefined; opacity?: string | undefined} = {};
@@ -53,6 +53,21 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (!source) continue;
     for await (const style of source.elements(0, source.count, ["style", "default-style"], true)) {
       const family = await attribute(style, "family", 64, source);
+      if (family === "table-row") {
+        const name = await attribute(style, "name", 4096, source);
+        if (name === undefined) continue;
+        let height: number | undefined;
+        for await (const properties of source.elements(style.open + 1, style.end, ["table-row-properties"], true)) {
+          const value = await attribute(properties, "row-height", 64, source);
+          if (value !== undefined) height = odtLength(value);
+        }
+        if (height !== undefined && height < 0) throw new Error("Invalid ODP table row height");
+        const parent = await attribute(style, "parent-style-name", 4096, source);
+        const bytes = new TextEncoder().encode(JSON.stringify({height, parent}));
+        await rowStyles.set(await key(name), {position: await storage.append(bytes), size: bytes.length});
+        styleCount++;
+        continue;
+      }
       if (family === "table" || family === "table-column") {
         const name = await attribute(style, "name", 4096, source);
         if (name === undefined) continue;
@@ -505,7 +520,20 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         }
         if (covered) blocks.hasUnsupportedOdtTable = true;
         columns = Math.max(columns, rowColumns);
-        await blocks.endRow();
+        let height: number | undefined;
+        if (presentation) {
+          let name = await attribute(row, "style-name", 4096), remaining = styleCount + 1;
+          while (name !== undefined) {
+            signal.throwIfAborted();
+            if (!remaining--) throw new Error("Cyclic ODT style inheritance");
+            const span = await rowStyles.get(await key(name));
+            if (!span) break;
+            const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {height?: number; parent?: string};
+            height ??= style.height;
+            name = style.parent;
+          }
+        }
+        await blocks.endRow(undefined, false, undefined, height);
       }
       let widths: number[] | undefined;
       if (total !== undefined || grid.some(column => column.width !== undefined)) {

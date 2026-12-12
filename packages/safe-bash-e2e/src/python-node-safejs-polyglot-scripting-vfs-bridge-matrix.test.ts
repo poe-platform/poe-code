@@ -108,7 +108,7 @@ function createInMemorySafeJsRuntime(
         stat: async (p: unknown) => {
           const st = await statFusePath(adapter, resolve(p), { signal });
           return {
-            size: st.size,
+            size: Number(st.size),
             isFile: () => st.type === "file",
             isDirectory: () => st.type === "directory",
           };
@@ -289,6 +289,7 @@ SELECT user, SUM(CAST(pts AS INTEGER)) AS total FROM scores GROUP BY user ORDER 
 SQL
         `);
         assert.equal(r.exitCode, 0, r.stderr);
+        assert.equal(r.stderr, "");
         const lines = r.stdout.trim().split(/\r?\n/);
         assert.deepEqual(JSON.parse(lines[0]!), {
           names: ["scores.csv"],

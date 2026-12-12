@@ -85,13 +85,12 @@ for (const mode of ["command", "sync"] as const) {
     ['w:after="bad"', "Invalid DOCX paragraph spacing"],
     ['w:after="4294967296"', "Invalid DOCX paragraph spacing"],
     ['w:beforeLines="100"', "Unsupported DOCX footnote content: spacing:beforeLines"],
-    ['w:afterAutospacing="1"', "Unsupported DOCX footnote content: spacing:afterAutospacing"],
-    ['w:line="480" w:lineRule="auto"', "Unsupported DOCX footnote content: spacing:line"]
+    ['w:afterAutospacing="1"', "Unsupported DOCX footnote content: spacing:afterAutospacing"]
   ]) it(`preserves source and previous output for unsupported footnote ${spacing} (${mode})`, async () => {
     await convert(document(`<w:spacing ${spacing}/>`, ""), mode,
       mode === "sync" && error === "Invalid DOCX paragraph spacing" ? "Unsupported DOCX footnote" : error);
   });
 }
 for (const failure of ["output limit", "cancellation"]) it(`preserves spaced footnote source and previous output on ${failure}`, async () => {
-  await convert(document('<w:spacing w:after="240"/>', '<w:spacing w:before="360"/>'), "command", failure);
+  await convert(document('<w:spacing w:after="240" w:line="360" w:lineRule="auto"/>', '<w:spacing w:before="360"/>'), "command", failure);
 });

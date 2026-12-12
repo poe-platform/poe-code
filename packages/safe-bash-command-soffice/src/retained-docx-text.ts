@@ -954,7 +954,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 validateNoteElement(name, kind, setting);
                 if (kind === "footnote" && name === "spacing") for (let attribute = element.first + 1; attribute < element.open; attribute++) {
                   const token = await noteXml.token(attribute);
-                  if (token.kind === "attribute-name" && !["before", "after"].includes(await noteXml.name(token.range)))
+                  if (token.kind === "attribute-name" && !["before", "after", "line", "lineRule"].includes(await noteXml.name(token.range)))
                     validateNoteElement(`spacing:${await noteXml.name(token.range)}`, kind);
                 }
                 if (name === "p" && noteProperties) {

@@ -67,6 +67,7 @@ for (const mode of ["command", "sync"] as const) for (const [name, expected] of 
 
 // Last-paragraph controls: auto trims only trailing leading, exact retains
 // the bottom fifth of its box, and atLeast retains the natural font descent.
+for (const mode of ["file", "sync"] as const) for (const inherited of [false, true])
 for (const [size, rule, line, expected] of [
   [8, "auto", 360, [690.7, 704.5, 718.3]],
   [24, "auto", 360, [632.1, 673.5, 714.9]],
@@ -74,19 +75,22 @@ for (const [size, rule, line, expected] of [
   [24, "exact", 400, [676, 696, 716]],
   [8, "atLeast", 400, [678.3, 698.3, 718.3]],
   [24, "atLeast", 400, [659.7, 687.3, 714.9]]
-] as const) it(`anchors the final footnote paragraph (${size}pt, ${rule})`, async () => {
+] as const) it(`anchors the final footnote paragraph (${size}pt, ${rule}, ${inherited ? "inherited" : "direct"}, ${mode})`, async () => {
   const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const spacing = `<w:spacing w:line="${line}" w:lineRule="${rule}"/>`;
   const input = createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Body</w:t><w:footnoteReference w:id="1"/></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/></Relationships>`,
-    "word/footnotes.xml": `<w:footnotes xmlns:w="${w}"><w:footnote w:id="1"><w:p><w:pPr><w:spacing w:line="${line}" w:lineRule="${rule}"/></w:pPr><w:r><w:rPr><w:sz w:val="${size * 2}"/></w:rPr><w:footnoteRef/><w:t>First</w:t><w:br/><w:t>Second</w:t><w:br/><w:t>Last</w:t></w:r></w:p></w:footnote></w:footnotes>`
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Note"><w:pPr>${spacing}</w:pPr></w:style></w:styles>`,
+    "word/footnotes.xml": `<w:footnotes xmlns:w="${w}"><w:footnote w:id="1"><w:p><w:pPr>${inherited ? '<w:pStyle w:val="Note"/>' : spacing}</w:pPr><w:r><w:rPr><w:sz w:val="${size * 2}"/></w:rPr><w:footnoteRef/><w:t>First</w:t><w:br/><w:t>Second</w:t><w:br/><w:t>Last</w:t></w:r></w:p></w:footnote></w:footnotes>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
-  const fs = createMemoryFuseFileSystem();
+  const fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);
   await writeFuseFile(fs, "/input.docx", input);
-  const result = await runSofficeFileCli(["--headless", "--convert-to", "pdf", "/input.docx"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
+  const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
+  const result = mode === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
-  const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
+  assert.deepEqual(mode === "sync" ? files.get("/input.docx") : await readFuseFile(fs, "/input.docx"), input);
+  const pdf = PdfDocument.load(mode === "sync" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
   assert.equal(pdf.pageCount, 1);
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   const text = glyphs.map(g => g.unicode).join("");

@@ -9,10 +9,10 @@ export function htmlTableWidths(value: string | undefined, rows: string[][], cel
   const minimums: number[] = [], maximums: number[] = [];
   const columns = rows.reduce((count, row) => Math.max(count, row.length), 0);
   for (const [rowIndex, row] of rows.entries()) for (const [column, text] of row.entries()) {
-    // Writer includes a 1pt text allowance and 1.5pt cell spacing in its
-    // constraints. Natural columns reserve a border even when an omitted BORDER
+    // Writer includes 1.5pt cell spacing in its constraints.
+    // Natural columns reserve a border even when an omitted BORDER
     // is unpainted. Fixed tables reserve trailing spacing and outer borders.
-    const padding = cellPadding * 2 + 2.5 + (available === undefined
+    const padding = cellPadding * 2 + 1.5 + (available === undefined
       ? (column === 0 ? border : 0) + (column === columns - 1 ? border + 1.5 : 0) : border);
     const contents = paragraphs?.[rowIndex]?.[column];
     for (const paragraph of contents?.length ? contents : [{text, styles: cellStyles[rowIndex]?.[column] ?? []}]) {
@@ -32,9 +32,11 @@ export function htmlTableWidths(value: string | undefined, rows: string[][], cel
         maximum = Math.max(maximum, line);
         offset += character.length;
       }
+      // The 1pt text allowance belongs to measured text, never to images.
+      const textPadding = padding + (maximum > 0 ? 1 : 0);
       const imageWidth = "image" in paragraph && paragraph.image ? paragraph.image.width + padding : 0;
-      minimums[column] = Math.max(minimums[column] ?? 0, Math.ceil((minimum + padding) * 20) / 20, imageWidth);
-      maximums[column] = Math.max(maximums[column] ?? 0, Math.ceil((maximum + padding) * 20) / 20, imageWidth);
+      minimums[column] = Math.max(minimums[column] ?? 0, Math.ceil((minimum + textPadding) * 20) / 20, imageWidth);
+      maximums[column] = Math.max(maximums[column] ?? 0, Math.ceil((maximum + textPadding) * 20) / 20, imageWidth);
     }
   }
   if (!minimums.length) return;

@@ -627,7 +627,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               comment = await comments!.next();
             }
           };
-          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false) => {
+          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0) => {
             const scale = horizontalScale / 100;
             await pdf.append(`${horizontalScale} Tz\n`);
             let chunk = "";
@@ -640,12 +640,25 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
               if (outlined) await pdf.append(`2 Tr\n0.25 w\n${textPaint} RG\n1 1 1 rg\n`);
               const startX = runX;
-              if (characterSpacing) {
+              if (characterSpacing || emphasis) {
                 for (const character of chunk) {
                   const tracking = docxCharacterSpacing(characterSpacing, size);
                   if (tracking < 0 && previousSpacing === characterSpacing) {
                     await pdf.append(`[${formatPdfNumber(-tracking / size / scale * 1000)}] TJ\n`);
                     runX += tracking;
+                  }
+                  if (emphasis) {
+                    const segments = docxEmphasisPath(character, emphasis, runX, runY + rise, size, bold, italic, family, scale);
+                    if (segments.length) {
+                      let path = "";
+                      for (const segment of segments) {
+                        if (segment.kind === "move") path += `${segment.x} ${segment.y} m\n`;
+                        else if (segment.kind === "line") path += `${segment.x} ${segment.y} l\n`;
+                        else if (segment.kind === "cubic") path += `${segment.x1} ${segment.y1} ${segment.x2} ${segment.y2} ${segment.x} ${segment.y} c\n`;
+                        else if (segment.kind === "close") path += "h\n";
+                      }
+                      await pdf.append(`ET\nq\n${matrix} cm\n${textPaint} rg\n${path}f*\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
+                    }
                   }
                   runX += await pdf.text(character, bold, size, italic, family) * scale;
                   if (tracking > 0) {
@@ -726,7 +739,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               hasPageFields ||= !!active?.pageField;
               if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
               if (value) await pdf.append(`${active?.baselineRise ?? 0} Ts\n`);
-              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike === true, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline);
+              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike === true, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise);
               offset += length; position += length;
             }
           }

@@ -785,7 +785,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
               const math = active?.math;
               const advance = math ? math.width * docxMathSize : docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
               if (math && advance > available) throw new Error("Unsupported DOCX equation: wider than the table cell");
-              for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : active?.escapementSize ?? active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily, undefined, math ? undefined : active?.position, math ? 0 : docxCharacterSpacing(active?.characterSpacing, active?.size ?? 10))) yield line(span);
+              for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : active?.escapementSize ?? active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily, undefined, math ? undefined : active?.position, math ? 0 : docxCharacterSpacing(active?.characterSpacing, active?.size ?? 10), math ? 0 : active?.emphasis)) yield line(span);
               cursor += count;
             }
           }

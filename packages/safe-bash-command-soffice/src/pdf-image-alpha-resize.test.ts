@@ -6,8 +6,9 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive } from "./index.js";
 
 // LibreOffice WASM 24.8.8 retains RGB (125, 73, 191) and each alpha exactly
-// when reducing these constant 96x96 fields to 48x48 at 100 DPI.
-for (const alpha of [32, 64, 128, 192, 254, 255]) for (const reduce of [false, true]) {
+// when reducing these constant 96x96 fields to 48x48 at 100 DPI (32 through 255).
+// Zero additionally checks the fully transparent endpoint.
+for (const alpha of [0, 32, 64, 128, 192, 254, 255]) for (const reduce of [false, true]) {
   it(`preserves constant image RGB and mask with alpha=${alpha}, reduce=${reduce}`, async () => {
     const encode = (text: string) => new TextEncoder().encode(text);
     const rgba = [125, 73, 191, alpha];

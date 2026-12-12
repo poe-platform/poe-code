@@ -1,0 +1,123 @@
+{
+  "provenance": "Vertical, diagonal and checker 44x38/47x41 pixels decoded from LibreOffice WASM 24.8.8.0.0 (@matbee/libreoffice-converter 2.7.2; self-reported core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1) lossless 100-DPI PDFs. Independent Python convolution reproduces all six reduced references and three unreduced controls exactly: direct opacity has maximum error 1 (vertical) or 2 (diagonal/checker), while 255 - filter(255 - alpha) has zero error. Horizontal references and additional 48x41 controls are independent Python source-law evaluations; horizontal source alpha=round(x*255/96). All four patterns cover both pass orders: 44x38 and 47x41 are horizontal first, 48x41 is vertical first. RGB remains (125,73,191).",
+  "source": "https://github.com/LibreOffice/core/blob/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1/vcl/source/gdi/pdfwriter_impl2.cxx#L805",
+  "cases": [
+    {
+      "kind": "vertical",
+      "placed": [
+        35.25,
+        27
+      ],
+      "width": 44,
+      "height": 38
+    },
+    {
+      "kind": "vertical",
+      "placed": [
+        69.75,
+        29.25
+      ],
+      "width": 47,
+      "height": 41
+    },
+    {
+      "kind": "diagonal",
+      "placed": [
+        35.25,
+        27
+      ],
+      "width": 44,
+      "height": 38
+    },
+    {
+      "kind": "diagonal",
+      "placed": [
+        69.75,
+        29.25
+      ],
+      "width": 47,
+      "height": 41
+    },
+    {
+      "kind": "checker",
+      "placed": [
+        35.25,
+        27
+      ],
+      "width": 44,
+      "height": 38
+    },
+    {
+      "kind": "checker",
+      "placed": [
+        69.75,
+        29.25
+      ],
+      "width": 47,
+      "height": 41
+    },
+    {
+      "kind": "horizontal",
+      "placed": [
+        22.5,
+        42.75
+      ],
+      "width": 31,
+      "height": 27
+    },
+    {
+      "kind": "horizontal",
+      "placed": [
+        34.5,
+        60
+      ],
+      "width": 48,
+      "height": 41
+    },
+    {
+      "kind": "horizontal",
+      "placed": [
+        35.25,
+        27
+      ],
+      "width": 44,
+      "height": 38
+    },
+    {
+      "kind": "horizontal",
+      "placed": [
+        69.75,
+        29.25
+      ],
+      "width": 47,
+      "height": 41
+    },
+    {
+      "kind": "vertical",
+      "placed": [
+        34.5,
+        60
+      ],
+      "width": 48,
+      "height": 41
+    },
+    {
+      "kind": "diagonal",
+      "placed": [
+        34.5,
+        60
+      ],
+      "width": 48,
+      "height": 41
+    },
+    {
+      "kind": "checker",
+      "placed": [
+        34.5,
+        60
+      ],
+      "width": 48,
+      "height": 41
+    }
+  ]
+}

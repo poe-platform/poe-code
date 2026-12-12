@@ -8,7 +8,8 @@ import reference from "./fixtures/pdf-image-resampling.json" with {type: "json"}
 const metadata = {format: "raw", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true} as const;
 
 // Independent Python evaluation of the pinned LibreOffice convolution, including
-// intermediate byte truncation and smaller-intermediate pass order (vertical on ties).
+// intermediate byte truncation, inverted transparency and smaller-intermediate
+// pass order (vertical on ties). RGB uses ordinary color arithmetic.
 for (const {width, height, targetWidth, targetHeight, samples} of reference.twoDimensional) {
   it(`filters independent RGBA planes ${width}x${height} → ${targetWidth}x${targetHeight}`, async () => {
     const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;

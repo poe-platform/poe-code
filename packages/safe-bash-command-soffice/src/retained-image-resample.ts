@@ -16,7 +16,7 @@ export async function resamplePdfImage(image: StoredRgbaImage, storage: PagedSto
     let used = 0, written = 0, work = 0;
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
       const center = (vertical ? y : x) / scale;
-      let total = 0, red = 0, green = 0, blue = 0, alpha = 0;
+      let total = 0, red = 0, green = 0, blue = 0, transparency = 0;
       for (let sample = Math.floor(center - radius); sample <= Math.ceil(center + radius); sample++) {
         signal.throwIfAborted();
         if (++work % 4096 === 0) await yieldTurn(signal);
@@ -37,13 +37,14 @@ export async function resamplePdfImage(image: StoredRgbaImage, storage: PagedSto
         const local = offset % 4096;
         total += weight;
         red += weight * bytes[local]!; green += weight * bytes[local + 1]!; blue += weight * bytes[local + 2]!;
-        // BitmapEx scales its color bitmap and alpha mask independently.
-        alpha += weight * bytes[local + 3]!;
+        // PDFWriter scales an inverted AlphaMask, then uses Decode [1 0].
+        // Truncate transparency per pass; RGB remains independent of the mask.
+        transparency += weight * (255 - bytes[local + 3]!);
       }
       output[used++] = Math.max(0, Math.min(255, Math.trunc(red / total)));
       output[used++] = Math.max(0, Math.min(255, Math.trunc(green / total)));
       output[used++] = Math.max(0, Math.min(255, Math.trunc(blue / total)));
-      output[used++] = Math.max(0, Math.min(255, Math.trunc(alpha / total)));
+      output[used++] = 255 - Math.max(0, Math.min(255, Math.trunc(transparency / total)));
       if (used === output.length) {
         await storage.write(position + written, output);
         written += used; used = 0;

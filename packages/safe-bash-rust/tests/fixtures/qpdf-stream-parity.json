@@ -60,8 +60,8 @@
         }
       },
       "rewritten": {
-        "stream": "cSBR",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 3 >>\n"
+        "stream": "cSBRCg==",
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n"
       }
     },
     "long": {
@@ -123,8 +123,8 @@
         }
       },
       "rewritten": {
-        "stream": "cSBR",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 3 >>\n"
+        "stream": "cSBRCg==",
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n"
       }
     },
     "missing": {
@@ -186,8 +186,8 @@
         }
       },
       "rewritten": {
-        "stream": "cSBR",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 3 /Other 1 >>\n"
+        "stream": "cSBRCg==",
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 /Other 1 >>\n"
       }
     },
     "indirect": {
@@ -375,8 +375,8 @@
         }
       },
       "rewritten": {
-        "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkCnJlYWwgcGF5bG9hZA==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 34 >>\n"
+        "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ=",
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 35 >>\n"
       }
     },
     "original-wrong": {
@@ -534,8 +534,8 @@
         }
       },
       "rewritten": {
-        "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkCnJlYWwgcGF5bG9hZA==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 34 >>\n"
+        "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ=",
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 35 >>\n"
       }
     },
     "original-repeated": {
@@ -640,8 +640,8 @@
         }
       },
       "rewritten": {
-        "stream": "QQD/IGVuZHN0cmVhbSBlbmRvYmogCnJlYWwgcGF5bG9hZA==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 34 /Pad 0 >>\n"
+        "stream": "QQD/IGVuZHN0cmVhbSBlbmRvYmogDQpyZWFsIHBheWxvYWQ=",
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 35 /Pad 0 >>\n"
       }
     },
     "prefixed": {
@@ -703,8 +703,8 @@
         }
       },
       "rewritten": {
-        "stream": "cSBR",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 3 >>\n"
+        "stream": "cSBRCg==",
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n"
       }
     },
     "reconstructed": {
@@ -816,8 +816,8 @@
         }
       },
       "rewritten": {
-        "stream": "cSBR",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 3 >>\n"
+        "stream": "cSBRCg==",
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n"
       }
     },
     "flate": {
@@ -844,8 +844,8 @@
         }
       },
       "rewritten": {
-        "stream": "cQpRCg==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n"
+        "stream": "cQ0KUQo=",
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 5 >>\n"
       }
     },
     "hex": {
@@ -872,8 +872,8 @@
         }
       },
       "rewritten": {
-        "stream": "cQpRCg==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n"
+        "stream": "cQ0KUQo=",
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 5 >>\n"
       }
     },
     "flate-dct": {
@@ -900,8 +900,8 @@
         }
       },
       "rewritten": {
-        "stream": "/9j/2Q==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n"
+        "stream": "eJz7f+P/TQAJXwOw",
+        "dictionary": "Object is stream.  Dictionary:\n<< /Filter [ /FlateDecode /DCTDecode ] /Length 12 >>\n"
       }
     },
     "run-length": {
@@ -928,8 +928,8 @@
         }
       },
       "rewritten": {
-        "stream": "cQpR",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 3 >>\n"
+        "stream": "A3ENClGA",
+        "dictionary": "Object is stream.  Dictionary:\n<< /Filter /RunLengthDecode /Length 6 >>\n"
       }
     }
   }

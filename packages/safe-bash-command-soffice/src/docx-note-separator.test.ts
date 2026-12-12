@@ -14,7 +14,8 @@ function bounds(path: PdfEvaluatedPath) {
 }
 
 // Rectangles were recorded from LibreOffice WASM 24.8.8.0.0, via
-// @matbee/libreoffice-converter 2.7.2. Text lines preserve the pre-fix layout.
+// @matbee/libreoffice-converter 2.7.2. Text lines preserve the existing layout,
+// including automatic leading below mixed-size footnote lines.
 for (const mode of ["command", "sync"] as const) for (const [name, baseline] of Object.entries(baselines))
 it(`paints the default note separator: ${name} (${mode})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-separator/${name}.docx`, import.meta.url)));

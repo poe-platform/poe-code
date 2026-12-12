@@ -234,12 +234,12 @@ describe("obscure getopts path hash umask pipestatus shebang parity matrix", () 
     assert.equal(
       r.stdout,
       [
-        "builtin hash -p /custom/z_exec zcmd",
-        "builtin hash -p /custom/a_exec acmd",
+        "builtin hash -p '/custom/z_exec' 'zcmd'",
+        "builtin hash -p '/custom/a_exec' 'acmd'",
         "/custom/z_exec",
         "zcmd\t/custom/z_exec",
         "acmd\t/custom/a_exec",
-        "builtin hash -p /custom/a_exec acmd",
+        "builtin hash -p '/custom/a_exec' 'acmd'",
         "",
       ].join("\n"),
     );

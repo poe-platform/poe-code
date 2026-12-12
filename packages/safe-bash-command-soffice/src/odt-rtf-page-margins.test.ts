@@ -47,8 +47,10 @@ for (const route of ["command", "file"] as const) {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-page-margins/input.odt", import.meta.url)));
     inspect(await convert(input, route), [12240, 15840], [2880, 2160, 1080, 1080]);
   });
-  for (const selection of ["default", "explicit", "inherited"]) it(`uses the ${selection} page layout without mixing paragraph spacing or story offsets into margins (${route})`, async () => {
-    inspect(await convert(document('fo:margin-left="2.54cm" fo:margin-top="12.7mm" fo:margin-right="1pc" fo:margin-bottom="12.34pt"', selection, "", true), route), [14400, 11520], [1440, 720, 240, 247], true);
+  for (const selection of ["default", "explicit", "inherited"]) it(`uses the ${selection} page layout with header space reserved separately from the page top (${route})`, async () => {
+    const rtf = await convert(document('fo:margin-left="2.54cm" fo:margin-top="12.7mm" fo:margin-right="1pc" fo:margin-bottom="12.34pt"', selection, "", true), route);
+    inspect(rtf, [14400, 11520], [1440, selection === "default" ? 720 : 2160, 240, 247], true);
+    assert.equal(rtf.includes("\\headery720"), selection !== "default");
   });
   for (const [name, margins, defaults, expected] of [
     ["zero", 'fo:margin="0pt"', "", [0, 0, 0, 0]],

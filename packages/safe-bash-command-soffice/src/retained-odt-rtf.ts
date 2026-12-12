@@ -204,10 +204,16 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
   await append("}\n");
   const page = document.pageSize;
   await append(`\\sectd\\pgwsxn${Math.round(page.width * 20)}\\pghsxn${Math.round(page.height * 20)}${page.orientation === "landscape" ? "\\lndscpsxn" : ""}`);
-  if (page.margins) for (const [side, control] of [["left", "l"], ["top", "t"], ["right", "r"], ["bottom", "b"]] as const)
-    await append(`\\marg${control}sxn${Math.round(page.margins[side] * 20)}`);
-  await append("\n");
   const header = document.stories?.header;
+  const headerMinHeight = header?.length ? document.stories?.headerMinHeight : undefined;
+  const margins = page.margins;
+  if (margins) for (const [side, control] of [["left", "l"], ["top", "t"], ["right", "r"], ["bottom", "b"]] as const) {
+    await append(`\\marg${control}sxn${Math.round((margins[side] + (side === "top" ? headerMinHeight ?? 0 : 0)) * 20)}`);
+    // RTF measures the body and header from the page edge independently.
+    // The importer can still grow the header beyond this minimum for tall text.
+    if (side === "top" && headerMinHeight !== undefined) await append(`\\headery${Math.round(margins.top * 20)}`);
+  }
+  await append("\n");
   if (header?.length) {
     // The reader bounds this story to one page; it must not enter the body flow.
     const text = header.flatMap(part => "text" in part ? [part.text] : []).join("");

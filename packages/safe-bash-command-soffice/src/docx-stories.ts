@@ -25,6 +25,8 @@ export interface DocxStories<Image = Uint8Array> {
   even?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean; footerPresent?: boolean };
   headerPresent?: boolean;
   footerPresent?: boolean;
+  /** Authored ODT header minimum for the RTF body-top reservation. */
+  headerMinHeight?: number;
   /** ODT print-area footer minimum; DOCX uses its separate footer offset. */
   footerMinHeight?: number;
   header: DocxStoryPart<Image>[];

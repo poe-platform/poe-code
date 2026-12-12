@@ -1753,8 +1753,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const x = finalLayout.left + run.x, advance = font.widthOfTextAtSize(run.text, size);
             page.drawText(run.text, {x, y: baseline, size, font, color: paint});
             if (run.underline) {
-              const y = baseline - size * 13 / 120;
-              page.drawLine({x1: x, x2: x + advance, y1: y, y2: y, stroke: paint, strokeWidth: size * 0.05});
+              const metrics = docxSingleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
+              const y = baseline - metrics.offset;
+              page.drawLine({x1: x, x2: x + advance, y1: y, y2: y, stroke: paint, strokeWidth: metrics.width});
             }
             if (run.strike) {
               const metrics = docxSingleStrike(size, !!run.bold, !!run.italic, run.fontFamily), y = baseline + metrics.offset;
@@ -2088,7 +2089,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
         const {size, baselineRise} = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
         const previous = styles.at(-1), uri = uris.get(step.uri);
         if (!previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === (step.underline ? 1 : 0) && previous.size === size && previous.fontFamily === fontFamily && previous.color === color) previous.end = text.length;
-        else styles.push({start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline ? 1 : 0, underlineOffset: -0.1, size, baselineRise, fontFamily, color, ...(uri ? {uri} : {})});
+        else styles.push({start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline ? 1 : 0, size, baselineRise, fontFamily, color, ...(uri ? {uri} : {})});
       }
       next = steps.next();
     }

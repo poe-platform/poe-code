@@ -369,7 +369,7 @@ export class RetainedRtfText {
         baselineRise: Math.floor(rise / 2) / 20 * (rise % 2 ? -1 : 1),
         highlight: (await this.runs.get(at + 12n)) ? (Number(await this.runs.get(at + 12n)) - 1).toString(16).padStart(6, "0") : false,
         strike: !!(await this.runs.get(at + 7n)),
-        underline: Number(await this.runs.get(at + 8n)), underlineOffset: -0.1,
+        underline: Number(await this.runs.get(at + 8n)),
         color: Number(await this.runs.get(at + 6n)).toString(16).padStart(6, "0"),
         size: Number(await this.runs.get(at + 2n)) / 20, autoKerning: !!(Number(await this.runs.get(at + 3n)) & 2), bold: !!(Number(await this.runs.get(at + 3n)) & 1), italic: !!(await this.runs.get(at + 5n)), fontFamily: docxFontFamilies[Number(await this.runs.get(at + 4n))]};
     }

@@ -1360,9 +1360,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.append("ET\n");
             if (run.underline) {
               const size = run.size ?? 11, left = finalLayout.left + run.x;
-              // Writer's single underline: 0.6pt thick and 1.3pt below a 12pt baseline.
-              const bottom = baseline - size * 13 / 120;
-              await pdf.append(`${rgb} RG\n${size * 0.05} w\n${left} ${bottom} m ${left + advance} ${bottom} l S\n`);
+              const metrics = docxSingleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
+              const bottom = baseline - metrics.offset;
+              await pdf.append(`${rgb} RG\n${metrics.width} w\n${left} ${bottom} m ${left + advance} ${bottom} l S\n`);
             }
             if (run.strike) {
               const metrics = docxSingleStrike(run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily);

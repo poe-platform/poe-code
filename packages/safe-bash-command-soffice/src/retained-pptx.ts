@@ -821,14 +821,18 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 const spanAttribute=await index.attribute(cell,'gridSpan'),authoredSpan=spanAttribute?await numeric(index,spanAttribute):1;
                 const horizontalSpan=coveredColumns?0:Number.isSafeInteger(authoredSpan)&&authoredSpan!>0?authoredSpan!:1;
                 coveredColumns=coveredColumns?coveredColumns-1:horizontalSpan-1;
+                const spanRange=await index.attribute(cell,'rowSpan'),mergeRange=await index.attribute(cell,'vMerge');
+                const rowSpan=spanRange?await numeric(index,spanRange):1,merge=mergeRange?await index.name(mergeRange):'';
+                const verticalSpan=merge==='1'||merge==='true'?0:Number.isSafeInteger(rowSpan)&&rowSpan!>0?rowSpan!:1;
+                await presentation.cellSpans.add([verticalSpan]);
                 const first=presentation.cellParagraphs.count,values=new RetainedSpans(storage,signal);
                 const paragraphs=index.elements(cell.open+1,cell.end,['p']);
-                if(horizontalSpan)for await(const paragraph of paragraphs){
+                if(horizontalSpan&&verticalSpan)for await(const paragraph of paragraphs){
                   const firstRun=presentation.runs.count,value=await text(index,paragraph,cell,presentation,cellStyle?.bold);
                   await values.add(value);
                   await presentation.cellParagraphs.add([value.position,value.size,firstRun,presentation.runs.count-firstRun,await textStyles?.defaultProperty('alignment',index,paragraph,cell)??0,-1]);
                 }
-                if(horizontalSpan && presentation.cellParagraphs.count===first){
+                if(horizontalSpan&&verticalSpan && presentation.cellParagraphs.count===first){
                   const firstRun=presentation.runs.count,value=await text(index,cell,undefined,presentation,cellStyle?.bold);
                   await values.add(value);
                   await presentation.cellParagraphs.add([value.position,value.size,firstRun,presentation.runs.count-firstRun,0,-1]);

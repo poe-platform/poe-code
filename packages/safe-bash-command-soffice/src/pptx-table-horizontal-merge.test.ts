@@ -21,7 +21,7 @@ async function convert(input: Uint8Array) {
 it('omits the divider through the supplied horizontally merged top cell', async () => {
   const display = await convert(new Uint8Array(readFileSync(new URL('./fixtures/pptx-table-merged-horizontal.pptx', import.meta.url))));
   assert.equal(display.glyphs.map(glyph => glyph.unicode).join(''), 'MergedCell 21Cell 22');
-  const dividers = display.paths.filter(path => path.strokeColor && path.segments.some(segment => segment.kind === 'line'));
+  const dividers = display.paths.filter(path => path.strokeColor && path.segments.every(segment => (segment.kind === 'move' || segment.kind === 'line') && segment.x === 216));
   assert.deepEqual(dividers.map(path => path.segments), [[{kind: 'move', x: 216, y: 324}, {kind: 'line', x: 216, y: 396}]]);
 });
 

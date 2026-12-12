@@ -44,6 +44,7 @@ export class RetainedSlide {
   readonly cellLayouts: SlideRecords;
   readonly cellFills: SlideRecords;
   readonly cellBorders: SlideRecords;
+  readonly cellSpans: SlideRecords;
   constructor(storage: PagedStorage, signal: AbortSignal) {
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
@@ -56,6 +57,7 @@ export class RetainedSlide {
     this.cellLayouts = new SlideRecords(storage, 7);
     this.cellFills = new SlideRecords(storage, 1);
     this.cellBorders = new SlideRecords(storage, 8);
+    this.cellSpans = new SlideRecords(storage, 1);
     this.cells = new RetainedOfficeBlocks(storage, signal);
   }
 }
@@ -332,8 +334,9 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       for(let column=cell;column<end;column++)emu+=(await slide.columnWidths.get(firstColumn!+column))[0]!;
       return emu*width!/gridWidth!;
     }
+    const measuredRows=new SlideRecords(storage,1);
+    let merged=false;
     for(let row=0;row<table.rows;row++){
-      if(rowTop<=0)break;
       let height=(await slide.rowHeights.get(firstRow!+row))[0]!;
       const count=await table.cells(row);
       // DrawingML rows are minimum heights. Measure the same wrapped lines we paint,
@@ -341,6 +344,9 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       for(let cell=0;cell<count;cell++){
         const cellWidth=await cellWidthAt(cell,count);
         if(!cellWidth)continue;
+        const [span]=await slide.cellSpans.get(cellParagraph+cell);
+        if(span!==1)merged=true;
+        if(span===0)continue;
         const [first,paragraphCount,left,right,top,bottom]=await slide.cellLayouts.get(cellParagraph+cell);
         let depth=0,previous=0;
         for(let paragraph=first!;paragraph<first!+paragraphCount!;paragraph++){
@@ -350,12 +356,32 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
             depth+=previous?Math.max(previous,size)*1.35:size;previous=size;
           }
         }
-        height=Math.max(height,top!+bottom!+depth+previous/5);
+        let remaining=0;
+        for(let next=row+1;next<Math.min(table.rows,row+span!);next++){
+          remaining+=(await slide.rowHeights.get(firstRow!+next))[0]!;
+          await yieldTurn(signal);
+        }
+        height=Math.max(height,top!+bottom!+depth+previous/5-remaining);
         await yieldTurn(signal);
       }
+      await measuredRows.add([height]);cellParagraph+=count;
+    }
+    cellParagraph=firstCell!;
+    for(let row=0;row<table.rows;row++){
+      if(rowTop<=0)break;
+      const height=(await measuredRows.get(row))[0]!,count=await table.cells(row);
+      const cellHeight=async(cell:number)=>{
+        const [span]=await slide.cellSpans.get(cellParagraph+cell);
+        let total=0;
+        for(let next=row;next<Math.min(table.rows,row+span!);next++){
+          total+=(await measuredRows.get(next))[0]!;
+          await yieldTurn(signal);
+        }
+        return total;
+      };
       const bottom=rowTop-height;
       // Skip fully off-page rows without moving or discarding partial rows.
-      if(bottom>=pageHeight){rowTop=bottom;cellParagraph+=count;await yieldTurn(signal);continue;}
+      if(!merged&&bottom>=pageHeight){rowTop=bottom;cellParagraph+=count;await yieldTurn(signal);continue;}
       await borderRows?.add([row,rowTop,bottom,cellParagraph]);
       // Paint all cell backgrounds before row borders and text.
       let fillLeft=x!;
@@ -363,18 +389,22 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         const cellWidth=await cellWidthAt(cell,count);
         if(!cellWidth)continue;
         const [fill]=await slide.cellFills.get(cellParagraph+cell);
-        if(fill!>=0){
+        const fillHeight=await cellHeight(cell);
+        if(fill!>=0&&fillHeight>0){
           const color=[16,8,0].map(shift=>formatPdfNumber((fill!>>shift&255)/255)).join(' ');
-          await pdf.append(`q\n${color} rg\n${formatPdfNumber(fillLeft)} ${formatPdfNumber(bottom)} ${formatPdfNumber(cellWidth)} ${formatPdfNumber(height)} re f\nQ\n`);
+          await pdf.append(`q\n${color} rg\n${formatPdfNumber(fillLeft)} ${formatPdfNumber(rowTop-fillHeight)} ${formatPdfNumber(cellWidth)} ${formatPdfNumber(fillHeight)} re f\nQ\n`);
         }
         fillLeft+=cellWidth;
       }
-      if(!hasBorders)await pdf.append(row===0?`q\n0.5 0.55 0.62 RG\n0.75 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} ${formatPdfNumber(height)} re\nS\nQ\n`:`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} ${formatPdfNumber(height)} re\nS\nQ\n`);
+      if(!merged&&!hasBorders)await pdf.append(row===0?`q\n0.5 0.55 0.62 RG\n0.75 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} ${formatPdfNumber(height)} re\nS\nQ\n`:`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(x!)} ${formatPdfNumber(bottom)} ${formatPdfNumber(width!)} ${formatPdfNumber(height)} re\nS\nQ\n`);
       let left=x!;
       for(let cell=0;cell<count;cell++){
         const cellWidth=await cellWidthAt(cell,count);
         if(!cellWidth)continue;
-        if(cell&&!hasBorders)await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(left)} ${formatPdfNumber(bottom)} m\n${formatPdfNumber(left)} ${formatPdfNumber(rowTop)} l\nS\nQ\n`);
+        if(!merged&&cell&&!hasBorders)await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(left)} ${formatPdfNumber(bottom)} m\n${formatPdfNumber(left)} ${formatPdfNumber(rowTop)} l\nS\nQ\n`);
+        const frameHeight=await cellHeight(cell);
+        if(!frameHeight){left+=cellWidth;continue;}
+        if(merged&&!hasBorders)await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(left)} ${formatPdfNumber(rowTop-frameHeight)} ${formatPdfNumber(cellWidth)} ${formatPdfNumber(frameHeight)} re\nS\nQ\n`);
         const [first,paragraphCount,marginLeft,marginRight,marginTop]=await slide.cellLayouts.get(cellParagraph+cell);
         const usable=Math.max(0,cellWidth-marginLeft!-marginRight!);
         let y=rowTop-marginTop!,previous=0;
@@ -398,6 +428,13 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         const cellWidth=await cellWidthAt(cell,count,first!);
         if(!cellWidth)continue;
         const span=(await slide.cellLayouts.get(first!+cell))[6]!;
+        const [verticalSpan]=await slide.cellSpans.get(first!+cell);
+        if(!verticalSpan){previousCell=cell;left+=cellWidth;continue;}
+        let cellBottom=bottom!;
+        for(let next=row!+1;next<Math.min(table.rows,row!+verticalSpan);next++){
+          cellBottom-=(await measuredRows.get(next))[0]!;
+          await yieldTurn(signal);
+        }
         const borders=await slide.cellBorders.get(first!+cell);
         const edge=async(side:number,neighbor:number|undefined,opposite:number,x1:number,y1:number,x2:number,y2:number)=>{
           let color=borders[side*2]!,weight=borders[side*2+1]!;
@@ -414,10 +451,10 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
           if(Number.isNaN(weight))weight=header?0.75:0.5;
           await pdf.append(`q\n${rgb} RG\n${formatPdfNumber(weight)} w\n${formatPdfNumber(x1)} ${formatPdfNumber(y1)} m\n${formatPdfNumber(x2)} ${formatPdfNumber(y2)} l\nS\nQ\n`);
         };
-        await edge(0,previousCell===undefined?undefined:first!+previousCell,1,left,bottom!,left,top!);
-        if(cell+span>=count)await edge(1,undefined,0,left+cellWidth,bottom!,left+cellWidth,top!);
+        await edge(0,previousCell===undefined?undefined:first!+previousCell,1,left,cellBottom,left,top!);
+        if(cell+span>=count)await edge(1,undefined,0,left+cellWidth,cellBottom,left+cellWidth,top!);
         await edge(2,cell<aboveCount?first!-aboveCount+cell:undefined,3,left,top!,left+cellWidth,top!);
-        if(cell>=belowCount||record===borderRows.count-1)await edge(3,cell<belowCount?first!+count+cell:undefined,2,left,bottom!,left+cellWidth,bottom!);
+        if(verticalSpan>1||cell>=belowCount||record===borderRows.count-1)await edge(3,verticalSpan===1&&cell<belowCount?first!+count+cell:undefined,2,left,cellBottom,left+cellWidth,cellBottom);
         previousCell=cell;left+=cellWidth;await yieldTurn(signal);
       }
     }

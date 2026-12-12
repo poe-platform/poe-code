@@ -32,6 +32,8 @@ the row and table defaults, moving text and pictures together within the row.
 Numeric HTML table `width` attributes set the PDF table width in pixels (96 DPI).
 Columns share that width according to their text sizes across all rows, keeping room
 for unbreakable words and wrapping longer text inside each cell.
+Table `cellspacing` controls horizontal column spacing in pixels, including zero;
+omitting it keeps the 2px default without adding gaps between rows.
 PDF paragraphs, headings, list text, and table cells preserve inline CSS `color: #RGB` and
 `color: #RRGGBB`, and Writer-supported named colors such as `red`, `green`, and
 `cornflowerblue` (case-insensitive), including inherited colors and nested span overrides. Invalid

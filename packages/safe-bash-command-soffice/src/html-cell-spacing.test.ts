@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {PdfDocument} from "@poe-code/pdf-ast";
+import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, runSofficeFileCli} from "./index.js";
+
+async function convert(body: string, route: "command" | "file") {
+  const fs = createMemoryFuseFileSystem();
+  const source = new TextEncoder().encode(`<!doctype html><html><body>${body}</body></html>`);
+  try {
+    await writeFuseFile(fs, "/input.html", source);
+    const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.html"];
+    const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}};
+    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) :
+      await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+        signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual(await readFuseFile(fs, "/input.html"), source);
+    const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf"));
+    assert.equal(pdf.pageCount, 1);
+    return pdf.getPage(0).evaluateDisplayList();
+  } finally {await fs.destroy();}
+}
+
+const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 0.051, `${actual} != ${expected}`);
+const style = 'style="font-family:Arial;font-size:12pt"';
+const cases = [['cellspacing="0"', 0], ['cellspacing="2"', 1.5], ['cellspacing="8"', 6], ["", 1.5]] as const;
+
+for (const route of ["command", "file"] as const) {
+  test(`HTML cellspacing retains the recorded two-row column deltas (${route})`, async () => {
+    // Recorded @matbee/libreoffice-converter@2.7.2 WASM: 0/2/8px gives
+    // second-column x=89.8/91.3/95.8pt with a constant first origin of 56.8pt.
+    const displays = [];
+    for (const [attribute] of cases) displays.push(await convert(
+      `<table border="0" cellpadding="0" ${attribute}><tr><td ${style}>AAAA</td><td ${style}>Z</td></tr><tr><td ${style}>B</td><td>Q</td></tr></table>`, route));
+    const zero = displays[0]!;
+    for (const [index, display] of displays.entries()) {
+      assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "AAAAZBQ");
+      near(display.glyphs[4]!.matrix[4] - zero.glyphs[4]!.matrix[4], cases[index]![1]);
+      near(display.glyphs[4]!.matrix[4], display.glyphs[6]!.matrix[4]);
+      near(display.glyphs[0]!.matrix[4], zero.glyphs[0]!.matrix[4]);
+      assert.deepEqual(display.glyphs.map(glyph => [glyph.fontSize, glyph.matrix.slice(0, 4), glyph.baselineY]),
+        zero.glyphs.map(glyph => [glyph.fontSize, glyph.matrix.slice(0, 4), glyph.baselineY]));
+      assert.equal(display.paths.length, 0);
+    }
+  });
+
+  test(`HTML cellspacing composes with padding and borders across three columns (${route})`, async () => {
+    for (const padding of [0, 8]) for (const border of ['border="0"', 'border="1"', ""]) {
+      const displays = [];
+      for (const [attribute] of cases) displays.push(await convert(
+        `<p ${style}>Before</p><table ${border} cellpadding="${padding}" ${attribute} ${style}><tr><td>AAAA</td><td>ZZ</td><td>Q</td></tr><tr><td>B</td><td>C</td><td>D</td></tr></table><table border="0" ${style}><tr><td>E</td><td>F</td></tr></table><p ${style}>After</p>`, route));
+      const zero = displays[0]!;
+      for (const [index, display] of displays.entries()) {
+        assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "BeforeAAAAZZQBCDEFAfter");
+        for (const [column, positions] of [[0, [6, 13]], [1, [10, 14]], [2, [12, 15]]] as const) {
+          for (const position of positions) near(display.glyphs[position]!.matrix[4] - zero.glyphs[position]!.matrix[4], column * cases[index]![1]);
+        }
+        assert.deepEqual(display.glyphs.map(glyph => [glyph.fontSize, glyph.matrix.slice(0, 4), glyph.baselineY]),
+          zero.glyphs.map(glyph => [glyph.fontSize, glyph.matrix.slice(0, 4), glyph.baselineY]));
+        assert.deepEqual(display.glyphs.slice(0, 6), zero.glyphs.slice(0, 6));
+        assert.deepEqual(display.glyphs.slice(16), zero.glyphs.slice(16), "spacing stays local to its table");
+        assert.equal(display.paths.some(path => path.strokeColor), border === 'border="1"');
+        if (border === 'border="1"') {
+          const rows = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
+          const zeroRows = zero.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
+          assert.equal(rows.length, 2);
+          for (const [rowIndex, row] of rows.entries()) {
+            near(row.width - zeroRows[rowIndex]!.width, 3 * cases[index]![1]);
+            near(row.height, zeroRows[rowIndex]!.height);
+          }
+        }
+      }
+    }
+  });
+
+  test(`HTML cellspacing participates in fixed-width constraints (${route})`, async () => {
+    for (const width of [1, 300]) {
+      const displays = [];
+      for (const [attribute] of cases) displays.push(await convert(
+        `<table border="1" width="${width}" cellpadding="0" ${attribute} ${style}><tr><td>AAAA</td><td>Z</td></tr><tr><td>B</td><td>Q</td></tr></table>`, route));
+      const zero = displays[0]!, zeroRow = zero.paths[0]!.segments[0]!;
+      assert.ok(zeroRow.kind === "rect");
+      for (const [index, display] of displays.entries()) {
+        const row = display.paths[0]!.segments[0]!;
+        assert.ok(row.kind === "rect");
+        near(row.width, width === 1 ? zeroRow.width + 3 * cases[index]![1] : 225);
+        near(display.glyphs[4]!.matrix[4], display.glyphs[6]!.matrix[4]);
+        near(display.glyphs[0]!.matrix[4], zero.glyphs[0]!.matrix[4]);
+        assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "AAAAZBQ");
+        assert.ok(display.glyphs.every(glyph => glyph.bbox[2] <= row.x + row.width));
+        if (width === 1) near(display.glyphs[4]!.matrix[4] - zero.glyphs[4]!.matrix[4], cases[index]![1]);
+        else if (index === 2) assert.notEqual(display.glyphs[4]!.matrix[4], zero.glyphs[4]!.matrix[4], "fixed allocation uses the authored spacing");
+      }
+      assert.deepEqual(displays[1], displays[3], "omitted spacing keeps the 2px default");
+    }
+  });
+}

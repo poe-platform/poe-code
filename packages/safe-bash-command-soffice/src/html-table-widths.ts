@@ -1,7 +1,7 @@
 import type { DocBlock } from "./html.js";
 import { docxRunWidth } from "./docx-run-size.js";
 
-export function htmlTableWidths(value: string | undefined, rows: string[][], cellStyles: NonNullable<DocBlock["cellStyles"]>, cellPadding: number, available?: number, paragraphs?: DocBlock["cellParagraphs"], border = 0): number[] | undefined {
+export function htmlTableWidths(value: string | undefined, rows: string[][], cellStyles: NonNullable<DocBlock["cellStyles"]>, cellPadding: number, available?: number, paragraphs?: DocBlock["cellParagraphs"], border = 0, spacing = 1.5): number[] | undefined {
   const attribute = value?.trim();
   if (available === undefined && (!attribute || !Array.from(attribute).every(char => char >= "0" && char <= "9"))) return;
   const pixels = Number(attribute);
@@ -9,11 +9,11 @@ export function htmlTableWidths(value: string | undefined, rows: string[][], cel
   const minimums: number[] = [], maximums: number[] = [];
   const columns = rows.reduce((count, row) => Math.max(count, row.length), 0);
   for (const [rowIndex, row] of rows.entries()) for (const [column, text] of row.entries()) {
-    // Writer includes 1.5pt cell spacing in its constraints.
+    // Writer includes authored cell spacing (default 1.5pt) in its constraints.
     // Natural columns reserve a border even when an omitted BORDER
     // is unpainted. Fixed tables reserve trailing spacing and outer borders.
-    const padding = cellPadding * 2 + 1.5 + (available === undefined
-      ? (column === 0 ? border : 0) + (column === columns - 1 ? border + 1.5 : 0) : border);
+    const padding = cellPadding * 2 + spacing + (available === undefined
+      ? (column === 0 ? border : 0) + (column === columns - 1 ? border + spacing : 0) : border);
     const contents = paragraphs?.[rowIndex]?.[column];
     for (const paragraph of contents?.length ? contents : [{text, styles: cellStyles[rowIndex]?.[column] ?? []}]) {
       let word = 0, minimum = 0, line = 0, maximum = 0, offset = 0, styleIndex = 0;

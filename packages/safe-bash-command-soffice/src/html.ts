@@ -55,6 +55,7 @@ export interface DocBlock {
   columnWidths?: number[] | undefined;
   htmlAutoWidth?: boolean;
   htmlCellPadding?: number;
+  htmlCellSpacing?: number;
   htmlLayoutBorder?: number;
   tableIndent?: number | undefined;
   exactRowHeights?: (number | undefined)[];
@@ -490,11 +491,14 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (exit) {
         const table = tables.pop()!;
         const border = "attrs" in node ? node.attrs.find(attr => attr.name === "border")?.value : undefined;
+        const attribute = "attrs" in node ? node.attrs.find(attr => attr.name === "cellspacing")?.value.trim() : undefined;
+        const pixels = attribute && Array.from(attribute).every(char => char >= "0" && char <= "9") ? Number(attribute) : NaN;
+        const spacing = Number.isSafeInteger(pixels) ? pixels * 0.75 : 1.5;
         const tableCss = parseCss("attrs" in node ? node.attrs.find(attr => attr.name === "style")?.value ?? "" : "", {context: "declarationList"});
         const cssWidth = tableCss.type === "DeclarationList" && tableCss.children.some(declaration => declaration.type === "Declaration" && ident.decode(declaration.property).toLowerCase() === "width");
-        const columnWidths = htmlTableWidths("attrs" in node ? node.attrs.find(attr => attr.name === "width")?.value : undefined, table.rows, table.cellStyles, table.padding, undefined, table.paragraphs, border === undefined || Number.parseInt(border, 10) === 0 ? 0 : 0.75);
+        const columnWidths = htmlTableWidths("attrs" in node ? node.attrs.find(attr => attr.name === "width")?.value : undefined, table.rows, table.cellStyles, table.padding, undefined, table.paragraphs, border === undefined || Number.parseInt(border, 10) === 0 ? 0 : 0.75, spacing);
         if (tables.length) append(table.rows.map(row => row.join(" ")).join(" "));
-        else blocks.push({ kind: "table", rows: table.rows, htmlCellPadding: table.padding, cellVerticals: table.cellVerticals,
+        else blocks.push({ kind: "table", rows: table.rows, htmlCellPadding: table.padding, htmlCellSpacing: spacing, cellVerticals: table.cellVerticals,
           htmlLayoutBorder: border !== undefined && Number.parseInt(border, 10) === 0 ? 0 : 0.75,
           ...(columnWidths ? {columnWidths} : {}),
           htmlAutoWidth: !cssWidth && !("attrs" in node && node.attrs.some(attr => attr.name === "width")),

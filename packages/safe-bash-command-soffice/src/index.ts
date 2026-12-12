@@ -1503,7 +1503,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       // paragraph baseline convention, including after the table and page breaks.
       const tableTopInset = block.htmlCellPadding === undefined ? 0 : layout.baselineInset;
       const rowClearance = block.htmlCellPadding === undefined ? 6 : -tableTopInset;
-      const columnWidths = block.htmlAutoWidth ? htmlTableWidths(undefined, block.rows, block.cellStyles ?? [], cellPadding, layout.contentWidth, block.cellParagraphs, block.htmlLayoutBorder) : block.columnWidths;
+      const columnWidths = block.htmlAutoWidth ? htmlTableWidths(undefined, block.rows, block.cellStyles ?? [], cellPadding, layout.contentWidth, block.cellParagraphs, block.htmlLayoutBorder, block.htmlCellSpacing) : block.columnWidths;
       const colCount = Math.max(1, ...block.rows.map((r) => r.length));
       const tableWidth = columnWidths?.reduce((sum, width) => sum + width, 0) ?? layout.contentWidth;
       const colWidth = tableWidth / colCount;

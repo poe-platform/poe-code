@@ -1,25 +1,47 @@
 import assert from "node:assert/strict";
-import {execFileSync} from "node:child_process";
 import test from "node:test";
 import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import type {CommandContext} from "safe-bash-contracts";
 import {createOpensslCommand} from "./index.js";
 
 test("password hashes preserve native salt bytes and literal dollar signs", async () => {
-  for (const mode of ["1", "apr1", "5", "6"]) {
-    for (const salt of ["é".repeat(10), "a".repeat(7) + "é", "a".repeat(15) + "é", "😀".repeat(5), "salt$trailer", `$${mode}$salt$hash`]) {
-      const args = ["passwd", `-${mode}`, "-salt", salt, "password"];
-      const expected = execFileSync(process.env.OPENSSL_TEST_BINARY ?? "openssl", args);
-      const chunks: Buffer[] = [];
-      let stderr = "";
-      const result = await createOpensslCommand().execute({
-        args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
-        stdin: (async function* () {})(),
-        stdout: {async write(bytes: Uint8Array) { chunks.push(Buffer.from(bytes)); }},
-        stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }},
-      } as unknown as CommandContext);
-      assert.equal(result.exitCode, 0, stderr);
-      assert.deepEqual(Buffer.concat(chunks), expected, `${mode}/${salt}`);
-    }
+  // Byte-exact outputs captured from OpenSSL 3.0.13.
+  for (const [mode, salt, expected] of [
+    ["1", "éééééééééé", "243124c3a9c3a9c3a9c3a9246b32735532484a5636364a356f693176623641696b2f0a"],
+    ["1", "aaaaaaaé", "24312461616161616161c324595938456f2e35672f5a31544b6957687334565734300a"],
+    ["1", "aaaaaaaaaaaaaaaé", "243124616161616161616124356f332e6436334845454e74556155473179497a37310a"],
+    ["1", "😀😀😀😀😀", "243124f09f9880f09f9880244a6d2e79384e54627a74474343432f4f4d396742502f0a"],
+    ["1", "salt$trailer", "24312473616c742474726124726d6666644a41525a346e736a564c5757373874772f0a"],
+    ["1", "$1$salt$hash", "24312424312473616c7424242f524c7173666a366d4b477233577a713365435142310a"],
+    ["apr1", "éééééééééé", "246170723124c3a9c3a9c3a9c3a92468464e6e2f58364f2e4f4b2f75352f71572f6138632f0a"],
+    ["apr1", "aaaaaaaé", "24617072312461616161616161c324587178544d616f5557576f583239417852746e7a6b310a"],
+    ["apr1", "aaaaaaaaaaaaaaaé", "246170723124616161616161616124737a2e7335425154535854323549654848303941762e0a"],
+    ["apr1", "😀😀😀😀😀", "246170723124f09f9880f09f988024714166442e4a7170792e3074765457737767585165300a"],
+    ["apr1", "salt$trailer", "24617072312473616c7424747261246f6362795a3851544f30636e34566a325633726d43310a"],
+    ["apr1", "$apr1$salt$hash", "24617072312424617072312473612433362e79684e52785558654741743633325146566e300a"],
+    ["5", "éééééééééé", "243524c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a924456f6a392e626c6530785950764a562e773569364a4e5957535671554262675076754d385a70585a3763360a"],
+    ["5", "aaaaaaaé", "24352461616161616161c3a92442303868504a522f6f4d6569726a6f4265492f512e726653694c556974784f78783370576c41442f476e440a"],
+    ["5", "aaaaaaaaaaaaaaaé", "243524616161616161616161616161616161c324436e50356e73322e31753242537a6b63752f6d3967736d564232717950774d4131392e4f3270626c35322f0a"],
+    ["5", "😀😀😀😀😀", "243524f09f9880f09f9880f09f9880f09f9880245341534f7056674975774877594e51335877744c76314f667574304879746655655a7a4a68754454306b320a"],
+    ["5", "salt$trailer", "24352473616c7424747261696c65722472484d743174736b696371384e5677343274487639514c52567a335877706e34424750582e666a653254380a"],
+    ["5", "$5$salt$hash", "24352424352473616c742468617368246a4e43312f6150304b4d4e32414b2e38614b416c645a7237714d7376633578444d7973354b3849446948300a"],
+    ["6", "éééééééééé", "243624c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a92466423159737430664454694b527a6d6e587a6b52794c6a3767623253534536534f383963747851303643436159316f7a62614a6646646749775953757a512e6d75674a66484f70714d2e536755704f4b4a2e7a4645310a"],
+    ["6", "aaaaaaaé", "24362461616161616161c3a924504a6c4e582e61777a31474d715972514362714873534572375350644d3663466c73796d2f46306d705734346e464663456b6334344f696279545a5a41556c534d5670305a674d466b657451644572766e4d5644692e0a"],
+    ["6", "aaaaaaaaaaaaaaaé", "243624616161616161616161616161616161c3245a305651695370454e53613834386a6b446852514549357031756776385778675233786a70322e5a6f6257316763696f42794f765a5a2f43563354715751534646326a32544945686f352f46426c665934562f6848310a"],
+    ["6", "😀😀😀😀😀", "243624f09f9880f09f9880f09f9880f09f98802447775948634d6c4135724d636955525641746335586e4b577972597577374f6d492f494e455a6369786b6249742e6b6a364f615566525a635671545939643057653354612f77322e6964546d536846594f523168792e0a"],
+    ["6", "salt$trailer", "24362473616c7424747261696c657224714630565763616b7641704c6a6a6c384330764c363245633566496246734867517339752e4a4b674c377a6a344c74546d597849595933376d4f786d4c7a74525037335741503431366c627567444d733467376d63300a"],
+    ["6", "$6$salt$hash", "24362424362473616c742468617368244f51304f4e73496c2e415867364769396c6a536a3059376c2f50634152616435534c4533424c7634726233705a356a573575752e633650306b4a4c754b65504b5a5452444f7053393465465672686d43744a533552310a"],
+  ] as const) {
+    const args = ["passwd", `-${mode}`, "-salt", salt, "password"];
+    const chunks: Buffer[] = [];
+    let stderr = "";
+    const result = await createOpensslCommand().execute({
+      args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
+      stdin: (async function* () {})(),
+      stdout: {async write(bytes: Uint8Array) { chunks.push(Buffer.from(bytes)); }},
+      stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }},
+    } as unknown as CommandContext);
+    assert.equal(result.exitCode, 0, stderr);
+    assert.deepEqual(Buffer.concat(chunks), Buffer.from(expected, "hex"), `${mode}/${salt}`);
   }
 });

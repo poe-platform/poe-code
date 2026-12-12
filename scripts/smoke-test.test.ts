@@ -77,7 +77,8 @@ describe("packed smoke build selection", () => {
       const manifest = JSON.parse(String(volume.readFileSync(directory + "/package.json", "utf8")));
       expect(manifest.dependencies).toEqual({
         "poe-code": "file:/smoke-owned/pack/poe-code.tgz",
-        typescript: `https://registry.npmjs.org/typescript/-/typescript-${ts.version}.tgz`
+        typescript: `https://registry.npmjs.org/typescript/-/typescript-${ts.version}.tgz`,
+        "@types/node": expect.stringContaining("https://registry.npmjs.org/@types/node/-/node-")
       });
       expect(String(volume.readFileSync(directory + "/.npmrc", "utf8"))).toBe(
         "registry=https://registry.npmjs.org/\n@poe-platform:registry=https://registry.npmjs.org/\n@poe-code:registry=https://registry.npmjs.org/\n");
@@ -135,6 +136,22 @@ describe("packed smoke build selection", () => {
     expect(process.exitCode).toBe(1);
     expect(spawnSync).toHaveBeenCalledWith("/smoke-owned/sdk/bun/node_modules/.bin/poe-code", ["--version"], expect.any(Object));
   });
+
+  it.each(["node_modules/typescript/bin/tsc", "root-fuse-consumer.mjs"])(
+    "rejects an installed consumer when %s fails", async target => {
+      spawnSync.mockImplementation((_binary: string, args: string[]) => ({
+        status: args[0]?.endsWith(target) ? 1 : 0, stdout: "", stderr: ""
+      }));
+      await import("./smoke-test.js");
+      expect(process.exitCode).toBe(1);
+      for (const installer of ["npm", "bun"]) {
+        expect(spawnSync).toHaveBeenCalledWith(process.execPath,
+          expect.arrayContaining([`/smoke-owned/sdk/${installer}/${target}`]),
+          expect.objectContaining({ cwd: `/smoke-owned/sdk/${installer}` }));
+      }
+      const { rmSync } = await import("node:fs");
+      for (const directory of ["pack", "sdk"]) expect(rmSync).toHaveBeenCalledWith("/smoke-owned/" + directory, { recursive: true, force: true });
+    });
 
   it.each([false, true])("stages the publication and builds only when prebuilt=%s is false", async prebuilt => {
     const stop = new Error("packing observed");

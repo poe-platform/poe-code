@@ -1,5 +1,5 @@
 import { execSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -79,6 +79,7 @@ async function install(): Promise<InstallContext> {
     }
 
     console.log("Installing in temporary consumers...");
+    const nodeTypes = JSON.parse(readFileSync(new URL("../node_modules/@types/node/package.json", import.meta.url), "utf8"));
     writeFileSync(path.join(sdkProjectDir, "empty.npmrc"), "");
     for (const installer of ["npm", "bun"]) {
       const cwd = path.join(sdkProjectDir, installer);
@@ -88,7 +89,8 @@ async function install(): Promise<InstallContext> {
         type: "module",
         dependencies: {
           "poe-code": "file:" + tarball,
-          typescript: `https://registry.npmjs.org/typescript/-/typescript-${ts.version}.tgz`
+          typescript: `https://registry.npmjs.org/typescript/-/typescript-${ts.version}.tgz`,
+          "@types/node": `https://registry.npmjs.org/@types/node/-/node-${nodeTypes.version}.tgz`
         }
       }));
       writeFileSync(path.join(cwd, ".npmrc"),
@@ -288,6 +290,33 @@ function runConfigImportSmoke(sdkProjectDir: string): boolean {
   return passed;
 }
 
+function runFuseConsumerSmoke(sdkProjectDir: string): boolean {
+  writeFileSync(path.join(sdkProjectDir, "root-fuse-consumer.mts"),
+    readFileSync(new URL("./fixtures/root-fuse-consumer.mts", import.meta.url)));
+  writeFileSync(path.join(sdkProjectDir, "tsconfig.json"), JSON.stringify({
+    compilerOptions: {
+      module: "NodeNext", target: "ES2022", strict: true,
+      noEmitOnError: true, types: ["node"]
+    },
+    files: ["root-fuse-consumer.mts"]
+  }));
+  for (const [label, args] of [
+    ["FUSE consumer types", [path.join(sdkProjectDir, "node_modules/typescript/bin/tsc"), "-p", "tsconfig.json"]],
+    ["FUSE consumer runtime", [path.join(sdkProjectDir, "root-fuse-consumer.mjs")]]
+  ] as const) {
+    const result = spawnSync(process.execPath, args, {
+      cwd: sdkProjectDir, encoding: "utf8", timeout: 30_000
+    });
+    const passed = result.status === 0;
+    console.log(passed ? `  \u2713 ${label}` : `  \u2717 ${label} (exit ${result.status})`);
+    if (verbose || !passed) {
+      console.log((result.stdout || "") + (result.stderr || "") + (result.error?.message || ""));
+    }
+    if (!passed) return false;
+  }
+  return true;
+}
+
 const installContext = await install();
 try {
   let ok = true;
@@ -295,7 +324,7 @@ try {
     const directory = path.join(installContext.sdkProjectDir, installer);
     console.log(`Checking the ${installer} installation...`);
     const passed = run(directory) && runSdkImportSmoke(directory) &&
-      runCredentialsImportSmoke(directory) && runConfigImportSmoke(directory);
+      runCredentialsImportSmoke(directory) && runConfigImportSmoke(directory) && runFuseConsumerSmoke(directory);
     ok = passed && ok;
   }
   if (ok) {

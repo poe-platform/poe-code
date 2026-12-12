@@ -2119,6 +2119,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               page.drawRect({x, y: baseline - descent, width, height: ascent + descent,
                 fill: typeof run.highlight === "string" ? rgb(parseInt(run.highlight.slice(0, 2), 16) / 255, parseInt(run.highlight.slice(2, 4), 16) / 255, parseInt(run.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
             }
+            if (run.shadow) {
+              const content = page.getContentAst();
+              for (const shadow of docxTextShadow(run.text, x, baseline, size, !!run.bold, !!run.italic, run.fontFamily, color, scale, docxCharacterSpacing(run.characterSpacing, size), run.autoKerning)) content.push(shadow);
+              page.setContentAst(content);
+            }
             const contentStart = page.getContentAst().length;
             let advance = 0, previous = "", segment = "";
             for (const char of run.text) {

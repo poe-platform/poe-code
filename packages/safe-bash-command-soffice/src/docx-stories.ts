@@ -585,6 +585,10 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
       const font = paragraph.paragraphFont;
       const natural = docxFontHeight(font?.size ?? 11, font?.bold, font?.italic, docxRunFont(font?.sourceFontFamily));
       footerLeading = docxLineAdvance(natural, paragraph.lineSpacing) - natural;
+    } else if (paragraph && "alignment" in paragraph && paragraph.lineSpacing?.rule === "exact") {
+      const last = footer.at(-1);
+      // Exact spacing fixes the final box as well as the baseline pitch.
+      if (last?.ascent !== undefined) footerDescent = last.height - last.ascent - (last.spaceAfter ?? 0);
     }
   }
   let footerY = !footerMetrics || !footer.length ? margins.footer - 1 + renderedFooterHeight
@@ -626,6 +630,8 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
         const font = paragraph.paragraphFont;
         const natural = docxFontHeight(font?.size ?? 11, font?.bold, font?.italic, docxRunFont(font?.sourceFontFamily));
         leading = docxLineAdvance(natural, paragraph.lineSpacing) - natural;
+      } else if (paragraph && "alignment" in paragraph && paragraph.lineSpacing?.rule === "exact") {
+        descent = last.height - last.ascent! - (last.spaceAfter ?? 0);
       }
     }
     // Reserve from the unrounded header top. Imported RTF ascent can include

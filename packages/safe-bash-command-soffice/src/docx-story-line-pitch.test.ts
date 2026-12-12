@@ -67,7 +67,17 @@ it(`uses authored ${kind} ${rule} ${line} line spacing (${route})`, async () => 
   assert.equal(baselines.length, 3);
   near(baselines[1]! - baselines[0]!, pitch, 0.002);
   near(baselines[2]! - baselines[1]!, pitch, 0.002);
+  const story = glyphs.filter(g => g.unicode === "H");
+  assert.ok(story.every(g => g.fontName === "LiberationSans" && g.fontSize === 24));
   if (kind === "header" && rule === "auto") near(baselines[0]!, sample.baselines[0]!);
+  // Recorded WASM exact-18pt anchors: pitch alone misses a displaced footer
+  // and an oversized header reservation when the 24pt font exceeds its box.
+  if (rule === "exact") {
+    const expected = kind === "header" ? [50.4, 68.4, 86.4] : [716.4, 734.4, 752.4];
+    baselines.forEach((y, index) => near(y, expected[index]!));
+    near(792 - glyphs.find(g => g.unicode === "B")!.baselineY, kind === "header" ? 101.25 : 83.25);
+    near(792 - glyphs.find(g => g.unicode === "S")!.baselineY, kind === "header" ? 127.1 : 109.1);
+  }
 });
 
 it("bounds DOCX stories using resolved proportional line heights", () => {

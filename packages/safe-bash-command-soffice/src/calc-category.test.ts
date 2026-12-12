@@ -9,7 +9,7 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 
 // LibreOffice core 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0),
 // chart2/qa/extras/chart2dump/data/normal_column_chart.ods.
-const original = readFileSync(new URL("./fixtures/normal_column_chart.ods", import.meta.url));
+const original = readFileSync(new URL("./fixtures/normal-column-chart.ods", import.meta.url));
 
 it("aligns the original two-level column categories with the one-row control through both APIs", async () => {
   assert.equal(createHash("sha256").update(original).digest("hex"), "99fb5e2958e3427f2064778a5e72982a42b48bce84a1e33bda501d0d9596ede3");

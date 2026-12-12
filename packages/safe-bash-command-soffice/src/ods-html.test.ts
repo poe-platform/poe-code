@@ -149,7 +149,7 @@ it("preserves the HTML destination when row geometry exceeds the output limit", 
 // SHA256: 9dd57a6ae1fbafcdd91e554990c0f0ad83052b4a01784c564a5eeb5c6ebe39fa.
 it("keeps the trading workbook's headings and U2 value in their original columns", async () => {
   const { readFile } = await import("node:fs/promises");
-  const source = await readFile(new URL("./fixtures/html-grid.ods", import.meta.url));
+  const source = await readFile(new URL("./fixtures/tdf134161.ods", import.meta.url));
   const files = new Map<string, Uint8Array>([["/input.ods", source]]);
   const result = await runSofficeCli(["--convert-to", "html", "/input.ods"], files);
   assert.equal(result.exitCode, 0, result.stderr);

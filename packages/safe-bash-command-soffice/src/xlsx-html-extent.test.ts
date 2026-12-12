@@ -7,7 +7,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 
 // Apache POI (Apache-2.0), test-data/spreadsheet/FormatChoiceTests.xlsx,
 // revision 52401ba0d834014c098a60873f24022ee401df3f. Native HTML has 4/53 rows.
-const source = new Uint8Array(readFileSync(new URL("./fixtures/format-choice.xlsx", import.meta.url)));
+const source = new Uint8Array(readFileSync(new URL("./fixtures/indexed-fills.xlsx", import.meta.url)));
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
 
 it("trims formatting-only XLSX HTML tails with identical command and SDK output", async () => {

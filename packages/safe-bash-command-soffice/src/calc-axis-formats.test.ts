@@ -9,7 +9,7 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 // LibreOffice core 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0),
 // chart2/qa/extras/chart2dump/data/normal_column_chart.ods.
 // SHA256: 99fb5e2958e3427f2064778a5e72982a42b48bce84a1e33bda501d0d9596ede3.
-const original = readFileSync(new URL("./fixtures/normal_column_chart.ods", import.meta.url));
+const original = readFileSync(new URL("./fixtures/normal-column-chart.ods", import.meta.url));
 
 for (const kind of ["bar", "line"]) it(`formats ODS ${kind} value axes without changing table formats`, async t => {
   const labels: string[] = [], drawText = PdfPage.prototype.drawText;

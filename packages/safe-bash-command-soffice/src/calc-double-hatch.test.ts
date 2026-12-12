@@ -9,7 +9,7 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 
 // LibreOffice core 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0),
 // chart2/qa/extras/chart2dump/data/percent_stacked_column_chart.ods.
-const original = readFileSync(new URL("./fixtures/percent_stacked_column_chart.ods", import.meta.url));
+const original = readFileSync(new URL("./fixtures/percent-stacked-column-chart.ods", import.meta.url));
 const encode = new TextEncoder(), decode = new TextDecoder();
 const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.ods"];
 const sentinel = encode.encode("existing destination");

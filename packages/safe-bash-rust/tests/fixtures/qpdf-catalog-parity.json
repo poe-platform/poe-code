@@ -15,6 +15,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -33,6 +38,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -51,6 +61,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -69,6 +84,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -87,6 +107,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -179,6 +204,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -197,6 +227,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -215,6 +250,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -233,6 +273,11 @@
       "status": 2,
       "stdout": "",
       "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
     }
   },
   {
@@ -369,7 +414,12 @@
     "flags": "--show-npages",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find page tree\n"
+    "stderr": "qpdf: in.pdf: unable to find page tree\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: in.pdf: unable to find page tree\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -377,7 +427,12 @@
     "flags": "--show-object=1",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find page tree\n"
+    "stderr": "qpdf: in.pdf: unable to find page tree\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: in.pdf: unable to find page tree\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -385,7 +440,12 @@
     "flags": "--show-object=trailer",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find page tree\n"
+    "stderr": "qpdf: in.pdf: unable to find page tree\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: in.pdf: unable to find page tree\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -393,7 +453,12 @@
     "flags": "--json --json-key=qpdf",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find page tree\n"
+    "stderr": "qpdf: in.pdf: unable to find page tree\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: in.pdf: unable to find page tree\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -401,7 +466,12 @@
     "flags": "--check",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find page tree\n"
+    "stderr": "qpdf: in.pdf: unable to find page tree\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: in.pdf: unable to find page tree\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -441,7 +511,12 @@
     "flags": "--show-npages --warning-exit-0",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find page tree\n"
+    "stderr": "qpdf: in.pdf: unable to find page tree\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: in.pdf: unable to find page tree\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -449,7 +524,12 @@
     "flags": "--show-object=1 --warning-exit-0",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find page tree\n"
+    "stderr": "qpdf: in.pdf: unable to find page tree\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: in.pdf: unable to find page tree\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -457,7 +537,12 @@
     "flags": "--show-object=trailer --warning-exit-0",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find page tree\n"
+    "stderr": "qpdf: in.pdf: unable to find page tree\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: in.pdf: unable to find page tree\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -465,7 +550,12 @@
     "flags": "--check --warning-exit-0",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: in.pdf: unable to find page tree\n"
+    "stderr": "qpdf: in.pdf: unable to find page tree\n",
+    "native": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: in.pdf: unable to find page tree\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -497,7 +587,12 @@
     "flags": "--show-npages",
     "status": 0,
     "stdout": "MAo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 3,
+      "stdout": "MAo=",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -513,7 +608,12 @@
     "flags": "--show-object=trailer",
     "status": 0,
     "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 3,
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -539,7 +639,12 @@
     "flags": "--check",
     "status": 0,
     "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgZW1wdHkKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nERROR: file does not contain any pages\nqpdf: errors detected\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -564,7 +669,12 @@
     "flags": "--show-npages --warning-exit-0",
     "status": 0,
     "stdout": "MAo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 0,
+      "stdout": "MAo=",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -580,7 +690,12 @@
     "flags": "--show-object=trailer --warning-exit-0",
     "status": 0,
     "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 0,
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -588,7 +703,12 @@
     "flags": "--check --warning-exit-0",
     "status": 0,
     "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgZW1wdHkKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nERROR: file does not contain any pages\nqpdf: errors detected\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -596,7 +716,12 @@
     "flags": "--show-npages",
     "status": 0,
     "stdout": "MAo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 3,
+      "stdout": "MAo=",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -612,7 +737,12 @@
     "flags": "--show-object=trailer",
     "status": 0,
     "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 3,
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -638,7 +768,12 @@
     "flags": "--check",
     "status": 0,
     "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgZW1wdHkKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nERROR: file does not contain any pages\nqpdf: errors detected\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -663,7 +798,12 @@
     "flags": "--show-npages --warning-exit-0",
     "status": 0,
     "stdout": "MAo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 0,
+      "stdout": "MAo=",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -679,7 +819,12 @@
     "flags": "--show-object=trailer --warning-exit-0",
     "status": 0,
     "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 0,
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -687,7 +832,12 @@
     "flags": "--check --warning-exit-0",
     "status": 0,
     "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgZW1wdHkKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\nERROR: file does not contain any pages\nqpdf: errors detected\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -857,6 +1007,11 @@
       "status": 3,
       "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL0NhdGFsb2ciLAogICAgICAgICAgIi9QYWdlcyI6ICIyIDAgUiIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9UeXBlIjogIi9QYWdlcyIsCiAgICAgICAgICAiL0tpZHMiOiBbXSwKICAgICAgICAgICIvQ291bnQiOiAwCiAgICAgICAgfQogICAgICB9LAogICAgICAib2JqOjMgMCBSIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvVGl0bGUiOiAidTppbmZvIgogICAgICAgIH0KICAgICAgfSwKICAgICAgInRyYWlsZXIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9TaXplIjogMTIsCiAgICAgICAgICAiL1Jvb3QiOiAiMSAwIFIiCiAgICAgICAgfQogICAgICB9CiAgICB9CiAgXQp9Cg==",
       "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nqpdf: operation succeeded with warnings\n"
+    },
+    "native": {
+      "status": 3,
+      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1BhZ2VzIjogIjIgMCBSIiwKICAgICAgICAgICIvVHlwZSI6ICIvQ2F0YWxvZyIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9Db3VudCI6IDAsCiAgICAgICAgICAiL0tpZHMiOiBbXSwKICAgICAgICAgICIvVHlwZSI6ICIvUGFnZXMiCiAgICAgICAgfQogICAgICB9LAogICAgICAib2JqOjMgMCBSIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvVGl0bGUiOiAidTppbmZvIgogICAgICAgIH0KICAgICAgfSwKICAgICAgInRyYWlsZXIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9Sb290IjogIjEgMCBSIiwKICAgICAgICAgICIvU2l6ZSI6IDEyCiAgICAgICAgfQogICAgICB9CiAgICB9CiAgXQp9Cg==",
+      "stderr": "WARNING: in.pdf: reported number of objects (12) is not one plus the highest object number (3)\nqpdf: operation succeeded with warnings\n"
     }
   },
   {
@@ -1080,6 +1235,11 @@
       "status": 0,
       "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL0NhdGFsb2ciLAogICAgICAgICAgIi9QYWdlcyI6ICIyIDAgUiIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9UeXBlIjogIi9QYWdlcyIsCiAgICAgICAgICAiL0tpZHMiOiBbXSwKICAgICAgICAgICIvQ291bnQiOiAwCiAgICAgICAgfQogICAgICB9LAogICAgICAib2JqOjMgMCBSIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvVGl0bGUiOiAidTppbmZvIgogICAgICAgIH0KICAgICAgfSwKICAgICAgInRyYWlsZXIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9TaXplIjogNCwKICAgICAgICAgICIvUHJldiI6IDE0NSwKICAgICAgICAgICIvUm9vdCI6ICIxIDAgUiIKICAgICAgICB9CiAgICAgIH0KICAgIH0KICBdCn0K",
       "stderr": ""
+    },
+    "native": {
+      "status": 0,
+      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1BhZ2VzIjogIjIgMCBSIiwKICAgICAgICAgICIvVHlwZSI6ICIvQ2F0YWxvZyIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9Db3VudCI6IDAsCiAgICAgICAgICAiL0tpZHMiOiBbXSwKICAgICAgICAgICIvVHlwZSI6ICIvUGFnZXMiCiAgICAgICAgfQogICAgICB9LAogICAgICAib2JqOjMgMCBSIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvVGl0bGUiOiAidTppbmZvIgogICAgICAgIH0KICAgICAgfSwKICAgICAgInRyYWlsZXIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9QcmV2IjogMTQ1LAogICAgICAgICAgIi9Sb290IjogIjEgMCBSIiwKICAgICAgICAgICIvU2l6ZSI6IDQKICAgICAgICB9CiAgICAgIH0KICAgIH0KICBdCn0K",
+      "stderr": ""
     }
   },
   {
@@ -1088,7 +1248,12 @@
     "flags": "--check",
     "status": 0,
     "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgZW1wdHkKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "ERROR: file does not contain any pages\nqpdf: errors detected\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1137,7 +1302,12 @@
     "flags": "--check --warning-exit-0",
     "status": 0,
     "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgZW1wdHkKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "ERROR: file does not contain any pages\nqpdf: errors detected\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1179,6 +1349,11 @@
       "status": 0,
       "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogNAogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiNCAwIFIiLAogICAgICAgICAgIi9QYWdlcyI6ICIyIDAgUiIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9UeXBlIjogIi9QYWdlcyIsCiAgICAgICAgICAiL0tpZHMiOiBbXSwKICAgICAgICAgICIvQ291bnQiOiAwCiAgICAgICAgfQogICAgICB9LAogICAgICAib2JqOjMgMCBSIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvVGl0bGUiOiAidTppbmZvIgogICAgICAgIH0KICAgICAgfSwKICAgICAgIm9iajo0IDAgUiI6IHsKICAgICAgICAidmFsdWUiOiAiL0NhdGFsb2ciCiAgICAgIH0sCiAgICAgICJ0cmFpbGVyIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvU2l6ZSI6IDUsCiAgICAgICAgICAiL1Jvb3QiOiAiMSAwIFIiCiAgICAgICAgfQogICAgICB9CiAgICB9CiAgXQp9Cg==",
       "stderr": ""
+    },
+    "native": {
+      "status": 0,
+      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogNAogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1BhZ2VzIjogIjIgMCBSIiwKICAgICAgICAgICIvVHlwZSI6ICI0IDAgUiIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9Db3VudCI6IDAsCiAgICAgICAgICAiL0tpZHMiOiBbXSwKICAgICAgICAgICIvVHlwZSI6ICIvUGFnZXMiCiAgICAgICAgfQogICAgICB9LAogICAgICAib2JqOjMgMCBSIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvVGl0bGUiOiAidTppbmZvIgogICAgICAgIH0KICAgICAgfSwKICAgICAgIm9iajo0IDAgUiI6IHsKICAgICAgICAidmFsdWUiOiAiL0NhdGFsb2ciCiAgICAgIH0sCiAgICAgICJ0cmFpbGVyIjogewogICAgICAgICJ2YWx1ZSI6IHsKICAgICAgICAgICIvUm9vdCI6ICIxIDAgUiIsCiAgICAgICAgICAiL1NpemUiOiA1CiAgICAgICAgfQogICAgICB9CiAgICB9CiAgXQp9Cg==",
+      "stderr": ""
     }
   },
   {
@@ -1187,7 +1362,12 @@
     "flags": "--check",
     "status": 0,
     "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgZW1wdHkKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "ERROR: file does not contain any pages\nqpdf: errors detected\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1236,7 +1416,12 @@
     "flags": "--check --warning-exit-0",
     "status": 0,
     "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgZW1wdHkKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
-    "stderr": ""
+    "stderr": "",
+    "native": {
+      "status": 2,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "ERROR: file does not contain any pages\nqpdf: errors detected\n"
+    }
   },
   {
     "corpus": "recovered-catalogs",

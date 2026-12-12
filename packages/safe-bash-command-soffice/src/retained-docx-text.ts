@@ -847,6 +847,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                         if (inherited !== undefined) {
                           style.bold = Boolean(inherited & 2n);
                           style.italic = Boolean(inherited & 4n);
+                          const rgb = (inherited >> 17n) & 33554431n;
+                          style.color = rgb ? (Number(rgb) - 1).toString(16).padStart(6, "0") : undefined;
                         }
                         const size = Number(((inherited ?? 0n) >> 5n) & 2047n) / 2;
                         if (size) style.size = size;

@@ -1,4 +1,3 @@
-import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import type { DocxPageSize } from "./docx-page-size.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";

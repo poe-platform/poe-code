@@ -186,15 +186,25 @@ function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
   return result;
 }
 
-function paragraphSpacing(style: string): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent"> {
+function paragraphSpacing(style: string): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent"> & {pageBreakBefore?: boolean} {
   // Writer's HTML Text Body style: 115% leading and 5mm below, in twips.
-  const result: {spaceBefore: number; spaceAfter: number; lineSpacing: DocxLineSpacing; indent?: DocxIndent} = { spaceBefore: 0, spaceAfter: 283 / 20, lineSpacing: { line: 276, rule: "auto" } };
+  const result: {spaceBefore: number; spaceAfter: number; lineSpacing: DocxLineSpacing; indent?: DocxIndent; pageBreakBefore?: boolean} = { spaceBefore: 0, spaceAfter: 283 / 20, lineSpacing: { line: 276, rule: "auto" } };
   const declarations = parseCss(style, { context: "declarationList" });
   const important = new Set<string>();
   if (declarations.type !== "DeclarationList") return result;
   declarations.children.forEach(declaration => {
     if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
     const property = ident.decode(declaration.property).toLowerCase();
+    if (property === "page-break-before") {
+      if (important.has(property) && !declaration.important) return;
+      const values = declaration.value.children.toArray(), value = values[0];
+      if (values.length !== 1 || value?.type !== "Identifier") return;
+      const name = ident.decode(value.name).toLowerCase();
+      if (name !== "always" && name !== "auto") return;
+      result.pageBreakBefore = name === "always";
+      if (declaration.important) important.add(property);
+      return;
+    }
     if (!["margin", "margin-top", "margin-bottom", "margin-left", "line-height"].includes(property)) return;
     if (property === "line-height") {
       if (important.has(property) && !declaration.important) return;
@@ -331,7 +341,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     const tag = "tagName" in node ? node.tagName : "";
     if (hidden.has(tag)) continue;
     const attribute = !exit && "attrs" in node ? node.attrs.find(attr => attr.name === "style")?.value : undefined;
-    const paragraph = !exit && boundaries.has(tag) ? paragraphSpacing(attribute ?? "") : {};
+    const {pageBreakBefore, ...paragraph} = !exit && boundaries.has(tag) ? paragraphSpacing(attribute ?? "") : {};
     const margin = left + (paragraph.indent?.left ?? 0);
     let style = inherited;
     if (!exit && (tag === "b" || tag === "strong")) style = { ...style, bold: true };
@@ -395,6 +405,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       flush();
       spacing = tag === "p" && !exit ? paragraph : {};
       leftMargin = margin;
+      if (tag === "p" && pageBreakBefore) blocks.push({kind: "pageBreakBefore"});
       alignment = style.alignment;
       firstLine = style.firstLine;
       kind = !exit && headings.has(tag) ? "heading" : "paragraph";

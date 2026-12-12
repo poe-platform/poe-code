@@ -397,7 +397,7 @@ grep -F "\\documentclass" /work/out.tex
     });
   });
 
-  it("13. soffice / libreoffice converts RTF -> DOCX -> PDF and HTML, and extracts text via --cat", async () => {
+  it("13. soffice / libreoffice preserves plain RTF paragraphs through DOCX, PDF, HTML, and --cat", async () => {
     await withE2EHarness(async (h) => {
       const r = await h.exec(
         String.raw`
@@ -416,17 +416,30 @@ soffice --cat /work/out/spec.docx
 
 libreoffice --headless --convert-to pdf --outdir /work/out /work/out/spec.docx >/dev/null
 pdfinfo /work/out/spec.pdf | grep -E "^Pages:"
-pdftotext /work/out/spec.pdf - | grep -F "Zero-dependency execution"
+pdftotext /work/out/spec.pdf - > /work/out/spec.txt
+grep -F "Zero-dependency execution" /work/out/spec.txt
 
 soffice --headless --convert-to html --outdir /work/out /work/out/spec.docx >/dev/null
-grep -F "<h1>Migration Architecture</h1>" /work/out/spec.html
+grep -F "<p>Migration Architecture</p>" /work/out/spec.html
 `
       );
       assert.equal(r.exitCode, 0, `stderr: ${r.stderr}`);
-      assert.match(r.stdout, /Migration Architecture/);
+      assert.match(
+        r.stdout,
+        /Migration Architecture\nZero-dependency execution inside virtual filesystem\.\nAll E2E suites verify behavioral parity\./
+      );
       assert.match(r.stdout, /Pages:\s+1/);
       assert.match(r.stdout, /Zero-dependency execution/);
-      assert.match(r.stdout, /<h1>Migration Architecture<\/h1>/);
+      assert.match(
+        await h.readText("/work/out/spec.txt"),
+        /Migration Architecture\s+Zero-dependency execution inside virtual filesystem\.\s+All E2E suites verify behavioral parity\./
+      );
+      const html = await h.readText("/work/out/spec.html");
+      assert.match(
+        html,
+        /<p>Migration Architecture<\/p>\s*<p>Zero-dependency execution inside virtual filesystem\.<\/p>\s*<p>All E2E suites verify behavioral parity\.<\/p>/
+      );
+      assert.doesNotMatch(html, /<h[1-6]\b/);
     });
   });
 

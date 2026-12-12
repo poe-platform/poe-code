@@ -734,7 +734,7 @@ impl PageOutput {
             let source = base_source.as_mut().or_else(|| {
                 sources.get_mut(&(primary?, ""))
             }).ok_or("missing primary PDF")?;
-            // Copy catalog navigation after all groups so destinations resolve to
+            // Copy the primary catalog after all groups so destinations resolve to
             // the selected primary pages, including collated and repeated inputs.
             let trailer = source.objects.recovered_trailer.clone().unwrap_or_else(|| source.trailer.clone());
             let mut copy = Copy {
@@ -755,8 +755,12 @@ impl PageOutput {
                     .ok_or("PDF output byte limit exceeded")?;
                 copy.output.bodies[2] = body;
             }
-            for key in [b"Names".as_slice(), b"Dests", b"Outlines"] {
-                if let Some(value) = source.catalog.get(key) {
+            if let Value::Dict(entries) = &source.catalog {
+                for (key, value) in entries {
+                    // These entries are rebuilt while copying pages and fields.
+                    if matches!(key.as_ref(), b"Type" | b"Pages" | b"PageLabels" | b"AcroForm" | b"OCProperties") {
+                        continue;
+                    }
                     let mut body = vec![b'/'];
                     body.extend_from_slice(key);
                     body.push(b' ');

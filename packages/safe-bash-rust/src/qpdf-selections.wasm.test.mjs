@@ -83,3 +83,5 @@ for (const kind of ["strict", "recovered"]) {
     } finally { await shell.dispose(); }
   });
 }
+
+import "./qpdf-catalog-selection.wasm.test.mjs";

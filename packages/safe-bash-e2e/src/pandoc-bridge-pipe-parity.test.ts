@@ -19,13 +19,7 @@ test("Pandoc JSON tables survive TypeScript and bridged Wasm pipes", async () =>
   };
   const ts = createCompanion().shell;
   const rust = new RustWasmBash({ forceNative: false, cwd: "/", companionFactory: createCompanion });
-  const expected = [
-    '<p>Before</p>', '<table>',
-    '<colgroup><col><col style="text-align:right"></colgroup>',
-    '<thead>', '<tr><th scope="col">A</th><th scope="col" style="text-align:right">B</th></tr>',
-    '</thead>', '<tbody>', '<tr><td><strong>x</strong></td><td style="text-align:right">2</td></tr>',
-    '</tbody>', '</table>', '<p>After</p>', ''
-  ].join("\n");
+  const expected = fixture("pandoc-table.html");
   try {
     for (const shell of [ts, rust]) {
       const json = await shell.exec("pandoc -f json -t json", { stdin: input });

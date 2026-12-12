@@ -358,7 +358,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     }
     return {text, styles};
   };
-  const flushCell = (table: typeof tables[number]) => {
+  const flushCell = (table: typeof tables[number], cellEnd = false) => {
     const content = cellContent(table, table.offset, table.styleOffset);
     if (content.text) {
       const paragraphs = table.paragraphs.at(-1)!.at(-1)!, previous = paragraphs.at(-1);
@@ -370,7 +370,9 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         table.top += image.height;
       } else {
         // Keep adjacent graphics in one paragraph so the line layout owns wrapping.
-        const imageOnly = content.styles.some(style => style.image) && Array.from(content.text).every(character => "\ufffc \n".includes(character));
+        // Bare terminal graphics have no lower margin; explicit paragraphs flush
+        // at their own boundary and retain their authored/default spacing below.
+        const imageOnly = !cellEnd && content.styles.some(style => style.image) && Array.from(content.text).every(character => "\ufffc \n".includes(character));
         paragraphs.push({left: 0, top: table.top, before, after: imageOnly ? 283 / 20 : undefined, ...content, margins: [table.padding, table.padding], lineSpacing: table.lineSpacing ?? {line: 240, rule: "auto"}});
         table.top += 15;
       }
@@ -525,7 +527,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         }
       } else if (tag === "td" || tag === "th") {
         if (exit) {
-          flushCell(table);
+          flushCell(table, true);
           const content = cellContent(table);
           table.row.push(content.text);
           table.cellStyles.at(-1)!.push(content.styles);

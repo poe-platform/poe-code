@@ -1,0 +1,369 @@
+[
+  {
+    "name": "joined-bare-0",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\"><tr><td><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"></td><td>Z</td></tr></table><p style=\"margin:0pt\">Following</p></body></html>",
+    "baselines": {
+      "Z": 43.95,
+      "Following": 62.1
+    },
+    "images": [
+      {
+        "bbox": [
+          56.7,
+          28.3,
+          71.7,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      },
+      {
+        "bbox": [
+          71.7,
+          28.3,
+          86.7,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      }
+    ]
+  },
+  {
+    "name": "joined-bare-1",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\"><tr><td><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><p style=\"margin:0pt\">Inner</p></td><td>Z</td></tr></table><p style=\"margin:0pt\">Following</p></body></html>",
+    "baselines": {
+      "Inner": 76.25,
+      "Z": 57.9,
+      "Following": 90.05
+    },
+    "images": [
+      {
+        "bbox": [
+          56.7,
+          28.3,
+          71.7,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      },
+      {
+        "bbox": [
+          71.7,
+          28.3,
+          86.7,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      }
+    ]
+  },
+  {
+    "name": "joined-pdefault-0",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\"><tr><td><p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"></p></td><td>Z</td></tr></table><p style=\"margin:0pt\">Following</p></body></html>",
+    "baselines": {
+      "Z": 51.0,
+      "Following": 76.25
+    },
+    "images": [
+      {
+        "bbox": [
+          56.7,
+          28.3,
+          71.7,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      },
+      {
+        "bbox": [
+          71.7,
+          28.3,
+          86.7,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      }
+    ]
+  },
+  {
+    "name": "joined-pzero-0",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\"><tr><td><p style=\"margin-bottom:0pt\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"></p></td><td>Z</td></tr></table><p style=\"margin:0pt\">Following</p></body></html>",
+    "baselines": {
+      "Z": 43.95,
+      "Following": 62.1
+    },
+    "images": [
+      {
+        "bbox": [
+          56.7,
+          28.3,
+          71.7,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      },
+      {
+        "bbox": [
+          71.7,
+          28.3,
+          86.7,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      }
+    ]
+  },
+  {
+    "name": "spaced-bare-0",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\"><tr><td><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"> <img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"></td><td>Z</td></tr></table><p style=\"margin:0pt\">Following</p></body></html>",
+    "baselines": {
+      " ": 50.85,
+      "Z": 45.2,
+      "Following": 64.65
+    },
+    "images": [
+      {
+        "bbox": [
+          56.7,
+          28.3,
+          71.7,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      },
+      {
+        "bbox": [
+          75.05,
+          28.3,
+          90.05,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      }
+    ]
+  },
+  {
+    "name": "spaced-bare-1",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\"><tr><td><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"> <img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><p style=\"margin:0pt\">Inner</p></td><td>Z</td></tr></table><p style=\"margin:0pt\">Following</p></body></html>",
+    "baselines": {
+      " ": 50.85,
+      "Inner": 78.8,
+      "Z": 59.2,
+      "Following": 92.6
+    },
+    "images": [
+      {
+        "bbox": [
+          56.7,
+          28.3,
+          71.7,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      },
+      {
+        "bbox": [
+          75.05,
+          28.3,
+          90.05,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      }
+    ]
+  },
+  {
+    "name": "spaced-pdefault-0",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\"><tr><td><p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"> <img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"></p></td><td>Z</td></tr></table><p style=\"margin:0pt\">Following</p></body></html>",
+    "baselines": {
+      " ": 50.85,
+      "Z": 52.3,
+      "Following": 78.8
+    },
+    "images": [
+      {
+        "bbox": [
+          56.7,
+          28.3,
+          71.7,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      },
+      {
+        "bbox": [
+          75.05,
+          28.3,
+          90.05,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      }
+    ]
+  },
+  {
+    "name": "spaced-pzero-0",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\"><tr><td><p style=\"margin-bottom:0pt\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"> <img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"></p></td><td>Z</td></tr></table><p style=\"margin:0pt\">Following</p></body></html>",
+    "baselines": {
+      " ": 50.85,
+      "Z": 45.2,
+      "Following": 64.65
+    },
+    "images": [
+      {
+        "bbox": [
+          56.7,
+          28.3,
+          71.7,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      },
+      {
+        "bbox": [
+          75.05,
+          28.3,
+          90.05,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      }
+    ]
+  },
+  {
+    "name": "break-bare-0",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\"><tr><td><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><br><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"></td><td>Z</td></tr></table><p style=\"margin:0pt\">Following</p></body></html>",
+    "baselines": {
+      "Z": 55.2,
+      "Following": 84.6
+    },
+    "images": [
+      {
+        "bbox": [
+          56.7,
+          28.3,
+          71.7,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      },
+      {
+        "bbox": [
+          56.7,
+          50.8,
+          71.7,
+          73.3
+        ],
+        "width": 40,
+        "height": 20
+      }
+    ]
+  },
+  {
+    "name": "break-bare-1",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\"><tr><td><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><br><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><p style=\"margin:0pt\">Inner</p></td><td>Z</td></tr></table><p style=\"margin:0pt\">Following</p></body></html>",
+    "baselines": {
+      "Inner": 98.75,
+      "Z": 69.15,
+      "Following": 112.55
+    },
+    "images": [
+      {
+        "bbox": [
+          56.7,
+          28.3,
+          71.7,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      },
+      {
+        "bbox": [
+          56.7,
+          50.8,
+          71.7,
+          73.3
+        ],
+        "width": 40,
+        "height": 20
+      }
+    ]
+  },
+  {
+    "name": "break-pdefault-0",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\"><tr><td><p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><br><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"></p></td><td>Z</td></tr></table><p style=\"margin:0pt\">Following</p></body></html>",
+    "baselines": {
+      "Z": 62.25,
+      "Following": 98.75
+    },
+    "images": [
+      {
+        "bbox": [
+          56.7,
+          28.3,
+          71.7,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      },
+      {
+        "bbox": [
+          56.7,
+          50.8,
+          71.7,
+          73.3
+        ],
+        "width": 40,
+        "height": 20
+      }
+    ]
+  },
+  {
+    "name": "break-pzero-0",
+    "html": "<!doctype html><html><body style=\"font-family:Arial;font-size:12pt\"><table border=\"0\" cellpadding=\"0\"><tr><td><p style=\"margin-bottom:0pt\"><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"><br><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC\" width=\"20\" height=\"30\"></p></td><td>Z</td></tr></table><p style=\"margin:0pt\">Following</p></body></html>",
+    "baselines": {
+      "Z": 55.2,
+      "Following": 84.6
+    },
+    "images": [
+      {
+        "bbox": [
+          56.7,
+          28.3,
+          71.7,
+          50.8
+        ],
+        "width": 40,
+        "height": 20
+      },
+      {
+        "bbox": [
+          56.7,
+          50.8,
+          71.7,
+          73.3
+        ],
+        "width": 40,
+        "height": 20
+      }
+    ]
+  }
+]

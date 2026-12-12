@@ -825,7 +825,7 @@ impl<'a> Objects<'a> {
                 continue;
             }
             first.get_or_insert(offset);
-            if Cursor(&payload[offset + 9..]).keyword(b"endobj", &mut self.remaining_bytes)? {
+            if self.qpdf || Cursor(&payload[offset + 9..]).keyword(b"endobj", &mut self.remaining_bytes)? {
                 first = Some(offset);
                 break;
             }

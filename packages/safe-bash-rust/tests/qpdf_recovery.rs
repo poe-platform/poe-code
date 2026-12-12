@@ -125,6 +125,53 @@ fn qpdf_reports_recovery_without_losing_output() {
 }
 
 #[test]
+fn qpdf_recovers_the_first_stream_marker_without_truncating_declared_payloads() {
+    use mcp_protocol_rust::json::{self, Value};
+    use safe_bash_rust::{commands::archive::base64_decode, vfs::stream_string_to_bytes};
+    let fixtures = json::parse(include_bytes!("fixtures/stream-recovery.json"), Default::default()).unwrap();
+    // Native QPDF 12.4.2 honors valid direct/indirect lengths, otherwise the first endstream.
+    for (name, expected) in [
+        ("embedded", b"A\0\xff ".as_slice()),
+        ("original-wrong", b"A\0\xff ".as_slice()),
+        ("original-missing", b"A\0\xff ".as_slice()),
+        ("original-repeated", b"A\0\xff ".as_slice()),
+        ("declared", b"A\0\xff endstream ignored\r\nreal payload".as_slice()),
+        ("original-declared", b"A\0\xff endstream endobj \r\nreal payload".as_slice()),
+        ("original-indirect", b"A\0\xff endstream ignored\r\nreal payload".as_slice()),
+    ] {
+        let Value::String(pdf) = fixtures.get("cases").unwrap().get(name).unwrap().get("pdf").unwrap() else { panic!() };
+        for reconstructed in [false, true] {
+            let mut input = base64_decode(&String::from_utf16(pdf).unwrap()).unwrap();
+            if reconstructed {
+                let at = input.windows(9).rposition(|part| part == b"startxref").unwrap();
+                input.truncate(at);
+                input.extend_from_slice(b"%%EOF\n");
+            }
+            let fs = Arc::new(MemoryVfs::new());
+            run_fuse_future(write_fuse_file(&fs.fuse(), b"/in.pdf", &input, &Default::default())).unwrap();
+            let mut shell = Shell::new(Arc::new(fs.fuse()), ShellOptions {
+                cwd: Some("/".into()), mode: BackendMode::NativeOnly, ..Default::default()
+            });
+            let status = if reconstructed || expected.len() == 4 { 3 } else { 0 };
+            let raw = shell.exec("qpdf in.pdf --show-object=4 --raw-stream-data").unwrap();
+            assert_eq!(raw.exit_code, status, "{name}/{reconstructed}: {}", raw.stderr);
+            assert_eq!(stream_string_to_bytes(&raw.stdout), expected, "{name}/{reconstructed}");
+            assert!(!raw.used_typescript_bridge);
+            let written = shell.exec("qpdf in.pdf --stream-data=uncompress out.pdf").unwrap();
+            assert_eq!(written.exit_code, status, "{name}/{reconstructed}: {}", written.stderr);
+            let pages = shell.exec("qpdf out.pdf --show-pages").unwrap();
+            let stream = pages.stdout.split("  content:\n").nth(1).unwrap().split_whitespace().next().unwrap();
+            let raw = shell.exec(&format!("qpdf out.pdf --show-object={stream} --raw-stream-data")).unwrap();
+            assert_eq!((raw.exit_code, raw.stderr.as_str()), (0, ""), "{name}/{reconstructed}");
+            assert_eq!(stream_string_to_bytes(&raw.stdout), expected, "{name}/{reconstructed}");
+            let dictionary = shell.exec(&format!("qpdf out.pdf --show-object={stream}")).unwrap();
+            assert!(dictionary.stdout.contains(&format!("/Length {} ", expected.len())), "{name}/{reconstructed}: {}", dictionary.stdout);
+            assert_eq!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(), input);
+        }
+    }
+}
+
+#[test]
 fn qpdf_reconstruction_defers_unrelated_stream_length_warnings() {
     use mcp_protocol_rust::json::{self, Value};
     use safe_bash_rust::commands::archive::base64_decode;

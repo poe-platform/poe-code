@@ -65,6 +65,19 @@ pub(super) fn scan<'a>(
                 // Validate the outer object before scanning or skipping its payload.
                 let end = raw.as_ptr() as usize - bytes.as_ptr() as usize + raw.len();
                 candidate = Cursor(&bytes[end..]);
+                if qpdf && objects.recovered_streams.contains(&(end - raw.len())) {
+                    // Stream recovery stops at the first marker; reconstruction
+                    // still needs the physical endstream/endobj boundary.
+                    for (offset, window) in candidate.0.windows(9).enumerate() {
+                        objects.remaining_bytes = objects.remaining_bytes.checked_sub(1)?;
+                        if window == b"endstream"
+                            && Cursor(&candidate.0[offset + 9..]).keyword(b"endobj", &mut objects.remaining_bytes)?
+                        {
+                            candidate = Cursor(&candidate.0[offset..]);
+                            break;
+                        }
+                    }
+                }
                 if !candidate.keyword(b"endstream", &mut objects.remaining_bytes)? {
                     continue;
                 }

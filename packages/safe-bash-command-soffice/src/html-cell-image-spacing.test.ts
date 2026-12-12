@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {PdfDocument} from "@poe-code/pdf-ast";
+import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, runSofficeFileCli} from "./index.js";
+
+// Recorded @matbee/libreoffice-converter@2.7.2, LibreOfficeDev 24.8.8.0.0.
+// The reference PNG is 40x20 solid red pixels, independently sized by HTML.
+const png = "iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC";
+const picture = (height: number) => `<img width="40" height="${height}" src="data:image/png;base64,${png}">`;
+const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 0.06, `${actual} != ${expected}`);
+async function convert(body: string, route: "command" | "file") {
+  const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(`<!doctype html><html><head><meta charset="utf-8"></head><body>${body}</body></html>`);
+  try {
+    await writeFuseFile(fs, "/input.html", input);
+    const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.html"];
+    const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}};
+    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) :
+      await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+        signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual(await readFuseFile(fs, "/input.html"), input);
+    const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf"));
+    assert.equal(pdf.pageCount, 1);
+    return pdf.getPage(0).evaluateDisplayList();
+  } finally {await fs.destroy();}
+}
+
+for (const route of ["command", "file"] as const) {
+  for (const [family, size, gap, pitch] of [["Arial", 12, 25.45, 13.8], ["Courier New", 24, 34.2, 27.2]] as const)
+    for (const height of [40, 80]) for (const wrapped of [false, true])
+      test(`HTML cell image paragraph spacing: ${family} ${size}pt, ${height}px, wrapped=${wrapped} (${route})`, async () => {
+        const image = picture(height), content = wrapped ? `<p>${image}</p>` : image;
+        const display = await convert(`<table><tr><td style="font-family:${family};font-size:${size}pt"><p>A<br><br>C</p>${content}<p>B<br><br>D</p></td></tr><tr><td>E</td></tr></table>`, route);
+        assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "ACBDE");
+        assert.equal(display.images.length, 1);
+        const rendered = display.images[0]!;
+        assert.deepEqual([rendered.width, rendered.height], [40, 20]);
+        assert.deepEqual(rendered.decodedRgba, Uint8Array.from({length: 40 * 20 * 4}, (_, index) => index % 4 === 0 || index % 4 === 3 ? 255 : 0));
+        near(rendered.matrix[0], 30);
+        near(rendered.matrix[3], height * 0.75);
+        const [a, c, b, d, e] = display.glyphs;
+        near(a!.baselineY - c!.baselineY, pitch * 2);
+        assert.ok(c!.baselineY > rendered.matrix[5] + rendered.matrix[3]);
+        near(rendered.matrix[5] - b!.baselineY, gap);
+        near(b!.baselineY - d!.baselineY, pitch * 2);
+        assert.ok(e!.baselineY < d!.baselineY);
+      });
+
+  test(`HTML cell image spacing accumulates once across repeated images (${route})`, async () => {
+    const display = await convert(`<table><tr><td style="font-family:Arial;font-size:12pt"><p>A</p>${picture(40)}${picture(80)}<p>B</p><p>${picture(40)}</p><p>C</p></td></tr></table>`, route);
+    assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "ABC");
+    assert.equal(display.images.length, 3);
+    const [first, second, third] = display.images;
+    near(first!.matrix[5] - (second!.matrix[5] + second!.matrix[3]), 0);
+    near(second!.matrix[5] - display.glyphs[1]!.baselineY, 25.45);
+    near(third!.matrix[5] - display.glyphs[2]!.baselineY, 25.45);
+  });
+
+  test(`HTML body image retains its recorded baseline (${route})`, async () => {
+    const display = await convert(`<div style="font-family:Arial;font-size:12pt"><p>A</p>${picture(40)}<p>B</p></div>`, route);
+    assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "AB");
+    near(792 - display.glyphs[0]!.baselineY, 39.6);
+    near(792 - display.glyphs[1]!.baselineY, 115.8);
+    near(display.images[0]!.matrix[3], 30);
+  });
+}

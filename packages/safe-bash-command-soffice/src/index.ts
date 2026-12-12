@@ -1512,10 +1512,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           if (paragraph.image) {
             const scale = Math.min(1, Math.max(1, (columnWidths?.[column] ?? colWidth) - cellPadding * 2) / paragraph.image.width);
             const image = {...paragraph.image, width: paragraph.image.width * scale, height: paragraph.image.height * scale};
-            const top = paragraph.top + extraTop;
+            // Adjacent images share their paragraph; apply its after-spacing to following text.
+            const top = paragraphTop + (paragraph.before ?? 0);
             extraTop += image.height - paragraph.image.height;
             paragraphTop = top + image.height;
-            previousAfter = 0;
+            previousAfter = paragraph.after ?? 0;
             return [{...paragraph, top, image}];
           }
           if (!paragraph.margins) return [paragraph];

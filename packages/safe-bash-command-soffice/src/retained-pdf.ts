@@ -213,7 +213,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (!measuring) {
         const {x, y, width: w, height: h, fill, stroke} = ellipse;
         await pdf.append("q\n");
-        if (fill !== undefined) await pdf.append(`${[16, 8, 0].map(shift => (fill >> shift & 255) / 255).join(" ")} rg\n`);
+        if (fill !== undefined) {
+          await pdf.append(`${[16, 8, 0].map(shift => (fill >> shift & 255) / 255).join(" ")} rg\n`);
+          if (ellipse.opacity < 1) await pdf.fillOpacity(ellipse.opacity);
+        }
         if (stroke) await pdf.append(`${[16, 8, 0].map(shift => (stroke.color >> shift & 255) / 255).join(" ")} RG\n${stroke.width} w\n`);
         // Keep the path in page coordinates so a non-circular ellipse has a uniform stroke.
         const k = 4 * (Math.sqrt(2) - 1) / 3, rx = w / 2, ry = h / 2;

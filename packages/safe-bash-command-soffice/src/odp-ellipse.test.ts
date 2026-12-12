@@ -50,9 +50,60 @@ for (const fill of ["solid", "none"]) it(`renders an inherited circle fill (${fi
   assert.ok(fill === "none" ? pixels.size === 0 : Math.abs(pixels.size - Math.PI * 36 * 36) < 144, `circle pixels: ${pixels.size}`);
 });
 
+it("matches the recorded LibreOffice WASM half-opacity ellipse composition", async () => {
+  const pdf = await convert(fixture("half-opacity.odp"));
+  const raster = decodePngImage(pdf.getPage(0).renderToPng({scale: 1}));
+  const offset = (108 * raster.width + 144) * 4;
+  // Independent PDF-reader sample of LibreOffice WASM 24.8.8.0.0 output.
+  // Its transparency group is not reflected in the flattened path's alpha.
+  assert.deepEqual([...raster.data.slice(offset, offset + 4)], [255, 128, 128, 255]);
+  assert.equal(pdf.extractText().trim(), "SLIDE 1 marker");
+});
+
+for (const [name, defaults, parent, child, opacity] of [
+  ["default opaque", "", "", "", 1],
+  ["explicit opaque", "", "", "100%", 1],
+  ["half opacity", "", "", "50%", 0.5],
+  ["transparent", "", "", "0%", 0],
+  ["inherited half opacity", "", "50%", "", 0.5],
+  ["default style half opacity", "50%", "", "", 0.5],
+  ["opaque child override", "0%", "50%", "100%", 1],
+  ["transparent child override", "100%", "50%", "0%", 0]
+] as const) it(`composites ${name} over white and blue without affecting following shapes`, async () => {
+  const alpha = (value: string) => value ? `draw:opacity="${value}"` : "";
+  const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(`
+    <office:document-content xmlns:office="office" xmlns:style="style" xmlns:draw="draw" xmlns:svg="svg">
+      <office:automatic-styles>
+        <style:default-style style:family="graphic"><style:graphic-properties ${alpha(defaults)}/></style:default-style>
+        <style:style style:name="Parent" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#ff0000" draw:stroke="solid" svg:stroke-color="#000000" svg:stroke-width="2pt" ${alpha(parent)}/></style:style>
+        <style:style style:name="Child" style:family="graphic" style:parent-style-name="Parent"><style:graphic-properties ${alpha(child)}/></style:style>
+        <style:style style:name="Blue" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#0000ff" draw:opacity="100%"/></style:style>
+        <style:style style:name="Green" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#00ff00" draw:opacity="100%"/></style:style>
+      </office:automatic-styles>
+      <office:body><office:presentation><draw:page>
+        <draw:rect draw:style-name="Blue" svg:x="72pt" svg:y="180pt" svg:width="144pt" svg:height="72pt"/>
+        <draw:ellipse draw:style-name="Child" svg:x="72pt" svg:y="72pt" svg:width="144pt" svg:height="72pt"/>
+        <draw:ellipse draw:style-name="Child" svg:x="72pt" svg:y="180pt" svg:width="144pt" svg:height="72pt"/>
+        <draw:ellipse draw:style-name="Green" svg:x="300pt" svg:y="72pt" svg:width="144pt" svg:height="72pt"/>
+        <draw:rect draw:style-name="Green" svg:x="300pt" svg:y="180pt" svg:width="144pt" svg:height="72pt"/>
+      </draw:page></office:presentation></office:body>
+    </office:document-content>`)});
+  const pdf = await convert(input), raster = decodePngImage(pdf.getPage(0).renderToPng({scale: 1}));
+  const pixel = (x: number, y: number) => [...raster.data.slice((y * raster.width + x) * 4, (y * raster.width + x) * 4 + 4)];
+  const remaining = Math.round(255 * (1 - opacity));
+  assert.deepEqual(pixel(144, 108), [255, remaining, remaining, 255]);
+  assert.deepEqual(pixel(144, 216), [Math.round(255 * opacity), 0, remaining, 255]);
+  assert.deepEqual(pixel(72, 72), [255, 255, 255, 255], "ellipse corner stays clear");
+  assert.deepEqual(pixel(72, 180), [0, 0, 255, 255], "backdrop remains outside ellipse");
+  assert.deepEqual(pixel(215, 108), [0, 0, 0, 255], "fill opacity preserves the outline");
+  assert.deepEqual(pixel(215, 216), [0, 0, 0, 255], "transparent fill still preserves the outline over blue");
+  assert.deepEqual(pixel(372, 108), [0, 255, 0, 255], "following ellipse stays opaque");
+  assert.deepEqual(pixel(372, 216), [0, 255, 0, 255], "following rectangle stays opaque");
+});
+
 for (const mode of ["cancel", "budget"] as const) it(`keeps ellipse output atomic on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = fixture("ellipse.odp"), previous = Uint8Array.of(1, 2, 3), failure = new Error("cancelled");
+  const input = fixture("half-opacity.odp"), previous = Uint8Array.of(1, 2, 3), failure = new Error("cancelled");
   try {
     await writeFuseFile(fs, "/input.odp", input); await writeFuseFile(fs, "/input.pdf", previous);
     const filesystem = new Proxy(fs, {get(target, key) {

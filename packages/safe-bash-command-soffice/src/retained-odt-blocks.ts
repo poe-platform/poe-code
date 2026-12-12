@@ -758,23 +758,19 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
               // Arcs and sectors have different geometry; retain only full ellipses.
               const kind = await attribute(element, "kind");
               if (kind !== undefined && kind !== "full") continue;
-              let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
-              let fill: string | undefined, color: string | undefined;
-              while (name !== undefined) {
-                signal.throwIfAborted();
-                if (!remaining--) throw new Error("Cyclic ODT style inheritance");
-                const span = await graphicStyles.get(await key(name));
-                if (!span) break;
-                const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {fill?: string; fillColor?: string; parent?: string};
-                fill ??= style.fill; color ??= style.fillColor; name = style.parent;
+              const paint = await graphicPaint(element), outline = stroke(paint);
+              const color = paint.fillColor, alpha = paint.opacity;
+              let fillColor = paint.fill === "solid" && color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)) ? parseInt(color.slice(1), 16) : undefined;
+              let opacity = 1;
+              if (fillColor !== undefined) {
+                opacity = alpha === undefined ? 1 : alpha.endsWith("%") ? Number(alpha.slice(0, -1)) / 100 : NaN;
+                if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) throw new Error("Invalid ODP ellipse opacity");
+                if (opacity === 0) fillColor = undefined;
               }
-              fill ??= defaultFill.fill; color ??= defaultFill.fillColor;
-              const outline = stroke(await graphicPaint(element));
-              const fillColor = fill === "solid" && color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)) ? parseInt(color.slice(1), 16) : undefined;
               if (fillColor !== undefined || outline) {
                 const width = odtLength(await attribute(element, "width")), height = odtLength(await attribute(element, "height"));
                 if (width < 0 || height < 0) throw new Error("Invalid ODP ellipse dimensions");
-                if (width && height) await blocks.addEllipse({x: odtLength(await attribute(element, "x") ?? "0pt"), y: odtLength(await attribute(element, "y") ?? "0pt"), width, height, fill: fillColor, stroke: outline});
+                if (width && height) await blocks.addEllipse({x: odtLength(await attribute(element, "x") ?? "0pt"), y: odtLength(await attribute(element, "y") ?? "0pt"), width, height, fill: fillColor, stroke: outline, opacity});
               }
               continue;
             }

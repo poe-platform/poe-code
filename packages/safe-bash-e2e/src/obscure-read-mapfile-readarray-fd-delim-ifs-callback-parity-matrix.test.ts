@@ -134,9 +134,9 @@ describe("obscure read mapfile readarray fd delim ifs callback parity matrix", (
     assert.equal(r.exitCode, 0);
     assert.equal(
       r.stdout,
-      "scalar-target:updated0|second|third\narray-flag:2|x|y\nassoc-converted:p|q\n",
+      "scalar-target:updated0|second|third\narray-flag:2|x|y\nassoc-converted:|\n",
     );
-    assert.equal(r.stderr, "");
+    assert.equal(r.stderr, "shell: line 3: read: assoc: not an indexed array\n");
   });
 
   test("9. read option diagnostics, invalid identifier ordering, and readonly variable exit codes (1 vs 2)", async () => {
@@ -268,11 +268,12 @@ describe("obscure read mapfile readarray fd delim ifs callback parity matrix", (
         "    Read lines from a file into an array variable.",
         "    ",
         "    A synonym for `mapfile'.",
-        "rcs=2,2,2,2,1,0,1|assoc=converted",
+        "rcs=2,2,2,2,1,1,1|assoc=",
         "shell: line 3: mapfile: -z: invalid option",
         "mapfile: usage: mapfile [-d delim] [-n count] [-O origin] [-s count] [-t] [-u fd] [-C callback] [-c quantum] [array]",
         "shell: line 4: mapfile: empty array variable name",
         "shell: line 5: mapfile: `1bad': not a valid identifier",
+        "shell: line 6: mapfile: assoc: not an indexed array",
         "shell: line 7: RO: readonly variable",
         "",
       ].join("\n"),

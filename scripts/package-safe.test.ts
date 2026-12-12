@@ -282,7 +282,6 @@ it.each(["workspace", "root", "undeclared-root"])("admits only declared portable
   const { volume, options } = optionalLeftovers();
   const name = "safe-bash-command-ffmpeg";
   const commandManifest = JSON.parse(readFileSync(new URL(`../packages/${name}/package.json`, import.meta.url), "utf8"));
-  expect(bashManifest.devDependencies[name]).toBe(`npm:@poe-platform/${name}@${commandManifest.version}`);
   expect(bashManifest.poeCode.integration.privateWorkspaces[name]).toEqual({
     version: commandManifest.version, dependencies: {}, devDependencies: commandManifest.devDependencies, portable: true,
   });

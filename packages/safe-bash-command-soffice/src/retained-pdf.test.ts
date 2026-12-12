@@ -67,7 +67,13 @@ for (const extension of ["odt", "odp"]) it(`retains ${extension} PDF headings an
   const actual = PdfDocument.load(await readFuseFile(fs, "/input.pdf")), wanted = PdfDocument.load(files.get("/input.pdf")!);
   assert.equal(actual.pageCount, wanted.pageCount); assert.deepEqual(actual.getMetadata(), wanted.getMetadata());
   assert.equal(actual.extractText(), wanted.extractText());
-  assert.deepEqual(actual.getPage(0).renderToPng(), wanted.getPage(0).renderToPng());
+  // The byte SDK adds default table borders; retained ODF honors absent borders.
+  const display = actual.getPage(0).evaluateDisplayList();
+  assert.equal(display.paths.length, 0);
+  const glyphs = (document: PdfDocument) => document.getPage(0).evaluateDisplayList().glyphs.map(({unicode, fontName, fontSize, color, bbox}) => ({
+    unicode, fontName, fontSize, color, bbox: bbox.map(value => Math.round(value * 1_000_000) / 1_000_000)
+  }));
+  assert.deepEqual(glyphs(actual), glyphs(wanted));
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), [`input.${extension}`, "input.pdf"].sort());
 });
 

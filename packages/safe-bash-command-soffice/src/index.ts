@@ -1,3 +1,4 @@
+import { runKerning } from "./pptx-kerning.js";
 import { htmlTableWidths } from "./html-table-widths.js";
 import { createTrueTypeFontHandle } from "@poe-code/pdf-ast";
 import { DocxStoryLines } from "./docx-stories.js";
@@ -1848,14 +1849,24 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const color = run.color ?? "000000";
             const font = runFont(run.fontFamily, !!run.bold, !!run.italic, run.text), size = run.size ?? 11;
             const paint = {r: Number.parseInt(color.slice(0, 2), 16) / 255, g: Number.parseInt(color.slice(2, 4), 16) / 255, b: Number.parseInt(color.slice(4, 6), 16) / 255};
-            const x = finalLayout.left + run.x, advance = font.widthOfTextAtSize(run.text, size);
-            page.drawText(run.text, {x, y: baseline, size, font, color: paint});
+            const x = finalLayout.left + run.x;
+            let advance = 0, previous = "", segment = "";
+            for (const char of run.text) {
+              const kern = run.autoKerning ? runKerning(previous, char, !!run.bold, !!run.italic, run.fontFamily) * size : 0;
+              if (kern) {
+                if (segment) page.drawText(segment, {x: x + advance, y: baseline, size, font, color: paint});
+                advance += font.widthOfTextAtSize(segment, size) + kern; segment = "";
+              }
+              segment += char; previous = char;
+            }
+            if (segment) page.drawText(segment, {x: x + advance, y: baseline, size, font, color: paint});
+            advance += font.widthOfTextAtSize(segment, size);
             if (run.underline === 4) {
               page.drawPath([...docxWaveUnderline(x, x + advance, baseline, size, !!run.bold, !!run.italic, run.fontFamily)], {stroke: paint, strokeWidth: 0.05});
             } else if (run.underline) {
               const single = run.underline === 2 ? undefined : docxSingleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
               const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
-              const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => font.widthOfTextAtSize(value, size)) : [[0, advance]];
+              const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning)) : [[0, advance]];
               for (const [start, end] of ranges) for (const offset of metrics.offsets) page.drawLine({x1: x + start!, x2: x + end!, y1: baseline + offset, y2: baseline + offset, stroke: paint, strokeWidth: metrics.width});
             }
             if (run.strike) {
@@ -2097,6 +2108,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
   const stories: DocxStories = {header: [], footer: [], margins: pageSize.margins};
   let story: DocxStoryContent | undefined, storyFirstLine = true, footerLineDescent = 0;
   let storyKind: "header" | "footer" = "header";
+  let storyAlignment: "left" | "center" | "right" = "left";
   let leftIndent = 0, firstLineIndent = 0;
   let lineSpacing: DocBlock["lineSpacing"];
   let text = "", styles: NonNullable<DocBlock["styles"]> = [];
@@ -2134,11 +2146,12 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
       else if (step.kind === "font-write") fonts.set(step.index, step.value);
       else if (step.kind === "color-write") colors.set(step.index, step.value);
       else if (step.kind === "header" || step.kind === "footer") {
-        if (step.active) { story = new DocxStoryContent(612 - pageSize.margins.left - pageSize.margins.right, 792); storyKind = step.kind; storyFirstLine = true; footerLineDescent = 0;
+        if (step.active) { story = new DocxStoryContent(612 - pageSize.margins.left - pageSize.margins.right, 792); storyKind = step.kind; storyAlignment = "left"; storyFirstLine = true; footerLineDescent = 0;
           if (storyKind === "header") delete stories.headerAscent; else delete stories.footerDescent; }
         else if (story) { story.finish(); stories[storyKind] = story.parts; story = undefined; }
       }
       else if (story && step.kind === "text") {
+        if (storyAlignment !== (step.alignment ?? "left")) { storyAlignment = step.alignment ?? "left"; story.align(storyAlignment); }
         if (step.value === "\n") { story.endLine(); storyFirstLine = false; footerLineDescent = 0; }
         else {
           const fontFamily = step.font === -1 ? "Times-Roman" : docxFontFamilies[fonts.get(step.font) ?? 0]!;
@@ -2148,7 +2161,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
             stories.footerDescent = footerLineDescent;
           }
           const metrics = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
-          const style = {...metrics, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")};
+          const style = {...metrics, autoKerning: step.autoKerning, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")};
           if (step.pageField) story.simple(step.pageField, style);
           else story.add(step.value, style);
         }

@@ -51,6 +51,7 @@ export class RetainedRtfText {
     const stories: DocxStories<never> = {header: [], footer: [], margins};
     let story: DocxStoryContent | undefined, storyFirstLine = true, footerLineDescent = 0;
     let storyKind: "header" | "footer" = "header";
+    let storyAlignment: "left" | "center" | "right" = "left";
     const fonts = new IntegerTable(storage), colors = new IntegerTable(storage), links = new IntegerTable(storage);
     const uriSpans = new RetainedSpans(storage, signal);
     let firstUriSpan = 0, runUri = 0;
@@ -155,12 +156,13 @@ export class RetainedRtfText {
       else if (step.kind === "color-write") { await colors.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
       else if (step.kind === "font-write") { await fonts.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
       else if (step.kind === "header" || step.kind === "footer") {
-        if (step.active) { story = new DocxStoryContent(612 - margins.left - margins.right, 792); storyKind = step.kind; storyFirstLine = true; footerLineDescent = 0;
+        if (step.active) { story = new DocxStoryContent(612 - margins.left - margins.right, 792); storyKind = step.kind; storyAlignment = "left"; storyFirstLine = true; footerLineDescent = 0;
           if (storyKind === "header") delete stories.headerAscent; else delete stories.footerDescent; }
         else if (story) { story.finish(); stories[storyKind] = story.parts; story = undefined; }
         next = steps.next();
       }
       else if (story && step.kind === "text") {
+        if (storyAlignment !== (step.alignment ?? "left")) { storyAlignment = step.alignment ?? "left"; story.align(storyAlignment); }
         if (step.value === "\n") { story.endLine(); storyFirstLine = false; footerLineDescent = 0; }
         else {
           const fontFamily = step.font === -1 ? "Times-Roman" : docxFontFamilies[Number(await fonts.get(BigInt(step.font)) ?? 0n)]!;
@@ -170,7 +172,7 @@ export class RetainedRtfText {
             stories.footerDescent = footerLineDescent;
           }
           const metrics = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
-          const style = {...metrics, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")};
+          const style = {...metrics, autoKerning: step.autoKerning, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")};
           if (step.pageField) story.simple(step.pageField, style);
           else story.add(step.value, style);
         }

@@ -2,9 +2,8 @@ import type { DocxIndent } from "./docx-indent.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
-import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
-import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
-import { docxEmbeddedFont } from "./docx-pdf-font.js";
+import type { DocxFontFamily } from "./docx-run-font.js";
+import { runKerning } from "./pptx-kerning.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { docxImageDimension } from "./docx-image-size.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
@@ -208,11 +207,9 @@ export class DocxStoryLines<Image = never> {
     this.width = Math.max(0, this.width); this.textX = this.width;
   }
   add(text: string, style: DocxStoryStyle = {}): void {
-    if (this.style.size !== style.size || this.style.baselineRise !== style.baselineRise || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.strike !== style.strike || this.style.color !== style.color || this.style.highlight !== style.highlight || this.style.fontFamily !== style.fontFamily) {
+    if (this.style.autoKerning !== style.autoKerning || this.style.size !== style.size || this.style.baselineRise !== style.baselineRise || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.strike !== style.strike || this.style.color !== style.color || this.style.highlight !== style.highlight || this.style.fontFamily !== style.fontFamily) {
       this.flushText(); this.textX = this.width; this.style = style;
     }
-    const font = style.fontFamily === "Arial" || style.fontFamily === "Caladea" || style.fontFamily === "Carlito" || style.fontFamily === "NotoSerif"
-      ? docxEmbeddedFont(style.bold ? style.italic ? "BoldItalic" : "Bold" : style.italic ? "Italic" : "Regular", style.fontFamily) : docxFontName(style.fontFamily, !!style.bold, !!style.italic);
     const size = style.size ?? 11;
     for (const char of text) {
       if (char === "\n") {
@@ -228,24 +225,27 @@ export class DocxStoryLines<Image = never> {
         this.width = next; this.textX = this.width;
         continue;
       }
-      const width = typeof font === "string" ? measureStandard14TextWidth(char, font, size) : font.measureTextWidth(char, size);
-      if (this.width + width > this.maximum - this.right && (this.line || this.runs.length || this.width > this.left)) {
+      const width = docxRunWidth(char, size, !!style.bold, !!style.italic, style.fontFamily);
+      let kern = style.autoKerning ? runKerning(this.line.slice(-1), char, !!style.bold, !!style.italic, style.fontFamily) * size : 0;
+      if (this.width + width + kern > this.maximum - this.right && (this.line || this.runs.length || this.width > this.left)) {
         const space = this.line.lastIndexOf(" ");
         if (space > 0) {
           const tail = this.line.slice(space + 1);
           this.line = this.line.slice(0, space);
-          this.width -= typeof font === "string" ? measureStandard14TextWidth(" " + tail, font, size) : font.measureTextWidth(" " + tail, size);
+          this.width = this.textX + docxRunWidth(this.line, size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning);
           this.endLine(undefined, true); this.line = tail;
-          this.width += typeof font === "string" ? measureStandard14TextWidth(tail, font, size) : font.measureTextWidth(tail, size);
+          this.width += docxRunWidth(tail, size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning);
         } else this.endLine(undefined, true);
+        kern = style.autoKerning ? runKerning(this.line.slice(-1), char, !!style.bold, !!style.italic, style.fontFamily) * size : 0;
+        if (char === " " && !this.line) continue;
       }
       this.lineHeight = Math.max(this.lineHeight, style.size === undefined ? 15 : size * 1.15);
       if (this.usedHeight + this.lineHeight > this.height) throw new Error("DOCX header/footer does not fit on the page");
-      this.line += char; this.width += width;
+      this.line += char; this.width += width + kern;
     }
   }
   private flushText(): void {
-    if (this.line) this.runs.push({...(this.style.baselineRise === undefined ? {} : {baselineRise: this.style.baselineRise}), text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), bold: !!this.style.bold, ...(this.style.italic === undefined ? {} : {italic: this.style.italic}), underline: this.style.underline ?? false, strike: this.style.strike ?? false, color: this.style.color, highlight: this.style.highlight, fontFamily: this.style.fontFamily});
+    if (this.line) this.runs.push({...(this.style.autoKerning === undefined ? {} : {autoKerning: this.style.autoKerning}), ...(this.style.baselineRise === undefined ? {} : {baselineRise: this.style.baselineRise}), text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), bold: !!this.style.bold, ...(this.style.italic === undefined ? {} : {italic: this.style.italic}), underline: this.style.underline ?? false, strike: this.style.strike ?? false, color: this.style.color, highlight: this.style.highlight, fontFamily: this.style.fontFamily});
     this.line = "";
   }
   addImage(image: Image, width: number, height: number): void {
@@ -269,8 +269,9 @@ export class DocxStoryLines<Image = never> {
           let x = run.x;
           return run.text.split(" ").map((word, index, words) => {
             const text = word + (index < words.length - 1 ? " " : "");
+            if (index && run.autoKerning) x += runKerning(" ", word.slice(0, 1), !!run.bold, !!run.italic, run.fontFamily) * (run.size ?? 11);
             const result = {...run, text, x: x + offset};
-            x += docxRunWidth(text, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily);
+            x += docxRunWidth(text, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning);
             if (index < words.length - 1) offset += spacing;
             return result;
           });

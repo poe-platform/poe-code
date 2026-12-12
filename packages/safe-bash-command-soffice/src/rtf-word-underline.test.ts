@@ -49,8 +49,12 @@ it(`renders RTF word-only underline in ${kind}, face ${family}, ${scenario} (${m
     return prefix + (kind === "body" ? `\\pard ${content}\\par` : `{\\${kind}\\pard ${content}\\par}\\pard Body\\par`) + "}";
   };
   const actual = await convert(source(true), mode), continuous = await convert(source(false), mode);
-  const layout = (display: typeof actual) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color, matrix: g.matrix.map(value => Math.round(value * 1e6) / 1e6)}));
-  assert.deepEqual(layout(actual), layout(continuous), "underlining preserves searchable text, whitespace, kerning and wrapping");
+  const layout = (display: typeof actual) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color}));
+  assert.deepEqual(layout(actual), layout(continuous), "underlining preserves searchable text and styles");
+  // Separate paint runs can round PDF coordinates independently.
+  actual.glyphs.forEach((glyph, index) => glyph.matrix.forEach((value, coordinate) => {
+    assert.ok(Math.abs(value - continuous.glyphs[index]!.matrix[coordinate]!) < 0.00001, "underlining preserves glyph positions and wrapping");
+  }));
   const bodyIndex = actual.glyphs.findIndex((_, index) => actual.glyphs.slice(index, index + 4).map(g => g.unicode).join("") === "Body");
   if (kind !== "body") assert.ok(bodyIndex >= 0);
   const glyphs = actual.glyphs.filter((_, index) => kind === "body" || index < bodyIndex || index >= bodyIndex + 4);

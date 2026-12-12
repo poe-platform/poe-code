@@ -1,4 +1,5 @@
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
+import { runKerning } from "./pptx-kerning.js";
 import { docxPdfFont } from "./docx-pdf-font.js";
 import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
 
@@ -11,7 +12,16 @@ export function docxRunSize(value: string): number {
 }
 
 /** Match the PDF writer's selected standard/Unicode font selection and advances. */
-export function docxRunWidth(character: string, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily): number {
+export function docxRunWidth(character: string, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily, autoKerning = false): number {
+  if (!character) return 0;
+  if (autoKerning) {
+    let width = 0, previous = "";
+    for (const char of character) {
+      width += docxRunWidth(char, size, bold, italic, family) + runKerning(previous, char, bold, italic, family) * size;
+      previous = char;
+    }
+    return width;
+  }
   const font = docxPdfFont(character, bold, italic, family);
   return font === "cjk" ? size : font === "standard" ? measureStandard14TextWidth(character, docxFontName(family, bold, italic), size)
     : font.measureTextWidth(character, size);

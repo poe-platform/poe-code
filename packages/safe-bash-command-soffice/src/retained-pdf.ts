@@ -1498,7 +1498,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const color = run.color ?? "000000";
             const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
             await pdf.append(`q\n${rgb} rg\nBT\n1 0 0 1 ${finalLayout.left + run.x} ${baseline} Tm\n`);
-            const advance = await pdf.text(run.text, !!run.bold, run.size ?? 11, run.italic, run.fontFamily);
+            const size = run.size ?? 11;
+            let advance = 0, previous = "", segment = "";
+            for (const char of run.text) {
+              const kern = run.autoKerning ? runKerning(previous, char, !!run.bold, !!run.italic, run.fontFamily) : 0;
+              if (kern) {
+                if (segment) advance += await pdf.text(segment, !!run.bold, size, run.italic, run.fontFamily);
+                await pdf.append(`[${formatPdfNumber(-kern * 1000)}] TJ\n`);
+                advance += kern * size; segment = "";
+              }
+              segment += char; previous = char;
+            }
+            if (segment) advance += await pdf.text(segment, !!run.bold, size, run.italic, run.fontFamily);
             await pdf.append("ET\n");
             if (run.underline === 4) {
               await pdf.append(`${rgb} RG\n`);
@@ -1507,7 +1518,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const size = run.size ?? 11, left = finalLayout.left + run.x;
               const single = run.underline === 2 ? undefined : docxSingleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
               const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
-              const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, size, !!run.bold, !!run.italic, run.fontFamily)) : [[0, advance]];
+              const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning)) : [[0, advance]];
               for (const [start, end] of ranges) for (const offset of metrics.offsets) {
                 const bottom = baseline + offset;
                 await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + start!} ${bottom} m ${left + end!} ${bottom} l S\n`);

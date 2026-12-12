@@ -16,13 +16,16 @@ export function docxRunUnderlineColor(value: string | undefined, themed: boolean
 
 /** Paint word-only underlines without splitting the shaped text or its layout runs. */
 export function* wordUnderlineRanges(text: string, measure: (text: string) => number): Generator<[number, number]> {
-  let left: number | undefined, x = 0;
+  let left: number | undefined, x = 0, previous = "", previousWidth = 0;
   for (const character of text) {
     if (!character.trim()) {
       if (left !== undefined) yield [left, x];
       left = undefined;
-    } else left ??= x;
-    x += measure(character);
+    }
+    const width = measure(character);
+    if (previous) x += measure(previous + character) - previousWidth - width;
+    if (character.trim()) left ??= x;
+    x += width; previous = character; previousWidth = width;
   }
   if (left !== undefined) yield [left, x];
 }

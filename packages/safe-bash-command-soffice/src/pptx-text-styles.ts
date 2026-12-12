@@ -109,11 +109,11 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
         hsl = undefined;
       }
     };
-    for await (const transform of index.elements(paint.open + 1, paint.end, ['tint', 'shade', 'lumMod', 'lumOff', 'hueOff', 'satMod'], true)) {
+    for await (const transform of index.elements(paint.open + 1, paint.end, ['tint', 'shade', 'lumMod', 'lumOff', 'hueOff', 'hueMod', 'satMod'], true)) {
       const name = await index.name(transform.name);
-      const amount = Number(await attribute(index, transform, 'val'));
+      const amount = Number((await attribute(index, transform, 'val'))?.trim() || undefined);
       if (!Number.isInteger(amount) || amount < (name === 'hueOff' ? -2147483648 : name === 'lumOff' ? -100000 : 0)
-        || amount > (name === 'lumMod' || name === 'hueOff' || name === 'satMod' ? 2147483647 : 100000))
+        || amount > (name === 'lumMod' || name === 'hueOff' || name === 'hueMod' || name === 'satMod' ? 2147483647 : 100000))
         throw new Error(`Invalid PPTX ${name}`);
       if (name === 'tint' || name === 'shade') {
         // Retain gamma-corrected integer components and authored tint/shade order.
@@ -143,7 +143,8 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
           continue;
         }
         // Retain integer HSL components through authored transform order.
-        if (name === 'satMod') hsl.saturation = Math.min(100000, Math.trunc(hsl.saturation * amount / 100000));
+        if (name === 'hueMod') hsl.hue = Math.min(21600000, Math.trunc(hsl.hue * amount / 100000));
+        else if (name === 'satMod') hsl.saturation = Math.min(100000, Math.trunc(hsl.saturation * amount / 100000));
         else {
           hsl.luminance = name === 'lumOff' ? Math.max(0, Math.min(100000, hsl.luminance + amount))
             : Math.min(100000, Math.trunc(hsl.luminance * amount / 100000));

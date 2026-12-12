@@ -25,8 +25,23 @@ export async function retainDocumentProperty(storage: PagedStorage, source: Soff
         const bytes = new TextEncoder().encode(separator);
         await storage.append(bytes); result.size += bytes.length;
       } else result = {position: storage.allocate(0), size: 0};
-      for await (const bytes of xml.text(node)) {
+      // OOXML imports a compressed keyword list; ODF keyword content is literal.
+      const tokenize = localName === "keywords" && namespace === "http://schemas.openxmlformats.org/package/2006/metadata/core-properties";
+      let delimiter = false;
+      for await (let bytes of xml.text(node)) {
         signal.throwIfAborted();
+        if (tokenize) {
+          const output = new Uint8Array(bytes.length * 2);
+          let size = 0;
+          for (const byte of bytes) {
+            const nextDelimiter = byte === 32 || byte === 44 || byte === 59 || byte === 58 || byte === 9;
+            if (nextDelimiter) {
+              if (!delimiter) { output[size++] = 44; output[size++] = 32; }
+            } else output[size++] = byte;
+            delimiter = nextDelimiter;
+          }
+          bytes = output.subarray(0, size);
+        }
         await storage.append(bytes); result.size += bytes.length;
       }
       if (separator === undefined) return result;

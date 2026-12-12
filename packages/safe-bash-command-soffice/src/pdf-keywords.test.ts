@@ -63,25 +63,26 @@ for (const format of ["odt", "docx"]) for (const route of ["command", "file"] as
     assert.equal(plain.getMetadata().keywords ?? "", "");
     for (const [xml, expected] of [["", ""], ['café, 日本語 &#x1F680; &amp; &lt;review&gt; &quot;yes&quot; &apos;ok&apos; &amp;#65; <![CDATA[<literal>&amp;]]>', 'café, 日本語 🚀 & <review> "yes" \'ok\' &#65; <literal>&amp;']]) {
       const pdf = await convert(document(format, xml), format, route);
-      assert.equal(pdf.getMetadata().keywords ?? "", expected);
+      assert.equal(pdf.getMetadata().keywords ?? "", format === "docx" && xml ? 'café, 日本語, 🚀, &, <review>, "yes", \'ok\', &#65, <literal>&amp, ' : expected);
       assert.deepEqual(pdf.getPage(0).evaluateDisplayList(), plain.getPage(0).evaluateDisplayList());
     }
   });
 }
 
 for (const format of ["odt", "docx"]) it(`streams long ${format} keywords across UTF-8 and PDF string boundaries`, async () => {
-  const value = "café日本語🚀&<> ".repeat(2000);
+  const value = "café日本語🚀&<> ;:\t".repeat(2000);
   const pdf = await convert(document(format, `<![CDATA[${value}]]>`), format, "command");
-  assert.equal(pdf.getMetadata().keywords, value);
+  assert.equal(pdf.getMetadata().keywords, format === "docx" ? "café日本語🚀&<>, ".repeat(2000) : value);
 });
 
 for (const format of ["odt", "docx"]) it(`keeps ${format} PDF/A keywords consistent with XMP`, async () => {
   const pdf = await convert(document(format, "résumé &amp; review"), format, "file", 'pdf:writer_pdf_Export:{"SelectPdfVersion":1}');
-  assert.equal(pdf.getMetadata().keywords, "résumé & review");
+  const expected = format === "docx" ? "résumé, &amp;, review" : "résumé &amp; review";
+  assert.equal(pdf.getMetadata().keywords, format === "docx" ? "résumé, &, review" : "résumé & review");
   const catalog = pdf.cos.resolveDict(pdf.cos.rootRef)!;
   const xmp = pdf.cos.resolve(dictGet(catalog, "Metadata"));
   assert.equal(xmp?.kind, "stream");
-  if (xmp?.kind === "stream") assert.ok(new TextDecoder().decode(xmp.rawBytes).includes("<pdf:Keywords>résumé &amp; review</pdf:Keywords>"));
+  if (xmp?.kind === "stream") assert.ok(new TextDecoder().decode(xmp.rawBytes).includes(`<pdf:Keywords>${expected}</pdf:Keywords>`));
 });
 
 for (const format of ["odt", "docx"]) for (const failure of ["input", "output", "cancel"] as const) it(`keeps ${format} keywords source and destination intact on ${failure}`, async () => {
@@ -96,4 +97,17 @@ for (const format of ["odt", "docx"]) for (const failure of ["input", "output", 
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), [`input.${format}`, "input.pdf"].sort());
   } finally {await fs.destroy();}
+});
+
+for (const format of ["docx", "odt"]) it(`imports ${format} keyword delimiters with format-specific semantics`, async () => {
+  for (const delimiter of [" ", ",", ";", ":", "\t", "\n", "\u00a0"]) {
+    const value = `alpha${delimiter}beta`;
+    const pdf = await convert(document(format, value), format, "command");
+    assert.equal(pdf.getMetadata().keywords, format === "docx" && delimiter !== "\n" && delimiter !== "\u00a0" ? "alpha, beta" : value);
+  }
+  for (const [value, expected] of [["alpha" + " ;:\t".repeat(5000) + "beta", "alpha, beta"], ["alpha ;,:\tbeta", "alpha, beta"], [" \talpha;beta: ", ", alpha, beta, "], [" ;:\t,", ", "], ["alpha&#32;<![CDATA[;]]>&#9;beta", "alpha, beta"]]) {
+    if (format !== "docx") continue;
+    const pdf = await convert(document(format, value), format, "file");
+    assert.equal(pdf.getMetadata().keywords, expected);
+  }
 });

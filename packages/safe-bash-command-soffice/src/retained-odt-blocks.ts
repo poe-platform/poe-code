@@ -214,6 +214,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           // Low bits identify PAGE; upper bits carry its per-field number format.
           if (pageField) {
             bytes[91] = 1 | (pageFieldFormat << 2);
+          }
+          if (pageField || pageCount) {
             // Source identity lets text export reuse the paginated field value.
             bytes[90] |= 4;
             view.setFloat64(96, token.range.start);

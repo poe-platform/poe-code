@@ -328,7 +328,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const length = Math.min(bytes.length - offset, nextImage && !nextImage.done ? nextImage.value.textOffset - position : Infinity, (active ? active.start + active.length : next?.start ?? Infinity) - position);
               const value = decoder.decode(bytes.subarray(offset, offset + length), {stream: true});
               hasPageFields ||= !!active?.pageField;
-              if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
+              if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
               if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size);
               offset += length; position += length;
             }
@@ -682,7 +682,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
               };
               const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-              if (fieldValues && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
+              if (fieldValues && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
               if (active?.pageField) await draw((active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)));
               else for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
                 const value = decoder.decode(bytes, { stream: true });

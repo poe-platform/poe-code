@@ -111,10 +111,10 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
     let fieldValues: IntegerTable | undefined;
     if (!options.docx && options.htmlTitle === undefined) {
       for await (const token of xml.tokens()) {
-        if (token.kind !== "start-name" || token.range.length !== 16) continue;
+        if (token.kind !== "start-name" || ![15, 16].includes(token.range.length)) continue;
         let name = "";
         for await (const bytes of xml.read(token.range)) name += new TextDecoder().decode(bytes);
-        if (name !== "text:page-number") continue;
+        if (name !== "text:page-number" && name !== "text:page-count") continue;
         const document = new RetainedOfficeBlocks(storage, signal);
         await retainOdtText(storage, source, context, {blocks: document});
         fieldValues = new IntegerTable(storage);
@@ -218,11 +218,12 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (next.done) return;
       const token = next.value;
       if (end && token.kind === "end-name" && await name(token) === end) return;
-      if (token.kind === "start-name" && fieldValues && await name(token) === "text:page-number") {
+      const field = token.kind === "start-name" && fieldValues ? await name(token) : "";
+      if (fieldValues && (field === "text:page-number" || field === "text:page-count")) {
         const size = Number(await fieldValues.get(BigInt(token.range.start * 2 + 1)) ?? 0n);
         if (size) {
           yield new Uint8Array(await storage.read(Number(await fieldValues.get(BigInt(token.range.start * 2))), size));
-          if (await opening()) for await (const ignoredBytes of textUntil("text:page-number")) { /* Omit the stale cached value. */ }
+          if (await opening()) for await (const ignoredBytes of textUntil(field)) { /* Omit the stale cached value. */ }
           continue;
         }
       }

@@ -38,7 +38,7 @@ for (const route of ["command", "file"] as const) {
   it(`preserves surrounding paragraphs and literal numbers across a page break (${route})`, async () => {
     const source = document(`<text:p>Before 99</text:p><text:p>Page: ${field()} literal 99</text:p><text:p text:style-name="Break">Between 99</text:p><text:p>Page: <text:span>${field("I", "")}</text:span> default <text:page-number/></text:p><text:p>After 99 count <text:page-count>777</text:page-count></text:p>`);
     const output = new TextDecoder().decode(await convert(source, route));
-    assert.equal(output, "Before 99\nPage: 1 literal 99\nBetween 99\nPage: II default 2\nAfter 99 count 777\n");
+    assert.equal(output, "Before 99\nPage: 1 literal 99\nBetween 99\nPage: II default 2\nAfter 99 count 2\n");
   });
   it(`uses automatic pagination inside a paragraph for TXT fields (${route})`, async () => {
     const source = document(`<text:p>${Array.from({length: 90}, () => `Page: ${field()} literal 99`).join("<text:line-break/>")}</text:p>`);

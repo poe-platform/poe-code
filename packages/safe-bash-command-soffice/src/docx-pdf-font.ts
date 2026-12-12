@@ -7,6 +7,7 @@ import { docxNotoSerifFontData } from "./docx-noto-serif-font-data.js";
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import { calcFontData } from "./calc-font-data.js";
 import { calcMonoFontData } from "./calc-mono-font-data.js";
+import { docxBoldUnicodeFontData } from "./docx-bold-unicode-font-data.js";
 import { docxMonoUnicodeFontData } from "./docx-mono-unicode-font-data.js";
 
 // Bundled faces bound decoding and metrics independently of document size.
@@ -14,14 +15,14 @@ const fonts = new Map<string, ParsedTrueTypeFont>();
 const layoutFonts = new WeakMap<ParsedTrueTypeFont, ParsedTrueTypeFont>();
 let japanese: ResolvedPageFont | undefined;
 
-export function docxEmbeddedFont(style: keyof typeof calcFontData, family?: DocxFontFamily): ParsedTrueTypeFont {
+export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold", family?: DocxFontFamily): ParsedTrueTypeFont {
   const data = family === "Arial" ? calcFontData : family === "Times New Roman" ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "NotoSerif" ? docxNotoSerifFontData : family === "Carlito" ? pptxCarlitoFontData : family === "Caladea" ? docxCaladeaFontData : undefined;
-  const key = data && (style !== "Unicode" || family === "Courier") ? `${family}${style}` : style;
+  const key = style === "UnicodeBold" ? style : data && (style !== "Unicode" || family === "Courier") ? `${family}${style}` : style;
   let font = fonts.get(key);
   if (!font) {
-    const bytes = readZipArchiveEntries(Uint8Array.from(atob((style === "Unicode" && family === "Courier" ? docxMonoUnicodeFontData : data && style !== "Unicode" ? data[style] : calcFontData[style]).zip), char => char.charCodeAt(0))).get("font.ttf")!;
+    const bytes = readZipArchiveEntries(Uint8Array.from(atob((style === "UnicodeBold" ? docxBoldUnicodeFontData : style === "Unicode" && family === "Courier" ? docxMonoUnicodeFontData : data && style !== "Unicode" ? data[style] : calcFontData[style]).zip), char => char.charCodeAt(0))).get("font.ttf")!;
     font = parseTrueTypeFont(bytes);
-    if ((family === "Arial" || family === "Times New Roman") && style !== "Unicode") {
+    if ((family === "Arial" || family === "Times New Roman") && style !== "Unicode" && style !== "UnicodeBold") {
       // Keep the existing WinAnsi advances, including symbols whose Liberation
       // metrics differ from the standard face, while embedding the matching outlines.
       const parsed = font, widths = new Map<number, number>();

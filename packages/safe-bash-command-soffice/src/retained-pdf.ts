@@ -666,7 +666,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
             runBox = undefined;
           };
-          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxParagraphBorder, smallCaps = false) => {
+          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxParagraphBorder, smallCaps = false, escapementSize?: number) => {
             const scale = horizontalScale / 100, originalSize = size;
             await pdf.append(`${horizontalScale} Tz\n`);
             let chunk = "";
@@ -675,8 +675,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (!sameRunBorder(runBox?.border, border)) await finishCellBorder();
               if (border) {
                 const clearance = border.width + border.space;
-                const ascent = docxParagraphAscent(size, bold, italic, family);
-                const top = runY + rise + ascent + clearance, bottom = runY + rise - (docxFontHeight(size, bold, italic, family) - ascent) - clearance;
+                const portionSize = escapementSize ?? size, portionRise = escapementSize === undefined ? rise : 0;
+                const ascent = docxParagraphAscent(portionSize, bold, italic, family);
+                const top = runY + portionRise + ascent + clearance, bottom = runY + portionRise - (docxFontHeight(portionSize, bold, italic, family) - ascent) - clearance;
                 if (!runBox) {
                   runBox = {border, left: runX, right: runX + clearance, top, bottom};
                   runX += clearance;
@@ -820,7 +821,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               hasPageFields ||= !!active?.pageField;
               if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
               if (value) await pdf.append(`${active?.baselineRise ?? 0} Ts\n`);
-              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise, active?.shadow, active?.color, active?.emboss, active?.imprint, active?.border, active?.smallCaps && !active.pageField);
+              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise, active?.shadow, active?.color, active?.emboss, active?.imprint, active?.border, active?.smallCaps && !active.pageField, active?.escapementSize);
               offset += length; position += length;
             }
           }

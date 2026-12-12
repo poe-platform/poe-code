@@ -4,12 +4,15 @@ import type { OfficeElement } from "./retained-office-xml.js";
 import { OfficeXml, SpanMap } from "./retained-office-xml.js";
 import { retainXmlText } from "./retained-xml-text.js";
 
+// ODF automatic positions use Writer's reserved +/-101 values.
+interface OdtTextPosition {offset: number; scale: number}
+
 /** Style names and inheritance records remain in caller-owned paged storage. */
 export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
   const paragraphs = new SpanMap(storage, signal), spans = new SpanMap(storage, signal);
   const contentFaces = new SpanMap(storage, signal), styleFaces = new SpanMap(storage, signal);
   let count = 0;
-  const defaults: {hidden?: boolean; textPosition?: number; size?: number; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; face?: SofficeSnapshot} = {};
+  const defaults: {hidden?: boolean; textPosition?: OdtTextPosition; size?: number; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; face?: SofficeSnapshot} = {};
   const key = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     const range = await owner.attribute(element, name);
     return range ? retainXmlText(storage, owner.xml.read(range), signal, false) : undefined;
@@ -57,7 +60,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
     }
   }
   const font = async (owner: OfficeXml, element: OfficeElement) => {
-    const result: {hidden?: boolean; textPosition?: number; size?: number; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; face?: SofficeSnapshot} = {};
+    const result: {hidden?: boolean; textPosition?: OdtTextPosition; size?: number; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; face?: SofficeSnapshot} = {};
     for await (const properties of owner.elements(element.open + 1, element.end, ["text-properties"], true)) {
       const name = await key(owner, properties, "font-name");
       const family = (name ? await (owner === content ? contentFaces : styleFaces).get(name) : undefined) ?? await face(owner, properties);
@@ -78,16 +81,14 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       const strikeType = await value(owner, properties, "text-line-through-type");
       if (strikeStyle === "none" || strikeType === "none") result.strike = false;
       else if (strikeStyle === "solid") result.strike = true;
-      // Signed font scale: positive superscript, negative subscript, zero normal.
       const position = await value(owner, properties, "text-position");
       if (position) {
         const parts = position.split(" ").filter(Boolean);
-        const percent = parts[1];
-        if (parts[0] === "0%" || parts[0] === "0") result.textPosition = 0;
-        else if (parts[0] === "sub" || parts[0] === "super") {
-          const scale = percent?.endsWith("%") ? Number(percent.slice(0, -1)) : 58;
-          if (Number.isFinite(scale) && scale > 0 && scale <= 100) result.textPosition = parts[0] === "super" ? scale : -scale;
-        }
+        const offset = parts[0] === "super" ? 101 : parts[0] === "sub" ? -101
+          : parts[0]?.endsWith("%") ? Number(parts[0].slice(0, -1)) : parts[0] === "0" ? 0 : NaN;
+        const scale = parts[1]?.endsWith("%") ? Number(parts[1].slice(0, -1)) : parts.length === 1 ? 58 : NaN;
+        if (parts.length <= 2 && Number.isInteger(offset) && (Math.abs(offset) <= 100 || parts[0] === "sub" || parts[0] === "super")
+          && Number.isFinite(scale) && scale > 0 && scale <= 100) result.textPosition = {offset, scale};
       }
       const raw = await value(owner, properties, "font-size");
       if (!raw) continue;
@@ -114,8 +115,8 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       }
     }
   }
-  return async (element: OfficeElement, family: "paragraph" | "text", inherited?: {hidden?: boolean | undefined; textPosition?: number | undefined; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; underline?: boolean | undefined; strike?: boolean | undefined; face?: SofficeSnapshot | undefined}, source = content) => {
-    let hidden: boolean | undefined, textPosition: number | undefined, size: number | undefined, bold: boolean | undefined, italic: boolean | undefined, underline: boolean | undefined, strike: boolean | undefined, face: SofficeSnapshot | undefined;
+  return async (element: OfficeElement, family: "paragraph" | "text", inherited?: {hidden?: boolean | undefined; textPosition?: OdtTextPosition | undefined; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; underline?: boolean | undefined; strike?: boolean | undefined; face?: SofficeSnapshot | undefined}, source = content) => {
+    let hidden: boolean | undefined, textPosition: OdtTextPosition | undefined, size: number | undefined, bold: boolean | undefined, italic: boolean | undefined, underline: boolean | undefined, strike: boolean | undefined, face: SofficeSnapshot | undefined;
     let name = await key(source, element, "style-name");
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();

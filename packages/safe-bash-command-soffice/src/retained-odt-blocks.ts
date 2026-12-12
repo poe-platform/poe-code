@@ -1,7 +1,7 @@
 import { footnoteHeight, type FootnoteLine } from "./docx-footnotes.js";
 import { DocxStoryLines, type DocxStoryStyle } from "./docx-stories.js";
 import { retainOdtComment } from "./retained-odt-comments.js";
-import { docxFontDescent, docxParagraphAscent, rtfSuperscript } from "./docx-font-height.js";
+import { docxFontHeight, docxFontDescent, docxParagraphAscent, rtfSuperscript } from "./docx-font-height.js";
 import { docxFontFamilies } from "./docx-run-font.js";
 import { odfCellBorders, type OdpCellBorders } from "./odp-cell-borders.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -506,18 +506,18 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       } else if (token.kind === "start-name" && await index.name(token.range) === "span") {
         for await (const span of index.elements(at, end, ["span"], true, true)) {
           if (!(await index.token(span.open)).empty) {
-            const bytes = new Uint8Array(41), view = new DataView(bytes.buffer);
+            const bytes = new Uint8Array(49), view = new DataView(bytes.buffer);
             view.setFloat64(0, stack); view.setFloat64(8, size ?? 0); view.setFloat64(16, Number(italic ?? false)); view.setFloat64(24, bold === undefined ? NaN : Number(bold));
-            view.setFloat64(33, textPosition ?? NaN);
+            view.setFloat64(33, textPosition?.offset ?? NaN); view.setFloat64(41, textPosition?.scale ?? 100);
             bytes[32] = (underline ? 1 : 0) | (strike ? 2 : 0) | (hidden ? 4 : 0);
-            stack = storage.allocate(41); await storage.write(stack, bytes);
+            stack = storage.allocate(49); await storage.write(stack, bytes);
             ({size, bold, italic, underline, strike, textPosition, hidden} = await font(span, "text", {size, bold, italic, underline, strike, textPosition, hidden}));
           }
           at = span.open; break;
         }
       } else if (token.kind === "end-name" && await index.name(token.range) === "span" && stack) {
-        const bytes = await storage.read(stack, 41), view = new DataView(bytes.buffer, bytes.byteOffset, 41);
-        textPosition = Number.isNaN(view.getFloat64(33)) ? undefined : view.getFloat64(33);
+        const bytes = await storage.read(stack, 49), view = new DataView(bytes.buffer, bytes.byteOffset, 49);
+        textPosition = Number.isNaN(view.getFloat64(33)) ? undefined : {offset: view.getFloat64(33), scale: view.getFloat64(41)};
         stack = view.getFloat64(0); size = view.getFloat64(8) || undefined; italic = !!view.getFloat64(16); bold = Number.isNaN(view.getFloat64(24)) ? undefined : !!view.getFloat64(24); underline = !!(bytes[32]! & 1); strike = !!(bytes[32]! & 2); hidden = !!(bytes[32]! & 4);
       } else if (token.kind === "start-name" && await index.name(token.range) === "tab") {
         if (hidden) continue;
@@ -562,7 +562,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const color = await colors.get(BigInt(at)) ?? (cell ? undefined : frameTextColor);
         const family = await families.get(BigInt(at));
         const background = await backgrounds.get(BigInt(at));
-        const runPosition = citation ? 58 : textPosition;
+        const runPosition = citation ? {offset: 101, scale: 58} : textPosition;
         const runStrike = !!resume || strike;
         const insertion = !!await insertions.get(BigInt(at));
         const runUnderline = underline || insertion;
@@ -579,15 +579,21 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           }
           // Writer single underlines sit 13/120 em below the baseline; strikes use font metrics.
           bytes[90] = (counted ? 2 : 0) | (runUnderline ? 16 : 0) | (runStrike ? 32 : 0);
-          if (runPosition) {
+          if (runPosition?.offset) {
             const base = size ?? (heading ? 18 : bodyFontSize);
             const face = docxFontFamilies[Number(family ?? 0n) - 1] ?? "Helvetica";
-            if (runPosition > 0) {
-              const raised = rtfSuperscript(base, !!bold, !!italic, face, runPosition);
+            if (Math.abs(runPosition.offset) <= 100) {
+              const reduced = Math.floor(base * 20 * runPosition.scale / 100) / 20;
+              view.setFloat64(72, Math.round(reduced * 10) / 10);
+              view.setFloat64(64, Math.trunc(Math.round(docxFontHeight(base, !!bold, !!italic, face) * 20) * runPosition.offset / 100) / 20);
+              // ODT has no source-family span; retain the original size for line metrics.
+              bytes[88] = bytes[88]! | 4; view.setFloat64(104, base);
+            } else if (runPosition.offset > 0) {
+              const raised = rtfSuperscript(base, !!bold, !!italic, face, runPosition.scale);
               view.setFloat64(72, raised.size);
               view.setFloat64(64, raised.baselineRise);
             } else {
-              const reduced = Math.round(base * -runPosition / 100 * 10) / 10;
+              const reduced = Math.round(base * runPosition.scale / 100 * 10) / 10;
               view.setFloat64(72, reduced);
               // Automatic subscript aligns the reduced font's descent with the base font.
               view.setFloat64(64, (Math.round(docxFontDescent(reduced, !!bold, !!italic, face) * 10)

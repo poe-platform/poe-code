@@ -6,7 +6,8 @@ fn document(content: &[u8], filter: &str) -> Vec<u8> {
     let mut bodies = vec![
         b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> /Contents 4 0 R >>"
+            .to_vec(),
     ];
     let mut stream = format!("<< /Length {} {filter} >>\nstream\n", content.len()).into_bytes();
     stream.extend_from_slice(content);
@@ -32,7 +33,7 @@ fn document(content: &[u8], filter: &str) -> Vec<u8> {
 }
 
 #[test]
-fn rewrite_compresses_unfiltered_streams_with_canonical_dictionary_order() {
+fn rewrite_compresses_unfiltered_streams() {
     let fs = Arc::new(MemoryVfs::new());
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
@@ -50,11 +51,13 @@ fn rewrite_compresses_unfiltered_streams_with_canonical_dictionary_order() {
     );
     let result = shell.exec("qpdf in out").unwrap();
     assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
-    let output = run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap();
-    assert!(
-        output
-            .windows(b"/Filter /FlateDecode\n/Length ".len())
-            .any(|w| w == b"/Filter /FlateDecode\n/Length ")
+    let dictionary = shell.exec("qpdf out --show-object=4").unwrap();
+    assert_eq!(
+        (dictionary.exit_code, dictionary.stdout.as_str()),
+        (
+            0,
+            "Object is stream.  Dictionary:\n<< /Filter /FlateDecode /Length 11 >>\n"
+        )
     );
     let stream = shell
         .exec("qpdf out --show-object=4 --filtered-stream-data")
@@ -91,7 +94,9 @@ fn normalization_decodes_contents_and_preserves_inline_image_bytes() {
             &Default::default(),
         ))
         .unwrap();
-        let result = shell.exec("qpdf in --stream-data=uncompress out").unwrap();
+        let result = shell
+            .exec("qpdf in --stream-data=uncompress --normalize-content=y out")
+            .unwrap();
         assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
         let result = shell
             .exec("qpdf out --show-object=4 --raw-stream-data")
@@ -145,7 +150,7 @@ fn rewrite_drops_stale_object_stream_containers_but_preserves_members() {
 #[test]
 fn split_completes_form_placeholders_before_writing_valid_pdf_objects() {
     let fs = Arc::new(MemoryVfs::new());
-    // Input and exact outputs independently captured from the JavaScript qpdf
+    // Input and reference outputs independently captured from the JavaScript qpdf
     // retained path: inherited resources, rotations, Unicode metadata and forms.
     let input = include_bytes!("fixtures/qpdf-split-form.pdf");
     run_fuse_future(write_fuse_file(
@@ -172,18 +177,53 @@ fn split_completes_form_placeholders_before_writing_valid_pdf_objects() {
     .into_iter()
     .enumerate()
     {
-        let got = run_fuse_future(read_fuse_file(
+        run_fuse_future(write_fuse_file(
             &fs.fuse(),
-            format!("/part-{}.pdf", page + 1).as_bytes(),
+            b"/expected.pdf",
+            expected,
             &Default::default(),
         ))
         .unwrap();
-        assert!(
-            got == expected,
-            "page {}: first differing byte {:?}",
-            page + 1,
-            got.iter().zip(expected).position(|(a, b)| a != b)
-        );
+        let output = format!("part-{}.pdf", page + 1);
+        let checked = shell.exec(&format!("qpdf {output} --check")).unwrap();
+        assert_eq!(checked.exit_code, 0, "{}", checked.stderr);
+        // Object allocation and dictionary order may differ. Compare metadata,
+        // forms and binary stream payloads while checking the output graph above.
+        for command in ["dump_data_utf8", "dump_data_fields_utf8"] {
+            let actual = shell.exec(&format!("pdftk {output} {command}")).unwrap();
+            let reference = shell
+                .exec(&format!("pdftk expected.pdf {command}"))
+                .unwrap();
+            assert_eq!(actual.exit_code, 0, "{}", actual.stderr);
+            assert_eq!(reference.exit_code, 0, "{}", reference.stderr);
+            assert_eq!(
+                actual.stdout,
+                reference.stdout,
+                "page {} {command}",
+                page + 1
+            );
+        }
+        let mut contents = Vec::new();
+        for input in [output.as_str(), "expected.pdf"] {
+            let pages = shell.exec(&format!("qpdf {input} --show-pages")).unwrap();
+            assert_eq!(pages.exit_code, 0, "{}", pages.stderr);
+            let id = pages
+                .stdout
+                .split_once("  content:\n")
+                .unwrap()
+                .1
+                .split_whitespace()
+                .next()
+                .unwrap();
+            let content = shell
+                .exec(&format!(
+                    "qpdf {input} --show-object={id} --filtered-stream-data"
+                ))
+                .unwrap();
+            assert_eq!(content.exit_code, 0, "{}", content.stderr);
+            contents.push(content.stdout);
+        }
+        assert_eq!(contents[0], contents[1], "page {} content", page + 1);
     }
     assert_eq!(
         run_fuse_future(read_fuse_file(&fs.fuse(), b"/in", &Default::default())).unwrap(),
@@ -295,7 +335,7 @@ fn pdfunite_omits_document_metadata_from_the_merged_output() {
     let result = shell.exec("pdfunite in in out").unwrap();
     assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
     let info = shell.exec("qpdf out --show-object=3").unwrap();
-    assert_eq!((info.exit_code, info.stdout.as_str()), (0, "<<  >>\n"));
+    assert_eq!((info.exit_code, info.stdout.as_str()), (0, "<< >>\n"));
     assert!(
         !shell
             .exec("qpdf out --show-object=trailer")

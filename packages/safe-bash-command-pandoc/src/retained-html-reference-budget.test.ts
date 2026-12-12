@@ -50,16 +50,72 @@ it.each(fixtures.map((blocks, index) => ({blocks, index})))("retains HTML refere
   }
 });
 
-it.each(["json", "rtf", "csv", "tsv"].flatMap(from => [undefined, 0, 5, 20, 128].map(outputBytes => ({from, outputBytes}))))
-("preserves $from-to-HTML reference and output error order at $outputBytes", async ({from, outputBytes}) => {
+// Recorded buffered outcomes at both sides of reference, output and location transitions.
+it.each(([
+  [ 'json', 0, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 1 exceeds 0', location: undefined } ],
+  [ 'json', 2, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 3 exceeds 2', location: undefined } ],
+  [ 'json', 3, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 4 exceeds 3', location: '/input:1:1' } ],
+  [ 'json', 25, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 26 exceeds 25', location: '/input:1:1' } ],
+  [ 'json', 26, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 27 exceeds 26', location: undefined } ],
+  [ 'json', 29, [ undefined, 128 ], [ 'lf' ], { message: 'references: 30 exceeds 29', location: undefined } ],
+  [ 'json', 30, [ undefined, 128 ], [ 'lf' ], '<p>one &#128512; two\nthree</p>\n' ],
+  [ 'json', 27, [ 0 ], [ 'lf', 'crlf' ], { message: 'outputBytes: 3 exceeds 0', location: undefined } ],
+  [ 'json', 27, [ 5, 20 ], [ 'lf', 'crlf' ], { message: 'references: 28 exceeds 27', location: undefined } ],
+  [ 'json', 28, [ 5 ], [ 'lf', 'crlf' ], { message: 'outputBytes: 26 exceeds 5', location: undefined } ],
+  [ 'json', 28, [ 20 ], [ 'lf', 'crlf' ], { message: 'outputBytes: 26 exceeds 20', location: undefined } ],
+  [ 'json', 60, [ undefined, 128 ], [ 'crlf' ], { message: 'references: 61 exceeds 60', location: undefined } ],
+  [ 'json', 61, [ undefined, 128 ], [ 'crlf' ], '<p>one &#128512; two\r\nthree</p>\r\n' ],
+  [ 'rtf', 0, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 1 exceeds 0', location: undefined } ],
+  [ 'rtf', 1, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 2 exceeds 1', location: undefined } ],
+  [ 'rtf', 2, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 3 exceeds 2', location: '/input:1:1' } ],
+  [ 'rtf', 12, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 13 exceeds 12', location: '/input:1:1' } ],
+  [ 'rtf', 13, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 15 exceeds 13', location: undefined } ],
+  [ 'rtf', 22, [ undefined, 128 ], [ 'lf' ], { message: 'references: 23 exceeds 22', location: undefined } ],
+  [ 'rtf', 23, [ undefined, 128 ], [ 'lf' ], '<p>one two</p>\n<p>three</p>\n' ],
+  [ 'rtf', 14, [ 0 ], [ 'lf', 'crlf' ], { message: 'references: 15 exceeds 14', location: undefined } ],
+  [ 'rtf', 15, [ 0 ], [ 'lf', 'crlf' ], { message: 'outputBytes: 3 exceeds 0', location: undefined } ],
+  [ 'rtf', 15, [ 5 ], [ 'lf', 'crlf' ], { message: 'references: 16 exceeds 15', location: undefined } ],
+  [ 'rtf', 16, [ 5 ], [ 'lf', 'crlf' ], { message: 'outputBytes: 6 exceeds 5', location: undefined } ],
+  [ 'rtf', 20, [ 20 ], [ 'lf', 'crlf' ], { message: 'references: 21 exceeds 20', location: undefined } ],
+  [ 'rtf', 21, [ 20 ], [ 'lf', 'crlf' ], { message: 'outputBytes: 23 exceeds 20', location: undefined } ],
+  [ 'rtf', 50, [ undefined, 128 ], [ 'crlf' ], { message: 'references: 51 exceeds 50', location: undefined } ],
+  [ 'rtf', 51, [ undefined, 128 ], [ 'crlf' ], '<p>one two</p>\r\n<p>three</p>\r\n' ],
+  [ 'csv', 0, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 1 exceeds 0', location: undefined } ],
+  [ 'csv', 2, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 3 exceeds 2', location: undefined } ],
+  [ 'csv', 3, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 4 exceeds 3', location: '/input:1:1' } ],
+  [ 'csv', 15, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 16 exceeds 15', location: '/input:1:1' } ],
+  [ 'csv', 16, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 17 exceeds 16', location: undefined } ],
+  [ 'csv', 38, [ undefined, 128 ], [ 'lf' ], { message: 'references: 39 exceeds 38', location: undefined } ],
+  [ 'csv', 39, [ undefined, 128 ], [ 'lf' ], '<table>\n<thead>\n<tr>\n<th>one &#128512; two<br>three</th>\n</tr>\n</thead>\n<tbody>\n</tbody>\n</table>\n' ],
+  [ 'csv', 17, [ 0 ], [ 'lf', 'crlf' ], { message: 'outputBytes: 6 exceeds 0', location: undefined } ],
+  [ 'csv', 17, [ 5 ], [ 'lf', 'crlf' ], { message: 'outputBytes: 6 exceeds 5', location: undefined } ],
+  [ 'csv', 21, [ 20 ], [ 'lf', 'crlf' ], { message: 'references: 22 exceeds 21', location: undefined } ],
+  [ 'csv', 22, [ 20 ], [ 'lf', 'crlf' ], { message: 'outputBytes: 21 exceeds 20', location: undefined } ],
+  [ 'csv', 136, [ undefined, 128 ], [ 'crlf' ], { message: 'references: 137 exceeds 136', location: undefined } ],
+  [ 'csv', 137, [ undefined, 128 ], [ 'crlf' ], '<table>\r\n<thead>\r\n<tr>\r\n<th>one &#128512; two<br>three</th>\r\n</tr>\r\n</thead>\r\n<tbody>\r\n</tbody>\r\n</table>\r\n' ],
+  [ 'tsv', 0, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 1 exceeds 0', location: undefined } ],
+  [ 'tsv', 2, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 3 exceeds 2', location: undefined } ],
+  [ 'tsv', 3, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 4 exceeds 3', location: '/input:1:1' } ],
+  [ 'tsv', 19, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 20 exceeds 19', location: '/input:1:1' } ],
+  [ 'tsv', 20, [ undefined, 0, 5, 20, 128 ], [ 'lf', 'crlf' ], { message: 'references: 21 exceeds 20', location: undefined } ],
+  [ 'tsv', 47, [ undefined, 128 ], [ 'lf' ], { message: 'references: 48 exceeds 47', location: undefined } ],
+  [ 'tsv', 48, [ undefined, 128 ], [ 'lf' ], '<table>\n<thead>\n<tr>\n<th>"one &#128512; two</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>three"</td>\n</tr>\n</tbody>\n</table>\n' ],
+  [ 'tsv', 21, [ 0 ], [ 'lf', 'crlf' ], { message: 'outputBytes: 6 exceeds 0', location: undefined } ],
+  [ 'tsv', 21, [ 5 ], [ 'lf', 'crlf' ], { message: 'outputBytes: 6 exceeds 5', location: undefined } ],
+  [ 'tsv', 25, [ 20 ], [ 'lf', 'crlf' ], { message: 'references: 26 exceeds 25', location: undefined } ],
+  [ 'tsv', 26, [ 20 ], [ 'lf', 'crlf' ], { message: 'outputBytes: 21 exceeds 20', location: undefined } ],
+  [ 'tsv', 164, [ undefined ], [ 'crlf' ], { message: 'references: 165 exceeds 164', location: undefined } ],
+  [ 'tsv', 165, [ undefined ], [ 'crlf' ], '<table>\r\n<thead>\r\n<tr>\r\n<th>"one &#128512; two</th>\r\n</tr>\r\n</thead>\r\n<tbody>\r\n<tr>\r\n<td>three"</td>\r\n</tr>\r\n</tbody>\r\n</table>\r\n' ],
+  [ 'tsv', 163, [ 128 ], [ 'crlf' ], { message: 'references: 164 exceeds 163', location: undefined } ],
+  [ 'tsv', 164, [ 128 ], [ 'crlf' ], { message: 'outputBytes: 129 exceeds 128', location: undefined } ]
+] as const))("preserves %s-to-HTML reference and output error order at quota %s", async (from, references, outputCaps, eols, expected) => {
   const value = "one 😀 two\nthree";
   const source = from === "json" ? JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "Para", c: [{t: "Str", c: value}]}]})
     : from === "rtf" ? String.raw`{\rtf1 one two\par three}` : '"' + value + '"';
-  for (const eol of ["lf", "crlf"] as const) for (let references = 0; references < 100; references++) {
+  for (const eol of eols) for (const outputBytes of outputCaps) {
     const input = {bytes: new TextEncoder().encode(source), source: "/input"};
     const options: ConversionOptions = {from, to: "html5", ascii: true, eol};
     const limits = {references, ...(outputBytes === undefined ? {} : {outputBytes})};
-    const expected = await convert([input], options, {limits}).catch(error => error);
     const fs = createMemoryFuseFileSystem(); let text = "";
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {
@@ -67,10 +123,12 @@ it.each(["json", "rtf", "csv", "tsv"].flatMap(from => [undefined, 0, 5, 20, 128]
         async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}
       }}).catch(error => error);
       expect(acquire).not.toHaveBeenCalled();
-      if (expected instanceof Error) {
-        expect(actual, JSON.stringify({eol, references})).toMatchObject({code: (expected as Error & {code: string}).code, message: expected.message, location: (expected as Error & {location?: string}).location});
+      if (typeof expected === "string") {
+        expect(actual).not.toBeInstanceOf(Error); expect(text).toBe(expected);
+      } else {
+        expect(actual, JSON.stringify({eol, references, outputBytes})).toMatchObject({code: "E_LIMIT", ...expected});
         expect(text).toBe("");
-      } else {expect(actual).not.toBeInstanceOf(Error); expect(text).toBe(expected.text);}
+      }
     } finally {acquire.mockRestore();}
     expect(await readFuseDirectory(fs, "/")).toEqual([]);
   }

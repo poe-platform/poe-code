@@ -1,3 +1,4 @@
+import { retainTextPdf } from "./retained-pdf.js";
 import { retainDocxTableProperties } from "./retained-docx-table-properties.js";
 import {docxCellMargin} from "./docx-cell-lines.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
@@ -38,12 +39,12 @@ import { docxPageBackground } from "./docx-page-background.js";
 import { docxMarginNames, type DocxPageSize, docxPageDimension, docxPageNumberStart } from "./docx-page-size.js";
 import { DocxNumbering, formatCounter } from "./retained-docx-numbering.js";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
-import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
+import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { retainLower } from "./retained-lower.js";
 import { escapeHtmlText } from "./html.js";
 import { docxDocumentPrefix, docxDocumentSuffix, wordMainContentTypes } from "./docx-parts.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { type PagedStorage } from "@poe-code/safe-fs/storage";
+import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { createZipCodec } from "@poe-code/office-package/zip";
 import { openRetainedXml, openRetainedXmlDocument, resolveOfficeResources, type XmlRange } from "@poe-code/office-xml";
 import { RetainedSpans } from "./retained-spans.js";
@@ -278,6 +279,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   let segmentNotes: string[] = [], remainingNotes = 0, endnoteCount = 0;
   const endnotes = new SpanMap(storage, signal);
   const resolveNotes = new Map<string, (reference: OfficeElement) => Promise<SofficeSnapshot>>();
+  let fieldValues: IntegerTable | undefined;
+  const fieldValue = async (range: XmlRange | undefined) => {
+    let value = range && range.length > 256 ? "\0" : "";
+    if (range && range.length <= 256) for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+    return value;
+  };
   const text = async (element: OfficeElement, preserveStyles = false, trim = true, linkScope = element): Promise<SofficeSnapshot & { trim?: number; styles?: SofficeSnapshot }> => {
     const runs = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal);
     const links = xml.elements(linkScope.open + 1, linkScope.end, ["hyperlink"])[Symbol.asyncIterator]();
@@ -292,15 +299,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let verticalAlign: "superscript" | "subscript" | undefined;
     let propertiesEnd = -1;
     const fields = new DocxBodyFields();
-    const fieldValue = async (range: XmlRange | undefined) => {
-      let value = range && range.length > 256 ? "\0" : "";
-      if (range && range.length <= 256) for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
-      return value;
-    };
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
-      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "tab", "br", "cr", "noBreakHyphen", ...(documentBlocks ? ["oMath", "oMathPara", "fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
-        if (await xml.name(run.name) === "fldSimple" && !docxPageField(await fieldValue(await xml.attribute(run, "instr")))) yield* content(run);
-        else yield run;
+      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "tab", "br", "cr", "noBreakHyphen", ...(documentBlocks ? ["oMath", "oMathPara"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
+        if (await xml.name(run.name) === "fldSimple") {
+          const field = docxPageField(await fieldValue(await xml.attribute(run, "instr")));
+          if (!field || !documentBlocks && field !== "PAGE") { yield* content(run); continue; }
+        }
+        yield run;
       }
     }
     let paragraphCount = 0;
@@ -327,13 +332,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (name === "instrText") { fields.addInstruction(await fieldValue(run.body)); continue; }
       if (name === "fldChar") {
         pageField = fields.marker(await fieldValue(await xml.attribute(run, "fldCharType")));
+        if (!documentBlocks && pageField === "NUMPAGES") { fields.suppress = false; pageField = false; }
         if (!pageField) continue;
       } else if (fields.suppress) continue;
       if (name === "fldSimple") pageField = docxPageField(await fieldValue(await xml.attribute(run, "instr")));
       const math = name === "oMath" || name === "oMathPara" ? await retainedDocxMath(xml, run) : undefined;
       if (math && (!preserveStyles || await xml.name(element.name) === "tc")) throw new Error("Unsupported DOCX equation in table");
       let span: SofficeSnapshot | undefined;
-      if (pageField) span = await literal("1");
+      if (pageField) {
+        const size = fieldValues ? Number(await fieldValues.get(BigInt(run.name.start * 2 + 1))) : 0;
+        span = size ? {position: Number(await fieldValues!.get(BigInt(run.name.start * 2))), size} : await literal("1");
+      }
       else if (math) span = await literal("\ufffc");
       else if (name === "noBreakHyphen") span = await literal("\u2011");
       else if (resolveNotes.has(name)) span = await resolveNotes.get(name)!(run);
@@ -382,6 +391,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[88] = Number(highlight);
           bytes[89] = fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
           bytes[90] = Number(Boolean(inherited & 16n) && !(inherited & 1n));
+          if (pageField === "PAGE") {
+            bytes[90] |= 8;
+            view.setFloat64(48, run.name.start);
+          }
           if (color) bytes.set(encoder.encode(color), 80);
           // Zero means text-color fallback; RGB+1 also preserves explicit black.
           if (underlineColor) view.setUint32(92, parseInt(underlineColor, 16) + 1);
@@ -489,6 +502,20 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   let numberingXml: OfficeXml | undefined, numberingStyles: OfficeXml | undefined;
   let failed = true;
   try {
+    if (!documentBlocks && !markup && separator === "\n") {
+      const fields = new DocxBodyFields();
+      for await (const run of xml.elements(0, xml.count, ["fldSimple", "fldChar", "instrText"], true)) {
+        const name = await xml.name(run.name);
+        if (name === "instrText") { fields.addInstruction(await fieldValue(run.body)); continue; }
+        const field = name === "fldSimple" ? docxPageField(await fieldValue(await xml.attribute(run, "instr"))) : fields.marker(await fieldValue(await xml.attribute(run, "fldCharType")));
+        if (field !== "PAGE") continue;
+        const layout = new RetainedOfficeBlocks(storage, signal);
+        await retainDocxText(storage, source, context, separator, undefined, layout);
+        fieldValues = new IntegerTable(storage);
+        await retainTextPdf(storage, layout, layout.snapshot(), "", context, undefined, 1, fieldValues);
+        break;
+      }
+    }
     if (documentBlocks) {
       currentSection = await sections.next();
       documentBlocks.pageSize = await sectionSize(currentSection.value);

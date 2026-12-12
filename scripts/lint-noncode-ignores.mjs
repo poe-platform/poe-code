@@ -458,7 +458,6 @@ export const nonCodeDirectoryIgnores = [
   "packages/safe-bash/tests/stress/regex-execution/queued-close-adjudication/evidence/**",
   "packages/safe-bash/tests/stress/regex-execution/queued-close-adjudication/migration/evidence/**",
   "packages/safe-bash/tests/stress/regex-execution/queued-close-adjudication/migration/review/**",
-  "packages/safe-bash/tests/stress/regex-execution/runtime-acceptance-workloads/evidence/**",
   "packages/safe-bash/third-party/**",
   "packages/safe-fs/docs/**",
   "packages/safe-js/examples/**",

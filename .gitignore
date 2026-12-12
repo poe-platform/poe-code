@@ -105,6 +105,3 @@ harnesses/fix-bugs/fix-bugs.md
 /docs/pandoc/**/*.tex
 /docs/pandoc/**/*.rst
 /docs/pandoc/**/*.rtf
-
-# Disposable stress-run transcripts.
-/packages/safe-bash/benchmarks/reports/current-integration/test.stdout.log

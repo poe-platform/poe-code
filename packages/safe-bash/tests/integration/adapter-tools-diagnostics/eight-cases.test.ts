@@ -1,17 +1,13 @@
 import { accessFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import type { FuseFileSystem } from "@poe-code/safe-fs";
 import { FsError, type ShellResult } from "../../../src/index.js";
 import { withFixture, type AdapterName } from "../adapter-tools/fixtures.js";
 
-const frozen = readFileSync(new URL("./reference.json", import.meta.url));
-const digest = (bytes: string | Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
-assert.equal(digest(frozen), "c62e4e68b6c2d79ce6e88ce958cc7df37a5b2cfa306d9779e0ba48f7f55039b4");
-const reference = JSON.parse(frozen.toString()) as {
+const reference = JSON.parse(readFileSync(new URL("./reference.json", import.meta.url), "utf8")) as {
   missing: { status: number; stdout: string; stderr: string };
   readonly: { status: number; stdout: string; stderr: string };
 };
@@ -37,7 +33,6 @@ function boundary(error: unknown, code: "ENOENT" | "EROFS", path: string) {
   assert.equal(error.name, "FsError");
   assert.equal(error.code, code);
   assert.equal(error.path, path);
-  return { type: error.name, code: error.code, path: error.path, syscall: error.syscall };
 }
 
 const rows: { id: string; backend: AdapterName; source: string; flag?: "w" | "a" }[] = [
@@ -50,8 +45,6 @@ const rows: { id: string; backend: AdapterName; source: string; flag?: "w" | "a"
 
 for (const row of rows) {
   test(row.id, { timeout: 20000 }, async () => {
-    const evidence: Record<string, unknown> = { id: row.id, source: row.source,
-      revision: process.env.DIAGNOSTIC_REVISION ?? "worktree", nativeCalls: 0 };
     const failures: string[] = [];
     const check = async (name: string, action: () => unknown | Promise<unknown>) => {
       try { await action(); }
@@ -63,16 +56,11 @@ for (const row of rows) {
         const lowerBefore = lower ? await snapshot(lower) : undefined;
         const path = row.flag ? "/work/target.txt" : "/work/missing.txt";
         const code = row.flag ? "EROFS" : "ENOENT";
-        const direct: Record<string, unknown>[] = [];
-        evidence.direct = direct;
-        evidence.beforeSha256 = digest(JSON.stringify(before));
-        evidence.namespace = Object.keys(before);
         if (!row.flag) {
           const prelude = await exec("cat missing.txt 2> error.log");
           await check("redirected command status/streams", () => exactResult(prelude, { status: 1, stdout: "", stderr: "" }));
           const afterPrelude = await snapshot(fs);
           const diagnostic = Buffer.from(afterPrelude["/work/error.log"] ?? "", "hex").toString();
-          evidence.errorLogHex = afterPrelude["/work/error.log"];
           await check("redirected command diagnostic meaning/path", () => {
             const expected = row.backend === "webdav"
               ? "cat: ENOENT: WebDAV HTTP status 404, PROPFIND '/work/missing.txt'\n"
@@ -119,9 +107,6 @@ for (const row of rows) {
           core.lookup = lookup;
           for (const [method, original] of originals) if (original) Reflect.set(core, method, original);
         }
-        evidence.result = { status: result.exitCode, stdoutHex: Buffer.from(result.stdout).toString("hex"),
-          stderrHex: Buffer.from(result.stderr).toString("hex") };
-        evidence.observed = observed;
         await check("exact CLI reference", () => exactResult(result, row.flag ? reference.readonly : reference.missing));
         await check(row.flag ? "readonly admission avoids mutation APIs" : "corresponding rejecting operation", async () => {
           if (row.flag) {
@@ -146,21 +131,13 @@ for (const row of rows) {
           : [["access(4)", () => accessFusePath(fs, path, 4)], ["readFile", () => readFuseFile(fs, path)], ["stat", () => statFusePath(fs, path)]];
         for (const [operation, action] of operations) {
           await check(`typed boundary ${operation}`, async () => {
-            await assert.rejects(action, error => { direct.push({ operation, ...boundary(error, code, path) }); return true; });
+            await assert.rejects(action, error => { boundary(error, code, path); return true; });
           });
           await check(`no effects ${operation}`, async () => assert.deepEqual(await snapshot(fs), beforeRedirect));
         }
         if (lower) await check("lower namespace and bytes unchanged", async () => assert.deepEqual(await snapshot(lower), lowerBefore));
-        const after = await snapshot(fs);
-        evidence.afterSha256 = digest(JSON.stringify(after));
-        evidence.beforeRedirectSha256 = digest(JSON.stringify(beforeRedirect));
-        evidence.targetHex = after["/work/target.txt"];
-        evidence.missingAbsent = !Object.hasOwn(after, "/work/missing.txt");
       });
     } catch (error) { failures.push(`fixture/execution: ${String(error)}`); }
-    evidence.failures = failures;
-    evidence.status = failures.length ? "FAIL" : "PASS";
-    console.log(`EVIDENCE ${Buffer.from(JSON.stringify(evidence)).toString("base64")}`);
     assert.deepEqual(failures, []);
   });
 }

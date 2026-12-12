@@ -527,7 +527,7 @@ MD
       assert.equal(
         r.stdout,
         [
-          "Quarterly Summary",
+          "\uFEFFQuarterly Summary",
           "Revenue grew 28 percent.",
           "Quarterly Summary",
           "Revenue grew 28 percent.",

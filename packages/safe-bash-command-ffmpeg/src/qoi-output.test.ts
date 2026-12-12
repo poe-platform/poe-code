@@ -1,16 +1,16 @@
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { it } from "node:test";
 import { Volume } from "memfs";
 import { encodeImage } from "@poe-code/image-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const nativeFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
-
 for (const numbered of [false, true]) {
 for (const sync of [false, true]) {
-  for (const alpha of [false, true]) {
+  for (const [alpha, expectedHex] of [
+    [false, "716f696600000004000000020300fe1234567fc0feabcdef0900fe808080fe0000000000000000000001"],
+    [true, "716f696600000004000000020400fe1234567fc0ffabcdef8009ffabcdef00ff808080fffe0000000000000000000001"]
+  ] as const) {
     for (const explicit of [false, true]) {
       it(`encodes QOI with exact pixels (sync=${sync}, alpha=${alpha}, explicit=${explicit}, numbered=${numbered})`, async () => {
         const pixels = Uint8Array.from(Buffer.from("123456ff133557ff133557ffabcdef80123456ffabcdef00808080ff000000ff", "hex"));
@@ -37,12 +37,9 @@ for (const sync of [false, true]) {
         const bytes = volume.readFileSync(numbered ? "/out1.qoi" : "/out.qoi") as Buffer;
         assert.deepEqual([...bytes.subarray(0, 14)], [113, 111, 105, 102, 0, 0, 0, 4, 0, 0, 0, 2, alpha ? 4 : 3, 0]);
         assert.deepEqual([...bytes.subarray(-8)], [0, 0, 0, 0, 0, 0, 0, 1]);
-        // Native decoding independently checks all QOI opcodes and transparent RGB.
-        if (nativeFfmpeg) {
-          const decoded = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"], { input: bytes });
-          assert.equal(decoded.status, 0, decoded.stderr.toString());
-          assert.deepEqual(new Uint8Array(decoded.stdout), pixels);
-        }
+        // FFmpeg n9.0.2-39-g7adfbe40dc-20261031 decoded these exact
+        // QOI bytes to all input pixels, including transparent RGB.
+        assert.equal(bytes.toString("hex"), expectedHex);
       });
     }
   }

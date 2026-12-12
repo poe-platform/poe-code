@@ -49,13 +49,13 @@ for (const [name, width, blue, filled, triangle, dash = []] of [
   } finally {await fs.destroy();}
 });
 
-for (const pattern of ["solid","dash"]) for (const geometry of ["rect","triangle","ellipse","roundRect","diamond"]) it(`keeps ${pattern} ${geometry} outline and fill on the same rotated group contour`, async () => {
+for (const alpha of [100000, 50000]) for (const pattern of ["solid","dash"]) for (const geometry of ["rect","triangle","ellipse","roundRect","diamond"]) it(`keeps ${pattern} ${geometry} outline alpha ${alpha} and fill on the same rotated group contour`, async () => {
   const encode=(text:string)=>new TextEncoder().encode(text);
   const input=createStoredZipArchive({
     "ppt/presentation.xml":encode('<p:presentation><p:sldSz cx="9144000" cy="6858000"/></p:presentation>'),
     "ppt/slides/slide1.xml":encode(`<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree>
       <p:grpSp><p:grpSpPr><a:xfrm rot="5400000"><a:off x="1270000" y="1270000"/><a:ext cx="5080000" cy="2540000"/><a:chOff x="0" y="0"/><a:chExt cx="2540000" cy="1270000"/></a:xfrm></p:grpSpPr>
-      <p:sp><p:spPr><a:xfrm rot="5400000"><a:off x="0" y="0"/><a:ext cx="1270000" cy="635000"/></a:xfrm><a:prstGeom prst="${geometry}"/><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:ln w="25400"><a:solidFill><a:srgbClr val="0000FF"/></a:solidFill><a:prstDash val="${pattern}"/></a:ln></p:spPr></p:sp>
+      <p:sp><p:spPr><a:xfrm rot="5400000"><a:off x="0" y="0"/><a:ext cx="1270000" cy="635000"/></a:xfrm><a:prstGeom prst="${geometry}"/><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:ln w="25400"><a:solidFill><a:srgbClr val="0000FF"><a:alpha val="${alpha}"/></a:srgbClr></a:solidFill><a:prstDash val="${pattern}"/></a:ln></p:spPr></p:sp>
       </p:grpSp></p:spTree></p:cSld></p:sld>`)
   });
   const fs=createMemoryFuseFileSystem();
@@ -67,6 +67,8 @@ for (const pattern of ["solid","dash"]) for (const geometry of ["rect","triangle
     assert.ok(outline);
     assert.deepEqual(outline.fillColor,{r:1,g:0,b:0});
     assert.deepEqual(outline.dashArray ?? [],pattern === "dash" ? [8,6] : []);
+    assert.equal(outline.fillAlpha,1);
+    assert.equal(outline.strokeAlpha,alpha/100000);
     assert.equal(outline.strokeWidth,2,"group scale does not inflate authored line width");
     assert.equal(outline.segments.at(-1)?.kind,"close");
     if(geometry==="rect") assert.deepEqual(outline.segments,[

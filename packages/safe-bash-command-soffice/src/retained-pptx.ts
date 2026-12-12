@@ -640,7 +640,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           if(value.size)await paragraph(value,firstRun,(presentation?.runs.count ?? 0)-firstRun,await textStyles?.defaultProperty('alignment',index,para,shape)??0,presentation?await lineSpacing(index,para):-1);
         }
         if(presentation){
-          let fill = -1, opacity = 1, geometryKind = 0, stroke = -1, strokeWidth = 0, strokePattern = 0;
+          let fill = -1, opacity = 1, geometryKind = 0, stroke = -1, strokeWidth = 0, strokePattern = 0, strokeOpacity = 1;
           let themeEffect: OfficeElement | undefined;
           if (themeEffects) for await (const style of index.elements(shape.open+1,shape.end,['style'])) {
             for await (const reference of index.elements(style.open+1,style.end,['effectRef'],true)) {
@@ -682,6 +682,11 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                     throw new Error('Invalid PPTX outline color');
                   stroke = parseInt(rgb,16);
                   strokeWidth = width/12700;
+                  for await (const alpha of index.elements(color.open+1,color.end,['alpha'],true,true)) {
+                    const range = await index.attribute(alpha,'val'), amount = range ? await numeric(index,range) : undefined;
+                    if (amount === undefined || amount < 0 || amount > 100000) throw new Error('Invalid PPTX outline alpha');
+                    strokeOpacity = amount/100000;
+                  }
                   break;
                 }
                 break;
@@ -741,7 +746,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             }
             break;
           }
-          if (paragraphs === first && (fill < 0 || opacity === 0) && (stroke < 0 || strokeWidth === 0)) continue;
+          if (paragraphs === first && (fill < 0 || opacity === 0) && (stroke < 0 || strokeWidth === 0 || strokeOpacity === 0)) continue;
           let leftInset=91440,topInset=45720,rightInset=91440,bottomInset=45720,anchor=0,wrap=true,autoFit=false;
           for await(const body of index.elements(shape.open+1,shape.end,['bodyPr'],true)){
             wrap=await attributeText(index,body,'wrap')!=='none';
@@ -781,9 +786,9 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 const anchor = ['l','tl','bl'].includes(shadow.alignment) ? 0 : ['r','tr','br'].includes(shadow.alignment) ? 1 : 0.5;
                 // Anchor horizontal scaling before applying the shadow offset. The
                 // recorded LibreOffice WASM sy=150% control keeps ordinary height.
-                await presentation.boxes.add([first,0,x/12700+dx+(Math.abs(width)/12700-shadowWidth)*anchor,(slideCy-y)/12700-dy,shadowWidth,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,0,0,0,1,0,shadow.color,shadow.opacity,0,0,geometryKind,shadow.blur,-1,0,0]);
+                await presentation.boxes.add([first,0,x/12700+dx+(Math.abs(width)/12700-shadowWidth)*anchor,(slideCy-y)/12700-dy,shadowWidth,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,0,0,0,1,0,shadow.color,shadow.opacity,0,0,geometryKind,shadow.blur,-1,0,0,1]);
               }
-              await presentation.boxes.add([first,paragraphs-first,x/12700,(slideCy-y)/12700,Math.abs(width)/12700,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,geometryKind,0,stroke,strokeWidth,strokePattern]);
+              await presentation.boxes.add([first,paragraphs-first,x/12700,(slideCy-y)/12700,Math.abs(width)/12700,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,geometryKind,0,stroke,strokeWidth,strokePattern,strokeOpacity]);
               break;
             }
             break;
@@ -1026,7 +1031,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               if (value !== undefined) anchor = value === 'b' ? 1 : value === 'ctr' ? 0.5 : 0;
               break;
             }
-            await notesPresentation.boxes.add([first,count,x,y+height,width,height,18,0,insets[0]!/12700,insets[1]!/12700,insets[2]!/12700,1,0,-1,1,insets[3]!/12700,anchor,0,0,-1,0,0]);
+            await notesPresentation.boxes.add([first,count,x,y+height,width,height,18,0,insets[0]!/12700,insets[1]!/12700,insets[2]!/12700,1,0,-1,1,insets[3]!/12700,anchor,0,0,-1,0,0,1]);
           }
           await renderRetainedSlide(pdf,storage,notesPresentation,signal,notesCy/12700);
           await pdf.finishPage({width:notesCx/12700,height:notesCy/12700});

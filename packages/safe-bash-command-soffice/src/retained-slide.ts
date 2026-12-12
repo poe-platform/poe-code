@@ -59,7 +59,7 @@ export class RetainedSlide {
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
     this.runs = new SlideRecords(storage, 11);
-    this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 22);
+    this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 23);
     this.images = new SlideRecords(storage, 13); this.tables = new SlideRecords(storage, 10);
     this.rowHeights = new SlideRecords(storage, 1);
     this.columnWidths = new SlideRecords(storage, 1);
@@ -253,18 +253,19 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
   }
   if(slide.boxes.count){
     for(let index=0;index<slide.boxes.count;index++){
-      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor,geometryKind,blur,stroke,strokeWidth,strokePattern]=await slide.boxes.get(index);
+      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor,geometryKind,blur,stroke,strokeWidth,strokePattern,strokeOpacity]=await slide.boxes.get(index);
       // DrawingML rotates clockwise about this shape's center, in slide space.
       const radians=rotation!*Math.PI/180,cos=Math.cos(radians),sin=Math.sin(radians),cx=x!+width!/2,cy=topY!-height!/2;
       await pdf.append(`q\n${[cos,-sin,sin,cos,cx-cos*cx-sin*cy,cy+sin*cx-cos*cy].map(formatPdfNumber).join(' ')} cm\n`);
       if (blur! > 0 && fill! >= 0 && opacity! > 0) {
         await renderSlideShadow(pdf, storage, signal, x!, topY!, width!, height!, geometryKind!, fill!, opacity!, blur!);
-      } else if ((fill! >= 0 && opacity! > 0) || (stroke! >= 0 && strokeWidth! > 0)) {
+      } else if ((fill! >= 0 && opacity! > 0) || (stroke! >= 0 && strokeWidth! > 0 && strokeOpacity! > 0)) {
         await pdf.append('q\n');
         if (opacity! < 1) await pdf.fillOpacity(opacity!);
         await pdf.append(`${[16,8,0].map(shift => formatPdfNumber((fill! >> shift & 255)/255)).join(' ')} rg\n`);
-        const hasFill = fill! >= 0 && opacity! > 0, hasStroke = stroke! >= 0 && strokeWidth! > 0;
+        const hasFill = fill! >= 0 && opacity! > 0, hasStroke = stroke! >= 0 && strokeWidth! > 0 && strokeOpacity! > 0;
         const paint = hasFill ? (hasStroke ? 'B' : 'f') : 'S';
+        if (hasStroke && strokeOpacity! < 1) await pdf.strokeOpacity(strokeOpacity!);
         if (hasStroke) await pdf.append(`${[16,8,0].map(shift => formatPdfNumber((stroke! >> shift & 255)/255)).join(' ')} RG\n${formatPdfNumber(strokeWidth!)} w\n`);
         if (hasStroke && strokePattern! > 0) {
           const dash = pptxOutlinePatterns[strokePattern!]!.lengths.map(length => formatPdfNumber(length * strokeWidth!));

@@ -56,3 +56,28 @@ for (const corrected of [false, true]) for (const flag of ["--show-object=traile
     } finally { await shell.dispose(); }
   });
 }
+
+for (const name of ["indirectType", "size", "missingType", "invalidType"]) {
+  for (const operation of ["--show-object=trailer", "--show-npages", "out.pdf"]) {
+    test(`qpdf catalog Type resolution: ${name}/${operation}`, async () => {
+      const fixture = sources["strict-catalogs"][name];
+      const source = Buffer.from(fixture.pdf, "base64");
+      // Correct the direct /Catalog control's trailer object count.
+      const input = name === "size" ? Buffer.from(source.toString().replace("/Size 12", "/Size 4")) : source;
+      const shell = await createRustWasmBash({ forceNative: true, cwd: "/", files: { "/in.pdf": input } });
+      try {
+        const result = await shell.exec(`qpdf in.pdf ${operation}`);
+        const expected = name === "size" ? {
+          status: 0, stderr: "", stdout: Buffer.from(operation === "--show-object=trailer" ? "<< /Root 1 0 R /Size 4 >>\n" : operation === "--show-npages" ? "0\n" : "").toString("base64"),
+        } : fixture.reports[operation];
+        assert.deepEqual([result.exitCode, result.stderr, Buffer.from(result.stdoutBytes)],
+          [expected.status, expected.stderr, Buffer.from(expected.stdout, "base64")]);
+        assert.deepEqual(await readFuseFile(shell.fs, "/in.pdf"), new Uint8Array(input));
+        if (operation === "out.pdf" && (name === "indirectType" || name === "size")) {
+          const output = await shell.exec("qpdf out.pdf --show-npages");
+          assert.deepEqual([output.exitCode, output.stdout, output.stderr], [0, "0\n", ""]);
+        }
+      } finally { await shell.dispose(); }
+    });
+  }
+}

@@ -86,3 +86,96 @@ fn recovered_trailer_inspection_matches_qualified_expectations() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn catalog_type_references_and_repair_warnings() {
+    let fixtures = json::parse(
+        include_bytes!("fixtures/strict-catalogs.json"),
+        Default::default(),
+    )
+    .unwrap();
+    let text = |value: &Value| {
+        let Value::String(value) = value else {
+            panic!("expected fixture string")
+        };
+        String::from_utf16(value).unwrap()
+    };
+    let mut failures = Vec::new();
+    for name in ["indirectType", "size", "missingType", "invalidType"] {
+        let fixture = fixtures.get("cases").unwrap().get(name).unwrap();
+        let mut input = base64_decode(&text(fixture.get("pdf").unwrap())).unwrap();
+        if name == "size" {
+            // The direct /Catalog control needs the actual object count.
+            input = String::from_utf8(input)
+                .unwrap()
+                .replace("/Size 12", "/Size 4")
+                .into_bytes();
+        }
+        for operation in ["--show-object=trailer", "--show-npages", "out.pdf"] {
+            let fs = Arc::new(MemoryVfs::new());
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/in.pdf",
+                &input,
+                &Default::default(),
+            ))
+            .unwrap();
+            let mut shell = Shell::new(
+                Arc::new(fs.fuse()),
+                ShellOptions {
+                    cwd: Some("/".into()),
+                    mode: BackendMode::NativeOnly,
+                    ..Default::default()
+                },
+            );
+            let result = shell.exec(&format!("qpdf in.pdf {operation}")).unwrap();
+            let report = fixture.get("reports").unwrap().get(operation).unwrap();
+            let Value::Number(status) = report.get("status").unwrap() else {
+                panic!()
+            };
+            let expected = if name == "size" {
+                (
+                    0,
+                    String::new(),
+                    match operation {
+                        "--show-object=trailer" => b"<< /Root 1 0 R /Size 4 >>\n".to_vec(),
+                        "--show-npages" => b"0\n".to_vec(),
+                        _ => Vec::new(),
+                    },
+                )
+            } else {
+                (
+                    *status as i32,
+                    text(report.get("stderr").unwrap()),
+                    base64_decode(&text(report.get("stdout").unwrap())).unwrap(),
+                )
+            };
+            let actual = (
+                result.exit_code,
+                result.stderr,
+                stream_string_to_bytes(&result.stdout),
+            );
+            if actual != expected {
+                failures.push(format!("{name}/{operation}: {actual:?} != {expected:?}"));
+            }
+            assert!(!result.used_typescript_bridge);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default()))
+                    .unwrap(),
+                input,
+            );
+            if operation == "out.pdf" && matches!(name, "indirectType" | "size") {
+                let output = shell.exec("qpdf out.pdf --show-npages").unwrap();
+                assert_eq!(
+                    (
+                        output.exit_code,
+                        output.stdout.as_str(),
+                        output.stderr.as_str()
+                    ),
+                    (0, "0\n", "")
+                );
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

@@ -1050,7 +1050,11 @@ pub(super) fn recovery_warnings(bytes: &[u8], password: &str, input: &str, inspe
     let mut page_warnings = String::new();
     if authenticated {
         let catalog = trailer.get(b"Root").and_then(Value::reference).and_then(|id| objects.object(id)).map(|v| v.0);
-        if catalog.as_ref().is_some_and(|value| matches!(value, Value::Dict(_)) && value.get(b"Type").and_then(Value::word) != Some(b"/Catalog")) {
+        if catalog.as_ref().is_some_and(|value| {
+            matches!(value, Value::Dict(_))
+                && !value.get(b"Type").and_then(|kind| objects.lookup_value(kind))
+                    .is_some_and(|(_, kind)| kind.word() == Some(b"/Catalog"))
+        }) {
             let warning = format!("WARNING: {input}: Catalog: setting missing or invalid /Type entry to /Catalog\n");
             if let Some(left) = objects.remaining_bytes.checked_sub(warning.len()) {
                 objects.remaining_bytes = left;

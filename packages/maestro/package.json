@@ -28,13 +28,13 @@
     "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.14",
     "@poe-code/experiment-loop": "*",
     "@poe-code/frontmatter": "npm:@poe-platform/frontmatter@0.0.1",
-    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.3",
+    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.14",
     "@poe-code/ralph": "*",
     "@poe-code/superintendent": "*",
     "@poe-code/task-list": "npm:@poe-platform/task-list@0.0.3",
     "yaml": "^2.8.2"
   },
   "devDependencies": {
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   }
 }

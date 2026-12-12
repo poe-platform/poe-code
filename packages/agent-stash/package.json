@@ -31,7 +31,7 @@
   "dependencies": {
     "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
     "@poe-code/agent-hook-config": "npm:@poe-platform/agent-hook-config@0.0.2",
-    "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.3",
+    "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.14",
     "commander": "^13.1.0",
     "fast-string-width": "^3.0.2",
     "fast-wrap-ansi": "^0.2.0",
@@ -59,7 +59,7 @@
     "yaml"
   ],
   "optionalDependencies": {
-    "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.3",
+    "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.16",
     "@poe-code/frontmatter": "npm:@poe-platform/frontmatter@0.0.1"
   },
   "devDependencies": {

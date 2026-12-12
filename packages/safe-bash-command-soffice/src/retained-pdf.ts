@@ -643,7 +643,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         previousAfter = spacing?.after ?? 0;
         y -= border + previousAfter;
       }
-      else if (!(text instanceof RetainedRtfText)) y -= 14;
+      // Page-margin layouts already reserve the following paragraph ascent.
+      else if (!layout.baselineInset && !(text instanceof RetainedRtfText)) y -= 14;
       continue;
     }
     const flowY = y;

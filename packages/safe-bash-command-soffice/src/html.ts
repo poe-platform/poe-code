@@ -65,7 +65,7 @@ const hidden = new Set(["head", "script", "style", "template"]);
 const boundaries = new Set(["p", "div", "section", "article", "header", "footer", "main", "aside", "blockquote", "li", "ul", "ol", "pre", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6"]);
 const headings = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 
-type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "size" | "fontFamily" | "verticalAlign" | "uri"> & Pick<DocBlock, "alignment">;
+type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "size" | "fontFamily" | "verticalAlign" | "uri"> & Partial<Pick<NonNullable<DocBlock["styles"]>[number], "bold" | "italic">> & Pick<DocBlock, "alignment">;
 
 function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
   const declarations = parseCss(style, { context: "declarationList" });
@@ -104,6 +104,12 @@ function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
       if (value?.type !== "Hash" || ![3, 6].includes(value.value.length) ||
         !Array.from(value.value).every(char => "0123456789abcdefABCDEF".includes(char))) return;
       result.color = value.value.length === 3 ? Array.from(value.value, char => char + char).join("") : value.value;
+    } else if (property === "font-weight" || property === "font-style") {
+      if (value?.type !== "Identifier") return;
+      const name = ident.decode(value.name).toLowerCase();
+      const enabled = property === "font-weight" ? "bold" : "italic";
+      if (name !== enabled && name !== "normal") return;
+      result[enabled] = name === enabled;
     } else if (property === "font-size") {
       if (value?.type !== "Dimension" || ident.decode(value.unit).toLowerCase() !== "pt") return;
       const size = Number(value.value);
@@ -177,7 +183,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
           const active = styles[styleIndex];
           const previous = normalized.at(-1);
           if (active && active.start <= offset) {
-            if (previous?.fontFamily === active.fontFamily && previous?.color === active.color && previous?.size === active.size && previous?.baselineRise === active.baselineRise && previous?.uri === active.uri && previous?.end === outputOffset) previous.end++;
+            if (previous?.bold === active.bold && previous?.italic === active.italic && previous?.fontFamily === active.fontFamily && previous?.color === active.color && previous?.size === active.size && previous?.baselineRise === active.baselineRise && previous?.uri === active.uri && previous?.end === outputOffset) previous.end++;
             else normalized.push({ ...active, start: outputOffset, end: outputOffset + 1 });
           }
           outputOffset++;
@@ -206,7 +212,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (table.cell !== undefined) table.cell += value;
     } else {
       if (kind === "paragraph" && !preformatted) style = { size: 12, fontFamily: "Times-Roman", ...style };
-      if ((style.fontFamily || style.color || style.size !== undefined || style.verticalAlign || style.uri) && value) {
+      if ((style.bold !== undefined || style.italic !== undefined || style.fontFamily || style.color || style.size !== undefined || style.verticalAlign || style.uri) && value) {
         const { verticalAlign, ...run } = style;
         const size = style.size ?? (kind === "heading" ? 18 : 11);
         // Writer HTML uses HTML_ESC_PROP=80, HTML_ESC_SUPER=33 and HTML_ESC_SUB=-8, in twips.
@@ -227,7 +233,10 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     const tag = "tagName" in node ? node.tagName : "";
     if (hidden.has(tag)) continue;
     const attribute = !exit && "attrs" in node ? node.attrs.find(attr => attr.name === "style")?.value : undefined;
-    let style = attribute === undefined ? inherited : inlineStyle(attribute, inherited);
+    let style = inherited;
+    if (!exit && (tag === "b" || tag === "strong")) style = { ...style, bold: true };
+    if (!exit && (tag === "i" || tag === "em")) style = { ...style, italic: true };
+    if (attribute !== undefined) style = inlineStyle(attribute, style);
     if (tag === "a" && !exit && "attrs" in node) {
       const uri = node.attrs.find(attr => attr.name === "href")?.value;
       if (uri) style = { ...style, uri };

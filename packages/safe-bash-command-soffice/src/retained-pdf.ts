@@ -1882,26 +1882,26 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const color = typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0";
               await pdf.append(`q\n${color} rg\n${finalLayout.left + run.x} ${baseline - descent} ${width} ${ascent + descent} re f\nQ\n`);
             }
-            if (run.shadow && !run.emboss) {
+            if (run.shadow && !run.emboss && !run.imprint) {
               for (const shadow of docxTextShadow(run.text, finalLayout.left + run.x, baseline, size, !!run.bold, !!run.italic, run.fontFamily, color, scale, docxCharacterSpacing(run.characterSpacing, size), run.autoKerning)) {
                 signal.throwIfAborted();
                 await pdf.append(serializeContentAst([shadow]));
               }
               await pdf.append("\n");
             }
-            await pdf.append(`q\n${run.emboss && rgb === "0 0 0" ? "1 1 1" : rgb} rg\nBT\n`);
-            if (run.emboss) {
+            await pdf.append(`q\n${(run.emboss || run.imprint) && rgb === "0 0 0" ? "1 1 1" : rgb} rg\nBT\n`);
+            if (run.emboss || run.imprint) {
               let x = finalLayout.left + run.x, previous = "";
               for (const character of run.text) {
                 if (previous) x += (run.autoKerning ? runKerning(previous, character, !!run.bold, !!run.italic, run.fontFamily) * size * scale : 0)
                   + docxCharacterSpacing(run.characterSpacing, size);
-                await pdf.emboss(docxEmbossPaths(character, x, baseline, size, !!run.bold, !!run.italic, run.fontFamily, scale), rgb);
+                await pdf.emboss(docxEmbossPaths(character, x, baseline, size, !!run.bold, !!run.italic, run.fontFamily, scale, undefined, run.imprint ? -0.3 : 0.3), rgb);
                 x += docxRunWidth(character, size, !!run.bold, !!run.italic, run.fontFamily) * scale;
                 previous = character;
               }
             }
             await pdf.append(`${scale} 0 0 1 ${finalLayout.left + run.x} ${baseline} Tm\n`);
-            if (run.outline && !run.emboss) await pdf.append(`2 Tr\n0.25 w\n${rgb} RG\n1 1 1 rg\n`);
+            if (run.outline && !run.emboss && !run.imprint) await pdf.append(`2 Tr\n0.25 w\n${rgb} RG\n1 1 1 rg\n`);
             let advance = 0, previous = "", segment = "";
             for (const char of run.text) {
               const kern = (run.autoKerning ? runKerning(previous, char, !!run.bold, !!run.italic, run.fontFamily) : 0)

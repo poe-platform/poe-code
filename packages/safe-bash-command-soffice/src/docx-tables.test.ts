@@ -39,7 +39,7 @@ for (const fixture of ["grid", "empty-cell", "overflow", "plain"]) {
         if (y - 17.5 < 54) y = 720;
         for (const [column, cell] of row.entries()) {
           if (cell) {
-            assert.equal(glyphs[offset]!.matrix[4], 60 + column * 504 / row.length);
+            assert.equal(glyphs[offset]!.matrix[4], 59.4 + column * 504 / row.length);
             assert.ok(Math.abs(glyphs[offset]!.baselineY - (y - 10.3)) < 0.002);
             assert.equal(glyphs[offset]!.fontSize, 11);
           }
@@ -98,7 +98,7 @@ it(`preserves table pictures and rejects invalid input atomically (${picture}, $
     assert.equal(display.glyphs[0]!.baselineY, mode === "sync" ? 720 : 710);
     assert.equal(display.glyphs[6]!.baselineY, mode === "sync" ? 618.35 : 622);
     assert.equal(display.glyphs[11]!.baselineY, mode === "sync" ? 600.7 : 710.6);
-    if (mode !== "sync") assert.equal(display.glyphs[11]!.matrix[4], 312);
+    if (mode !== "sync") assert.equal(display.glyphs[11]!.matrix[4], 311.4);
     const raster = decodePngImage(page.renderToPng({scale: 1}));
     let red = 0;
     for (let i = 0; i < raster.data.length; i += 4)

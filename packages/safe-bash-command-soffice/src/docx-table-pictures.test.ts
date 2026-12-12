@@ -62,8 +62,8 @@ it(`preserves unequal columns, borders and media with ${pictures} pictures per c
   assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), Array.from({length: rows}, (_, row) => `Left${row}Right${row}`).join("") + "After");
   const left = display.glyphs.filter(glyph => glyph.unicode === "L"), right = display.glyphs.filter(glyph => glyph.unicode === "R");
   for (let row = 0; row < rows; row++) {
-    assert.equal(left[row]!.matrix[4], 60.5);
-    assert.equal(right[row]!.matrix[4], 132.5);
+    assert.equal(left[row]!.matrix[4], pictures ? 60.5 : 59.9);
+    assert.equal(right[row]!.matrix[4], 131.9);
     assert.equal(left[row]!.baselineY, right[row]!.baselineY - pictures * 36 - (pictures ? 0.6 : 0));
     if (row) assert.equal(right[row - 1]!.baselineY - right[row]!.baselineY, pictures * 36 + (pictures ? 10 : 11.5));
     for (let picture = 0; picture < pictures; picture++) {

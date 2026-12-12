@@ -36,8 +36,8 @@ for (const route of ["command", "sync"]) {
     assert.equal(text, 'Cell alignmentLEFTRIGHT');
     const font = await independent.embedFont(StandardFonts.Helvetica);
     const width = [...'RIGHT'].reduce((sum, char) => sum + font.widthOfTextAtSize(char, 11), 0);
-    assert.ok(Math.abs(display.glyphs[text.indexOf('RIGHT')]!.matrix[4] - (522 - 5.4 - 6 - width)) < 0.002);
-    assert.equal(display.glyphs[text.indexOf('LEFT')]!.matrix[4], 90.6);
+    assert.ok(Math.abs(display.glyphs[text.indexOf('RIGHT')]!.matrix[4] - (522 - 5.4 - 5.4 - width)) < 0.002);
+    assert.equal(display.glyphs[text.indexOf('LEFT')]!.matrix[4], 90);
   });
   for (const margins of [false, true]) for (const multiline of [false, true]) for (const alignment of ['left', 'center', 'right'])
   it(`aligns cell lines within unchanged borders (${route}, ${alignment}, margins=${margins}, multiline=${multiline})`, async () => {
@@ -57,7 +57,7 @@ for (const route of ["command", "sync"]) {
     for (const line of lines.values()) {
       const width = line.reduce((sum, glyph) => sum + fonts.get(glyph.fontName)!.widthOfTextAtSize(glyph.unicode, 10), 0);
       const align = index++ < 2 ? alignment : 'center';
-      const left = 234 + (margins ? 10 : 6), right = 450 - (margins ? 20 : 6);
+      const left = 234 + (margins ? 10 : 5.4), right = 450 - (margins ? 20 : 5.4);
       const expected = left + (align === 'left' ? 0 : (right - left - width) / (align === 'center' ? 2 : 1));
       assert.ok(Math.abs(line[0]!.matrix[4] - expected) < 0.002, `${line.map(g => g.unicode).join('')}: ${line[0]!.matrix[4]} != ${expected}`);
     }
@@ -93,8 +93,9 @@ it(`wraps and aligns styled cell text using inherited alignment (${route}, ${ali
   assert.ok(lines.size > 4);
   for (const line of lines.values()) {
     const width = line.reduce((sum, g) => sum + font.widthOfTextAtSize(g.unicode, 10), 0);
-    assert.ok(width <= 88.002, `line width ${width}`);
-    const expected = 60 + (alignment === 'left' ? 0 : (88 - width) / (alignment === 'center' ? 2 : 1));
+    const inset = 5.4, available = 100 - 2 * inset;
+    assert.ok(width <= available + 0.002, `line width ${width}`);
+    const expected = 54 + inset + (alignment === 'left' ? 0 : (available - width) / (alignment === 'center' ? 2 : 1));
     assert.ok(Math.abs(line[0]!.matrix[4] - expected) < 0.002, `${line[0]!.matrix[4]} != ${expected}`);
   }
 });

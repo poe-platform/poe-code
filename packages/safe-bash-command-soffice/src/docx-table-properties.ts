@@ -19,6 +19,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const properties = child(table, "tblPr");
     let indentation = child(properties, "tblInd"), alignment = attribute(child(properties, "jc"), "val");
     let margin = child(child(properties, "tblCellMar"), "start") ?? child(child(properties, "tblCellMar"), "left");
+    let right = child(child(properties, "tblCellMar"), "end") ?? child(child(properties, "tblCellMar"), "right");
     let border = child(child(properties, "tblBorders"), "start") ?? child(child(properties, "tblBorders"), "left");
     let top = child(child(properties, "tblCellMar"), "top"), bottom = child(child(properties, "tblCellMar"), "bottom");
     const borders: DocxTableBorders = {};
@@ -42,6 +43,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       const inherited = child(style, "tblPr");
       resolveBorders(inherited);
       margin ??= child(child(inherited, "tblCellMar"), "start") ?? child(child(inherited, "tblCellMar"), "left");
+      right ??= child(child(inherited, "tblCellMar"), "end") ?? child(child(inherited, "tblCellMar"), "right");
       border ??= child(child(inherited, "tblBorders"), "start") ?? child(child(inherited, "tblBorders"), "left");
       top ??= child(child(inherited, "tblCellMar"), "top");
       bottom ??= child(child(inherited, "tblCellMar"), "bottom");
@@ -53,7 +55,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     // Writer defaults the table border distance to 0.19 cm when no margin is authored.
     const halfBorder = border ? (docxTableBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"))?.width ?? 0) / 2 : 0;
     const offset = compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(docxCellMargin(attribute(margin, "w"), 190 * 72 / 2540), halfBorder) : halfBorder;
-    return {fill, borders, top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
+    return {fill, borders, left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
       indent: alignment === "center" || alignment === "right" || alignment === "end" ? 0 : docxTableIndent(attribute(indentation, "w"), attribute(indentation, "type")) + offset};
   };
 }

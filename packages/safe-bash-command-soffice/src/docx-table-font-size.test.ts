@@ -60,7 +60,7 @@ for (const route of ["command", "sync"]) {
     if (frame.kind !== "rect") throw new Error("Missing table frame");
     assert.ok(frame.height > 22, "large text grows the row");
     assert.ok(glyphs.every(g => g.bbox[1] >= frame.y && g.bbox[3] <= frame.y + frame.height), "all glyphs fit inside the row");
-    if (properties) assert.ok(Math.abs(x - (frame.x + frame.width - 6)) < 0.002, `right alignment uses authored sizes: ${x}`);
+    if (properties) assert.ok(Math.abs(x - (frame.x + frame.width - 5.4)) < 0.002, `right alignment uses authored sizes: ${x}`);
   });
   it(`resolves document, paragraph and character size inheritance (${route})`, async () => {
     const styles = '<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="28"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:sz w:val="40"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style><w:style w:type="character" w:styleId="Char"><w:rPr><w:sz w:val="48"/></w:rPr></w:style>';
@@ -72,7 +72,7 @@ for (const route of ["command", "sync"]) {
     const {display} = await convert(fixture(paragraph(run("WW WW WW", 24), properties), "", 2000), route);
     const glyphs = display.glyphs.slice(0, -4).filter(g => g.unicode.trim());
     assert.equal(glyphs.map(g => g.unicode).join(""), "WWWWWW");
-    assert.ok(glyphs.every(g => g.fontSize === 24 && g.bbox[0] >= 60 && g.bbox[2] <= 148.002));
+    assert.ok(glyphs.every(g => g.fontSize === 24 && g.bbox[0] >= 59.4 && g.bbox[2] <= 148.602));
     const lines = [...new Set(glyphs.map(g => g.baselineY))];
     assert.equal(lines.length, 3);
     assert.ok(lines[0]! - lines[1]! >= 24 && lines[1]! - lines[2]! >= 24);
@@ -94,7 +94,7 @@ it(`keeps mixed-size wrapped lines separate (${route}, ${properties})`, async ()
   }
   let previousBottom = Infinity;
   for (const line of lines.values()) {
-    assert.ok(line.every(g => g.bbox[0] >= 60 && g.bbox[2] <= 148.002 && g.bbox[3] < previousBottom));
+    assert.ok(line.every(g => g.bbox[0] >= 59.4 && g.bbox[2] <= 148.602 && g.bbox[3] < previousBottom));
     previousBottom = Math.min(...line.map(g => g.bbox[1]));
   }
 });

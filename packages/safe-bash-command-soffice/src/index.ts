@@ -402,6 +402,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
     if (properties?.pageBreakBefore) blocks.push({kind: "pageBreakBefore"});
     if (element.localName === "tbl" && !(pdf && ([...pptxElements(element, "drawing")].length || [...pptxElements(element, "pict")].length))) {
       if (pdf && ([...pptxElements(element, "oMath")].length || [...pptxElements(element, "oMathPara")].length)) throw new Error("Unsupported DOCX equation in table");
+      const resolvedTable = pdf ? tableProperties(element) : undefined;
       const tableRows = element.children.filter(child => child.localName === "tr");
       const cellColSpans = tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
         const span = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "gridSpan");
@@ -423,7 +424,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           const nested = pdf && cell.children.some(child => child.localName === "tbl");
           const horizontal = pdf && ![...pptxElements(cell, "drawing")].length &&
             ![...pptxElements(cell, "textDirection")].some(direction => attribute(direction, "val") !== "lrTb");
-          const margins: [number, number] = [6, 6];
+          const margins: [number, number] = [resolvedTable?.left ?? 5.4, resolvedTable?.right ?? 5.4];
           for (const [owner, container, name] of [[element, "tblPr", "tblCellMar"], [cell, "tcPr", "tcMar"]] as const) {
             const properties = owner.children.find(child => child.localName === container)?.children.find(child => child.localName === name);
             for (const edge of properties?.children ?? []) {
@@ -472,7 +473,6 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           return text.trim();
         });
       });
-      const resolvedTable = pdf ? tableProperties(element) : undefined;
       const cellVerticals = tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
         const vertical: DocxCellVertical = {top: resolvedTable?.top ?? 0, bottom: resolvedTable?.bottom ?? 0};
         const alignment = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "vAlign");

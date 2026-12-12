@@ -27,8 +27,8 @@ for (const margin of [1440, 2160]) for (const alignment of ["left", "center", "r
     const display = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList();
     const left = margin / 20 + (alignment === "center" ? (612 - margin / 10 - 144) / 2 : alignment === "right" ? 612 - margin / 10 - 144 : indent / 20);
     assert.equal(display.glyphs.map(g => g.unicode).join(""), "LEFTRIGHTAFTER");
-    assert.equal(display.glyphs[0]!.matrix[4], left + 6);
-    assert.equal(display.glyphs[4]!.matrix[4], left + 78);
+    assert.equal(display.glyphs[0]!.matrix[4], left + 5.4);
+    assert.equal(display.glyphs[4]!.matrix[4], left + 77.4);
     assert.equal(display.glyphs[9]!.matrix[4], margin / 20);
     assert.ok(display.paths.some(path => path.segments.some(segment => segment.kind === "rect" && segment.x === left + 72 && segment.width === 72)));
     assert.ok(display.paths.some(path => path.segments.some(segment => segment.kind === "rect" && segment.x === left && segment.width === 72)));

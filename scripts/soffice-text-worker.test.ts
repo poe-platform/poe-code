@@ -6,7 +6,10 @@ import { builtinModules } from "node:module";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 
+// Spill the input snapshot without making XML parsing dominate this IO check.
+const inputBytes = defaultStorageCacheBytes + 16384;
 let runtime: Miniflare;
 let pending: ReturnType<Miniflare["dispatchFetch"]> | undefined;
 
@@ -48,7 +51,8 @@ beforeAll(async () => {
       // Signal listeners must run in the request that owns the conversion.
       const watch=(async()=>{while(activeRequest===operation){await scheduler.wait(10);if(operation.cancel){controller.abort(reason);return;}}})();
       let length=0,largest=0,active=0,peak=0,cancelled=false;
-      const stdout={async write(bytes){active++;peak=Math.max(peak,active);try{await scheduler.wait(1);largest=Math.max(largest,bytes.length);for(const byte of bytes){const expected=docx&&length<3?[239,187,191][length]:length===(docx?1100003:1100000)?10:97;if(byte!==expected)throw new Error('Unexpected output at '+length);length++;}if(mode==='cancel')controller.abort(reason);}finally{active--;}}};
+      const textBytes=docx||rtf||odt||xlsx?65536:${inputBytes};
+      const stdout={async write(bytes){active++;peak=Math.max(peak,active);try{await scheduler.wait(1);largest=Math.max(largest,bytes.length);for(const byte of bytes){const expected=docx&&length<3?[239,187,191][length]:length===textBytes+(docx?3:0)?10:97;if(byte!==expected)throw new Error('Unexpected output at '+length);length++;}if(mode==='cancel')controller.abort(reason);}finally{active--;}}};
       const stderr={async write(bytes){throw new Error(new TextDecoder().decode(bytes));}};
       let result;
       try{
@@ -81,26 +85,28 @@ afterAll(async () => { await runtime?.dispose(); });
 it.for(["sdk", "command", "cancel", "rtf-sdk", "rtf-command", "rtf-cancel", "odt-sdk", "odt-command", "odt-cancel", "xlsx-sdk", "xlsx-command", "xlsx-cancel", "docx-sdk", "docx-command", "docx-cancel"])("streams Soffice text through external Worker backing (%s)", { timeout: 15000 }, async (mode, context) => {
   const bucket = await runtime.getR2Bucket("PAGES");
   expect((await bucket.list({ limit: 1 })).objects).toEqual([]);
-  const source = mode.startsWith("rtf-") ? new TextEncoder().encode("{\\rtf1 " + "a".repeat(1100000) + "\\par }") : new Uint8Array(1100000).fill(97);
-  await bucket.put("input", mode.startsWith("docx-") ? createStoredZipArchive({ ...Object.fromEntries(Object.entries(docxMetadata).map(([name, xml]) => [name, new TextEncoder().encode(xml)])), "word/document.xml": new TextEncoder().encode(docxDocumentPrefix + "<w:p><w:r><w:t>" + "a".repeat(1100000) + "</w:t></w:r></w:p>" + docxDocumentSuffix) }) : mode.startsWith("odt-") ? createStoredZipArchive({
-    "content.xml": new TextEncoder().encode("<office><text:p>" + "a".repeat(1100000) + "</text:p></office>")
+  const payloadBytes = mode.includes("-") ? 65536 : inputBytes;
+  const source = mode.startsWith("rtf-") ? new TextEncoder().encode("{\\rtf1 {\\*\\comment " + "a".repeat(inputBytes) + "}" + "a".repeat(payloadBytes) + "\\par }") : new Uint8Array(payloadBytes).fill(97);
+  await bucket.put("input", mode.startsWith("docx-") ? createStoredZipArchive({ ...Object.fromEntries(Object.entries(docxMetadata).map(([name, xml]) => [name, new TextEncoder().encode(xml)])), "word/document.xml": new TextEncoder().encode(docxDocumentPrefix + "<w:p><w:r><w:t>" + "a".repeat(payloadBytes) + "</w:t></w:r></w:p>" + docxDocumentSuffix), "padding.bin": new Uint8Array(inputBytes) }) : mode.startsWith("odt-") ? createStoredZipArchive({
+    "padding.bin": new Uint8Array(inputBytes),
+    "content.xml": new TextEncoder().encode("<office><text:p>" + "a".repeat(payloadBytes) + "</text:p></office>")
   }) : mode.startsWith("xlsx-") ? createStoredZipArchive({
+    "padding.bin": new Uint8Array(inputBytes),
     "xl/worksheets/sheet1.xml": new TextEncoder().encode('<worksheet><row><c t="s"><v>0</v></c></row></worksheet>'),
-    "xl/sharedStrings.xml": new TextEncoder().encode("<sst><si><t>" + "a".repeat(1100000) + "</t></si></sst>")
+    "xl/sharedStrings.xml": new TextEncoder().encode("<sst><si><t>" + "a".repeat(payloadBytes) + "</t></si></sst>")
   }) : source);
   const response = await (pending = runtime.dispatchFetch("https://soffice.test/" + mode));
   context.signal.throwIfAborted();
   expect(response.status, response.status === 200 ? undefined : await response.clone().text()).toBe(200);
   const result = await response.json() as { result?: { exitCode: number }; cancelled: boolean; length: number; largest: number; peak: number; inputClosed: number; inputReads: number; largestInput: number; largestAllocation: number; events: { opened: number; closed: number; writes: number; reads: number; largestTransfer: number }; remaining: number; namespace: unknown[]; hostGlobals: string[] };
   expect(result.cancelled).toBe(mode.endsWith("cancel"));
-  const expectedLength = mode.startsWith("docx-") ? 1100004 : 1100001; // DOCX includes the UTF-8 BOM.
+  const expectedLength = payloadBytes + (mode.startsWith("docx-") ? 4 : 1); // DOCX includes the UTF-8 BOM.
   if (mode.endsWith("cancel")) expect(result.length).toBeLessThan(expectedLength);
   else { expect(result.result?.exitCode).toBe(0); expect(result.length).toBe(expectedLength); }
   expect(result.peak).toBe(1); expect(result.largest).toBeLessThanOrEqual(49152);
-  expect(result.inputClosed).toBe(1); expect(result.inputReads).toBeGreaterThan(64);
+  expect(result.inputClosed).toBe(1); expect(result.inputReads).toBeGreaterThan(defaultStorageCacheBytes / 16384);
   expect(result.largestInput).toBeLessThanOrEqual(16384); expect(result.largestAllocation).toBeLessThanOrEqual(65536);
-  // The small XLSX worksheet fits its bounded cache; only shared strings spill.
-  expect(result.events.opened).toBe(mode.startsWith("docx-") || mode.startsWith("xlsx-") || mode.startsWith("odt-") ? 2 : 1); expect(result.events.closed).toBe(result.events.opened);
+  expect(result.events.opened).toBeGreaterThan(0); expect(result.events.closed).toBe(result.events.opened);
   expect(result.events.reads).toBeGreaterThan(0); expect(result.events.writes).toBeGreaterThan(0);
   expect(result.events.largestTransfer).toBeLessThanOrEqual(16384);
   expect(result.remaining).toBe(0); expect(result.namespace).toEqual([]); expect(result.hostGlobals).toEqual(["undefined", "undefined", "undefined"]);

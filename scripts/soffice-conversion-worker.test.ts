@@ -7,6 +7,7 @@ import { Miniflare } from "miniflare";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { PdfDocument, encodePng, extractDocumentImages, type PdfContentNode } from "@poe-code/pdf-ast";
 import { createStoredZipArchive, readZipArchiveEntries } from "safe-bash-command-soffice";
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 
 const xlsxParts: Record<string, string> = xlsxMetadata("Sheet1");
 xlsxParts["[Content_Types].xml"] = xlsxParts["[Content_Types].xml"]!.replace('</Types>', '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>');
@@ -62,7 +63,7 @@ beforeAll(async () => {
         if(key==='read')return async(ino,fh,position,length,options)=>{
           if(ino!==input.ino)return target.read(ino,fh,position,length,options);
           await target.getattr(ino,fh,options);
-          if(rawMode==='rtf-interrupt'&&position>1048576n){paused=true;while(!controller.signal.aborted)await scheduler.wait(1);controller.signal.throwIfAborted();}
+          if(rawMode==='rtf-interrupt'&&position>${defaultStorageCacheBytes}n){paused=true;while(!controller.signal.aborted)await scheduler.wait(1);controller.signal.throwIfAborted();}
           const count=Math.min(length,16384,Math.max(0,meta.size-Number(position)));if(!count)return new Uint8Array();
           const object=await env.PAGES.get('input',{range:{offset:Number(position),length:count},onlyIf:{etagMatches:meta.etag}});
           if(!object?.body)throw new Error('Source identity changed');const bytes=new Uint8Array(await object.arrayBuffer());return bytes;
@@ -131,7 +132,7 @@ afterAll(async () => { await runtime?.dispose(); });
 for (const leaveRunning of [true, false]) it(leaveRunning ? "drains an unfinished request before reusing the Worker" : "cleans backing after external cancellation", async context => {
   const bucket = await runtime.getR2Bucket("PAGES");
   expect((await bucket.list()).objects).toEqual([]);
-  await bucket.put("input", new TextEncoder().encode("{\\rtf1 " + "a".repeat(1100000) + "\\par }"));
+  await bucket.put("input", new TextEncoder().encode("{\\rtf1 " + "a".repeat(defaultStorageCacheBytes + 32768) + "\\par }"));
   pending = runtime.dispatchFetch("https://soffice.test/rtf-interrupt");
   for (;;) {
     const status = await runtime.dispatchFetch("https://soffice.test/status");

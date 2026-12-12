@@ -53,7 +53,7 @@ describe("obscure search which grep rg find fd xargs diagnostics and config pari
       );
       assert.equal(res.exitCode, 0);
       assert.equal(res.stdout, "/work/ok.txt:alpha\ns_rc=2\nq_rc=0\n");
-      assert.match(res.stderr, /^grep: ENOENT: no such file or directory, (readFile|readStream) '\/work\/no_such\.txt'\n$/);
+      assert.match(res.stderr, /^grep: ENOENT: no such file or directory, lookup '\/work\/no_such\.txt'\n$/);
     });
   });
 
@@ -89,9 +89,9 @@ describe("obscure search which grep rg find fd xargs diagnostics and config pari
       assert.equal(
         res.stderr,
         [
-          "grep: ENOENT: no such file or directory, readStream '/work/missing_pats.txt'",
-          "grep: ENOENT: no such file or directory, readStream '/work/missing_excl.txt'",
-          "grep: EISDIR: illegal operation on a directory, readFile '/work/sub'",
+          "grep: ENOENT: no such file or directory, lookup '/work/missing_pats.txt'",
+          "grep: ENOENT: no such file or directory, lookup '/work/missing_excl.txt'",
+          "grep: EISDIR: illegal operation on a directory, read '/work/sub'",
           "",
         ].join("\n"),
       );
@@ -168,7 +168,7 @@ describe("obscure search which grep rg find fd xargs diagnostics and config pari
       );
       assert.equal(res.exitCode, 0);
       assert.equal(res.stdout, "1:HELLO\nnocfg:1\nmiss:2\nmiss_nocfg:1\n");
-      assert.equal(res.stderr, "rg: ENOENT: no such file or directory, readStream '/work/missing.conf'\n");
+      assert.equal(res.stderr, "rg: ENOENT: no such file or directory, lookup '/work/missing.conf'\n");
     });
   });
 
@@ -191,8 +191,8 @@ describe("obscure search which grep rg find fd xargs diagnostics and config pari
         res.stderr,
         [
           "rg: cannot search stdin while also reading patterns from stdin",
-          "rg: ENOENT: no such file or directory, readFile '/work/no_pats.txt'",
-          "rg: ENOENT: no such file or directory, readFile '/work/no_ig.txt'",
+          "rg: ENOENT: no such file or directory, lookup '/work/no_pats.txt'",
+          "rg: ENOENT: no such file or directory, lookup '/work/no_ig.txt'",
           "",
         ].join("\n"),
       );
@@ -390,7 +390,7 @@ describe("obscure search which grep rg find fd xargs diagnostics and config pari
       assert.equal(
         res.stderr,
         [
-          "find: ENOENT: no such file or directory, lstat '/work/no_ref.txt'",
+          "find: ENOENT: no such file or directory, lookup '/work/no_ref.txt'",
           "find: -delete implies -depth; -prune is ineffective unless -depth is explicitly supplied",
           "",
         ].join("\n"),
@@ -426,7 +426,7 @@ describe("obscure search which grep rg find fd xargs diagnostics and config pari
           "xargs: invalid environment variable name",
           "xargs: invalid option -- 'z'",
           "xargs: unrecognized option '--bad-opt'",
-          "xargs: ENOENT: no such file or directory, readStream '/work/missing_args.txt'",
+          "xargs: ENOENT: no such file or directory, lookup '/work/missing_args.txt'",
           "",
         ].join("\n"),
       );

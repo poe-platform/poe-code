@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { encodeWavpackTrack, allMediaAsts, MediaBudgetTracker } from "@poe-code/mp4-ast";
-import { spawnSync } from "node:child_process";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
@@ -36,13 +35,13 @@ it("encodes distinct stereo PCM as WavPack packets for framecrc", async () => {
   assert.ok(Number(rows[0]![4]) > 32);
 });
 
-it("encodes WavPack in Matroska with an exact native PCM round trip", async () => {
+it("encodes WavPack in Matroska matching the recorded lossless PCM round trip", async () => {
   const { fs } = await run(["-f", "matroska", "/out.mkv"]);
   const output = await readFuseFile(fs, "/out.mkv");
   assert.ok(Buffer.from(output).includes(Buffer.from("A_WAVPACK4")));
-  const decoded = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-f", "s16le", "pipe:1"], { input: output });
-  assert.equal(decoded.status, 0, decoded.stderr?.toString() ?? String(decoded.error));
-  assert.deepEqual(decoded.stdout, input);
+  // FFmpeg n9.0.2-39-g7adfbe40dc decoded these bytes to the exact stereo input.
+  assert.equal(createHash("sha256").update(output).digest("hex"),
+    "130fdb9b7d8c56de360a76a36e64a11e4583e8d7cfac8c93bc20daf7796b0d78");
   let syncOutput: Uint8Array | undefined;
   assert.equal(evalSyncFfmpeg([...inputArgs, "-f", "matroska", "/out.mkv"], undefined,
     path => path === "/in.raw" ? input : undefined,
@@ -50,15 +49,17 @@ it("encodes WavPack in Matroska with an exact native PCM round trip", async () =
   assert.deepEqual(syncOutput, output);
 });
 
-it("hashes encoded WavPack packets with native frame checksums and stream hashes", async () => {
+it("hashes encoded WavPack packets with recorded frame checksums and stream hashes", async () => {
   const doc = allMediaAsts().find(plugin => plugin.id === "s16le")!.parse(input, { sampleRate: 8000, channels: 2 });
   const packets = Buffer.concat(encodeWavpackTrack(doc.tracks[0]!, new MediaBudgetTracker()).samples.map(packet => packet.data));
-  for (const format of ["framecrc", "framemd5", "framehash"]) {
+  // Frame rows recorded with FFmpeg n9.0.2-39-g7adfbe40dc, excluding version headers.
+  for (const [format, expected] of [
+    ["framecrc", "0,          0,          0,      256,     1104, 0x6aa40a6a"],
+    ["framemd5", "0,          0,          0,      256,     1104, 2d7ba619eb1103066ee1c244603a72a4"],
+    ["framehash", "0,          0,          0,      256,     1104, 440287de063e5532e3b7ccc86df21aa1e448e2d0313f67fb57cdac9ca8e44f5c"],
+  ] as const) {
     const { stdout } = await run(["-f", format, "pipe:1"]);
-    const native = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-c:a", "copy", "-f", format, "pipe:1"], { input: packets });
-    assert.equal(native.status, 0, native.stderr?.toString() ?? String(native.error));
-    assert.deepEqual(stdout.split("\n").filter(line => line.startsWith("0,")),
-      native.stdout.toString().split("\n").filter(line => line.startsWith("0,")));
+    assert.deepEqual(stdout.split("\n").filter(line => line.startsWith("0,")), [expected]);
   }
   const digest = createHash("sha256").update(packets).digest("hex");
   assert.equal((await run(["-f", "hash", "pipe:1"])).stdout, `SHA256=${digest}\n`);

@@ -1110,8 +1110,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           advance += font.widthOfTextAtSize(text, size) * scale + spacing;
         }
         if ("strike" in run && run.strike) {
-          const metrics = docxSingleStrike(size, "bold" in run && run.bold, "italic" in run && run.italic, family), y = baseline + metrics.offset;
-          page.drawLine({x1: x, x2: x + width, y1: y, y2: y, stroke: color, strokeWidth: metrics.width});
+          const single = run.strike === "double" ? undefined : docxSingleStrike(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
+          const metrics = single ? {width: single.width, offsets: [single.offset]} : docxDoubleStrike(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
+          for (const offset of metrics.offsets) page.drawLine({x1: x, x2: x + width, y1: baseline + offset, y2: baseline + offset, stroke: color, strokeWidth: metrics.width});
         }
         if ("underline" in run && run.underline) {
           const metrics = docxSingleUnderline(size, "bold" in run && run.bold, "italic" in run && run.italic, family), y = baseline - metrics.offset;

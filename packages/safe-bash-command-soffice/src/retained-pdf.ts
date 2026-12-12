@@ -164,9 +164,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + run.x} ${bottom} m ${left + run.x + ("tabWidth" in run ? run.tabWidth ?? advance : advance)} ${bottom} l S\n`);
         }
         if (style.strike) {
-          const metrics = (typeof line !== "string" && line.fontStrike === false ? docxSingleStrike : docxFontStrike)(size, !!style.bold, !!style.italic, style.fontFamily);
-          const y = baseline + Math.round(metrics.offset * 20) / 20;
-          await pdf.append(`${rgb} RG\n${Math.round(metrics.width * 20) / 20} w\n${left + run.x} ${y} m ${left + run.x + advance} ${y} l S\n`);
+          const single = style.strike === "double" ? undefined : (typeof line !== "string" && line.fontStrike === false ? docxSingleStrike : docxFontStrike)(size, !!style.bold, !!style.italic, style.fontFamily);
+          const metrics = single ? {width: Math.round(single.width * 20) / 20, offsets: [Math.round(single.offset * 20) / 20]} : docxDoubleStrike(size, !!style.bold, !!style.italic, style.fontFamily);
+          for (const offset of metrics.offsets) {
+            const y = baseline + offset;
+            await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + run.x} ${y} m ${left + run.x + advance} ${y} l S\n`);
+          }
         }
         await pdf.append("Q\n");
       }

@@ -987,6 +987,10 @@ impl FuseFileSystem for MemoryFuse {
                 }
                 let mut bytes = vec![0; size.min(65536)];
                 if name == "random" || name == "urandom" {
+                    // The admitted read now owns everything it needs. Host code
+                    // may reenter this session, even releasing/forgetting this
+                    // handle and inode, so retain no session lock or borrow.
+                    drop(session);
                     fill_random(&mut bytes)?;
                 }
                 Ok(bytes)

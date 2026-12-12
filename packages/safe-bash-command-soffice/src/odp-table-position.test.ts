@@ -9,7 +9,7 @@ async function convert(positions: number[][], extension = "odp") {
   const table = '<table:table><table:table-row><table:table-cell><text:p>A1</text:p></table:table-cell><table:table-cell><text:p>B1</text:p></table:table-cell></table:table-row><table:table-row><table:table-cell><text:p>A2</text:p></table:table-cell><table:table-cell><text:p>B2</text:p></table:table-cell></table:table-row></table:table>';
   const frames = positions.map(([x, y]) => `<draw:frame svg:x="${x}pt" svg:y="${y}pt" svg:width="240pt" svg:height="100pt">${table}</draw:frame>`).join("");
   const body = extension === "odp" ? `<office:presentation><draw:page>${frames}</draw:page></office:presentation>` : `<office:text>${table}${table}</office:text>`;
-  const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:draw="draw" xmlns:svg="svg" xmlns:table="table" xmlns:text="text"><office:body>${body}</office:body></office:document-content>`)});
+  const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:draw="draw" xmlns:svg="svg" xmlns:table="table" xmlns:text="text" xmlns:style="style" xmlns:fo="fo"><office:automatic-styles><style:default-style style:family="table-cell"><style:table-cell-properties fo:border="1pt solid #000000"/></style:default-style></office:automatic-styles><office:body>${body}</office:body></office:document-content>`)});
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, `/input.${extension}`, input);
@@ -30,7 +30,7 @@ for (const [dx, dy] of [[144, 0], [0, 72], [144, 72]] as const) it(`moves all ta
   assert.equal(control.glyphs.map(g => g.unicode).join(""), "A1B1A2B2");
   assert.deepEqual(shifted.glyphs.map(g => [g.unicode, Number((g.matrix[4] - dx).toFixed(6)), g.baselineY + dy, g.fontSize]), control.glyphs.map(g => [g.unicode, g.matrix[4], g.baselineY, g.fontSize]));
   assert.ok(control.paths.length > 0);
-  assert.deepEqual(shifted.paths.map(p => p.segments.map(s => ({...s, ...("x" in s ? {x: s.x - dx, y: s.y + dy} : {})}))), control.paths.map(p => p.segments));
+  assert.deepEqual(shifted.paths.map(p => p.segments.map(s => ({...s, ...("x" in s ? {x: Number((s.x - dx).toFixed(6)), y: Number((s.y + dy).toFixed(6))} : {})}))), control.paths.map(p => p.segments.map(s => ({...s, ...("x" in s ? {x: Number(s.x.toFixed(6)), y: Number(s.y.toFixed(6))} : {})}))));
 });
 
 it("anchors two tables independently, including below the normal flow margin", async () => {
@@ -38,10 +38,10 @@ it("anchors two tables independently, including below the normal flow margin", a
   const glyphs = (pdf: typeof both) => pdf.glyphs.map(g => [g.unicode, g.matrix, g.fontSize]);
   assert.deepEqual(glyphs(both), [...glyphs(first), ...glyphs(second)]);
   assert.deepEqual(both.paths, [...first.paths, ...second.paths]);
-  const rect = first.paths[0]!.segments[0]!;
-  assert.ok(rect.kind === "rect");
-  assert.equal(rect.x, 72);
-  assert.equal(rect.y + rect.height, first.height - 72);
+  const start = first.paths[0]!.segments[0]!;
+  assert.ok(start.kind === "move");
+  assert.ok(start.x < 72); // The authored border extends across the corner.
+  assert.equal(start.y, first.height - 72);
 });
 
 it("keeps Writer tables in document flow", async () => {

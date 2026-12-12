@@ -44,10 +44,10 @@ it("paints the supplied red ODP cell fills inside the existing cells without cha
   assert.deepEqual(fills(red).map(path => path.fillColor), Array(4).fill({r: 1, g: 0, b: 0}));
   assert.deepEqual(red.glyphs, plain.glyphs);
   assert.equal(red.glyphs.map(glyph => glyph.unicode).join(""), "A1B1A2B2");
-  const rows = plain.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
-  assert.equal(rows.length, 2);
-  assert.deepEqual(fills(red).map(path => path.segments), rows.flatMap(row => [0, 1].map(column => [{
-    kind: "rect", x: row.x + column * row.width / 2, y: row.y, width: row.width / 2, height: row.height
+  assert.equal(plain.paths.filter(path => path.strokeColor).length, 0);
+  // Authored frame: x/y=72pt, two 144pt columns and two 72pt rows.
+  assert.deepEqual(fills(red).map(path => path.segments), [396, 324].flatMap(y => [72, 216].map(x => [{
+    kind: "rect", x, y, width: 144, height: 72
   }])));
 });
 

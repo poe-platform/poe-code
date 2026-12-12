@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
-import { runSofficeFileCli } from "./index.js";
+import { createStoredZipArchive, readZipArchiveEntries, runSofficeFileCli } from "./index.js";
 
 // Recorded with @matbee/libreoffice-converter 2.7.2 (LibreOfficeDev 24.8.8.0.0,
 // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1), never invoked by tests.
@@ -11,7 +11,10 @@ import { runSofficeFileCli } from "./index.js";
 // Four-line overflow grows to 95.045pt; wrapped content grows to 256.280pt.
 // Content metrics remain the renderer's own; these tests check growth and containment.
 async function convert(name: string) {
-  const input = new Uint8Array(await readFile(new URL(`./fixtures/odp-table-row-height/${name}.odp`, import.meta.url)));
+  const entries = readZipArchiveEntries(new Uint8Array(await readFile(new URL(`./fixtures/odp-table-row-height/${name}.odp`, import.meta.url))));
+  // Author a grid in this geometry-only variant; no-border exports must not invent one.
+  entries.set("content.xml", new TextEncoder().encode(new TextDecoder().decode(entries.get("content.xml")).replace('border="none"', 'border="1pt solid #000000"')));
+  const input = createStoredZipArchive(Object.fromEntries(entries));
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/input.odp", input);
@@ -22,7 +25,11 @@ async function convert(name: string) {
     assert.equal(result.exitCode, 0, diagnostic);
     assert.deepEqual(await readFuseFile(fs, "/input.odp"), input);
     const display = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList();
-    const rows = display.paths.filter(path => path.strokeColor).flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
+    const horizontal = display.paths.filter(path => path.strokeColor).flatMap(path => {
+      const [start, end] = path.segments;
+      return start?.kind === "move" && end?.kind === "line" && start.y === end.y ? [start.y] : [];
+    }).sort((a, b) => b - a);
+    const rows = horizontal.slice(1).map((bottom, index) => ({y: bottom, height: horizontal[index]! - bottom}));
     return {rows, glyphs: display.glyphs};
   } finally { await fs.destroy(); }
 }

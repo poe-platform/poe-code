@@ -1,3 +1,4 @@
+import type { OdpCellBorders } from "./odp-cell-borders.js";
 import type { RetainedEllipse } from "./retained-blocks.js";
 import { docxPageNumberFormats, docxMarginNames, type DocxPageSize } from "./docx-page-size.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
@@ -58,6 +59,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly tableBorders: IntegerTable;
   private readonly cells: IntegerTable;
   private readonly cellLayouts: IntegerTable;
+  private readonly cellBorders: IntegerTable;
   private readonly cellVerticals: IntegerTable;
   private readonly cellColSpans: IntegerTable;
   private readonly images: IntegerTable;
@@ -77,6 +79,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.images = new IntegerTable(storage);
     this.cellImages = new IntegerTable(storage);
     this.cellLayouts = new IntegerTable(storage);
+    this.cellBorders = new IntegerTable(storage);
     this.cellVerticals = new IntegerTable(storage);
     this.cellColSpans = new IntegerTable(storage);
     this.pageSizes = new IntegerTable(storage);
@@ -379,7 +382,12 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     return {alt: view.getFloat64(136) ? {position: view.getFloat64(128), size: view.getFloat64(136)} : undefined, margins: {left: view.getFloat64(88), top: view.getFloat64(96), right: view.getFloat64(104), bottom: view.getFloat64(112)}, continues: !!view.getFloat64(120), textOffset: Number(await this.images.get(BigInt(index * 3 + 2))), pagePosition: Number.isNaN(view.getFloat64(72)) ? undefined : {x: view.getFloat64(72), y: view.getFloat64(80)}, position: view.getFloat64(0), size: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), rotation: view.getFloat64(32), flipHorizontal: !!(flips & 1), flipVertical: !!(flips & 2), crop: [view.getFloat64(40), view.getFloat64(48), view.getFloat64(56), view.getFloat64(64)]};
   }
   beginTable(): void { this.tableFirst = this.rowCount; this.columns = 0; }
-  async cell(span: SofficeSnapshot & {styles?: SofficeSnapshot; trim?: number}, numeric = false, text = !numeric, fill?: string, direction?: "tbRl" | "btLr", layout?: SofficeSnapshot, vertical?: DocxCellVertical, colSpan = 1): Promise<void> {
+  async cell(span: SofficeSnapshot & {styles?: SofficeSnapshot; trim?: number}, numeric = false, text = !numeric, fill?: string, direction?: "tbRl" | "btLr", layout?: SofficeSnapshot, vertical?: DocxCellVertical, colSpan = 1, borders?: OdpCellBorders): Promise<void> {
+    if (borders) {
+      const bytes = new TextEncoder().encode(JSON.stringify(borders));
+      await this.cellBorders.set(BigInt(this.cellCount * 2), BigInt(await this.storage.append(bytes)));
+      await this.cellBorders.set(BigInt(this.cellCount * 2 + 1), BigInt(bytes.length));
+    }
     if (colSpan > 1) await this.cellColSpans.set(BigInt(this.cellCount), BigInt(colSpan));
     if (vertical) {
       await this.cellVerticals.set(BigInt(this.cellCount * 5), vertical.alignment === "bottom" ? 3n : vertical.alignment === "center" ? 2n : 1n);
@@ -520,13 +528,19 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const borderSize = Number(await this.tableBorders.get(BigInt(borderIndex + 1)));
     const borders: DocxTableBorders | undefined = borderSize ? JSON.parse(new TextDecoder().decode(await this.storage.read(Number(await this.tableBorders.get(BigInt(borderIndex))), borderSize))) : undefined;
     const cellImages = this.cellImages, readImage = this.readImage.bind(this);
-    const cellColSpans = this.cellColSpans;
+    const cellColSpans = this.cellColSpans, cellBorders = this.cellBorders;
+    const hasCellBorders = !!await cellBorders.get((await rowTable.get(BigInt(first * 4)) ?? 0n) * 2n + 1n);
     const cellLayouts = this.cellLayouts, cellVerticals = this.cellVerticals, storage = this.storage, signal = this.signal;
     const indentPointer = await this.tableIndents.get(BigInt(snapshot.firstBlock + index));
     const indentBytes = indentPointer === undefined ? undefined : await storage.read(Number(indentPointer), 8);
     const indent = indentBytes ? new DataView(indentBytes.buffer, indentBytes.byteOffset, 8).getFloat64(0) : 0;
     const alignment = await this.tableAlignments.get(BigInt(snapshot.firstBlock + index));
     return { rows, columns, headerRows, borders, columnWidths, indent, alignment: alignment === 1n ? "center" : alignment === 2n ? "right" : "left",
+      ...(hasCellBorders ? {async cellBorders(row: number, column: number): Promise<OdpCellBorders> {
+        const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
+        const size = Number(await cellBorders.get(BigInt(cell * 2 + 1)));
+        return size ? JSON.parse(new TextDecoder().decode(await storage.read(Number(await cellBorders.get(BigInt(cell * 2))), size))) : {};
+      }} : {}),
       async *paragraphs(row, column, width) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const firstRecord = Number(await cellLayouts.get(BigInt(cell * 2))), size = Number(await cellLayouts.get(BigInt(cell * 2 + 1)));

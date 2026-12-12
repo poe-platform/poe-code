@@ -1,3 +1,4 @@
+import { odpCellBorders, type OdpCellBorders } from "./odp-cell-borders.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml } from "@poe-code/office-xml";
@@ -41,6 +42,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   };
   const pageStyles = new SpanMap(storage, signal), rowStyles = new SpanMap(storage, signal);
   const graphicStyles = new SpanMap(storage, signal), cellStyles = new SpanMap(storage, signal), tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal);
+  let defaultCellBorders = new Map<string, string>();
   let defaultVerticalAlign: string | undefined;
   let defaultFill: {fill?: string | undefined; fillColor?: string | undefined; opacity?: string | undefined} = {};
   let defaultCellFill: typeof defaultFill = {};
@@ -90,11 +92,12 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (family !== "graphic" && family !== "table-cell" && family !== "drawing-page") continue;
       const attributes = new Map<string, string>();
       for await (const properties of source.elements(style.open + 1, style.end, family === "table-cell" ? ["table-cell-properties", "graphic-properties"] : [`${family}-properties`], true)) {
-        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "background-color", "opacity", "stroke", "stroke-color", "stroke-width", "textarea-vertical-align"]) {
+        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "background-color", "opacity", "stroke", "stroke-color", "stroke-width", "textarea-vertical-align", "border", "border-top", "border-right", "border-bottom", "border-left"]) {
           const value = await attribute(properties, name, 64, source);
           if (value !== undefined) attributes.set(name, value);
         }
       }
+      const borders = family === "table-cell" ? Object.fromEntries([...attributes].filter(([name]) => name === "border" || name.startsWith("border-"))) : undefined;
       const verticalAlign = attributes.get("textarea-vertical-align");
       const fill = {fill: attributes.get("fill"), fillColor: attributes.get("fill-color"), opacity: attributes.get("opacity")};
       if (family === "table-cell" && attributes.has("background-color")) {
@@ -107,14 +110,14 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const padding = odtGraphicMargins(new Map([...attributes].filter(([name]) => name.startsWith("padding")).map(([name, value]) => [name.replace("padding", "margin"), value])));
       if (await source.name(style.name) === "default-style") {
         if (family === "drawing-page") continue;
-        if (family === "table-cell") { defaultCellPadding = padding; defaultCellFill = fill; }
+        if (family === "table-cell") { defaultCellPadding = padding; defaultCellFill = fill; defaultCellBorders = new Map(Object.entries(borders ?? {})); }
         else { defaultVerticalAlign = verticalAlign; defaults = margins; defaultPadding = padding; defaultFill = fill; defaultStroke = stroke; }
         continue;
       }
       const name = await attribute(style, "name", 4096, source);
       if (name === undefined) continue;
       const parent = await attribute(style, "parent-style-name", 4096, source);
-      const value = new TextEncoder().encode(JSON.stringify({margins, padding, parent, verticalAlign, ...fill, stroke: stroke.stroke, strokeColor: stroke.color, strokeWidth: stroke.width}));
+      const value = new TextEncoder().encode(JSON.stringify({borders, margins, padding, parent, verticalAlign, ...fill, stroke: stroke.stroke, strokeColor: stroke.color, strokeWidth: stroke.width}));
       const position = await storage.append(value);
       await (family === "drawing-page" ? pageStyles : family === "graphic" ? graphicStyles : cellStyles).set(await key(name), {position, size: value.length}); styleCount++;
     }
@@ -129,6 +132,18 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       result = {...style[field], ...result}; name = style.parent;
     }
     return {...(cell ? defaultCellPadding : field === "padding" ? defaultPadding : defaults), ...result};
+  };
+  const cellBorders = async (name: string | undefined): Promise<OdpCellBorders> => {
+    let result: OdpCellBorders = {}, remaining = styleCount + 1;
+    while (name !== undefined) {
+      signal.throwIfAborted();
+      if (!remaining--) throw new Error("Cyclic ODT style inheritance");
+      const span = await cellStyles.get(await key(name));
+      if (!span) break;
+      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {borders?: Record<string, string>; parent?: string};
+      result = {...odpCellBorders(new Map(Object.entries(style.borders ?? {}))), ...result}; name = style.parent;
+    }
+    return {...odpCellBorders(defaultCellBorders), ...result};
   };
   const verticalAlign = async (name: string | undefined): Promise<string | undefined> => {
     let remaining = styleCount + 1;
@@ -541,7 +556,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           covered = colSpan - 1; rowColumns += colSpan;
           const styleName = await attribute(cell, "style-name", 4096), padding = await margins(styleName, "padding", true);
           await blocks.cell(await formattedText(cell.open + 1, cell.end, false, cell, true), false, true, await cellFill(styleName), undefined, undefined,
-            {...padding, top: padding.top ?? 6, bottom: padding.bottom ?? 6}, colSpan);
+            {...padding, top: padding.top ?? 6, bottom: padding.bottom ?? 6}, colSpan, presentation ? await cellBorders(styleName) : undefined);
         }
         if (covered) blocks.hasUnsupportedOdtTable = true;
         columns = Math.max(columns, rowColumns);

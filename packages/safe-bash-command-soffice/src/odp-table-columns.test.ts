@@ -30,9 +30,7 @@ it(`preserves the recorded ODP table ${name} column widths`, async () => {
   assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "A1B1A2B2");
   const left = display.glyphs.filter(glyph => glyph.unicode === "A"), right = display.glyphs.filter(glyph => glyph.unicode === "B");
   for (let row = 0; row < 2; row++) assert.ok(Math.abs(right[row]!.matrix[4] - left[row]!.matrix[4] - separation) < 0.001);
-  const rectangles = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
-  assert.ok(rectangles.length > 0);
-  assert.ok(rectangles.every(rectangle => rectangle.width === 288));
+  assert.equal(display.paths.filter(path => path.strokeColor).length, 0);
 });
 
 it("scopes frame widths to each table and resolves inherited column styles", async () => {
@@ -42,8 +40,7 @@ it("scopes frame widths to each table and resolves inherited column styles", asy
     "styles.xml": new TextEncoder().encode(`<office:document-styles ${ns}><office:styles><style:style style:name="Base" style:family="table-column"><style:table-column-properties style:column-width="72pt"/></style:style><style:style style:name="Wide" style:family="table-column"><style:table-column-properties style:column-width="216pt"/></style:style></office:styles></office:document-styles>`),
     "content.xml": new TextEncoder().encode(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="Child" style:family="table-column" style:parent-style-name="Base"/></office:automatic-styles><office:body><office:presentation><draw:page>${[288, 384].map(width => `<draw:frame svg:width="${width}pt" svg:height="100pt">${table}</draw:frame>`).join("")}${table}</draw:page></office:presentation></office:body></office:document-content>`)
   }));
-  const rectangles = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
-  assert.deepEqual(rectangles.map(rectangle => rectangle.width), [288, 384, 288]);
+  assert.equal(display.paths.filter(path => path.strokeColor).length, 0);
   const left = display.glyphs.filter(glyph => glyph.unicode === "A"), right = display.glyphs.filter(glyph => glyph.unicode === "B");
   assert.equal(left.length, 3);
   for (const [row, separation] of [72, 96, 72].entries()) assert.ok(Math.abs(right[row]!.matrix[4] - left[row]!.matrix[4] - separation) < 0.001);
@@ -65,16 +62,14 @@ for (const [widths, frameWidth, relative] of [
   [[1, 3], 288, true], [[3, 1], 288, true]
 ] as const) it(`keeps ${widths.join(":")} ${relative ? "relative" : "absolute"} columns and wrapped text within a ${frameWidth}pt frame`, async () => {
   const display = await convert(deck(widths, frameWidth, relative));
-  const bounds = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
-  assert.equal(bounds.length, 1);
-  assert.equal(bounds[0]!.width, frameWidth);
+  assert.equal(display.paths.filter(path => path.strokeColor).length, 0);
   const firstWidth = frameWidth * widths[0] / (widths[0] + widths[1]);
   const split = display.glyphs.findIndex(glyph => glyph.unicode === "B");
   assert.ok(split > 0);
   const cells = [display.glyphs.slice(0, split), display.glyphs.slice(split)];
   assert.ok(Math.abs(cells[1]![0]!.matrix[4] - cells[0]![0]!.matrix[4] - firstWidth) < 0.001);
   for (let column = 0; column < 2; column++) {
-    const glyphs = cells[column]!, left = bounds[0]!.x + (column ? firstWidth : 0), right = left + (column ? frameWidth - firstWidth : firstWidth);
+    const glyphs = cells[column]!, left = 100 + (column ? firstWidth : 0), right = left + (column ? frameWidth - firstWidth : firstWidth);
     assert.equal(glyphs.map(glyph => glyph.unicode).join("").split(" ").join(""), `${column ? "B" : "A"}alphabetagammadeltaepsilonzetaetatheta`);
     assert.ok(new Set(glyphs.map(glyph => glyph.baselineY)).size > 1, "cell text wraps");
     assert.ok(glyphs.every(glyph => glyph.matrix[4] >= left && glyph.matrix[4] + glyph.advanceWidth <= right + 0.001), "glyphs stay inside their column");

@@ -1,3 +1,4 @@
+import { OdpTableBorderLines } from "./odp-cell-borders.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
@@ -295,6 +296,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (layout.top - needed < layout.bottom) throw new Error("Unsupported table headers: do not fit on page with a data row");
         if (y - needed < bodyBottom()) await finishPage();
       }
+      const cellBorderLines = table.cellBorders ? new OdpTableBorderLines(table, signal) : undefined;
       let taggedPage = 0, tableTag = 0;
       const drawRow = async (row: number, first: boolean, last: boolean) => {
         if (pdf.tags && taggedPage !== page) { tableTag = await pdf.tags.structure("Table"); taggedPage = page; }
@@ -318,10 +320,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             signal.throwIfAborted();
             await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
           }
-        } else await pdf.append(row === 0 ? `q\n0.5 0.55 0.62 RG\n0.75 w\n${tableLeft} ${bottom} ${tableWidth} ${height} re\nS\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${tableLeft} ${bottom} ${tableWidth} ${height} re\nS\nQ\n`);
+        } else if (!cellBorderLines) await pdf.append(row === 0 ? `q\n0.5 0.55 0.62 RG\n0.75 w\n${tableLeft} ${bottom} ${tableWidth} ${height} re\nS\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${tableLeft} ${bottom} ${tableWidth} ${height} re\nS\nQ\n`);
         let x = tableLeft;
         for (let cell = 0; cell < cells; cell++) {
-          if (cell && !table.borders) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${top} l\nS\nQ\n`);
+          if (cell && !table.borders && !cellBorderLines) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${top} l\nS\nQ\n`);
           const cellTag = await pdf.tags?.structure("TD", rowTag, await table.colSpan?.(row, cell));
           const direction = await table.direction?.(row, cell), cellWidth = table.columnWidths?.[cell] ?? width;
           const vertical = await table.vertical?.(row, cell);
@@ -441,6 +443,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           x += table.columnWidths?.[cell] ?? width;
         }
+        if (cellBorderLines) for await (const line of cellBorderLines.rowLines(row, tableLeft, top, bottom, width, first, last)) {
+          signal.throwIfAborted();
+          const {color, width} = line.border;
+          await pdf.append(`q\n${[0, 2, 4].map(offset => parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ")} RG\n${width} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
+        }
         y = bottom - layout.baselineInset; await yieldTurn(signal);
       };
       for (let row = 0; row < table.rows; row++) {
@@ -453,7 +460,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await finishPage();
           for (let header = 0; header < headerRows; header++) await drawRow(header, header === 0, false);
         }
-        await drawRow(row, row === 0 || newPage && !headerRows, row === table.rows - 1 || y - needed - (row + 1 < table.rows ? await rowHeight(row + 1) : 22) < bodyBottom());
+        await drawRow(row, row === 0 || newPage && !headerRows, row === table.rows - 1 || !frame && y - needed - (row + 1 < table.rows ? await rowHeight(row + 1) : 22) < bodyBottom());
       }
       if (frame) { y = flowY; left = flowLeft; }
       else y -= 14;

@@ -16,7 +16,7 @@ it("indexes unordered and duplicate cells through bounded caller-owned storage",
   const engine = createEngine({ workingFiles: { fs:core, directory: "/", cacheBytes: 32768 }, codecs: [{
     id: "index", description: "fixture", extensions: [], async *writeStream(book, _options, context) {
       const index = saved = await context.createCellIndex!(book.sheets[0]!.cells);
-      for (const row of [0, 7999, 127, 1700]) expect(await index.get(row, 0)).toEqual(book.sheets[0]!.cells[7999 - row]);
+      for (const row of [0, 15999, 127, 1700]) expect(await index.get(row, 0)).toEqual(book.sheets[0]!.cells[15999 - row]);
       expect(await index.get(0, 1)).toBeUndefined();
       await index.close();
       await expect(index.get(0, 0)).rejects.toThrow("closed");
@@ -28,8 +28,9 @@ it("indexes unordered and duplicate cells through bounded caller-owned storage",
     }
   }] });
   const operation = { signal: new AbortController().signal };
-  const book = await engine.adoptWorkbook({ sheets: [{ id: "s", name: "Data", cells: Array.from({ length: 8000 }, (_, i) =>
-    ({ row: 7999 - i, column: 0, value: { kind: "number" as const, value: i } })) }] }, operation);
+  // Exceed both the shared pointer cache and the backing page cache.
+  const book = await engine.adoptWorkbook({ sheets: [{ id: "s", name: "Data", cells: Array.from({ length: 16000 }, (_, i) =>
+    ({ row: 15999 - i, column: 0, value: { kind: "number" as const, value: i } })) }] }, operation);
   await engine.writeWorkbook(book, { kind: "stream", sink: { async write() {} } }, { exportType: "index" }, operation);
   expect(persisted).toBeGreaterThan(32768); expect(maximum).toBeLessThanOrEqual(16384); expect(closed).toBe(1);
   expect(await readFuseDirectory(fs, "/")).toEqual([]);

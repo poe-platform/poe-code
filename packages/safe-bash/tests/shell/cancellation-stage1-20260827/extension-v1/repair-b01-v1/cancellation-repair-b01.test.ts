@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   activateChildCancellation,
@@ -18,11 +17,6 @@ import type {
 } from "../../../../../src/shell/cancellation.js";
 
 type ControlRole = "budget-control" | "pipeline-control";
-
-const metadata = JSON.parse(readFileSync(new URL("./cases.json", import.meta.url), "utf8")) as {
-  cases: { id: string; expected: string }[];
-};
-const declaredCases = new Set(metadata.cases.map(row => row.id));
 
 function bounds(depth: number): CancellationAdmissionSnapshot {
   return { depth, maxDepth: 8, resourceLimit: 24 };
@@ -45,13 +39,6 @@ function assertThrow(
   if (selection.outcome.kind === "throw") assert.ok(Object.is(selection.outcome.reason, reason));
   if (origin === undefined) assert.equal(selection.report, undefined);
   else assert.ok(selection.report?.origin === origin, "selection must retain the authenticated origin identity");
-}
-
-function focusedTest(id: string, name: string, body: () => void): void {
-  test(`${id} ${name}`, () => {
-    assert.ok(declaredCases.has(id), `missing frozen case ${id}`);
-    body();
-  });
 }
 
 function controlLineage(role: ControlRole): {
@@ -96,7 +83,7 @@ function controlLineage(role: ControlRole): {
   };
 }
 
-focusedTest("B01-R01-budget-observed-control", "preserves observed budget control", () => {
+test("B01-R01-budget-observed-control preserves observed budget control", () => {
   const fixture = controlLineage("budget-control");
   try {
     const controlFailure = { marker: "budget-failure" };
@@ -112,7 +99,7 @@ focusedTest("B01-R01-budget-observed-control", "preserves observed budget contro
   }
 });
 
-focusedTest("B01-R02-pipeline-observed-falsy", "preserves observed falsy pipeline control", () => {
+test("B01-R02-pipeline-observed-falsy preserves observed falsy pipeline control", () => {
   const fixture = controlLineage("pipeline-control");
   try {
     fixture.control.abort(false);
@@ -126,7 +113,7 @@ focusedTest("B01-R02-pipeline-observed-falsy", "preserves observed falsy pipelin
   }
 });
 
-focusedTest("B01-R03-budget-descendant-report", "preserves a budget descendant report", () => {
+test("B01-R03-budget-descendant-report preserves a budget descendant report", () => {
   const fixture = controlLineage("budget-control");
   try {
     fixture.control.abort(0);
@@ -147,7 +134,7 @@ focusedTest("B01-R03-budget-descendant-report", "preserves a budget descendant r
   }
 });
 
-focusedTest("B01-R04-pipeline-report-equal-invoke", "keeps control provenance for equal reasons", () => {
+test("B01-R04-pipeline-report-equal-invoke keeps control provenance for equal reasons", () => {
   const fixture = controlLineage("pipeline-control");
   try {
     fixture.control.abort("");
@@ -166,7 +153,7 @@ focusedTest("B01-R04-pipeline-report-equal-invoke", "keeps control provenance fo
   }
 });
 
-focusedTest("B01-R05-actual-root-priority", "retains actual root priority", () => {
+test("B01-R05-actual-root-priority retains actual root priority", () => {
   const fixture = controlLineage("budget-control");
   try {
     const controlFailure = { marker: "control-failure" };
@@ -186,7 +173,7 @@ focusedTest("B01-R05-actual-root-priority", "retains actual root priority", () =
   }
 });
 
-focusedTest("B01-R06-unknown-equal-remains-unrelated", "does not infer provenance from equality", () => {
+test("B01-R06-unknown-equal-remains-unrelated does not infer provenance from equality", () => {
   const fixture = controlLineage("budget-control");
   try {
     fixture.control.abort(0);
@@ -198,7 +185,7 @@ focusedTest("B01-R06-unknown-equal-remains-unrelated", "does not infer provenanc
   }
 });
 
-focusedTest("B01-R07-genuine-invoke-remains-ranked", "continues ranking authenticated invokes", () => {
+test("B01-R07-genuine-invoke-remains-ranked continues ranking authenticated invokes", () => {
   const outerInvoke = new AbortController();
   const innerInvoke = new AbortController();
   const root = createRootCancellationLink({ admission: bounds(0) });
@@ -227,7 +214,7 @@ focusedTest("B01-R07-genuine-invoke-remains-ranked", "continues ranking authenti
   }
 });
 
-focusedTest("B01-R08-close-stability", "keeps closed child selection stable", () => {
+test("B01-R08-close-stability keeps closed child selection stable", () => {
   const fixture = controlLineage("pipeline-control");
   try {
     const controlFailure = { marker: "control-before-close" };

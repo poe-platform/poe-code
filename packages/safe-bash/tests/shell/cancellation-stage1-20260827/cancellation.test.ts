@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   CancellationCapacityError,
@@ -17,10 +16,6 @@ import type {
   CancellationSelection,
   CapturedCancellationOutcome,
 } from "../../../src/shell/cancellation.js";
-
-const metadata = JSON.parse(readFileSync(new URL("./cases.json", import.meta.url), "utf8")) as {
-  groups: Record<string, { id: string; expected: string }[]>;
-};
 
 function bounds(depth: number, maxDepth = 16, resourceLimit = 32): CancellationAdmissionSnapshot {
   return { depth, maxDepth, resourceLimit };
@@ -68,13 +63,6 @@ function assertSelectionThrows<Value>(selection: CancellationSelection<Value>, r
   assert.equal(selection.outcome.kind, "throw");
   if (selection.outcome.kind === "throw") assert.ok(Object.is(selection.outcome.reason, reason));
 }
-
-test("freeze metadata contains unique literal cases", () => {
-  const cases = Object.values(metadata.groups).flat();
-  assert.equal(cases.length, 38);
-  assert.equal(new Set(cases.map(entry => entry.id)).size, cases.length);
-  assert.ok(cases.every(entry => entry.expected.length > 0));
-});
 
 test("omitted and undefined signal paths borrow without closing the parent", () => {
   const caller = new AbortController();

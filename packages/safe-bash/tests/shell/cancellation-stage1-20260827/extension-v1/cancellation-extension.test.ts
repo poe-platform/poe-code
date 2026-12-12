@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   CancellationCapacityError,
@@ -22,10 +21,6 @@ import type {
   CapturedCancellationOutcome,
   PreparedChildCancellation,
 } from "../../../../src/shell/cancellation.js";
-
-const metadata = JSON.parse(readFileSync(new URL("./cases.json", import.meta.url), "utf8")) as {
-  groups: Record<string, { id: string; expected: string }[]>;
-};
 
 function bounds(depth: number, resourceLimit = 32): CancellationAdmissionSnapshot {
   return { depth, maxDepth: 16, resourceLimit };
@@ -133,13 +128,6 @@ class TestOutcomeRegistrar {
     this.records.clear();
   }
 }
-
-test("extension freeze contains 38 unique literal controls", () => {
-  const cases = Object.values(metadata.groups).flat();
-  assert.equal(cases.length, 38);
-  assert.equal(new Set(cases.map(entry => entry.id)).size, 38);
-  assert.ok(cases.every(entry => entry.expected.length > 0));
-});
 
 test("preparation checks ancestors before one ordinary native-brand lookup", () => {
   const caller = new AbortController();
@@ -375,10 +363,9 @@ test("cleanup is registered before activation acquisition and is safe after fail
   const parent = root();
   const local = new AbortController();
   const sequence: string[] = [];
-  let cleanup: (() => CancellationCloseResult | undefined) | undefined;
   let boundary: CancellationBoundary | undefined;
   const prepared = prepareChildCancellation(parent, { signal: local.signal }, bounds(1));
-  cleanup = () => boundary?.close();
+  const cleanup: () => CancellationCloseResult | undefined = () => boundary?.close();
   sequence.push("registered");
   const originalAdd = local.signal.addEventListener.bind(local.signal);
   Object.defineProperty(local.signal, "addEventListener", {

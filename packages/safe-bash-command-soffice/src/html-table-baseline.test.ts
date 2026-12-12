@@ -51,7 +51,10 @@ for (const route of ["command", "file"] as const) {
     for (const [index, count] of [44, 10].entries()) {
       const page = pdf.getPage(index), display = page.evaluateDisplayList();
       assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "A".repeat(count));
-      const rows = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
+      const points = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "move" || segment.kind === "line"));
+      const dividers = display.paths.filter(path => path.strokeWidth === 0.1).flatMap(path => path.segments.slice(0, 1)).filter(segment => segment.kind === "move").map(segment => segment.y);
+      const edges = [Math.max(...points.map(point => point.y)), ...dividers, Math.min(...points.map(point => point.y))];
+      const rows = edges.slice(1).map((bottom, index) => ({y: bottom, height: edges[index]! - bottom}));
       assert.equal(rows.length, count);
       near(rows[0]!.y + rows[0]!.height, page.height - 28.35);
       for (let row = 0; row < count; row++) {

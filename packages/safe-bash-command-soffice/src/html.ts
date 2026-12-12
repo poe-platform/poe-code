@@ -5,6 +5,7 @@ import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxTableBorders } from "./docx-table-borders.js";
+import type { HtmlTableBorder } from "./html-table-border.js";
 import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import type { DocxIndent } from "./docx-indent.js";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
@@ -58,6 +59,7 @@ export interface DocBlock {
   htmlCellPadding?: number;
   htmlCellSpacing?: number;
   htmlLayoutBorder?: number;
+  htmlBorder?: HtmlTableBorder;
   tableIndent?: number | undefined;
   exactRowHeights?: (number | undefined)[];
   minimumRowHeights?: (number | undefined)[];
@@ -499,6 +501,9 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         const attribute = "attrs" in node ? node.attrs.find(attr => attr.name === "cellspacing")?.value.trim() : undefined;
         const pixels = attribute && Array.from(attribute).every(char => char >= "0" && char <= "9") ? Number(attribute) : NaN;
         const spacing = Number.isSafeInteger(pixels) ? pixels * 0.75 : 1.5;
+        const borderColor = "attrs" in node ? node.attrs.find(attr => attr.name === "bordercolor")?.value.trim().toLowerCase() : undefined;
+        const color = htmlColors.get(borderColor ?? "") ?? (borderColor?.startsWith("#") && borderColor.length === 7 &&
+          [...borderColor.slice(1)].every(char => "0123456789abcdef".includes(char)) ? borderColor.slice(1) : "808080");
         const borderWidth = border === undefined ? 0 : Number.isNaN(borderPixels) ? 0.75 : Math.max(0, borderPixels) * 0.75;
         if (borderWidth > 0) {
           // Writer reserves the outer border and a bottom hairline between rows
@@ -518,7 +523,8 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
           ...(border === undefined ? {} : {htmlLayoutBorder: borderWidth}),
           ...(columnWidths ? {columnWidths} : {}),
           htmlAutoWidth: !cssWidth && !("attrs" in node && node.attrs.some(attr => attr.name === "width")),
-          borders: border === undefined || Number.parseInt(border, 10) === 0 ? {} : undefined,
+          borders: {},
+          ...(borderWidth > 0 ? {htmlBorder: {width: borderWidth, color, style: spacing ? "double" : "single"}} : {}),
           ...(table.cellStyles.some(row => row.some(styles => styles.length)) ? {cellStyles: table.cellStyles} : {}),
           ...(table.paragraphs.some(row => row.some(cell => cell.length)) ? {cellParagraphs: table.paragraphs} : {}) });
       } else {

@@ -20,7 +20,14 @@ async function convert(body: string, route: "command" | "file") {
     assert.deepEqual(await readFuseFile(fs, "/input.html"), source);
     const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf"));
     assert.equal(pdf.pageCount, 1);
-    return pdf.getPage(0).evaluateDisplayList();
+    const display = pdf.getPage(0).evaluateDisplayList();
+    const points = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "move" || segment.kind === "line"));
+    const left = Math.min(...points.map(point => point.x)) + 0.375;
+    const right = Math.max(...points.map(point => point.x)) - 0.375;
+    const dividers = display.paths.filter(path => path.strokeWidth === 0.1).flatMap(path => path.segments.slice(0, 1)).filter(segment => segment.kind === "move").map(segment => segment.y);
+    const edges = points.length ? [Math.max(...points.map(point => point.y)), ...dividers, Math.min(...points.map(point => point.y))] : [];
+    const rows = edges.slice(1).map((bottom, index) => ({x: left, y: bottom, width: right - left, height: edges[index]! - bottom}));
+    return {...display, rows};
   } finally {await fs.destroy();}
 }
 const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 0.051, `${actual} != ${expected}`);
@@ -48,7 +55,7 @@ for (const route of ["command", "file"] as const) {
     const displays = [];
     for (const [attribute, padding] of cases.slice(0, 5)) {
       const display = await convert(`<table border="1" ${width} ${attribute} ${style}><tr><td>Wide</td><td>B</td></tr><tr><td>C</td><td>D</td></tr></table>`, route);
-      const rows = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
+      const rows = display.rows;
       assert.equal(rows.length, 2);
       assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "WideBCD");
       near(display.glyphs[0]!.matrix[4], display.glyphs[5]!.matrix[4]);
@@ -76,8 +83,7 @@ for (const route of ["command", "file"] as const) {
     const displays = [];
     for (const [attribute, padding] of cases.slice(0, 5)) {
       const display = await convert(`<p ${style}>Body</p><table border="1" width="1" valign="top" ${attribute}><tr><td style="font-family:Arial;font-size:36pt">Big</td><td><img src="data:image/png;base64,${png}" width="80" height="40"></td></tr><tr><td ${style}>Next</td><td>Peer</td></tr></table><table border="0"><tr><td ${style}>Default</td></tr></table><p ${style}>After</p>`, route);
-      const row = display.paths[0]!.segments[0]!;
-      assert.ok(row.kind === "rect");
+      const row = display.rows[0]!;
       const big = display.glyphs.slice(4, 7), picture = display.images[0]!;
       assert.equal(big.map(glyph => glyph.unicode).join(""), "Big");
       assert.ok(big.every(glyph => glyph.bbox[1] >= row.y + padding - 0.05 && glyph.bbox[3] <= row.y + row.height - padding + 0.05));
@@ -112,8 +118,7 @@ test("HTML zero padding keeps empty fixed-width columns finite", async () => {
   assert.ok(widths.every(width => Number.isFinite(width) && width > 0));
   near(widths.reduce((sum, width) => sum + width, 0), 75);
   const display = await convert(body, "command");
-  const row = display.paths[0]!.segments[0]!;
-  assert.ok(row.kind === "rect");
+  const row = display.rows[0]!;
   near(row.width, 75);
   assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "After");
 });
@@ -123,8 +128,7 @@ test("HTML padding reduces wrapping space without changing line pitch or table w
   const displays = [];
   for (const padding of [0, 8]) {
     const display = await convert(`<table border="1" width="120" cellpadding="${padding}" ${style}><tr><td>${text}</td></tr><tr><td>Next</td></tr></table>`, "command");
-    const row = display.paths[0]!.segments[0]!;
-    assert.ok(row.kind === "rect");
+    const row = display.rows[0]!;
     near(row.width, 90);
     const glyphs = display.glyphs.slice(0, -4);
     assert.equal(glyphs.map(glyph => glyph.unicode).join("").split(" ").join(""), text.split(" ").join(""));

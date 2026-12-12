@@ -70,13 +70,12 @@ for (const route of ["command", "file"] as const) {
   test(`HTML image columns preserve explicit table widths (${route})`, async () => {
     for (const width of [300, 600]) {
       const display = await convert(`<table border="1" width="${width}" ${style}><tr><td>${image(40)}</td><td>Z</td></tr></table>`, route);
-      const rectangle = display.paths[0]!.segments[0]!;
-      assert.ok(rectangle.kind === "rect");
-      near(rectangle.width, width * 0.75);
+      const xs = display.paths.flatMap(path => path.segments.flatMap(segment => "x" in segment ? [segment.x] : []));
+      near(Math.max(...xs) - Math.min(...xs), width * 0.75 + 0.75);
       const picture = display.images[0]!, neighbor = display.glyphs[0]!;
       assert.deepEqual(picture.matrix.slice(0, 4), [30, 0, 0, 30]);
       assert.ok(picture.matrix[4] + 30 < neighbor.matrix[4]);
-      assert.ok(neighbor.bbox[2] < rectangle.x + rectangle.width);
+      assert.ok(neighbor.bbox[2] < Math.max(...xs) - 0.375);
     }
   });
 }

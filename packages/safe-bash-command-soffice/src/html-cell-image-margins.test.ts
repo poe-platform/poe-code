@@ -46,10 +46,11 @@ it(`retains HTML cell image margins and occupied space: ${shape} (${route})`, as
       assert.deepEqual([picture.width, picture.height], [80, 40]);
       assert.deepEqual(picture.matrix.slice(0, 4), [60, 0, 0, 30]);
       assert.deepEqual(picture.decodedRgba, decodePngImage(Buffer.from(png, "base64")).data);
-      const rectangle = display.paths[0]!.segments[0]!;
-      assert.equal(rectangle.kind, "rect");
-      if (rectangle.kind !== "rect") throw new Error("Missing table rectangle");
-      return {picture, rectangle, glyphs: display.glyphs};
+      const points = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "move" || segment.kind === "line"));
+      assert.ok(points.length > 0, "visible table borders");
+      const width = Math.max(...points.map(point => point.x)) - Math.min(...points.map(point => point.x));
+      const height = Math.max(...points.map(point => point.y)) - Math.min(...points.map(point => point.y));
+      return {picture, width, height, glyphs: display.glyphs};
     } finally {await fs.destroy();}
   };
   const base = await convert("margin:0");
@@ -58,8 +59,8 @@ it(`retains HTML cell image margins and occupied space: ${shape} (${route})`, as
     const close = (actual: number, expected: number, label: string) => assert.ok(Math.abs(actual - expected) < 0.1, `${css || "omitted"} ${label}: ${actual}, expected ${expected}`);
     close(spaced.picture.matrix[4] - base.picture.matrix[4], left, "image x");
     close(base.picture.matrix[5] - spaced.picture.matrix[5], top, "image top");
-    close(spaced.rectangle.width - base.rectangle.width, shape === "fixed" ? 0 : width, "table width");
-    close(spaced.rectangle.height - base.rectangle.height, height, "table height");
+    close(spaced.width - base.width, shape === "fixed" ? 0 : width, "table width");
+    close(spaced.height - base.height, height, "table height");
     for (const letter of ["B", "A", ...(shape === "mixed" ? ["C", "T", "Z"] : [])]) {
       const original = base.glyphs.find(glyph => glyph.unicode === letter)!;
       const glyph = spaced.glyphs.find(glyph => glyph.unicode === letter)!;

@@ -1,6 +1,7 @@
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { runKerning } from "./pptx-kerning.js";
 import { htmlTableWidths } from "./html-table-widths.js";
+import { htmlTableBorderLines } from "./html-table-border.js";
 import { createTrueTypeFontHandle } from "@poe-code/pdf-ast";
 import { DocxStoryLines } from "./docx-stories.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
@@ -1681,7 +1682,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             fill: rgb(Number.parseInt(fill.slice(0, 2), 16) / 255, Number.parseInt(fill.slice(2, 4), 16) / 255, Number.parseInt(fill.slice(4, 6), 16) / 255)});
           fillX += width;
         });
-        if (block.borders) {
+        if (block.htmlBorder) {
+          for (const line of htmlTableBorderLines(block.htmlBorder, tableLeft, rowTop, tableWidth, height, colCount, first, last, columnWidths)) page.drawLine(line);
+        } else if (block.borders) {
           for (const line of docxTableBorderLines(block.borders, tableLeft, rowTop, tableWidth, height, colCount, first, last, columnWidths)) page.drawLine(line);
         } else if (rIdx === 0) {
           page.drawRect({

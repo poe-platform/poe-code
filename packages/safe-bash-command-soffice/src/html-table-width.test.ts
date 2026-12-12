@@ -95,22 +95,18 @@ for (const route of ["command", "file"] as const) {
   // 75.75 / 150.75 / 300.75pt, including the unchanged 0.75pt border.
   for (const pixels of [100, 200, 400]) test(`HTML table width ${pixels}px reaches PDF geometry (${route})`, async () => {
     const display = await convert(`<table border="1" width="${pixels}"><tr><td>A</td><td>B</td></tr></table>`, route);
-    const path = display.paths[0]!, rectangle = path.segments[0]!;
-    assert.equal(rectangle.kind, "rect");
-    if (rectangle.kind !== "rect") return;
-    assert.ok(Math.abs(rectangle.width + path.strokeWidth - (pixels * 0.75 + 0.75)) < 0.001);
+    const xs = display.paths.flatMap(path => path.segments.flatMap(segment => "x" in segment ? [segment.x] : []));
+    const left = Math.min(...xs), right = Math.max(...xs);
+    assert.ok(Math.abs(right - left - (pixels * 0.75 + 0.75)) < 0.001);
     assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "AB");
-    assert.ok(display.glyphs.every(glyph => glyph.bbox[0] >= rectangle.x && glyph.bbox[2] < rectangle.x + rectangle.width));
-    assert.ok(display.paths.slice(1).every(path => path.segments.every(segment =>
-      !("x" in segment) || segment.x > rectangle.x && segment.x < rectangle.x + rectangle.width)));
+    assert.ok(display.glyphs.every(glyph => glyph.bbox[0] >= left + 0.375 && glyph.bbox[2] < right - 0.375));
   });
 
   test(`HTML numeric widths retain one-cell and multi-row contents (${route})`, async () => {
     for (const rows of ["<tr><td>A</td></tr>", "<tr><td>A</td><td>B</td></tr><tr><td>C</td><td>D</td></tr>"]) {
       const display = await convert(`<table border="1" width="100">${rows}</table>`, route);
-      const rectangles = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
-      assert.ok(rectangles.length > 0);
-      assert.ok(rectangles.every(rectangle => Math.abs(rectangle.width - 75) < 0.001));
+      const xs = display.paths.flatMap(path => path.segments.flatMap(segment => "x" in segment ? [segment.x] : []));
+      assert.ok(Math.abs(Math.max(...xs) - Math.min(...xs) - 75.75) < 0.001);
       assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), rows.includes("B") ? "ABCD" : "A");
       if (rows.includes("B")) {
         assert.equal(display.glyphs[0]!.matrix[4], display.glyphs[2]!.matrix[4]);
@@ -123,18 +119,17 @@ for (const route of ["command", "file"] as const) {
   for (const pixels of [20, 200]) test(`HTML width ${pixels}px respects word minimums and wraps cells (${route})`, async () => {
     const content = "WIDEWORD alpha beta gamma delta alpha beta gamma delta";
     const display = await convert(`<table border="1" width="${pixels}"><tr><td>${content}</td><td>B</td></tr><tr><td>C</td><td>D</td></tr></table>`, route);
-    const rectangle = display.paths[0]!.segments[0]!;
-    assert.equal(rectangle.kind, "rect");
-    if (rectangle.kind !== "rect") return;
-    if (pixels === 20) assert.ok(rectangle.width > pixels * 0.75, "unbreakable words set a content minimum");
-    else assert.ok(Math.abs(rectangle.width - 150) < 0.001);
+    const xs = display.paths.flatMap(path => path.segments.flatMap(segment => "x" in segment ? [segment.x] : []));
+    const left = Math.min(...xs) + 0.375, right = Math.max(...xs) - 0.375;
+    if (pixels === 20) assert.ok(right - left > pixels * 0.75, "unbreakable words set a content minimum");
+    else assert.ok(Math.abs(right - left - 150) < 0.001);
     const cell = display.glyphs.slice(0, -3), neighbor = display.glyphs.at(-3)!;
     assert.equal(cell.map(glyph => glyph.unicode).join("").split(" ").join(""), content.split(" ").join(""));
     assert.equal(display.glyphs.slice(-3).map(glyph => glyph.unicode).join(""), "BCD");
     assert.equal(new Set(cell.slice(0, 8).map(glyph => glyph.baselineY)).size, 1, "minimum-width word stays intact");
     assert.ok(new Set(cell.map(glyph => glyph.baselineY)).size > 1);
-    assert.ok(cell.every(glyph => glyph.bbox[0] >= rectangle.x && glyph.bbox[2] < neighbor.matrix[4] - 1.4));
-    assert.ok(neighbor.bbox[2] < rectangle.x + rectangle.width);
+    assert.ok(cell.every(glyph => glyph.bbox[0] >= left && glyph.bbox[2] < neighbor.matrix[4] - 1.4));
+    assert.ok(neighbor.bbox[2] < right);
     assert.ok(display.glyphs.at(-2)!.bbox[3] < Math.min(...cell.map(glyph => glyph.bbox[1])));
   });
 }
@@ -160,9 +155,9 @@ test("HTML nonnumeric table widths retain existing geometry", async () => {
   for (const attribute of ['width="50%"', 'style="width:100px"', 'width="0"', 'width="-1"', 'width="invalid"', 'width="1e100"']) {
     const body = `<table border="1" ${attribute}><tr><td>A</td><td>B</td></tr></table>`;
     assert.equal(parseHtmlBlocks(body)[0]!.columnWidths, undefined);
-    const display = await convert(body, "command"), rectangle = display.paths[0]!.segments[0]!;
-    assert.equal(rectangle.kind, "rect");
-    if (rectangle.kind === "rect") assert.equal(rectangle.width, 526.95);
+    const display = await convert(body, "command");
+    const xs = display.paths.flatMap(path => path.segments.flatMap(segment => "x" in segment ? [segment.x] : []));
+    assert.ok(Math.abs(Math.max(...xs) - Math.min(...xs) - 527.7) < 0.001);
   }
 });
 
@@ -236,13 +231,11 @@ for (const route of ["command", "file"] as const) {
   for (const text of ["alpha beta gamma delta ".repeat(20).trim(), "W".repeat(150)]) {
     test(`HTML natural table bounds and wraps ${text.slice(0, 10)} (${route})`, async () => {
       const display = await convert(`<table border="1"><tr><td>${text}</td><td>Z</td></tr></table>`, route);
-      const rectangle = display.paths[0]!.segments[0]!;
-      assert.equal(rectangle.kind, "rect");
-      if (rectangle.kind !== "rect") return;
-      assert.ok(rectangle.width <= 526.95);
+      const xs = display.paths.flatMap(path => path.segments.flatMap(segment => "x" in segment ? [segment.x] : []));
+      assert.ok(Math.max(...xs) - Math.min(...xs) <= 527.7);
       assert.ok(new Set(display.glyphs.map(glyph => glyph.baselineY)).size > 1);
       assert.equal(display.glyphs.map(glyph => glyph.unicode).join("").split(" ").join(""), (text + "Z").split(" ").join(""));
-      assert.ok(display.glyphs.every(glyph => glyph.bbox[2] <= rectangle.x + rectangle.width + 1));
+      assert.ok(display.glyphs.every(glyph => glyph.bbox[2] <= Math.max(...xs) - 0.375 + 1));
     });
   }
 }

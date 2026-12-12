@@ -19,7 +19,14 @@ async function convert(body: string, route: "command" | "file") {
     assert.deepEqual(await readFuseFile(fs, "/input.html"), source);
     const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf"));
     assert.equal(pdf.pageCount, 1);
-    return pdf.getPage(0).evaluateDisplayList();
+    const display = pdf.getPage(0).evaluateDisplayList();
+    const points = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "move" || segment.kind === "line"));
+    const left = Math.min(...points.map(point => point.x)) + 0.375;
+    const right = Math.max(...points.map(point => point.x)) - 0.375;
+    const dividers = display.paths.filter(path => path.strokeWidth === 0.1).flatMap(path => path.segments.slice(0, 1)).filter(segment => segment.kind === "move").map(segment => segment.y);
+    const edges = points.length ? [Math.max(...points.map(point => point.y)), ...dividers, Math.min(...points.map(point => point.y))] : [];
+    const rows = edges.slice(1).map((bottom, index) => ({x: left, y: bottom, width: right - left, height: edges[index]! - bottom}));
+    return {...display, rows};
   } finally {await fs.destroy();}
 }
 
@@ -72,8 +79,8 @@ test(`HTML cellspacing composes with padding and borders across three columns (f
         zero.glyphs.slice(16).map(glyph => [glyph.unicode, glyph.matrix[4]]), "following tables retain their horizontal layout");
       assert.equal(display.paths.some(path => path.strokeColor), border === 'border="1"');
       if (border === 'border="1"') {
-        const rows = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
-        const zeroRows = zero.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
+        const rows = display.rows;
+        const zeroRows = zero.rows;
         assert.equal(rows.length, 2);
         for (const [rowIndex, row] of rows.entries()) {
           // Three columns have four spacing contributions, including the trailing edge.
@@ -90,11 +97,9 @@ test(`HTML cellspacing participates in fixed-width constraints (file)`, async ()
     const displays = [];
     for (const [attribute] of cases) displays.push(await convert(
       `<table border="1" width="${width}" cellpadding="0" ${attribute} ${style}><tr><td>AAAA</td><td>Z</td></tr><tr><td>B</td><td>Q</td></tr></table>`, "file"));
-    const zero = displays[0]!, zeroRow = zero.paths[0]!.segments[0]!;
-    assert.ok(zeroRow.kind === "rect");
+    const zero = displays[0]!, zeroRow = zero.rows[0]!;
     for (const [index, display] of displays.entries()) {
-      const row = display.paths[0]!.segments[0]!;
-      assert.ok(row.kind === "rect");
+      const row = display.rows[0]!;
       near(row.width, width === 1 ? zeroRow.width + 3 * cases[index]![1] : 225);
       near(display.glyphs[4]!.matrix[4], display.glyphs[6]!.matrix[4]);
       near(display.glyphs[0]!.matrix[4], zero.glyphs[0]!.matrix[4]);

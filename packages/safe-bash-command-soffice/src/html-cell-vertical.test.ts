@@ -19,7 +19,14 @@ async function convert(body: string, route: "command" | "file") {
     assert.deepEqual(await readFuseFile(fs, "/input.html"), source);
     const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf"));
     assert.equal(pdf.pageCount, 1);
-    return pdf.getPage(0).evaluateDisplayList();
+    const display = pdf.getPage(0).evaluateDisplayList();
+    const points = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "move" || segment.kind === "line"));
+    const left = Math.min(...points.map(point => point.x)) + 0.375;
+    const right = Math.max(...points.map(point => point.x)) - 0.375;
+    const dividers = display.paths.filter(path => path.strokeWidth === 0.1).flatMap(path => path.segments.slice(0, 1)).filter(segment => segment.kind === "move").map(segment => segment.y);
+    const edges = points.length ? [Math.max(...points.map(point => point.y)), ...dividers, Math.min(...points.map(point => point.y))] : [];
+    const rows = edges.slice(1).map((bottom, index) => ({x: left, y: bottom, width: right - left, height: edges[index]! - bottom}));
+    return {...display, rows};
   } finally {await fs.destroy();}
 }
 const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 0.01, `${actual} != ${expected}`);
@@ -64,7 +71,7 @@ for (const route of ["command", "file"] as const) {
     near(baseline("Z"), baseline("CC"));
     near(baseline("DD") - baseline("Q"), 6.9);
     near(baseline("FF") - baseline("R"), 13.8);
-    const rows = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
+    const rows = display.rows;
     assert.equal(rows.length, 2);
     near(rows[1]!.y + rows[1]!.height, rows[0]!.y);
     assert.ok(display.glyphs.slice(7, 12).every(glyph => glyph.bbox[3] < rows[0]!.y));
@@ -79,8 +86,7 @@ for (const route of ["command", "file"] as const) {
       assert.equal(display.images.length, 1);
       assert.deepEqual(display.paths, control.paths);
       assert.deepEqual(display.glyphs, control.glyphs);
-      const row = display.paths[0]!.segments[0]!;
-      assert.ok(row.kind === "rect");
+      const row = display.rows[0]!;
       const padding = 1.4;
       near(control.images[0]!.matrix[5] - picture.matrix[5], (row.height - padding * 2 - 0.75 - 0.15 - 15) * factor);
       assert.deepEqual(picture.matrix.slice(0, 4), [15, 0, 0, 15]);

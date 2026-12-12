@@ -46,10 +46,10 @@ for (const route of ["command", "file"] as const) {
     near(glyphs[0]!.baselineY - glyphs[2]!.baselineY, 3.6 + 22.55);
     near(glyphs[2]!.baselineY - glyphs[4]!.baselineY, 5.05 + 11.25);
     near(glyphs[4]!.baselineY - glyphs[5]!.baselineY, 13.8);
-    const row = paths.flatMap(path => path.segments).find(segment => segment.kind === "rect");
-    assert.ok(row?.kind === "rect");
-    assert.ok(glyphs[5]!.baselineY - 2.55 >= row.y + 1.4 - 0.001, "final descenders clear the row's bottom padding");
-    assert.ok(glyphs[6]!.baselineY < row.y, "following row clears all text");
+    const divider = paths.find(path => path.strokeWidth === 0.1)?.segments[0];
+    assert.ok(divider?.kind === "move");
+    assert.ok(glyphs[5]!.baselineY - 2.55 >= divider.y + 1.4 - 0.001, "final descenders clear the row's bottom padding");
+    assert.ok(glyphs[6]!.baselineY < divider.y, "following row clears all text");
   });
 
   for (const largeWord of ["Two", "Three"]) test(`HTML cell measures mixed fonts when ${largeWord} wraps (${route})`, async () => {

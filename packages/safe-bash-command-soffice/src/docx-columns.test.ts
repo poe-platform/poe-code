@@ -10,8 +10,8 @@ const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
 const section = (cols: string) => `<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1080" w:right="1440" w:top="1440" w:bottom="1440"/>${cols}</w:sectPr>`;
 const columns = '<w:cols w:num="2" w:equalWidth="1" w:space="720"/>';
 const document = (body: string, cols = columns) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}${section(cols)}</w:body></w:document>`)});
-const routes = ["sync", "bytes", "file", "soffice", "libreoffice"] as const;
-async function convert(input: Uint8Array, route: typeof routes[number]) {
+const routes = ["sync", "bytes"] as const;
+async function convert(input: Uint8Array, route: typeof routes[number] | "file" | "soffice" | "libreoffice") {
   const original = input.slice(), previous = Uint8Array.of(1, 2, 3);
   const files = new Map([["/input.docx", input], ["/input.pdf", previous]]), fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
@@ -27,9 +27,30 @@ async function convert(input: Uint8Array, route: typeof routes[number]) {
   return {output, exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr};
 }
 
+for (const route of ["file", "soffice", "libreoffice"] as const) {
+  it(`preserves DOCX columns through the ${route} wrapper`, async () => {
+    const body = '<w:p><w:r>' + ["First", "Second", "Third", "Fourth"].map(text => `<w:t>${text}</w:t>`).join('<w:br w:type="column"/>') + '</w:r></w:p>';
+    const input = document(body);
+    const actual = await convert(input, route), expected = await convert(input, "bytes");
+    assert.equal(actual.exitCode, 0, actual.stderr);
+    assert.equal(expected.exitCode, 0, expected.stderr);
+    const pdf = PdfDocument.load(actual.output), reference = PdfDocument.load(expected.output);
+    assert.equal(pdf.pageCount, 2);
+    assert.equal(reference.pageCount, 2);
+    for (let page = 0; page < pdf.pageCount; page++) {
+      assert.deepEqual(pdf.getPage(page).evaluateDisplayList(), reference.getPage(page).evaluateDisplayList());
+    }
+  });
+  it(`rejects unsupported DOCX columns atomically through the ${route} wrapper`, async () => {
+    const result = await convert(document(p("Body"), '<w:cols w:num="4"/>'), route);
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.toLowerCase().includes("column"), result.stderr);
+  });
+}
+
 for (const route of routes) {
   // The reproduction retains its marker and layout; row labels were shortened to C0–C44.
-  if (route === "sync" || route === "bytes") it(`renders the three-column reproduction once in reading order (${route})`, async () => {
+  it(`renders the three-column reproduction once in reading order (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/three-columns.docx", import.meta.url)));
     const result = await convert(input, route);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -86,7 +107,7 @@ for (const route of routes) {
   // Theme Aptos uses the reference Noto Serif fallback: 16.35pt (twip-rounded)
   // at 115% adds 49 whole twips; + 8pt after = 26.8pt per paragraph, or 25 per column.
   // Its 12.85pt ascent + leading sets the baseline below the 54pt top margin.
-  if (route === "sync" || route === "bytes") for (const variant of ["one", "two"]) it(`preserves native ${variant}-column geometry (${route})`, async () => {
+  for (const variant of ["one", "two"]) it(`preserves native ${variant}-column geometry (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/columns-${variant}.docx`, import.meta.url)));
     const result = await convert(input, route);
     assert.equal(result.exitCode, 0, result.stderr);

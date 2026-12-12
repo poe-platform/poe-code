@@ -202,6 +202,22 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       }
     }
     async function sourceValue(node: PdfCosNode | undefined) { return (await document.lookup(node))?.value; }
+    async function destination(node: PdfCosNode): Promise<PdfCosNode> {
+      let value = await sourceValue(node);
+      if (value?.kind !== "string" && value?.kind !== "name") return node;
+      const name = value.kind === "string" ? decodePdfString(value) : value.decoded;
+      const catalog = await sourceValue(document.crossReference.rootRef);
+      if (catalog?.kind !== "dict") return node;
+      const legacy = await sourceValue(dictGet(catalog, "Dests"));
+      let target = legacy?.kind === "dict" ? dictGet(legacy, name) : undefined;
+      if (!target) {
+        const names = await sourceValue(dictGet(catalog, "Names"));
+        if (names?.kind === "dict") target = await document.annotationNamedDestination(dictGet(names, "Dests"), name);
+      }
+      value = await sourceValue(target);
+      if (value?.kind === "dict") value = await sourceValue(dictGet(value, "D"));
+      return value?.kind === "array" ? value : node;
+    }
     async function targetDict(node: PdfCosNode): Promise<PdfCosDict | undefined> {
       let depth = 0;
       while (node.kind === "ref") { await checkpoint(++depth); const value = await store.get(node.objectNumber); if (!value) return undefined; node = value.value; }
@@ -283,7 +299,13 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       if (node.kind === "array") { const items = []; for (const item of node.items) items.push(await clone(item, depth + 1, content)); return cosArray(items); }
       if (node.kind === "dict") {
         const type = dictGet(node, "Type"), pageTree = type?.kind === "name" && (type.decoded === "Page" || type.decoded === "Pages");
-        const entries = []; for (const entry of node.entries) { if (pageTree && entry.key.decoded === "Parent") continue; entries.push({ key: { ...entry.key }, value: await clone(entry.value, depth + 1, pageTree && entry.key.decoded === "Contents") }); }
+        const action = await sourceValue(dictGet(node, "S"));
+        const entries = [];
+        for (const entry of node.entries) {
+          if (pageTree && entry.key.decoded === "Parent") continue;
+          const value = formState && (entry.key.decoded === "Dest" || (entry.key.decoded === "D" && action?.kind === "name" && action.decoded === "GoTo")) ? await destination(entry.value) : entry.value;
+          entries.push({ key: { ...entry.key }, value: await clone(value, depth + 1, pageTree && entry.key.decoded === "Contents") });
+        }
         return { kind: "dict", entries };
       }
       return node;

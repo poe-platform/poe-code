@@ -1518,6 +1518,20 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             pageNumber: number;
         }> = [];
         const wholeDocumentCat = operation === "cat" && opArgs.every(arg => handles.has(arg));
+        const destinations = new Map<PdfDocument, Map<number, number>>();
+        for (const [position, sel] of selections.entries()) {
+            if (++cooperativeWork % 64 === 0) yield;
+            const source = handles.get(sel.handle) ?? primaryDoc;
+            let map = destinations.get(source);
+            if (!map) { map = new Map(); destinations.set(source, map); }
+            if (!map.has(sel.pageNumber - 1)) map.set(sel.pageNumber - 1, position);
+        }
+        const pageReferences = new Map<number, ReturnType<typeof cosRef>>();
+        const pageReference = (position: number) => {
+            let reference = pageReferences.get(position);
+            if (!reference) { reference = resultDoc.cos.allocateObject({ kind: "null" }); pageReferences.set(position, reference); }
+            return reference;
+        };
         const fieldCopies = new Map<PdfDocument, { occurrences: Map<number, number>; forms: Map<number, Map<number, ReturnType<typeof cosRef>>> }>();
         for (let sIdx = 0; sIdx < selections.length; sIdx++) {
             if (++cooperativeWork % 64 === 0)
@@ -1530,7 +1544,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             state.occurrences.set(sel.pageNumber, occurrence + 1);
             let formState = state.forms.get(occurrence);
             if (!formState) { formState = new Map(); state.forms.set(occurrence, formState); }
-            const [copied] = yield* resultDoc.copyPagesFromSteps(srcDoc, [sel.pageNumber - 1], { formState });
+            const [copied] = yield* resultDoc.copyPagesFromSteps(srcDoc, [sel.pageNumber - 1], { formState, pageReferences: [pageReference(sIdx)], pageDestination: index => { const position = destinations.get(srcDoc)!.get(index); return position === undefined ? undefined : pageReference(position); } });
             if (copied && sel.rotation) {
                 const currentRot = copied.getRotation();
                 const rawRot = sel.rotation.kind === "absolute"

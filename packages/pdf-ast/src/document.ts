@@ -246,6 +246,9 @@ export class PdfDocument {
   *copyPagesFromSteps(sourceDoc: PdfDocument, indices: readonly number[], options: {
     /** Collect first copied object identities across batches for later catalog copying. */
     pageMap?: Map<number, PdfCosRef>;
+    /** Reserved output page identities for a cross-batch assembly. */
+    pageReferences?: readonly PdfCosRef[];
+    pageDestination?: (index: number) => PdfCosRef | undefined;
     /** PDFtk field identities for one source occurrence; key zero is its namespace. */
     formState?: Map<number, PdfCosRef>;
     /** Copy source catalog and application trailer entries using the selected page identities. */
@@ -271,12 +274,12 @@ export class PdfDocument {
       const targetPages = dictGet(this.cos.resolveDict(this.cos.rootRef)!, "Pages");
       if (sourcePages?.kind === "ref" && targetPages?.kind === "ref") memo.set(sourcePages.objectNumber, targetPages);
     }
-    const sourcePageObjNums = new Set<number>();
+    const sourcePageObjNums = new Map<number, number>();
     for (let i = 0; i < sourceDoc.getPageCount(); i++) {
       if (++work % 16 === 0) yield;
 
       const number = sourceDoc.getPage(i).ref.objectNumber;
-      sourcePageObjNums.add(number);
+      sourcePageObjNums.set(number, i);
       const previous = options.pageMap?.get(number);
       if (previous) memo.set(number, previous);
     }
@@ -288,7 +291,7 @@ export class PdfDocument {
       if (++work % 16 === 0) yield;
 
       const srcPage = sourceDoc.getPage(idx);
-      const pageRef = this.cos.allocateObject({ kind: "null" });
+      const pageRef = options.pageReferences?.[targetPageRefs.length] ?? this.cos.allocateObject({ kind: "null" });
       targetPageRefs.push(pageRef);
       if (!memo.has(srcPage.ref.objectNumber)) memo.set(srcPage.ref.objectNumber, pageRef);
     }
@@ -317,6 +320,9 @@ export class PdfDocument {
       if (node.kind === "ref") {
         const original = sourceDoc.cos.objects.get(node.objectNumber);
         if (!original || original.generationNumber !== node.generationNumber) return { kind: "null" };
+        if (options.pageDestination && sourcePageObjNums.has(node.objectNumber)) {
+          return options.pageDestination(sourcePageObjNums.get(node.objectNumber)!) ?? { kind: "null" };
+        }
         const existing = memo.get(node.objectNumber);
         if (existing) return existing;
         if (sourcePageObjNums.has(node.objectNumber)) {
@@ -345,7 +351,7 @@ export class PdfDocument {
         return cosArray(yield* cloneItems(node.items));
       }
       if (node.kind === "dict") {
-        const typeEntry = dictGet(node, "Type");
+        const typeEntry = dictGet(node, "Type"), action = sourceDoc.cos.resolve(dictGet(node, "S"));
         const isPageTreeNode =
           typeEntry?.kind === "name" &&
           (typeEntry.decoded === "Page" || typeEntry.decoded === "Pages");
@@ -354,7 +360,8 @@ export class PdfDocument {
           if (isPageTreeNode && entry.key.decoded === "Parent") continue;
           newEntries.push({
             key: { ...entry.key },
-            value: (yield* cloneNode(entry.value)),
+            value: (yield* cloneNode(options.formState && (entry.key.decoded === "Dest" || (entry.key.decoded === "D" && action?.kind === "name" && action.decoded === "GoTo"))
+              ? resolveDestination(sourceDoc, entry.value) ?? entry.value : entry.value)),
           });
         }
         return { kind: "dict", entries: newEntries };
@@ -994,10 +1001,7 @@ export class PdfDocument {
   }
 }
 
-export function resolveDestinationPageIndex(
-  doc: PdfDocument,
-  destOrActionNode: PdfCosNode | undefined
-): number | undefined {
+function resolveDestination(doc: PdfDocument, destOrActionNode: PdfCosNode | undefined): PdfCosNode | undefined {
   const cos = doc.cos;
   let node = cos.resolve(destOrActionNode);
   if (!node) return undefined;
@@ -1066,6 +1070,11 @@ export function resolveDestinationPageIndex(
     }
   }
 
+  return node?.kind === "array" ? node : undefined;
+}
+
+export function resolveDestinationPageIndex(doc: PdfDocument, destOrActionNode: PdfCosNode | undefined): number | undefined {
+  const cos = doc.cos, node = resolveDestination(doc, destOrActionNode);
   if (node?.kind === "array" && node.items.length > 0) {
     const first = node.items[0]!;
     if (first.kind === "ref") {

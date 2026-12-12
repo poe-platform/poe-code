@@ -529,6 +529,8 @@ pub(in super::super) struct PageOutput {
     // PDFtk shares fields across pages of one source occurrence; repeated pages
     // use another occurrence and receive a numeric parent on name collision.
     pdftk_fields: Option<BTreeMap<ObjectId, usize>>,
+    pdftk_pages: Vec<usize>,
+    pdftk_destinations: BTreeMap<ObjectId, usize>,
     optional_content: bool,
     pages: Vec<usize>,
     outlines: Vec<(String, usize)>,
@@ -545,6 +547,8 @@ impl PageOutput {
         Self {
             form: None,
             pdftk_fields: None,
+            pdftk_pages: Vec::new(),
+            pdftk_destinations: BTreeMap::new(),
             optional_content: false,
             pages: vec![],
             outlines: Vec::new(),
@@ -747,6 +751,7 @@ impl PageOutput {
                 cairo: None,
                 selected_fields: BTreeMap::new(),
                 reused_fields: BTreeSet::new(),
+                destinations: BTreeMap::new(),
             };
             if let Some(value) = trailer.get(b"Info") {
                 if let Some(id) = value.reference() { copy.ids.insert(id, 3); }
@@ -831,6 +836,19 @@ impl PageOutput {
             )
             .ok_or(INVALID)?;
         let mut sources = BTreeMap::from([(primary, (source, BTreeSet::new()))]);
+        // Reserve the complete selection before copying links to later pages.
+        let mut destinations = BTreeMap::<&str, BTreeMap<ObjectId, usize>>::new();
+        for (handle, number, _) in selected {
+            if !sources.contains_key(handle.as_str()) {
+                sources.insert(handle, (open(handle)?, BTreeSet::new()));
+            }
+            let source = &sources[handle.as_str()].0;
+            let id = *source.pages.get(number.checked_sub(1).ok_or(INVALID)?).ok_or(INVALID)?;
+            let reference = output.bodies.len() + 1;
+            output.bodies.push(Vec::new());
+            output.pdftk_pages.push(reference);
+            destinations.entry(handle).or_default().entry(id).or_insert(reference);
+        }
         let mut field_copies = BTreeMap::<(&str, usize), BTreeMap<ObjectId, usize>>::new();
         let mut occurrences = BTreeMap::<(&str, usize), usize>::new();
         let mut used = Vec::new();
@@ -850,6 +868,7 @@ impl PageOutput {
             let occurrence = occurrences.entry((handle.as_str(), index)).or_default();
             let key = (handle.as_str(), *occurrence);
             *occurrence += 1;
+            output.pdftk_destinations = destinations.remove(handle.as_str()).ok_or(INVALID)?;
             output.pdftk_fields = Some(field_copies.remove(&key).unwrap_or_default());
             output
                 .copy_pages(
@@ -861,6 +880,7 @@ impl PageOutput {
                     None,
                 )
                 .ok_or(INVALID)?;
+            destinations.insert(handle, std::mem::take(&mut output.pdftk_destinations));
             field_copies.insert(key, output.pdftk_fields.take().ok_or(INVALID)?);
             let id = *output.pages.last().ok_or(INVALID)?;
             for (title, level, destination) in &doc.bookmarks {
@@ -974,13 +994,13 @@ impl PageOutput {
         let page_offset = self.pages.len();
         let mut ids = BTreeMap::new();
         for i in selection.clone() {
-            let n = self.bodies.len() + 1;
+            let n = if let Some(&reserved) = self.pdftk_pages.get(self.pages.len()) { reserved }
+                else { self.bodies.push(vec![]); self.bodies.len() };
             let id = *source.pages.get(i)?;
             if source.objects.xref.contains_key(&id) {
                 ids.entry(id).or_insert(n);
             }
             self.pages.push(n);
-            self.bodies.push(vec![]);
         }
         if whole_document {
             for (title, _, page) in source.objects.outlines(&source.catalog, &source.pages)? {
@@ -1005,7 +1025,9 @@ impl PageOutput {
                 self.attachments.push((name, encoded));
             }
         }
+        let destinations = if self.pdftk_fields.is_some() { source.objects.named_destinations(&source.catalog)? } else { BTreeMap::new() };
         let mut copy = Copy {
+            destinations,
             objects: &mut source.objects,
             tree: &source.tree,
             ids,
@@ -1220,6 +1242,7 @@ struct Copy<'c, 'a> {
     cairo: Option<CairoPdfLayout>,
     selected_fields: BTreeMap<ObjectId, Value<'a>>,
     reused_fields: BTreeSet<ObjectId>,
+    destinations: BTreeMap<String, Value<'a>>,
 }
 
 impl<'a> Copy<'_, 'a> {
@@ -1626,9 +1649,48 @@ impl<'a> Copy<'_, 'a> {
         Some(Value::Dict(entries))
     }
 
-    fn value(&mut self, value: &Value<'_>, out: &mut Vec<u8>, depth: usize) -> Option<()> {
+    fn value(&mut self, value: &Value<'a>, out: &mut Vec<u8>, depth: usize) -> Option<()> {
+        if depth > 128 { return None; }
+        // Visit inline dictionaries too: encode_value's callback only sees references.
+        if self.output.pdftk_fields.is_some() {
+            match value {
+                Value::Array(items) => {
+                    out.extend_from_slice(b"[ ");
+                    for item in items { self.value(item, out, depth + 1)?; out.push(b' '); }
+                    out.push(b']');
+                    return Some(());
+                }
+                Value::Dict(entries) => {
+                    let goto = value.get(b"S").and_then(|v| self.objects.resolve(v)).is_some_and(|v| v.word() == Some(b"/GoTo"));
+                    out.extend_from_slice(b"<<\n");
+                    for (key, original) in entries {
+                        out.push(b'/'); out.extend_from_slice(key); out.push(b' ');
+                        // Annotation ownership follows this occurrence, not a link's first target.
+                        if key.as_ref() == b"P"
+                            && let Some(number) = original.reference().filter(|id| self.tree.contains_key(id)).and_then(|id| self.ids.get(&id)) {
+                            writeln!(out, "{number} 0 R").ok()?;
+                            continue;
+                        }
+                        let mut target = None;
+                        if key.as_ref() == b"Dest" || (goto && key.as_ref() == b"D") {
+                            if let Some(name) = self.objects.resolve(original).and_then(|v| super::pdf_fields::text(&v)) {
+                                target = self.destinations.get(&name).and_then(|v| self.objects.resolve(v));
+                                if let Some(Value::Dict(_)) = target {
+                                    target = target.as_ref()?.get(b"D").and_then(|v| self.objects.resolve(v));
+                                }
+                            }
+                        }
+                        let resolved = target.as_ref().filter(|v| matches!(v, Value::Array(_))).unwrap_or(original);
+                        self.value(resolved, out, depth + 1)?; out.push(b'\n');
+                    }
+                    out.extend_from_slice(b">>");
+                    return Some(());
+                }
+                _ => (),
+            }
+        }
         encode_value(value, out, depth, &mut |id, out, depth| {
-            if let Some(n) = self.ids.get(id).or_else(|| self.output.pdftk_fields.as_ref().and_then(|fields| fields.get(id))) {
+            if let Some(n) = self.output.pdftk_destinations.get(id).or_else(|| self.ids.get(id)).or_else(|| self.output.pdftk_fields.as_ref().and_then(|fields| fields.get(id))) {
                 write!(out, "{n} 0 R").ok()?;
             } else if self.tree.contains_key(id) {
                 out.extend_from_slice(b"null");

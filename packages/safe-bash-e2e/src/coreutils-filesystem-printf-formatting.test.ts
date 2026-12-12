@@ -473,9 +473,10 @@ describe("safe-bash E2E: coreutils filesystem, printf, numfmt, shuf, truncate, i
       const r = await h.exec(String.raw`
         mkdir -p -m 750 /workspace/a/b/c
         stat -c '%a' /workspace/a/b/c
+        # Keep the harness cwd nonempty so rmdir -p stops at /workspace.
+        mkdir -p /workspace/keep
         rmdir -p /workspace/a/b/c
         test ! -e /workspace/a && echo "rmdir-p-ok"
-        mkdir -p /workspace/keep
         printf 'one\n' > /workspace/keep/1.txt
         printf 'two\n' > /workspace/keep/2.txt
         printf 'n\ny\n' | rm -i /workspace/keep/1.txt /workspace/keep/2.txt 2>/dev/null

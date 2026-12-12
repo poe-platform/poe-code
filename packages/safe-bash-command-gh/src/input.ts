@@ -63,10 +63,7 @@ export function createGhInput(context: CommandContext, limits: GhLimits) {
     },
   };
   // Optimized reads bypass open admission and per-chunk accounting.
-  delete fs.readChild;
-  delete fs.readAll;
-  delete fs.openReadRange;
-  delete fs.openSnapshot;
+  for (const name of ["readChild", "readAll", "openReadRange", "openSnapshot"]) Reflect.deleteProperty(fs, name);
   let stdin: Promise<Uint8Array> | undefined;
   const readStdinBytes = () => stdin ??= (async () => {
     const chunks: Uint8Array[] = [];

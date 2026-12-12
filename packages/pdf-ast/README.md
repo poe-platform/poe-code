@@ -1161,6 +1161,13 @@ caller backing to establish their output length. `streamMode: "compress"` or
 `"uncompress"` decodes and rewrites each payload through caller staging; the same
 option is available on `saveRetainedDocumentChunks`. Consume each object's stream
 before advancing and keep the source/document open until iteration ends.
+Use `decodeLevel: "none"` to preserve encoded streams during uncompression, or
+`"generalized"` to decode general-purpose filters while preserving RunLength
+streams and filter chains containing RunLength. `"specialized"`, `"all"`, and
+an omitted level retain the existing RunLength decoding behavior. The same
+option applies to retained page copying and buffered saves. Content normalization
+can still decode Flate at `"none"`; it preserves RunLength at `"none"` and
+`"generalized"`, including when decoded bytes were previously cached.
 `maxObjects`, `maxStreamBytes` and `signal` govern admission and cancellation.
 This low-level COS path preserves the graph; it does not flatten page trees or
 encrypt output. `findPdfStartXref(source, options)` locates the latest cross-reference

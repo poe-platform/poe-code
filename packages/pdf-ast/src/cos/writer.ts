@@ -33,6 +33,8 @@ export interface SerializeCosOptions {
   readonly idArray?: PdfCosArray | undefined;
   readonly version?: string | undefined;
   readonly normalizeContent?: boolean | undefined;
+  /** Restrict stream decoding; omitted preserves the existing decoding behavior. */
+  readonly decodeLevel?: "none" | "generalized" | "specialized" | "all" | undefined;
   readonly qdf?: boolean | undefined;
   readonly objectStreams?: "preserve" | "disable" | "generate" | undefined;
   readonly linearize?: boolean | undefined;
@@ -263,6 +265,22 @@ function* serializeCosDocumentOutput(options: SerializeCosStreamOptions): Genera
   if (options.normalizeContent) {
     const objects = new Map(sorted.map(object => [object.objectNumber, object]));
     const seen = new Set<number>();
+    if (options.decodeLevel === "none" || options.decodeLevel === "generalized") {
+      for (const object of objects.values()) {
+        if (object.value.kind !== "stream") continue;
+        const filter = dictGet(object.value.dict, "Filter") ?? dictGet(object.value.dict, "F");
+        const resolved = filter?.kind === "ref" ? objects.get(filter.objectNumber)?.value : filter;
+        for (const item of resolved?.kind === "array" ? resolved.items : [resolved]) {
+          const name = item?.kind === "ref" ? objects.get(item.objectNumber)?.value : item;
+          if (name?.kind !== "name" || (name.decoded !== "RunLengthDecode" && name.decoded !== "RL")) continue;
+          // Cached decoded bytes must not bypass the requested filter restriction.
+          const value = { ...object.value }; delete value.decodedBytes;
+          objects.set(object.objectNumber, { ...object, value });
+          seen.add(object.objectNumber);
+          break;
+        }
+      }
+    }
     function normalize(node: PdfCosNode | undefined): void {
       if (node?.kind === "ref") {
         if (seen.has(node.objectNumber)) return;

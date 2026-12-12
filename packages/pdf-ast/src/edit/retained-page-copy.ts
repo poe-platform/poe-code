@@ -14,7 +14,7 @@ import { PdfMutableObjectStore } from "../cos/mutable-object-store.js";
 import { PdfNameIndex } from "../cos/name-index.js";
 import { PdfReferenceSet } from "../cos/reference-set.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
-import { serializeCosNodeBytes, serializeCosNodeChunks } from "../cos/writer.js";
+import { serializeCosNodeBytes, serializeCosNodeChunks, type SerializeCosOptions } from "../cos/writer.js";
 import { serializeRetainedCosDocumentChunks } from "../cos/retained-writer.js";
 import { PdfFileSource } from "../source.js";
 import { PdfError } from "../errors.js";
@@ -30,6 +30,7 @@ export interface CopyRetainedPageOptions {
   readonly objectStreams?: "generate" | "disable" | "preserve";
   /** Emit streams decoded by earlier edits without their encoded filters. */
   readonly normalizeContent?: boolean;
+  readonly decodeLevel?: SerializeCosOptions["decodeLevel"];
   /** Flate-compress unfiltered streams, preserving existing encoded streams. */
   readonly compressStreams?: boolean;
   readonly uncompressStreams?: boolean;
@@ -263,21 +264,23 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         }
         let value = await clone(originalValue, depth + 1, content);
         if (original.stream) {
-          let uncompress = options.uncompressStreams;
-          if (uncompress && original.value.kind === "dict") {
+          let uncompress = options.uncompressStreams && options.decodeLevel !== "none";
+          let normalize = options.normalizeContent;
+          if ((uncompress || normalize) && original.value.kind === "dict") {
             const filter = await sourceValue(dictGet(original.value, "Filter") ?? dictGet(original.value, "F"));
             for (const item of filter?.kind === "array" ? filter.items : [filter]) {
               const name = await sourceValue(item);
               if (name?.kind === "name" && pdfImageCodec(name.decoded)) uncompress = false;
+              if (name?.kind === "name" && (name.decoded === "RunLengthDecode" || name.decoded === "RL") && (options.decodeLevel === "none" || options.decodeLevel === "generalized")) uncompress = normalize = false;
             }
           }
-          const decode = uncompress || (options.normalizeContent && (original.decoded || content));
+          const decode = uncompress || (normalize && (original.decoded || content));
           const input = document.objects.decodeStream(original.objectNumber, original.generationNumber, { raw: !decode });
           const compress = options.compressStreams && !options.normalizeContent && value.kind === "dict" && !dictGet(value, "Filter");
           // Only transformed streams need staging to discover their length.
           // Unchanged encoded bytes flow straight into the owned output store.
           const source = compress ? await stageDeflatedPdf(input, storage, signal)
-            : document.encryption || decode ? await PdfFileSource.fromStream(storage.fs, storage.directory, options.normalizeContent && content ? normalizeContentChunks(input, storage, signal) : input, { signal }) : undefined;
+            : document.encryption || decode ? await PdfFileSource.fromStream(storage.fs, storage.directory, normalize && content ? normalizeContentChunks(input, storage, signal) : input, { signal }) : undefined;
           const length = source?.size ?? original.stream.end - original.stream.start;
           let streamFailed = false;
           try {

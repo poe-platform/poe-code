@@ -2,7 +2,7 @@ import { mergeFormResourcesSteps, renameFormAppearance } from "./edit/form-defau
 import { applicationTrailer } from "./cos/application-trailer.js";
 import { drainWork, drainWorkAsync } from "./work.js";
 import { parseCosDocumentSteps } from "./cos/parser.js";
-import { serializeCosDocumentSteps, serializeCosDocumentChunks, appendIncrementalRevisionChunks, type PdfOutputStorage } from "./cos/writer.js";
+import { serializeCosDocumentSteps, serializeCosDocumentChunks, appendIncrementalRevisionChunks, type PdfOutputStorage, type SerializeCosOptions } from "./cos/writer.js";
 import { encryptCosDocumentSteps, prepareEncryptedCosDocumentSteps } from "./cos/security.js";
 import {
   cosArray,
@@ -52,6 +52,7 @@ export interface SavePdfOptions {
   readonly removeUnreferencedObjects?: boolean | undefined;
   readonly linearize?: boolean | undefined;
   readonly normalizeContent?: boolean | undefined;
+  readonly decodeLevel?: SerializeCosOptions["decodeLevel"];
   readonly qdf?: boolean | undefined;
   readonly objectStreams?: "preserve" | "disable" | "generate" | undefined;
   readonly incremental?: boolean | undefined;
@@ -956,7 +957,7 @@ export class PdfDocument {
     }
     yield* serializeCosDocumentChunks({
       trailer: this.cos.trailer, objects, rootRef: this.cos.rootRef, infoRef: this.cos.infoRef, idArray: this.cos.idArray, version: this.cos.version,
-      qdf: options.qdf, normalizeContent: options.normalizeContent, objectStreams: options.objectStreams, linearize: options.linearize,
+      qdf: options.qdf, normalizeContent: options.normalizeContent, decodeLevel: options.decodeLevel, objectStreams: options.objectStreams, linearize: options.linearize,
       chunkBytes: options.chunkBytes, maxOutputBytes: options.maxOutputBytes, signal,
     }, storage);
   }
@@ -990,7 +991,7 @@ export class PdfDocument {
       infoRef: this.cos.infoRef,
       idArray: this.cos.idArray,
       version: this.cos.version,
-      qdf: options.qdf, normalizeContent: options.normalizeContent,
+      qdf: options.qdf, normalizeContent: options.normalizeContent, decodeLevel: options.decodeLevel,
       objectStreams: options.objectStreams,
       linearize: options.linearize,
     }));

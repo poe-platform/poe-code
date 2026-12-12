@@ -10,9 +10,11 @@ import type { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
 import type { PdfIndexStorage } from "./object-index.js";
 import type { PdfRetainedOutputObject } from "./retained-writer.js";
+import type { SerializeCosOptions } from "./writer.js";
 
 export interface PdfRetainedObjectsOptions {
   readonly normalizeContent?: boolean;
+  readonly decodeLevel?: SerializeCosOptions["decodeLevel"];
   readonly compressStreams?: boolean;
   readonly streamMode?: "preserve" | "compress" | "uncompress";
   /** Number of live indirect objects admitted before parsing their values. */
@@ -77,18 +79,20 @@ export async function* retainedCosObjects(document: PdfRetainedDocument, storage
         finally { await staged.close().catch(error => { if (!failed) throw error; }); }
         continue;
       }
-      let uncompress = options.streamMode === "uncompress";
-      if (uncompress && object.value.kind === "dict") {
+      let uncompress = options.streamMode === "uncompress" && options.decodeLevel !== "none";
+      let normalize = options.normalizeContent;
+      if ((uncompress || normalize) && object.value.kind === "dict") {
         const filter = dictGet(object.value, "Filter") ?? dictGet(object.value, "F");
         const resolved = filter?.kind === "ref" ? (await document.lookup(filter))?.value : filter;
         for (const item of resolved?.kind === "array" ? resolved.items : [resolved]) {
           const name = item?.kind === "ref" ? (await document.lookup(item))?.value : item;
           if (name?.kind === "name" && pdfImageCodec(name.decoded)) uncompress = false;
+          if (name?.kind === "name" && (name.decoded === "RunLengthDecode" || name.decoded === "RL") && (options.decodeLevel === "none" || options.decodeLevel === "generalized")) uncompress = normalize = false;
         }
       }
-      if ((uncompress || (options.normalizeContent && (object.decoded || await contents.has(entry.objectNumber)))) && object.value.kind === "dict") {
+      if ((uncompress || (normalize && (object.decoded || await contents.has(entry.objectNumber)))) && object.value.kind === "dict") {
         const input = document.objects.decodeStream(entry.objectNumber, generationNumber);
-        const chunks = options.normalizeContent && await contents.has(entry.objectNumber) ? normalizeContentChunks(input, storage, signal, maxStreamBytes) : input;
+        const chunks = normalize && await contents.has(entry.objectNumber) ? normalizeContentChunks(input, storage, signal, maxStreamBytes) : input;
         const decoded = await PdfFileSource.fromStream(storage.fs, storage.directory, chunks, { ...(signal ? { signal } : {}), maxInputBytes: maxStreamBytes });
         let failed = false;
         try {

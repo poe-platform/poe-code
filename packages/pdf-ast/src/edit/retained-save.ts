@@ -8,7 +8,7 @@ import { PdfReferenceSet } from "../cos/reference-set.js";
 import { retainedCosObjects } from "../cos/retained-objects.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import { pdfOutputStreamDictionary, serializeRetainedCosDocumentChunks } from "../cos/retained-writer.js";
-import { serializeCosNodeChunks } from "../cos/writer.js";
+import { serializeCosNodeChunks, type SerializeCosOptions } from "../cos/writer.js";
 import { PdfError } from "../errors.js";
 import type { PdfRetainedDocument } from "../retained-document.js";
 
@@ -27,6 +27,7 @@ export interface SaveRetainedDocumentOptions {
   readonly qdf?: boolean;
   /** Retained snapshots keep their encoded streams; normalization prevents packing. */
   readonly normalizeContent?: boolean;
+  readonly decodeLevel?: SerializeCosOptions["decodeLevel"];
   /** Flate-compress unfiltered streams, preserving existing encoded streams. */
   readonly compressStreams?: boolean;
   /** Decode and rewrite every stream using caller-backed staging. */
@@ -137,7 +138,7 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
     if (object.stream) { yield encoder.encode("\nstream\n"); yield* object.stream.chunks; yield encoder.encode("\nendstream"); }
   }
   try {
-    for await (const object of retainedCosObjects(document, storage, { ...(options.compressStreams ? { compressStreams: true } : {}), ...(options.streamMode ? { streamMode: options.streamMode } : {}), ...(options.normalizeContent ? { normalizeContent: true } : {}), ...(options.maxObjects === undefined ? {} : { maxObjects: options.maxObjects }), ...(options.maxOutputBytes === undefined ? {} : { maxStreamBytes: options.maxOutputBytes }), signal })) {
+    for await (const object of retainedCosObjects(document, storage, { decodeLevel: options.decodeLevel, ...(options.compressStreams ? { compressStreams: true } : {}), ...(options.streamMode ? { streamMode: options.streamMode } : {}), ...(options.normalizeContent ? { normalizeContent: true } : {}), ...(options.maxObjects === undefined ? {} : { maxObjects: options.maxObjects }), ...(options.maxOutputBytes === undefined ? {} : { maxStreamBytes: options.maxOutputBytes }), signal })) {
       const type = object.value.kind === "dict" ? dictGet(object.value, "Type") : undefined;
       // Members are expanded separately into the mutable store. Replaying their
       // old container would expose stale definitions alongside edited objects.

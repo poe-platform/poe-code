@@ -1,4 +1,4 @@
-import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createByteCodec } from "@poe-code/compression";
 import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
@@ -9,10 +9,69 @@ import { parseCosDocument } from "./parser.js";
 import { serializeCosDocument } from "./writer.js";
 import { serializeRetainedCosDocumentChunks } from "./retained-writer.js";
 import { saveRetainedDocumentChunks } from "../edit/retained-save.js";
+import { copyRetainedPagesChunks } from "../edit/retained-page-copy.js";
 import { retainedCosObjects } from "./retained-objects.js";
 import { prepareEncryptedCosDocumentSteps } from "./security.js";
 import { encodeAsciiHex } from "./filters.js";
 import { cosArray, cosDict, cosName, cosNull, cosNumber, cosStream, cosString, dictGet, dictSet } from "../ast.js";
+
+it.each(["buffered", "buffered-stream", "buffered-qdf", "retained", "copy"])("honors explicit decode levels while preserving omitted defaults: %s", async route => {
+  const plain = new Uint8Array([113, 13, 10, 81]), normalized = new Uint8Array([113, 10, 81]);
+  const runLength = new Uint8Array([3, 113, 13, 10, 81, 128]);
+  const chain = cosStream(runLength, { compress: true }).rawBytes, flate = cosStream(plain, { compress: true }).rawBytes;
+  const original = PdfDocument.create();
+  for (const [bytes, filter] of [
+    [runLength, cosName("RunLengthDecode")], [runLength, cosName("RL")],
+    [chain, cosArray([cosName("FlateDecode"), cosName("RunLengthDecode")])], [flate, cosName("FlateDecode")]
+  ] as const) dictSet(original.addPage().pageDict, "Contents", original.cos.allocateObject(cosStream(bytes, { dict: cosDict({ Filter: filter }) })));
+  const input = original.save(), fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", input);
+  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
+  const document = await PdfRetainedDocument.open(source, storage);
+  try {
+    // Native QPDF 12.4.2 controls; omitted options retain the library's existing behavior.
+    for (const [decodeLevel, normalizeContent, expected] of [
+      [undefined, false, [plain, plain, plain, plain]],
+      [undefined, true, [normalized, normalized, normalized, normalized]],
+      ["none", false, [runLength, runLength, chain, flate]],
+      ["none", true, [runLength, runLength, chain, normalized]],
+      ["generalized", false, [runLength, runLength, chain, plain]],
+      ["generalized", true, [runLength, runLength, chain, normalized]],
+      ["specialized", false, [plain, plain, plain, plain]],
+      ["specialized", true, [normalized, normalized, normalized, normalized]],
+      ["all", false, [plain, plain, plain, plain]],
+      ["all", true, [normalized, normalized, normalized, normalized]]
+    ] as const) {
+      if (route.startsWith("buffered") && !normalizeContent) continue;
+      const options = { normalizeContent, ...(decodeLevel ? { decodeLevel } : {}) };
+      let output: Uint8Array;
+      if (route.startsWith("buffered")) {
+        const buffered = PdfDocument.load(input);
+        for (const object of buffered.cos.objects.values()) if (object.value.kind === "stream") buffered.cos.decodeStream(object.value);
+        if (route === "buffered-stream") {
+          const bytes = []; for await (const chunk of buffered.saveStream(options)) bytes.push(chunk);
+          output = new Uint8Array(Buffer.concat(bytes));
+        } else output = buffered.save({ ...options, qdf: route === "buffered-qdf" });
+      } else {
+        const chunks = route === "copy"
+          ? copyRetainedPagesChunks(document, [0, 1, 2, 3], storage, { ...options, uncompressStreams: true })
+          : saveRetainedDocumentChunks(document, storage, { ...options, streamMode: "uncompress" });
+        const bytes = []; for await (const chunk of chunks) bytes.push(chunk);
+        output = new Uint8Array(Buffer.concat(bytes));
+      }
+      const reopened = PdfDocument.load(output);
+      const actual = reopened.getPages().map(page => {
+        const content = reopened.cos.resolve(dictGet(page.pageDict, "Contents"));
+        const stream = content?.kind === "array" ? reopened.cos.resolve(content.items[0]) : content;
+        if (stream?.kind !== "stream") throw new Error("Missing stream");
+        return stream.rawBytes;
+      });
+      expect(actual, `${decodeLevel}/${normalizeContent}`).toEqual(expected);
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
+    }
+  } finally { await document.close(); await source.close(); }
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
 
 it.each(["ordinary", "encrypted", "explicit-crypt", "object-stream"])("rewrites all %s COS objects with exact serializer bytes", async mode => {
   const original = PdfDocument.create(); original.addPage([100, 200]).drawText("Retained rewrite", { x: 10, y: 20 });

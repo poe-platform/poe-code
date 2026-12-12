@@ -56,6 +56,22 @@ function mathInk(box: DocxMathBox) {
   return Number.isFinite(left) ? {left, right, top} : {left: 0, right: box.width, top: box.ascent};
 }
 
+/** Italic rectangles include glyph bearings and nested ornaments. */
+function mathBounds(box: DocxMathBox) {
+  if (!box.runs.length) return {left: 0, right: box.width};
+  let left = Infinity, right = -Infinity;
+  for (const run of box.runs) {
+    const ink = run.symbol || run.scaleX !== undefined ? mathInk({...box, runs: [run], bars: []}) : undefined;
+    const text = ink ?? docxMathTextBounds(run.text, run.size * docxMathSize, run.italic);
+    left = Math.min(left, ink ? ink.left : run.x + text.left / docxMathSize);
+    right = Math.max(right, ink ? ink.right : run.x + text.right / docxMathSize);
+  }
+  for (const bar of box.bars) {
+    left = Math.min(left, bar.x); right = Math.max(right, bar.x + bar.width);
+  }
+  return {left, right};
+}
+
 /** AS_CHARACTER formulas are centered in the surrounding text's ascent/descent. */
 export function docxMathRise(math: DocxMathBox, ascent: number, descent: number): number {
   return (ascent - descent - (math.ascent - math.descent) * docxMathSize) / 2;
@@ -285,15 +301,18 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       const children = properties ? node.children.slice(1) : node.children;
       if (properties?.children.length || !children.length || children.some(child => child.localName !== "e")) unsupported("eqArr properties or rows");
       const rows = children.map(child => visit(child, size, normal));
-      const width = Math.max(...rows.map(row => row.width)), gap = size * 0.05;
+      const bounds = rows.map(mathBounds);
+      const width = Math.max(...bounds.map(row => row.right - row.left)), gap = size * 0.05;
       const height = rows.reduce((sum, row) => sum + row.ascent + row.descent, 0) + gap * (rows.length - 1);
       // Center the stack on the math axis; each row reserves its full bounds.
       let top = height / 2 + size * 0.3;
-      for (const row of rows) {
+      for (const [index, row] of rows.entries()) {
         const baseline = top - row.ascent;
-        place(row, (width - row.width) / 2, baseline);
+        const ink = bounds[index]!;
+        place(row, (width - ink.left - ink.right) / 2, baseline);
         top = baseline - row.descent - gap;
       }
+      box.width = width;
     } else if (node.localName === "m") {
       const properties = node.children[0]?.localName === "mPr" ? node.children[0] : undefined;
       const rows = properties ? node.children.slice(1) : node.children;
@@ -304,20 +323,7 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       const cells = rows.map(row => row.children.map(cell => visit(cell, size, normal)));
       // SmMatrixNode sizes and centers columns by italic rectangles: advance
       // boxes expanded by ink bearings, including nested ornaments.
-      const bounds = cells.map(row => row.map(cell => {
-        if (!cell.runs.length) return {left: 0, right: cell.width};
-        let left = Infinity, right = -Infinity;
-        for (const run of cell.runs) {
-          const ink = run.symbol || run.scaleX !== undefined ? mathInk({...cell, runs: [run], bars: []}) : undefined;
-          const text = ink ?? docxMathTextBounds(run.text, run.size * docxMathSize, run.italic);
-          left = Math.min(left, ink ? ink.left : run.x + text.left / docxMathSize);
-          right = Math.max(right, ink ? ink.right : run.x + text.right / docxMathSize);
-        }
-        for (const bar of cell.bars) {
-          left = Math.min(left, bar.x); right = Math.max(right, bar.x + bar.width);
-        }
-        return {left, right};
-      }));
+      const bounds = cells.map(row => row.map(mathBounds));
       const widths = Array.from({length: columns}, (_, column) => Math.max(...bounds.map(row => row[column]!.right - row[column]!.left)));
       const ascents = cells.map(row => Math.max(...row.map(cell => cell.ascent)));
       const descents = cells.map(row => Math.max(...row.map(cell => cell.descent)));

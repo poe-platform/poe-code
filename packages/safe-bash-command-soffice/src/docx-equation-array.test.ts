@@ -83,3 +83,54 @@ it(`preserves equation array source and destination on ${failure}`, async () => 
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
   } finally { await backing.destroy(); }
 });
+
+// Actual Matbee 2.7.2 / LibreOffice WASM 24.8.8 exports, paired with their inputs.
+for (const name of ["math-array-zero", "math-array-three", "math-equation-array"])
+it(`matches WASM relative equation row origins without changing pitch (${name})`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/math-array/${name}.docx`, import.meta.url)));
+  const reference = PdfDocument.load(readFileSync(new URL(`./fixtures/math-array/${name}-wasm.pdf`, import.meta.url)))
+    .getPage(0).evaluateDisplayList().glyphs;
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/input.docx", input);
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.docx"]),
+      signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
+    assert.equal(result.exitCode, 0);
+    const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf"));
+    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    assert.equal(glyphs.map(g => g.unicode).join(""), reference.map(g => g.unicode).join(""));
+    assert.equal(pdf.extractText("raw").split(/\s+/).join(""), reference.map(g => g.unicode).join(""));
+    const starts = glyphs.map((g, i) => i === 0 || g.baselineY !== glyphs[i - 1]!.baselineY ? i : -1).filter(i => i >= 0);
+    for (const i of starts) {
+      const actual = glyphs[i]!.matrix[4] - glyphs[0]!.matrix[4];
+      const expected = reference[i]!.matrix[4] - reference[0]!.matrix[4];
+      assert.ok(Math.abs(actual - expected) < 0.1, `row ${i}: relative origin ${actual}, expected ${expected}`);
+      assert.ok(Math.abs((glyphs[0]!.baselineY - glyphs[i]!.baselineY) -
+        (reference[0]!.baselineY - reference[i]!.baselineY)) < 0.03, "unchanged row pitch");
+    }
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+  } finally { await fs.destroy(); }
+});
+
+for (const rows of [["111", "4444", "2"], ["f", "xxx", "j"]])
+it(`centers a wider middle row with glyph bearings (${rows.join(",")})`, () => {
+  const input = document(array(rows.map(run)), '<w:r><w:t>Before</w:t></w:r>', '<w:r><w:t>After</w:t></w:r>');
+  const files = new Map([["/input.docx", input]]);
+  const result = runSofficeCliSync(["--convert-to", "pdf", "/input.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const pdf = PdfDocument.load(files.get("/input.pdf")!);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(glyphs.map(g => g.unicode).join(""), `Before${rows.join("")}After`);
+  const math = glyphs.slice(6, -5);
+  const starts = [0, rows[0]!.length, rows[0]!.length + rows[1]!.length];
+  // Digit offsets from the WASM control, reordered to put its widest row in the middle.
+  // Italic metric rectangles (pt): f=[-0.5,5.35], xxx=[-0.75,16.55], j=[-1.9,3.7].
+  const offsets = rows[0] === "111" ? [3.5, 0, 9.1] : [5.475, 0, 7];
+  for (const [i, start] of starts.entries()) {
+    assert.ok(Math.abs(math[start]!.matrix[4] - math[starts[1]!]!.matrix[4] - offsets[i]!) < 0.1);
+    if (i) assert.ok(Math.abs(math[starts[i - 1]!]!.baselineY - math[start]!.baselineY - 13.892) < 0.01);
+  }
+  assert.ok(glyphs[5]!.bbox[2] < Math.min(...math.map(g => g.bbox[0])), "preceding prose clears ink");
+  assert.ok(glyphs.at(-5)!.bbox[0] >= Math.max(...math.map(g => g.bbox[2])), "following prose clears ink");
+});

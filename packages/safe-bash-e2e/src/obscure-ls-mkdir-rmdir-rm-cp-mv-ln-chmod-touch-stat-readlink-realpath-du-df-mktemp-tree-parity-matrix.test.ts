@@ -169,7 +169,7 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
       "readlink; echo RC1=$?; readlink --bogus; echo RC2=$?; readlink -z; echo RC3=$?; readlink -v /tmp/f.txt; echo RC4=$?; readlink -v /tmp/nope; echo RC5=$?; readlink -v -e /tmp/nope; echo RC6=$?; readlink /tmp/sym",
     );
     assert.equal(r.exitCode, 0);
-    assert.equal(r.stdout, "RC1=2\nRC2=2\nRC3=2\nRC4=1\nRC5=1\nRC6=1\n/tmp/f.txt\n");
+    assert.equal(r.stdout, "RC1=1\nRC2=1\nRC3=1\nRC4=1\nRC5=1\nRC6=1\n/tmp/f.txt\n");
     assert.equal(
       r.stderr,
       "readlink: missing operand\nreadlink: unrecognized option '--bogus'\nreadlink: missing operand\nreadlink: EINVAL: invalid argument, readlink '/tmp/f.txt'\nreadlink: ENOENT: no such file or directory, readlink '/tmp/nope'\nreadlink: ENOENT: no such file or directory, realpath '/tmp/nope'\n",

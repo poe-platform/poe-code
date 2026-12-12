@@ -44,8 +44,8 @@ it(`renders both scripts to the left of the base (${mode}, ${sample})`, async ()
     assert.ok(Math.abs(sub.at(-1)!.bbox[2] - sup.at(-1)!.bbox[2]) < 0.2, "different widths align at their right edges");
     if (sample === "reference") {
       // Attached LibreOffice WASM: C at x=97.5; 6 at x=93.7, y=-2.8; 14 at x=90, y=6 (relative baselines).
-      assert.ok(Math.abs(base.matrix[4] - sup[0]!.matrix[4] - 7.5) < 0.2);
-      assert.ok(Math.abs(base.matrix[4] - sub[0]!.matrix[4] - 3.8) < 0.2);
+      assert.ok(Math.abs(base.matrix[4] - sup[0]!.matrix[4] - 7.5) < 0.06);
+      assert.ok(Math.abs(base.matrix[4] - sub[0]!.matrix[4] - 3.8) < 0.06);
       assert.ok(Math.abs(sup[0]!.baselineY - base.baselineY - 6) < 0.15);
       assert.ok(Math.abs(base.baselineY - sub[0]!.baselineY - 2.8) < 0.15);
     } else {

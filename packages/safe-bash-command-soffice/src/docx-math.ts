@@ -540,19 +540,20 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       if (properties?.children.length || children.length !== 3 || lower?.localName !== "sub" ||
           upper?.localName !== "sup" || operand?.localName !== "e") unsupported("sPre properties or operands");
       const base = visit(operand, size, normal), sub = visit(lower, size * 0.6, normal), sup = visit(upper, size * 0.6, normal);
-      const width = Math.max(sub.width, sup.width);
-      // LibreOffice's left scripts use 60% size and share their right edge.
-      // Reserve the wider script before the base; keep its baseline independent.
-      place(base, width + size * 0.025, 0);
+      const subBounds = mathBounds(sub), supBounds = mathBounds(sup);
+      const edge = Math.max(subBounds.right - subBounds.left, supBounds.right - supBounds.left);
+      // SmRect::AlignTo(Left) joins each script's italic right edge to
+      // the base's italic left edge, including nested fraction borders.
+      place(base, edge - mathBounds(base).left, 0);
       // SmSubSupNode keeps the complete lower script below its separation
       // line. Retain the scalar's rounded baseline and move taller boxes down
       // by their extra ascent; their descent then reserves the following line.
       const scriptAscent = size * 0.6 * docxFontAscent(docxMathSize, false, false, docxMathFont) / docxMathSize;
-      place(sub, width - sub.width, -size * 2.8 / 12 - Math.max(0, sub.ascent - scriptAscent));
+      place(sub, edge - subBounds.right, -size * 2.8 / 12 - Math.max(0, sub.ascent - scriptAscent));
       // SmSubSupNode top-aligns upper scripts, then keeps their complete
       // rectangle above the body's 40% delimiter, including nested fractions.
       const top = base.alignTop ?? base.ascent, bottom = base.alignBottom ?? -base.descent;
-      place(sup, width - sup.width, Math.max(top - (sup.alignTop ?? sup.ascent) + size * 0.2,
+      place(sup, edge - supBounds.right, Math.max(top - (sup.alignTop ?? sup.ascent) + size * 0.2,
         bottom + (top - bottom) * 0.4 + sup.descent));
     } else if (["sSup", "sSub", "sSubSup", "f"].includes(node.localName)) {
       const fraction = node.localName === "f";

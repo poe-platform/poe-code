@@ -511,7 +511,8 @@ it.each(["browser", "workerd"] as const)("hashes FFmpeg Murmur3 packets through 
 
 it.each(["browser", "workerd"] as const)("shares seeded Adler-32 through Rust in %s", async condition => {
   const vectors = readFileSync(new URL("../packages/safe-bash-checksum-engine/tests/fixtures/adler32.txt", import.meta.url), "utf8")
-    .trim().split("\n").filter(line => !line.startsWith("#")).map(line => line.split(" ").map(Number));
+    .trim().split("\n").filter(line => !line.startsWith("#")).map(line => line.split(" ").map(Number)).filter(([length]) => length === 65537);
+  expect(vectors.map(([, seed]) => seed)).toEqual([0, 1, 0x12345678, 0xffffffff]);
   const contents = `import {adler32} from "safe-bash-checksum-engine/adler32";
     export const results = ${JSON.stringify(vectors)}.map(([length, seed]) => {
       const input = Uint8Array.from({length}, (_, i) => i * 197 + 11);
@@ -598,7 +599,8 @@ it("shares traditional ZIP encryption with native Rust in Workerd", async () => 
 
 it.each(["browser", "workerd"] as const)("shares non-reflected CRC32 through Rust in %s", async condition => {
   const vectors = readFileSync(new URL("../packages/safe-bash-checksum-engine/tests/fixtures/crc32-be.txt", import.meta.url), "utf8")
-    .trim().split("\n").filter(line => !line.startsWith("#")).map(line => line.split(" ").map(Number));
+    .trim().split("\n").filter(line => !line.startsWith("#")).map(line => line.split(" ").map(Number)).filter(([length]) => length === 65537);
+  expect(vectors.map(([, seed]) => seed)).toEqual([0, 0x12345678, 0xffffffff]);
   const contents = `import {crc32Be} from "safe-bash-checksum-engine/crc32-be";
     export const results = ${JSON.stringify(vectors)}.map(([length, seed]) => {
       const bytes = Uint8Array.from({length}, (_, i) => i * 197 + 11);

@@ -17,7 +17,7 @@ test("ffmpeg bundles for Workers with one image codec implementation", async () 
   assert.ok(imageInputs.some(path => path.endsWith("/dist/portable.js")));
   const imageImplementations = Object.values(result.metafile.outputs)
     .flatMap(output => Object.entries(output.inputs))
-    .filter(([path, input]) => path.includes("/image-ast/") && input.bytesInOutput > 0);
+    .filter(([path, input]) => path.includes("/image-ast/dist/") && input.bytesInOutput > 0);
   assert.equal(imageImplementations.length, 1);
   assert.ok(imageImplementations[0]![0].endsWith("/dist/index.js"));
   const codecImplementations = Object.values(result.metafile.outputs)

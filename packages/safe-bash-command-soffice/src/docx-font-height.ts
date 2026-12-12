@@ -143,3 +143,27 @@ export function docxMathNumeralLayout(text: string, size: number) {
     (run.positions[previous]!.xAdvance - run.glyphs[previous]!.advanceWidth) * scale / 2;
   return {origins, width: x * scale};
 }
+
+/** Writer's PDF reference device uses 720 dpi. Liberation faces deliberately
+ * use descent-derived decorations (FontsDontUseUnderlineMetrics); other faces
+ * use their OpenType underline metrics. Positions are PDF stroke centers. */
+export function docxDoubleUnderline(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont) {
+  const {font} = metrics(bold, italic, family, resolved);
+  const scale = size * 10 / font.unitsPerEm;
+  let width: number, first: number, second: number;
+  if (font.familyName && ["Liberation Sans", "Liberation Serif", "Liberation Mono"].includes(font.familyName)) {
+    const ascent = Math.round(font.ascent * scale), descent = Math.round(-font.descent * scale);
+    const boundedDescent = Math.min(descent || Math.max(1, Math.trunc(ascent / 10)), Math.trunc(ascent / 3));
+    width = Math.max(1, Math.trunc((boundedDescent * 16 + 50) / 100));
+    const gap = Math.max(width, 1 + Math.trunc(720 / 150));
+    first = Math.trunc(descent / 2) + 1 - Math.max(1, Math.trunc(gap / 2)) - width;
+    second = first + gap + width;
+  } else {
+    const thickness = font.underlineThickness * scale;
+    width = Math.ceil(thickness * 2 / 3);
+    first = Math.ceil(-font.underlinePosition * scale - thickness / 2);
+    second = first + width * 2;
+  }
+  const center = Math.trunc(width / 2);
+  return {width: width / 10, offsets: [-(first + center) / 10, -(second + center + width) / 10]};
+}

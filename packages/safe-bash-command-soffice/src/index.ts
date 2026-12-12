@@ -1,7 +1,8 @@
+import { createTrueTypeFontHandle } from "@poe-code/pdf-ast";
 import { DocxStoryLines } from "./docx-stories.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
-import { docxFontDescent, docxHighlightMetrics, docxFontHeight, docxParagraphAscent, docxDoubleStrikeWidth, docxFontStrike, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
+import { docxFontDescent, docxHighlightMetrics, docxFontHeight, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrikeWidth, docxFontStrike, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
 import { docxTableProperties } from "./docx-table-properties.js";
 import { docxEmbeddedFont, docxPdfFont } from "./docx-pdf-font.js";
 import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertical.js";
@@ -1285,7 +1286,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               page.drawText(" ", {x, y, size: spaceSize, font, color: spaceColor});
               const advance = font.widthOfTextAtSize(" ", spaceSize) + wordSpacing;
               const underlinePaint = active?.underlineColor;
-              for (let line = 1; line <= (active?.underline ?? 0); line++) page.drawLine({x1: x, x2: x + advance, y1: y + spaceSize * (active?.underlineOffset ?? -0.1) * line, y2: y + spaceSize * (active?.underlineOffset ?? -0.1) * line, stroke: underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : spaceColor, strokeWidth: spaceSize * 0.05});
+              const doubleUnderline = active?.underline === 2 ? docxDoubleUnderline(spaceSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
+              for (const offset of doubleUnderline?.offsets ?? (active?.underline ? [spaceSize * (active.underlineOffset ?? -0.1)] : [])) page.drawLine({x1: x, x2: x + advance, y1: y + offset, y2: y + offset, stroke: underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : spaceColor, strokeWidth: doubleUnderline?.width ?? spaceSize * 0.05});
               const strike = active?.fontStrike ? docxFontStrike(spaceSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
               for (const offset of docxStrikeOffsets(active?.strike)) {
                 const lineY = y + (strike ? Math.round(strike.offset * 20) / 20 : spaceSize * offset);
@@ -1357,7 +1359,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   const advance = font.widthOfTextAtSize(segment.text, segment.size);
                   // Default Helvetica AFM underline metrics; Writer imports retain their own offset.
                   const underlinePaint = active?.underlineColor ?? paint;
-                  for (let line = 1; line <= (active?.underline ?? 0); line++) page.drawLine({x1: x, x2: x + advance, y1: y + rise + segment.size * (active?.underlineOffset ?? -0.1) * line, y2: y + rise + segment.size * (active?.underlineOffset ?? -0.1) * line, stroke: underlinePaint ? rgb(Number.parseInt(underlinePaint.slice(0, 2), 16) / 255, Number.parseInt(underlinePaint.slice(2, 4), 16) / 255, Number.parseInt(underlinePaint.slice(4, 6), 16) / 255) : color, strokeWidth: segment.size * 0.05});
+                  const doubleUnderline = active?.underline === 2 ? docxDoubleUnderline(segment.size, bold, italic, active.fontFamily) : undefined;
+                  for (const offset of doubleUnderline?.offsets ?? (active?.underline ? [segment.size * (active.underlineOffset ?? -0.1)] : [])) page.drawLine({x1: x, x2: x + advance, y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(Number.parseInt(underlinePaint.slice(0, 2), 16) / 255, Number.parseInt(underlinePaint.slice(2, 4), 16) / 255, Number.parseInt(underlinePaint.slice(4, 6), 16) / 255) : color, strokeWidth: doubleUnderline?.width ?? segment.size * 0.05});
                   const strike = active?.fontStrike ? docxFontStrike(segment.size, bold, italic, active.fontFamily) : undefined;
                   for (const offset of docxStrikeOffsets(active?.strike)) {
                     const lineY = y + rise + (strike ? Math.round(strike.offset * 20) / 20 : segment.size * offset);

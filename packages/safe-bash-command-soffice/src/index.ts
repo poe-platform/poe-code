@@ -1173,6 +1173,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         return {width, decimal: decimal ?? width};
       };
       const lineWidths: number[] = [];
+      const tabPositions = new Map<number, number>();
       const manualBreaks = new Set<number>();
       const lineIndent = (first: boolean) => (block.indent?.left ?? 0) + (first ? block.indent?.firstLine ?? 0 : 0);
       const lineWidth = (first: boolean) => layout.contentWidth - lineIndent(first) - (block.indent?.right ?? 0);
@@ -1201,6 +1202,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (char === "\t" && tabStops) {
               const span = measureTab(offset + 1, styleIndex);
               units = (nextDocxTab(tabStops, lineIndent(lines.length === 0) + units / unitScale, layout.contentWidth, span.width, span.decimal) - lineIndent(lines.length === 0)) * unitScale;
+              tabPositions.set(offset, units / unitScale);
               line += (line ? " " : "") + "\t";
               space = 0; whitespace = true; offset += char.length; continue;
             }
@@ -1346,8 +1348,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (tabStops && word === "\t") {
               finishLink();
               offset = text.indexOf("\t", offset) + 1;
-              const span = measureTab(offset, styleIndex);
-              const next = left() + nextDocxTab(tabStops, x - left(), layout.contentWidth, span.width, span.decimal);
+              const next = lineLeft + tabPositions.get(offset - 1)!;
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset - 1) styleIndex++;
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset - 1 ? styles[styleIndex] : undefined;
               const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;

@@ -966,6 +966,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (await words.get(BigInt(end * 9 + 7)) === 1n) {
           hasTab = true;
           units = (await tabPosition(end, lineIndent(firstLine) + units / unitScale) - lineIndent(firstLine)) * unitScale;
+          // Tabs reuse the natural-height slot for their measured line-relative position.
+          await words.set(BigInt(end * 9 + 8), BigInt(Math.round(units)));
           end++; continue;
         }
         const next = Number(await words.get(BigInt(end * 9 + 2)));
@@ -1195,7 +1197,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (await words.get(BigInt(word * 9 + 7)) === 1n) {
           paintedCharacter = "";
           await finishLink();
-          const next = columnLeft() + await tabPosition(word, x - columnLeft());
+          const next = lineLeft + Number(await words.get(BigInt(word * 9 + 8))) / unitScale;
           const offset = Number(await words.get(BigInt(word * 9)));
           while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
           const active = style && !style.done && style.value.start <= offset ? style.value : undefined;

@@ -23755,13 +23755,15 @@ test("qpdf split options match JavaScript parsing and preserve files on errors",
   const doc=PdfDocument.create(); for(let i=0;i<3;i++) doc.addPage();
   const input=doc.save();
   // Both JavaScript routes use decimal prefixes without native qpdf's integer
-  // bounds. Zero and NaN disable splitting; negative groups fail immediately.
+  // bounds. Empty defaults to one page; zero and NaN disable splitting;
+  // negative groups fail immediately.
   for(const [option,counts,expected] of [
-    ...["0","-0","junk","","+","\u00852","0x10"].map(value=>["--split-pages="+value,[3],["out.pdf"]]),
+    ...["0","-0","junk","+","\u00852","0x10"].map(value=>["--split-pages="+value,[3],["out.pdf"]]),
     ...["2junk","2.9","+2"," 2","\v2","\ufeff2"].map(value=>["--split-pages="+value,[2,1],["out-1-2.pdf","out-3-3.pdf"]]),
     ...["2147483647","2147483648","9223372036854775807","9223372036854775808"," 9223372036854775808junk","9".repeat(400)]
       .map(value=>["--split-pages="+value,[3],["out-1-3.pdf"]]),
     ["--split-pages",[1,1,1],["out-1.pdf","out-2.pdf","out-3.pdf"]],
+    ["--split-pages=",[1,1,1],["out-1.pdf","out-2.pdf","out-3.pdf"]],
     ["--split-pages=1e2",[1,1,1],["out-1.pdf","out-2.pdf","out-3.pdf"]],
   ]) {
     const bash=new RustWasmBash({cwd:"/",files:{"/in.pdf":input}});

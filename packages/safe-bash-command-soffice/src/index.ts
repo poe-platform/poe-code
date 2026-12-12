@@ -44,7 +44,7 @@ import { calculateMissingXlsxFormulas } from "./xlsx-formulas.js";
 import { docxImageCropEdges } from "./docx-image-crop.js";
 import { docxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
-import { docxImageDimension } from "./docx-image-size.js";
+import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotation.js";
 import { footnoteHeight, footnoteBaselines, validateNoteSetting, validateNoteElement } from "./docx-footnotes.js";
 import { DocxStoryContent, parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
@@ -577,6 +577,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         else if (run.localName === "br" && ["page", "column"].includes(attribute(run, "type") ?? "")) { flush(); blocks.push({kind: attribute(run, "type") === "column" ? "columnBreak" : "pageBreak"}); }
         else if (run.localName === "br" || run.localName === "cr") text += "\n";
         else if (run.localName === "drawing" || run.localName === "pict") {
+          const previousImage = !text && blocks.length > firstBlock ? blocks.at(-1) : undefined;
           flush();
           const blip = [...pptxElements(run, "blip")][0];
           const id = blip && attribute(blip, "embed");
@@ -584,6 +585,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           const path = relTargets.get(id), imageBytes = path ? entries.get(path) : undefined;
           if (!imageBytes) throw new Error("Missing referenced DOCX image");
           const pagePosition = pdf ? docxImageAnchor([...pptxElements(run, "anchor")]) : undefined;
+          const inline = pdf && !pagePosition ? [...pptxElements(run, "inline")][0] : undefined;
+          // Inline distance values are ignored by Writer; presence clears the default.
+          const imageMargins = inline ? {
+            left: attribute(inline, "distL") === undefined ? docxDefaultInlineDistance : 0,
+            right: attribute(inline, "distR") === undefined ? docxDefaultInlineDistance : 0
+          } : undefined;
           const extent = [...pptxElements(run, "extent"), ...pptxElements(run, "ext")][0];
           let width = docxImageDimension(extent && attribute(extent, "cx"), 432);
           let height = docxImageDimension(extent && attribute(extent, "cy"), 226.8);
@@ -608,7 +615,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           }
           const properties = [...pptxElements(run, "docPr")][0];
           const alt = properties ? [attribute(properties, "title"), attribute(properties, "descr")].filter(Boolean).join(" - ") : "";
-          blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, alt});
+          if (imageMargins && previousImage?.imageMargins) previousImage.imageContinues = true;
+          blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt});
         } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, smallCaps, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, uri})));
       }
       flush();

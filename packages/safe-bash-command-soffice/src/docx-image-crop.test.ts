@@ -10,7 +10,7 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const pixels = Uint8Array.from({length: 80 * 40 * 4}, (_, index) => index % 4 === 3 || index % 4 === (Math.floor(index / 4) % 80 < 40 ? 0 : 2) ? 255 : 0);
 const png = encodePng({width: 80, height: 40, data: pixels.slice()});
 function document(rectangle: string, width = 144, height = 72, fill = '<a:stretch><a:fillRect/></a:stretch>') {
-  const drawing = `<w:drawing><wp:inline><wp:extent cx="${width * 12700}" cy="${height * 12700}"/><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="image"/>${rectangle}${fill}</pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>`;
+  const drawing = `<w:drawing><wp:inline distL="0" distR="0"><wp:extent cx="${width * 12700}" cy="${height * 12700}"/><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="image"/>${rectangle}${fill}</pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:t>Before</w:t></w:r></w:p><w:p><w:r>${drawing}</w:r></w:p><w:p><w:r><w:t>After</w:t></w:r></w:p></w:body></w:document>`),
     "word/_rels/document.xml.rels": encode('<Relationships><Relationship Id="image" Target="media/image.png"/></Relationships>'),

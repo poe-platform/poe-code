@@ -15,7 +15,7 @@ const media = encodePng({width: 80, height: 40, data: pixels});
 function document(rotation?: string, scale = 1, extra = "") {
   return createStoredZipArchive({
     "word/document.xml": encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>' +
-      '<w:p><w:r><w:t>Before</w:t></w:r></w:p><w:p><w:r><w:drawing><wp:inline>' +
+      '<w:p><w:r><w:t>Before</w:t></w:r></w:p><w:p><w:r><w:drawing><wp:inline distL="0" distR="0">' +
       `<wp:extent cx="${1828800 * scale}" cy="${914400 * scale}"/><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="image"/></pic:blipFill><pic:spPr><a:xfrm${rotation === undefined ? "" : ` rot="${rotation}"`}><a:off x="0" y="0"/><a:ext cx="${1828800 * scale}" cy="${914400 * scale}"/></a:xfrm>${extra}</pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>` +
       '<w:p><w:r><w:t>After</w:t></w:r></w:p></w:body></w:document>'),
     "word/_rels/document.xml.rels": encode('<Relationships><Relationship Id="image" Target="media/image.png"/></Relationships>'),

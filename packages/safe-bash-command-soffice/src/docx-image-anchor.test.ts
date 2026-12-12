@@ -65,7 +65,7 @@ for (const mode of modes) it(`places floating pictures at page offsets without c
   const inline = await convert(mode, document());
   assert.equal(inline.exitCode, 0, inline.stderr);
   const display = PdfDocument.load(inline.output).getPage(0).evaluateDisplayList();
-  assert.deepEqual(display.images[0]!.matrix.slice(0, 5), [144, 0, 0, 72, 54]);
+  assert.deepEqual(display.images[0]!.matrix.slice(0, 5), [144, 0, 0, 72, 63.05]);
   assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "BeforeAfter");
   assert.equal(afterY! - display.glyphs.find(glyph => glyph.unicode === "A")!.baselineY, 84);
 });

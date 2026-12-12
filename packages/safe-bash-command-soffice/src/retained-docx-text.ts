@@ -37,7 +37,7 @@ import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxSt
 import { retainedDocxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxImageCrop } from "./docx-image-crop.js";
-import { docxImageDimension } from "./docx-image-size.js";
+import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation } from "./docx-image-rotation.js";
 import { docxPageBackground } from "./docx-page-background.js";
 import { docxMarginNames, type DocxPageSize, docxPageDimension, docxPageNumberStart } from "./docx-page-size.js";
@@ -1037,7 +1037,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       return false;
     };
     if (markup) await output.add(await literal(html ? `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(markup.title)}</title></head><body>\n` : docxDocumentPrefix));
-    const addImages = async (element: OfficeElement, inCell = false, trim = 0) => {
+    const addImages = async (element: OfficeElement, inCell = false, trim = 0, paragraphEnd = element.end) => {
       let textOffset = 0, previous = element.open;
       for await (const drawing of xml.elements(element.open + 1, element.end, ["drawing", "pict"])) {
         if (inCell) {
@@ -1058,6 +1058,21 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (!media && documentBlocks) throw new Error("Missing referenced DOCX image");
           if (media && documentBlocks) {
             const pagePosition = await retainedDocxImageAnchor(xml, drawing);
+            let margins: {left: number; right: number} | undefined, continues = false;
+            if (!pagePosition && !inCell) {
+              for await (const inline of xml.elements(drawing.open + 1, drawing.end, ["inline"], true, true)) {
+                // Inline distance values are ignored by Writer; presence clears the default.
+                margins = {
+                  left: await xml.attribute(inline, "distL") ? 0 : docxDefaultInlineDistance,
+                  right: await xml.attribute(inline, "distR") ? 0 : docxDefaultInlineDistance
+                };
+                break;
+              }
+              if (margins) for await (const next of xml.elements(drawing.end + 1, paragraphEnd, ["inline", "anchor", "pict", "t", "tab", "br", "cr", "oMath", "fldChar", "fldSimple", "sym"], true, true)) {
+                continues = await xml.name(next.name) === "inline";
+                break;
+              }
+            }
             let width = 432, height = 226.8;
             extent: for (const name of ["extent", "ext"]) {
               for await (const extent of xml.elements(drawing.open + 1, drawing.end, [name], true, true)) {
@@ -1111,7 +1126,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               break;
             }
             const alt = alternative.count ? await alternative.finish() : undefined;
-            await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, await docxImageCrop(xml, drawing), inCell ? undefined : pagePosition, inCell ? Math.max(0, textOffset - trim) : undefined, undefined, false, alt);
+            await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, await docxImageCrop(xml, drawing), inCell ? undefined : pagePosition, inCell ? Math.max(0, textOffset - trim) : undefined, margins, continues, alt);
           } else if (media) await addBlock({ position: 0, size: 0 }, false, true);
         }
       }
@@ -1428,7 +1443,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               else await addBlock(marked, await heading(block), false, block);
             }
           }
-          await addImages(element);
+          await addImages(element, false, 0, block.end);
         }
         if (documentBlocks && documentBlocks.snapshot().count === firstBlock)
           await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent, tabStops);

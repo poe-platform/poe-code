@@ -5,6 +5,32 @@ import { finalizePublicPackage, publicBundledManifest, removeDevelopmentArtifact
 vi.mock("node:fs", async () => ({ default: (await import("memfs")).fs }));
 
 describe("standalone public npm artifacts", () => {
+  it.each([
+    ["@poe-platform/safe-js", "dist"],
+    ["@poe-platform/safe-bash", "dist/node_modules/@poe-code/safe-js/dist"]
+  ])("omits duplicate NumberFormat build input from %s while keeping generated locales and types", (name, runtime) => {
+    const root = "/package";
+    const dependency = runtime + "/node_modules/@formatjs/intl-numberformat";
+    const retained = {
+      "package.json": JSON.stringify({ name }),
+      [runtime + "/intl-data/dist/numberformat.js"]: "all generated locale data",
+      [runtime + "/intl-data/dist/numberformat-engine.js"]: "generated runtime engine",
+      [runtime + "/intl-data/dist/numberformat-engine.d.ts"]: 'export { NumberFormat } from "@formatjs/intl-numberformat";',
+      [dependency + "/index.d.ts"]: "NumberFormat declarations",
+      [dependency + "/index.js"]: "NumberFormat runtime",
+      [dependency + "/LICENSE.md"]: "FormatJS license",
+      [runtime + "/node_modules/unrelated/locale-data/en.js"]: "other runtime locale data"
+    };
+    vol.reset();
+    vol.fromJSON(Object.fromEntries(Object.entries(retained).map(([filename, contents]) => [root + "/" + filename, contents])));
+    fs.mkdirSync(root + "/" + dependency + "/locale-data", { recursive: true });
+    fs.writeFileSync(root + "/" + dependency + "/locale-data/en.js", "original build input");
+    removeDevelopmentArtifacts(root);
+    expect(fs.existsSync(root + "/" + dependency + "/locale-data")).toBe(false);
+    for (const [filename, contents] of Object.entries(retained)) {
+      expect(fs.readFileSync(root + "/" + filename, "utf8")).toBe(contents);
+    }
+  });
   it("strips only debug sections from the Python runtime without changing its executable behavior", () => {
     const root = "/package";
     const executable = Buffer.from("0061736d010000000105016000017f0302010007070103616e7300000a06010400412a0b", "hex");

@@ -85,7 +85,13 @@ export function removeDevelopmentArtifacts(directory) {
         .some(suffix => entry.name.endsWith(suffix))) fs.rmSync(filename);
     }
   }
-  if (JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8")).name !== "@poe-platform/safe-bash") return;
+  const { name } = JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8"));
+  // SafeJS's generated numberformat.js contains every locale; these original
+  // files are build inputs. Keep the FormatJS engine, declarations and license.
+  if (name === "@poe-platform/safe-js") {
+    fs.rmSync(path.join(directory, "dist/node_modules/@formatjs/intl-numberformat/locale-data"), { recursive: true, force: true });
+  }
+  if (name !== "@poe-platform/safe-bash") return;
   shareBundledFontData(directory);
   const python = path.join(directory, "dist/node_modules/@antonz/python-wasi/dist/python.wasm");
   if (fs.existsSync(python)) {
@@ -94,6 +100,7 @@ export function removeDevelopmentArtifacts(directory) {
     if (stripped !== original) fs.writeFileSync(python, stripped);
   }
   fs.rmSync(path.join(directory, "dist/node_modules/@formatjs/intl-numberformat/locale-data"), { recursive: true, force: true });
+  fs.rmSync(path.join(directory, "dist/node_modules/@poe-code/safe-js/dist/node_modules/@formatjs/intl-numberformat/locale-data"), { recursive: true, force: true });
   const media = path.join(directory, "dist/node_modules/@poe-code/media-codecs");
   const mediaManifest = path.join(media, "package.json");
   if (fs.existsSync(mediaManifest)) {

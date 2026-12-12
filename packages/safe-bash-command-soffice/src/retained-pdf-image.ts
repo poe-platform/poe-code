@@ -106,5 +106,7 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
     position ||= start; size += bytes.length;
     await yieldTurn(signal);
   }
-  return {width: decoded.width, height: decoded.height, components: 3, jpeg, position, size, alpha: transparent ? alpha : 0};
+  // JPEG retains the decoded color space; the Flate payload always contains RGB.
+  const components = jpeg ? decoded.space === "b-w" || decoded.space === "grey16" ? 1 : decoded.space === "cmyk" ? 4 : 3 : 3;
+  return {width: decoded.width, height: decoded.height, components, jpeg, position, size, alpha: transparent ? alpha : 0};
 }

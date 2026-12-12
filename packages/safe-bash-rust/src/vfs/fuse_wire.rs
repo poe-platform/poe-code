@@ -45,6 +45,7 @@ fn entry(resources: &Mutex<Resources>, out: &mut Output, entry: &FuseEntry) -> R
 }
 
 impl Resources {
+    #[allow(deprecated, reason = "try_update requires Rust 1.95; MSRV is 1.88")]
     fn id() -> Result<u64, String> {
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT: AtomicU64 = AtomicU64::new(1);

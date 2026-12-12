@@ -96,7 +96,7 @@ pub(super) fn read(
         if stroke.line_cap == LineCap::Round
             || (stroke.line_cap == LineCap::Square && local(node) == "prstDash")
         {
-            for pair in stroke.dash.chunks_exact_mut(2) {
+            for pair in stroke.dash.as_chunks_mut::<2>().0 {
                 if pair[0] >= stroke.width {
                     pair[0] -= stroke.width;
                     pair[1] += stroke.width;

@@ -39,7 +39,7 @@ fn pdf_text(bytes: &[u8]) -> Vec<u16> {
         let little = bytes[0] == 0xff;
         let mut high = 0;
         let mut result = Vec::new();
-        for pair in bytes[2..].chunks_exact(2) {
+        for pair in bytes[2..].as_chunks::<2>().0 {
             let unit = if little { u16::from_le_bytes([pair[0], pair[1]]) } else { u16::from_be_bytes([pair[0], pair[1]]) };
             let code = match unit {
                 0xd800..=0xdbff => { high = 0x10000 + ((u32::from(unit) & 0x3ff) << 10); continue; }

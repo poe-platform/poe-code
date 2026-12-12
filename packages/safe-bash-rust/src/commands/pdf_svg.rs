@@ -505,7 +505,7 @@ pub(in crate::commands::archive) fn render_svg(
                 }
                 // SVG data images are decoded into RGB planes before admission.
                 for image in &mut images[first_image..] {
-                    for pixel in image.bytes.chunks_exact_mut(3) {
+                    for pixel in image.bytes.as_chunks_mut::<3>().0 {
                         let gray=(0.2126*f64::from(pixel[0])+0.7152*f64::from(pixel[1])+0.0722*f64::from(pixel[2])).round() as u8;
                         pixel.fill(gray);
                     }

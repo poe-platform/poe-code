@@ -274,7 +274,7 @@ impl Calculation<'_> {
                 sort_keys.extend((0..width).map(SortKey::Column));
                 directions.resize(width, true);
             } else {
-                for pair in args[3..].chunks_exact(2) {
+                for pair in args[3..].as_chunks::<2>().0 {
                     self.work = self.work.checked_sub(64)?;
                     let value = self.eval(&pair[0], pos, depth + 1, true)?;
                     if let Value::Error(e) | Value::LiteralError(e) = value {

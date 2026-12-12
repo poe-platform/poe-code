@@ -775,7 +775,7 @@ pub(in crate::commands::spreadsheet) fn chart_glow(
                 PathSegment::CurveTo(p) => p,
                 PathSegment::Close => continue,
             };
-            for p in points.chunks_exact(2) {
+            for p in points.as_chunks::<2>().0 {
                 bounds[0] = bounds[0].min(p[0] * 4. / 3.);
                 bounds[1] = bounds[1].min(p[1] * 4. / 3.);
                 bounds[2] = bounds[2].max(p[0] * 4. / 3.);

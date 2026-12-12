@@ -245,6 +245,7 @@ impl FuseFileSystem for ZipCheckerDescriptor {
                 return Err("ENOTSUP: ZIP checker open capability".into());
             }
             self.stat(&options.operation)?;
+            #[allow(deprecated, reason = "try_update requires Rust 1.95; MSRV is 1.88")]
             let id = self
                 .next_handle
                 .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))

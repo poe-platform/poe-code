@@ -74,6 +74,7 @@ impl Connection {
     fn send(&self, kind: u8, id: u32, payload: &[u8]) -> Result<(), String> {
         write_frame(&mut *self.writer.lock().unwrap(), kind, id, payload)
     }
+    #[allow(deprecated, reason = "try_update requires Rust 1.95; MSRV is 1.88")]
     fn next_id(&self) -> Result<u32, String> {
         self.next
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))

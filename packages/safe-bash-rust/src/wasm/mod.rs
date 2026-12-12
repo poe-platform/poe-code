@@ -199,17 +199,17 @@ impl Sessions {
     }
 }
 pub(super) fn valid_span(address: usize, length: usize) -> bool {
-    if address == 0 || length > isize::MAX as usize || address.checked_add(length).is_none() {
-        return false;
-    }
+    let valid = address != 0
+        && length <= isize::MAX as usize
+        && address.checked_add(length).is_some();
     #[cfg(target_arch = "wasm32")]
     {
-        return address as u64 + length as u64
-            <= core::arch::wasm32::memory_size(0) as u64 * 65_536;
+        valid && address as u64 + length as u64
+            <= core::arch::wasm32::memory_size(0) as u64 * 65_536
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        true
+        valid
     }
 }
 

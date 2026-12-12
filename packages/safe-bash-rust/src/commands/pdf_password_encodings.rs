@@ -90,13 +90,13 @@ pub(in super::super) fn candidates(bytes: &[u8]) -> Vec<Vec<u8>> {
     let text = match bytes {
         [0xfe, 0xff, rest @ ..] => Some(String::from_utf16_lossy(
             &rest
-                .chunks_exact(2)
+                .as_chunks::<2>().0.iter()
                 .map(|p| u16::from_be_bytes([p[0], p[1]]))
                 .collect::<Vec<_>>(),
         )),
         [0xff, 0xfe, rest @ ..] => Some(String::from_utf16_lossy(
             &rest
-                .chunks_exact(2)
+                .as_chunks::<2>().0.iter()
                 .map(|p| u16::from_le_bytes([p[0], p[1]]))
                 .collect::<Vec<_>>(),
         )),

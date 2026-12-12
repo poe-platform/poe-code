@@ -756,7 +756,7 @@ fn is_signal_ignored(sig_num: i32, env: &BTreeMap<String, String>) -> bool {
         return false;
     }
     let sname = signal_name(sig_num);
-    if env
+    env
         .get(&format!("\0trap_ignored__SIG{sname}"))
         .map(|v| v == "1")
         .unwrap_or(false)
@@ -764,10 +764,6 @@ fn is_signal_ignored(sig_num: i32, env: &BTreeMap<String, String>) -> bool {
             .get(&format!("\0trap_ignored__SIG{sig_num}"))
             .map(|v| v == "1")
             .unwrap_or(false)
-    {
-        return true;
-    }
-    false
 }
 
 pub fn advance_virtual_clock(ms: f64, env: &BTreeMap<String, String>) {

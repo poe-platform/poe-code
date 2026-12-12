@@ -6350,10 +6350,7 @@ fn is_expr_truthy(v: &str) -> bool {
         return false;
     }
     let rest = v.strip_prefix('-').unwrap_or(v);
-    if !rest.is_empty() && rest.bytes().all(|b| b == b'0') {
-        return false;
-    }
-    true
+    rest.is_empty() || !rest.bytes().all(|b| b == b'0')
 }
 
 fn parse_expr_int(v: &str) -> Option<(bool, &str)> {

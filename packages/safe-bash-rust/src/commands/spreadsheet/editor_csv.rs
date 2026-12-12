@@ -28,7 +28,7 @@ impl Spreadsheet {
             // The delimited reader removes one BOM. Keep this encoding marker
             // until then so a following literal U+FEFF is not also removed.
             let units: Vec<_> = bytes
-                .chunks_exact(2)
+                .as_chunks::<2>().0.iter()
                 .map(|pair| {
                     if little {
                         u16::from_le_bytes([pair[0], pair[1]])

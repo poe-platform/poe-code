@@ -68,8 +68,9 @@ for (const mode of ["missing-input", "missing-output", "same-output", "damaged",
   assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });
 
-for (const count of [32, 128]) for (const linearize of [false, true]) it(`awaits bounded backing and publication writes for ${count} pages (linearize=${linearize})`, async () => {
-  const doc = PdfDocument.create(); for (let i = 0; i < count; i++) doc.addPage().drawText("Growing", { x: 10, y: 20 });
+for (const linearize of [false, true]) it(`awaits backing and publication writes across a chunk boundary (linearize=${linearize})`, async () => {
+  const content = new TextEncoder().encode("q\n" + " ".repeat(65536) + "Q\n");
+  const doc = PdfDocument.create(); doc.addPage().setRawContentStream(content, false);
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", doc.save());
   let outstanding = 0, peak = 0, writes = 0;
   const guarded = new Proxy(fs, { get(_target, key) {
@@ -80,8 +81,11 @@ for (const count of [32, 128]) for (const linearize of [false, true]) it(`awaits
       };
     const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
   } });
-  const carrier = createCommandArguments(["in.pdf", "out.pdf", ...(linearize ? ["--linearize"] : [])]);
+  const carrier = createCommandArguments(["in.pdf", "out.pdf", "--stream-data=preserve", ...(linearize ? ["--linearize"] : [])]);
   const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write() {} }, stderr: { async write() {} } });
-  assert.equal(result.exitCode, 0); assert.ok(writes > 0); assert.ok(peak <= 65536); assert.equal(PdfDocument.load(await readFuseFile(fs, "/out.pdf")).pageCount, count); assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
+  assert.equal(result.exitCode, 0); assert.ok(writes > 1); assert.ok(peak <= 65536);
+  const output = PdfDocument.load(await readFuseFile(fs, "/out.pdf"));
+  assert.equal(output.pageCount, 1); assert.deepEqual(output.getPage(0).getRawContentStream(), content);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []); await fs.destroy();
 });

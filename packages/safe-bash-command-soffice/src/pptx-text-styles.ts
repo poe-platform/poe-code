@@ -88,19 +88,59 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
       value = palette.get(mapped);
     }
     if (value === undefined) return undefined;
+    let channels = [value >>> 16, (value >>> 8) & 255, value & 255];
     let linear: number[] | undefined;
-    for await (const transform of index.elements(paint.open + 1, paint.end, ['tint'], true)) {
-      const tint = Number(await attribute(index, transform, 'val'));
-      if (!Number.isInteger(tint) || tint < 0 || tint > 100000) throw new Error('Invalid PPTX tint');
-      // LibreOffice DrawingML uses gamma 2.3 and integer 100000-unit
-      // components. Keep that precision through successive authored tints.
-      linear ??= [value >>> 16, (value >>> 8) & 255, value & 255]
-        .map(channel => Math.round((Math.trunc(channel * 100000 / 255) / 100000) ** 2.3 * 100000));
-      for (let channel = 0; channel < 3; channel++)
-        linear[channel] = Math.trunc(100000 - (100000 - linear[channel]!) * (tint / 100000));
+    let hsl: {hue: number; saturation: number; luminance: number} | undefined;
+    const toRgb = () => {
+      if (linear) {
+        channels = linear.map(channel => Math.trunc(Math.round((channel / 100000) ** (1 / 2.3) * 100000) * 255 / 100000));
+        linear = undefined;
+      } else if (hsl) {
+        const {hue, saturation, luminance} = hsl;
+        const sector = hue / 3600000;
+        const base = sector <= 1 ? [1, sector, 0] : sector <= 2 ? [2-sector, 1, 0]
+          : sector <= 3 ? [0, 1, sector-2] : sector <= 4 ? [0, 4-sector, 1]
+          : sector <= 5 ? [sector-4, 0, 1] : [1, 0, 6-sector];
+        channels = base.map(channel => {
+          const saturated = (channel - 0.5) * saturation / 100000 + 0.5;
+          const light = luminance / 100000;
+          return Math.round((light <= 0.5 ? saturated * 2 * light : 1 - (1 - saturated) * (2 - 2 * light)) * 255);
+        });
+        hsl = undefined;
+      }
+    };
+    for await (const transform of index.elements(paint.open + 1, paint.end, ['tint', 'lumMod'], true)) {
+      const name = await index.name(transform.name);
+      const amount = Number(await attribute(index, transform, 'val'));
+      if (!Number.isInteger(amount) || amount < 0 || amount > (name === 'tint' ? 100000 : 2147483647))
+        throw new Error(`Invalid PPTX ${name}`);
+      if (name === 'tint') {
+        // Retain gamma-corrected integer components between successive tints.
+        if (!linear) {
+          toRgb();
+          linear = channels.map(channel => Math.round((Math.trunc(channel * 100000 / 255) / 100000) ** 2.3 * 100000));
+        }
+        for (let channel = 0; channel < 3; channel++)
+          linear[channel] = Math.trunc(100000 - (100000 - linear[channel]!) * (amount / 100000));
+      } else {
+        if (!hsl) {
+          toRgb();
+          const [r, g, b] = channels.map(channel => channel / 255) as [number, number, number];
+          const min = Math.min(r,g,b), max = Math.max(r,g,b), delta = max-min;
+          const luminance = Math.round((min+max) / 2 * 100000);
+          const hue = delta === 0 ? 0 : max === r ? ((g-b) / delta * 60 + 360)
+            : max === g ? ((b-r) / delta * 60 + 120) : ((r-g) / delta * 60 + 240);
+          hsl = {hue:Math.round(hue * 60000) % 21600000, luminance,
+            saturation:luminance === 0 || luminance === 100000 ? 0
+              : Math.round(delta / (luminance <= 50000 ? min+max : 2-max-min) * 100000)};
+        }
+        // DrawingML multiplies HSL luminance, retaining integer precision and
+        // authored order. Reaching black/white permanently removes saturation.
+        hsl.luminance = Math.min(100000, Math.trunc(hsl.luminance * amount / 100000));
+        if (hsl.luminance === 0 || hsl.luminance === 100000) hsl.saturation = 0;
+      }
     }
-    if (!linear) return value;
-    const channels = linear.map(channel => Math.trunc(Math.round((channel / 100000) ** (1 / 2.3) * 100000) * 255 / 100000));
+    toRgb();
     return (channels[0]! << 16) | (channels[1]! << 8) | channels[2]!;
   };
   const color = async (index: OfficeXml, properties: OfficeElement): Promise<number | undefined> => {

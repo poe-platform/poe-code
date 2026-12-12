@@ -7,6 +7,15 @@ import { createSofficeCommand, runSofficeCli, runSofficeCliSync } from "./index.
 import { parseHtmlBlocks } from "./html.js";
 
 const cases = [
+  ...[1, 2, 3, 4, 5, 6].flatMap(level => [
+    { name: `h${level} default black`, html: `<h${level}>Heading</h${level}>`,
+      runs: [["Heading", [0, 0, 0]]] as const },
+    { name: `h${level} explicit black`, html: `<h${level} style="color:black">Heading</h${level}>`,
+      runs: [["Heading", [0, 0, 0]]] as const },
+    { name: `h${level} inherited color and inline override`,
+      html: `<body style="color:green"><h${level}>Green<span style="color:red">Red</span>Restored</h${level}></body>`,
+      runs: [["Green", [0, 128, 0]], ["Red", [255, 0, 0]], ["Restored", [0, 128, 0]]] as const }
+  ]),
   ...([
     ["", [0, 0, 128]],
     ['style="text-decoration:underline"', [0, 0, 128]],
@@ -32,7 +41,7 @@ const cases = [
       '<h1>Heading <span style="color:#ff0000">RedHeading</span> HeadingReset</h1>',
     runs: [["Before", [0, 0, 0]], ["Red", [255, 0, 0]], ["Blue", [0, 0, 255]],
       ["RedAgain Inherited", [255, 0, 0]], ["After Default", [0, 0, 0]], ["Green", [0, 255, 0]],
-      ["Reset", [0, 0, 0]], ["Heading", [26, 38, 71]], ["RedHeading", [255, 0, 0]], ["HeadingReset", [26, 38, 71]]]
+      ["Reset", [0, 0, 0]], ["Heading", [0, 0, 0]], ["RedHeading", [255, 0, 0]], ["HeadingReset", [0, 0, 0]]]
   }
 ] as const;
 

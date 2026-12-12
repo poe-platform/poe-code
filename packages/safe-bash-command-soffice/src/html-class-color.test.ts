@@ -52,7 +52,8 @@ for (const tag of ["p", "h1", "h2", "pre", "blockquote", "em", "strong"]) test(`
   const blocks = parseHtmlBlocks(String.raw`<style>${tag}.r\65 d {color:red;color:lime!important;color:blue;color:broken}</style>` +
     `<div><${tag} class="red">Blue</${tag}></div><div><${tag} class="Red">Case</${tag}></div>` +
     `<div><${tag} class="other red">Tokens</${tag}></div><div><${tag}>Absent</${tag}></div>`);
-  assert.deepEqual(blocks.map(block => block.styles?.[0]?.color), ["0000ff", undefined, undefined, undefined]);
+  const defaultColor = tag === "h1" || tag === "h2" ? "000000" : undefined;
+  assert.deepEqual(blocks.map(block => block.styles?.[0]?.color), ["0000ff", defaultColor, defaultColor, defaultColor]);
 });
 
 for (const failure of ["input limit", "output limit", "cancel"] as const) {

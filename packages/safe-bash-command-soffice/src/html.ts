@@ -444,6 +444,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     // Resolve Writer's HTML heading size while the tag still carries its level.
     // Authored inherited sizes and inline overrides retain their precedence.
     if (!exit && style.size === undefined && headings.has(tag)) style = { ...style, size: headings.get(tag)! };
+    if (!exit && headings.has(tag) && style.color === undefined) style = { ...style, color: "000000" };
     if (!exit && (tag === "b" || tag === "strong")) style = { ...style, bold: true };
     if (!exit && (tag === "i" || tag === "em")) style = { ...style, italic: true };
     if (!exit && (tag === "s" || tag === "strike")) style = { ...style, strike: true };

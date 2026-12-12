@@ -243,7 +243,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   };
   const stroke = (paint: typeof defaultStroke) => {
     if (paint.stroke === "none") return;
-    const color = paint.strokeColor ?? "#000000";
+    const color = paint.strokeColor ?? "#3465a4";
     if (color.length !== 7 || color[0] !== "#" || ![...color.slice(1)].every(char => "0123456789abcdefABCDEF".includes(char)))
       throw new Error("Invalid ODP stroke color");
     const width = odtLength(paint.strokeWidth ?? "0pt");
@@ -271,7 +271,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   };
   const rectangle = async (element: OfficeElement) => {
     const paint = await graphicPaint(element);
-    const outline = paint.stroke === "solid" || paint.stroke === "dash" ? stroke(paint) : undefined;
+    const outline = stroke(paint);
     const alpha = paint.strokeOpacity;
     const strokeOpacity = alpha === undefined ? 1 : alpha.endsWith("%") ? Number(alpha.slice(0, -1)) / 100 : NaN;
     if (outline && (!Number.isFinite(strokeOpacity) || strokeOpacity < 0 || strokeOpacity > 1)) throw new Error("Invalid ODP rectangle stroke opacity");

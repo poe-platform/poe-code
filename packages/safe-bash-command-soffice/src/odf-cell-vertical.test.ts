@@ -11,11 +11,11 @@ async function convert(format: "odt" | "odp", alignment: string, inherited = fal
   const cellProperties = `<style:table-cell-properties fo:padding-top="3pt" fo:padding-bottom="9pt" fo:background-color="#ffff00" ${alignment ? `${property}="${alignment}"` : ""}/>`;
   const style = defaults ? `<style:default-style style:family="table-cell">${cellProperties}</style:default-style>` : `<style:style style:name="Parent" style:family="table-cell">${cellProperties}</style:style>`;
   const table = `<table:table><table:table-column table:number-columns-repeated="2"/><table:table-row table:style-name="Row"><table:table-cell table:style-name="${inherited ? "Child" : defaults ? "" : "Parent"}"><text:p>A</text:p></table:table-cell><table:table-cell><text:p>${tall ? "B<text:line-break/>C<text:line-break/>D<text:line-break/>E<text:line-break/>F<text:line-break/>G" : "B"}</text:p></table:table-cell></table:table-row></table:table>`;
-  const body = format === "odt" ? `<office:text>${table}<text:p>After</text:p></office:text>` : `<office:presentation><draw:page><draw:frame svg:x="1in" svg:y="1in" svg:width="6in" svg:height="1in">${table}</draw:frame></draw:page></office:presentation>`;
+  const body = format === "odt" ? `<office:text>${table}<text:p>After</text:p></office:text>` : `<office:presentation><draw:page><draw:frame draw:style-name="Neutral" svg:x="1in" svg:y="1in" svg:width="6in" svg:height="1in">${table}</draw:frame></draw:page></office:presentation>`;
   const encode = (value: string) => new TextEncoder().encode(value);
   const input = createStoredZipArchive({
     "styles.xml": encode(`<office:document-styles ${ns}><office:styles>${style}</office:styles></office:document-styles>`),
-    "content.xml": encode(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="Child" style:family="table-cell" style:parent-style-name="Parent"/><style:style style:name="Row" style:family="table-row"><style:table-row-properties style:min-row-height="1in" style:row-height="1in"/></style:style></office:automatic-styles><office:body>${body}</office:body></office:document-content>`)
+    "content.xml": encode(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="Neutral" style:family="graphic"><style:graphic-properties draw:fill="none" draw:stroke="none"/></style:style><style:style style:name="Child" style:family="table-cell" style:parent-style-name="Parent"/><style:style style:name="Row" style:family="table-row"><style:table-row-properties style:min-row-height="1in" style:row-height="1in"/></style:style></office:automatic-styles><office:body>${body}</office:body></office:document-content>`)
   });
   const fs = createMemoryFuseFileSystem();
   try {

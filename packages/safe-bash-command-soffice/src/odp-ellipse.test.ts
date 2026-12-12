@@ -77,7 +77,7 @@ for (const [name, defaults, parent, child, opacity] of [
         <style:default-style style:family="graphic"><style:graphic-properties ${alpha(defaults)}/></style:default-style>
         <style:style style:name="Parent" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#ff0000" draw:stroke="solid" svg:stroke-color="#000000" svg:stroke-width="2pt" ${alpha(parent)}/></style:style>
         <style:style style:name="Child" style:family="graphic" style:parent-style-name="Parent"><style:graphic-properties ${alpha(child)}/></style:style>
-        <style:style style:name="Blue" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#0000ff" draw:opacity="100%"/></style:style>
+        <style:style style:name="Blue" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#0000ff" draw:stroke="none" draw:opacity="100%"/></style:style>
         <style:style style:name="Green" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#00ff00" draw:opacity="100%"/></style:style>
       </office:automatic-styles>
       <office:body><office:presentation><draw:page>

@@ -306,9 +306,7 @@ export class RetainedRtfText {
   async image(snapshot: RetainedTextSnapshot, index: number) {
     const row = BigInt((snapshot.firstBlock + index) * 4), size = Number(await this.images.get(row + 1n));
     if (!size) return undefined;
-    // The PDF cursor includes the default 11pt text baseline inset.
-    // Inline RTF pictures start at the line-box top and retain its full advance.
-    return {margins: {left: 0, right: 0, top: -11, bottom: 11}, position: Number(await this.images.get(row)), size, width: Number(await this.images.get(row + 2n)) / 20, height: Number(await this.images.get(row + 3n)) / 20};
+    return {position: Number(await this.images.get(row)), size, width: Number(await this.images.get(row + 2n)) / 20, height: Number(await this.images.get(row + 3n)) / 20};
   }
   async paragraphSpacing(snapshot: RetainedTextSnapshot, index: number) {
     const row = BigInt((snapshot.firstBlock + index) * 2);

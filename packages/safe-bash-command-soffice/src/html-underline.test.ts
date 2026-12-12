@@ -78,6 +78,45 @@ test("HTML underline boundaries survive normalized whitespace, entities, breaks 
   assert.equal(pre!.styles![0]!.underline, 1);
 });
 
+for (const route of ["command", "file", "async", "sync"] as const)
+for (const style of ["", "color:red", "color:red;text-decoration:none", "text-decoration:underline"]) {
+  test(`HTML hyperlinks retain the Writer default underline and author overrides: ${style || "default"} (${route})`, async () => {
+    const uri = "https://example.com/retained?q=1#target";
+    const body = (decoration: string) => `Before <a href="${uri}" style="${decoration}">Target</a> After`;
+    const [plain] = await convert(body(`${style};text-decoration:none`), route);
+    const [page] = await convert(body(style), route);
+    assert.deepEqual(page!.glyphs, plain!.glyphs, "underline preserves visible text and glyph placement");
+    assert.deepEqual(page!.annotations, plain!.annotations, "underline preserves exact clickable bounds");
+    assert.deepEqual(page!.annotations.map(annotation => annotation.uri), [uri]);
+    assert.equal(page!.glyphs.map(glyph => glyph.unicode).join(""), "Before Target After");
+    assert.equal(plain!.paths.length, 0);
+    assert.equal(page!.paths.length, Number(!style.includes("none")));
+    for (const path of page!.paths) {
+      const [start, end] = path.segments;
+      assert.equal(path.segments.length, 2);
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      const target = page!.glyphs.slice(7, 13), first = target[0]!, last = target.at(-1)!;
+      assert.ok(Math.abs(start.x - first.matrix[4]) < 0.001);
+      assert.ok(Math.abs(end.x - last.matrix[4] - last.advanceWidth) < 0.001);
+      assert.equal(start.y, end.y);
+      // Recorded LibreOffice WASM 24.8.8 Arial 12pt link: 0.6pt stroke,
+      // 1.3pt below the baseline (top-down Y40.90 in the supplied control).
+      assert.ok(Math.abs(first.baselineY - start.y - 1.3) < 0.001);
+      assert.ok(Math.abs(page!.height - start.y - 40.9) < 0.001);
+      assert.ok(Math.abs(path.strokeWidth - 0.6) < 0.001);
+      assert.deepEqual(path.strokeColor, first.color);
+      if (style.includes("red")) assert.deepEqual(path.strokeColor, { r: 1, g: 0, b: 0 });
+    }
+  });
+}
+
+test("HTML link underline defaults stay scoped and precede inline overrides", () => {
+  const [block] = parseHtmlBlocks('<p>A<a href="https://example.com">B<span>C</span><span style="text-decoration:none">D</span>E</a>F' +
+    '<a name="bookmark">G</a><a href="">H</a><a href="https://example.com" style="text-decoration:none">I<u>J</u>K</a>L</p>');
+  assert.deepEqual(block!.styles?.map(style => [block!.text!.slice(style.start, style.end), style.underline ?? 0]),
+    [["A", 0], ["BC", 1], ["D", 0], ["E", 1], ["FGH", 0], ["I", 0], ["J", 1], ["K", 0], ["L", 0]]);
+});
+
 test("HTML paragraph underlines inherit and inline declarations retain their precedence", () => {
   const blocks = parseHtmlBlocks('<div style="text-decoration:underline"><p>A<span style="text-decoration:none">B</span>C</p></div><p>D</p>');
   assert.deepEqual(blocks.map(block => block.styles?.map(style => [block.text!.slice(style.start, style.end), style.underline ?? 0])),

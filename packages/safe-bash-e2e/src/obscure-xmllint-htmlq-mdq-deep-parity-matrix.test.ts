@@ -118,20 +118,21 @@ describe("obscure xmllint, htmlq, and mdq deep parity matrix", () => {
         },
       },
       async (h) => {
-        const r = await h.exec(
-          [
-            "nm=$(xmllint --xpath 'name(/soap:Envelope/soap:Body/*[1])' /workspace/soap.xml)",
-            "ln=$(xmllint --xpath 'local-name(/soap:Envelope/soap:Body/*[1])' /workspace/soap.xml)",
-            "ns=$(xmllint --xpath 'namespace-uri(/soap:Envelope/soap:Body/*[1])' /workspace/soap.xml)",
-            "uid=$(xmllint --xpath 'string(//*[local-name()=\"UserId\" and namespace-uri()=\"urn:example:app\"])' /workspace/soap.xml)",
-            "printf '%s|%s|%s|%s\\n' \"$nm\" \"$ln\" \"$ns\" \"$uid\"",
-          ].join("\n"),
-        );
-        assert.equal(r.exitCode, 0, r.stderr);
-        assert.equal(
-          r.stdout.trim(),
-          "app:GetUserResponse|GetUserResponse|urn:example:app|u-9001",
-        );
+        // XML namespace declarations do not bind prefixes in the XPath context.
+        const responsePath =
+          '/*[local-name()="Envelope" and namespace-uri()="http://schemas.xmlsoap.org/soap/envelope/"]' +
+          '/*[local-name()="Body" and namespace-uri()="http://schemas.xmlsoap.org/soap/envelope/"]/*[1]';
+        for (const [query, expected] of [
+          [`name(${responsePath})`, "app:GetUserResponse\n"],
+          [`local-name(${responsePath})`, "GetUserResponse\n"],
+          [`namespace-uri(${responsePath})`, "urn:example:app\n"],
+          ['string(//*[local-name()="UserId" and namespace-uri()="urn:example:app"])', "u-9001\n"],
+        ]) {
+          const r = await h.exec(`xmllint --xpath '${query}' /workspace/soap.xml`);
+          assert.equal(r.exitCode, 0, `${query}: ${r.stderr}`);
+          assert.equal(r.stderr, "", query);
+          assert.equal(r.stdout, expected, query);
+        }
       },
     );
   });

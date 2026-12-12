@@ -117,7 +117,7 @@ for (const route of ["sync", "async", "command"] as const) {
   });
   it(`keeps paginated rows in reading order (${route})`, async () => {
     const rows = Array.from({length: 6}, (_, index) => [`Row ${index}`, `Value ${index}`]);
-    const input = document(table(rows) + '<w:sectPr><w:pgSz w:w="12240" w:h="4800"/></w:sectPr>');
+    const input = document(table(rows) + '<w:sectPr><w:pgSz w:w="12240" w:h="4000"/></w:sectPr>');
     const output = await convert(input, {UseTaggedPDF: true});
     assert.ok(PdfDocument.load(output).pageCount > 1);
     const entries = await inspect(output);

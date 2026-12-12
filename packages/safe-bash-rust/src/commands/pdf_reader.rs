@@ -679,6 +679,8 @@ impl<'a> Objects<'a> {
             let scanned = pdf_repair::scan(&mut scanner, self.qpdf, |id, at| { offsets.insert(id, at); });
             self.tokens = scanner.tokens;
             self.remaining_bytes = scanner.remaining_bytes;
+            self.recovery_diagnostics.extend(scanner.recovery_diagnostics);
+            self.repaired.extend(scanner.repaired);
             self.offset_repair = OffsetRepair::Strict;
             let trailers = scanned?;
             if self.qpdf { self.recovered_trailer = trailers.into_iter().last(); }
@@ -1061,7 +1063,12 @@ pub(super) fn recovery_warnings(bytes: &[u8], password: &str, input: &str, inspe
         // the original password to report its final error. Reuse the bounded
         // candidate set without rescanning the damaged file for each encoding.
         let candidates = pdf_security::password_encodings::candidates(&crate::vfs::stream_string_to_bytes(password)).len();
-        return reconstruction.repeat(candidates + usize::from(candidates > 1));
+        let mut scanner = Objects::new(bytes);
+        // Preserve bounded scan diagnostics even when no trailer can be recovered.
+        let _ = pdf_repair::scan(&mut scanner, true, |_, _| {});
+        let mut warnings = reconstruction;
+        warnings.extend(scanner.recovery_diagnostics.iter().map(|(context, message)| format!("WARNING: {input}{context}: {message}\n")));
+        return warnings.repeat(candidates + usize::from(candidates > 1));
     };
     let authenticated = objects.authenticate(&trailer, password).is_ok();
     let mut page_warnings = String::new();

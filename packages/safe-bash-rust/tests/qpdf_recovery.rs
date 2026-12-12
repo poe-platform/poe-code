@@ -170,9 +170,9 @@ fn qpdf_reports_missing_page_tree_without_recovery_success_warnings() {
         },
     );
     for bytes in [
-        &b"prefix\n%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n"[..],
+        &b"prefix\n%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n"[..],
         &b"%PDF-1.7\n12 0 obj << /Title (no catalog) >> endobj\ntrailer << /Root 12 0 R >>"[..],
-        &b"%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 12 0 R >> endobj\n"[..],
+        &b"%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 12 0 R >> endobj\n%%EOF\n"[..],
     ] {
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
@@ -246,7 +246,7 @@ fn qpdf_reports_missing_page_tree_without_recovery_success_warnings() {
         (
             2,
             "",
-            "WARNING: in: file is damaged\nWARNING: in: can't find startxref\nWARNING: in: Attempting to reconstruct cross-reference table\nqpdf: in: unable to find trailer dictionary while recovering damaged file\n"
+            "WARNING: in: file is damaged\nWARNING: in: can't find startxref\nWARNING: in: Attempting to reconstruct cross-reference table\nWARNING: in (object 12 0, offset 51): EOF after endobj\nqpdf: in: unable to find trailer dictionary while recovering damaged file\n"
         )
     );
 }

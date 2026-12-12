@@ -41,6 +41,7 @@ pub(super) fn scan<'a>(
         probes = probes.checked_sub(start - candidate.0.len())?;
         let Some(value) = value else { continue };
         let mut stream_contents = None;
+        let mut xref_stream = false;
         if let Some((number, generation)) = id {
             candidate.skip();
             if candidate.0.starts_with(b"stream") {
@@ -58,12 +59,21 @@ pub(super) fn scan<'a>(
                 if !candidate.keyword(b"endstream", &mut objects.remaining_bytes)? {
                     continue;
                 }
-                if value.get(b"Type").and_then(Value::word) == Some(b"/XRef") {
-                    trailers.push(value);
-                }
+                xref_stream = value.get(b"Type").and_then(Value::word) == Some(b"/XRef");
             }
             if !candidate.keyword(b"endobj", &mut objects.remaining_bytes)? {
                 continue;
+            }
+            if qpdf && candidate.0.iter().all(|b| matches!(b, 0 | 9 | 10 | 12 | 13 | 32)) {
+                objects.recovery_warning(
+                    (number, generation),
+                    format!(" (object {number} {generation}, offset {})", bytes.len()),
+                    "EOF after endobj".into(),
+                )?;
+                objects.remaining_bytes = objects.remaining_bytes.checked_sub(std::mem::size_of::<(ObjectId, Value<'a>)>())?;
+                objects.repaired.insert((number, generation), Value::Word(b"null".as_slice().into()));
+            } else if xref_stream {
+                trailers.push(value);
             }
             found((number, generation), offset);
         } else if matches!(value, Value::Dict(_)) {

@@ -100,7 +100,7 @@
     "native": {
       "status": 2,
       "stdout": "",
-      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unsupported PDF encryption\n"
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (object 9 0, offset 910): EOF after endobj\nqpdf: in.pdf: unsupported PDF encryption\n"
     }
   },
   {
@@ -123,7 +123,7 @@
     "native": {
       "status": 2,
       "stdout": "",
-      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: in.pdf: unsupported PDF encryption\n"
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (object 36 2, offset 1008): EOF after endobj\nqpdf: in.pdf: unsupported PDF encryption\n"
     }
   },
   {
@@ -139,9 +139,9 @@
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
     },
     "native": {
-      "status": 3,
-      "stdout": "PDwgL0ZpbHRlciAvRmxhdGVEZWNvZGUgL0luZm8gMyAwIFIgL0xlbmd0aCA1NCAvUm9vdCAxIDAgUiAvU2l6ZSAxMiAvVHlwZSAvWFJlZiAvVyBbIDEgNCAyIF0gPj4K",
-      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (object 11 0, offset 904): EOF after endobj\nqpdf: in.pdf: unsupported PDF encryption\n"
     }
   },
   {
@@ -162,9 +162,9 @@
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
     },
     "native": {
-      "status": 3,
-      "stdout": "PDwgL1Jvb3QgMSAwIFIgPj4K",
-      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (object 1 0, offset 119): EOF after endobj\nqpdf: in.pdf: unable to find trailer dictionary while recovering damaged file\n"
     }
   },
   {
@@ -303,9 +303,9 @@
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
     },
     "native": {
-      "status": 3,
-      "stdout": "PDwgL1Jvb3QgMSAwIFIgPj4K",
-      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: file is damaged\nWARNING: in.pdf: can't find startxref\nWARNING: in.pdf: Attempting to reconstruct cross-reference table\nWARNING: in.pdf (object 3 0, offset 184): EOF after endobj\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
     }
   },
   {

@@ -211,7 +211,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const ellipse = await text.ellipse?.(snapshot, block);
     if (ellipse) {
       if (!measuring) {
-        const {x, y, width: w, height: h, fill, stroke} = ellipse;
+        const {points, fill, stroke} = ellipse;
         await pdf.append("q\n");
         if (fill !== undefined) {
           await pdf.append(`${[16, 8, 0].map(shift => (fill >> shift & 255) / 255).join(" ")} rg\n`);
@@ -222,13 +222,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append(`[${stroke.dash.join(" ")}] 0 d\n`);
           if (stroke.opacity < 1) await pdf.strokeOpacity(stroke.opacity);
         }
-        // Keep the path in page coordinates so a non-circular ellipse has a uniform stroke.
-        const k = 4 * (Math.sqrt(2) - 1) / 3, rx = w / 2, ry = h / 2;
-        const cx = x + rx, cy = height - y - ry;
-        // Start at the bottom and trace leftward to preserve ODF dash placement.
+        // Transform geometry only: the outline remains uniform in page units.
+        const path = points.map(({x, y}, index) => `${x} ${height - y}${index === 0 ? " m\n" : index % 3 === 0 ? " c\n" : " "}`).join("");
         // Paint separately so a translucent outline composites over the fill.
         for (const paint of fill !== undefined && stroke && stroke.opacity < 1 ? ["f", "S"] : [stroke ? fill === undefined ? "S" : "B" : "f"])
-          await pdf.append(`${cx} ${cy - ry} m\n${cx - k * rx} ${cy - ry} ${cx - rx} ${cy - k * ry} ${cx - rx} ${cy} c\n${cx - rx} ${cy + k * ry} ${cx - k * rx} ${cy + ry} ${cx} ${cy + ry} c\n${cx + k * rx} ${cy + ry} ${cx + rx} ${cy + k * ry} ${cx + rx} ${cy} c\n${cx + rx} ${cy - k * ry} ${cx + k * rx} ${cy - ry} ${cx} ${cy - ry} c\nh ${paint}\n`);
+          await pdf.append(`${path}h ${paint}\n`);
         await pdf.append("Q\n");
       }
       continue;

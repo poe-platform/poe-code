@@ -837,7 +837,21 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
                 if (width < 0 || height < 0) throw new Error("Invalid ODP ellipse dimensions");
                 const x = odtLength(await attribute(element, centered ? "cx" : "x") ?? "0pt") - (centered ? width / 2 : 0);
                 const y = odtLength(await attribute(element, centered ? "cy" : "y") ?? "0pt") - (centered ? height / 2 : 0);
-                if (width && height) await blocks.addEllipse({x, y, width, height, fill: fillColor, stroke: ellipseStroke, opacity});
+                if (width && height) {
+                  const rx = width / 2, ry = height / 2, k = 4 * (Math.sqrt(2) - 1) / 3;
+                  const cx = x + rx, cy = y + ry;
+                  // Start at the bottom and trace leftward to preserve ODF dash placement.
+                  const points = [
+                    {x: cx, y: cy + ry},
+                    {x: cx - k * rx, y: cy + ry}, {x: cx - rx, y: cy + k * ry}, {x: cx - rx, y: cy},
+                    {x: cx - rx, y: cy - k * ry}, {x: cx - k * rx, y: cy - ry}, {x: cx, y: cy - ry},
+                    {x: cx + k * rx, y: cy - ry}, {x: cx + rx, y: cy - k * ry}, {x: cx + rx, y: cy},
+                    {x: cx + rx, y: cy + k * ry}, {x: cx + k * rx, y: cy + ry}, {x: cx, y: cy + ry}
+                  ];
+                  const transform = await attribute(element, "transform", 4096);
+                  if (transform) odfDrawTransform(points, transform);
+                  await blocks.addEllipse({points, fill: fillColor, stroke: ellipseStroke, opacity});
+                }
               }
               continue;
             }

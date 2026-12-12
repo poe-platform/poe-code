@@ -116,10 +116,8 @@ export interface RetainedImage {
 }
 
 export interface RetainedEllipse {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
+  /** Start point followed by four cubic Bézier segments in page coordinates. */
+  readonly points: readonly {x: number; y: number}[];
   readonly fill?: number | undefined;
   readonly stroke?: {color: number; width: number; opacity: number; dash: number[]} | undefined;
   readonly opacity: number;

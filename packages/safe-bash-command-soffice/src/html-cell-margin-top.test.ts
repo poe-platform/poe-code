@@ -42,12 +42,30 @@ for (const route of ["command", "file"] as const) {
     assert.ok(Math.abs(baselines[0]![0]! - baselines[1]![0]! - 20) < 0.01);
   });
 
-  test(`HTML cell top margins collapse with bottom spacing and leave line pitch intact (${route})`, async () => {
+  test(`HTML cell combined margins match recorded WASM pitches (${route})`, async () => {
+    let neighbor: number | undefined;
+    let first: number | undefined;
+    // Recorded paired controls: reversed and equal authored sides are additive.
+    for (const [top, bottom, pitch] of [[0, 0, 13.8], [8, 20, 41.8], [20, 8, 41.8], [20, 30, 63.8], [30, 20, 63.8], [12, 12, 37.8]]) {
+      const glyphs = await convert(`<table><tr><td valign="top" style="font-family:Arial;font-size:12pt">${["A", "B", "C"].map(text => `<p style="margin-top:${top}pt;margin-bottom:${bottom}pt">${text}</p>`).join("")}</td><td valign="top" style="font-family:Arial;font-size:12pt">Neighbor</td></tr></table><p>After</p>`, route);
+      assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABCNeighborAfter");
+      const y = glyphs.map(glyph => glyph.baselineY);
+      first ??= y[0]!;
+      neighbor ??= y[3]!;
+      assert.ok(Math.abs(first - y[0]! - top!) < 0.01);
+      assert.equal(y[3], neighbor);
+      for (let index = 1; index < 3; index++) {
+        assert.ok(Math.abs(y[index - 1]! - y[index]! - pitch!) < 0.01, `${top}/${bottom}: ${y}`);
+      }
+    }
+  });
+
+  test(`HTML cell top margins add to bottom spacing and leave line pitch intact (${route})`, async () => {
     for (const bottom of [0, 8, 30]) {
       const glyphs = await convert(`<table valign="top"><tr><td style="font-family:Arial;font-size:12pt"><p style="margin:0 0 ${bottom}pt">A<br>B</p><p style="margin:20pt 0 0">C<br>D</p><p style="margin:0">E</p></td><td style="font-family:Arial;font-size:12pt"><p style="margin:0">X</p><p style="margin:0">Y</p></td></tr></table>`, route);
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABCDEXY");
       const y = glyphs.map(glyph => glyph.baselineY);
-      for (const [left, right, pitch] of [[0, 1, 13.8], [1, 2, 13.8 + Math.max(bottom, 20)], [2, 3, 13.8], [3, 4, 13.8], [5, 6, 13.8]]) {
+      for (const [left, right, pitch] of [[0, 1, 13.8], [1, 2, 13.8 + bottom + 20], [2, 3, 13.8], [3, 4, 13.8], [5, 6, 13.8]]) {
         assert.ok(Math.abs(y[left!]! - y[right!]! - pitch!) < 0.01, `${bottom}: ${y}`);
       }
       assert.equal(y[0], y[5]);

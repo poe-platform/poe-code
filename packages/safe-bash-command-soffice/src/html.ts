@@ -549,10 +549,8 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         if (tag === "p" && table.cell !== undefined) {
           flushCell(table);
           if (!exit) {
-            const previous = table.paragraphs.at(-1)!.at(-1)!.at(-1);
-            const end = previous ? previous.top + (previous.image?.height ?? 15) : 0;
-            // Collapse the authored top margin with the preceding block's gap.
-            table.top = Math.max(table.top, end + (paragraph.spaceBefore ?? 0));
+            // Writer adds the upper margin to the preceding paragraph's lower margin.
+            table.top += paragraph.spaceBefore ?? 0;
           }
           table.lineSpacing = style.lineSpacing;
           if (exit) {

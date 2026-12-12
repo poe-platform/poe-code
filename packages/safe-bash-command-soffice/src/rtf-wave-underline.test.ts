@@ -109,7 +109,7 @@ it(`restarts waves on wrapped ${kind} lines (${mode})`, async () => {
     assert.equal(glyphs[0]?.unicode, "W");
     assert.ok(Math.abs(start.x - glyphs[0]!.matrix[4]) < 0.001);
     const last = glyphs.findIndex(g => g.unicode === "P");
-    const selected = last < 0 ? glyphs : glyphs.slice(0, last).filter(g => g.unicode !== " ");
+    const selected = (last < 0 ? glyphs : glyphs.slice(0, last)).filter(g => g.unicode !== " ");
     const right = selected.at(-1)!.matrix[4] + selected.at(-1)!.advanceWidth
       + (last < 0 ? actual.glyphs.find(g => g.unicode === " ")!.advanceWidth : 0);
     assert.ok(end.x >= right - 0.1 && end.x < right + 2.7);

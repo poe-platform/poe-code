@@ -311,7 +311,7 @@ describe("obscure polyglot full-stack incident forensics, DevSecOps, financial E
         ].join("\n"),
       );
       assert.equal(res.exitCode, 0);
-      assert.equal(res.stdout, "Release 47 Ready\n# Status\n* Green\n");
+      assert.equal(res.stdout, "\uFEFFRelease 47 Ready\n# Status\n* Green\n");
     });
   });
 

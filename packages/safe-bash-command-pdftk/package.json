@@ -22,8 +22,8 @@
     "build": "node ../../scripts/guard-package-dist.mjs && tsc && esbuild src/index.ts --bundle --platform=browser --conditions=workerd --format=esm --target=es2022 --external:safe-bash-contracts --external:safe-bash-contracts/* --external:@poe-code/pdf-ast --external:@poe-code/pdf --external:pdf-lib --external:@pdf-lib/fontkit --external:@poe-code/image-ast --external:@poe-code/office-package --external:@poe-code/office-package/* --outfile=dist/index.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
-    "test": "cd ../.. && vitest run packages/safe-bash-command-pdftk",
-    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-pdftk",
+    "test": "cd ../.. && vitest run --config packages/safe-bash-command-pdftk/vitest.config.ts packages/safe-bash-command-pdftk",
+    "test:unit": "cd ../.. && vitest run --config packages/safe-bash-command-pdftk/vitest.config.ts packages/safe-bash-command-pdftk",
     "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {},

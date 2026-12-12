@@ -13,8 +13,9 @@ const filters = createJsonFilterCapability({
   }
 });
 
+// These unquoted CSV/TSV tables are identical; retain TSV limits through JSON and every source-attribute case.
 it.each(["csv", "tsv", "json", "rtf"].flatMap(from => ["tableRows", "tableColumns", "tableFieldText", "tableCells", "attributes", "depth", "nodes", "text"].flatMap(key =>
-  ["json", "plain", "html", "commonmark", "gfm", "rst", "latex", "rtf", "odt"].map(to => ({from, key, to})))))
+  (from === "tsv" && key !== "attributes" ? ["json"] : ["json", "plain", "html", "commonmark", "gfm", "rst", "latex", "rtf", "odt"]).map(to => ({from, key, to})))))
 ("retains $from to $to with filters, metadata and finite $key", async ({from, key, to}) => {
   const delimited = from === "csv" || from === "tsv";
   const table = await convert([{bytes: encoder.encode("A,B\n😀,D")}], {from: "csv", to: "json"}, {});

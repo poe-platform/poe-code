@@ -87,7 +87,7 @@ fn sqlite_deferred_foreign_keys_check_transaction_boundaries() {
             if succeeds {
                 ""
             } else {
-                "Error: FOREIGN KEY constraint failed\n"
+                "Runtime error near line 1: FOREIGN KEY constraint failed (19)\n"
             }
         );
     }
@@ -186,20 +186,21 @@ fn sqlite_deferred_foreign_key_allows_child_before_parent() {
 }
 
 #[test]
+// Stdin batches follow SQLite 3.51: skip the failed line, then resume on the next.
 fn sqlite_deferred_foreign_key_checks_transaction_boundaries() {
     for (sql, stdout, failed) in [
         (
             "BEGIN; INSERT INTO c VALUES(7); COMMIT; SELECT id FROM c;",
+            "",
+            true,
+        ),
+        (
+            "BEGIN; INSERT INTO c VALUES(7); COMMIT;\nINSERT INTO p VALUES(7); COMMIT; SELECT id FROM c;",
             "7\n",
             true,
         ),
         (
-            "BEGIN; INSERT INTO c VALUES(7); COMMIT; INSERT INTO p VALUES(7); COMMIT; SELECT id FROM c;",
-            "7\n",
-            true,
-        ),
-        (
-            "BEGIN; INSERT INTO c VALUES(7); COMMIT; ROLLBACK; SELECT count(*) FROM c;",
+            "BEGIN; INSERT INTO c VALUES(7); COMMIT;\nROLLBACK; SELECT count(*) FROM c;",
             "0\n",
             true,
         ),
@@ -244,7 +245,7 @@ fn sqlite_deferred_foreign_key_checks_transaction_boundaries() {
             false,
         ),
         (
-            "SAVEPOINT outer; INSERT INTO c VALUES(7); RELEASE outer; INSERT INTO p VALUES(7); RELEASE outer; SELECT id FROM c;",
+            "SAVEPOINT outer; INSERT INTO c VALUES(7); RELEASE outer;\nINSERT INTO p VALUES(7); RELEASE outer; SELECT id FROM c;",
             "7\n",
             true,
         ),
@@ -271,7 +272,7 @@ fn sqlite_deferred_foreign_key_checks_transaction_boundaries() {
         assert_eq!(
             result.stderr,
             if failed {
-                "Error: FOREIGN KEY constraint failed\n"
+                "Runtime error near line 1: FOREIGN KEY constraint failed (19)\n"
             } else {
                 ""
             },
@@ -436,5 +437,117 @@ fn sqlite_pragma_defers_parent_delete_even_with_restrict() {
                 .stdout,
             "3\n3\n"
         );
+    }
+}
+
+#[test]
+fn sqlite_deferred_boundary_errors_skip_only_the_failed_stdin_batch() {
+    for (begin, end) in [
+        ("BEGIN", "COMMIT"),
+        ("BEGIN", "END"),
+        ("BEGIN", "END TRANSACTION"),
+        ("SAVEPOINT outer", "RELEASE outer"),
+        ("SAVEPOINT outer", "RELEASE SAVEPOINT outer"),
+    ] {
+        for (separator, stdout) in [(" ", ""), ("\n", "7\n")] {
+            let result = shell().exec_with_options(
+                "sqlite3 :memory:",
+                ExecOptions {
+                    stdin: Some(format!("PRAGMA foreign_keys=ON; CREATE TABLE p(id INTEGER PRIMARY KEY); CREATE TABLE c(id REFERENCES p(id) DEFERRABLE INITIALLY DEFERRED);\n{begin}; INSERT INTO c VALUES(7); {end};{separator}SELECT id FROM c;")),
+                    ..Default::default()
+                },
+            ).unwrap();
+            assert_eq!(result.exit_code, 1, "{begin}; {end}: {result:?}");
+            assert_eq!(result.stdout, stdout, "{begin}; {end}: {result:?}");
+            assert_eq!(
+                result.stderr,
+                "Runtime error near line 2: FOREIGN KEY constraint failed (19)\n"
+            );
+            assert!(!result.used_typescript_bridge);
+        }
+    }
+}
+
+#[test]
+fn sqlite_deferred_boundary_failure_preserves_transaction_and_nested_savepoints() {
+    for (begin, end) in [
+        ("BEGIN", "COMMIT"),
+        ("BEGIN", "END"),
+        ("SAVEPOINT outer", "RELEASE outer"),
+    ] {
+        for repair in [
+            "INSERT INTO p VALUES(7);",
+            "ROLLBACK TO inner; INSERT INTO p VALUES(7); INSERT INTO c VALUES(7);",
+        ] {
+            let mut shell = shell();
+            let result = shell.exec_with_options(
+                "sqlite3 /repair.db",
+                ExecOptions {
+                    stdin: Some(format!("PRAGMA foreign_keys=ON; CREATE TABLE p(id INTEGER PRIMARY KEY); CREATE TABLE c(id REFERENCES p(id) DEFERRABLE INITIALLY DEFERRED); {begin}; SAVEPOINT inner; INSERT INTO c VALUES(7); {end}; DELETE FROM c;\nSELECT id FROM c; {repair} RELEASE inner; {end}; SELECT id FROM c;")),
+                    ..Default::default()
+                },
+            ).unwrap();
+            assert_eq!(result.exit_code, 1, "{end}; {repair}: {result:?}");
+            assert_eq!(result.stdout, "7\n7\n", "{end}; {repair}: {result:?}");
+            assert_eq!(
+                result.stderr,
+                "Runtime error near line 1: FOREIGN KEY constraint failed (19)\n"
+            );
+            let saved = shell
+                .exec("sqlite3 /repair.db 'SELECT id FROM p; SELECT id FROM c;'")
+                .unwrap();
+            assert_eq!(saved.exit_code, 0, "{saved:?}");
+            assert_eq!(saved.stderr, "");
+            assert_eq!(saved.stdout, "7\n7\n", "{end}; {repair}");
+        }
+    }
+}
+
+#[test]
+fn sqlite_deferred_boundary_failure_stops_bail_and_argument_input() {
+    for (begin, end) in [
+        ("BEGIN", "COMMIT"),
+        ("BEGIN", "END"),
+        ("SAVEPOINT outer", "RELEASE outer"),
+    ] {
+        let sql = format!(
+            "PRAGMA foreign_keys=ON; CREATE TABLE p(id INTEGER PRIMARY KEY); CREATE TABLE c(id REFERENCES p(id) DEFERRABLE INITIALLY DEFERRED); {begin}; INSERT INTO c VALUES(7); {end}; SELECT id FROM c;\nINSERT INTO p VALUES(7); {end}; SELECT id FROM c;"
+        );
+        for (command, stdin, stderr) in [
+            (
+                "sqlite3 -bail /bail.db".into(),
+                sql.clone(),
+                "Runtime error near line 1: FOREIGN KEY constraint failed (19)\n",
+            ),
+            (
+                "sqlite3 /bail.db".into(),
+                format!(".bail on\n{sql}"),
+                "Runtime error near line 2: FOREIGN KEY constraint failed (19)\n",
+            ),
+            (
+                format!("sqlite3 /bail.db '{sql}'"),
+                String::new(),
+                "Error: FOREIGN KEY constraint failed\n",
+            ),
+        ] {
+            let mut shell = shell();
+            let result = shell
+                .exec_with_options(
+                    &command,
+                    ExecOptions {
+                        stdin: Some(stdin),
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            assert_eq!(result.exit_code, 1, "{command}: {result:?}");
+            assert_eq!(result.stdout, "", "{command}: {result:?}");
+            assert_eq!(result.stderr, stderr, "{command}");
+            let saved = shell
+                .exec("sqlite3 /bail.db 'SELECT count(*) FROM c;'")
+                .unwrap();
+            assert_eq!(saved.exit_code, 0, "{saved:?}");
+            assert_eq!(saved.stdout, "0\n", "{command}");
+        }
     }
 }

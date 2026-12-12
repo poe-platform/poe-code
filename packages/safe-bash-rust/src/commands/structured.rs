@@ -24626,11 +24626,16 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                 && (tx_snapshot.is_some() || !savepoints.is_empty())
                 && !sql_deferred_foreign_keys_valid(&tables, defer_foreign_keys)
             {
-                errors.push_str("Error: FOREIGN KEY constraint failed\n");
-                if bail || positional.len() >= 2 {
-                    break;
+                sqlite_dot::report_constraint(
+                    &mut errors,
+                    "Error: FOREIGN KEY constraint failed\n",
+                    input_line,
+                );
+                if !bail && positional.len() < 2 {
+                    failed_batch = Some(batch_id);
+                    continue;
                 }
-                continue;
+                break;
             }
             tx_snapshot = None;
             defer_foreign_keys = false;
@@ -24664,11 +24669,16 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                     && foreign_keys_enabled
                     && !sql_deferred_foreign_keys_valid(&tables, defer_foreign_keys)
                 {
-                    errors.push_str("Error: FOREIGN KEY constraint failed\n");
-                    if bail || positional.len() >= 2 {
-                        break;
+                    sqlite_dot::report_constraint(
+                        &mut errors,
+                        "Error: FOREIGN KEY constraint failed\n",
+                        input_line,
+                    );
+                    if !bail && positional.len() < 2 {
+                        failed_batch = Some(batch_id);
+                        continue;
                     }
-                    continue;
+                    break;
                 }
                 savepoints.truncate(pos);
                 if tx_snapshot.is_none() && savepoints.is_empty() {

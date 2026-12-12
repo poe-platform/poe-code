@@ -1,11 +1,12 @@
 import type {IntegerTable, PagedStorage} from "@poe-code/safe-fs/storage";
 import type {OfficeElement, OfficeXml} from "./retained-office-xml.js";
 import type {SofficeSnapshot} from "./retained-input.js";
+import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import {RetainedSpans} from "./retained-spans.js";
 
 /** Paragraph positions within a cell, retained without collecting the cell's text. */
 export async function retainDocxCell(xml: OfficeXml, cell: OfficeElement, storage: PagedStorage, signal: AbortSignal,
-  margins: readonly [number, number], alignments: IntegerTable | undefined, text: (element: OfficeElement) => Promise<SofficeSnapshot & {styles?: SofficeSnapshot; trim?: number}>): Promise<SofficeSnapshot | undefined> {
+  margins: DocxCellVertical, alignments: IntegerTable | undefined, text: (element: OfficeElement) => Promise<SofficeSnapshot & {styles?: SofficeSnapshot; trim?: number}>): Promise<SofficeSnapshot | undefined> {
   let nested = false;
   for await (const table of xml.elements(cell.open + 1, cell.end, ["tbl"])) { nested = !!table; break; }
   if (!nested) for await (const special of xml.elements(cell.open + 1, cell.end, ["drawing", "textDirection"], true)) {
@@ -24,7 +25,7 @@ export async function retainDocxCell(xml: OfficeXml, cell: OfficeElement, storag
       signal.throwIfAborted();
       if (await xml.name(block.name) === "p") {
         const span = await text(block), bytes = new Uint8Array(88), view = new DataView(bytes.buffer);
-        [left, top, span.position, span.size, span.styles?.position ?? 0, span.styles?.size ?? 0, span.trim ?? 0, nested ? 0 : width, Number(await alignments?.get(BigInt(block.first)) ?? 0n), margins[0]!, margins[1]!].forEach((value, index) => view.setFloat64(index * 8, value));
+        [left, top, span.position, span.size, span.styles?.position ?? 0, span.styles?.size ?? 0, span.trim ?? 0, nested ? 0 : width, Number(await alignments?.get(BigInt(block.first)) ?? 0n), margins.left!, margins.right!].forEach((value, index) => view.setFloat64(index * 8, value));
         const position = storage.allocate(bytes.length);
         await storage.write(position, bytes); await records.add({position, size: bytes.length});
         top += 20;

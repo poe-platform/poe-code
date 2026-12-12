@@ -1,7 +1,9 @@
 // Bake the page rotation into the paint operations. A single-owner Contents
 // object can be replaced in place; a shared one must survive for the other page.
-use super::super::pdf_rewrite::{encode, set};
-use super::{ObjectId, Objects, PageTree, Rotation, Value, geometry, media_box};
+use super::super::pdf_rewrite::{encode, set, write_stream};
+use super::{
+    ID, Matrix, ObjectId, Objects, PageTree, Rotation, Value, concat, geometry, media_box,
+};
 use std::collections::BTreeMap;
 const BAD: &str = "invalid rotated PDF page";
 const LARGE: &str = "PDF output byte limit exceeded";
@@ -12,6 +14,72 @@ fn rect(vals: [f64; 4]) -> Value<'static> {
     )
 }
 impl<'a> Objects<'a> {
+    fn rotated_appearance(
+        &mut self,
+        value: &Value<'a>,
+        matrix: Matrix,
+        depth: usize,
+        changed: &mut BTreeMap<ObjectId, Vec<u8>>,
+        next: &mut usize,
+        remaining: &mut usize,
+    ) -> Result<Value<'a>, String> {
+        let Some((id, mut dict, cursor)) = self.lookup_object(value) else {
+            return Ok(value.clone());
+        };
+        if let (Some(id), Some(cursor)) = (id, cursor) {
+            // Copy encoded bytes and resources unchanged. Never rotate a shared
+            // stream in place: its other widgets may belong to unrotated pages.
+            let raw = self.raw_stream(id, &mut dict, cursor).ok_or(BAD)?;
+            let mut old = ID;
+            if let Some((_, Value::Array(values))) =
+                dict.get(b"Matrix").and_then(|v| self.lookup_value(v))
+                && values.len() >= 6
+            {
+                for (number, value) in old.iter_mut().zip(values) {
+                    if let Some(value) = self.lookup_value(&value).and_then(|(_, v)| v.number()) {
+                        *number = value;
+                    }
+                }
+            }
+            let Value::Dict(mut fields) = dict else {
+                return Err(BAD.into());
+            };
+            set(
+                &mut fields,
+                b"Matrix",
+                Value::Array(
+                    concat(old, matrix)
+                        .map(|n| Value::Word(n.to_string().into_bytes().into()))
+                        .into(),
+                ),
+            );
+            let mut body = Vec::new();
+            write_stream(&mut body, Value::Dict(fields), &raw, None, *remaining)?;
+            let id = (*next, 0);
+            *next = next.checked_add(1).ok_or(LARGE)?;
+            *remaining = remaining.checked_sub(body.len()).ok_or(LARGE)?;
+            changed.insert(id, body);
+            return Ok(Value::Ref(id));
+        }
+        if depth < 2
+            && let Value::Dict(mut fields) = dict
+        {
+            for (key, value) in &mut fields {
+                if depth != 0 || matches!(key.as_ref(), b"N" | b"R" | b"D") {
+                    *value = self.rotated_appearance(
+                        value,
+                        matrix,
+                        depth + 1,
+                        changed,
+                        next,
+                        remaining,
+                    )?;
+                }
+            }
+            return Ok(Value::Dict(fields));
+        }
+        Ok(value.clone())
+    }
     pub(in super::super) fn flatten_rotations(
         &mut self,
         pages: &[ObjectId],
@@ -101,6 +169,18 @@ impl<'a> Objects<'a> {
                             continue;
                         }
                         set(&mut d, b"Rect", v);
+                        if let Some((_, appearance)) =
+                            d.iter_mut().find(|(key, _)| key.as_ref() == b"AP")
+                        {
+                            let matrix = match rotation {
+                                90. => [0., -1., 1., 0., 0., x_sum],
+                                180. => [-1., 0., 0., -1., x_sum, y_sum],
+                                _ => [0., 1., -1., 0., y_sum, 0.],
+                            };
+                            *appearance = self.rotated_appearance(
+                                appearance, matrix, 0, changed, next, remaining,
+                            )?;
+                        }
                     }
                     if let Some(id) = r {
                         if let Some(page) = tree.get_mut(&id) {

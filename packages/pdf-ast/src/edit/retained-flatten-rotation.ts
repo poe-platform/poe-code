@@ -1,5 +1,5 @@
 import { RetainedContentEditor } from "./retained-content-edit.js";
-import { cosArray, cosNumber, dictGet, dictSet, type PdfCosNode } from "../ast.js";
+import { cosArray, cosDict, cosNumber, dictGet, dictSet, type PdfCosNode } from "../ast.js";
 import type { PdfMutableObjectStore } from "../cos/mutable-object-store.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import type { PdfRetainedDocument } from "../retained-document.js";
@@ -22,6 +22,37 @@ export async function flattenRetainedRotations(document: PdfRetainedDocument, st
         const a = point(numbers[0]!, numbers[1]!), b = point(numbers[2]!, numbers[3]!);
         return cosArray([Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])].map(value => cosNumber(value)));
       }
+      async function appearance(node: PdfCosNode, depth = 0): Promise<PdfCosNode> {
+        await checkpoint();
+        const found = await document.lookup(node);
+        if (found?.value.kind !== "dict") return node;
+        // Copy the AP/state dictionaries and streams: another widget may use
+        // the same appearance under a different page rotation.
+        const copy = cosDict(Object.fromEntries(found.value.entries.map(entry => [entry.key.decoded, entry.value])));
+        if (found.stream && found.reference) {
+          const matrix = (await document.lookup(dictGet(copy, "Matrix")))?.value;
+          const values = [1, 0, 0, 1, 0, 0];
+          if (matrix?.kind === "array" && matrix.items.length >= 6) {
+            for (let i = 0; i < 6; i++) {
+              const value = (await document.lookup(matrix.items[i]))?.value;
+              if (value?.kind === "number") values[i] = value.value;
+            }
+          }
+          const [a, b, c, d, e, f] = values as [number, number, number, number, number, number];
+          const transformed = rotation === 90 ? [b, -a, d, -c, f, xSum - e]
+            : rotation === 180 ? [-a, -b, -c, -d, xSum - e, ySum - f] : [-b, a, -d, c, ySum - f, e];
+          dictSet(copy, "Matrix", cosArray(transformed.map(value => cosNumber(value))));
+          const source = await store.get(found.reference.objectNumber), reference = await store.allocate();
+          const stream = source!.stream!;
+          await editor.set(reference, copy, { ...stream, chunks: (async function* () { yield* stream.chunks; })() });
+          return reference;
+        }
+        if (depth >= 2) return node;
+        for (const entry of copy.entries) {
+          if (depth || ["N", "R", "D"].includes(entry.key.decoded)) dictSet(copy, entry.key.decoded, await appearance(entry.value, depth + 1));
+        }
+        return copy;
+      }
       const prefix = rotation === 90 ? `q\n0 -1 1 0 0 ${xSum} cm\n` : rotation === 180 ? `q\n-1 0 0 -1 ${xSum} ${ySum} cm\n` : `q\n0 1 -1 0 ${ySum} 0 cm\n`;
       if (rotation !== 180) dictSet(page.dict, "MediaBox", cosArray([y0, x0, y1, x1].map(value => cosNumber(value))));
       for (const key of ["CropBox", "BleedBox", "TrimBox", "ArtBox"]) { const mapped = await rectangle(dictGet(page.dict, key)); if (mapped) dictSet(page.dict, key, mapped); }
@@ -31,6 +62,8 @@ export async function flattenRetainedRotations(document: PdfRetainedDocument, st
           const annotation = item.kind === "ref" && item.objectNumber === page.reference.objectNumber && item.generationNumber === page.reference.generationNumber ? { value: page.dict, reference: page.reference } : await document.lookup(item); if (annotation?.value.kind !== "dict" || annotation.stream) continue;
           const mapped = await rectangle(dictGet(annotation.value, "Rect")); if (!mapped) continue;
           dictSet(annotation.value, "Rect", mapped);
+          const ap = dictGet(annotation.value, "AP");
+          if (ap) dictSet(annotation.value, "AP", await appearance(ap));
           if (annotation.reference) await editor.set(annotation.reference, annotation.value);
         }
         if (annotations.reference) await editor.set(annotations.reference, annotations.value);

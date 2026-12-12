@@ -2073,6 +2073,30 @@ function* executeQpdfCli(
           ]);
         };
 
+        const appearance = (node: PdfCosNode, depth = 0): PdfCosNode => {
+          const value = workingDoc.cos.resolve(node);
+          if (value?.kind === "stream") {
+            const copy = cosDict(Object.fromEntries(value.dict.entries.map(entry => [entry.key.decoded, entry.value])));
+            const matrix = asArray(workingDoc.cos.resolve(dictGet(copy, "Matrix")));
+            const values = [1, 0, 0, 1, 0, 0];
+            if (matrix && matrix.items.length >= 6) {
+              for (let i = 0; i < 6; i++) {
+                const number = workingDoc.cos.resolve(matrix.items[i]);
+                if (number?.kind === "number") values[i] = number.value;
+              }
+            }
+            const [a, b, c, d, e, f] = values as [number, number, number, number, number, number];
+            const transformed = rot === 90 ? [b, -a, d, -c, f, xSum - e]
+              : rot === 180 ? [-a, -b, -c, -d, xSum - e, ySum - f] : [-b, a, -d, c, ySum - f, e];
+            dictSet(copy, "Matrix", cosArray(transformed.map(value => cosNumber(value))));
+            return workingDoc.cos.allocateObject(cosStream(copy, value.rawBytes));
+          }
+          if (value?.kind !== "dict" || depth >= 2) return node;
+          // AP and state dictionaries can also be shared by other widgets.
+          return cosDict(Object.fromEntries(value.entries.map(entry => [entry.key.decoded,
+            depth || ["N", "R", "D"].includes(entry.key.decoded) ? appearance(entry.value, depth + 1) : entry.value])));
+        };
+
         let cmCmd = "";
         if (rot === 90) {
           cmCmd = `q\n0 -1 1 0 0 ${xSum} cm\n`;
@@ -2093,7 +2117,11 @@ function* executeQpdfCli(
             const aDict = asDict(workingDoc.cos.resolve(item));
             if (!aDict) continue;
             const mappedRect = mapRectNode(dictGet(aDict, "Rect"));
-            if (mappedRect) dictSet(aDict, "Rect", mappedRect);
+            if (mappedRect) {
+              dictSet(aDict, "Rect", mappedRect);
+              const ap = dictGet(aDict, "AP");
+              if (ap) dictSet(aDict, "AP", appearance(ap));
+            }
           }
         }
         const raw = page.getRawContentStream();

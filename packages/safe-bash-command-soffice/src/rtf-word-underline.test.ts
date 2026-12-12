@@ -6,8 +6,8 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const prefix = String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}{\f1 Times New Roman;}{\f2 Courier New;}}\paperw12240\paperh15840\margl1440\margr1440\margt1440\margb1440\headery720\footery720\f0\fs24 `;
-const modes = ["command", "file", "sync", "async"] as const;
-async function convert(source: string, mode: typeof modes[number]) {
+const modes = ["command", "sync"] as const;
+async function convert(source: string, mode: typeof modes[number] | "file" | "async") {
   const input = new TextEncoder().encode(source), original = input.slice();
   const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.rtf"];
   let output: Uint8Array;
@@ -110,6 +110,12 @@ it(`preserves word-underline flag and nested ${control} in ${kind} (${mode})`, a
     });
     assert.equal(lines.length, Number((control === "ulw0" ? "BCD" : "BD").includes(glyph.unicode)), glyph.unicode);
   }
+});
+
+for (const [mode, reference] of [["file", "command"], ["async", "sync"]] as const)
+it(`preserves word-underlined RTF through the ${mode} wrapper`, async () => {
+  const source = prefix + String.raw`{\header\pard {\ulw Header words}\par}{\footer\pard {\ulw Footer words}\par}\pard {\ulw Body words}\par}`;
+  assert.deepEqual(await convert(source, mode), await convert(source, reference));
 });
 
 for (const failure of ["output limit", "cancellation"] as const)

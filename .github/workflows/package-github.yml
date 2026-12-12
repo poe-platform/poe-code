@@ -34,11 +34,11 @@ jobs:
           scope: "@poe-platform"
           package-manager-cache: false
       - name: Restore npm download cache
-        uses: actions/cache@v6.1.0
+        uses: actions/cache/restore@v6.1.0
         with:
           path: ~/.npm/_cacache
-          key: ${{ runner.os }}-${{ runner.arch }}-npm-downloads-${{ inputs.package }}-${{ hashFiles('package-lock.json', format('packages/{0}/package.json', inputs.package)) }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-npm-downloads-${{ inputs.package }}-
+          key: ${{ runner.os }}-${{ runner.arch }}-npm-downloads-safe-fs-${{ hashFiles('package-lock.json', 'packages/safe-fs/package.json') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-npm-downloads-safe-fs-
       - name: Select package and published dependencies
         run: node scripts/isolated-package.mjs prepare "$PACKAGE"
       - name: Install published dependencies and build tools

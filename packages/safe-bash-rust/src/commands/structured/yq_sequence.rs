@@ -2486,6 +2486,19 @@ fn evaluate(
             emit,
         );
     }
+    evaluate_operator(expression, inputs, vars, bindings, emit)
+}
+
+// Keep operator locals out of recursive pipeline/comma dispatch frames. In debug
+// builds those locals otherwise exhaust the stack budget on ordinary filters.
+fn evaluate_operator(
+    expression: &str,
+    inputs: &[Candidate],
+    vars: &JqScope<'_>,
+    bindings: &BTreeMap<String, Candidate>,
+    emit: &mut Emit<'_>,
+) -> Evaluation {
+    vars.check_stack()?;
     if let Some(call) = expression.strip_prefix("env").map(str::trim)
         && is_matching_outer_delim(call, '(', ')')
     {

@@ -157,8 +157,8 @@ it("imports workbook scoped names, native reserved names and date1904 on", async
   const workbook = `<workbook xmlns="${ss}" xmlns:r="${rel}"><workbookPr date1904="on"/><sheets><sheet name="S" sheetId="1" r:id="s"/></sheets><definedNames><definedName name="Global">1+2</definedName><definedName name="_xlnm.Print_Area" localSheetId="0">S!$A$1:$B$2</definedName><definedName name="Empty"/><definedName name="_xlnm.Print_Area">!#REF!</definedName></definedNames></workbook>`;
   const book = await readXlsx(await fixture(parts('', workbook)), context);
   expect(book.dateSystem).toBe("1904");
-  expect(book.names).toEqual([{ name: "Global", expression: "=1+2" },
-    { name: "Print_Area", expression: "=S!$A$1:$B$2", sheet: "sheet-1" }, { name: "Empty", expression: "=#REF!" }]);
+  expect(book.names).toEqual([{ name: "Global", expression: "=1+2", arrayStringLiterals: true },
+    { name: "Print_Area", expression: "=S!$A$1:$B$2", sheet: "sheet-1", arrayStringLiterals: true }, { name: "Empty", expression: "=#REF!", arrayStringLiterals: true }]);
 });
 it("exports interpreted comments, print settings and sheet protection", async () => {
   const data = parts('<sheetData/><sheetProtection sheet="1"/><pageMargins left="0.1" right="0.2" top="0.3" bottom="0.4" header="0.5" footer="0.6"/><pageSetup orientation="landscape" paperSize="9" scale="75"/><headerFooter><oddHeader>&amp;LHeader &amp;P</oddHeader><oddFooter>&amp;LFooter</oddFooter></headerFooter><rowBreaks><brk id="2" man="1"/></rowBreaks>');
@@ -246,7 +246,7 @@ it("warns for an invalid ordinary name while preserving its previous valid expre
   const messages: string[] = [];
   const workbook = `<workbook xmlns="${ss}" xmlns:r="${rel}"><sheets><sheet name="S" r:id="s"/></sheets><definedNames><definedName name="Print_Area">S!$A$1:$B$2</definedName><definedName name="Print_Area">!#REF!</definedName></definedNames></workbook>`;
   const book = await readXlsx(await fixture(parts('', workbook)), { ...context, async diagnostic(d) { messages.push(d.message); } });
-  expect(book.names).toEqual([{ name: "Print_Area", expression: "=S!$A$1:$B$2" }]);
+  expect(book.names).toEqual([{ name: "Print_Area", expression: "=S!$A$1:$B$2", arrayStringLiterals: true }]);
   expect(messages).toEqual(["At A1: '!#REF!' Invalid expression\n"]);
 });
 

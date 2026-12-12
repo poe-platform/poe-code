@@ -61,7 +61,12 @@ it.each(["rows", "columns"] as const)("skips inherited fills on hidden %s", asyn
   const sheet = book.sheets[0]!;
   const rectangles = vi.spyOn(PDFPage.prototype, "drawRectangle");
   try {
-    await writePdf({...book, sheets: [{...sheet, [axis]: [...(sheet[axis] ?? []).filter(a => a.index !== 1), {index: 1, hidden: true}]}]}, [], context);
+    // Preserve the two print-area entries without overlapping an imported repeated range.
+    const items = [0, 1].map(index => ({
+      ...sheet[axis]?.find(item => item.index <= index && index < item.index + (item.repetitions ?? 1)),
+      index, repetitions: 1, ...(index === 1 ? {hidden: true} : {})
+    }));
+    await writePdf({...book, sheets: [{...sheet, [axis]: items}]}, [], context);
     expect(rectangles).toHaveBeenCalledTimes(2);
   } finally {rectangles.mockRestore();}
 });

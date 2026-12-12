@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import type { Workbook } from "../workbook.js";
+import type { CapabilityContext } from "../contracts.js";
 import { parseExpression } from "../formulas/parser.js";
 import { rewriteReferences } from "../formulas/rewriting.js";
 import { recalculateWorkbook } from "../formulas/evaluator.js";
@@ -20,8 +21,10 @@ it("retains source-authored ODF sheet relativity through import, copy and export
   }
 });
 
-for (const [format, write, read] of [["Gnumeric XML", writeGnumeric, readGnumeric],
-  ["XLSX", createXlsxWriter("2008"), readXlsx], ["ODF", createOdfWriter("extended"), readOdf]] as const) {
+const formats: [string, typeof writeGnumeric, (bytes: Uint8Array, context: CapabilityContext) => Promise<Workbook>][] = [
+  ["Gnumeric XML", writeGnumeric, readGnumeric], ["XLSX", createXlsxWriter("2008"), readXlsx], ["ODF", createOdfWriter("extended"), readOdf]
+];
+for (const [format, write, read] of formats) {
   it(`retains relative cells, named anchors and arrays through ${format}`, async () => {
     const book: Workbook = { names: [{ name: "Previous", expression: "of:=[Second.$A$1]", position: { sheet: "s2", row: 3, column: 2 } }],
       sheets: ["First", "Second", "Third"].map((name, index) => ({ id: `s${index}`, name,

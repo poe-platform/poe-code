@@ -79,7 +79,7 @@ for (const [first, last, rows, expression, cached] of [
     const book = await readXlsx(await input(`<sheetData><row r="1">${first}${last}</row></sheetData>`), context);
     expect(book.sheets[0]!.cells).toHaveLength(1);
     expect(book.sheets[0]!.cells[0]).toMatchObject({ formula: expression, value: { kind: 'number', value: cached }, cachedResult: { kind: 'number', value: cached } });
-    expect(book.sheets[0]!.formulaGroups).toEqual(rows ? [{ id: 'array-0-0', kind: 'array', expression,
+    expect(book.sheets[0]!.formulaGroups).toEqual(rows ? [{ id: 'array-0-0', kind: 'array', expression, arrayStringLiterals: true,
       range: { startRow: 0, startColumn: 0, endRow: rows - 1, endColumn: 0 } }] : []);
   });
 }

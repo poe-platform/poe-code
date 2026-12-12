@@ -8,7 +8,7 @@ import { readSpreadsheetML } from "./spreadsheetml.js";
 import { readHtml } from "./html.js";
 import { createOdfXml } from "./odf-write-support.js";
 import { createXlsxXml } from "./xlsx-write-support.js";
-import type { ImportedValue } from "../workbook.js";
+import type { ImportedValue, Workbook } from "../workbook.js";
 
 const context: CapabilityContext = {
   signal: new AbortController().signal, own() {}, environment: { env: {}, locale: "C", timezone: "UTC" },
@@ -29,7 +29,8 @@ async function archive(parts: Readonly<Record<string, string>>) {
   return zip.writeZipArchive({ entries, comment: new Uint8Array() }, limits, context.signal);
 }
 
-const formats = [
+const formats: { name: string; read: (bytes: Uint8Array, context: CapabilityContext) => Promise<Workbook>;
+  input: (extra: string, longPath?: boolean) => Promise<Uint8Array> }[] = [
   { name: "ODF", read: readOdf, async input(extra: string, longPath = false) {
     return archive({ mimetype: "application/vnd.oasis.opendocument.spreadsheet", "content.xml":
       `<office:document-content xmlns:office="${office}" xmlns:table="${table}"><office:body><office:spreadsheet><table:table table:name="S"/></office:spreadsheet></office:body>${extra}</office:document-content>`,

@@ -74,7 +74,7 @@ it("preserves the second quarterly budget when recalculating XLSX", async () => 
     const output = await readXlsx(await readFuseFile(fs, "/result.xlsx"), { ...context, limits: defaultSsconvertLimits });
     const report = output.sheets.find(sheet => sheet.name === "Report")!;
     for (const [row, formula] of [
-      "=INDEX({5500,6200,7100},2)", "=INDEX(Invoices!A1:C1,2)", "=INDEX(Invoices!A1:C1,1,2)"
+      "=EXCEL.INDEX({5500,6200,7100},2)", "=EXCEL.INDEX(Invoices!A1:C1,2)", "=EXCEL.INDEX(Invoices!A1:C1,1,2)"
     ].entries()) {
       expect(report.cells.find(cell => cell.row === row && cell.column === 1)).toMatchObject({
         formula, value: n(6200), cachedResult: n(6200)

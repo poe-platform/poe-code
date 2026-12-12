@@ -66,8 +66,10 @@ it("uses text-entry coercion when replacing an imported typed formula", () => {
   expect(recalculateWorkbook(updated, context, true).sheets[0]!.cells[0]!.value).toEqual({ kind: "number", value: 1 });
 });
 
-for (const [format, write, read] of [["Gnumeric XML", writeGnumeric, readGnumeric],
-  ["XLSX", createXlsxWriter("2008"), readXlsx]] as const) {
+const formats: [string, typeof writeGnumeric, (bytes: Uint8Array, context: CapabilityContext) => Promise<Workbook>][] = [
+  ["Gnumeric XML", writeGnumeric, readGnumeric], ["XLSX", createXlsxWriter("2008"), readXlsx]
+];
+for (const [format, write, read] of formats) {
   it(`preserves typed array cells, names and groups through ${format}`, async () => {
     const book: Workbook = { names: [{ name: "Strings", expression: '={"001"}', arrayStringLiterals: true }],
       sheets: [{ id: "s", name: "Sheet", formulaGroups: [{ id: "a", kind: "array", expression: '={"TRUE";"#REF!"}',

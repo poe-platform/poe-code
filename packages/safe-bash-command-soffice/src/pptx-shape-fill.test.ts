@@ -326,6 +326,30 @@ for (const [name, bounds, outside] of [
 });
 
 const hardShadow = '<a:effectLst><a:outerShdw dist="152400" dir="5400000"><a:srgbClr val="0000FF"/></a:outerShdw></a:effectLst>';
+for (const skew of ["kx", "ky"] as const)
+  for (const [color, alpha, distance, direction] of [
+    ["000000", 100000, 76200, 0],
+    ["0000FF", 100000, 152400, 10800000],
+    ["000000", 50000, 76200, 0]
+  ] as const) it(`preserves shadow color, opacity and offset with ${skew}: ${color}/${alpha}/${direction}`, async () => {
+    const pages = [];
+    for (const attribute of ["", `${skew}="0"`, `${skew}="900000"`]) {
+      const effect = `<a:effectLst><a:outerShdw dist="${distance}" dir="${direction}" ${attribute}><a:srgbClr val="${color}"><a:alpha val="${alpha}"/></a:srgbClr></a:outerShdw></a:effectLst>`;
+      pages.push((await convert(deck(shape(solid("FF0000") + effect, "", 72, 72, 144, 72)))).getPage(0));
+    }
+    const control = pages[0]!, paths = control.evaluateDisplayList().paths;
+    assert.equal(paths.length, 2);
+    assert.deepEqual(paths.at(-1)!.fillColor, {r:1,g:0,b:0});
+    assert.deepEqual(paths.at(-1)!.segments, [{kind:"rect",x:72,y:396,width:144,height:72}]);
+    // LibreOffice WASM 24.8.8.0.0 renders kx/ky=900000 identically to
+    // the ordinary shadow: bounds 77.981,71.972..221.953,143.943 for black/right6.
+    const raster = control.renderToPng({scale:1});
+    for (const page of pages.slice(1)) {
+      assert.deepEqual(page.evaluateDisplayList().paths, paths);
+      assert.deepEqual(page.renderToPng({scale:1}), raster);
+    }
+  });
+
 for (const [name, opacity, gray] of [["alpha50", 0.5, 128], ["alpha0", 0, 255], ["black-right6", 1, 0]] as const)
   it(`composites the attached outer shadow at its authored opacity: ${name}`, async () => {
     const input = new Uint8Array(readFileSync(new URL(`./fixtures/pptx-shadow-${name}.pptx`, import.meta.url)));

@@ -701,7 +701,8 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                     values[name] = value;
                   }
                   if (values.dist! < 0 || values.blurRad! < 0) throw new Error('Invalid PPTX shadow geometry');
-                  if (values.sx! <= 0 || values.kx !== 0 || values.ky !== 0) continue;
+                  // LibreOffice ignores skew but keeps the ordinary outer shadow.
+                  if (values.sx! <= 0) continue;
                   for await (const color of owner.elements(outer.open+1,outer.end,['srgbClr','schemeClr'],true)) {
                     const paint = await textStyles!.paintColor(owner,color);
                     if (paint === undefined) continue;

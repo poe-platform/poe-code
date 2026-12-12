@@ -44,7 +44,7 @@ it(`keeps integral source and output atomic for ${failure}`, async () => {
     return backing.publish!(...args);
   }};
   const settings = failure === "invalid grow" ? '<m:grow m:val="invalid"/>'
-    : failure === "duplicate grow" ? '<m:grow/><m:grow/>' : '<m:grow m:val="1"/>' + (failure === "unsupported operator" ? '<m:chr m:val="∮"/>'
+    : failure === "duplicate grow" ? '<m:grow/><m:grow/>' : '<m:grow m:val="1"/>' + (failure === "unsupported operator" ? '<m:chr m:val="⊕"/>'
     : failure === "duplicate property" ? '<m:chr m:val="∫"/><m:chr m:val="∫"/>'
     : failure === "invalid hide" ? '<m:subHide m:val="invalid"/>'
     : failure === "invalid placement" ? '<m:limLoc m:val="invalid"/>'

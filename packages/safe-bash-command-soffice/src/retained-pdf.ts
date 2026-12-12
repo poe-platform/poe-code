@@ -223,10 +223,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const rectangle = await text.rectangle?.(snapshot, block);
     if (rectangle) {
       if (!measuring) {
-        const color = [16, 8, 0].map(shift => formatPdfNumber((rectangle.color >> shift & 255) / 255)).join(" ");
-        await pdf.append(`q\n${color} rg\n`);
-        if (rectangle.opacity < 1) await pdf.fillOpacity(rectangle.opacity);
-        await pdf.append(`${[rectangle.x, height - rectangle.y - rectangle.height, rectangle.width, rectangle.height].map(formatPdfNumber).join(" ")} re f\nQ\n`);
+        const hasFill = rectangle.color >= 0, hasStroke = rectangle.stroke >= 0;
+        await pdf.append("q\n");
+        if (hasFill) {
+          const color = [16, 8, 0].map(shift => formatPdfNumber((rectangle.color >> shift & 255) / 255)).join(" ");
+          await pdf.append(`${color} rg\n`);
+          if (rectangle.opacity < 1) await pdf.fillOpacity(rectangle.opacity);
+        }
+        if (hasStroke) {
+          const color = [16, 8, 0].map(shift => formatPdfNumber((rectangle.stroke >> shift & 255) / 255)).join(" ");
+          await pdf.append(`${color} RG\n${formatPdfNumber(rectangle.strokeWidth)} w\n`);
+        }
+        await pdf.append(`${[rectangle.x, height - rectangle.y - rectangle.height, rectangle.width, rectangle.height].map(formatPdfNumber).join(" ")} re ${hasFill ? hasStroke ? "B" : "f" : "S"}\nQ\n`);
       }
       continue;
     }

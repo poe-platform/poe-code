@@ -128,4 +128,6 @@ export interface RetainedRectangle {
   readonly height: number;
   readonly color: number;
   readonly opacity: number;
+  readonly stroke: number;
+  readonly strokeWidth: number;
 }

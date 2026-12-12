@@ -67,7 +67,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   let defaultMinimumRowHeight: number | undefined;
   let defaultFill: {fill?: string | undefined; fillColor?: string | undefined; opacity?: string | undefined} = {};
   let defaultCellFill: typeof defaultFill = {};
-  let defaultStroke: {stroke?: string | undefined; color?: string | undefined; width?: string | undefined} = {};
+  let defaultStroke: {stroke?: string | undefined; strokeColor?: string | undefined; strokeWidth?: string | undefined} = {};
   let styleCount = 0, defaults: OdtImageMargins = {}, defaultPadding: OdtImageMargins = {}, defaultCellPadding: OdtImageMargins = {};
   const key = async (name: string) => {
     const bytes = new TextEncoder().encode(name);
@@ -134,7 +134,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         fill.fill ??= background === "transparent" ? "none" : "solid";
         if (background !== "transparent") fill.fillColor ??= background;
       }
-      const stroke = {stroke: attributes.get("stroke"), color: attributes.get("stroke-color"), width: attributes.get("stroke-width")};
+      const stroke = {stroke: attributes.get("stroke"), strokeColor: attributes.get("stroke-color"), strokeWidth: attributes.get("stroke-width")};
       const margins = odtGraphicMargins(attributes);
       const padding = odtGraphicMargins(new Map([...attributes].filter(([name]) => name.startsWith("padding")).map(([name, value]) => [name.replace("padding", "margin"), value])));
       if (await source.name(style.name) === "default-style") {
@@ -147,7 +147,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (name === undefined) continue;
       const parent = await attribute(style, "parent-style-name", 4096, source);
       const visibility = family === "drawing-page" ? attributes.get("visibility") : undefined;
-      const value = new TextEncoder().encode(JSON.stringify({borders, margins, padding, parent, verticalAlign, visibility, ...fill, stroke: stroke.stroke, strokeColor: stroke.color, strokeWidth: stroke.width}));
+      const value = new TextEncoder().encode(JSON.stringify({borders, margins, padding, parent, verticalAlign, visibility, ...fill, ...stroke}));
       const position = await storage.append(value);
       await (family === "drawing-page" ? pageStyles : family === "graphic" ? graphicStyles : cellStyles).set(await key(name), {position, size: value.length}); styleCount++;
     }
@@ -204,54 +204,56 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       throw new Error("Invalid ODT cell fill color");
     return color.slice(1);
   };
-  const shapeStroke = async (element: OfficeElement) => {
+  const graphicPaint = async (element: OfficeElement) => {
     let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
-    const paint: typeof defaultStroke = {};
-    while (name !== undefined) {
-      if (!remaining--) throw new Error("Cyclic ODT style inheritance");
-      const span = await graphicStyles.get(await key(name));
-      if (!span) break;
-      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {stroke?: string; strokeColor?: string; strokeWidth?: string; parent?: string};
-      paint.stroke ??= style.stroke; paint.color ??= style.strokeColor; paint.width ??= style.strokeWidth;
-      name = style.parent;
-    }
-    if ((paint.stroke ?? defaultStroke.stroke) === "none") return;
-    const color = paint.color ?? defaultStroke.color ?? "#000000";
-    if (color.length !== 7 || color[0] !== "#" || ![...color.slice(1)].every(char => "0123456789abcdefABCDEF".includes(char)))
-      throw new Error("Invalid ODP line color");
-    const width = odtLength(paint.width ?? defaultStroke.width ?? "0pt");
-    if (width < 0) throw new Error("Invalid ODP line width");
-    return {width, color: parseInt(color.slice(1), 16)};
-  };
-  const line = async (element: OfficeElement) => {
-    const stroke = await shapeStroke(element);
-    if (!stroke) return;
-    await blocks.addLine({x1: odtLength(await attribute(element, "x1") ?? "0pt"), y1: odtLength(await attribute(element, "y1") ?? "0pt"),
-      x2: odtLength(await attribute(element, "x2") ?? "0pt"), y2: odtLength(await attribute(element, "y2") ?? "0pt"), ...stroke});
-  };
-  const rectangle = async (element: OfficeElement) => {
-    let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
-    const paint: typeof defaultFill = {};
+    const paint: typeof defaultFill & typeof defaultStroke = {};
     while (name !== undefined) {
       signal.throwIfAborted();
       if (!remaining--) throw new Error("Cyclic ODT style inheritance");
       const span = await graphicStyles.get(await key(name));
       if (!span) break;
-      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as typeof defaultFill & {parent?: string};
-      paint.fill ??= style.fill; paint.fillColor ??= style.fillColor; paint.opacity ??= style.opacity; name = style.parent;
+      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as typeof paint & {parent?: string};
+      paint.fill ??= style.fill; paint.fillColor ??= style.fillColor; paint.opacity ??= style.opacity;
+      paint.stroke ??= style.stroke; paint.strokeColor ??= style.strokeColor; paint.strokeWidth ??= style.strokeWidth;
+      name = style.parent;
     }
-    if ((paint.fill ?? defaultFill.fill) !== "solid") return;
-    const color = paint.fillColor ?? defaultFill.fillColor;
-    if (color?.length !== 7 || color[0] !== "#" || !Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)))
-      throw new Error("Invalid ODP rectangle fill color");
-    const alpha = paint.opacity ?? defaultFill.opacity;
-    const opacity = alpha === undefined ? 1 : alpha.endsWith("%") ? Number(alpha.slice(0, -1)) / 100 : NaN;
-    if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) throw new Error("Invalid ODP rectangle opacity");
-    if (opacity === 0) return;
+    paint.fill ??= defaultFill.fill; paint.fillColor ??= defaultFill.fillColor; paint.opacity ??= defaultFill.opacity;
+    paint.stroke ??= defaultStroke.stroke; paint.strokeColor ??= defaultStroke.strokeColor; paint.strokeWidth ??= defaultStroke.strokeWidth;
+    return paint;
+  };
+  const stroke = (paint: typeof defaultStroke) => {
+    if (paint.stroke === "none") return;
+    const color = paint.strokeColor ?? "#000000";
+    if (color.length !== 7 || color[0] !== "#" || ![...color.slice(1)].every(char => "0123456789abcdefABCDEF".includes(char)))
+      throw new Error("Invalid ODP stroke color");
+    const width = odtLength(paint.strokeWidth ?? "0pt");
+    if (width < 0) throw new Error("Invalid ODP stroke width");
+    return {width, color: parseInt(color.slice(1), 16)};
+  };
+  const line = async (element: OfficeElement) => {
+    const paint = stroke(await graphicPaint(element));
+    if (!paint) return;
+    await blocks.addLine({x1: odtLength(await attribute(element, "x1") ?? "0pt"), y1: odtLength(await attribute(element, "y1") ?? "0pt"),
+      x2: odtLength(await attribute(element, "x2") ?? "0pt"), y2: odtLength(await attribute(element, "y2") ?? "0pt"), ...paint});
+  };
+  const rectangle = async (element: OfficeElement) => {
+    const paint = await graphicPaint(element);
+    const outline = paint.stroke === "solid" ? stroke(paint) : undefined;
+    let color = -1, opacity = 1;
+    if (paint.fill === "solid") {
+      const fill = paint.fillColor;
+      if (fill?.length !== 7 || fill[0] !== "#" || !Array.from(fill.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)))
+        throw new Error("Invalid ODP rectangle fill color");
+      const alpha = paint.opacity;
+      opacity = alpha === undefined ? 1 : alpha.endsWith("%") ? Number(alpha.slice(0, -1)) / 100 : NaN;
+      if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) throw new Error("Invalid ODP rectangle opacity");
+      if (opacity > 0) color = parseInt(fill.slice(1), 16);
+    }
+    if (color < 0 && !outline) return;
     const x = odtLength(await attribute(element, "x") ?? "0pt"), y = odtLength(await attribute(element, "y") ?? "0pt");
     const width = odtLength(await attribute(element, "width")), height = odtLength(await attribute(element, "height"));
     if (width <= 0 || height <= 0) throw new Error("Invalid ODP rectangle dimensions");
-    await blocks.addRectangle({x, y, width, height, color: parseInt(color.slice(1), 16), opacity});
+    await blocks.addRectangle({x, y, width, height, color, opacity, stroke: outline?.color ?? -1, strokeWidth: outline?.width ?? 0});
   };
   const tableProperties = async (element: OfficeElement, styles: SpanMap) => {
     let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
@@ -763,12 +765,12 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
                 fill ??= style.fill; color ??= style.fillColor; name = style.parent;
               }
               fill ??= defaultFill.fill; color ??= defaultFill.fillColor;
-              const stroke = await shapeStroke(element);
+              const outline = stroke(await graphicPaint(element));
               const fillColor = fill === "solid" && color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)) ? parseInt(color.slice(1), 16) : undefined;
-              if (fillColor !== undefined || stroke) {
+              if (fillColor !== undefined || outline) {
                 const width = odtLength(await attribute(element, "width")), height = odtLength(await attribute(element, "height"));
                 if (width < 0 || height < 0) throw new Error("Invalid ODP ellipse dimensions");
-                if (width && height) await blocks.addEllipse({x: odtLength(await attribute(element, "x") ?? "0pt"), y: odtLength(await attribute(element, "y") ?? "0pt"), width, height, fill: fillColor, stroke});
+                if (width && height) await blocks.addEllipse({x: odtLength(await attribute(element, "x") ?? "0pt"), y: odtLength(await attribute(element, "y") ?? "0pt"), width, height, fill: fillColor, stroke: outline});
               }
               continue;
             }

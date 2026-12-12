@@ -1,7 +1,7 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import type { RetainedParagraphBox } from "./retained-blocks.js";
-import { odfCellBorders } from "./odp-cell-borders.js";
+import { odfBorders } from "./odp-cell-borders.js";
 import { odtLength } from "./odt-length.js";
 import { retainXmlText } from "./retained-xml-text.js";
 
@@ -34,7 +34,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
         const value = await small(owner, properties, name);
         if (value !== undefined) attributes.set(name, value);
       }
-      Object.assign(box.borders, odfCellBorders(attributes, false));
+      Object.assign(box.borders, odfBorders(attributes, "paragraph"));
       for (const edge of ["top", "right", "bottom", "left"] as const) {
         const value = attributes.get(`padding-${edge}`) ?? attributes.get("padding");
         if (value !== undefined) {

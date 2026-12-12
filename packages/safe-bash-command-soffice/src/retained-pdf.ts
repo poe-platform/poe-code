@@ -691,6 +691,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const rtl = await text.direction?.(snapshot, block) === "rtl";
     const paragraphFill = await text.paragraphFill?.(snapshot, block);
     const paragraphBox = await text.paragraphBox?.(snapshot, block);
+    // Retain only two side runs so dashes stay continuous across text lines.
+    const dashedSides = new Map<"left" | "right", {x: number; top: number; bottom: number}>();
+    const paintParagraphBorder = async (edge: "top" | "right" | "bottom" | "left", fromX: number, fromY: number, toX: number, toY: number) => {
+      const border = paragraphBox!.borders[edge]!;
+      const color = [0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ");
+      // Writer uses fixed point lengths, with bottom/left starting at the far end.
+      const dashed = border.style === "dashed";
+      if (dashed && (edge === "bottom" || edge === "left")) {
+        [fromX, toX] = [toX, fromX]; [fromY, toY] = [toY, fromY];
+      }
+      await pdf.append(`q\n${dashed ? "[8 2.5] 0 d\n" : ""}${color} RG\n${border.width} w\n${fromX} ${fromY} m\n${toX} ${toY} l\nS\nQ\n`);
+    };
     const inset = (side: "top" | "right" | "bottom" | "left") => (paragraphBox?.padding[side] ?? 0) + (paragraphBox?.borders[side]?.width ?? 0);
     const lineIndent = (first: boolean) => inset("left") + (indent?.left ?? 0) + (first ? indent?.firstLine ?? 0 : 0);
     const lineWidth = (first: boolean) => contentWidth - lineIndent(first) - (indent?.right ?? 0) - inset("right");
@@ -929,7 +941,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         continue;
       }
       const remaining = y - protectedNeed - bodyBottom();
-      if (!frame && (measuredLines ? Math.round(remaining * 1_000_000) : remaining) < 0) await nextColumn();
+      if (!frame && (measuredLines ? Math.round(remaining * 1_000_000) : remaining) < 0) {
+        for (const [edge, side] of dashedSides) await paintParagraphBorder(edge, side.x, side.top, side.x, side.bottom);
+        dashedSides.clear();
+        await nextColumn();
+      }
       if (frame && firstLine) y -= size;
       const boxTop = y + baselineInset, boxBottom = boxTop - topInset - advance - bottomInset;
       y -= topInset;
@@ -951,8 +967,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         ] as const) {
           const border = paragraphBox.borders[edge];
           if (!border || edge === "top" && !firstLine || edge === "bottom" && end !== count) continue;
-          const color = [0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ");
-          await pdf.append(`q\n${color} RG\n${border.width} w\n${fromX} ${fromY} m\n${toX} ${toY} l\nS\nQ\n`);
+          if (border.style === "dashed" && (edge === "left" || edge === "right")) {
+            const top = dashedSides.get(edge)?.top ?? fromY;
+            if (following) dashedSides.set(edge, {x: fromX, top, bottom: toY});
+            else await paintParagraphBorder(edge, fromX, top, toX, toY);
+          } else await paintParagraphBorder(edge, fromX, fromY, toX, toY);
         }
       }
       // Minimum leading belongs above the natural line; exact lines use a

@@ -1,4 +1,4 @@
-import { odfCellBorders } from "./odp-cell-borders.js";
+import { odfBorders } from "./odp-cell-borders.js";
 import { retainOdtParagraphProperties } from "./retained-odt-paragraph-properties.js";
 import { retainOdfPageLayouts } from "./retained-odf-page-layout.js";
 import {odtLength} from "./odt-length.js";
@@ -105,7 +105,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
       for await (const bytes of styles.xml.value(range, true)) value += new TextDecoder().decode(bytes);
       attributes.set(name, value);
     }
-    const borders = odfCellBorders(attributes, false);
+    const borders = odfBorders(attributes, "page");
     const bounds = {top: margins.top, bottom: margins.bottom, left: margins.left, right: margins.right};
     for (const side of ["top", "bottom", "left", "right"] as const) {
       const border = borders[side];

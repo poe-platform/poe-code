@@ -61,6 +61,44 @@ for (const route of ["command", "file"] as const) {
     }
   });
 }
+for (const route of ["command", "file"] as const) for (const [name, width, color, x, y, expected] of [
+  ["paragraph-dashed", 2, {r: 1, g: 0, b: 0}, 62.1, 73.25, [[54, 55, 557.95, 55], [556.95, 54, 556.95, 83.75], [557.95, 82.75, 54, 82.75], [55, 83.75, 55, 54]]],
+  ["paragraph-dashed-bottom3", 3, {r: 0, g: 0, b: 1}, 60.1, 71.25, [[557.95, 81.25, 54, 81.25]]]
+] as const) it(`matches recorded LibreOffice WASM ${name} strokes (${route})`, async () => {
+  // @matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0,
+  // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1: fixed [8 2.5] 0
+  // at both 2pt and 3pt; bottom and left start at the far endpoint.
+  const pages = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-paragraph-borders/${name}.odt`, import.meta.url))), route);
+  assert.equal(pages.length, 1);
+  const page = pages[0]!;
+  assert.equal(page.images.length, 0);
+  assert.equal(page.glyphs.map(g => g.unicode).join(""), "Paragraph border");
+  near(page.glyphs[0]!.matrix[4], x); near(page.height - page.glyphs[0]!.baselineY, y);
+  assert.equal(page.paths.length, expected.length);
+  lines(page).forEach((line, index) => {
+    [line.x1, line.y1, line.x2, line.y2].forEach((value, axis) => near(value, expected[index]![axis]!));
+    near(line.width, width); assert.deepEqual(line.color, color);
+    assert.deepEqual(page.paths[index]!.dashArray, [8, 2.5]);
+    assert.equal(page.paths[index]!.dashPhase, 0);
+  });
+});
+it("retains inherited dashed sides across lines and cached overrides without leaking into solid strokes", async () => {
+  const parent = style("Parent", 'fo:border="2pt dashed #ff0000" fo:padding="6pt"');
+  const child = style("Child", 'fo:border-bottom="3pt solid #0000ff" fo:border-right="none"', "Parent");
+  const off = style("Off", 'fo:border="none" fo:padding="0pt"', "Parent");
+  const body = '<text:p text:style-name="Parent">Alpha<text:line-break/>Beta</text:p><text:p text:style-name="Child">C</text:p><text:p text:style-name="Child">D</text:p><text:p text:style-name="Off">After</text:p>';
+  const page = (await convert(document(body, parent + child + off)))[0]!;
+  assert.equal(page.glyphs.map(g => g.unicode).join(""), "AlphaBetaCDAfter");
+  near(page.glyphs[0]!.matrix[4], 62); near(page.glyphs[5]!.matrix[4], 62);
+  near(page.glyphs[9]!.matrix[4], 62); near(page.glyphs[10]!.matrix[4], 62); near(page.glyphs[11]!.matrix[4], 54);
+  const dashed = page.paths.filter(path => path.strokeColor?.r === 1), solid = page.paths.filter(path => path.strokeColor?.b === 1);
+  assert.equal(dashed.length, 8); assert.equal(solid.length, 2);
+  for (const path of dashed) { assert.deepEqual(path.dashArray, [8, 2.5]); assert.equal(path.dashPhase, 0); }
+  for (const path of solid) { assert.ok(!path.dashArray?.length); near(path.strokeWidth, 3); }
+  const sides = lines(page).filter(line => line.x1 === line.x2).slice(0, 2);
+  assert.equal(sides.length, 2);
+  for (const side of sides) near(Math.abs(side.y2 - side.y1), 2 * 13.8 + 16);
+});
 it("inherits individual edges and padding, honors side resets, and frames multiline text only", async () => {
   const body = '<text:p text:style-name="Child">Alpha<text:line-break/>Beta</text:p><text:p text:style-name="Off">After</text:p>';
   const parent = style("Parent", 'fo:border="2pt solid #ff0000" fo:padding="6pt"');
@@ -96,9 +134,9 @@ it("reuses cached styles without losing explicit border and padding resets", asy
   near(page.glyphs[1]!.matrix[4], 54); near(page.glyphs[2]!.matrix[4], 54);
   assert.equal(lines(page).length, 10);
 });
-for (const failure of ["storage", "cancel", "output"] as const) it(`preserves bordered paragraph source and destination on ${failure}`, async t => {
+for (const borderStyle of ["solid", "dashed"]) for (const failure of ["storage", "cancel", "output"] as const) it(`preserves ${borderStyle} bordered paragraph source and destination on ${failure}`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = document('<text:p text:style-name="Border">Body</text:p>', style("Border", 'fo:border="2pt solid #ff0000" fo:padding="6pt"')), previous = encode("previous PDF");
+  const input = document('<text:p text:style-name="Border">Body</text:p>', style("Border", `fo:border="2pt ${borderStyle} #ff0000" fo:padding="6pt"`)), previous = encode("previous PDF");
   const write = PagedStorage.prototype.write;
   let injected = false, largest = 0;
   t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
@@ -123,9 +161,9 @@ for (const failure of ["storage", "cancel", "output"] as const) it(`preserves bo
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.odt", "input.pdf"]);
   } finally { await fs.destroy(); }
 });
-it("keeps the last line, bottom padding, and border inside the page", async () => {
+for (const borderStyle of ["solid", "dashed"]) it(`keeps the last line, bottom padding, and ${borderStyle} border inside the page`, async () => {
   const body = `<text:p text:style-name="Border">${Array.from({length: 49}, (_, index) => `Line${index}`).join("<text:line-break/>")}</text:p><text:p>After</text:p>`;
-  const pages = await convert(document(body, style("Border", 'fo:border="2pt solid #ff0000" fo:padding="6pt"')));
+  const pages = await convert(document(body, style("Border", `fo:border="2pt ${borderStyle} #ff0000" fo:padding="6pt"`)));
   assert.equal(pages.length, 2);
   assert.ok(pages[1]!.glyphs.map(g => g.unicode).join("").endsWith("Line48After"));
   for (const page of pages) for (const line of lines(page)) {

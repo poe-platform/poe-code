@@ -3,7 +3,7 @@ import { DocxStoryLines, type DocxStoryStyle } from "./docx-stories.js";
 import { retainOdtComment } from "./retained-odt-comments.js";
 import { docxFontHeight, docxFontDescent, docxParagraphAscent, rtfSuperscript } from "./docx-font-height.js";
 import { docxFontFamilies } from "./docx-run-font.js";
-import { odfCellBorders, type OdpCellBorders } from "./odp-cell-borders.js";
+import { odfBorders, type OdpCellBorders } from "./odp-cell-borders.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml } from "@poe-code/office-xml";
@@ -175,9 +175,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const span = await cellStyles.get(await key(name));
       if (!span) break;
       const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {borders?: Record<string, string>; parent?: string};
-      result = {...odfCellBorders(new Map(Object.entries(style.borders ?? {})), presentation), ...result}; name = style.parent;
+      result = {...odfBorders(new Map(Object.entries(style.borders ?? {})), presentation ? "presentation" : "table"), ...result}; name = style.parent;
     }
-    return {...odfCellBorders(defaultCellBorders, presentation), ...result};
+    return {...odfBorders(defaultCellBorders, presentation ? "presentation" : "table"), ...result};
   };
   const verticalAlign = async (name: string | undefined, cell = false): Promise<string | undefined> => {
     let remaining = styleCount + 1;

@@ -1,10 +1,10 @@
 import { odtLength } from "./odt-length.js";
 import type { RetainedTable } from "./retained-blocks.js";
 
-interface Border { width: number; color: string }
+interface Border { width: number; color: string; style?: "dashed" }
 export type OdpCellBorders = Partial<Record<"top" | "right" | "bottom" | "left", Border | null>>;
 
-export function odfCellBorders(attributes: Map<string, string>, presentation: boolean): OdpCellBorders {
+export function odfBorders(attributes: Map<string, string>, kind: "paragraph" | "page" | "table" | "presentation"): OdpCellBorders {
   const result: OdpCellBorders = {};
   for (const edge of ["top", "right", "bottom", "left"] as const) {
     const value = attributes.get(`border-${edge}`) ?? attributes.get("border");
@@ -12,15 +12,16 @@ export function odfCellBorders(attributes: Map<string, string>, presentation: bo
     if (value === "none" || value === "hidden") { result[edge] = null; continue; }
     const parts = value.split(" ").filter(Boolean);
     const color = parts.find(part => part.startsWith("#")) ?? "#000000";
-    const length = parts.find(part => part !== "solid" && !part.startsWith("#"));
-    if (!parts.includes("solid") || color.length !== 7 || ![...color.slice(1)].every(char => "0123456789abcdefABCDEF".includes(char)))
+    const style = parts.find(part => part === "solid" || kind === "paragraph" && part === "dashed");
+    const length = parts.find(part => part !== style && !part.startsWith("#"));
+    if (!style || color.length !== 7 || ![...color.slice(1)].every(char => "0123456789abcdefABCDEF".includes(char)))
       throw new Error("Unsupported ODF cell border");
     const points = odtLength(length);
     if (points < 0) throw new Error("Invalid ODF cell border width");
     // Impress imports the ODF length into hundredths of a millimetre, then
     // uses that integer as SvxBorderLine twips (LO core d1c9e0e4e1d).
-    const width = presentation ? Math.min(65535, Math.round(points * 2540 / 72)) / 20 : points;
-    result[edge] = width ? {width, color: color.slice(1).toLowerCase()} : null;
+    const width = kind === "presentation" ? Math.min(65535, Math.round(points * 2540 / 72)) / 20 : points;
+    result[edge] = width ? {width, color: color.slice(1).toLowerCase(), ...(style === "dashed" ? {style} : {})} : null;
   }
   return result;
 }

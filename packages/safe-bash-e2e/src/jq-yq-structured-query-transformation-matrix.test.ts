@@ -349,9 +349,9 @@ jq -c '[{"key":"10","value":1},{"key":"2","value":2},{"key":"__proto__","value":
       );
 
       const res = await h.exec(`
-yq -o json -I 0 '{svc: .service.name, adapter: .service.db.adapter, pool: .service.db.pool}' /workspace/multi.yaml
+yq -o json -I 0 '{"svc": .service.name, "adapter": .service.db.adapter, "pool": .service.db.pool}' /workspace/multi.yaml
 yq -r 'select(.service.name == "auth") | .service.notes' /workspace/multi.yaml
-yq '.service.db.pool |= (. * 2) | {name: .service.name, pool: .service.db.pool}' /workspace/multi.yaml
+yq '.service.db.pool |= (. * 2) | {"name": .service.name, "pool": .service.db.pool}' /workspace/multi.yaml
 `);
       assert.equal(res.exitCode, 0, res.stderr);
       assert.equal(
@@ -399,7 +399,7 @@ yq '.service.db.pool |= (. * 2) | {name: .service.name, pool: .service.db.pool}'
       );
 
       const res = await h.exec(`
-yq -p toml -o json -I 0 '{pkg: .package.name, ver: .package.version, bins: [.bin[].name], serde_feat: .dependencies.serde.features, tokio_opt: .dependencies.tokio.optional}' /workspace/Cargo.toml
+yq -p toml -o json -I 0 '{"pkg": .package.name, "ver": .package.version, "bins": [.bin[].name], "serde_feat": .dependencies.serde.features, "tokio_opt": .dependencies.tokio.optional}' /workspace/Cargo.toml
 yq -p toml '.package' /workspace/Cargo.toml
 `);
       assert.equal(res.exitCode, 0, res.stderr);

@@ -211,7 +211,7 @@ path = "src/bench.rs"
       );
 
       const toJson = await h.exec(
-        "yq -p toml -o json -I 0 '{pkg: .package.name, bins: [.bin[].name]}' /workspace/Cargo.toml",
+        "yq -p toml -o json -I 0 '{\"pkg\": .package.name, \"bins\": [.bin[].name]}' /workspace/Cargo.toml",
       );
       assert.equal(toJson.exitCode, 0);
       assert.equal(toJson.stdout, '{"pkg":"safe-bash-rs","bins":["sb","sb-bench"]}\n');

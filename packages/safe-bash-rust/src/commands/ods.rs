@@ -1081,6 +1081,7 @@ pub(super) fn write(
         });
     }
     Ok(encode_zip_members(
+        "UTC",
         &entries,
         (8, 6),
         &["mimetype"],

@@ -403,6 +403,7 @@ mod tests {
         );
         let members = read_zip_members(&archive(&parts), None).unwrap();
         let compressed = encode_zip_members(
+            "UTC",
             &members,
             (8, 6),
             &[],

@@ -1858,6 +1858,7 @@ pub(in crate::commands) fn write_cells(
         include_bytes!("xlsx/root.rels").to_vec(),
     )?;
     Some(encode_zip_members(
+        "UTC",
         &entries,
         (8, 6),
         &[],

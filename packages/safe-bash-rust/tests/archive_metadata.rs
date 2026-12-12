@@ -81,7 +81,7 @@ fn unzip_listing_uses_month_day_year() {
     let mut sh = shell(&fs);
     assert_eq!(sh.exec("zip -0q out.zip file").unwrap().exit_code, 0);
     for option in ["-l", "-v"] {
-        let result = sh.exec(&format!("unzip {option} out.zip")).unwrap();
+        let result = sh.exec(&format!("TZ=UTC unzip {option} out.zip")).unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert!(
             result.stdout.contains("11-14-2023 22:13"),

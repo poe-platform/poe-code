@@ -3198,7 +3198,9 @@ fn zstd_decode_compressed_block(
 // PKZIP (.zip)
 // ---------------------------------------------------------------------------
 
-fn unix_to_dos_datetime(epoch_secs: i64) -> (u16, u16) {
+fn unix_to_dos_datetime(zone: &str, epoch_secs: i64) -> (u16, u16) {
+    let epoch_secs =
+        epoch_secs + crate::intl::zone_fields(zone, epoch_secs).map_or(0, |(offset, _)| offset);
     let days = epoch_secs.div_euclid(86400);
     let rem = epoch_secs.rem_euclid(86400);
     let hour = (rem / 3600) as u16;
@@ -3261,6 +3263,7 @@ pub(super) type ZipOwners = std::collections::BTreeMap<String, (u32, u32)>;
 
 pub fn serialize_zip_archive(entries: &[crate::commands::archive::TarEntry]) -> Vec<u8> {
     encode_zip_members(
+        "UTC",
         entries,
         (0, 0),
         &[],
@@ -3272,6 +3275,7 @@ pub fn serialize_zip_archive(entries: &[crate::commands::archive::TarEntry]) -> 
 }
 
 pub(super) fn encode_zip_members(
+    zone: &str,
     entries: &[crate::commands::archive::TarEntry],
     (compression, level): (u16, u8),
     store_suffixes: &[&str],
@@ -3406,7 +3410,7 @@ pub(super) fn encode_zip_members(
         let crc = crc32(payload, 0);
         let sz = payload.len() as u32;
         let seconds = e.mtime.floor();
-        let (dos_date, dos_time) = unix_to_dos_datetime(((seconds / 2.).ceil() * 2.) as i64);
+        let (dos_date, dos_time) = unix_to_dos_datetime(zone, ((seconds / 2.).ceil() * 2.) as i64);
         let [extra, local_extra] = [true, false].map(|central| {
             let mut extra = Vec::new();
             if (i32::MIN as f64..=i32::MAX as f64).contains(&seconds) {

@@ -3275,6 +3275,7 @@ mod tests {
         let mut invalid = Vec::new();
         for (descriptors, zip64) in [(false, None), (true, None), (true, Some(true))] {
             let input = codecs::encode_zip_members(
+                "UTC",
                 &entries,
                 (8, 6),
                 &[],
@@ -3321,6 +3322,7 @@ mod tests {
         let mut large = entries;
         large[1].content = vec![b'x'; 100_000];
         let input = codecs::encode_zip_members(
+            "UTC",
             &large,
             (8, 6),
             &[],

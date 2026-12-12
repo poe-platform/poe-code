@@ -1574,6 +1574,7 @@ where
             args,
             CommandInput { text: stdin, file },
             cwd,
+            env,
             fs,
             budget,
             seekable_stdout,

@@ -109,11 +109,11 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
         hsl = undefined;
       }
     };
-    for await (const transform of index.elements(paint.open + 1, paint.end, ['tint', 'shade', 'lumMod', 'lumOff', 'hueOff'], true)) {
+    for await (const transform of index.elements(paint.open + 1, paint.end, ['tint', 'shade', 'lumMod', 'lumOff', 'hueOff', 'satMod'], true)) {
       const name = await index.name(transform.name);
       const amount = Number(await attribute(index, transform, 'val'));
       if (!Number.isInteger(amount) || amount < (name === 'hueOff' ? -2147483648 : name === 'lumOff' ? -100000 : 0)
-        || amount > (name === 'lumMod' || name === 'hueOff' ? 2147483647 : 100000))
+        || amount > (name === 'lumMod' || name === 'hueOff' || name === 'satMod' ? 2147483647 : 100000))
         throw new Error(`Invalid PPTX ${name}`);
       if (name === 'tint' || name === 'shade') {
         // Retain gamma-corrected integer components and authored tint/shade order.
@@ -142,11 +142,14 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
           if (hue >= 0 && hue < 21600000) hsl.hue = hue;
           continue;
         }
-        // DrawingML adjusts HSL luminance, retaining integer precision and
-        // authored order. Reaching black/white permanently removes saturation.
-        hsl.luminance = name === 'lumOff' ? Math.max(0, Math.min(100000, hsl.luminance + amount))
-          : Math.min(100000, Math.trunc(hsl.luminance * amount / 100000));
-        if (hsl.luminance === 0 || hsl.luminance === 100000) hsl.saturation = 0;
+        // Retain integer HSL components through authored transform order.
+        if (name === 'satMod') hsl.saturation = Math.min(100000, Math.trunc(hsl.saturation * amount / 100000));
+        else {
+          hsl.luminance = name === 'lumOff' ? Math.max(0, Math.min(100000, hsl.luminance + amount))
+            : Math.min(100000, Math.trunc(hsl.luminance * amount / 100000));
+          // Reaching black/white permanently removes saturation.
+          if (hsl.luminance === 0 || hsl.luminance === 100000) hsl.saturation = 0;
+        }
       }
     }
     toRgb();

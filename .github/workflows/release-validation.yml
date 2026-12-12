@@ -175,6 +175,9 @@ jobs:
         run: |
           printf '%s  %s\n' "$BUILD_SHA256" "$RUNNER_TEMP/poe-build/build.tar" | sha256sum --check --status
           tar -xf "$RUNNER_TEMP/poe-build/build.tar"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
       - name: Smoke-test freshly built packed CLI
         run: npm run smoke -- --prebuilt
       - run: npm run lint:packages

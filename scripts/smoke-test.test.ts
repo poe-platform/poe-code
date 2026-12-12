@@ -1,15 +1,38 @@
+import type { ExecSyncOptions } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "@typescript/native";
 import { Volume } from "memfs";
 
 const originalArguments = process.argv;
+const originalExitCode = process.exitCode;
 const stageRootPackage = vi.fn();
+const volume = new Volume();
+const execSync = vi.fn<(command: string, options?: ExecSyncOptions) => string>();
+const spawnSync = vi.fn();
+
 beforeEach(() => {
+  volume.reset();
+  volume.mkdirSync("/smoke-owned/pack", { recursive: true });
+  volume.mkdirSync("/smoke-owned/sdk", { recursive: true });
   stageRootPackage.mockReset();
+  execSync.mockReset().mockImplementation(command => command.startsWith("npm query ") ? "[]" : "");
+  spawnSync.mockReset().mockReturnValue({ status: 0, stdout: "", stderr: "" });
   vi.doMock("./stage-root-package.mjs", () => ({ stageRootPackage }));
+  vi.doMock("node:child_process", () => ({ execSync, spawnSync }));
+  vi.doMock("node:fs", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("node:fs")>()),
+    mkdirSync: volume.mkdirSync.bind(volume),
+    mkdtempSync: vi.fn().mockReturnValueOnce("/smoke-owned/pack").mockReturnValueOnce("/smoke-owned/sdk"),
+    readdirSync: vi.fn(() => ["poe-code.tgz"]),
+    writeFileSync: volume.writeFileSync.bind(volume),
+    rmSync: vi.fn()
+  }));
+  process.argv = [process.execPath, "scripts/smoke-test.ts", "--prebuilt"];
 });
+
 afterEach(() => {
   process.argv = originalArguments;
+  process.exitCode = originalExitCode;
   vi.doUnmock("node:child_process");
   vi.doUnmock("node:fs");
   vi.doUnmock("./stage-root-package.mjs");
@@ -17,51 +40,51 @@ afterEach(() => {
 });
 
 describe("packed smoke build selection", () => {
-  it("installs the packed CLI with its declared published peers", async () => {
-    const stop = new Error("installation observed");
-    const execSync = vi.fn((command: string) => {
-      if (command.startsWith("npm install ")) throw stop;
-      return command.startsWith("npm query ") ? "[]" : "";
-    });
-    vi.doMock("node:child_process", () => ({ execSync, spawnSync: vi.fn() }));
-    vi.doMock("node:fs", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("node:fs")>()),
-      mkdirSync: vi.fn(),
-      mkdtempSync: vi.fn().mockReturnValueOnce("/smoke-owned/pack").mockReturnValueOnce("/smoke-owned/sdk"),
-      readdirSync: vi.fn(() => ["poe-code.tgz"]),
-      rmSync: vi.fn()
-    }));
-    process.argv = [process.execPath, "scripts/smoke-test.ts", "--prebuilt"];
-    await expect(import("./smoke-test.js")).rejects.toBe(stop);
+  it("checks anonymous npm and Bun lockfile installs and runs both installed consumers", async () => {
+    await import("./smoke-test.js");
     expect(stageRootPackage).toHaveBeenCalledWith(expect.any(String), "/smoke-owned/pack/package", []);
-    expect(execSync).toHaveBeenCalledWith(
-      `npm install "/smoke-owned/pack/poe-code.tgz" "https://registry.npmjs.org/typescript/-/typescript-${ts.version}.tgz" --loglevel=error`,
-      { cwd: "/smoke-owned/sdk", stdio: "pipe" }
-    );
+    expect(execSync.mock.calls.map(([command]) => command)).toEqual([
+      "npm query .bundled --workspaces=false",
+      'npm pack "/smoke-owned/pack/package" --pack-destination "/smoke-owned/pack" --silent --ignore-scripts',
+      "npm install --package-lock-only --ignore-scripts --no-audit --no-fund --loglevel=error",
+      "npm ci --no-audit --no-fund --cache ../fresh-npm-cache --loglevel=error",
+      "bun install --lockfile-only --no-cache",
+      "bun install --frozen-lockfile --no-cache"
+    ]);
+    for (const installer of ["npm", "bun"]) {
+      const directory = "/smoke-owned/sdk/" + installer;
+      const manifest = JSON.parse(String(volume.readFileSync(directory + "/package.json", "utf8")));
+      expect(manifest.dependencies).toEqual({
+        "poe-code": "file:/smoke-owned/pack/poe-code.tgz",
+        typescript: `https://registry.npmjs.org/typescript/-/typescript-${ts.version}.tgz`
+      });
+      expect(String(volume.readFileSync(directory + "/.npmrc", "utf8"))).toBe(
+        "registry=https://registry.npmjs.org/\n@poe-platform:registry=https://registry.npmjs.org/\n@poe-code:registry=https://registry.npmjs.org/\n");
+      expect(spawnSync).toHaveBeenCalledWith(directory + "/node_modules/.bin/poe-code", ["--version"],
+        expect.objectContaining({ cwd: directory, timeout: 30000 }));
+      for (const fixture of ["sdk-smoke.mjs", "credentials-smoke.mjs", "config-smoke.mjs"]) {
+        expect(spawnSync).toHaveBeenCalledWith(process.execPath, [directory + "/" + fixture],
+          expect.objectContaining({ cwd: directory }));
+      }
+    }
+    for (const [, options] of execSync.mock.calls.slice(2)) {
+      expect(options?.env?.NPM_CONFIG_REGISTRY).toBe("https://registry.npmjs.org/");
+      expect(options?.env?.NPM_CONFIG_USERCONFIG).toBe("/smoke-owned/sdk/empty.npmrc");
+      expect(options?.env?.NPM_CONFIG_GLOBALCONFIG).toBe("/smoke-owned/sdk/empty-global.npmrc");
+      expect(options?.env?.NPM_CONFIG_CACHE).toBe("/smoke-owned/sdk/lock-cache");
+      for (const name of ["NODE_AUTH_TOKEN", "NPM_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "GH_PACKAGES_TOKEN"]) expect(options?.env).not.toHaveProperty(name);
+    }
+    expect(execSync.mock.calls.some(([command]) => command.includes(" -g "))).toBe(false);
   });
 
   it("checks the generated SDK fixture's public spawn and credentials exports", async () => {
-    const volume = Volume.fromJSON({}, "/smoke-owned/sdk");
-    volume.mkdirSync("/smoke-owned/sdk", { recursive: true });
     const stop = new Error("SDK fixture ready");
-    vi.doMock("node:child_process", () => ({
-      execSync: vi.fn((command: string) => command.startsWith("npm query ") ? "[]" : ""),
-      spawnSync: vi.fn((_binary: string, args: string[]) => {
-        if (args[0]?.endsWith("sdk-smoke.mjs")) throw stop;
-        return { status: 0, stdout: "", stderr: "" };
-      })
-    }));
-    vi.doMock("node:fs", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("node:fs")>()),
-      mkdirSync: vi.fn(),
-      mkdtempSync: vi.fn().mockReturnValueOnce("/smoke-owned/pack").mockReturnValueOnce("/smoke-owned/sdk"),
-      readdirSync: vi.fn(() => ["poe-code.tgz"]),
-      writeFileSync: volume.writeFileSync.bind(volume),
-      rmSync: vi.fn()
-    }));
-    process.argv = [process.execPath, "scripts/smoke-test.ts", "--prebuilt"];
+    spawnSync.mockImplementation((_binary: string, args: string[]) => {
+      if (args[0]?.endsWith("sdk-smoke.mjs")) throw stop;
+      return { status: 0, stdout: "", stderr: "" };
+    });
     await expect(import("./smoke-test.js")).rejects.toBe(stop);
-    const source = String(volume.readFileSync("/smoke-owned/sdk/sdk-smoke.mjs", "utf8"));
+    const source = String(volume.readFileSync("/smoke-owned/sdk/npm/sdk-smoke.mjs", "utf8"));
     const sdkImport = 'import {getPoeApiKey, spawn} from "poe-code";';
     expect(source).toContain(sdkImport);
     const execute = new Function("getPoeApiKey", "spawn", `return (async () => { ${source.replace(sdkImport, "")} })();`);
@@ -72,76 +95,35 @@ describe("packed smoke build selection", () => {
     await expect(execute(async () => "wrong-key", vi.fn())).rejects.toThrow("Credentials SDK failed");
   });
 
-  it("retains npm installation errors in quiet smoke runs", async () => {
-    const failure = new Error("npm error 404 unavailable package tarball");
-    const execSync = vi.fn((command: string) => {
-      if (command.startsWith("npm install ")) {
-        throw command.includes("--silent") ? new Error("Command failed") : failure;
-      }
-      return command.startsWith("npm query ") ? "[]" : "";
+  it.each(["npm install ", "npm ci ", "bun install --lockfile-only", "bun install --frozen-lockfile"])(
+    "retains %s errors and removes both consumers", async prefix => {
+      const failure = new Error("unavailable package tarball");
+      execSync.mockImplementation(command => {
+        if (command.startsWith(prefix)) throw failure;
+        return command.startsWith("npm query ") ? "[]" : "";
+      });
+      await expect(import("./smoke-test.js")).rejects.toBe(failure);
+      expect(spawnSync).not.toHaveBeenCalled();
+      const { rmSync } = await import("node:fs");
+      for (const directory of ["pack", "sdk"]) expect(rmSync).toHaveBeenCalledWith("/smoke-owned/" + directory, { recursive: true, force: true });
     });
-    vi.doMock("node:child_process", () => ({ execSync, spawnSync: vi.fn() }));
-    vi.doMock("node:fs", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("node:fs")>()),
-      mkdirSync: vi.fn(),
-      mkdtempSync: vi.fn().mockReturnValueOnce("/smoke-owned/pack").mockReturnValueOnce("/smoke-owned/sdk"),
-      readdirSync: vi.fn(() => ["poe-code.tgz"]),
-      rmSync: vi.fn()
-    }));
-    process.argv = [process.execPath, "scripts/smoke-test.ts", "--prebuilt"];
-    await expect(import("./smoke-test.js")).rejects.toBe(failure);
-    expect(execSync).toHaveBeenLastCalledWith(
-      `npm install "/smoke-owned/pack/poe-code.tgz" "https://registry.npmjs.org/typescript/-/typescript-${ts.version}.tgz" --loglevel=error`,
-      { cwd: "/smoke-owned/sdk", stdio: "pipe" }
-    );
+
+  it("checks the Bun consumer even when an npm consumer smoke fails", async () => {
+    spawnSync.mockImplementation((binary: string) => ({ status: binary.includes("/npm/") ? 1 : 0, stdout: "", stderr: "" }));
+    await import("./smoke-test.js");
+    expect(process.exitCode).toBe(1);
+    expect(spawnSync).toHaveBeenCalledWith("/smoke-owned/sdk/bun/node_modules/.bin/poe-code", ["--version"], expect.any(Object));
   });
 
-  it("runs the temporary installed CLI without mutating the global installation", async () => {
-    const stop = new Error("installed CLI observed");
-    const execSync = vi.fn((command: string) => command.startsWith("npm query ") ? "[]" : "");
-    const spawnSync = vi.fn(() => {
-      throw stop;
-    });
-    vi.doMock("node:child_process", () => ({ execSync, spawnSync }));
-    vi.doMock("node:fs", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("node:fs")>()),
-      mkdirSync: vi.fn(),
-      mkdtempSync: vi
-        .fn()
-        .mockReturnValueOnce("/smoke-owned/pack")
-        .mockReturnValueOnce("/smoke-owned/sdk"),
-      readdirSync: vi.fn(() => ["poe-code.tgz"]),
-      rmSync: vi.fn()
-    }));
-    process.argv = [process.execPath, "scripts/smoke-test.ts", "--prebuilt"];
-    await expect(import("./smoke-test.js")).rejects.toThrow(stop);
-    expect(execSync.mock.calls.some(([command]) => String(command).includes(" -g "))).toBe(false);
-    expect(spawnSync).toHaveBeenCalledWith(
-      "/smoke-owned/sdk/node_modules/.bin/poe-code",
-      ["--version"],
-      expect.objectContaining({ cwd: "/smoke-owned/sdk", timeout: 30000 })
-    );
-  });
-
-  it.each([false, true])("stages the publication and builds only when prebuilt=%s is false", async (prebuilt) => {
+  it.each([false, true])("stages the publication and builds only when prebuilt=%s is false", async prebuilt => {
     const stop = new Error("packing observed");
-    const execSync = vi.fn((command: string) => {
+    execSync.mockImplementation(command => {
       if (command.startsWith("npm pack ")) throw stop;
       return command.startsWith("npm query ") ? "[]" : "";
     });
-    vi.doMock("node:child_process", () => ({ execSync, spawnSync: vi.fn() }));
-    vi.doMock("node:fs", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("node:fs")>()),
-      mkdirSync: vi.fn(),
-      mkdtempSync: vi.fn(() => "/smoke-owned")
-    }));
     process.argv = [process.execPath, "scripts/smoke-test.ts", ...(prebuilt ? ["--prebuilt"] : [])];
-    await expect(import("./smoke-test.js")).rejects.toThrow(stop);
+    await expect(import("./smoke-test.js")).rejects.toBe(stop);
     expect(execSync.mock.calls.some(([command]) => command === "npm run build")).toBe(!prebuilt);
-    expect(stageRootPackage).toHaveBeenCalledWith(expect.any(String), "/smoke-owned/package", []);
-    expect(execSync).toHaveBeenCalledWith(
-      'npm pack "/smoke-owned/package" --pack-destination "/smoke-owned" --silent --ignore-scripts',
-      { stdio: "pipe" }
-    );
+    expect(stageRootPackage).toHaveBeenCalledWith(expect.any(String), "/smoke-owned/pack/package", []);
   });
 });

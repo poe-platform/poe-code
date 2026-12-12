@@ -69,15 +69,46 @@ async function install(): Promise<InstallContext> {
       }
     );
     const tarballs = readdirSync(tmpDir).filter((f) => f.endsWith(".tgz"));
-    if (!tarballs.length) {
-      throw new Error("Failed to locate packed tarball.");
+    if (tarballs.length !== 1) {
+      throw new Error("Expected exactly one packed tarball.");
     }
 
-    execSync("npm init -y", { cwd: sdkProjectDir, stdio: "pipe" });
-    execSync(`npm install ${tarballs.map(name => `"${path.join(tmpDir, name)}"`).join(" ")} "https://registry.npmjs.org/typescript/-/typescript-${ts.version}.tgz" --loglevel=error`, {
-      cwd: sdkProjectDir,
-      stdio: "pipe"
-    });
+    writeFileSync(path.join(sdkProjectDir, "empty.npmrc"), "");
+    for (const installer of ["npm", "bun"]) {
+      const cwd = path.join(sdkProjectDir, installer);
+      mkdirSync(cwd);
+      writeFileSync(path.join(cwd, "package.json"), JSON.stringify({
+        private: true,
+        type: "module",
+        dependencies: {
+          "poe-code": "file:" + path.join(tmpDir, tarballs[0]!),
+          typescript: `https://registry.npmjs.org/typescript/-/typescript-${ts.version}.tgz`
+        }
+      }));
+      writeFileSync(path.join(cwd, ".npmrc"),
+        "registry=https://registry.npmjs.org/\n@poe-platform:registry=https://registry.npmjs.org/\n@poe-code:registry=https://registry.npmjs.org/\n");
+      // Consumer installs must not inherit publishing credentials or registry caches.
+      const options = {
+        cwd,
+        stdio: "pipe" as const,
+        env: {
+          PATH: process.env.PATH,
+          TMPDIR: sdkProjectDir,
+          NPM_CONFIG_REGISTRY: "https://registry.npmjs.org/",
+          NPM_CONFIG_USERCONFIG: path.join(sdkProjectDir, "empty.npmrc"),
+          NPM_CONFIG_GLOBALCONFIG: path.join(sdkProjectDir, "empty-global.npmrc"),
+          NPM_CONFIG_CACHE: path.join(sdkProjectDir, "lock-cache"),
+          BUN_INSTALL_CACHE_DIR: path.join(sdkProjectDir, "bun-cache")
+        }
+      };
+      if (installer === "npm") {
+        execSync("npm install --package-lock-only --ignore-scripts --no-audit --no-fund --loglevel=error", options);
+        execSync("npm ci --no-audit --no-fund --cache ../fresh-npm-cache --loglevel=error", options);
+      } else {
+        execSync("bun install --lockfile-only --no-cache", options);
+        execSync("bun install --frozen-lockfile --no-cache", options);
+      }
+    }
 
     return context;
   } catch (error) {
@@ -253,11 +284,14 @@ function runConfigImportSmoke(sdkProjectDir: string): boolean {
 
 const installContext = await install();
 try {
-  const ok =
-    run(installContext.sdkProjectDir) &&
-    runSdkImportSmoke(installContext.sdkProjectDir) &&
-    runCredentialsImportSmoke(installContext.sdkProjectDir) &&
-    runConfigImportSmoke(installContext.sdkProjectDir);
+  let ok = true;
+  for (const installer of ["npm", "bun"]) {
+    const directory = path.join(installContext.sdkProjectDir, installer);
+    console.log(`Checking the ${installer} installation...`);
+    const passed = run(directory) && runSdkImportSmoke(directory) &&
+      runCredentialsImportSmoke(directory) && runConfigImportSmoke(directory);
+    ok = passed && ok;
+  }
   if (ok) {
     console.log("\nAll smoke tests passed.");
   } else {

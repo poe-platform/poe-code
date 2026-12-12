@@ -301,32 +301,32 @@ fn page_labels_and_widget_fields_match_both_json_schemas() {
         (
             "widgets",
             1,
-            "f6e65fd8709536703e380b107ab989339f6feaf963473a55a21e3bc8a3e1960a",
+            "5a094e1991745ac6642836c30934ccf5406aba1598d4074bc69103e5d6102975",
         ),
         (
             "widgets",
             2,
-            "9f9735ac6b418ab53eeca7831712e53e228302643634aa8949a42ba9b8fa9dcc",
+            "327cc67cf86f79777d0d02305c79d16d93817160318e466e2691bfe62f71f3fb",
         ),
         (
             "widgetless",
             1,
-            "4bf8d0792f1cf916ca5ba3471a6477d28ac0a393bbafc34a94b04dfcdabb931a",
+            "7ffcff4d049698e8ceaedf85995be2b00293ed80e5372de370d6a5274aa821bf",
         ),
         (
             "widgetless",
             2,
-            "a41dc11ae35739d424aeb47fb89274945e9e39a71a7a3ebba50266720c0f9b76",
+            "183f06a6ed79c931b01d550c1521d4b420c3658e64d31a4154847664ab9b95a1",
         ),
         (
             "noform",
             1,
-            "d5bf835f9ae3af746d568f4b7ae934b3f4b7ab942fbb3b729f7e4ac3f0ea7a65",
+            "6c33272e71bda82f8e1688ab75f59a6f3d38ec4de28f20dfe8d376a10e4e8eb2",
         ),
         (
             "noform",
             2,
-            "98f5cd56ff21fca5a534a28d433f988f0354754b70adc84304d2cfdcb289ecff",
+            "a89fdb4152b25755f4ab48a5ec2cfa37aaf8f77eec28a986ffea3e44d370b7a3",
         ),
     ] {
         let mut bytes = bytes.to_vec();

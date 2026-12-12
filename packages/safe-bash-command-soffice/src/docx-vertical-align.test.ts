@@ -61,7 +61,7 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) for (const alignment o
   });
 }
 
-for (const convert of [runSofficeCliSync, runSofficeCli]) for (const repeat of [1, 8]) {
+for (const convert of [runSofficeCliSync, runSofficeCli]) for (const repeat of [1, 12]) {
   it(`preserves ordinary DOCX script geometry (${convert.name}, repeat=${repeat})`, async () => {
     const input = document(repeat), original = input.slice(), files = new Map([["/input.docx", input]]);
     const result = await convert(["--headless", "--convert-to", "pdf", "--outdir", "/", "/input.docx"], files);

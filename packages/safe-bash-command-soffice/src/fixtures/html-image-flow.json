@@ -190,5 +190,149 @@
       60,
       30
     ]
+  },
+  {
+    "name": "html-short-image-next-bare-2",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" width=\"80\" height=\"2\"><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 87.3,
+    "image": [
+      56.7,
+      58.3,
+      60.0,
+      1.5
+    ]
+  },
+  {
+    "name": "html-short-image-next-paragraph-2",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" width=\"80\" height=\"2\"></p><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 87.3,
+    "image": [
+      56.7,
+      58.3,
+      60.0,
+      1.5
+    ]
+  },
+  {
+    "name": "html-short-image-next-bare-8",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" width=\"80\" height=\"8\"><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 91.8,
+    "image": [
+      56.7,
+      58.3,
+      60.0,
+      6.0
+    ]
+  },
+  {
+    "name": "html-short-image-next-paragraph-8",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" width=\"80\" height=\"8\"></p><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 91.8,
+    "image": [
+      56.7,
+      58.3,
+      60.0,
+      6.0
+    ]
+  },
+  {
+    "name": "html-short-image-next-bare-12",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" width=\"80\" height=\"12\"><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 94.8,
+    "image": [
+      56.7,
+      58.3,
+      60.0,
+      9.0
+    ]
+  },
+  {
+    "name": "html-short-image-next-paragraph-12",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" width=\"80\" height=\"12\"></p><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 94.8,
+    "image": [
+      56.7,
+      58.3,
+      60.0,
+      9.0
+    ]
+  },
+  {
+    "name": "html-short-image-next-bare-16",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" width=\"80\" height=\"16\"><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 97.8,
+    "image": [
+      56.7,
+      58.3,
+      60.0,
+      12.0
+    ]
+  },
+  {
+    "name": "html-short-image-next-paragraph-16",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" width=\"80\" height=\"16\"></p><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 97.8,
+    "image": [
+      56.7,
+      58.3,
+      60.0,
+      12.0
+    ]
+  },
+  {
+    "name": "html-short-image-next-bare-24",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" width=\"80\" height=\"24\"><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 103.8,
+    "image": [
+      56.7,
+      58.3,
+      60.0,
+      18.0
+    ]
+  },
+  {
+    "name": "html-short-image-next-paragraph-24",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" width=\"80\" height=\"24\"></p><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 103.8,
+    "image": [
+      56.7,
+      58.3,
+      60.0,
+      18.0
+    ]
+  },
+  {
+    "name": "html-short-image-next-bare-40",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" width=\"80\" height=\"40\"><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 115.8,
+    "image": [
+      56.7,
+      58.3,
+      60.0,
+      30.0
+    ]
+  },
+  {
+    "name": "html-short-image-next-paragraph-40",
+    "html": "<html><body style=\"font-family:Arial;font-size:12pt\"><p>Before</p><p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAMAzAsO/+Pf8yBiUxUDrv7JizU74r1UWG6wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmu+7rzAk8kgAupAAAAAElFTkSuQmCC\" width=\"80\" height=\"40\"></p><p>After</p></body></html>",
+    "before": 39.6,
+    "after": 115.8,
+    "image": [
+      56.7,
+      58.3,
+      60.0,
+      30.0
+    ]
   }
 ]

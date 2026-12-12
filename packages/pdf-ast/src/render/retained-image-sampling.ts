@@ -38,9 +38,8 @@ export async function prepareRetainedImageSampler(image: PdfEvaluatedImage, widt
   const {position} = source;
   if (![position, width, height, width * height * 4, position + width * height * 4].every(Number.isSafeInteger) || position < 0 || width <= 0 || height <= 0) throw new RangeError("Invalid retained PDF image dimensions");
   const cache = new Map<number, Uint8Array>(), block = {width:2,height:2,data:new Uint8Array(16)};
-  async function pixel(x:number,y:number,out:Uint8Array,at:number) {
+  async function readPage(offset:number) {
     signal?.throwIfAborted();
-    const index = y * width + x, offset = source.palette ? Math.floor(index / 8) : index * 4;
     const page = Math.floor(offset / 4096), start = page * 4096;
     let bytes = cache.get(page);
     if (bytes) cache.delete(page);
@@ -52,6 +51,11 @@ export async function prepareRetainedImageSampler(image: PdfEvaluatedImage, widt
       if (cache.size === 4) cache.delete(cache.keys().next().value!);
     }
     cache.set(page, bytes);
+    return bytes;
+  }
+  async function pixel(x:number,y:number,out:Uint8Array,at:number) {
+    const index = y * width + x, offset = source.palette ? Math.floor(index / 8) : index * 4;
+    const bytes = await readPage(offset), start = Math.floor(offset / 4096) * 4096;
     if (source.palette) {
       const color = source.palette[(bytes[offset - start]! >>> (7 - index % 8)) & 1]!;
       for (let c = 0; c < 4; c++) out[at + c] = color >>> (24 - c * 8) & 255;
@@ -102,16 +106,55 @@ export async function prepareRetainedImageSampler(image: PdfEvaluatedImage, widt
     signal?.throwIfAborted();
     source = {storage, position: nextPosition};
   }
+  // Sum one 1024-column strip over the requested row band. Neighboring output
+  // pixels reuse these sums, so each RGBA range is read once during a scanline.
+  // The fixed 32 KiB accumulator never retains a source row or image plane.
+  let columns: Float64Array | undefined, columnStart = -1, rowStart = -1, rowEnd = -1;
+  async function sumColumns(start:number,y0:number,y1:number) {
+    columns ??= new Float64Array(1024 * 4);
+    columnStart = -1; // A failed read must not leave a partially valid strip.
+    columns.fill(0);
+    const end = Math.min(width, start + 1024);
+    let work = 0;
+    for (let y = y0; y < y1; y++) {
+      signal?.throwIfAborted();
+      if (source.palette) {
+        for (let x = start; x < end;) {
+          const index = y * width + x, offset = Math.floor(index / 8), pageStart = Math.floor(offset / 4096) * 4096;
+          const bytes = await readPage(offset), limit = Math.min(end, (pageStart + bytes.length) * 8 - y * width);
+          for (; x < limit; x++) {
+            const pixel = y * width + x, color = source.palette[(bytes[Math.floor(pixel / 8) - pageStart]! >>> (7 - pixel % 8)) & 1]!;
+            for (let c = 0; c < 4; c++) {
+              const at = (x - start) * 4 + c;
+              columns[at] = columns[at]! + (color >>> (24 - c * 8) & 255);
+            }
+          }
+        }
+      } else {
+        const length = (end - start) * 4;
+        const bytes = await storage.read(source.position + (y * width + start) * 4, length, signal ? {signal} : undefined);
+        signal?.throwIfAborted();
+        if (!(bytes instanceof Uint8Array) || bytes.length !== length) throw new Error("Truncated retained PDF pixels");
+        // Consume borrowed bytes synchronously, before any read/yield can recycle them.
+        for (let at = 0; at < length; at++) columns[at] = columns[at]! + bytes[at]!;
+      }
+      work += end - start;
+      if (work >= 16384) {
+        await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); work = 0;
+      }
+    }
+    columnStart = start; rowStart = y0; rowEnd = y1;
+  }
   return {
     async sample(u:number,v:number,smooth:boolean | "splash" | SplashImageArea,out:Float64Array):Promise<void> {
       if (typeof smooth === "object") {
         const [x0, y0, x1, y1] = smooth;
         out.fill(0);
-        let work = 0;
-        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-          if (++work % 16384 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
-          await pixel(x, y, block.data, 0);
-          for (let c = 0; c < 4; c++) out[c] = out[c]! + block.data[c]!;
+        signal?.throwIfAborted();
+        for (let x = x0; x < x1;) {
+          const start = Math.floor(x / 1024) * 1024, end = Math.min(x1, start + 1024);
+          if (columnStart !== start || rowStart !== y0 || rowEnd !== y1) await sumColumns(start, y0, y1);
+          for (; x < end; x++) for (let c = 0; c < 4; c++) out[c] = out[c]! + columns![(x - start) * 4 + c]!;
         }
         finishSplashAverage(out, (x1 - x0) * (y1 - y0));
       } else if (smooth === "splash") await linear(u,v,out,true);

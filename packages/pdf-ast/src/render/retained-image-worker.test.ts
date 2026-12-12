@@ -5,7 +5,7 @@ import {Miniflare} from "miniflare";
 import {fileURLToPath} from "node:url";
 import {renderDisplayListToBitmap} from "./raster.js";
 
-test("Worker raster samples externally backed images and stages reductions with fixed ranges",async()=>{
+test.each([false, true])("Worker raster samples externally backed images with fixed ranges (Splash: %s)",async splashImageSampling=>{
  const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL("../../../../",import.meta.url)),sourcefile:"retained-pixels-worker.ts",contents:`
  import {renderOperationStreamWindow} from './packages/pdf-ast/src/render/raster.ts';
  export default {async fetch(request,env){
@@ -16,7 +16,7 @@ test("Worker raster samples externally backed images and stages reductions with 
  const borrowed=new Uint8Array(4096);
  const storage={allocate(length){const position=next;next+=length;return position;},async read(position,length){if(length>4096)throw Error('unbounded read');borrowed.set(new Uint8Array(await(await env.BACKING.fetch('https://backing/?position='+position+'&length='+length)).arrayBuffer()));return borrowed.subarray(0,length);},async write(position,bytes){if(bytes.length>4096)throw Error('unbounded write');await env.BACKING.fetch('https://backing/?position='+position,{method:'PUT',body:bytes});}};
  const image={name:'test',width:512,height:256,bitsPerComponent:8,colorSpace:'DeviceRGB',matrix:[31,0,0,17,0,0],storedRgba:{storage,position:0}};
- const result=await renderOperationStreamWindow({width:31,height:17},async function*(){yield {kind:'image',value:image};},{x:3,y:4,width:7,height:9},{scale:1});
+ const result=await renderOperationStreamWindow({width:31,height:17},async function*(){yield {kind:'image',value:image};},{x:3,y:4,width:7,height:9},{scale:1,splashImageSampling:${splashImageSampling}});
  return Response.json({pixels:Array.from(result.data),maximum,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
  }finally{globalThis.Uint8Array=Native;globalThis.ArrayBuffer=BufferType;}
  }};`},bundle:true,write:false,platform:"browser",conditions:["workerd"], loader: {".wasm": "copy"}, outdir: "out/pdf-worker",format:"esm",metafile:true,logLevel:"silent"});
@@ -34,8 +34,8 @@ test("Worker raster samples externally backed images and stages reductions with 
   const response=await runtime.dispatchFetch("https://verify/");if(response.status!==200)throw Error(await response.text());
   const result=await response.json() as {pixels:number[];maximum:number;nodeGlobals:boolean};
   const data=Uint8Array.from({length:512*256*4},(_,i)=>i%4===3?255:(i*17)%251);
-  const full=renderDisplayListToBitmap({pageIndex:0,width:31,height:17,rotation:0,paths:[],glyphs:[],annotations:[],images:[{name:"test",width:512,height:256,bitsPerComponent:8,colorSpace:"DeviceRGB",matrix:[31,0,0,17,0,0],decodedRgba:data}]},{scale:1});
+  const full=renderDisplayListToBitmap({pageIndex:0,width:31,height:17,rotation:0,paths:[],glyphs:[],annotations:[],images:[{name:"test",width:512,height:256,bitsPerComponent:8,colorSpace:"DeviceRGB",matrix:[31,0,0,17,0,0],decodedRgba:data}]},{scale:1,splashImageSampling});
   const expected=[];for(let y=4;y<13;y++)expected.push(...full.data.subarray((y*31+3)*4,(y*31+10)*4));
-  expect(result.pixels).toEqual(expected);expect(result.maximum).toBeLessThanOrEqual(65536);expect(result.nodeGlobals).toBe(false);expect(reads).toBeGreaterThan(0);expect(writes).toBeGreaterThan(0);
+  expect(result.pixels).toEqual(expected);expect(result.maximum).toBeLessThanOrEqual(65536);expect(result.nodeGlobals).toBe(false);expect(reads).toBeGreaterThan(0);if(splashImageSampling)expect(writes).toBe(0);else expect(writes).toBeGreaterThan(0);
  }finally{await runtime.dispose();}
 },15000);

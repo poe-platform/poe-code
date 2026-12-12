@@ -650,11 +650,9 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 }
                 if (values.dist! < 0 || values.blurRad! < 0) throw new Error('Invalid PPTX shadow geometry');
                 if (values.sx! <= 0 || values.kx !== 0 || values.ky !== 0) continue;
-                for await (const color of index.elements(outer.open+1,outer.end,['srgbClr'],true)) {
-                  const range = await index.attribute(color,'val');
-                  if (!range || range.length > 64) throw new Error('Invalid PPTX shadow color');
-                  const rgb = await attributeText(index,color,'val');
-                  if (rgb?.length !== 6 || [...rgb].some(char => !'0123456789abcdefABCDEF'.includes(char))) throw new Error('Invalid PPTX shadow color');
+                for await (const color of index.elements(outer.open+1,outer.end,['srgbClr','schemeClr'],true)) {
+                  const paint = await textStyles!.paintColor(index,color);
+                  if (paint === undefined) continue;
                   let shadowOpacity = 1;
                   for await (const alpha of index.elements(color.open+1,color.end,['alpha'],true,true)) {
                     const range = await index.attribute(alpha,'val'), amount = range ? await numeric(index,range) : undefined;
@@ -662,7 +660,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                     shadowOpacity = amount/100000;
                   }
                   const rotate = await attributeText(index,outer,'rotWithShape');
-                  if (shadowOpacity > 0) shadow = {color:parseInt(rgb,16),opacity:shadowOpacity,blur:values.blurRad!/12700,scaleX:values.sx!/100000,distance:values.dist!/12700,direction:values.dir!/60000,rotate:rotate !== '0' && rotate !== 'false'};
+                  if (shadowOpacity > 0) shadow = {color:paint,opacity:shadowOpacity,blur:values.blurRad!/12700,scaleX:values.sx!/100000,distance:values.dist!/12700,direction:values.dir!/60000,rotate:rotate !== '0' && rotate !== 'false'};
                   break;
                 }
                 break;

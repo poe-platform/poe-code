@@ -7430,7 +7430,11 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
             continue;
         }
         if let Some(sp) = a.strip_prefix("--split-pages=") {
-            let group = qpdf_decimal(sp).unwrap_or(0.);
+            let group = if sp.is_empty() {
+                1.
+            } else {
+                qpdf_decimal(sp).unwrap_or(0.)
+            };
             if group < 0. {
                 return err_out(
                     &format!("qpdf: integer out of range converting {} from a 4-byte signed type to a 8-byte unsigned type\n", mcp_protocol_rust::numbers::format(group)),

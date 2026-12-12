@@ -3,9 +3,110 @@ use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
+fn qpdf_empty_split_groups_default_to_one_page() {
+    let input = include_bytes!("fixtures/qpdf-rewrite.pdf");
+    for options in [
+        "--split-pages=",
+        "--split-pages --split-pages=",
+        "--split-pages",
+        "--split-pages=1",
+        "--split-pages=0 --split-pages=",
+    ] {
+        let fs = Arc::new(MemoryVfs::new());
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.pdf",
+            input,
+            &Default::default(),
+        ))
+        .unwrap();
+        let mut shell = Shell::new(
+            Arc::new(fs.fuse()),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        let result = shell
+            .exec(&format!("qpdf in.pdf {options} out.pdf"))
+            .unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (0, "", ""),
+            "{options}"
+        );
+        assert!(!result.used_typescript_bridge);
+        let mut names = read_fuse_directory(&fs.fuse(), b"/", &Default::default())
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect::<Vec<_>>();
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                b"dev".to_vec(),
+                b"in.pdf".to_vec(),
+                b"out-1.pdf".to_vec(),
+                b"out-2.pdf".to_vec()
+            ],
+            "{options}"
+        );
+        let original = shell
+            .exec("qpdf in.pdf --show-object=6 --filtered-stream-data")
+            .unwrap();
+        assert_eq!((original.exit_code, original.stderr.as_str()), (0, ""));
+        assert!(!original.stdout.is_empty());
+        for page in 1..=2 {
+            let file = format!("out-{page}.pdf");
+            let count = shell.exec(&format!("qpdf {file} --show-npages")).unwrap();
+            assert_eq!(
+                (
+                    count.exit_code,
+                    count.stdout.as_str(),
+                    count.stderr.as_str()
+                ),
+                (0, "1\n", "")
+            );
+            let check = shell.exec(&format!("qpdf {file} --check")).unwrap();
+            assert_eq!((check.exit_code, check.stderr.as_str()), (0, ""));
+            let listing = shell.exec(&format!("qpdf {file} --show-pages")).unwrap();
+            assert_eq!((listing.exit_code, listing.stderr.as_str()), (0, ""));
+            let mut content = String::new();
+            for line in listing.stdout.lines().skip(2) {
+                let object = line.split_whitespace().next().unwrap();
+                let decoded = shell
+                    .exec(&format!(
+                        "qpdf {file} --show-object={object} --filtered-stream-data"
+                    ))
+                    .unwrap();
+                assert_eq!((decoded.exit_code, decoded.stderr.as_str()), (0, ""));
+                content.push_str(&decoded.stdout);
+            }
+            assert_eq!(
+                content,
+                if page == 1 {
+                    original.stdout.as_str()
+                } else {
+                    ""
+                }
+            );
+        }
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
+            input
+        );
+    }
+}
+
+#[test]
 fn qpdf_zero_and_nonnumeric_split_groups_preserve_existing_split_files() {
     let input = include_bytes!("fixtures/qpdf-rewrite.pdf");
-    for group in ["0", "-0", "junk", "", "+", "\u{85}2", "0x10"] {
+    for group in ["0", "-0", "junk", "+", "\u{85}2", "0x10"] {
         let fs = Arc::new(MemoryVfs::new());
         run_fuse_future(write_fuse_file(
             &fs.fuse(),

@@ -9843,6 +9843,8 @@ export function evalSyncFfmpeg(
       workingDoc = sliceMp4(workingDoc, { startSeconds: outputSs, endSeconds: outputDuration === undefined ? outputTo : undefined, durationSeconds: outputDuration, copyAudio: audioCodec === "copy", copySubtitles: subtitleCodec === "copy" });
       if (outputSs !== undefined) workingDoc = discardOutputPreroll(workingDoc, { video: videoCodec, audio: audioCodec }, copyInitialNonKeyframes);
     }
+    // Edited video must decode reference packets before selecting visible frames.
+    if (videoCodec !== "copy" && workingDoc.tracks.some(track => track.type === "video" && track.editList?.length)) return undefined;
     const streamFrameLimits = outputFrameLimits(workingDoc.tracks, frameLimits);
     workingDoc = limitCopyPackets(workingDoc, streamFrameLimits, { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec });
     for (const type of ["video", "audio", "subtitle"] as const) {
@@ -14423,12 +14425,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             if ((videoQp !== undefined || videoBitrate) && videoCodec !== "copy" && features.videoTranscode === false) {
               throw new Error("Video transcoding is disabled by consumer feature configuration");
             }
-            // Output frame counts refer to displayed pictures, never encoded packets.
+            // Output frame counts and edit lists select displayed pictures, never encoded packets.
             if (videoCodec !== "copy") {
               workingDoc = {
                 ...workingDoc,
                 tracks: await mapWork(workingDoc.tracks, async (track, index) => {
-                  if (track.type !== "video" || (!zeroLatency && !imageOutput && videoPreset === undefined && crf === undefined && maxBFrames === undefined && forceKeyFrames === undefined && maxVideoFrames === undefined && videoQp === undefined && !videoBitrate && !track.decodedVideoFrames)) return track;
+                  if (track.type !== "video" || (!zeroLatency && !imageOutput && videoPreset === undefined && crf === undefined && maxBFrames === undefined && forceKeyFrames === undefined && maxVideoFrames === undefined && videoQp === undefined && !videoBitrate && !track.decodedVideoFrames && !track.editList?.length)) return track;
                   const limit = vfFilters.length === 0 && outputFps === undefined ? streamFrameLimits[index] : undefined;
                   const frames = await ensureDecodedFrames(track, workingDoc.timescale, budget, context.signal, limit);
                   return { ...track, samples: [], decodedVideoFrames: frames };

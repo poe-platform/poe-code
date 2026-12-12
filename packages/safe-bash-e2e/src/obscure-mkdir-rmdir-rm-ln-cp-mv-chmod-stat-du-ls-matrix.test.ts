@@ -859,7 +859,7 @@ test -d /tmp/deploy/temp && echo "temp=exists" || echo "temp=gone"
           "mkdir: created directory '/tmp/deploy/temp/nested'",
           "mode of '/tmp/deploy/staging/bin/app' changed from 0644 (rw-r--r--) to 0755 (rwxr-xr-x)",
           "'/tmp/deploy/staging/bin/app' -> '/tmp/deploy/releases/v1/app'",
-          "renamed '/tmp/deploy/staging/bin/app' -> '/tmp/deploy/releases/v1/app'",
+          "renamed '/tmp/deploy/staging/bin/app' -> '/tmp/deploy/releases/v1/app' (backup: '/tmp/deploy/releases/v1/app.~1~')",
           "releases/v1/app",
           "/tmp/deploy/current_app:0755:18:1746144000",
           "36\t/tmp/deploy/releases/v1",

@@ -136,7 +136,7 @@ export function createDefaultSqliteDatabaseProvider(
         limits: budget,
         cwd: invocation?.cwd ?? "/",
         clock,
-        random: bytes => { globalThis.crypto.getRandomValues(bytes); },
+        random: bytes => { bytes.set(globalThis.crypto.getRandomValues(new Uint8Array(bytes.byteLength))); },
         ...(vfs === undefined ? {} : {vfs})
       });
       try {

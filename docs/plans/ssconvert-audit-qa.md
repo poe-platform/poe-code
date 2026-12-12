@@ -184,8 +184,8 @@ census. No ambient host plugin discovery, credentials or native fallback.
 
 ## qa-perl-date-boundaries
 
-Dispatch `Provision Linux ssconvert reference` with profile
-`gnumeric-1.12.61-optional-perl-samples` from the delivered workflow revision.
+The recorded Perl date controls use the
+`gnumeric-1.12.61-optional-perl-samples` profile.
 Authenticate the artifact identity, activated Perl plugin, recovered workbook,
 native binary, timezone files and each clock interposer before comparison.
 The two existing frozen-date controls must remain present. The additional

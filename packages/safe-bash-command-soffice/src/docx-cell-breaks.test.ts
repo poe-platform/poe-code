@@ -18,7 +18,7 @@ for (const trailing of [false, true]) it(`lays out cell breaks (${separator}, tr
     const a = glyphs.find(g => g.unicode === "A")!, b = glyphs.find(g => g.unicode === "B"), c = glyphs.find(g => g.unicode === "C")!, d = glyphs.find(g => g.unicode === "D")!;
     if (b) { assert.equal(a.baselineY - b.baselineY, 15 * lines); assert.equal(a.matrix[4], b.matrix[4]); }
     assert.equal(c.baselineY, a.baselineY);
-    assert.equal(a.baselineY - d.baselineY, 22 + 15 * lines);
+    assert.equal(a.baselineY - d.baselineY, 10 + 15 * lines);
     assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
   } finally { await fs.destroy(); }
 });

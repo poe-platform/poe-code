@@ -39,9 +39,10 @@ for (const scenario of route === "sync" || route === "file" ? scenarios : scenar
   const pdf = PdfDocument.load(output);
   const expectedPages: {rows: string[][]; top: number}[] = [];
   const remaining = firstRows.slice();
-  expectedPages.push({rows: remaining.splice(0, 30), top: 704});
-  while (remaining.length) expectedPages.push({rows: [...firstRows.slice(0, scenario.repeats), ...remaining.splice(0, 30 - scenario.repeats)], top: 704});
-  if (following) expectedPages.push({rows: secondRows.slice(0, 29), top: 686.35}, {rows: secondRows.slice(29), top: 704});
+  const firstBaseline = route === "sync" ? 710 : 721;
+  expectedPages.push({rows: remaining.splice(0, 30), top: firstBaseline});
+  while (remaining.length) expectedPages.push({rows: [...firstRows.slice(0, scenario.repeats), ...remaining.splice(0, 30 - scenario.repeats)], top: firstBaseline});
+  if (following) expectedPages.push({rows: secondRows.slice(0, 29), top: firstBaseline - 17.65}, {rows: secondRows.slice(29), top: firstBaseline});
   assert.equal(pdf.pageCount, expectedPages.length);
   let headerGeometry: unknown;
   for (const [pageIndex, expected] of expectedPages.entries()) {
@@ -55,7 +56,7 @@ for (const scenario of route === "sync" || route === "file" ? scenarios : scenar
         const run = glyphs.slice(offset, offset + cell.length);
         assert.equal(run.map(g => g.unicode).join(""), cell);
         assert.equal(run[0]!.matrix[4], 60 + column * 252);
-        assert.ok(run.every(g => Math.abs(g.baselineY - baseline) < 0.002 && g.fontSize === 10));
+        assert.ok(run.every(g => Math.abs(g.baselineY - baseline) < 0.002 && g.fontSize === 10), `page ${pageIndex + 1}, row ${rowIndex}: baseline ${run[0]!.baselineY} != ${baseline}`);
         offset += cell.length;
       }
     }
@@ -94,7 +95,7 @@ for (const kind of ["near bottom", "headers only", "oversized"] as const) it(`ke
     if (kind === "near bottom") assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join(""), "Before".repeat(34));
     const glyphs = pdf.getPage(pdf.pageCount - 1).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "Header 1ValueHeader 2Value" + (body ? "DataOne" : ""));
-    assert.equal(glyphs[0]!.baselineY, 704);
+    assert.equal(glyphs[0]!.baselineY, route === "sync" ? 710 : 721);
   }
   assert.deepEqual(files.get("/input.docx"), input);
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);

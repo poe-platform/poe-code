@@ -438,16 +438,15 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           return text.trim();
         });
       });
+      const resolvedTable = pdf ? tableProperties(element) : undefined;
       const cellVerticals = tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
-        const vertical: DocxCellVertical = {top: 6, bottom: 6};
+        const vertical: DocxCellVertical = {top: resolvedTable?.top ?? 0, bottom: resolvedTable?.bottom ?? 0};
         const alignment = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "vAlign");
         const value = alignment && attribute(alignment, "val");
         if (value === "center" || value === "bottom") vertical.alignment = value;
-        for (const [owner, container, name] of [[element, "tblPr", "tblCellMar"], [cell, "tcPr", "tcMar"]] as const) {
-          const margins = owner.children.find(child => child.localName === container)?.children.find(child => child.localName === name);
-          for (const edge of margins?.children ?? []) if (edge.localName === "top" || edge.localName === "bottom")
-            vertical[edge.localName] = docxCellMargin(attribute(edge, "w"), vertical[edge.localName]);
-        }
+        const margins = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "tcMar");
+        for (const edge of margins?.children ?? []) if (edge.localName === "top" || edge.localName === "bottom")
+          vertical[edge.localName] = docxCellMargin(attribute(edge, "w"), vertical[edge.localName]);
         return vertical;
       }));
       const cellDirections = tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
@@ -455,7 +454,6 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         const value = property && attribute(property, "val");
         return value === "tbRl" || value === "btLr" ? value : undefined;
       }));
-      const resolvedTable = pdf ? tableProperties(element) : undefined;
       const cellFills = pdf ? tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
         const shading = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "shd");
         return shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),

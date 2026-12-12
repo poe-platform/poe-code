@@ -41,7 +41,7 @@ for (const route of routes) {
     assert.equal(pdf.pageCount, 1);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "First AlphaBetaSecond AlphaBetaAfter table");
-    for (const [offset, y] of [[0, 704], [15, 704 - height / 20], [31, 706 - height / 10]])
+    for (const [offset, y] of [[0, 710], [15, 710 - height / 20], [31, 706 - height / 10]])
       assert.ok(Math.abs(glyphs[offset!]!.baselineY - y!) < 0.001, `baseline ${glyphs[offset!]!.baselineY} != ${y}`);
   });
 }
@@ -53,7 +53,7 @@ for (const route of ["sync", "soffice"] as const) {
     assert.equal(result.exitCode, 0, result.stderr);
     const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
     assert.equal(display.glyphs.map(g => g.unicode).join(""), "ABetaBBetaAfter");
-    assert.deepEqual([0, 1, 5, 6, 10].map(offset => [display.glyphs[offset]!.matrix[4], display.glyphs[offset]!.baselineY]), [[60, 704], [160, 704], [60, 644], [160, 644], [54, 526]]);
+    assert.deepEqual([0, 1, 5, 6, 10].map(offset => [display.glyphs[offset]!.matrix[4], display.glyphs[offset]!.baselineY]), [[60, 710], [160, 710], [60, 650], [160, 650], [54, 526]]);
     assert.deepEqual(display.paths[0]!.segments[0], {kind: "rect", x: 54, y: 660, width: 300, height: 60});
   });
 
@@ -63,7 +63,7 @@ for (const route of ["sync", "soffice"] as const) {
     const pdf = PdfDocument.load(result.output), glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(pdf.pageCount, 1);
     assert.equal(glyphs.map(g => g.unicode).join(""), "ABetaBBetaCBetaDBetaAfter");
-    assert.deepEqual([0, 5, 10, 15, 20].map(offset => glyphs[offset]!.baselineY), [704, 644, 622, 488, 468]);
+    assert.deepEqual([0, 5, 10, 15, 20].map(offset => glyphs[offset]!.baselineY), [710, 650, 628, 494, 468]);
   });
 
   it(`rejects a later exact row that cannot fit with its repeated header (${route})`, async () => {
@@ -80,7 +80,7 @@ for (const route of ["sync", "soffice"] as const) {
     const pages = [0, 1].map(index => pdf.getPage(index).evaluateDisplayList().glyphs);
     assert.equal(pages[0]!.map(g => g.unicode).join(""), "HeaderBetaABetaBBeta");
     assert.equal(pages[1]!.map(g => g.unicode).join(""), "HeaderBetaCBetaAfter");
-    assert.deepEqual([pages[0]![0]!.baselineY, pages[0]![10]!.baselineY, pages[0]![15]!.baselineY, pages[1]![0]!.baselineY, pages[1]![10]!.baselineY, pages[1]![15]!.baselineY], [704, 644, 344, 704, 644, 346]);
+    assert.deepEqual([pages[0]![0]!.baselineY, pages[0]![10]!.baselineY, pages[0]![15]!.baselineY, pages[1]![0]!.baselineY, pages[1]![10]!.baselineY, pages[1]![15]!.baselineY], [710, 650, 350, 710, 650, 346]);
   });
 
   for (const height of [0, 40, 200]) it(`clips text overflowing exact DOCX cells (${height} twips, ${route})`, async () => {

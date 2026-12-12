@@ -36,9 +36,9 @@ for (const route of routes) for (const [widths, total, grid] of [
   const display = (await convert(fixture([...widths], total, grid), route))!;
   assert.equal(display.glyphs.map(g => g.unicode).join(""), "First AlphaFirst BetaSecond AlphaSecond BetaAfter table");
   const firstWidth = total / 20 * widths[0] / (widths[0] + widths[1]);
-  for (const [offset, x, y] of [[0, 60, 704], [11, 60 + firstWidth, 704], [21, 60, 682], [33, 60 + firstWidth, 682], [44, 54, 662]]) {
+  for (const [offset, x, y] of [[0, 60, 710], [11, 60 + firstWidth, 710], [21, 60, 688], [33, 60 + firstWidth, 688], [44, 54, 662]]) {
     assert.equal(display.glyphs[offset!]!.matrix[4], x);
-    assert.equal(display.glyphs[offset!]!.baselineY, y! - (offset === 44 && route !== "sync" && firstWidth === 72 ? 15 : 0));
+    assert.equal(display.glyphs[offset!]!.baselineY, y! - (offset === 44 && route !== "sync" && firstWidth === 72 ? 3 : 0));
   }
   // The outer border retains the four-inch table width, independent of page width.
   assert.deepEqual(display.paths[0]!.segments[0], {kind: "rect", x: 54, y: 698, width: 288, height: 22});

@@ -1245,6 +1245,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           break;
         }
+        const tableVertical: DocxCellVertical = {top: 0, bottom: 0};
+        const marginPointer = await tableProperties?.verticalMargins.get(BigInt(block.first));
+        if (marginPointer !== undefined) {
+          const bytes = await storage.read(Number(marginPointer), 16), view = new DataView(bytes.buffer, bytes.byteOffset, 16);
+          tableVertical.top = view.getFloat64(0); tableVertical.bottom = view.getFloat64(8);
+        }
         for await (const row of xml.elements(block.open + 1, block.end, ["tr"])) {
           let cells = 0;
           for await (const cell of xml.elements(row.open + 1, row.end, ["tc"])) {
@@ -1253,16 +1259,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               for await (const width of xml.elements(properties.open + 1, properties.end, ["tcW"], true)) geometry.add("tcW", await tableAttribute(width, "w"), await tableAttribute(width, "type"));
             }
             if (documentBlocks) {
-              const vertical: DocxCellVertical = {top: 6, bottom: 6};
-              for (const [owner, container, name] of [[block, "tblPr", "tblCellMar"], [cell, "tcPr", "tcMar"]] as const) {
-                for await (const properties of xml.elements(owner.open + 1, owner.end, [container, container === "tblPr" ? "tr" : "p", "tbl"], true)) {
-                  if (await xml.name(properties.name) !== container) break;
-                  for await (const margins of xml.elements(properties.open + 1, properties.end, [name], true))
-                    for await (const edge of xml.elements(margins.open + 1, margins.end, ["top", "bottom"], true)) {
-                      const name = await xml.name(edge.name) as "top" | "bottom";
-                      vertical[name] = docxCellMargin(await tableAttribute(edge, "w"), vertical[name]);
-                    }
-                }
+              const vertical = {...tableVertical};
+              for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
+                if (await xml.name(properties.name) !== "tcPr") break;
+                for await (const margins of xml.elements(properties.open + 1, properties.end, ["tcMar"], true))
+                  for await (const edge of xml.elements(margins.open + 1, margins.end, ["top", "bottom"], true)) {
+                    const name = await xml.name(edge.name) as "top" | "bottom";
+                    vertical[name] = docxCellMargin(await tableAttribute(edge, "w"), vertical[name]);
+                  }
               }
               let colSpan = 1;
               const inheritedFill = await tableProperties?.fills.get(BigInt(block.first));

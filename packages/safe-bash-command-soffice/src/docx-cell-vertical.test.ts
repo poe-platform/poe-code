@@ -35,21 +35,21 @@ for (const route of ['command', 'sync']) {
     if (frame.kind !== 'rect') throw new Error('Missing cell frame');
     assert.equal(frame.height, 72);
     assert.equal(top.fontSize, 11);
-    assert.equal(top.baselineY, frame.y + frame.height - 17);
+    assert.equal(top.baselineY, frame.y + frame.height - 11);
     assert.equal(bottom.fontSize, 11);
-    assert.equal(bottom.baselineY, frame.y + 6.5);
+    assert.equal(bottom.baselineY, frame.y + 0.5);
   });
   for (const height of [72, undefined, 12]) for (const padding of [false, true]) for (const multiple of [false, true])
   it(`positions cell content without resizing rows (${route}, height=${height}, padding=${padding}, multiple=${multiple})`, async () => {
     const display = await convert(fixture(height, padding, multiple), route), control = await convert(fixture(height, padding, multiple, false), route);
     assert.deepEqual(display.paths, control.paths, 'vertical alignment must not change row geometry');
     const baseline = (text: string) => display.glyphs[display.glyphs.map(g => g.unicode).join('').indexOf(text)]!.baselineY;
-    const top = padding ? 8 : 6, bottom = padding ? 12 : 6;
-    const actualHeight = height ?? (multiple ? 50 : 10) + top + bottom;
+    const top = padding ? 8 : 0, bottom = padding ? 12 : 0;
+    const actualHeight = height ?? Math.max(22, (multiple ? 50 : 10) + top + bottom);
     assert.equal(baseline('0'), 720 - top - 10);
     assert.equal(baseline('3'), baseline('0'), 'omitted alignment defaults to top');
     assert.equal(baseline('1'), 720 - top - 10 - Math.max(0, actualHeight - top - bottom - 10) / 2);
-    const cellTop = padding ? 4 : 6, cellBottom = padding ? 10 : 6;
+    const cellTop = padding ? 4 : 0, cellBottom = padding ? 10 : 0;
     assert.equal(baseline('2'), 720 - cellTop - 10 - Math.max(0, actualHeight - cellTop - cellBottom - 10));
     if (multiple) assert.equal(baseline('last'), baseline('0') - 40);
   });
@@ -61,7 +61,7 @@ it(`aligns the entire multiline cell as one block (${route}, ${alignment})`, asy
   const display = await convert(document(alignment), route), control = await convert(document('top'), route);
   assert.deepEqual(display.paths, control.paths);
   assert.equal(display.glyphs.map(g => g.unicode).join(''), 'firstsecondthird');
-  const shift = alignment === 'bottom' ? 38 : alignment === 'center' ? 19 : 0;
+  const shift = alignment === 'bottom' ? 50 : alignment === 'center' ? 25 : 0;
   for (const [index, glyph] of display.glyphs.entries()) assert.equal(glyph.baselineY, control.glyphs[index]!.baselineY - shift);
 });
 

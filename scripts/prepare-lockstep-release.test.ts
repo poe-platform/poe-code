@@ -39,6 +39,23 @@ describe("prepareLockstepRelease", () => {
 
     expect(() => prepareLockstepRelease(manifests, "1.2.3")).toThrow("Duplicate package name");
   });
+
+  it("preserves a published alias whose import name matches a release package", () => {
+    const manifests = new Map([
+      ["packages/toolcraft", {
+        name: "toolcraft", version: "1.0.0",
+        optionalDependencies: { "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1" }
+      }],
+      ["packages/toolcraft-schema", { name: "toolcraft-schema", version: "0.0.1" }]
+    ]);
+
+    prepareLockstepRelease(manifests, "1.0.1");
+
+    expect(manifests.get("packages/toolcraft")).toMatchObject({
+      version: "1.0.1",
+      optionalDependencies: { "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1" }
+    });
+  });
 });
 
 describe("selectLockstepVersion", () => {

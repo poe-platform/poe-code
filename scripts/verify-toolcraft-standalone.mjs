@@ -45,8 +45,12 @@ function assert(condition, message) {
 
 function readWorkspaceManifests() {
   const manifests = new Map();
+  const { workspaces } = JSON.parse(readFileSync(path.join(repoRoot, "package.json"), "utf8"));
   for (const entry of readdirSync(path.join(repoRoot, "packages"), { withFileTypes: true })) {
     if (!entry.isDirectory()) {
+      continue;
+    }
+    if (!workspaces.includes("packages/*") && !workspaces.includes(`packages/${entry.name}`)) {
       continue;
     }
     const manifestPath = path.join(repoRoot, "packages", entry.name, "package.json");
@@ -356,9 +360,10 @@ try {
       typeof bundledPackageJson.license === "string" && bundledPackageJson.license.length > 0,
       `Expected bundled ${dependencyName} to declare a license.`
     );
+    const dependencySpecifier = toolcraftPackageJson.optionalDependencies?.[dependencyName] ??
+      toolcraftPackageJson.dependencies?.[dependencyName];
     assert(
-      toolcraftPackageJson.optionalDependencies?.[dependencyName] ??
-        toolcraftPackageJson.dependencies?.[dependencyName],
+      dependencySpecifier,
       `Expected bundled ${dependencyName} to be declared as a runtime dependency.`
     );
     if (privateWorkspaceVersions.has(dependencyName)) {
@@ -367,8 +372,11 @@ try {
         `Expected bundled private ${dependencyName} to omit its registry identity.`
       );
     } else {
+      const registryName = dependencySpecifier.startsWith("npm:")
+        ? dependencySpecifier.slice(4, dependencySpecifier.lastIndexOf("@"))
+        : dependencyName;
       assert(
-        bundledPackageJson.name === dependencyName,
+        bundledPackageJson.name === registryName,
         `Expected bundled public ${dependencyName} to keep its registry identity.`
       );
     }
@@ -389,12 +397,13 @@ try {
     );
     const expectedVersion =
       privateWorkspaceVersions.get(dependencyName) ?? bundledPackageJson.version;
+    const compositionPackage = compositionByName.get(bundledPackageJson.name ?? dependencyName);
     assert(
-      compositionByName.get(dependencyName)?.version === expectedVersion,
+      compositionPackage?.version === expectedVersion,
       `Expected composition to include exact version for ${dependencyName}.`
     );
     assert(
-      compositionByName.get(dependencyName)?.license === bundledPackageJson.license,
+      compositionPackage?.license === bundledPackageJson.license,
       `Expected composition to include the license for ${dependencyName}.`
     );
   }

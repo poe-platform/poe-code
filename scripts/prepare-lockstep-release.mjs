@@ -58,7 +58,11 @@ export function prepareLockstepRelease(manifests, version) {
       if (!dependencies || typeof dependencies !== "object" || Array.isArray(dependencies))
         continue;
       for (const dependency of Object.keys(dependencies)) {
-        if (names.has(dependency)) dependencies[dependency] = version;
+        // An npm alias names a separately published package, even when its
+        // import name matches one of the packages being released.
+        if (names.has(dependency) && !dependencies[dependency].startsWith("npm:")) {
+          dependencies[dependency] = version;
+        }
       }
     }
   }

@@ -34,7 +34,7 @@
     "yaml": "2.9.0",
     "picomatch": "^4.0.3",
     "@types/picomatch": "^4.0.2",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "sideEffects": false
 }

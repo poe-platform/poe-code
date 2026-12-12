@@ -3,7 +3,6 @@ import {dirname} from "node:path";
 import {expect, it, vi} from "vitest";
 import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import {createPandocCommand} from "./command.js";
-import runtime from "./fengari.generated.js";
 
 // Keep CLI/filter wiring and representative library cases here. lua-native.test.ts
 // and lua-machine.test.ts cover interpreter semantics; lua-storage.test.ts covers I/O.
@@ -44,23 +43,32 @@ vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
 
 const fixtures = JSON.parse(readFileSync(new URL("./fixtures/pandoc-lua-filters.json", import.meta.url), "utf8")) as {id: string; flags: string[]; script: string | number[]; path?: string; cwd?: string; status: number; stdout?: string; stderr?: string}[];
 
-it.for(fixtures)("preserves TypeScript Lua behavior: $id", async (fixture, {signal, onTestFinished}) => {
-  let expectedStdout = fixture.stdout ?? "A\n";
-  if (fixture.id === "radix-generic-rounding") {
-    // Generic-radix parseInt rounding is host-dependent. Compare against Fengari
-    // on this host rather than the engine that recorded the shared Rust fixture.
-    const compiler = runtime as typeof import("fengari"), state = compiler.lauxlib.luaL_newstate();
-    try {
-      for (const [name, open] of [["_G", compiler.lualib.luaopen_base], ["table", compiler.lualib.luaopen_table]] as const) {
-        compiler.lauxlib.luaL_requiref(state, new TextEncoder().encode(name), open, true);
-        compiler.lua.lua_pop(state, 1);
-      }
-      const source = new TextEncoder().encode(`pandoc = { Str = function(text) return text end }\n${fixture.script}\nreturn Str({text="a"})`);
-      expect(compiler.lauxlib.luaL_loadbuffer(state, source, source.length, new TextEncoder().encode(fixture.id))).toBe(compiler.lua.LUA_OK);
-      expect(compiler.lua.lua_pcall(state, 0, 1, 0)).toBe(compiler.lua.LUA_OK);
-      expectedStdout = new TextDecoder().decode(compiler.lua.lua_tolstring(state, -1)!) + "\n";
-    } finally { compiler.lua.lua_close(state); }
-  }
+it.for([
+  "long", "short", "equals",
+  "attached", "relative", "missing",
+  "malformed", "runtime-error", "closure",
+  "generic-loop", "metatable", "returned-filter-list",
+  "inline-fallback", "list-callback", "block-callback",
+  "pandoc-callback", "walk", "format",
+  "list-splice", "nil-keeps-original", "empty-removes",
+  "ordered-paths", "pattern-utf8-offset", "operand-long-missing",
+  "operand-short-missing", "operand-long-equals-empty", "operand-short-equals-empty",
+  "operand-long-empty", "operand-short-empty", "operand-long-option-operand",
+  "operand-short-option-operand", "operand-long-equals-option", "operand-short-equals-option",
+  "operand-short-attached-option", "operand-short-equals-path", "bytes-raw-source",
+  "numeric-tags", "math-reset", "goto-closed-upvalues",
+  "key-float-tag", "next-delete-pandoc-attributes", "next-delete-pandoc-metadata",
+  "error-no-value", "error-float", "error-binary",
+  "table-frames-sort-level4", "source-name-plain-short", "source-name-plain-unicode",
+  "source-name-file-short", "source-name-file-long", "source-name-literal-short",
+  "source-name-relative", "source-name-working-directory", "source-name-relative-success",
+  "source-name-relative-missing", "filter-path-missing-directory", "filter-path-non-directory",
+  "filter-path-trailing-slash", "filter-path-trailing-dot", "filter-path-existing-directory",
+  "filter-path-parent-directory", "filter-path-absolute-missing-directory", "filter-path-absolute-trailing-slash",
+  "lua-dump-presence", "lua-lexer-unicode-ascii", "lua-lexer-unicode-no-close",
+])("preserves TypeScript Lua CLI/filter behavior: %s", async (id, {signal, onTestFinished}) => {
+  const fixture = fixtures.find(fixture => fixture.id === id)!;
+  const expectedStdout = fixture.stdout ?? "A\n";
   const fs = createMemoryFuseFileSystem();
   onTestFinished(() => fs.destroy());
   const encode = (text: string) => new TextEncoder().encode(text);

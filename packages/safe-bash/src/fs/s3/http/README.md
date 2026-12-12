@@ -164,10 +164,8 @@ Metadata values are printable ASCII; whitespace follows signing normalization.
 The provider's single-copy size limit is not a multipart implementation.
 
 Author tests use AWS's published signing vectors and native Node HTTP loopback
-sockets. These are not service acceptance. Independently owned pinned-service
-evidence is under `tests/fs/s3/http/interop/`; preserve unsupported guard results
-alongside positive interoperability. No universal AWS/S3-compatible parity follows
-from one service/version or from accepting its headers.
+sockets. These are not service acceptance. No universal AWS/S3-compatible parity
+follows from one service/version or from accepting its headers.
 
 ## Primary references
 

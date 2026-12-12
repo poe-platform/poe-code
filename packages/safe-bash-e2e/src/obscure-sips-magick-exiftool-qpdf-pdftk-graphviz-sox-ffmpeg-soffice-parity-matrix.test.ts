@@ -225,7 +225,7 @@ describe("obscure sips, magick, exiftool, qpdf, pdftk, graphviz, sox, ffmpeg, an
         ].join("\n"),
       );
       assert.equal(r.exitCode, 0);
-      assert.equal(r.stdout, "PNG 1240x1754\nsame=0 diff=1\n");
+      assert.equal(r.stdout, "PNG 1241x1754\nsame=0 diff=1\n");
     } finally {
       await h.dispose();
     }

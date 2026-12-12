@@ -1158,7 +1158,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const text = block.text ?? "", styles = block.styles ?? [];
       const graphicOnly = twipSpacing && styles.length > 0 && styles.every(style => style.image) && text === "\ufffc".repeat(styles.length);
       let textAscent = 0, textDescent = 0;
-      const hasInlineImages = styles.some(style => style.image);
       if (styles.some(style => style.math)) for (const style of styles) {
         const surroundingSize = style.size ?? size;
         const a = docxParagraphAscent(surroundingSize, style.bold, !!style.italic, style.fontFamily);
@@ -1284,7 +1283,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           natural = Math.max(natural, docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily));
           ascent = Math.max(ascent, style.image ? style.image.height + (style.image.margins?.top ?? 0) + (style.image.margins?.bottom ?? 0) : style.math ? Math.max(textAscent + ascentOffset, style.math.ascent * runSize + docxMathRise(style.math, textAscent, textDescent))
             : docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily) + ascentOffset);
-          descent = Math.max(descent, graphicOnly ? 0 : style.math ? Math.max(textDescent, style.math.descent * runSize - docxMathRise(style.math, textAscent, textDescent)) : style.verticalAlign === "subscript" ? (0.65 * 0.25 + 0.2) * runSize : hasInlineImages ? Math.round(docxFontDescent(runSize, style.bold, !!style.italic, style.fontFamily) * 20) / 20 : Math.round(docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily) * 20) / 20 - docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily));
+          descent = Math.max(descent, graphicOnly ? 0 : style.math ? Math.max(textDescent, style.math.descent * runSize - docxMathRise(style.math, textAscent, textDescent)) : style.verticalAlign === "subscript" ? (0.65 * 0.25 + 0.2) * runSize : Math.round(docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily) * 20) / 20 - docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily));
         }
         if (covered < end) {
           natural = Math.max(natural, docxFontHeight(size, heading));

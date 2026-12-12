@@ -70,7 +70,12 @@ for (const route of ["command", "file"] as const) {
       assert.equal(page.width, 600); assert.equal(page.height, 800);
       assert.ok(page.extractText().includes("Header"));
       assert.equal(display.images.length, index === 0 ? 0 : 2);
-      assert.ok(display.images.every(image => image.matrix[4] === 90));
+      if (index === 1) {
+        const second = display.glyphs.find(glyph => glyph.unicode === "S")!;
+        assert.equal(display.images[0]!.matrix[4], 90);
+        assert.ok(display.images[1]!.matrix[4] > second.matrix[4]);
+        assert.ok(display.images.every(image => Math.abs(image.matrix[5] - second.baselineY) < 0.001));
+      }
     }
     assert.ok(pdf.getPage(0).extractText().includes("First"));
     assert.ok(!pdf.getPage(0).extractText().includes("Second"));

@@ -623,7 +623,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const alignment = await text.alignment?.(snapshot, block), unitScale = alignment ? 1_000_000 : 1000;
     const tabStops = await text.tabStops?.(snapshot, block, contentWidth) ?? [];
     let sized = !!frame || !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
-    if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) { sized = true; break; }
+    if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) { sized = true; break; }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
     const rtl = await text.direction?.(snapshot, block) === "rtl";
@@ -720,18 +720,21 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         else {
           whitespace = false;
           const math = active?.start === position ? active.math : undefined;
-          const units = bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? Math.ceil(docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
+          const image = active?.start === position ? active.image : undefined;
+          if (image && wordBytes) { await finishWord(); gapUnits = 0; gapPosition = position; }
+          const units = image ? Math.ceil((image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0)) * unitScale) : bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? Math.ceil(docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
           if (math && units > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
           if ((columns || sized) && wordBytes && wordUnits + units > maximum) {
             await finishWord(); gapUnits = 0; gapPosition = position;
           }
-          natural = Math.max(natural, runHeight, math ? Math.max(textAscent + textDescent, (math.ascent + math.descent) * runSize) : 0);
-          ascent = Math.max(ascent, frame ? docxFontAscent(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily)
+          natural = Math.max(natural, runHeight, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) + descent : 0, math ? Math.max(textAscent + textDescent, (math.ascent + math.descent) * runSize) : 0);
+          ascent = Math.max(ascent, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : frame ? docxFontAscent(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily)
             : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, textAscent, textDescent)) : docxParagraphAscent(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) + ascentOffset);
           descent = Math.max(descent, math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, textAscent, textDescent)) : (active?.verticalAlign === "subscript" ? 0.65 * 0.25 + 0.2 : 0.25) * runSize);
           if (!wordBytes) start = position;
           if (character === "." && wordDecimal === undefined) wordDecimal = wordUnits;
           wordBytes += bytes; wordUnits += units;
+          if (image) { await finishWord(); gapUnits = 0; gapPosition = position + bytes; }
         }
         position += bytes;
       }
@@ -984,6 +987,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (active?.highlight) await highlight(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) + wordSpacing, paintSize, heading || !!active.bold, !!active.italic, active.fontFamily, active.highlight);
               x += await pdf.text(" ", heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily) + wordSpacing;
               if (wordSpacing) await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
+            }
+            else if (active?.image) {
+              const image = active.image;
+              const retained = await retainPdfImage(storage, image, signal, losslessImages, imageQuality, maxImageResolution);
+              if (!retained) throw new Error("Invalid referenced ODT image");
+              if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
+              await pdf.append("ET\n");
+              await pdf.image(retained, {x: x + (image.margins?.left ?? 0), y: y + (image.margins?.bottom ?? 0), width: image.width, height: image.height});
+              x += image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0);
+              await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n1 0 0 1 ${x} ${y} Tm\n`);
             }
             else if (active?.math) {
               const math = active.math, mathY = y + docxMathRise(active.math, textAscent, textDescent);

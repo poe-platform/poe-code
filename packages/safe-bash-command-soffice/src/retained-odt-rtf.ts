@@ -98,6 +98,12 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
         await append("}}"); uri = undefined;
       }
       await text(start);
+      if (run.image) {
+        await picture(run.image);
+        const previousSkip = skip;
+        skip = end; await text(end); skip = previousSkip;
+        continue;
+      }
       if (run.uri && !uri) {
         uri = run.uri;
         await append('{\\field{\\*\\fldinst HYPERLINK "');

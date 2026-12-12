@@ -28,12 +28,12 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const defaults = styles.get("")?.children.find(child => child.localName === "graphic-properties");
     return {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result};
   };
-  const frame = (element: XmlElement) => {
+  const frame = (element: XmlElement): DocBlock | undefined => {
     const image = element.children.find(child => child.localName === "image");
     if (!image) return;
     const imageBytes = resources.get(odtImagePath(attribute(image, "href")));
     if (!imageBytes?.length) throw new Error("Missing referenced ODT image");
-    blocks.push({kind: "image", imageBytes, imageMargins: margins(attribute(element, "style-name")), ...odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"))});
+    return {kind: "image", imageBytes, imageMargins: margins(attribute(element, "style-name")), ...odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"))};
   };
   const visit = (element: XmlElement) => {
     if (element.localName === "presentation") {
@@ -47,18 +47,28 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       return;
     }
     if (element.localName === "notes") return;
-    if (element.localName === "frame" && element.children.some(child => child.localName === "image")) { frame(element); return; }
+    if (element.localName === "frame" && element.children.some(child => child.localName === "image")) { blocks.push(frame(element)!); return; }
     if (element.localName === "p" || element.localName === "h") {
       const firstBlock = blocks.length;
-      let text = "";
+      let text = "", styles: NonNullable<DocBlock["styles"]> = [];
+      const hasText = (element: XmlElement): boolean => element.localName !== "frame" && element.content.some(part => part.kind === "element" ? hasText(part) : (part.kind === "text" || part.kind === "cdata") && !!part.text.trim());
+      const mixed = hasText(element);
       const flush = () => {
-        if (text.trim()) blocks.push({kind: element.localName === "h" ? "heading" : "paragraph", text: text.trim()});
-        text = "";
+        const trim = text.length - text.trimStart().length;
+        if (text.trim()) blocks.push({kind: element.localName === "h" ? "heading" : "paragraph", text: text.trim(), styles: styles.map(style => ({...style, start: style.start - trim, end: style.end - trim}))});
+        text = ""; styles = [];
       };
       const inline = (element: XmlElement) => {
         for (const part of element.content) {
           if (part.kind === "element") {
-            if (part.localName === "frame") { flush(); frame(part); }
+            if (part.localName === "frame") {
+              const image = frame(part);
+              if (image && mixed && attribute(part, "anchor-type") === "as-char") {
+                styles.push({start: text.length, end: text.length + 1, bold: false, italic: false,
+                  image: {bytes: image.imageBytes!, width: image.width!, height: image.height!}});
+                text += "\ufffc";
+              } else { flush(); if (image) blocks.push(image); }
+            }
             else inline(part);
           } else if (part.kind === "text" || part.kind === "cdata") text += part.text;
         }

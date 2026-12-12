@@ -135,7 +135,7 @@ it("cancels while parsing without publishing or retaining scratch files", async 
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("cancel Word parser");
   await writeFuseFile(fs, "/input.doc", original); await writeFuseFile(fs, "/input.txt", encode("KEEP"));
   const result = runSofficeFileCli(["--convert-to", "txt", "/input.doc"], {filesystem: fs, signal: controller.signal,
-    inputBudget: {check() {setTimeout(() => controller.abort(failure), 0);}},
+    inputBudget: {check() {controller.abort(failure);}},
     stdout: {async write() {assert.fail("No success output");}}, stderr: {async write() {}}});
   await assert.rejects(result, error => error === failure);
   assert.deepEqual(await readFuseFile(fs, "/input.doc"), original);

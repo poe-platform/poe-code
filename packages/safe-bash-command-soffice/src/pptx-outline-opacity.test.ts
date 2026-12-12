@@ -16,7 +16,10 @@ function deck(alpha: number | undefined, filled: boolean, grouped = false) {
 }
 
 for (const route of ["command", "file"] as const) for (const filled of [true, false])
-for (const alpha of [undefined, 0, 25000, 50000, 75000, 100000])
+// Effective alpha recorded from LibreOffice WASM 24.8.8 PDF output.
+for (const [alpha, opacity] of [[undefined, 1], [0, 0], [499, 0], [500, 0],
+  [10000, 0.1], [24999, 0.26], [25000, 0.26], [25001, 0.26],
+  [33333, 0.33], [50000, 0.5], [66667, 0.68], [75000, 0.75], [99500, 0.99], [100000, 1]] as const)
 it(`composites outline alpha ${alpha} independently of fill=${filled} (${route})`, async () => {
   const input = deck(alpha, filled), fs = createMemoryFuseFileSystem();
   try {
@@ -29,14 +32,14 @@ it(`composites outline alpha ${alpha} independently of fill=${filled} (${route})
     assert.equal(result.exitCode, 0, diagnostic);
     const page = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0);
     const paths = page.evaluateDisplayList().paths, outlines = paths.filter(path => path.strokeColor);
-    assert.equal(outlines.length, alpha === 0 ? 1 : 2);
-    if (alpha !== 0) {
-      assert.equal(outlines[0]!.strokeAlpha, (alpha ?? 100000) / 100000);
+    assert.equal(outlines.length, opacity === 0 ? 1 : 2);
+    if (opacity !== 0) {
+      assert.equal(outlines[0]!.strokeAlpha, opacity);
       assert.deepEqual(outlines[0]!.strokeColor, {r: 0, g: 0, b: 1});
       assert.equal(outlines[0]!.strokeWidth, 2);
       assert.deepEqual(outlines[0]!.segments, [{kind: "rect", x: 72, y: 396, width: 144, height: 72}]);
     }
-    if (filled && alpha !== undefined && alpha > 0 && alpha < 100000) {
+    if (filled && opacity > 0 && opacity < 1) {
       const fill = paths.find(path => path.fillColor?.r === 1)!;
       assert.ok(fill);
       assert.notEqual(fill, outlines[0], "PDF must paint the fill before the translucent stroke as separate objects");
@@ -48,10 +51,8 @@ it(`composites outline alpha ${alpha} independently of fill=${filled} (${route})
     }
     const raster = decodePngImage(page.renderToPng({scale: 2}));
     const pixel = (x: number, y: number) => [...raster.data.subarray((y * raster.width + x) * 4, (y * raster.width + x) * 4 + 3)];
-    const opacity = (alpha ?? 100000) / 100000;
     // Interior half of the two-point stroke. Recorded WASM 50% pixels are
     // (128,0,127) over red and (128,128,255) over white; allow byte rounding.
-    // 25% intentionally retains exact source alpha instead of WASM's 26%.
     const expected = [255 * (1 - opacity), filled ? 0 : 255 * (1 - opacity), filled ? 255 * opacity : 255];
     const actual = pixel(145, 200);
     expected.forEach((value, channel) => assert.ok(Math.abs(actual[channel]! - value) <= 1, `${actual} != ${expected}`));

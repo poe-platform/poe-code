@@ -260,17 +260,22 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
   if(slide.boxes.count){
     for(let index=0;index<slide.boxes.count;index++){
       const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor,geometryKind,blur,stroke,strokeWidth,strokePattern,strokeOpacity]=await slide.boxes.get(index);
+      // Impress rounds outline transparency to percent, then its PDF metafile
+      // path rounds to a gray byte and truncates back to percent. Keep the
+      // authored alpha in slide storage; quantize only this PPTX paint boundary.
+      const transparency = Math.round(100 - strokeOpacity! * 100);
+      const outlineOpacity = (100 - Math.floor(Math.round(transparency * 255 / 100) * 100 / 255)) / 100;
       // DrawingML rotates clockwise about this shape's center, in slide space.
       const radians=rotation!*Math.PI/180,cos=Math.cos(radians),sin=Math.sin(radians),cx=x!+width!/2,cy=topY!-height!/2;
       await pdf.append(`q\n${[cos,-sin,sin,cos,cx-cos*cx-sin*cy,cy+sin*cx-cos*cy].map(formatPdfNumber).join(' ')} cm\n`);
       if (blur! > 0 && fill! >= 0 && opacity! > 0) {
         await renderSlideShadow(pdf, storage, signal, x!, topY!, width!, height!, geometryKind!, fill!, opacity!, blur!);
-      } else if ((fill! >= 0 && opacity! > 0) || (stroke! >= 0 && strokeWidth! > 0 && strokeOpacity! > 0)) {
+      } else if ((fill! >= 0 && opacity! > 0) || (stroke! >= 0 && strokeWidth! > 0 && outlineOpacity > 0)) {
         await pdf.append('q\n');
         if (opacity! < 1) await pdf.fillOpacity(opacity!);
         await pdf.append(`${[16,8,0].map(shift => formatPdfNumber((fill! >> shift & 255)/255)).join(' ')} rg\n`);
-        const hasFill = fill! >= 0 && opacity! > 0, hasStroke = stroke! >= 0 && strokeWidth! > 0 && strokeOpacity! > 0;
-        if (hasStroke && strokeOpacity! < 1) await pdf.strokeOpacity(strokeOpacity!);
+        const hasFill = fill! >= 0 && opacity! > 0, hasStroke = stroke! >= 0 && strokeWidth! > 0 && outlineOpacity > 0;
+        if (hasStroke && outlineOpacity < 1) await pdf.strokeOpacity(outlineOpacity);
         if (hasStroke) await pdf.append(`${[16,8,0].map(shift => formatPdfNumber((stroke! >> shift & 255)/255)).join(' ')} RG\n${formatPdfNumber(strokeWidth!)} w\n`);
         if (hasStroke && strokePattern! > 0) {
           const dash = pptxOutlinePatterns[strokePattern!]!.lengths.map(length => formatPdfNumber(length * strokeWidth!));
@@ -278,7 +283,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         }
         // PDF combined fill/stroke painting knocks the fill out beneath a translucent
         // stroke. Paint separately so the outline composites over the authored fill.
-        for (const paint of hasFill && hasStroke && strokeOpacity! < 1 ? ['f', 'S'] : [hasFill ? (hasStroke ? 'B' : 'f') : 'S']) {
+        for (const paint of hasFill && hasStroke && outlineOpacity < 1 ? ['f', 'S'] : [hasFill ? (hasStroke ? 'B' : 'f') : 'S']) {
           if (geometryKind === 1) {
             // Four cubic Bezier arcs on a unit circle, scaled to the authored bounds.
             const k = 4 * (Math.sqrt(2) - 1) / 3;

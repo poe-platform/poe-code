@@ -416,6 +416,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       }
     } else {
       if (kind === "paragraph" && !preformatted) style = { size: 12, fontFamily: "Times-Roman", ...style };
+      if (kind === "heading") style = { fontFamily: "Times New Roman", ...style };
       if ((style.bold !== undefined || style.italic !== undefined || style.fontFamily || style.color || style.highlight || style.size !== undefined || style.verticalAlign || style.uri || style.strike || style.underline) && value) {
         const { verticalAlign, firstLine: ignoredFirstLine, lineSpacing: ignoredLineSpacing, ...run } = style;
         const size = style.size ?? (kind === "heading" ? 18 : 11);

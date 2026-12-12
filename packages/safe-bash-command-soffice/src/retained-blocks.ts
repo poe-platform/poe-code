@@ -134,4 +134,5 @@ export interface RetainedRectangle {
   readonly opacity: number;
   readonly stroke: number;
   readonly strokeWidth: number;
+  readonly strokeOpacity: number;
 }

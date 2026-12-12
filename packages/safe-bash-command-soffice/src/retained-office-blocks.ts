@@ -241,15 +241,15 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     return JSON.parse(new TextDecoder().decode(await this.storage.read(position, size)));
   }
   async addRectangle(rectangle: RetainedRectangle): Promise<void> {
-    const bytes = new Uint8Array(64), view = new DataView(bytes.buffer);
-    [rectangle.x, rectangle.y, rectangle.width, rectangle.height, rectangle.color, rectangle.opacity, rectangle.stroke, rectangle.strokeWidth].forEach((value, index) => view.setFloat64(index * 8, value));
+    const bytes = new Uint8Array(72), view = new DataView(bytes.buffer);
+    [rectangle.x, rectangle.y, rectangle.width, rectangle.height, rectangle.color, rectangle.opacity, rectangle.stroke, rectangle.strokeWidth, rectangle.strokeOpacity].forEach((value, index) => view.setFloat64(index * 8, value));
     await this.record(9, await this.storage.append(bytes), 0, 0);
   }
   async rectangle(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedRectangle | undefined> {
     const block = (snapshot.firstBlock + index) * 4;
     if (await this.blocks.get(BigInt(block)) !== 9n) return undefined;
-    const bytes = await this.storage.read(Number(await this.blocks.get(BigInt(block + 1))), 64), view = new DataView(bytes.buffer, bytes.byteOffset, 64);
-    return {x: view.getFloat64(0), y: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), color: view.getFloat64(32), opacity: view.getFloat64(40), stroke: view.getFloat64(48), strokeWidth: view.getFloat64(56)};
+    const bytes = await this.storage.read(Number(await this.blocks.get(BigInt(block + 1))), 72), view = new DataView(bytes.buffer, bytes.byteOffset, 72);
+    return {x: view.getFloat64(0), y: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), color: view.getFloat64(32), opacity: view.getFloat64(40), stroke: view.getFloat64(48), strokeWidth: view.getFloat64(56), strokeOpacity: view.getFloat64(64)};
   }
   async setTextFrame(frame: {x: number; y: number; width: number; height: number; first: boolean; rotation: number; verticalAlign?: string | undefined}): Promise<void> {
     const bytes = new Uint8Array(56), view = new DataView(bytes.buffer);

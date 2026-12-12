@@ -227,7 +227,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const rectangle = await text.rectangle?.(snapshot, block);
     if (rectangle) {
       if (!measuring) {
-        const hasFill = rectangle.color >= 0, hasStroke = rectangle.stroke >= 0;
+        const hasFill = rectangle.color >= 0, hasStroke = rectangle.stroke >= 0 && rectangle.strokeOpacity > 0;
         await pdf.append("q\n");
         if (hasFill) {
           const color = [16, 8, 0].map(shift => formatPdfNumber((rectangle.color >> shift & 255) / 255)).join(" ");
@@ -235,10 +235,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (rectangle.opacity < 1) await pdf.fillOpacity(rectangle.opacity);
         }
         if (hasStroke) {
+          if (rectangle.strokeOpacity < 1) await pdf.strokeOpacity(rectangle.strokeOpacity);
           const color = [16, 8, 0].map(shift => formatPdfNumber((rectangle.stroke >> shift & 255) / 255)).join(" ");
           await pdf.append(`${color} RG\n${formatPdfNumber(rectangle.strokeWidth)} w\n`);
         }
-        await pdf.append(`${[rectangle.x, height - rectangle.y - rectangle.height, rectangle.width, rectangle.height].map(formatPdfNumber).join(" ")} re ${hasFill ? hasStroke ? "B" : "f" : "S"}\nQ\n`);
+        // Paint separately so a translucent outline composites over the fill.
+        for (const paint of hasFill && hasStroke && rectangle.strokeOpacity < 1 ? ["f", "S"] : hasFill || hasStroke ? [hasFill ? hasStroke ? "B" : "f" : "S"] : [])
+          await pdf.append(`${[rectangle.x, height - rectangle.y - rectangle.height, rectangle.width, rectangle.height].map(formatPdfNumber).join(" ")} re ${paint}\n`);
+        await pdf.append("Q\n");
       }
       continue;
     }

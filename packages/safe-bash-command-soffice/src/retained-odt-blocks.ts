@@ -247,6 +247,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   const rectangle = async (element: OfficeElement) => {
     const paint = await graphicPaint(element);
     const outline = paint.stroke === "solid" ? stroke(paint) : undefined;
+    const alpha = paint.strokeOpacity;
+    const strokeOpacity = alpha === undefined ? 1 : alpha.endsWith("%") ? Number(alpha.slice(0, -1)) / 100 : NaN;
+    if (outline && (!Number.isFinite(strokeOpacity) || strokeOpacity < 0 || strokeOpacity > 1)) throw new Error("Invalid ODP rectangle stroke opacity");
     let color = -1, opacity = 1;
     if (paint.fill === "solid") {
       const fill = paint.fillColor;
@@ -261,7 +264,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     const x = odtLength(await attribute(element, "x") ?? "0pt"), y = odtLength(await attribute(element, "y") ?? "0pt");
     const width = odtLength(await attribute(element, "width")), height = odtLength(await attribute(element, "height"));
     if (width <= 0 || height <= 0) throw new Error("Invalid ODP rectangle dimensions");
-    await blocks.addRectangle({x, y, width, height, color, opacity, stroke: outline?.color ?? -1, strokeWidth: outline?.width ?? 0});
+    await blocks.addRectangle({x, y, width, height, color, opacity, stroke: outline?.color ?? -1, strokeWidth: outline?.width ?? 0, strokeOpacity});
     return color;
   };
   const tableProperties = async (element: OfficeElement, styles: SpanMap) => {

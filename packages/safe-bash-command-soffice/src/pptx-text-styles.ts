@@ -109,10 +109,11 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
         hsl = undefined;
       }
     };
-    for await (const transform of index.elements(paint.open + 1, paint.end, ['tint', 'shade', 'lumMod', 'lumOff'], true)) {
+    for await (const transform of index.elements(paint.open + 1, paint.end, ['tint', 'shade', 'lumMod', 'lumOff', 'hueOff'], true)) {
       const name = await index.name(transform.name);
       const amount = Number(await attribute(index, transform, 'val'));
-      if (!Number.isInteger(amount) || amount < (name === 'lumOff' ? -100000 : 0) || amount > (name === 'lumMod' ? 2147483647 : 100000))
+      if (!Number.isInteger(amount) || amount < (name === 'hueOff' ? -2147483648 : name === 'lumOff' ? -100000 : 0)
+        || amount > (name === 'lumMod' || name === 'hueOff' ? 2147483647 : 100000))
         throw new Error(`Invalid PPTX ${name}`);
       if (name === 'tint' || name === 'shade') {
         // Retain gamma-corrected integer components and authored tint/shade order.
@@ -134,6 +135,12 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
           hsl = {hue:Math.round(hue * 60000) % 21600000, luminance,
             saturation:luminance === 0 || luminance === 100000 ? 0
               : Math.round(delta / (luminance <= 50000 ? min+max : 2-max-min) * 100000)};
+        }
+        if (name === 'hueOff') {
+          // Keep overflow policy unchanged; only apply offsets within the hue range.
+          const hue = hsl.hue + amount;
+          if (hue >= 0 && hue < 21600000) hsl.hue = hue;
+          continue;
         }
         // DrawingML adjusts HSL luminance, retaining integer precision and
         // authored order. Reaching black/white permanently removes saturation.

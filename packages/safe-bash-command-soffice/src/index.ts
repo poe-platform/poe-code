@@ -1,5 +1,5 @@
 import { docxMathSymbolFont } from "./docx-math-font.js";
-import { docxFontHeight, docxParagraphAscent, docxDoubleStrikeWidth, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
+import { docxHighlightMetrics, docxFontHeight, docxParagraphAscent, docxDoubleStrikeWidth, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
 import { docxTableProperties } from "./docx-table-properties.js";
 import { docxEmbeddedFont, docxPdfFont } from "./docx-pdf-font.js";
 import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertical.js";
@@ -1190,7 +1190,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
               const spaceSize = sized ? (active?.size ?? size) * (active?.verticalAlign ? 0.65 : 1) : size;
               if (sized) font = runFont(active?.fontFamily, heading || active?.bold, active?.italic);
-              if (active?.highlight) page.drawRect({x, y: y - spaceSize * 0.25, width: font.widthOfTextAtSize(" ", spaceSize) + wordSpacing, height: spaceSize * 1.25, fill: rgb(1, 1, 0)});
+              if (active?.highlight) {
+                const {ascent, descent} = docxHighlightMetrics(spaceSize, heading || !!active.bold, !!active.italic, active.fontFamily);
+                page.drawRect({x, y: y - descent, width: font.widthOfTextAtSize(" ", spaceSize) + wordSpacing, height: ascent + descent, fill: rgb(1, 1, 0)});
+              }
               const paint = active?.color;
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
               page.drawText(" ", {x, y, size: spaceSize, font, color: spaceColor});
@@ -1248,7 +1251,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
                 const rise = active?.baselineRise ?? (active?.verticalAlign === "superscript" ? runSize * 0.35 : active?.verticalAlign === "subscript" ? -runSize * 0.2 : 0);
                 for (const segment of active?.smallCaps ? docxSmallCaps(part, paintSize) : [{text: part, size: paintSize}]) {
-                  if (active?.highlight) page.drawRect({x, y: y + rise - segment.size * 0.25, width: font.widthOfTextAtSize(segment.text, segment.size), height: segment.size * 1.25, fill: rgb(1, 1, 0)});
+                  if (active?.highlight) {
+                    const {ascent, descent} = docxHighlightMetrics(segment.size, heading || !!active.bold, !!active.italic, active.fontFamily);
+                    page.drawRect({x, y: y + rise - descent, width: font.widthOfTextAtSize(segment.text, segment.size), height: ascent + descent, fill: rgb(1, 1, 0)});
+                  }
                   const paint = active?.color;
                   page.drawText(segment.text, {x, y: y + rise, size: segment.size, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
                   const advance = font.widthOfTextAtSize(segment.text, segment.size);
@@ -1423,7 +1429,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const y = paragraph.top !== undefined ? rowTop - 16 - paragraph.top - offsetY : direction ? 0 : vertical ? rowTop - 16 - offsetY : exact || cellParagraphs?.[rIdx]?.some(cell => cell.length) ? rowTop - 16 : rowBottom + 6;
             const size = active?.size ?? 10;
             if (active?.highlight) {
-              page.drawRect({x, y: y - size * 0.25, width: font.widthOfTextAtSize(value, size), height: size * 1.25, fill: rgb(1, 1, 0)});
+              const {ascent, descent} = docxHighlightMetrics(size, !!active.bold, !!active.italic, active.fontFamily);
+              page.drawRect({x, y: y - descent, width: font.widthOfTextAtSize(value, size), height: ascent + descent, fill: rgb(1, 1, 0)});
               draws++;
             }
             page.drawText(value, {x, y, size, font});

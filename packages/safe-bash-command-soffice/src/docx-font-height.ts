@@ -57,6 +57,17 @@ export function docxParagraphAscent(size: number, bold = false, italic = false, 
   return (Math.round(size * font.ascent * 20) + Math.round(size * font.leading * 20)) / 20;
 }
 
+/** Writer paints the portion's font band, including leading above the baseline.
+ * Metrics round separately to twips; the inclusive rectangle ends one twip
+ * before the next line's edge (SwTextPaintInfo::CalcRect / SwRect::SVRect). */
+export function docxHighlightMetrics(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont) {
+  const font = metrics(bold, italic, family, resolved);
+  return {
+    ascent: (Math.round(size * font.ascent * 20) + Math.round(size * font.leading * 20)) / 20,
+    descent: (Math.round(-size * font.font.descent / font.font.unitsPerEm * 20) - 1) / 20
+  };
+}
+
 /** LibreOffice uses two-thirds of OS/2 strikeout size, rounded up to a twip. */
 export function docxDoubleStrikeWidth(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont): number {
   return Math.ceil(size * metrics(bold, italic, family, resolved).doubleStrike * 20) / 20;

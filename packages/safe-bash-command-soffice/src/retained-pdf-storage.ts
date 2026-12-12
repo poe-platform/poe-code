@@ -1,4 +1,4 @@
-import { docxDoubleStrikeWidth } from "./docx-font-height.js";
+import { docxHighlightMetrics, docxDoubleStrikeWidth } from "./docx-font-height.js";
 import { docxStrikeOffsets } from "./docx-strike.js";
 import { docxPdfFont } from "./docx-pdf-font.js";
 import type { DocxShapedGlyph } from "./docx-bidi.js";
@@ -102,7 +102,10 @@ export class RetainedPdf {
       const style = glyph.style, size = style?.size ?? glyph.size;
       const rise = style?.baselineRise ?? (style?.verticalAlign === "superscript" ? size * 0.35 : style?.verticalAlign === "subscript" ? -size * 0.2 : 0);
       const left = x + glyph.x, bottom = y + glyph.y + rise;
-      if (style?.highlight) await this.append(`ET\nq\n1 1 0 rg\n${left} ${bottom - glyph.size * 0.25} ${glyph.advance} ${glyph.size * 1.25} re f\nQ\nBT\n`);
+      if (style?.highlight) {
+        const {ascent, descent} = docxHighlightMetrics(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
+        await this.append(`ET\nq\n1 1 0 rg\n${left} ${bottom - descent} ${glyph.advance} ${ascent + descent} re f\nQ\nBT\n`);
+      }
       const color = style?.color ? [0, 2, 4].map(i => parseInt(style.color!.slice(i, i + 2), 16) / 255).join(" ") : "0.15 0.15 0.15";
       if (glyph.actualText !== undefined) {
         await this.append("/Span << /ActualText ");

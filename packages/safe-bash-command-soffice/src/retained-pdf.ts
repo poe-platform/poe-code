@@ -2,7 +2,7 @@ import type { DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
 import { cosString, serializeCosNodeBytes } from "@poe-code/pdf-ast";
-import { docxFontHeight, docxFontAscent, docxParagraphAscent, docxDoubleStrikeWidth, docxFontStrike } from "./docx-font-height.js";
+import { docxHighlightMetrics, docxFontHeight, docxFontAscent, docxParagraphAscent, docxDoubleStrikeWidth, docxFontStrike } from "./docx-font-height.js";
 import { docxStrikeOffsets } from "./docx-strike.js";
 import { docxLineAdvance } from "./docx-line-spacing.js";
 import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
@@ -319,7 +319,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (!chunk) return;
               if (highlighted) {
                 const width = docxRunWidth(chunk, size, bold, italic, family);
-                await pdf.append(`ET\nq\n${matrix} cm\n1 1 0 rg\n${runX} ${runY - size * 0.25} ${width} ${size * 1.25} re f\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
+                const {ascent, descent} = docxHighlightMetrics(size, bold, italic, family);
+                await pdf.append(`ET\nq\n${matrix} cm\n1 1 0 rg\n${runX} ${runY - descent} ${width} ${ascent + descent} re f\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               }
               runX += await pdf.text(chunk, bold, size, italic, family);
               chunk = "";
@@ -641,8 +642,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (link) await pdf.link(link.uri, [link.left, y - descent, link.right, y + ascent]);
         link = undefined;
       };
-      const highlight = async (width: number, size: number, rise = 0) => {
-        await pdf.append(`ET\nq\n1 1 0 rg\n${x} ${y + rise - size * 0.25} ${width} ${size * 1.25} re\nf\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+      const highlight = async (width: number, size: number, bold: boolean, italic: boolean, family: DocxFontFamily | undefined, rise = 0) => {
+        const {ascent, descent} = docxHighlightMetrics(size, bold, italic, family);
+        await pdf.append(`ET\nq\n1 1 0 rg\n${x} ${y + rise - descent} ${width} ${ascent + descent} re\nf\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
       };
       if (shaped) await pdf.shapedLine(shaped, lineLeft, y);
       for (let word = first; !shaped && word < end; word++) {
@@ -684,7 +686,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const runSize = active?.math ? docxMathSize : active?.size ?? size, runLeft = x;
             if (range.space) {
               const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
-              if (active?.highlight) await highlight(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) + wordSpacing, paintSize);
+              if (active?.highlight) await highlight(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) + wordSpacing, paintSize, heading || !!active.bold, !!active.italic, active.fontFamily);
               x += await pdf.text(" ", heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily) + wordSpacing;
               if (wordSpacing) await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
             }
@@ -706,7 +708,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   if (active?.highlight) {
                     let width = 0;
                     for (const character of part.text) width += docxRunWidth(character, part.size, heading || !!active.bold, !!active.italic, active.fontFamily);
-                    await highlight(width, part.size, rise);
+                    await highlight(width, part.size, heading || !!active.bold, !!active.italic, active.fontFamily, rise);
                   }
                   x += await pdf.text(part.text, heading || !!active?.bold, part.size, active?.italic, active?.fontFamily);
                 }

@@ -71,6 +71,33 @@ for (const mode of ["command", "async", "sync"] as const) {
     }
   });
 
+  // Recorded LibreOffice WASM 24.8.8 table controls, relative to the text
+  // baseline in PDF coordinates; table/page offsets intentionally cancel out.
+  for (const [family, above, below] of [["Arial", 11.25, 2.5], ["Courier New", 10, 3.55], ["Times New Roman", 11.2, 2.55]] as const)
+    for (const wrapped of [false, true]) it(`uses ${family} highlight metrics on each table line (wrapped=${wrapped}, ${mode})`, async () => {
+      const properties = `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="24"/>`;
+      const target = wrapped ? "Table marker ".repeat(20).trim() : "Table marker";
+      const result = await convert(document(`<w:tbl><w:tr><w:tc><w:p>${run("Before ", properties)}${run(target, properties + yellow)}${run(" After", properties)}</w:p></w:tc><w:tc><w:p>${run("Cell control", properties)}</w:p></w:tc></w:tr></w:tbl>`));
+      assert.equal(result.exitCode, 0, result.stderr);
+      const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+      const rectangles = display.paths.filter(p => p.fillColor?.r === 1 && p.fillColor.g === 1 && p.fillColor.b === 0).map(bounds);
+      assert.ok(rectangles.length > 0);
+      assert.equal(new Set(rectangles.map(rect => rect[1])).size > 1, wrapped);
+      const marked = display.glyphs.filter(g => rectangles.some(rect => g.matrix[4] + g.advanceWidth / 2 > rect[0]! && g.matrix[4] + g.advanceWidth / 2 < rect[2]! && g.baselineY > rect[1]! && g.baselineY < rect[3]!));
+      assert.equal(marked.map(g => g.unicode).join("").split(" ").join(""), target.split(" ").join(""));
+      assert.equal(display.glyphs.map(g => g.unicode).join("").split(" ").join(""), `Before${target.split(" ").join("")}AfterCellcontrol`);
+      for (const rect of rectangles) {
+        const glyphs = marked.filter(g => g.matrix[4] + g.advanceWidth / 2 > rect[0]! && g.matrix[4] + g.advanceWidth / 2 < rect[2]! && g.baselineY > rect[1]! && g.baselineY < rect[3]!);
+        assert.ok(glyphs.length > 0);
+        const first = glyphs[0]!, last = glyphs.at(-1)!;
+        assert.ok(Math.abs(rect[3]! - first.baselineY - above) < 0.001, `expected ${above}pt above ${family} baseline, got ${rect[3]! - first.baselineY}`);
+        assert.ok(Math.abs(first.baselineY - rect[1]! - below) < 0.001, `expected ${below}pt below ${family} baseline, got ${first.baselineY - rect[1]!}`);
+        assert.ok(Math.abs(rect[0]! - first.matrix[4]) < 0.001);
+        assert.ok(Math.abs(rect[2]! - last.matrix[4] - last.advanceWidth) < 0.001);
+        assert.ok(glyphs.every(g => g.color.r === 0 && g.color.g === 0 && g.color.b === 0));
+      }
+    });
+
   it(`continues a highlighted run across a page break and resets afterward (${mode})`, async () => {
     const result = await convert(document(`<w:p><w:r><w:rPr>${yellow}</w:rPr><w:t>Before</w:t><w:br w:type="page"/><w:t>After</w:t></w:r>${run("Reset")}</w:p>`));
     assert.equal(result.exitCode, 0, result.stderr);
@@ -98,8 +125,8 @@ for (const mode of ["command", "async", "sync"] as const) {
     const rect = bounds(fills[0]!);
     assert.ok(Math.abs(rect[0]! - target[0]!.matrix[4]) < 0.00001);
     assert.ok(Math.abs(rect[2]! - display.glyphs[12]!.matrix[4]) < 0.00001, "highlight ends where the following unhighlighted run starts");
-    assert.ok(Math.abs(rect[1]! - (target[0]!.baselineY - 13 * 0.25)) < 0.00001);
-    assert.ok(Math.abs(rect[3]! - (target[0]!.baselineY + 13)) < 0.00001);
+    assert.ok(Math.abs(rect[1]! - (target[0]!.baselineY - 2.7)) < 0.00001);
+    assert.ok(Math.abs(rect[3]! - (target[0]!.baselineY + 12.2)) < 0.00001);
   });
 
   it(`paints the supplied table highlight at its rendered run (${mode})`, async () => {
@@ -115,7 +142,8 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.ok(Math.abs(rect[0]! - painted[0]!.matrix[4]) < 0.001);
     const last = painted.at(-1)!;
     assert.ok(Math.abs(rect[2]! - last.matrix[4] - last.advanceWidth) < 0.001);
-    assert.equal(rect[3]! - rect[1]!, painted[0]!.fontSize * 1.25);
+    assert.ok(Math.abs(rect[3]! - painted[0]!.baselineY - 11.25) < 0.001);
+    assert.ok(Math.abs(painted[0]!.baselineY - rect[1]! - 2.5) < 0.001);
   });
 
   for (const value of [undefined, "invalid", "#FFFF00", "red"])

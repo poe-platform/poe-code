@@ -54,8 +54,11 @@ for (const route of ["command", "file"] as const) {
       const zero = displays[0]!;
       for (const [index, display] of displays.entries()) {
         assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "BeforeAAAAZZQBCDEFAfter");
+        // Writer floors painted border clearance at 28 twips, so spacing
+        // first fills that existing clearance when authored padding is zero.
+        const delta = padding === 0 && border === 'border="1"' ? [0, 0.1, 4.6, 0.1][index]! : cases[index]![1];
         for (const [column, positions] of [[0, [6, 13]], [1, [10, 14]], [2, [12, 15]]] as const) {
-          for (const position of positions) near(display.glyphs[position]!.matrix[4] - zero.glyphs[position]!.matrix[4], column * cases[index]![1]);
+          for (const position of positions) near(display.glyphs[position]!.matrix[4] - zero.glyphs[position]!.matrix[4], column * delta);
         }
         assert.deepEqual(display.glyphs.map(glyph => [glyph.fontSize, glyph.matrix.slice(0, 4), glyph.baselineY]),
           zero.glyphs.map(glyph => [glyph.fontSize, glyph.matrix.slice(0, 4), glyph.baselineY]));
@@ -67,7 +70,8 @@ for (const route of ["command", "file"] as const) {
           const zeroRows = zero.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
           assert.equal(rows.length, 2);
           for (const [rowIndex, row] of rows.entries()) {
-            near(row.width - zeroRows[rowIndex]!.width, 3 * cases[index]![1]);
+            // Three columns have four spacing contributions, including the trailing edge.
+            near(row.width - zeroRows[rowIndex]!.width, 4 * delta);
             near(row.height, zeroRows[rowIndex]!.height);
           }
         }

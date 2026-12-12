@@ -62,10 +62,12 @@ for (const route of ["command", "file"] as const) {
     }
     const zero = displays[1]!;
     for (const {display, rows, padding} of displays) {
-      near(rows[0]!.width - zero.rows[0]!.width, 4 * padding);
+      // Zero-padding natural cells already reserve 1.4pt opposite a painted border.
+      const borderClearance = !width && padding > 0 ? 1.4 : 0;
+      near(rows[0]!.width - zero.rows[0]!.width, 4 * padding - borderClearance);
       near(rows[0]!.height - zero.rows[0]!.height, 2 * padding);
       near(display.glyphs[4]!.matrix[4] - display.glyphs[0]!.matrix[4] -
-        (zero.display.glyphs[4]!.matrix[4] - zero.display.glyphs[0]!.matrix[4]), 2 * padding);
+        (zero.display.glyphs[4]!.matrix[4] - zero.display.glyphs[0]!.matrix[4]), 2 * padding - borderClearance);
     }
   });
 

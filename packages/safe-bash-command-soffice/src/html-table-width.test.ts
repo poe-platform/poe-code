@@ -25,27 +25,43 @@ async function convert(body: string, route: "command" | "file") {
 }
 
 for (const route of ["command", "file"] as const) {
-  // Recorded LibreOffice WASM 2.7.2: Arial 12pt AAAAAAAAAAAA advances the
-  // next column by 101.35pt with border=0, 102.10pt with border=1 or omitted.
-  test(`HTML natural border space is independent of painting and padding (${route})`, async () => {
-    for (const columns of [2, 3]) for (const padding of [undefined, 0, 8]) {
-      for (const border of ['border="0"', 'border="1"', '']) {
-        const rows = [Array.from({length: columns}, () => "AAAAAAAAAAAA"), Array.from({length: columns}, () => "Z")];
-        const display = await convert(`<table ${border} ${padding === undefined ? '' : `cellpadding="${padding}"`} style="font-family:Arial;font-size:12pt">${rows.map(row => `<tr>${row.map(text => `<td>${text}</td>`).join('')}</tr>`).join('')}</table>`, route);
-        assert.equal(display.glyphs.map(glyph => glyph.unicode).join(''), rows.flat().join(''));
-        const width = 101.35 + (border === 'border="0"' ? 0 : 0.75) + (padding === undefined ? 0 : 2 * (padding * 0.75 - 1.4));
-        for (let column = 0; column < columns; column++) {
-          const first = display.glyphs[column * 12]!;
-          const second = display.glyphs[columns * 12 + column]!;
-          assert.ok(Math.abs(first.matrix[4] - display.glyphs[0]!.matrix[4] - column * width) < 0.051, `${border || 'omitted'} column ${column}: expected width ${width}`);
-          assert.equal(first.matrix[4], second.matrix[4]);
-        }
-        assert.equal(display.paths.some(path => path.strokeColor), border === 'border="1"');
-        if (border === 'border="1"') {
-          const rectangle = display.paths[0]!.segments[0]!;
-          assert.equal(rectangle.kind, 'rect');
-          if (rectangle.kind === 'rect') assert.ok(Math.abs(rectangle.width - columns * width) < 0.051);
-        }
+  // Recorded @matbee/libreoffice-converter@2.7.2 WASM relative column starts.
+  // Different widest cells in each row exercise natural sizing across all rows.
+  for (const [border, padding, offsets] of [
+    [0, 0, [34.5, 85]], [0, 4, [40.5, 97]],
+    [1, 0, [36.65, 88.55]], [1, 4, [41.25, 97.75]],
+    [2, 0, [37.4, 89.3]], [2, 4, [42, 98.5]],
+    [4, 0, [38.9, 90.8]], [4, 4, [43.5, 100]]
+  ] as const) test(`HTML natural border=${border} padding=${padding} matches recorded columns (${route})`, async () => {
+    const display = await convert(`<table border="${border}" cellpadding="${padding}" style="font-family:Arial;font-size:12pt"><tr><td>A</td><td>BBBBBB</td><td>Z</td></tr><tr><td>AAAA</td><td>B</td><td>ZZ</td></tr></table>`, route);
+    assert.equal(display.glyphs.map(glyph => glyph.unicode).join(''), 'ABBBBBBZAAAABZZ');
+    for (const [row, indices] of [[0, 1, 7], [8, 12, 13]].entries()) {
+      for (const [column, index] of indices.entries()) {
+        const actual = display.glyphs[index]!.matrix[4] - display.glyphs[indices[0]!]!.matrix[4];
+        const expected = column === 0 ? 0 : offsets[column - 1]!;
+        // The existing text measurement differs by at most two twips here.
+        assert.ok(Math.abs(actual - expected) < 0.101, `row ${row}, column ${column}: ${actual} vs ${expected}`);
+      }
+    }
+    assert.equal(display.paths.some(path => path.strokeColor), border > 0);
+  });
+
+  test(`HTML natural omitted border reserves width without painting (${route})`, async () => {
+    for (const border of ['border="0"', 'border="1"', '']) {
+      const display = await convert(`<table ${border} style="font-family:Arial;font-size:12pt"><tr><td>AAAAAAAAAAAA</td><td>Z</td></tr></table>`, route);
+      const expected = border === 'border="0"' ? 101.35 : 102.1;
+      assert.ok(Math.abs(display.glyphs[12]!.matrix[4] - display.glyphs[0]!.matrix[4] - expected) < 0.051);
+      assert.equal(display.paths.some(path => path.strokeColor), border === 'border="1"');
+    }
+    // An omitted border reserves only the outside edges, even with zero padding.
+    for (const padding of [0, 4]) {
+      const body = `cellpadding="${padding}" style="font-family:Arial;font-size:12pt"><tr><td>A</td><td>BBBBBB</td><td>Z</td></tr><tr><td>AAAA</td><td>B</td><td>ZZ</td></tr></table>`;
+      const zero = await convert(`<table border="0" ${body}`, route);
+      const omitted = await convert(`<table ${body}`, route);
+      assert.equal(omitted.paths.length, 0);
+      for (const index of [1, 7, 12, 13]) {
+        const difference = (omitted.glyphs[index]!.matrix[4] - omitted.glyphs[0]!.matrix[4]) - (zero.glyphs[index]!.matrix[4] - zero.glyphs[0]!.matrix[4]);
+        assert.ok(Math.abs(difference - 0.75) < 0.001);
       }
     }
   });

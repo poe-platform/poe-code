@@ -1,7 +1,7 @@
 import type { DocBlock } from "./html.js";
 import { docxRunWidth } from "./docx-run-size.js";
 
-export function htmlTableWidths(value: string | undefined, rows: string[][], cellStyles: NonNullable<DocBlock["cellStyles"]>, cellPadding: number, available?: number, paragraphs?: DocBlock["cellParagraphs"], border = 0, spacing = 1.5): number[] | undefined {
+export function htmlTableWidths(value: string | undefined, rows: string[][], cellStyles: NonNullable<DocBlock["cellStyles"]>, cellPadding: number, available?: number, paragraphs?: DocBlock["cellParagraphs"], border?: number, spacing = 1.5): number[] | undefined {
   const attribute = value?.trim();
   if (available === undefined && (!attribute || !Array.from(attribute).every(char => char >= "0" && char <= "9"))) return;
   const pixels = Number(attribute);
@@ -9,11 +9,19 @@ export function htmlTableWidths(value: string | undefined, rows: string[][], cel
   const minimums: number[] = [], maximums: number[] = [];
   const columns = rows.reduce((count, row) => Math.max(count, row.length), 0);
   for (const [rowIndex, row] of rows.entries()) for (const [column, text] of row.entries()) {
-    // Writer includes authored cell spacing (default 1.5pt) in its constraints.
-    // Natural columns reserve a border even when an omitted BORDER
-    // is unpainted. Fixed tables reserve trailing spacing and outer borders.
-    const padding = cellPadding * 2 + spacing + (available === undefined
-      ? (column === 0 ? border : 0) + (column === columns - 1 ? border + spacing : 0) : border);
+    // Natural tables reserve 1px at the outside edges when BORDER is omitted,
+    // without painting it. Interior edges have only cell spacing and padding.
+    const layoutBorder = border ?? (available === undefined ? 0 : 0.75);
+    let left = cellPadding + spacing + (column === 0 ? layoutBorder : 0);
+    let right = cellPadding + (column === columns - 1 ? layoutBorder + spacing : 0);
+    if (available !== undefined && border !== undefined && border > 0) {
+      // Writer GetLeft/RightCellSpace also enforces clearance from painted
+      // outer borders and internal hairlines, including the opposite edge.
+      const clearance = Math.max(cellPadding, 28 / 20);
+      left = Math.max(left, (column === 0 ? border : 0) + clearance);
+      right = Math.max(right, (column === columns - 1 ? border : 0) + clearance);
+    }
+    const padding = left + right;
     const contents = paragraphs?.[rowIndex]?.[column];
     for (const paragraph of contents?.length ? contents : [{text, styles: cellStyles[rowIndex]?.[column] ?? []}]) {
       let word = 0, minimum = 0, line = 0, maximum = 0, offset = 0, styleIndex = 0;

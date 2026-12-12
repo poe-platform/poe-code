@@ -491,6 +491,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (exit) {
         const table = tables.pop()!;
         const border = "attrs" in node ? node.attrs.find(attr => attr.name === "border")?.value : undefined;
+        const borderPixels = Number.parseInt(border ?? "", 10);
         const attribute = "attrs" in node ? node.attrs.find(attr => attr.name === "cellspacing")?.value.trim() : undefined;
         const pixels = attribute && Array.from(attribute).every(char => char >= "0" && char <= "9") ? Number(attribute) : NaN;
         const spacing = Number.isSafeInteger(pixels) ? pixels * 0.75 : 1.5;
@@ -499,7 +500,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         const columnWidths = htmlTableWidths("attrs" in node ? node.attrs.find(attr => attr.name === "width")?.value : undefined, table.rows, table.cellStyles, table.padding, undefined, table.paragraphs, border === undefined || Number.parseInt(border, 10) === 0 ? 0 : 0.75, spacing);
         if (tables.length) append(table.rows.map(row => row.join(" ")).join(" "));
         else blocks.push({ kind: "table", rows: table.rows, htmlCellPadding: table.padding, htmlCellSpacing: spacing, cellVerticals: table.cellVerticals,
-          htmlLayoutBorder: border !== undefined && Number.parseInt(border, 10) === 0 ? 0 : 0.75,
+          ...(border === undefined ? {} : {htmlLayoutBorder: Number.isNaN(borderPixels) ? 0.75 : Math.max(0, borderPixels) * 0.75}),
           ...(columnWidths ? {columnWidths} : {}),
           htmlAutoWidth: !cssWidth && !("attrs" in node && node.attrs.some(attr => attr.name === "width")),
           borders: border === undefined || Number.parseInt(border, 10) === 0 ? {} : undefined,

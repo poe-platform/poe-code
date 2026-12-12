@@ -1458,7 +1458,16 @@
       "dependsOn": [
         "build"
       ],
-      "cache": false
+      "cache": false,
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/checksum-engine-wasm.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/tests/test-env.ts"
+      ]
     },
     "safe-bash-checksum-engine#build": {
       "cache": false,

@@ -9,6 +9,12 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/checksum-engine-wasm.test.ts
+      - scripts/workerd-bundle.fixture.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - tests/test-env.ts
   pull_request:
     paths:
       - packages/safe-bash-checksum-engine/**
@@ -16,6 +22,12 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/checksum-engine-wasm.test.ts
+      - scripts/workerd-bundle.fixture.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - tests/test-env.ts
   workflow_dispatch: {}
 permissions:
   contents: read

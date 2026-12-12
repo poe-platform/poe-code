@@ -82,19 +82,27 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "cargo clippy --all-targets -- -D warnings && cargo clippy --target wasm32-unknown-unknown --features wasm -- -D warnings && eslint src scripts && npm run typecheck",
     "test": "cargo test --locked --tests && node --import tsx --test src/*.test.ts",
-    "test:unit": "cargo test --locked --tests && node --import tsx --test src/*.test.ts"
+    "test:unit": "cargo test --locked --tests && node --import tsx --test src/*.test.ts",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {},
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.3",
-    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6"
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6",
+    "esbuild": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.1.tgz",
+    "miniflare": "https://registry.npmjs.org/miniflare/-/miniflare-4.20260708.1.tgz"
   },
   "imports": {
     "#checksum-wasm": {
       "workerd": "./dist/module.workerd.js",
       "default": "./dist/module.js"
     }
+  },
+  "poeCode": {
+    "scriptTests": [
+      "scripts/checksum-engine-wasm.test.ts"
+    ]
   }
 }

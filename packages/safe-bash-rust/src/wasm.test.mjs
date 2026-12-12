@@ -11079,6 +11079,9 @@ test("qpdf decodes chained PDF byte filters, abbreviations and indirect filter a
   const {deflateSync,deflateRawSync,gzipSync}=await import("node:zlib");
   const {cosArray,cosDict,cosName,cosNumber,cosRef,cosStream,serializeCosDocument}=await import("@poe-code/pdf-ast");
   const plain=Buffer.from([255,0,1,10,127,255,65]);
+  const gzip=gzipSync(plain);
+  // Match the saved Linux reference: gzip OS metadata varies by host.
+  gzip[9]=3;
   const values=[cosDict({Type:cosName("Catalog"),Pages:cosRef(2)}),
     cosDict({Type:cosName("Pages"),Kids:cosArray([cosRef(3)]),Count:cosNumber(1)}),
     cosDict({Type:cosName("Page"),Parent:cosRef(2)})];
@@ -11091,7 +11094,7 @@ test("qpdf decodes chained PDF byte filters, abbreviations and indirect filter a
     [cosDict({Filter:cosArray([cosName("DCTDecode"),cosName("Identity")])}),plain,plain],
     [cosDict({Filter:cosName("ASCIIHexDecode")}),Buffer.from("7a"),Buffer.from("z")],
     [cosDict({F:cosName("Fl")}),deflateRawSync(plain),plain],
-    [cosDict({Filter:cosName("FlateDecode")}),gzipSync(plain),plain]
+    [cosDict({Filter:cosName("FlateDecode")}),gzip,plain]
   ];
   values.push(...cases.map(([dict,buf])=>cosStream(buf,{dict,compress:false})),
     cosArray([cosRef(14),cosName("Fl")]),cosName("AHx"));
@@ -11107,6 +11110,37 @@ test("qpdf decodes chained PDF byte filters, abbreviations and indirect filter a
     }
     assert.deepEqual(await readFuseFile(wasm.fs,"/filters.pdf"),bytes);
   } finally {await wasm.dispose();}
+});
+
+
+test("qpdf preserves gzip OS bytes in raw streams", async () => {
+  const {readFile}=await import("node:fs/promises");
+  const {gunzipSync}=await import("node:zlib");
+  const {Shell,agentCommands}=await import("@poe-platform/safe-bash");
+  const {qpdfCommands}=await import("@poe-platform/safe-bash/commands/qpdf");
+  const fixture=JSON.parse(await readFile(new URL("../tests/fixtures/qpdf-filter-inspection.json",import.meta.url),"utf8"));
+  const flags="--show-object=12 --raw-stream-data";
+  const original=Buffer.from(fixture.filters[flags].stdout,"base64");
+  for(const os of [3,19]) {
+    const bytes=Buffer.from(fixture.documents.filters,"base64");
+    const offset=bytes.indexOf(original);
+    assert.ok(offset>=0);
+    const gzip=Buffer.from(original);
+    bytes[offset+9]=gzip[9]=os;
+    assert.deepEqual(gunzipSync(gzip),Buffer.from([255,0,1,10,127,255,65]));
+    const fs=createMemoryFuseFileSystem();
+    await writeFuseFile(fs,"/filters.pdf",bytes);
+    const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+    const wasm=new RustWasmBash({cwd:"/",files:{"/filters.pdf":bytes}});
+    try {
+      for(const shell of [js,wasm]) {
+        const got=await shell.exec("qpdf filters.pdf "+flags);
+        assert.deepEqual([got.exitCode,got.stderr,Buffer.from(got.stdoutBytes)],[0,"",gzip],"gzip OS "+os);
+      }
+      assert.deepEqual(Buffer.from(await readFuseFile(fs,"/filters.pdf")),bytes);
+      assert.deepEqual(Buffer.from(await readFuseFile(wasm.fs,"/filters.pdf")),bytes);
+    } finally {await wasm.dispose();}
+  }
 });
 
 

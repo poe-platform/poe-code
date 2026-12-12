@@ -52,9 +52,10 @@ export async function* parseRetainedFormData(source:PdfFileSource,storage:PdfInd
   const textBacking=new PagedStorage(context),state=new PagedStorage(context),names=new PdfNameIndex(storage,Infinity,signal),values=new IntegerTable(state);
   const text=new FormText(textBacking,signal);let count=0,failed=false,work=0;
   async function checkpoint(){signal.throwIfAborted();if(++work%64===0){await new Promise<void>(resolve=>setTimeout(resolve,0));signal.throwIfAborted();}}
-  async function set(name:string,value:string|boolean,append=false){
+  async function set(name:string,value:string|boolean|string[],append=false){
     await checkpoint();const key=await names.intern(name),at=await values.get(BigInt(key.index));if(key.added)count++;
     if(append&&typeof value==="string"&&at){const previous=(await readStoredRecord<RetainedFormUpdate>(state,Number(at)-1,signal)).value.value;if(typeof previous==="string"&&previous.length)value=`${previous},${value}`;}
+    if(append&&Array.isArray(value)&&at){const previous=(await readStoredRecord<RetainedFormUpdate>(state,Number(at)-1,signal)).value.value;if(Array.isArray(previous))value=[...previous,...value];}
     const offset=await appendStoredRecord(state,{name,value},-1,signal);await values.set(BigInt(key.index),BigInt(offset+1));
   }
   try{
@@ -74,8 +75,9 @@ export async function* parseRetainedFormData(source:PdfFileSource,storage:PdfInd
         if(name==="field"){
           let part="";const at=tag.indexOf("name=");if(at>=0){const quote=tag[at+5];if(quote==='"'||quote==="'"){const end=tag.indexOf(quote,at+6);if(end>=0)part=decodeFormDataEntities(tag.slice(at+6,end));}}
           if(!selfClosing){head=await appendStoredRecord(state,{field,previous:head},-1,signal);field=field&&part?`${field}.${part}`:field||part;}
+        }else if(name==="value"&&selfClosing&&head!==-1){if(field)await set(field,[],true);
         }else if(name==="value"&&!selfClosing&&head!==-1){
-          const closingTag=`</${qualifiedName.slice(0, qualifiedName.indexOf(":") + 1)}value>`,close=await text.indexOf(closingTag,position);if(close>=0){const value=decodeFormDataEntities(await text.read(position,close));if(field)await set(field,value==="Off"?false:value==="Yes"||value==="On"?true:value,true);position=close+closingTag.length;}
+          const closingTag=`</${qualifiedName.slice(0, qualifiedName.indexOf(":") + 1)}value>`,close=await text.indexOf(closingTag,position);if(close>=0){const value=decodeFormDataEntities(await text.read(position,close));if(field)await set(field,value?[value]:[],true);position=close+closingTag.length;}
         }
       }
     }else{

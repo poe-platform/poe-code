@@ -30,7 +30,7 @@ trailer
 << /Root 1 0 R >>
 %%EOF`;
     const fdfMap = parseFormDataBytes(new TextEncoder().encode(fdfText));
-    expect(fdfMap.get("applicant.full_name")).toBe("Ada Lovelace");
+    expect(fdfMap.get("applicant.full_name")).toEqual(["Ada Lovelace"]);
     expect(fdfMap.get("terms_accepted")).toBe(true);
     expect(fdfMap.get("marketing_opt_in")).toBe(false);
 
@@ -48,8 +48,8 @@ trailer
   </fields>
 </xfdf>`;
     const xfdfMap = parseFormDataBytes(new TextEncoder().encode(xfdfText));
-    expect(xfdfMap.get("applicant.full_name")).toBe("Grace & Hopper");
-    expect(xfdfMap.get("role")).toBe("Rear Admiral");
+    expect(xfdfMap.get("applicant.full_name")).toEqual(["Grace & Hopper"]);
+    expect(xfdfMap.get("role")).toEqual(["Rear Admiral"]);
 
     const stanzaText = `---
 FieldType: Text
@@ -303,8 +303,8 @@ trailer
 << /Root 1 0 R >>
 %%EOF`;
     const parsed = parseFormDataBytes(new TextEncoder().encode(indirectFdf));
-    expect(parsed.get("applicant.first_name")).toBe("Ada");
-    expect(parsed.get("applicant.dept")).toBe("Eng");
+    expect(parsed.get("applicant.first_name")).toEqual(["Ada"]);
+    expect(parsed.get("applicant.dept")).toEqual(["Eng"]);
     expect(parsed.has("first_name")).toBe(false);
 
     const doc = PdfDocument.create();
@@ -603,7 +603,7 @@ endobj
 trailer << /Root 1 0 R >>
 %%EOF`);
     const parsedFdf = parseFormDataBytes(fdf);
-    expect(parsedFdf.get("skills")).toBe("TypeScript,PDF");
+    expect(parsedFdf.get("skills")).toEqual(["TypeScript", "PDF"]);
 
     const xfdf = new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>
 <xfdf xmlns="http://ns.adobe.com/xfdf/">
@@ -615,7 +615,7 @@ trailer << /Root 1 0 R >>
   </fields>
 </xfdf>`);
     const parsedXfdf = parseFormDataBytes(xfdf);
-    expect(parsedXfdf.get("skills")).toBe("Rust,PDF");
+    expect(parsedXfdf.get("skills")).toEqual(["Rust", "PDF"]);
 
     const stanza = new TextEncoder().encode("---\nFieldType: Choice\nFieldName: skills\nFieldValue: Alpha\nFieldValue: Gamma\n");
     expect(parseFormDataBytes(stanza).get("skills")).toBe("Alpha,Gamma");

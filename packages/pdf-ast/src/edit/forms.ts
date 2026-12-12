@@ -377,7 +377,7 @@ function synthesizeTextAppearanceStream(
 export function setDocumentFormField(
   doc: ParsedCosDocument,
   fieldName: string,
-  value: string | boolean
+  value: string | boolean | string[]
 ): void {
   const catalog = doc.resolveDict(doc.rootRef);
   if (!catalog) return;
@@ -406,14 +406,15 @@ export function setDocumentFormField(
     const ftNode = doc.resolve(dictGet(existing.dict, "FT"));
     const existingFt = existing.inheritedFt || (ftNode?.kind === "name" ? ftNode.decoded : "");
     if (typeof value === "boolean" || existingFt === "Btn") {
+      const buttonValue = Array.isArray(value) ? value[0] ?? "" : value;
       const onValue = resolveCheckboxOnValue(doc, existing.dict);
       const isChecked =
-        typeof value === "boolean"
-          ? value
-          : value !== "Off" && value !== "false" && value !== "0" && value !== "";
+        typeof buttonValue === "boolean"
+          ? buttonValue
+          : buttonValue !== "Off" && buttonValue !== "false" && buttonValue !== "0" && buttonValue !== "";
       const chosenOn =
-        typeof value === "string" && value !== "true" && value !== "false" && value !== "Off"
-          ? value
+        typeof buttonValue === "string" && buttonValue !== "true" && buttonValue !== "false" && buttonValue !== "Off"
+          ? buttonValue
           : onValue;
       const targetState = cosName(isChecked ? chosenOn : "Off");
       dictSet(existing.dict, "FT", cosName("Btn"));
@@ -437,14 +438,14 @@ export function setDocumentFormField(
       }
     } else {
       if (!existingFt) dictSet(existing.dict, "FT", cosName("Tx"));
-      const strVal = String(value);
+      const strVal = Array.isArray(value) ? value[0] ?? "" : String(value);
       let displayVal = strVal;
       const isList = existingFt === "Ch" && !(existing.inheritedFf & (1 << 17));
       if (isList) dictSet(existing.dict, "I", cosArray([]));
-      const isMultiSelectChoice = existingFt === "Ch" && (existing.inheritedFf & (1 << 21)) !== 0 && strVal.includes(",");
+      const isMultiSelectChoice = existingFt === "Ch" && (existing.inheritedFf & (1 << 21)) !== 0;
       if (isMultiSelectChoice) {
-        const selParts = strVal.split(",").map(s => s.trim()).filter(Boolean);
-        dictSet(existing.dict, "V", cosArray(selParts.map(p => cosString(p))));
+        const selParts = Array.isArray(value) ? value : strVal.split(",").map(s => s.trim()).filter(Boolean);
+        const exports = [...selParts];
         const optArr = doc.resolveArray(dictGet(existing.dict, "Opt"));
         if (optArr) {
           const matchedIndices: number[] = [];
@@ -459,6 +460,7 @@ export function setDocumentFormField(
               const dispStr = dispNode?.kind === "string" ? decodePdfString(dispNode) : "";
               if (selParts.includes(expStr) || selParts.includes(dispStr)) {
                 matchedIndices.push(idx);
+                for (let selected = 0; selected < selParts.length; selected++) if (selParts[selected] === dispStr) exports[selected] = expStr;
               }
             }
           }
@@ -466,6 +468,7 @@ export function setDocumentFormField(
             dictSet(existing.dict, "I", cosArray(matchedIndices.map(i => cosNumber(i))));
           }
         }
+        dictSet(existing.dict, "V", cosArray(exports.map(p => cosString(p))));
       } else {
         dictSet(existing.dict, "V", cosString(strVal));
         if (existingFt === "Ch") {
@@ -544,7 +547,7 @@ export function setDocumentFormField(
       : cosDict({
           FT: cosName("Tx"),
           T: cosString(fieldName),
-          V: cosString(value),
+          V: cosString(Array.isArray(value) ? value[0] ?? "" : value),
         });
   const fieldRef = doc.allocateObject(newFieldDict);
   fieldsArr.items.push(fieldRef);
@@ -775,7 +778,7 @@ function extractAttributeValue(tagBody: string, attrName: string): string | unde
   return decodeFormDataEntities(tagBody.slice(after + 1, end));
 }
 
-function parseXfdfString(text: string, out: Map<string, string | boolean>): void {
+function parseXfdfString(text: string, out: Map<string, string | boolean | string[]>): void {
   const fieldStack: string[] = [];
   let pos = 0;
   while (pos < text.length) {
@@ -806,6 +809,9 @@ function parseXfdfString(text: string, out: Map<string, string | boolean>): void
       if (!selfClosing) {
         fieldStack.push(nameAttr);
       }
+    } else if (tagName === "value" && selfClosing && fieldStack.length > 0) {
+      const name = fieldStack.filter(Boolean).join("."), previous = out.get(name);
+      if (name) out.set(name, Array.isArray(previous) ? previous : []);
     } else if (tagName === "value" && !selfClosing && fieldStack.length > 0) {
       const closingTag = `</${qualifiedName.slice(0, qualifiedName.indexOf(":") + 1)}value>`;
       const closeVal = text.indexOf(closingTag, pos);
@@ -813,16 +819,8 @@ function parseXfdfString(text: string, out: Map<string, string | boolean>): void
         const rawVal = decodeFormDataEntities(text.slice(pos, closeVal));
         const fullFieldName = fieldStack.filter(Boolean).join(".");
         if (fullFieldName) {
-          if (rawVal === "Off") out.set(fullFieldName, false);
-          else if (rawVal === "Yes" || rawVal === "On") out.set(fullFieldName, true);
-          else {
-            const prev = out.get(fullFieldName);
-            if (typeof prev === "string" && prev.length > 0) {
-              out.set(fullFieldName, `${prev},${rawVal}`);
-            } else {
-              out.set(fullFieldName, rawVal);
-            }
-          }
+          const prev = out.get(fullFieldName);
+          out.set(fullFieldName, [...(Array.isArray(prev) ? prev : []), ...(rawVal ? [rawVal] : [])]);
         }
         pos = closeVal + closingTag.length;
       }
@@ -842,7 +840,7 @@ function decodeTokenString(tok: CosToken): string {
   return "";
 }
 
-function parseFdfCosNodes(bytes: Uint8Array, out: Map<string, string | boolean>): void {
+function parseFdfCosNodes(bytes: Uint8Array, out: Map<string, string | boolean | string[]>): void {
   const tokens = tokenizeCos(bytes);
 
   // Index indirect objects `N G obj << ... >> endobj` so `/Fields` and `/Kids` indirect refs (`N G R`) resolve hierarchically
@@ -890,7 +888,7 @@ function parseFdfCosNodes(bytes: Uint8Array, out: Map<string, string | boolean>)
   const parseDictAt = (prefix: string) => {
     let partialName = "";
     let hasValue = false;
-    let val: string | boolean = "";
+    let val: string | boolean | string[] = "";
     const deferredChildren: Array<{ startIdx: number; endIdx: number; refObjs: number[] }> = [];
 
     while (idx < tokens.length) {
@@ -913,7 +911,7 @@ function parseFdfCosNodes(bytes: Uint8Array, out: Map<string, string | boolean>)
           const valTok = tokens[idx];
           if (valTok) {
             if (valTok.kind === "string" || valTok.kind === "hex-string") {
-              val = decodeTokenString(valTok);
+              val = [decodeTokenString(valTok)];
               hasValue = true;
               idx++;
             } else if (valTok.kind === "name") {
@@ -942,7 +940,7 @@ function parseFdfCosNodes(bytes: Uint8Array, out: Map<string, string | boolean>)
                   arrVals.push(decodeTokenString(tk));
                 }
               }
-              val = arrVals.join(",");
+              val = arrVals;
               hasValue = true;
             }
           }
@@ -1026,8 +1024,8 @@ function parseFdfCosNodes(bytes: Uint8Array, out: Map<string, string | boolean>)
   }
 }
 
-export function parseFormDataBytes(bytes: Uint8Array): Map<string, string | boolean> {
-  const out = new Map<string, string | boolean>();
+export function parseFormDataBytes(bytes: Uint8Array): Map<string, string | boolean | string[]> {
+  const out = new Map<string, string | boolean | string[]>();
   const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
   const trimmed = text.trimStart();
 

@@ -49,7 +49,7 @@ it.each([256,512])("stages %i generated FDF fields with bounded caller writes",a
   const guarded={...fs, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {expect(outstanding).toBe(0);expect(args[3].buffer.byteLength).toBeLessThanOrEqual(65536);writes++;outstanding+=args[3].length;try{await Promise.resolve();return await fs.write!(...args);}finally{outstanding-=args[3].length;}}};
   async function* chunks(){const buffer=new Uint8Array(64),encoder=new TextEncoder();for(let i=-1;i<count;i++){const bytes=encoder.encode(i<0?"%FDF-1.2\n":`<< /T (field${i}) /V (value${i}) >>\n`);buffer.set(bytes);yield buffer.subarray(0,bytes.length);}}
   const source=await PdfFileSource.fromStream(guarded,"/scratch",chunks());
-  try{let index=0;for await(const row of parseRetainedFormData(source,{fs:guarded,directory:"/scratch"})){expect(row).toEqual({name:`field${index}`,value:`value${index}`});index++;await Promise.resolve();}expect(index).toBe(count);}finally{await source.close();}
+  try{let index=0;for await(const row of parseRetainedFormData(source,{fs:guarded,directory:"/scratch"})){expect(row).toEqual({name:`field${index}`,value:[`value${index}`]});index++;await Promise.resolve();}expect(index).toBe(count);}finally{await source.close();}
   expect(writes).toBeGreaterThan(0);expect(outstanding).toBe(0);expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
@@ -66,7 +66,7 @@ it.each(["", "ns0:", "XF:"])("parses XFDF qualified names %s with and without a 
   for (const declaration of ["", '<?xml version="1.0"?>']) {
     const text = `${declaration}<${prefix}xfdf xmlns${prefix ? `:${prefix.slice(0, -1)}` : ''}="http://ns.adobe.com/xfdf/"><${prefix}fields><${prefix}field name="parent"><${prefix}field name="child&amp;name"><${prefix}value>one&amp;two&#10;é</${prefix}value><${prefix}value>three</${prefix}value></${prefix}field><${prefix}field name="empty"><${prefix}value></${prefix}value></${prefix}field><${prefix}field name="flag"><${prefix}value>Off</${prefix}value></${prefix}field></${prefix}field></${prefix}fields></${prefix}xfdf>`;
     const bytes = new TextEncoder().encode(text);
-    const expected = [["parent.child&name", "one&two\né,three"], ["parent.empty", ""], ["parent.flag", false]];
+    const expected = [["parent.child&name", ["one&two\né", "three"]], ["parent.empty", []], ["parent.flag", ["Off"]]];
     expect([...parseFormDataBytes(bytes)]).toEqual(expected);
     const fs = createMemoryFuseFileSystem();
     await mkdirFusePath(fs, "/scratch");
@@ -79,6 +79,11 @@ it.each(["", "ns0:", "XF:"])("parses XFDF qualified names %s with and without a 
     } finally { await source.close(); }
     expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
+});
+
+it("preserves repeated XFDF state-like choice strings", () => {
+  const data = new TextEncoder().encode('<xfdf><fields><field name="choices"><value>Yes</value><value>On</value><value>Off</value></field></fields></xfdf>');
+  expect([...parseFormDataBytes(data)]).toEqual([["choices", ["Yes", "On", "Off"]]]);
 });
 
 // Exercise cleanup after spill with an explicit one-page cache.

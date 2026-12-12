@@ -16,7 +16,7 @@ import { serializeFormAppearanceChunks } from "./form-appearance-chunks.js";
 type Location = { reference: PdfCosRef; path: (string | number)[] };
 type Frame = { location: Location; named: string; ft: string; ff: number; q: number; maxLen?: number; depth: number } | { exit: number };
 
-export interface RetainedFormUpdate { readonly name: string; readonly value: string | boolean }
+export interface RetainedFormUpdate { readonly name: string; readonly value: string | boolean | string[] }
 
 /** Field traversal and generated streams live on caller storage. Locations keep
  * direct fields attached to their indirect owner without retaining the tree. */
@@ -159,7 +159,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
       if (!named) continue;
       if (indexing) { await indexField(named, frame); continue; }
       if (update) {
-        const value = update.value;
+        const value = Array.isArray(update.value) ? update.value[0] ?? "" : update.value;
         if (typeof value === "boolean" || inherited.ft === "Btn") {
           const on = await onValue(field.location);
           const checked = typeof value === "boolean" ? value : value !== "Off" && value !== "false" && value !== "0" && value !== "";
@@ -176,8 +176,9 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
         }
         if (!inherited.ft) dictSet(field.value, "FT", cosName("Tx"));
         let text = String(value);
-        const multi = inherited.ft === "Ch" && !!(inherited.ff & (1 << 21)) && text.includes(",");
-        const selected = multi ? text.split(",").map(value => value.trim()).filter(Boolean) : [text];
+        const multi = inherited.ft === "Ch" && !!(inherited.ff & (1 << 21));
+        const selected = multi ? (Array.isArray(update.value) ? update.value : text.split(",").map(value => value.trim()).filter(Boolean)) : [text];
+        const exports = [...selected];
         if (inherited.ft === "Ch") {
           const choices = await resolve(dictGet(field.value, "Opt")), indices: number[] = [];
           if (choices?.kind === "array") for (let i = 0; i < choices.items.length; i++) {
@@ -188,11 +189,11 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
               const first = await resolve(option.items[0]), second = await resolve(option.items[1]);
               exported = first?.kind === "string" ? decodePdfString(first) : ""; label = second?.kind === "string" ? decodePdfString(second) : ""; valid = true;
             }
-            if (valid && (selected.includes(exported) || selected.includes(label))) { indices.push(i); if (!multi) { if (label) text = label; break; } }
+            if (valid && (selected.includes(exported) || selected.includes(label))) { indices.push(i); if (multi) for (let j = 0; j < selected.length; j++) { if (selected[j] === label) exports[j] = exported; } if (!multi) { if (label) text = label; break; } }
           }
           if (indices.length || isList) dictSet(field.value, "I", cosArray(indices.map(value => cosNumber(value))));
         }
-        dictSet(field.value, "V", multi ? cosArray(selected.map(value => cosString(value))) : cosString(String(value)));
+        dictSet(field.value, "V", multi ? cosArray(exports.map(value => cosString(value))) : cosString(String(value)));
         await store.set(field.owner);
         await synthesize(field.location, text, inherited, isList ? field.value : undefined);
         if (kids?.value.kind === "array") for (let i = 0; i < kids.value.items.length; i++) {
@@ -263,7 +264,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
         if (!matched) {
           const fields = await locate(child(formLocation, "Fields"));
           if (fields?.value.kind === "array") {
-            const value = update.value;
+            const value = Array.isArray(update.value) ? update.value[0] ?? "" : update.value;
             const field = typeof value === "boolean" ? cosDict({ FT: cosName("Btn"), T: cosString(update.name), V: cosName(value ? "Yes" : "Off"), AS: cosName(value ? "Yes" : "Off") }) : cosDict({ FT: cosName("Tx"), T: cosString(update.name), V: cosString(value) });
             const reference = await store.allocate(field);
             fields.value.items.push(reference); await store.set(fields.owner);

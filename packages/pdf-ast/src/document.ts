@@ -860,7 +860,7 @@ export class PdfDocument {
     return getDocumentFormFields(this.cos);
   }
 
-  setFormField(fieldName: string, value: string | boolean): void {
+  setFormField(fieldName: string, value: string | boolean | string[]): void {
     setDocumentFormField(this.cos, fieldName, value);
   }
 

@@ -475,6 +475,12 @@ impl<'a> Fill<'_, 'a> {
                 let state = match input {
                     Input::Check(true) => &default,
                     Input::Check(false) => "Off",
+                    Input::Values(values) => match values.first().map(String::as_str).unwrap_or("")
+                    {
+                        "Off" | "false" | "0" | "" => "Off",
+                        "true" => &default,
+                        s => s,
+                    },
                     Input::Text(s) => match s.as_str() {
                         "Off" | "false" | "0" | "" => "Off",
                         "true" => &default,
@@ -496,29 +502,30 @@ impl<'a> Fill<'_, 'a> {
                         }
                     }
                 }
-            } else if let Input::Text(s) = input {
+            } else {
+                let s = match input {
+                    Input::Text(s) => s.as_str(),
+                    Input::Values(values) => values.first().map(String::as_str).unwrap_or(""),
+                    Input::Check(_) => unreachable!(),
+                };
                 if a.kind.is_empty() {
                     set(&mut d, b"FT", word(b"/Tx"));
                 }
-                let multi = a.kind == "Ch" && a.flags & (1 << 21) != 0 && s.contains(',');
+                let multi = a.kind == "Ch" && a.flags & (1 << 21) != 0;
                 let vals: Vec<_> = if multi {
-                    s.split(',')
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .collect()
+                    match input {
+                        Input::Values(values) => values.iter().map(String::as_str).collect(),
+                        _ => s
+                            .split(',')
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .collect(),
+                    }
                 } else {
-                    vec![s.as_str()]
+                    vec![s]
                 };
-                set(
-                    &mut d,
-                    b"V",
-                    if multi {
-                        Value::Array(vals.iter().map(|s| pdf_string::encode(s)).collect())
-                    } else {
-                        pdf_string::encode(s)
-                    },
-                );
-                let mut display = s.clone();
+                let mut exports: Vec<_> = vals.iter().map(|s| (*s).to_owned()).collect();
+                let mut display = s.to_owned();
                 if a.kind == "Ch" && a.flags & (1 << 17) == 0 {
                     set(&mut d, b"I", Value::Array(vec![]));
                 }
@@ -544,6 +551,13 @@ impl<'a> Fill<'_, 'a> {
                         };
                         if vals.contains(&pair.0.as_str()) || vals.contains(&pair.1.as_str()) {
                             inds.push(Value::Word(i.to_string().into_bytes().into()));
+                            if multi {
+                                for (selected, export) in vals.iter().zip(&mut exports) {
+                                    if *selected == pair.1 {
+                                        *export = pair.0.clone();
+                                    }
+                                }
+                            }
                             if !multi {
                                 if !pair.1.is_empty() {
                                     display = pair.1;
@@ -556,6 +570,15 @@ impl<'a> Fill<'_, 'a> {
                         set(&mut d, b"I", Value::Array(inds));
                     }
                 }
+                set(
+                    &mut d,
+                    b"V",
+                    if multi {
+                        Value::Array(exports.iter().map(|s| pdf_string::encode(s)).collect())
+                    } else {
+                        pdf_string::encode(s)
+                    },
+                );
                 self.draw_widgets(&mut d, &mut kids, &display, &a)?;
             }
         } else if let FieldEdit::Generate { force } = edit
@@ -790,6 +813,11 @@ impl<'a> Fill<'_, 'a> {
                     set(&mut d, b"T", pdf_string::encode(&key));
                     match input {
                         Input::Text(s) => set(&mut d, b"V", pdf_string::encode(&s)),
+                        Input::Values(values) => set(
+                            &mut d,
+                            b"V",
+                            pdf_string::encode(values.first().map(String::as_str).unwrap_or("")),
+                        ),
                         Input::Check(c) => {
                             let v = word(if c { b"/Yes" } else { b"/Off" });
                             set(&mut d, b"V", v.clone());
@@ -819,6 +847,166 @@ impl<'a> Fill<'_, 'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn structured_choice_values_keep_commas_spaces_and_exports() {
+        for (values, exports, indices) in [
+            (vec!["A,B"], vec!["A,B"], vec![3]),
+            (vec!["A,B", "CA"], vec!["A,B", "CA"], vec![0, 3]),
+            (vec!["CA", "TX"], vec!["CA", "TX"], vec![0, 2]),
+            (
+                vec!["Comma value", "California"],
+                vec!["A,B", "CA"],
+                vec![0, 3],
+            ),
+            (vec![" space ", "On"], vec![" space ", "On"], vec![4, 5]),
+            (vec![], vec![], vec![]),
+        ] {
+            for format in ["xfdf", "xfdf-empty", "fdf", "fdf-scalar", "shorthand"] {
+                let data = match format {
+                    "fdf" => format!("%FDF-1.2\n<< /Fields [<< /T (field) /V [{}] >>] >>", values.iter().map(|v| format!("({v})")).collect::<String>()),
+                    "fdf-scalar" if values.len() == 1 => format!("%FDF-1.2\n<< /Fields [<< /T (field) /V ({}) >>] >>", values[0]),
+                    "shorthand" if values.iter().all(|v| !v.contains(',') && v.trim() == *v && *v != "On") => format!("field={}", values.join(",")),
+                    "xfdf-empty" if values.is_empty() => "<xfdf><fields><field name=\"field\"><value></value></field></fields></xfdf>".into(),
+                    "xfdf" => format!("<xfdf><fields><field name=\"field\">{}</field></fields></xfdf>", if values.is_empty() { "<value/>".into() } else { values.iter().map(|v| format!("<value>{v}</value>")).collect::<String>() }),
+                    _ => continue,
+                };
+                let updates = pdf_form_data::parse(data.as_bytes(), 4096).unwrap();
+                assert_eq!(updates.len(), 1);
+                let mut objects = Objects::new(b"");
+                let mut bodies = BTreeMap::new();
+                let mut fill = Fill {
+                    objects: &mut objects,
+                    values: BTreeMap::new(),
+                    bodies: &mut bodies,
+                    next: 1,
+                    remaining: 65536,
+                    mode: None,
+                    font: None,
+                    default_da: String::new(),
+                    default_dr: None,
+                };
+                let mut field = Value::Dict(vec![
+                    (b"FT".as_slice().into(), name("Ch")),
+                    (b"T".as_slice().into(), pdf_string::encode("field")),
+                    (b"Ff".as_slice().into(), word(b"2097152")),
+                    (
+                        b"Rect".as_slice().into(),
+                        Value::Array(
+                            [0, 0, 200, 120]
+                                .iter()
+                                .map(|n| Value::Word(n.to_string().into_bytes().into()))
+                                .collect(),
+                        ),
+                    ),
+                    (
+                        b"Opt".as_slice().into(),
+                        Value::Array(
+                            [
+                                ["CA", "California"],
+                                ["NY", "New York"],
+                                ["TX", "Texas"],
+                                ["A,B", "Comma value"],
+                                [" space ", "Spaced"],
+                                ["On", "On label"],
+                            ]
+                            .iter()
+                            .map(|pair| {
+                                Value::Array(pair.iter().map(|s| pdf_string::encode(s)).collect())
+                            })
+                            .collect(),
+                        ),
+                    ),
+                ]);
+                assert!(
+                    fill.field(
+                        &mut field,
+                        &Attributes::default(),
+                        FieldEdit::Update(&updates[0].0, &updates[0].1),
+                        &mut BTreeSet::new(),
+                        0
+                    )
+                    .unwrap()
+                );
+                let Some(Value::Array(actual)) = field.get(b"V") else {
+                    panic!("missing V array")
+                };
+                assert_eq!(
+                    actual.iter().filter_map(text).collect::<Vec<_>>(),
+                    exports,
+                    "{data}"
+                );
+                let Some(Value::Array(actual)) = field.get(b"I") else {
+                    panic!("missing I array")
+                };
+                assert_eq!(
+                    actual
+                        .iter()
+                        .map(|v| v.number().unwrap() as i32)
+                        .collect::<Vec<_>>(),
+                    indices
+                );
+                let appearance = fill
+                    .bodies
+                    .values()
+                    .map(|body| String::from_utf8_lossy(body))
+                    .collect::<String>();
+                assert_eq!(
+                    appearance.matches("q 0.75 g").count(),
+                    indices.len(),
+                    "{appearance}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn xfdf_literal_states_preserve_field_types() {
+        for kind in ["Tx", "Ch", "Btn"] {
+            for value in ["Yes", "On", "Off"] {
+                let data = format!(
+                    "<xfdf><fields><field name=\"field\"><value>{value}</value></field></fields></xfdf>"
+                );
+                let updates = pdf_form_data::parse(data.as_bytes(), 4096).unwrap();
+                let mut objects = Objects::new(b"");
+                let mut bodies = BTreeMap::new();
+                let mut fill = Fill {
+                    objects: &mut objects,
+                    values: BTreeMap::new(),
+                    bodies: &mut bodies,
+                    next: 1,
+                    remaining: 65536,
+                    mode: None,
+                    font: None,
+                    default_da: String::new(),
+                    default_dr: None,
+                };
+                let mut field = Value::Dict(vec![
+                    (b"FT".as_slice().into(), name(kind)),
+                    (b"T".as_slice().into(), pdf_string::encode("field")),
+                ]);
+                assert!(
+                    fill.field(
+                        &mut field,
+                        &Attributes::default(),
+                        FieldEdit::Update(&updates[0].0, &updates[0].1),
+                        &mut BTreeSet::new(),
+                        0
+                    )
+                    .unwrap()
+                );
+                assert_eq!(text(field.get(b"FT").unwrap()).as_deref(), Some(kind));
+                assert_eq!(text(field.get(b"V").unwrap()).as_deref(), Some(value));
+                if kind == "Btn" {
+                    assert_eq!(text(field.get(b"AS").unwrap()).as_deref(), Some(value));
+                }
+                assert_eq!(
+                    matches!(field.get(b"V"), Some(Value::String { .. })),
+                    kind != "Btn"
+                );
+            }
+        }
+    }
 
     #[test]
     fn list_choices_charge_repeated_indirect_labels_before_drawing() {

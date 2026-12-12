@@ -6,7 +6,7 @@ import { PdfNameIndex } from "../cos/name-index.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import type { PdfFileSource } from "../source.js";
 
-type Value = string | boolean;
+type Value = string | boolean | string[];
 type DictFrame = { kind: "dict"; prefix: string; partial: string; value: Value; hasValue: boolean; children: number };
 type Frame = DictFrame | { kind: "scan" } | { kind: "restore"; cursor: number } | { kind: "range"; end: number; prefix: string } | { kind: "children"; start: number; end: number; refs: number; prefix: string } | { kind: "ref"; object: number; prefix: string };
 type Child = { start: number; end: number; refs: number; previous: number };
@@ -84,12 +84,12 @@ export async function parseRetainedFdf(source: PdfFileSource, storage: PdfIndexS
         if(next.decoded==="T"&&(value?.kind==="string"||value?.kind==="hex-string"||value?.kind==="name")){frame.partial=text(value);cursor++;}
         else if(next.decoded==="V"&&value){
           if(value.kind==="string"||value.kind==="hex-string"||value.kind==="name"){
-            const decoded=text(value);frame.value=value.kind==="name"?(decoded==="Off"?false:decoded==="Yes"||decoded==="On"?true:decoded):decoded;frame.hasValue=true;cursor++;
+            const decoded=text(value);frame.value=value.kind==="name"?(decoded==="Off"?false:decoded==="Yes"||decoded==="On"?true:decoded):[decoded];frame.hasValue=true;cursor++;
           }else if(value.kind==="number"||value.kind==="boolean"){frame.value=value.kind==="number"?String(value.value):value.value;frame.hasValue=true;cursor++;}
           else if(value.kind==="array-start"){
-            cursor++;let depth=1,joined="",items=0;
-            while(cursor<count&&depth>0){await checkpoint();const t=await token(cursor++);if(t?.kind==="array-start")depth++;else if(t?.kind==="array-end")depth--;else if(depth===1&&t&&(t.kind==="string"||t.kind==="hex-string"||t.kind==="name")){joined+=(items++?",":"")+text(t);}}
-            frame.value=joined;frame.hasValue=true;
+            cursor++;let depth=1;const items:string[]=[];
+            while(cursor<count&&depth>0){await checkpoint();const t=await token(cursor++);if(t?.kind==="array-start")depth++;else if(t?.kind==="array-end")depth--;else if(depth===1&&t&&(t.kind==="string"||t.kind==="hex-string"||t.kind==="name")){items.push(text(t));}}
+            frame.value=items;frame.hasValue=true;
           }
         }else if((next.decoded==="Kids"||next.decoded==="Fields")&&value?.kind==="array-start"){
           cursor++;const start=cursor;let depth=1,refs=-1;

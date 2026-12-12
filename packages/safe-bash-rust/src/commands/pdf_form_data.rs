@@ -7,6 +7,7 @@ use std::{
 
 pub(super) enum Input {
     Text(String),
+    Values(Vec<String>),
     Check(bool),
 }
 impl Input {
@@ -34,6 +35,8 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
             {
                 a.push(',');
                 a.push_str(b);
+            } else if append && let (Input::Values(a), Input::Values(b)) = (&mut values[i].1, &v) {
+                a.extend(b.iter().cloned());
             } else {
                 values[i].1 = v;
             }
@@ -65,6 +68,14 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
                 continue;
             }
             if tag.ends_with('/') {
+                if tag
+                    .trim_end_matches('/')
+                    .trim()
+                    .eq_ignore_ascii_case("value")
+                    && !field.is_empty()
+                {
+                    put(&field, Input::Values(vec![]), true)?;
+                }
                 continue;
             }
             let kind = tag.split(' ').next().unwrap();
@@ -86,7 +97,16 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
                 && let Some((value, end)) = rest.split_once("</value>")
             {
                 if !field.is_empty() {
-                    put(&field, Input::state(entities(value)?), true)?;
+                    let value = entities(value)?;
+                    put(
+                        &field,
+                        Input::Values(if value.is_empty() {
+                            vec![]
+                        } else {
+                            vec![value]
+                        }),
+                        true,
+                    )?;
                 }
                 rest = end;
             }
@@ -277,9 +297,9 @@ fn fdf(
                         && let Some(v) = v.get(b"V")
                     {
                         let input = match v {
-                            Value::Array(a) => Some(Input::Text(
-                                a.iter().filter_map(text).collect::<Vec<_>>().join(","),
-                            )),
+                            Value::Array(a) => {
+                                Some(Input::Values(a.iter().filter_map(text).collect()))
+                            }
                             Value::Word(w) if w.as_ref() == b"true" || w.as_ref() == b"false" => {
                                 Some(Input::Check(w.as_ref() == b"true"))
                             }
@@ -287,7 +307,7 @@ fn fdf(
                                 Some(Input::Text(v.number().unwrap().to_string()))
                             }
                             Value::Word(_) => text(v).map(Input::state),
-                            _ => text(v).map(Input::Text),
+                            _ => text(v).map(|s| Input::Values(vec![s])),
                         };
                         if let Some(input) = input {
                             put(&name, input, false)?;

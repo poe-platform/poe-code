@@ -44,7 +44,8 @@ for (const reject of [false, true]) {
     const fs = new Proxy(memory, { get(target, key) {
       if (key === "getattr") return async function(this: unknown, ...args: Parameters<typeof memory.getattr>) {
         assert.equal(this, fs);
-        assert.ok(args[2]?.expected);
+        // Path traversal also reads attributes without a destination revision.
+        if (args[2]?.expected === undefined) return memory.getattr(...args);
         calls++;
         if (reject) throw reason;
         return memory.getattr(...args);

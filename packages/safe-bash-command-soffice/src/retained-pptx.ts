@@ -386,6 +386,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
       }
       if(slide&&!markup&&!pdf)await result.add(slideGap);
       let textStyles: Awaited<ReturnType<typeof pptxTextStyles>> | undefined;
+      let themeEffects: {index: OfficeXml; list: OfficeElement} | undefined;
       if (presentation) {
         const layoutPart = await inheritedPart(await key(row), 'slideLayout');
         const masterPart = layoutPart ? await inheritedPart(layoutPart.name, 'slideMaster') : undefined;
@@ -398,6 +399,14 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           indexes.push(part);
         }
         textStyles = await pptxTextStyles(index, indexes[0], indexes[1], indexes[2], indexes[3]);
+        const theme = indexes[3];
+        if (theme) for await (const scheme of theme.elements(0,theme.count,['fmtScheme'])) {
+          for await (const list of theme.elements(scheme.open+1,scheme.end,['effectStyleLst'])) {
+            themeEffects = {index:theme,list};
+            break;
+          }
+          break;
+        }
       }
       const hyperlinks = new SpanMap(storage, signal), slideIndex = index;
       if (pdf) {
@@ -633,6 +642,20 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         }
         if(presentation){
           let fill = -1, opacity = 1, geometryKind = 0, stroke = -1, strokeWidth = 0;
+          let themeEffect: OfficeElement | undefined;
+          if (themeEffects) for await (const style of index.elements(shape.open+1,shape.end,['style'])) {
+            for await (const reference of index.elements(style.open+1,style.end,['effectRef'],true)) {
+              const range = await index.attribute(reference,'idx'), selected = range ? await numeric(index,range) : undefined;
+              if (selected !== undefined && Number.isSafeInteger(selected) && selected > 0) {
+                let slot = 0;
+                for await (const effect of themeEffects.index.elements(themeEffects.list.open+1,themeEffects.list.end,['effectStyle'],true)) {
+                  if (++slot === selected) { themeEffect = effect; break; }
+                }
+              }
+              break;
+            }
+            break;
+          }
           let shadow: {color: number; opacity: number; blur: number; scaleX: number; distance: number; direction: number; rotate: boolean} | undefined;
           for await (const properties of index.elements(shape.open+1,shape.end,['spPr'])) {
             let preset: string | undefined;
@@ -666,32 +689,37 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               }
               break;
             }
-            for await (const effects of index.elements(properties.open+1,properties.end,['effectLst'],true)) {
-              for await (const outer of index.elements(effects.open+1,effects.end,['outerShdw'],true)) {
-                const values: Record<string,number> = {};
-                for (const [name,fallback] of [['blurRad',0],['dist',0],['dir',0],['sx',100000],['sy',100000],['kx',0],['ky',0]] as const) {
-                  const range = await index.attribute(outer,name), value = range ? await numeric(index,range,true) : fallback;
-                  if (value === undefined || !Number.isFinite(value)) throw new Error('Invalid PPTX shadow geometry');
-                  values[name] = value;
-                }
-                if (values.dist! < 0 || values.blurRad! < 0) throw new Error('Invalid PPTX shadow geometry');
-                if (values.sx! <= 0 || values.kx !== 0 || values.ky !== 0) continue;
-                for await (const color of index.elements(outer.open+1,outer.end,['srgbClr','schemeClr'],true)) {
-                  const paint = await textStyles!.paintColor(index,color);
-                  if (paint === undefined) continue;
-                  let shadowOpacity = 1;
-                  for await (const alpha of index.elements(color.open+1,color.end,['alpha'],true,true)) {
-                    const range = await index.attribute(alpha,'val'), amount = range ? await numeric(index,range) : undefined;
-                    if (amount === undefined || amount < 0 || amount > 100000) throw new Error('Invalid PPTX shadow alpha');
-                    shadowOpacity = amount/100000;
+            // Theme effects are defaults; a direct outer shadow takes precedence.
+            for (const [owner,source] of [[themeEffects?.index,themeEffect],[index,properties]] as const) {
+              if (!owner || !source) continue;
+              for await (const effects of owner.elements(source.open+1,source.end,['effectLst'],true)) {
+                for await (const outer of owner.elements(effects.open+1,effects.end,['outerShdw'],true)) {
+                  shadow = undefined;
+                  const values: Record<string,number> = {};
+                  for (const [name,fallback] of [['blurRad',0],['dist',0],['dir',0],['sx',100000],['sy',100000],['kx',0],['ky',0]] as const) {
+                    const range = await owner.attribute(outer,name), value = range ? await numeric(owner,range,true) : fallback;
+                    if (value === undefined || !Number.isFinite(value)) throw new Error('Invalid PPTX shadow geometry');
+                    values[name] = value;
                   }
-                  const rotate = await attributeText(index,outer,'rotWithShape');
-                  if (shadowOpacity > 0) shadow = {color:paint,opacity:shadowOpacity,blur:values.blurRad!/12700,scaleX:values.sx!/100000,distance:values.dist!/12700,direction:values.dir!/60000,rotate:rotate !== '0' && rotate !== 'false'};
+                  if (values.dist! < 0 || values.blurRad! < 0) throw new Error('Invalid PPTX shadow geometry');
+                  if (values.sx! <= 0 || values.kx !== 0 || values.ky !== 0) continue;
+                  for await (const color of owner.elements(outer.open+1,outer.end,['srgbClr','schemeClr'],true)) {
+                    const paint = await textStyles!.paintColor(owner,color);
+                    if (paint === undefined) continue;
+                    let shadowOpacity = 1;
+                    for await (const alpha of owner.elements(color.open+1,color.end,['alpha'],true,true)) {
+                      const range = await owner.attribute(alpha,'val'), amount = range ? await numeric(owner,range) : undefined;
+                      if (amount === undefined || amount < 0 || amount > 100000) throw new Error('Invalid PPTX shadow alpha');
+                      shadowOpacity = amount/100000;
+                    }
+                    const rotate = await attributeText(owner,outer,'rotWithShape');
+                    if (shadowOpacity > 0) shadow = {color:paint,opacity:shadowOpacity,blur:values.blurRad!/12700,scaleX:values.sx!/100000,distance:values.dist!/12700,direction:values.dir!/60000,rotate:rotate !== '0' && rotate !== 'false'};
+                    break;
+                  }
                   break;
                 }
                 break;
               }
-              break;
             }
             for await (const solid of index.elements(properties.open+1,properties.end,['solidFill','noFill','ln','effectLst','effectDag'],true)) {
               const kind = await index.name(solid.name);

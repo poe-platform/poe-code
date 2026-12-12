@@ -48,7 +48,11 @@ it("paints the attached green rectangle at its source bounds behind its text", a
   assert.deepEqual(fill.segments.find(segment => segment.kind === "rect"), {kind: "rect", x: 72, y: 288, width: 288, height: 108});
   const raster = decodePngImage(page.renderToPng({scale: 1}));
   for (const [x, y] of [[73, 145], [359, 251]]) assert.deepEqual(pixel(raster, x!, y!), [30, 150, 80, 255]);
-  for (const [x, y] of [[71, 144], [360, 252]]) assert.deepEqual(pixel(raster, x!, y!), [255, 255, 255, 255]);
+  // Outside the colored silhouette, the selected theme can still paint its gray shadow.
+  for (const [x, y] of [[71, 144], [360, 252]]) {
+    const rgba = pixel(raster, x!, y!);
+    assert.deepEqual(rgba, [rgba[0], rgba[0], rgba[0], 255]);
+  }
   for (const glyph of page.evaluateDisplayList().glyphs) assert.deepEqual(glyph.color, {r:1,g:1,b:1});
   let whiteText = false;
   for (let y = 145; y < 251; y++) for (let x = 73; x < 359; x++) {
@@ -212,8 +216,11 @@ it("paints the attached rounded rectangle with 12pt curved corners and authored 
   const raster = decodePngImage(page.renderToPng({scale: 1}));
   for (const [x, y] of [[84, 72], [72, 84], [215, 84], [84, 143], [74, 80], [144, 108]])
     assert.deepEqual(pixel(raster, x!, y!), [255, 0, 0, 255]);
-  for (const [x, y] of [[72, 72], [215, 72], [72, 143], [215, 143], [71, 108], [216, 108], [144, 71], [144, 144]])
-    assert.deepEqual(pixel(raster, x!, y!), [255, 255, 255, 255]);
+  // A neutral theme shadow may extend beyond the red silhouette.
+  for (const [x, y] of [[72, 72], [215, 72], [72, 143], [215, 143], [71, 108], [216, 108], [144, 71], [144, 144]]) {
+    const rgba = pixel(raster, x!, y!);
+    assert.deepEqual(rgba, [rgba[0], rgba[0], rgba[0], 255]);
+  }
   let red = 0;
   for (let i = 0; i < raster.data.length; i += 4)
     if (raster.data[i] === 255 && raster.data[i + 1] === 0 && raster.data[i + 2] === 0) red++;
@@ -251,8 +258,11 @@ it("paints the attached red diamond with four edge-center vertices at authored b
   ]);
   const raster = decodePngImage(page.renderToPng({scale: 1}));
   assert.deepEqual(pixel(raster, 144, 108), [255, 0, 0, 255]);
-  for (const [x, y] of [[73, 73], [214, 73], [73, 142], [214, 142], [71, 108], [216, 108]])
-    assert.deepEqual(pixel(raster, x!, y!), [255, 255, 255, 255]);
+  // A neutral theme shadow may extend beyond the red silhouette.
+  for (const [x, y] of [[73, 73], [214, 73], [73, 142], [214, 142], [71, 108], [216, 108]]) {
+    const rgba = pixel(raster, x!, y!);
+    assert.deepEqual(rgba, [rgba[0], rgba[0], rgba[0], 255]);
+  }
 });
 
 it("rotates a translucent diamond and preserves shape/text source order", async () => {

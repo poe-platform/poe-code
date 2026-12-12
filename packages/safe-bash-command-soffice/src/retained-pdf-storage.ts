@@ -192,6 +192,26 @@ export class RetainedPdf {
     await flush();
     return width;
   }
+  async comment(comment: import("./retained-docx-comments.js").RetainedComment, x: number, y: number): Promise<void> {
+    await this.annotations.append(this.encoder.encode(`<< /Type /Annot /Subtype /Text /Rect [${[x, y, x + 16, y + 16].map(formatPdfNumber).join(" ")}] /Name /Comment`));
+    for (const [key, span] of [["Contents", comment.contents], ["T", comment.author], ["M", comment.date]] as const) {
+      if (!span.size && key === "M") continue;
+      await this.annotations.append(this.encoder.encode(` /${key} <FEFF`));
+      const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+      const append = async (value: string) => {
+        let hex = "";
+        for (let i = 0; i < value.length; i++) hex += value.charCodeAt(i).toString(16).padStart(4, "0");
+        await this.annotations.append(this.encoder.encode(hex));
+      };
+      for (let offset = 0; offset < span.size; offset += 4096) {
+        this.signal.throwIfAborted();
+        await append(decoder.decode(await this.storage.read(span.position + offset, Math.min(4096, span.size - offset)), {stream: true}));
+      }
+      await append(decoder.decode());
+      await this.annotations.append(this.encoder.encode(">"));
+    }
+    await this.annotations.append(this.encoder.encode(" >>\n"));
+  }
   async link(uri: {position: number; size: number}, rect: readonly number[]): Promise<void> {
     await this.annotations.append(this.encoder.encode(`<< /Type /Annot /Subtype /Link /Rect [${rect.map(formatPdfNumber).join(" ")}] /Border [0 0 0] /A << /Type /Action /S /URI /URI <FEFF`));
     const decoder = new TextDecoder("utf-8", {ignoreBOM: true});

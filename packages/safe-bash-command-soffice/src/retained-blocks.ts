@@ -14,6 +14,7 @@ import type { DocxMathBox } from "./docx-math.js";
 export interface RetainedTextSnapshot { readonly firstPage: number; readonly firstBlock: number; readonly count: number }
 
 export interface RetainedTextBlocks {
+  comments?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<import("./retained-docx-comments.js").RetainedComment>;
   readonly stories?: DocxStories<{position: number; size: number}> | undefined;
   sectionStories?(index: number): Promise<DocxStories<{position: number; size: number}> | undefined>;
   pageBorders?: DocxPageBorders;

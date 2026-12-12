@@ -1,4 +1,5 @@
 import type { FootnoteLine } from "./docx-footnotes.js";
+import { RetainedDocxComments } from "./retained-docx-comments.js";
 import { retainTextPdf } from "./retained-pdf.js";
 import { retainDocxTableProperties } from "./retained-docx-table-properties.js";
 import {docxCellMargin} from "./docx-cell-lines.js";
@@ -90,6 +91,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       return indexed;
     } catch (error) { await xml.close().catch(() => {}); throw error; }
   };
+  let commentsPart: SofficeSnapshot | undefined;
   let fontTheme: SofficeSnapshot | undefined;
   let numbering: SofficeSnapshot | undefined;
   let document: SofficeSnapshot | undefined, rels: SofficeSnapshot | undefined, styles: SofficeSnapshot | undefined, contentTypes: SofficeSnapshot | undefined;
@@ -156,13 +158,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const id = await xml.attribute(element, "Id"), target = await xml.attribute(element, "Target");
         if (!id?.length || !target?.length) continue;
         const key = await retain(xml.xml.read(id)), raw = await retain(xml.xml.read(target));
-        let theme = false;
+        let theme = false, comments = false;
         if (documentBlocks) {
           const mode = await xml.attribute(element, "TargetMode"), type = await xml.attribute(element, "Type");
           let modeText = "", typeText = "";
           if (mode?.length === 8) for await (const bytes of xml.xml.read(mode)) modeText += new TextDecoder().decode(bytes);
           if (type && type.length < 128) for await (const bytes of xml.xml.read(type)) typeText += new TextDecoder().decode(bytes);
           theme = typeText.endsWith("/theme");
+          comments = modeText !== "External" && typeText.endsWith("/comments");
           if (theme && (modeText === "External" || fontTheme)) throw new Error("Unsupported DOCX run font theme relationship");
           if (modeText === "External" && typeText.endsWith("/hyperlink"))
             await hyperlinks.set(await retain(xml.xml.value(id, true)), await retain(xml.xml.value(target, true)));
@@ -175,6 +178,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           : prefix.startsWith("word/") ? tail : await retain((async function* () { yield encoder.encode("word/"); yield* read(tail); })());
         await relationships.set(key, normalized);
         if (theme) fontTheme = await names.get(normalized);
+        if (comments) commentsPart = await names.get(normalized);
       }
       failed = false;
     } finally { await xml.xml.close().catch(error => { if (!failed) throw error; }); }
@@ -182,6 +186,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const output = new RetainedSpans(storage, signal);
   const gap = await literal(separator), newline = await literal("\n"), tab = await literal("\t");
   const xml = await open(document);
+  const comments = new RetainedDocxComments(storage, signal);
   let blocks = 0;
   const html = markup?.format === "html";
   const plainText = !documentBlocks && !markup && separator === "\n";
@@ -287,8 +292,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     if (range && range.length <= 256) for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
     return value;
   };
-  const text = async (element: OfficeElement, preserveStyles = false, trim = true, linkScope = element): Promise<SofficeSnapshot & { trim?: number; styles?: SofficeSnapshot }> => {
-    const runs = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal);
+  const text = async (element: OfficeElement, preserveStyles = false, trim = true, linkScope = element): Promise<SofficeSnapshot & { trim?: number; styles?: SofficeSnapshot; comments?: SofficeSnapshot }> => {
+    const runs = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), points = new RetainedSpans(storage, signal);
     const links = xml.elements(linkScope.open + 1, linkScope.end, ["hyperlink"])[Symbol.asyncIterator]();
     let link = preserveStyles ? await links.next() : undefined, linkedOwner = -1, uri: SofficeSnapshot | undefined;
     const owners = xml.elements(linkScope.open + 1, linkScope.end, ["r"])[Symbol.asyncIterator]();
@@ -303,7 +308,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let pageBreaks = 0;
     const fields = new DocxBodyFields();
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
-      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "tab", "br", "cr", "noBreakHyphen", ...(documentBlocks ? ["oMath", "oMathPara"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
+      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "tab", "br", "cr", "noBreakHyphen", ...(documentBlocks ? ["oMath", "oMathPara", "commentRangeEnd", "commentReference"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
         if (await xml.name(run.name) === "fldSimple") {
           const field = docxPageField(await fieldValue(await xml.attribute(run, "instr")));
           if (!field || !documentBlocks && field !== "PAGE") { yield* content(run); continue; }
@@ -329,6 +334,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     for await (const run of cellContent()) {
       const name = await xml.name(run.name);
+      if (name === "commentRangeEnd" || name === "commentReference") { await comments.endpoint(xml, run, length, points); continue; }
       if (name === "pPr") { propertiesEnd = run.end; continue; }
       if (run.first <= propertiesEnd) continue;
       let pageField: false | "PAGE" | "NUMPAGES" = false;
@@ -414,7 +420,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let first = -1, last = 0, offset = 0;
     const inspect = (text: string) => { for (const char of text) { const point = char.codePointAt(0)!, size = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4; if (char === "\n" || preserveStyles && char === "\t" || char.trim()) { if (first < 0) first = offset; last = offset + size; } offset += size; } };
     for await (const bytes of read(joined)) inspect(decoder.decode(bytes, { stream: true })); inspect(decoder.decode());
-    return { position: joined.position + Math.max(0, first), size: first < 0 ? 0 : last - first, trim: Math.max(0, first), ...(preserveStyles ? {styles: await styles.finish()} : {}) };
+    return { position: joined.position + Math.max(0, first), size: first < 0 ? 0 : last - first, trim: Math.max(0, first), ...(preserveStyles ? {styles: await styles.finish(), comments: await points.finish()} : {}) };
   };
   const inlineHtml = async (element: OfficeElement): Promise<SofficeSnapshot> => {
     const runs = new RetainedSpans(storage, signal);
@@ -508,6 +514,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   let numberingXml: OfficeXml | undefined, numberingStyles: OfficeXml | undefined;
   let failed = true;
   try {
+    if (documentBlocks && commentsPart) {
+      const owner = await open(commentsPart);
+      try { await comments.import(owner, xml); } finally { await owner.xml.close(); }
+      documentBlocks.comments = (snapshot, index) => comments.read(snapshot.firstBlock + index);
+    }
     if (!documentBlocks && !markup && separator === "\n") {
       const fields = new DocxBodyFields();
       for await (const run of xml.elements(0, xml.count, ["fldSimple", "fldChar", "instrText"], true)) {
@@ -1328,10 +1339,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             await output.add(await inlineHtml(block));
           } else {
             await closeLists();
-            if (value.size || list || plainText) {
+            if (value.size || value.comments?.size || list || plainText) {
               const marked = list?.marker ? await retain((async function* () { yield encoder.encode(list.marker + " "); yield* read(value); })()) : value;
               if (documentBlocks) {
                 await documentBlocks.addFootnotes(segmentNotes);
+                if (value.comments?.size) await comments.attach(documentBlocks.snapshot().count, value.comments, (list?.marker ? encoder.encode(list.marker + " ").length : 0) - (value.trim ?? 0), marked.size);
                 await documentBlocks.paragraph(marked, paragraphHeading, value.styles, (list?.marker ? encoder.encode(list.marker + " ").length : 0) - (value.trim ?? 0), alignment, indent, tabStops);
                 if (indent) indent = {...indent, firstLine: 0};
               }

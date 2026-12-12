@@ -134,7 +134,19 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
         const logical = text.slice(i ? glyph.index : first, glyphs[i + 1]?.index ?? end);
         if (logical !== glyph.unicode) glyph.actualText = logical;
       }
-      return {text: text.slice(first, end), glyphs, width};
+      return {text: text.slice(first, end), glyphs, width,
+        anchor(byte: number) {
+          let previous: DocxShapedGlyph | undefined;
+          for (const glyph of glyphs) {
+            if (byteOffsets[glyph.index]! >= byte) break;
+            previous = glyph;
+          }
+          const glyph = previous ?? glyphs[0];
+          if (!glyph) return 0;
+          const rtl = embedding.levels[glyph.index]! % 2;
+          return glyph.x + (previous ? rtl ? 0 : glyph.advance : rtl ? glyph.advance : 0);
+        }
+      };
     }
   };
 }

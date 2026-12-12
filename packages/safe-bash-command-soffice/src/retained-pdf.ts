@@ -33,6 +33,14 @@ import type { RetainedSofficeContext } from "./retained-input.js";
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
   title: string, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
   const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
+  let exportNotes = true;
+  if (filterOptions?.trim().startsWith("{")) {
+    try {
+      const option = JSON.parse(filterOptions).ExportNotes;
+      const value = option && typeof option === "object" ? option.value : option;
+      exportNotes = value !== false && value !== "false";
+    } catch { /* Malformed filters retain the default PDF export settings. */ }
+  }
   const paintMath = async (math: DocxMathBox, x: number, mathY: number, color: string) => {
     const runSize = docxMathSize;
     for (const run of math.runs) {
@@ -628,6 +636,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (y - needed < bodyBottom()) await finishPage();
       pageNotes.push(...notes);
     }
+    const comments = exportNotes && !measuring ? text.comments?.(snapshot, block)[Symbol.asyncIterator]() : undefined;
+    let comment = await comments?.next();
     const styles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let style = await styles?.next();
     const nextSize = measuring && block + 1 < snapshot.count ? await text.pageSizeAt?.(snapshot, block + 1) : undefined;
@@ -702,6 +712,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const wordSpacing = alignment === "both" && gaps && end < count && !hasTab && !shaped && !(manualBreak && text.doNotExpandShiftReturn)
         ? Math.max(0, lineWidth(firstLine) - units / unitScale) / gaps : 0;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
+      const emitComments = async (offset: number) => {
+        while (comment && !comment.done && comment.value.offset <= offset) {
+          const left = frameTransform ? frameTransform[0]! * x + frameTransform[2]! * y + frameTransform[4]! : x;
+          const top = frameTransform ? frameTransform[1]! * x + frameTransform[3]! * y + frameTransform[5]! : y;
+          await pdf.comment(comment.value, left, top + ascent - 16);
+          comment = await comments!.next();
+        }
+      };
       const finishLink = async () => {
         if (link) {
           const corners = [[link.left, y - descent], [link.right, y - descent], [link.right, y + ascent], [link.left, y + ascent]]
@@ -716,7 +734,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const {ascent, descent} = docxHighlightMetrics(size, bold, italic, family);
         await pdf.append(`ET\nq\n${typeof color === "string" ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${x} ${y + rise - descent} ${width} ${ascent + descent} re\nf\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
       };
-      if (shaped) await pdf.shapedLine(shaped, lineLeft, y);
+      if (shaped) {
+        await pdf.shapedLine(shaped, lineLeft, y);
+        const last = Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)));
+        while (comment && !comment.done && comment.value.offset <= last) {
+          x = lineLeft + shaped.anchor(comment.value.offset);
+          await emitComments(comment.value.offset);
+        }
+      }
       for (let word = first; !shaped && word < end; word++) {
         if (await words.get(BigInt(word * 9 + 7))) {
           await finishLink();
@@ -735,7 +760,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.text(leader, heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily);
             if (rise) await pdf.append("0 Ts\n");
           }
+          await emitComments(offset);
           x = next;
+          await emitComments(offset + 1);
           await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
           continue;
         }
@@ -747,7 +774,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           while (offset < limit) {
             while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
             const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
-            const end = Math.min(limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
+            await emitComments(offset);
+            const end = Math.min(limit, comment && !comment.done ? comment.value.offset : limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
             const color = active?.color;
             const nextPaint = color ? [0, 2, 4].map(start => Number.parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
             if (paint !== nextPaint) { await pdf.append(`${nextPaint} rg\n`); paint = nextPaint; }
@@ -811,9 +839,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             if (link) link.right = x;
             offset = end;
+            await emitComments(offset);
           }
         }
       }
+      if (end >= count) await emitComments(Infinity);
       await finishLink();
       if (first === end) await pdf.append("() Tj\n");
       await pdf.append("ET\nQ\n");

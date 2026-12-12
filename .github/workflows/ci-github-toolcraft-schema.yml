@@ -19,7 +19,7 @@ on:
   workflow_dispatch: {}
 permissions:
   contents: read
-  packages: read
+  packages: write
 concurrency:
   group: ci-toolcraft-schema-${{ github.ref }}
   queue: max

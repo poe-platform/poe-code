@@ -19,7 +19,7 @@ on:
   workflow_dispatch: {}
 permissions:
   contents: read
-  packages: read
+  packages: write
 concurrency:
   group: ci-terminal-png-${{ github.ref }}
   queue: max

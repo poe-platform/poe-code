@@ -19,7 +19,7 @@ on:
   workflow_dispatch: {}
 permissions:
   contents: read
-  packages: read
+  packages: write
 concurrency:
   group: ci-tiny-stdio-mcp-server-${{ github.ref }}
   queue: max

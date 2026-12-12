@@ -21,7 +21,11 @@ it.each(Object.entries(sources).flatMap(([from, source]) => ["none", "typed", "r
     ...(kind === "variables" ? {variables: {nested: {list: ["value"]}}} : {})};
   for (let text = 0; text < 350; text++) {
     const inputs = [{bytes: encoder.encode(source), source: `/input.${from}`}];
-    await compare(inputs, options, text);
+    // Retain every failure, the first success, and the high-limit control.
+    if (!(await compare(inputs, options, text) instanceof Error)) {
+      if (text < 349) await compare(inputs, options, 349);
+      break;
+    }
   }
 });
 
@@ -37,6 +41,7 @@ async function compare(inputs: InputSource[], options: ConversionOptions, text: 
     else {expect(actual, `text=${text}`).not.toBeInstanceOf(Error); expect(output).toBe(expected.text);}
   } finally {acquire.mockRestore();}
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
+  return expected;
 }
 
 it.each(["rtf-resources", "multi-csv", "empty-json", "unknown", "unicode", "enum", "metadata-null"])("preserves text budgets for %s", async kind => {

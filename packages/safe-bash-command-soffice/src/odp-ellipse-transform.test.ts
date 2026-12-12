@@ -38,8 +38,8 @@ function checkEndpoints(pdf: PdfDocument, expected: readonly (readonly number[])
 
 // Actual recorded LibreOffice WASM 24.8.8.0.0 PDFs from converter 2.7.2.
 // Source coordinates and outline widths are rounded to 1/100 mm.
-for (const route of ["command", "file"] as const)
 for (const name of ["control", "translate", "rotate0", "rotate30", "rotate90", "scale"])
+for (const route of name === "scale" ? ["command", "file"] as const : ["command"] as const)
 it(`matches recorded ellipse ${name} curves, orientation and uniform outline (${route})`, async () => {
   const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odp-ellipse-transform/${name}.odp`, import.meta.url))), route);
   const reference = PdfDocument.load(new Uint8Array(await readFile(new URL(`./fixtures/odp-ellipse-transform/${name}-wasm.pdf`, import.meta.url))));

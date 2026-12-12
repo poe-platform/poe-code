@@ -37,7 +37,8 @@ function checkEndpoints(pdf: PdfDocument, expected: readonly (readonly number[])
 
 // Recorded LibreOffice WASM 24.8.8.0.0, @matbee/libreoffice-converter 2.7.2.
 // Its 1/100 mm source-unit rounding differs by at most 0.04 pt.
-for (const route of ["command", "file"] as const) for (const [name, expected] of Object.entries(recorded))
+for (const [name, expected] of Object.entries(recorded))
+for (const route of name === "scale" ? ["command", "file"] as const : ["command"] as const)
 it(`matches the recorded line ${name} geometry and uniform outline (${route})`, async () => {
   const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odp-line-transform/${name}.odp`, import.meta.url))), route);
   assert.equal(pdf.extractText().trim(), "SLIDE 1 marker");

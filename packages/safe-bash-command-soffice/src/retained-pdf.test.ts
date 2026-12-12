@@ -22,7 +22,14 @@ for (const [extension, source] of [
   assert.equal(actual.pageCount, wanted.pageCount);
   assert.deepEqual(actual.getMetadata(), wanted.getMetadata());
   assert.equal(actual.extractText(), wanted.extractText());
-  if (source.length < 1000) assert.deepEqual(actual.getPage(0).renderToPng(), wanted.getPage(0).renderToPng());
+  if (source.length < 1000 && extension === "txt") {
+    // Equivalent text matrices can differ below 1e-12pt and cross a raster pixel
+    // boundary. Compare text, fonts, color and placement at subpixel precision.
+    const glyphs = (document: PdfDocument) => document.getPage(0).evaluateDisplayList().glyphs.map(({unicode, fontName, fontSize, color, bbox}) => ({
+      unicode, fontName, fontSize, color, bbox: bbox.map(value => Math.round(value * 1_000_000) / 1_000_000)
+    }));
+    assert.deepEqual(glyphs(actual), glyphs(wanted));
+  } else if (source.length < 1000) assert.deepEqual(actual.getPage(0).renderToPng(), wanted.getPage(0).renderToPng());
 });
 
 for (const filter of ["pdf:writer_pdf_Export:{bad}", 'pdf:writer_pdf_Export:{"PageRange":{"value":"2-3"},"SelectPdfVersion":{"value":15}}', 'pdf:writer_pdf_Export:{"PageRange":"1.5-3","SelectPdfVersion":20}', 'pdf:writer_pdf_Export:{"PageRange":"999","SelectPdfVersion":20}'])

@@ -96,7 +96,7 @@ sh -c 'exit 7'
 printf "done\\n"`,
     );
     assert.equal(r.exitCode, 0);
-    assert.equal(r.stdout, "ERR:false:5\nERR:sh -c 'exit 7':7\ndone\n");
+    assert.equal(r.stdout, "ERR:( exit 5 ):5\nERR:sh -c 'exit 7':7\ndone\n");
   });
 
   test("8. ERR trap inside function is not inherited without set -E (errtrace) and is inherited with set -E", async () => {

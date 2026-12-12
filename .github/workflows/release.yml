@@ -39,6 +39,8 @@ jobs:
           registry-url: https://npm.pkg.github.com
           scope: "@poe-platform"
       - run: npm clean-install
+      - name: Install root release tool
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund https://registry.npmjs.org/semantic-release/-/semantic-release-25.0.9.tgz
       - name: Restore cached build archive
         id: build-archive-cache
         uses: actions/cache/restore@v6.1.0

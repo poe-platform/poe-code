@@ -551,7 +551,6 @@
     "tiny-http-mcp-server": "*",
     "@modelcontextprotocol/sdk": "^1.26.0",
     "toolcraft": "^1.0.0",
-    "semantic-release": "25.0.9",
     "@poe-code/package-lint": "*",
     "safe-bash-command-yes": "npm:@poe-platform/safe-bash-command-yes@0.0.2",
     "safe-bash-command-less": "npm:@poe-platform/safe-bash-command-less@0.0.2",

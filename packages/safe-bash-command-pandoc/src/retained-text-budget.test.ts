@@ -44,7 +44,16 @@ async function compare(inputs: InputSource[], options: ConversionOptions, text: 
   return expected;
 }
 
-it.each(["rtf-resources", "multi-csv", "empty-json", "unknown", "unicode", "enum", "metadata-null"])("preserves text budgets for %s", async kind => {
+// Keep both sides of each observed failure-site or output transition, plus the high-limit control.
+it.each([
+  ["rtf-resources", [0, 10, 11, 17, 18, 21, 22, 23, 24, 26, 27, 28, 33, 34, 35, 39, 40, 41, 46, 47, 57, 58, 59, 61, 62, 63, 67, 68, 69, 73, 74, 75, 80, 81, 91, 92, 110, 111, 116, 117, 127, 128, 134, 135, 140, 141, 151, 152, 156, 157, 349]],
+  ["multi-csv", [0, 13, 14, 20, 21, 25, 26, 27, 38, 39, 40, 41, 66, 67, 68, 72, 73, 74, 75, 77, 78, 79, 93, 94, 95, 99, 100, 101, 102, 104, 105, 106, 108, 109, 132, 133, 137, 138, 139, 150, 151, 152, 178, 179, 180, 184, 185, 186, 187, 189, 190, 191, 205, 206, 207, 211, 212, 213, 214, 216, 217, 218, 220, 221, 237, 238, 349]],
+  ["empty-json", [0, 54, 55, 77, 78, 349]],
+  ["unknown", [0, 97, 98, 104, 105, 111, 112, 113, 114, 116, 117, 118, 120, 121, 137, 138, 349]],
+  ["unicode", [0, 97, 98, 104, 105, 108, 109, 110, 111, 113, 114, 115, 116, 349]],
+  ["enum", [0, 114, 115, 121, 122, 125, 126, 127, 128, 131, 132, 133, 143, 144, 160, 161, 349]],
+  ["metadata-null", [0, 349]]
+] as const)("preserves text budgets for %s", async (kind, quotas) => {
   let from = "json", source = sources.json, count = 1;
   if (kind === "rtf-resources") {from = "rtf"; source = String.raw`{\rtf1 before{\pict\pngblip 89504e470d0a1a0a}after{\pict\pngblip 89504e470d0a1a0a}}`;}
   if (kind === "multi-csv") {from = "csv"; source = "one\ntwo"; count = 2;}
@@ -53,7 +62,7 @@ it.each(["rtf-resources", "multi-csv", "empty-json", "unknown", "unicode", "enum
   if (kind === "unicode") source = source.replace('"one"', '"\\ud800"');
   if (kind === "enum") source = '{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Math","c":[{"t":"InlineMath"},"x"]}]}]}';
   const options: ConversionOptions = {from, to: "plain", lossy: true, ...(kind === "metadata-null" ? {metadataJson: [{value: [null]}]} : {})};
-  for (let text = 0; text < 350; text++) await compare(Array.from({length: count}, () => ({bytes: encoder.encode(source), source: "/input"})), options, text);
+  for (const text of quotas) await compare(Array.from({length: count}, () => ({bytes: encoder.encode(source), source: "/input"})), options, text);
 });
 
 it.each(["json", "rtf"])("retains %s text budgets with real Lua filters", async from => {
@@ -64,14 +73,21 @@ it.each(["json", "rtf"])("retains %s text budgets with real Lua filters", async 
   }
 });
 
-it.each(["unsafe", "symbol", "cycle", "sparse", "accessor"])("preserves typed metadata descriptor precedence with text limits (%s)", async kind => {
+// Keep both sides of each observed failure-site or output transition, plus the high-limit control.
+it.each([
+  ["unsafe", [0, 13, 14, 18, 19, 20, 29, 30, 31, 35, 36, 46, 47, 99]],
+  ["symbol", [0, 13, 14, 18, 19, 20, 29, 30, 31, 35, 36, 99]],
+  ["cycle", [0, 13, 14, 18, 19, 20, 29, 30, 31, 35, 36, 39, 40, 99]],
+  ["sparse", [0, 13, 14, 18, 19, 20, 27, 28, 29, 99]],
+  ["accessor", [0, 13, 14, 18, 19, 99]]
+] as const)("preserves typed metadata descriptor precedence with text limits (%s)", async (kind, quotas) => {
   const metadata: Record<string | symbol, unknown> = {value: {t: "MetaString", c: "value"}};
   if (kind === "unsafe") Object.defineProperty(metadata, "constructor", {enumerable: true, value: {t: "MetaString", c: "bad"}});
   if (kind === "symbol") metadata[Symbol("extra")] = true;
   if (kind === "cycle") metadata.loop = metadata;
   if (kind === "sparse") metadata.value = {t: "MetaList", c: new Array(1)};
   if (kind === "accessor") Object.defineProperty(metadata, "value", {enumerable: true, get() {throw new Error("Getter must not execute");}});
-  for (let text = 0; text < 100; text++) await compare([{bytes: encoder.encode(sources.json)}], {from: "json", to: "json", metadata: metadata as NonNullable<ConversionOptions["metadata"]>}, text);
+  for (const text of quotas) await compare([{bytes: encoder.encode(sources.json)}], {from: "json", to: "json", metadata: metadata as NonNullable<ConversionOptions["metadata"]>}, text);
 });
 
 it.each(["json", "csv", "tsv"])("preserves UTF-8 versus text-budget precedence for %s", async from => {

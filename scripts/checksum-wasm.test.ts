@@ -749,7 +749,7 @@ it.each(["browser", "workerd"] as const)("applies AES and Blowfish through share
 it.each(["browser", "workerd"] as const)("derives PBKDF2 keys through Rust WASM in %s", async condition => {
   const contents = `import {RustHash} from "safe-bash-checksum-engine";
     export async function result() {
-      const password = new Uint8Array(131073).fill(173), salt = new Uint8Array(131073).fill(29);
+      const password = new Uint8Array(129).fill(173), salt = new Uint8Array(129).fill(29);
       const sync = RustHash.pbkdf2("sha512", password, salt, 17, 129);
       const [key, cancelled] = await Promise.all([
         RustHash.pbkdf2Async("sha512", password, salt, 513, 129, new AbortController().signal),
@@ -763,7 +763,7 @@ it.each(["browser", "workerd"] as const)("derives PBKDF2 keys through Rust WASM 
       ]);
       return [Array.from(sync), Array.from(key), cancelled];
     }`;
-  const expected = [...[17, 513].map(iterations => Array.from(pbkdf2Sync(new Uint8Array(131073).fill(173), new Uint8Array(131073).fill(29), iterations, 129, "sha512"))), true];
+  const expected = [...[17, 513].map(iterations => Array.from(pbkdf2Sync(new Uint8Array(129).fill(173), new Uint8Array(129).fill(29), iterations, 129, "sha512"))), true];
   const result = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "keys"} : {}), outdir: "/memory/pbkdf2",

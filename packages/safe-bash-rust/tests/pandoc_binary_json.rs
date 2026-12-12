@@ -274,8 +274,13 @@ fn raw_inline_policy_rejects_before_publication_and_escape_never_reads_images() 
 #[test]
 fn oversized_resources_and_total_json_input_fail_without_replacing_output() {
     let (mut sh, fs) = shell();
+    // Deterministic noise stays over the resource limit after PNG compression.
+    let mut state = 1u32;
     let pixels: Vec<u8> = (0..32 * 32 * 4)
-        .map(|i| ((i * 57 + i / 7) % 251) as u8)
+        .map(|_| {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            (state >> 24) as u8
+        })
         .collect();
     let image = terminal_png_rust::png::encode(32, 32, &pixels).unwrap();
     assert!(image.len() > 512);

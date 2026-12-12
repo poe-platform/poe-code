@@ -24,28 +24,35 @@ describe.each([
   ["boolean", "true"],
   ["array", "[' Otter ']"]
 ])("String methods borrowed onto %s receivers", (_kind, receiver) => {
-  it.each(methods)("%s uses and coerces the call receiver", async (method, args) => {
-    const call = `'lookup'.${method}.call(receiver${args ? `,${args}` : ""})`;
-    const result = method === "matchAll" ? `Array.from(${call}).map(match=>match[0])` : call;
-    const source = `const seen=[];const receiver=${receiver};return [${result},seen]`;
+  it("uses and coerces the call receiver for every method", async () => {
+    const cases = methods.map(([method, args]) => {
+      const call = `'lookup'.${method}.call(receiver${args ? `,${args}` : ""})`;
+      const result = method === "matchAll" ? `Array.from(${call}).map(match=>match[0])` : call;
+      return `{const seen=[];const receiver=${receiver};results.${method}=[${result},seen]}`;
+    });
+    const source = `const results={};${cases.join("\n")}return results`;
     const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 });
 
 describe.each(["null", "undefined"])("String methods reject %s receivers", receiver => {
-  it.each(methods)("%s rejects before running the method", async (method, args) => {
-    const source = `try{return 'lookup'.${method}.call(${receiver}${args ? `,${args}` : ""})}
-      catch(error){return error.name}`;
+  it("rejects before running every method", async () => {
+    const cases = methods.map(([method, args]) => `try{results.${method}='lookup'.${method}.call(${receiver}${args ? `,${args}` : ""})}
+      catch(error){results.${method}=error.name}`);
+    const source = `const results={};${cases.join("\n")}return results`;
     const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 });
 
 describe("String direct-call controls", () => {
-  it.each(methods)("%s keeps direct behavior", async (method, args) => {
-    const call = `' Otter '.${method}(${args})`;
-    const source = `return ${method === "matchAll" ? `Array.from(${call}).map(match=>match[0])` : call}`;
+  it("keeps direct behavior for every method", async () => {
+    const cases = methods.map(([method, args]) => {
+      const call = `' Otter '.${method}(${args})`;
+      return `${method}:${method === "matchAll" ? `Array.from(${call}).map(match=>match[0])` : call}`;
+    });
+    const source = `return {${cases.join(",")}}`;
     const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });

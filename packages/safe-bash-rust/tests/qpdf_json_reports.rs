@@ -56,7 +56,7 @@ fn json_trailer_preserves_binary_and_decodes_unicode_document_identifiers() {
 }
 
 #[test]
-fn encrypted_json_matches_js_for_legacy_aes_and_mixed_methods() {
+fn encrypted_json_matches_native_qpdf_for_legacy_aes_and_mixed_methods() {
     let fixture = json::parse(
         include_bytes!("../../safe-bash-command-qpdf/src/fixtures/encryption-reports.json"),
         Default::default(),
@@ -65,19 +65,19 @@ fn encrypted_json_matches_js_for_legacy_aes_and_mixed_methods() {
     let Value::Array(cases) = fixture.get("cases").unwrap() else {
         panic!()
     };
-    // Exact JSON references from current JS against the existing native-qpdf encrypted fixtures.
+    // Native qpdf 12.4.2 values, retaining the JS capability field order for JSON v2.
     for (name, password, version, expected) in [
         (
             "r2",
             "reader",
             1,
-            "55204ac8782f418a6bcd98e28ea5deb442e5cd1852154e2835b5aec5af2bbdaf",
+            "af2ab4038edefedc44a7906df5d92ef6cc4117675f56053fc5f3dc62fbebd508",
         ),
         (
             "r2",
             "reader",
             2,
-            "f1ce142d2b4c59ec9d64c6cc2dca03ccd92373b3cb460e380885d024f74b5e1a",
+            "e70ebccc55b975da813a36e4ad2ef937f52572fa65bf9891c28a02d29e95e6c5",
         ),
         (
             "r2",
@@ -95,13 +95,13 @@ fn encrypted_json_matches_js_for_legacy_aes_and_mixed_methods() {
             "r3",
             "reader",
             1,
-            "eeb24a2fb8ea3fc9f290ffe4d930c4d8501ee724c8391a9d8b670811ada6f691",
+            "985f5e098a6b34b1cf0b52a99f2186c935a7b564483bb8d1cb32c42307185d4b",
         ),
         (
             "r3",
             "reader",
             2,
-            "3e50824c8c58e9ae46761a2b623ac612ca79eee9c35f6b5b7ac9f4a5c19ea94f",
+            "0de868a8608b4b93282eeb1ec7da63e2973ae804781a6f76b71fe437f21089da",
         ),
         (
             "r3",
@@ -119,13 +119,13 @@ fn encrypted_json_matches_js_for_legacy_aes_and_mixed_methods() {
             "r4",
             "reader",
             1,
-            "9f063df5c9dc212e9bce3622f7ce9cf5733a7746d0a98e73ef75a1e2fef50e52",
+            "d3222ef71119f1951b6fbd7af6f507c0f00e69ed15c678e66e10ffa48ce2e5d0",
         ),
         (
             "r4",
             "reader",
             2,
-            "a34441341f72111d42aea1094515ffb4044cba683ce2cc5ddfdb497dee640d34",
+            "1bae68dc7be2fd1213759243e600390a78d1ed4cd29f230b6ed041d5dead5793",
         ),
         (
             "r4",
@@ -227,25 +227,25 @@ fn encrypted_json_matches_js_for_legacy_aes_and_mixed_methods() {
             "r4-identity-streams-aes-attachments",
             "reader",
             1,
-            "c796fde0119132daae09c37d2422c64d9f70300af9076735ea325960ddd62ba5",
+            "15ef360b32ecd16ad8d0909ae4572d21e2fbc0ee8be78a0c30acf6e02e6853e2",
         ),
         (
             "r4-identity-streams-aes-attachments",
             "reader",
             2,
-            "8e18a189c41b7dd6268e40cc79b1927cd018355ebac618d481a8848cff36c122",
+            "dd0b45d091627f0d5594ee978053ff158a71c71d7d7f171496515a50f5763ece",
         ),
         (
             "r4-identity-streams-aes-attachments",
             "owner",
             1,
-            "7269d8640c5243e1eb99c223da32c23611c537e632385b83c11b610c91918d7b",
+            "7883020064b1afa2dcb26567238514a8fa209e3ff05e8588da2a44a6d8387f05",
         ),
         (
             "r4-identity-streams-aes-attachments",
             "owner",
             2,
-            "3570eaac8e8818a800a7b57ab11adb6a6639ffdd295e956765e1118163ef78b7",
+            "1f9f019c9a488e6bbd3a9c14cefea3b68839a04078c239a96bd04747e4628c95",
         ),
     ] {
         let case = cases

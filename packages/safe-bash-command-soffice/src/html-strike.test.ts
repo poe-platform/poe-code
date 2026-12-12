@@ -24,7 +24,18 @@ async function convert(html: string, route: "command" | "file" | "async" | "sync
   return PdfDocument.load(route === "command" || route === "file" ? await readFuseFile(fs, "/output/input.pdf") : files.get("/output/input.pdf")!);
 }
 
-for (const route of ["command", "file", "async", "sync"] as const) {
+for (const [route, reference] of [["file", "command"], ["async", "sync"]] as const) {
+  test(`preserves HTML strike through the ${route} wrapper`, async () => {
+    const input = paragraph('Before <s>Strike<span style="text-decoration:none">Plain</span>Restored</s> ' +
+      '<span style="text-decoration:underline line-through;color:red">Both</span> After');
+    const actual = await convert(input, route), expected = await convert(input, reference);
+    assert.equal(actual.pageCount, 1);
+    assert.equal(expected.pageCount, 1);
+    assert.deepEqual(actual.getPage(0).evaluateDisplayList(), expected.getPage(0).evaluateDisplayList());
+  });
+}
+
+for (const route of ["command", "sync"] as const) {
   for (const [name, target] of [
     ["plain", "Target"], ["s", "<s>Target</s>"], ["strike", "<strike>Target</strike>"],
     ["CSS", '<span style="text-decoration:line-through">Target</span>'],

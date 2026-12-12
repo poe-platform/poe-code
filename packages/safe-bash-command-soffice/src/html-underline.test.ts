@@ -32,7 +32,16 @@ async function convert(body: string, route: Route) {
   } finally { await fs.destroy(); }
 }
 
-for (const route of ["command", "file", "async", "sync"] as const) {
+for (const [route, reference] of [["file", "command"], ["async", "sync"]] as const) {
+  test(`preserves HTML underlines through the ${route} wrapper`, async () => {
+    const body = 'Before <u>Under<span style="text-decoration:none">Plain</span>Restored</u> ' +
+      '<a href="https://example.com" style="color:red">Link</a>' +
+      '<table><tr><td><span style="text-decoration:underline">Cell</span></td></tr></table>';
+    assert.deepEqual(await convert(body, route), await convert(body, reference));
+  });
+}
+
+for (const route of ["command", "sync"] as const) {
   for (const target of ['<u>Target</u>', '<span style="text-decoration:underline">Target</span>']) {
     test(`HTML retains only the target underline with Writer metrics: ${target} (${route})`, async () => {
       const [plain] = await convert("Before Target after", route), [marked] = await convert(`Before ${target} after`, route);
@@ -78,7 +87,7 @@ test("HTML underline boundaries survive normalized whitespace, entities, breaks 
   assert.equal(pre!.styles![0]!.underline, 1);
 });
 
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "sync"] as const)
 for (const uri of ["", "https://example.com/retained?q=1#target"])
 for (const style of ["", "color:red", "text-decoration:none", "color:red;text-decoration:none", "text-decoration:underline"]) {
   test(`HTML hyperlinks retain the Writer default underline and author overrides: href="${uri}" ${style || "default"} (${route})`, async () => {
@@ -197,7 +206,7 @@ for (const failure of ["input limit", "output limit", "cancel"] as const) {
 // the font-derived underline metrics on its 720 dpi device, rather than scaling
 // the 12pt result. The same metrics apply inside cells and in body paragraphs.
 for (const [size, width, offset] of [[8, 0.4, 0.9], [12, 0.6, 1.3], [24, 1.3, 2.6], [36, 1.9, 3.9]] as const)
-for (const container of ["cell", "body"] as const) for (const route of ["command", "file", "async", "sync"] as const) {
+for (const container of ["cell", "body"] as const) for (const route of ["command", "sync"] as const) {
   for (const target of ['<u>Target</u>', '<span style="text-decoration:underline">Target</span>', '<u style="text-decoration:none">Target</u>', 'Target']) {
     test(`HTML ${container} underline matches recorded metrics: ${size} ${target} (${route})`, async () => {
       const paragraph = `<p style="font-family:Arial;font-size:${size}pt;margin:0">Before ${target} After</p>`;

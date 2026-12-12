@@ -5,12 +5,15 @@ import {RustWasmBash} from "./index.js";
 
 const cases = [
   ["int input", "printf '1.5e309\\n-1.5e309\\n' | awk '{print int($1)}'", "+inf\n-inf\n"],
-  ["math", `awk 'BEGIN {print sqrt(-1), log(0), log(-1)!=log(-1), exp(1000)}'`, "-nan -inf 1 +inf\n"],
-  ["nested math", `awk 'BEGIN {x=exp(1000); print int(x), log(x), sin(x), cos(x), int(sqrt(-1))}'`, "+inf +inf -nan -nan -nan\n"],
-  ["concatenation", `awk 'BEGIN {x=exp(1000); print "value=" x, "value=" sqrt(-1)}'`, "value=+inf value=-nan\n"],
-  ["float flags", `awk 'BEGIN {printf "%#f|%010f|%+g|%G|%.101g\\n", exp(1000), exp(1000), sqrt(-1), log(0), exp(1000)}'`, "+inf|      +inf|-nan|-INF|+inf\n"],
-  ["signs and padding", `awk 'BEGIN {printf "%+08F|% 08e|%-8G!\\n", exp(1000), exp(1000), sqrt(-1)}'`, "    +INF|    +inf|-NAN    !\n"],
-  ["string formatting", `awk 'BEGIN {printf "%s|%.2s|%8s\\n", exp(1000), log(0), sqrt(-1)}'`, "+inf|-i|    -nan\n"],
+  // Arithmetic NaN signs depend on the host; all other output stays exact.
+  ["math", `awk 'BEGIN {print sqrt(-1), log(0), log(-1)!=log(-1), exp(1000)}'`, /^[+-]nan -inf 1 \+inf\n$(?!\n)/],
+  ["nested math", `awk 'BEGIN {x=exp(1000); print int(x), log(x), sin(x), cos(x), int(sqrt(-1))}'`, /^\+inf \+inf [+-]nan [+-]nan [+-]nan\n$(?!\n)/],
+  ["concatenation", `awk 'BEGIN {x=exp(1000); print "value=" x, "value=" sqrt(-1)}'`, /^value=\+inf value=[+-]nan\n$(?!\n)/],
+  ["float flags", `awk 'BEGIN {printf "%#f|%010f|%+g|%G|%.101g\\n", exp(1000), exp(1000), sqrt(-1), log(0), exp(1000)}'`, /^\+inf\| {6}\+inf\|[+-]nan\|-INF\|\+inf\n$(?!\n)/],
+  ["signs and padding", `awk 'BEGIN {printf "%+08F|% 08e|%-8G!\\n", exp(1000), exp(1000), sqrt(-1)}'`, /^ {4}\+INF\| {4}\+inf\|[+-]NAN {4}!\n$(?!\n)/],
+  ["string formatting", `awk 'BEGIN {printf "%s|%.2s|%8s\\n", exp(1000), log(0), sqrt(-1)}'`, /^\+inf\|-i\| {4}[+-]nan\n$(?!\n)/],
+  ["explicit +nan", `awk 'BEGIN {x=strtonum("+nan"); printf "%g|%G|%8s|%+08F\\n", x, x, x, x}'`, "+nan|+NAN|    +nan|    +NAN\n"],
+  ["explicit -nan", `awk 'BEGIN {x=strtonum("-nan"); printf "%g|%G|%8s|%+08F\\n", x, x, x, x}'`, "-nan|-NAN|    -nan|    -NAN\n"],
   ["format variables", `awk 'BEGIN {OFMT="%+G"; CONVFMT="%E"; x=exp(1000); print x, "value=" x}'`, "+inf value=+inf\n"],
   ["field spelling", "printf '1.5e309\\n' | awk '{print $1, int($1)}'", "1.5e309 +inf\n"],
   ["finite controls", `awk 'BEGIN {printf "%.1f|%.0e|%.6g\\n", 1.25, 2.5, 999999.5; print int(-1.9), sqrt(4)}'`, "1.2|2e+00|1e+06\n-1 2\n"],
@@ -50,7 +53,10 @@ for (const runtime of ["TypeScript", "Rust"]) for (const [name, source, stdout, 
       : new RustWasmBash({cwd: "/", forceNative: true});
     try {
       const result = await shell.exec(source);
-      assert.deepEqual({status: result.exitCode, stdout: result.stdout, stderr: result.stderr}, {status, stdout, stderr});
+      assert.equal(result.exitCode, status);
+      if (typeof stdout === "string") assert.equal(result.stdout, stdout);
+      else assert.match(result.stdout, stdout);
+      assert.equal(result.stderr, stderr);
       if (runtime === "Rust") {assert.equal(shell.forceNative, true); assert.equal(shell._companion, null);}
     } finally {await shell.dispose();}
   });

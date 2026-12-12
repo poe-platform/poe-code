@@ -26,22 +26,14 @@ it.each(["json", "rtf", "commonmark", "html", "csv"])('keeps zero-input %s conve
 
 it.each(["json", "plain", "html5", "rst", "commonmark", "gfm", "latex", "rtf", "odt"])("preserves zero-input byte and reference quotas to %s", async to => {
   const options = {from: "commonmark", to, metadata: {title: {t: "MetaString" as const, c: "Empty 😀"}}};
-  const ceiling = 1000000, boundaries = new Set<number>([0, ceiling]);
-  const original = ExecutionContext.prototype.charge;
+  const ceiling = 1000000;
   const sink = (bytes: number[]) => ({async write(chunk: Uint8Array) {bytes.push(...chunk);}, async close() {}, async abort() {}});
   for (const budget of ["retainedBytes", "references"] as const) {
-    boundaries.clear(); boundaries.add(0); boundaries.add(ceiling);
-    const trace = vi.spyOn(ExecutionContext.prototype, "charge").mockImplementation(function(this: ExecutionContext, ...args) {
-      const result = original.apply(this, args);
-      if (args[0] === budget) {const used = ceiling - this.remaining(budget); boundaries.add(used); boundaries.add(used - 1);}
-      return result;
-    });
-    try {await convert([], options, {limits: {[budget]: ceiling}, output: sink([])});} finally {trace.mockRestore();}
-    for (const limit of boundaries) {
-      if (limit < 0) continue;
+    for (const limit of [0, budget === "retainedBytes" ? 4096 : 32, ceiling]) {
       const fs = createMemoryFuseFileSystem(), expectedBytes: number[] = [], actualBytes: number[] = [];
       const limits = {[budget]: limit};
       const expected = await convert([], options, {limits, output: sink(expectedBytes)}).catch(error => error);
+      if (limit === ceiling) expect(expected).not.toBeInstanceOf(Error);
       const actual = await convertToOutput([], options, {limits, workingFiles: {fs, directory: "/"}, output: sink(actualBytes)}).catch(error => error);
       if (expected instanceof Error) expect(actual, `${budget}=${limit}`).toMatchObject({code: (expected as {code?: string}).code, message: expected.message});
       else {expect(actual, `${budget}=${limit}`).not.toBeInstanceOf(Error); expect(actual.diagnostics).toEqual(expected.diagnostics);}

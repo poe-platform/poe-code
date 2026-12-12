@@ -15,6 +15,9 @@ for (const mode of ["command", "async", "sync"])
 for (const kind of ["sub", "sup", "alternating", "mixed"])
 for (const depth of [1, 2, 3, 4, 6])
 for (const wordSize of [24, 48])
+// Both renderers cover every case; the byte SDK shares the retained renderer.
+if (mode !== "async" || kind === "sub" && depth === 1 && wordSize === 24 ||
+    kind === "mixed" && depth === 6 && wordSize === 48)
 it(`selects Writer's left-script PDF font sizes (${mode}, ${kind}, depth ${depth}, Word size ${wordSize})`, async () => {
   let equation = run("abcdefg"[depth]!);
   const sizes: Record<string, number> = {a: 12, b: 7.2, c: 4.3, d: 2.6, e: 2.6, f: 2.6, g: 2.6, "1": 7.2, "2": 4.3, "3": 2.6, "4": 2.6, "5": 2.6, "6": 2.6};

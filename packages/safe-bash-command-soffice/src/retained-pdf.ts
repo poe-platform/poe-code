@@ -251,7 +251,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (ellipse.opacity < 1) await pdf.fillOpacity(ellipse.opacity);
         }
         if (stroke) {
-          await pdf.append(`${[16, 8, 0].map(shift => (stroke.color >> shift & 255) / 255).join(" ")} RG\n${stroke.width} w\n${stroke.lineJoin} j\n`);
+          await pdf.append(`${[16, 8, 0].map(shift => (stroke.color >> shift & 255) / 255).join(" ")} RG\n${stroke.width} w\n${stroke.lineJoin} j\n${stroke.cap} J\n`);
           // Impress bounds miter tips using a 15-degree minimum half-angle.
           await pdf.append(`${1 / Math.sin(Math.PI / 12)} M\n`);
           await pdf.append(`[${stroke.dash.join(" ")}] 0 d\n`);

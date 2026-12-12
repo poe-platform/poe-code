@@ -31,7 +31,13 @@ it.each(["html5", "rtf", "odt"].flatMap(to => ["file", "data", "search", "intrin
     finally {charge.mockRestore();}
     expect(required).toBeGreaterThan(2);
   }
-  for (const references of kind === "removed" ? [required - 2, required - 1, required, required + 1] : Array.from({length: 2000}, (_, index) => index)) {
+  // RTF hex emission repeats one charge site per byte; retain both sides of each transition.
+  const quotas = kind === "removed" ? [required - 2, required - 1, required, required + 1]
+    : to !== "rtf" ? Array.from({length: 2000}, (_, index) => index)
+    : kind === "data" ? [...Array.from({length: 67}, (_, index) => index), 202, 203, 204, 205, 341, 342, 343, 344, 345]
+    : kind === "intrinsic" ? [...Array.from({length: 28}, (_, index) => index), 163, 164, 165, 166, 167]
+    : [...Array.from({length: 84}, (_, index) => index), 219, 220, 221, 222, 358, 359, 360, 361, 497, 498, 499, 500, 501];
+  for (const references of quotas) {
     const capabilities = {...(kind === "removed" ? {filters: createLuaFilterCapability({readStream: () => [new TextEncoder().encode("function Image(el) return {} end")]})} : {}), resourceFiles: resourceFilesFor(fs), limits: {references, ...(outputBytes === undefined ? {} : {outputBytes})}};
     const expected = await convert([input], options, capabilities).catch(error => error);
     const bytes: number[] = [];

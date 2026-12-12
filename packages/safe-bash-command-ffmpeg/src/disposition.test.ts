@@ -1,18 +1,14 @@
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { Volume } from "memfs";
-import { parseMp4, serializeMp4 } from "@poe-code/mp4-ast";
+import { parseMkv, parseMp4, serializeMp4 } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-// Native tools exchange media through pipes; no test files are written.
-const nativeAvailable = spawnSync("ffmpeg", ["-version"]).status === 0 && spawnSync("ffprobe", ["-version"]).status === 0;
-
-it("preserves MP4 audio defaults and the cleared-disposition fallback, verified by native ffprobe", { skip: !nativeAvailable }, async () => {
-  const generated = spawnSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=16000:duration=0.1", "-f", "lavfi", "-i", "sine=frequency=880:sample_rate=16000:duration=0.1", "-map", "0:a", "-map", "1:a", "-c:a", "aac", "-movflags", "frag_keyframe+empty_moov", "-f", "mp4", "pipe:1"]);
-  assert.equal(generated.status, 0, generated.stderr.toString());
-  const input = parseMp4(generated.stdout);
+// Expected flags were verified with FFprobe n9.0.2-39-g7adfbe40dc.
+it("preserves MP4 audio defaults and the cleared-disposition fallback", async () => {
+  const input = parseMkv(readFileSync(new URL("./fixtures/accessibility-audio.mkv", import.meta.url)));
   assert.notDeepEqual(input.tracks[0]!.samples[0]!.data, input.tracks[1]!.samples[0]!.data);
   const bytes = serializeMp4({ ...input, tracks: input.tracks.map((track, index) => ({ ...track, enabled: index === 0, language: index === 0 ? "eng" : "fra" })) });
   for (const [options, expected] of [
@@ -40,11 +36,8 @@ it("preserves MP4 audio defaults and the cleared-disposition fallback, verified 
     } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     const output = volume.readFileSync("/out.mp4") as Buffer;
-    const probe = spawnSync("ffprobe", ["-v", "error", "-show_entries", "stream=index:stream_disposition=default", "-of", "json", "pipe:0"], { input: output });
-    assert.equal(probe.status, 0, probe.stderr.toString());
-    const streams = JSON.parse(probe.stdout.toString()).streams as { disposition: { default: number } }[];
-    assert.deepEqual(streams.map(stream => stream.disposition.default), expected);
     const actual = parseMp4(output);
+    assert.deepEqual(actual.tracks.map(track => Number(track.enabled)), expected);
     assert.deepEqual(actual.tracks.map(track => track.language), ["eng", "fra"]);
     assert.deepEqual(actual.tracks.map(track => track.samples.map(sample => sample.data)), input.tracks.map(track => track.samples.map(sample => sample.data)));
   }

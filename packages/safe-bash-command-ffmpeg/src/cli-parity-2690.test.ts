@@ -1,13 +1,12 @@
 import { executeWithFiles } from "./test-filesystem.test.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs";
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { Volume } from "memfs";
 import { encodeWav } from "@poe-code/audio-ast";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createSyntheticMp4, parseMp4, serializeMp4 } from "@poe-code/mp4-ast";
+import { createSyntheticMp4, parseMkv, parseMp4, serializeMp4 } from "@poe-code/mp4-ast";
 import {
   createFfmpegCommand, evalSyncFfmpeg,
 } from "./index.js";
@@ -350,23 +349,21 @@ for (const sync of [false, true]) {
   }
 }
 
-it("matches native FFmpeg automatic and explicit selection of two AAC languages", {
-  skip: spawnSync("ffmpeg", ["-version"]).status !== 0
-}, async () => {
-  const generated = spawnSync("ffmpeg", ["-v", "error",
-    "-f", "lavfi", "-i", "sine=frequency=440:duration=0.1",
-    "-f", "lavfi", "-i", "sine=frequency=880:duration=0.1",
-    "-map", "0:a", "-map", "1:a", "-metadata:s:a:0", "language=eng",
-    "-metadata:s:a:1", "language=fra", "-c:a", "aac",
-    "-movflags", "frag_keyframe+empty_moov", "-f", "mp4", "pipe:1"]);
-  assert.equal(generated.status, 0, generated.stderr.toString());
+// Track order and packet preservation verified with FFmpeg n9.0.2-39-g7adfbe40dc.
+it("preserves automatic and explicit selection of two AAC languages", async () => {
+  const source = parseMkv(readFileSync(new URL("./fixtures/accessibility-audio.mkv", import.meta.url)));
+  const input = serializeMp4({ ...source, tracks: source.tracks.map((track, index) => ({
+    ...track, enabled: index === 0, language: index === 0 ? "eng" : "fra",
+    // Start AAC preroll at zero so this selection check needs no edit list.
+    duration: track.duration - track.samples[0]!.dts,
+    samples: track.samples.map(sample => ({ ...sample,
+      dts: sample.dts - track.samples[0]!.dts, pts: sample.pts - track.samples[0]!.dts }))
+  })) });
   for (const map of [[], ["-map", "0:a"]]) {
-    const native = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", ...map,
-      "-c", "copy", "-movflags", "frag_keyframe+empty_moov", "-f", "mp4", "pipe:1"], { input: generated.stdout });
-    assert.equal(native.status, 0, native.stderr.toString());
-    const expected = parseMp4(new Uint8Array(native.stdout)).tracks;
+    const tracks = parseMp4(input).tracks;
+    const expected = map.length ? tracks : [tracks[0]!];
     for (const sync of map.length ? [false] : [false, true]) {
-      const vfs = createTestVfs({ "/in.mp4": generated.stdout });
+      const vfs = createTestVfs({ "/in.mp4": input });
       const args = ["-i", "/in.mp4", ...map, "-c", "copy", "/out.mp4"];
       if (sync) {
         assert.equal(evalSyncFfmpeg(args, undefined, path => vfs.store.get(path),

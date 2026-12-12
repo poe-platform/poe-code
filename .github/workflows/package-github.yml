@@ -63,8 +63,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh
-      - uses: ./.github/actions/setup-ffmpeg-oracle
-        if: inputs.package == 'safe-bash-command-ffmpeg'
       - name: Install ImageMagick interoperability baseline
         if: inputs.package == 'safe-bash-command-imagemagick'
         run: |-

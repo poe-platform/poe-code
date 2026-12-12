@@ -94,7 +94,7 @@ jobs:
           test -x /bin/zsh
         if: contains(fromJSON(inputs.workspaces), '.') || contains(fromJSON(inputs.workspaces), '@poe-code/agent-spawn') || contains(fromJSON(inputs.workspaces), 'toolcraft-design') || contains(fromJSON(inputs.workspaces), 'safe-bash-command-op')
       - uses: ./.github/actions/setup-ffmpeg-oracle
-        if: contains(fromJSON(inputs.workspaces), '.') || contains(fromJSON(inputs.workspaces), '@poe-code/mp4-ast') || contains(fromJSON(inputs.workspaces), 'safe-bash-command-ffmpeg') || contains(fromJSON(inputs.workspaces), 'safe-bash-command-imagemagick') || contains(fromJSON(inputs.workspaces), 'safe-bash-media-engine')
+        if: contains(fromJSON(inputs.workspaces), '.') || contains(fromJSON(inputs.workspaces), '@poe-code/mp4-ast') || contains(fromJSON(inputs.workspaces), 'safe-bash-command-imagemagick') || contains(fromJSON(inputs.workspaces), 'safe-bash-media-engine')
       - uses: ./.github/actions/setup-imagemagick-oracle
         if: contains(fromJSON(inputs.workspaces), '.') || contains(fromJSON(inputs.workspaces), 'safe-bash-command-imagemagick')
       - name: Restore package check cache

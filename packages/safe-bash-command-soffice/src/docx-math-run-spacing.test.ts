@@ -35,9 +35,9 @@ it("retains binary and unary operator spacing across run boundaries", () => {
 it("scales nested script spacing and reserves its full width", () => {
   const box = docxMathBox(node("oMath", [node("sSup", [node("e", [run("x")]), node("sup", [run("1"), run("1"), run("1")])]), run("2")]));
   const digits = box.runs.slice(1, 4);
-  assert.ok(Math.abs(digits[1]!.x - digits[0]!.x - 0.6 * 0.65) < 1e-9);
-  assert.ok(Math.abs(digits[2]!.x - digits[1]!.x - 0.6 * 0.65) < 1e-9);
-  assert.ok(Math.abs(box.runs[4]!.x - (digits[2]!.x + 0.5 * 0.65) - 0.1) < 1e-9);
+  assert.ok(Math.abs(digits[1]!.x - digits[0]!.x - 0.6 * 0.6) < 1e-9);
+  assert.ok(Math.abs(digits[2]!.x - digits[1]!.x - 0.6 * 0.6) < 1e-9);
+  assert.ok(Math.abs(box.runs[4]!.x - (digits[2]!.x + 0.5 * 0.6) - 0.1) < 1e-9);
 });
 
 for (const split of [false, true])

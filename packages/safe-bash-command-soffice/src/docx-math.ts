@@ -597,7 +597,9 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         const base = visit(children[0]!, size);
         place(base, 0, 0);
         for (const child of children.slice(1)) {
-          const script = visit(child, size * 0.65);
+          // Writer's index size is 60%; stop shrinking once the parent is
+          // at or below one third of the equation's normalized base size.
+          const script = visit(child, size > 1 / 3 ? size * 0.6 : size);
           const y = child.localName === "sup" ? Math.max(size * 0.5, base.ascent - size * 0.5) + script.descent : -Math.max(size * 0.25, base.descent) - script.ascent * 0.5;
           place(script, base.width + size * 0.05, y);
         }

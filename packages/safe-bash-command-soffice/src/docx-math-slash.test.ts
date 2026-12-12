@@ -64,7 +64,7 @@ it("keeps division spacing across OMML run boundaries and in smaller scripts", (
       assert.equal(result.exitCode, 0, result.stderr);
       const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs.slice(script ? 1 : 0);
       assert.equal(glyphs[1]!.fontName, "OpenSymbol");
-      assert.equal(glyphs[1]!.fontSize, script ? 7.8 : 12);
+      assert.equal(glyphs[1]!.fontSize, script ? 7.2 : 12);
       return glyphs.map(glyph => [glyph.unicode, glyph.fontName, glyph.matrix[4] - glyphs[0]!.matrix[4], glyph.baselineY]);
     });
     assert.deepEqual(placements[0], placements[1]);

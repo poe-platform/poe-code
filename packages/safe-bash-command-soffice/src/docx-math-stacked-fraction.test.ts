@@ -42,7 +42,7 @@ it(`preserves stacked fraction sizes and vertical spacing (${sample})`, async ()
     // Attached LibreOffice WASM PDFs retain 12pt at every fraction depth.
     for (const glyph of glyphs) {
       const script = sample === "scripts" && "12".includes(glyph.unicode);
-      assert.ok(Math.abs(glyph.fontSize - (script ? 7.8 : 12)) < 0.001, `${glyph.unicode}: ${glyph.fontSize}pt`);
+      assert.ok(Math.abs(glyph.fontSize - (script ? 7.2 : 12)) < 0.001, `${glyph.unicode}: ${glyph.fontSize}pt`);
       assert.equal(glyph.fontName, "xyzgp".includes(glyph.unicode) ? "Times-Italic" : "Times-Roman");
     }
     if (generated) assert.ok(display.glyphs.slice(0, 6).every(g => g.fontSize === 24));

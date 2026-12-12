@@ -1,12 +1,12 @@
 import { mkdirFusePath, readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { parseShell, ShellSyntaxError } from "../../src/shell/index.js";
 import { setup } from "./helpers.js";
 import { basicCommands, printfCommand } from "../../src/commands/basic.js";
 import { streamCommands } from "../../src/commands/streams.js";
+import { recordedNative } from "../helpers/recorded-native.js";
 
 for (const opening of ["((", "( ("]) test(`nested subshell file effects with ${opening}`, async () => {
   const { shell, fs } = setup({ cwd: "/work" });
@@ -93,7 +93,7 @@ for (const form of ["backtick", "dollar-parenthesis"] as const) {
       const substitution = form === "backtick" ? `\`${body}\`` : `$(${body})`;
       const source = quoted ? `printf '<%s>\\n' "${substitution}"` : `value=${substitution}; printf '<%s>\\n' "$value"`;
       const expected = form === "backtick" ? backtickValue : value;
-      const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+      const native = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" } });
       assert.equal(native.status, 0);
       assert.equal(native.stderr, "");
       assert.equal(native.stdout, `<${expected}>\n`);

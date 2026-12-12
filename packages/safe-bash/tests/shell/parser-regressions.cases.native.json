@@ -1,0 +1,62 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=`printf %s 'a\\\\\\nb'`; printf '<%s>\\\\n' \\\"$value\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PGFiPgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=`printf %s 'a\\\\\\\\\\nb'`; printf '<%s>\\\\n' \\\"$value\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PGFcCmI+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=`printf %s 'a\\\\\\\\\\\\\\nb'`; printf '<%s>\\\\n' \\\"$value\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PGFcYj4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf '<%s>\\\\n' \\\"`printf %s 'a\\\\\\nb'`\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PGFiPgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf '<%s>\\\\n' \\\"`printf %s 'a\\\\\\\\\\nb'`\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PGFcCmI+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf '<%s>\\\\n' \\\"`printf %s 'a\\\\\\\\\\\\\\nb'`\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PGFcYj4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=$(printf %s 'a\\\\\\nb'); printf '<%s>\\\\n' \\\"$value\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PGFcCmI+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=$(printf %s 'a\\\\\\\\\\nb'); printf '<%s>\\\\n' \\\"$value\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PGFcXApiPgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=$(printf %s 'a\\\\\\\\\\\\\\nb'); printf '<%s>\\\\n' \\\"$value\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PGFcXFwKYj4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf '<%s>\\\\n' \\\"$(printf %s 'a\\\\\\nb')\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PGFcCmI+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf '<%s>\\\\n' \\\"$(printf %s 'a\\\\\\\\\\nb')\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PGFcXApiPgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf '<%s>\\\\n' \\\"$(printf %s 'a\\\\\\\\\\\\\\nb')\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PGFcXFwKYj4K",
+    "stderr": "",
+    "status": 0
+  }
+}

@@ -939,8 +939,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   const embeddedFonts = new Map<Uint8Array, ReturnType<typeof doc.embedFont>>();
   let cjkFont: ReturnType<typeof doc.embedFont> | undefined;
   const runFont = (family?: DocxFontFamily | ReturnType<typeof docxEmbeddedFont>, bold = false, italic = false, text = "") => {
+    if (archival && family === "Arial") family = "Helvetica";
     if (archival && family === "Times New Roman") family = "Times-Roman";
-    let embedded = typeof family === "object" ? family : family === "Times New Roman" || family === "NotoSerif" || family === "Caladea" || family === "Carlito" ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family) : undefined;
+    let embedded = typeof family === "object" ? family : family === "Times New Roman" || family === "Arial" || family === "NotoSerif" || family === "Caladea" || family === "Carlito" ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family) : undefined;
     for (const character of text) {
       if (encodeWinAnsiChar(character) !== 63 || character === "?") continue;
       const selected = typeof family === "object" ? family : docxPdfFont(character, bold, italic, family);

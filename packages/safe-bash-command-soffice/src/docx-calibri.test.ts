@@ -35,7 +35,7 @@ for (const mode of ["command", "sync"] as const) {
     assert.equal(pdf.pageCount, 1);
     assert.equal(glyphs.map(g => g.unicode).join("").split(" ").join(""), "Fontmetricmarker");
     assert.ok(glyphs.every(g => g.fontSize === 12));
-    assert.ok(glyphs.every(g => g.fontName?.endsWith(font === "calibri" ? "Carlito-Regular" : "Helvetica")));
+    assert.ok(glyphs.every(g => g.fontName?.endsWith(font === "calibri" ? "Carlito-Regular" : "LiberationSans")));
     assert.equal(new Set(glyphs.map(g => g.baselineY)).size, width === "wrap98" && font === "arial" ? 2 : 1);
     if (width === "font") {
       // Independent LibreOffice WASM PDF measurements supplied with the fixture.

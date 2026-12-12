@@ -154,6 +154,7 @@ export class RetainedPdf {
     await this.append(`ET\n/ShapedLine${this.shapedLineCount++} Do\nBT\n`);
   }
   async text(value: string, heading: boolean, size: number, italic = false, family?: DocxFontFamily | ParsedTrueTypeFont): Promise<number> {
+    if (this.archival && family === "Arial") family = "Helvetica";
     if (this.archival && family === "Times New Roman") family = "Times-Roman";
     // Preserve standard faces; embed supported Unicode and validate CJK coverage.
     const name = docxFontName(typeof family === "object" ? undefined : family, heading, italic);

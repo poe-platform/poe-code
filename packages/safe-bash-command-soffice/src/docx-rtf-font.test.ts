@@ -35,7 +35,7 @@ async function convert(body: string, styles = "", parts: Record<string, string> 
   assert.deepEqual(files.get("/input.docx"), source);
   return files.get("/input.rtf")!;
 }
-for (const [font, family] of [["Arial", "Helvetica"], ["Calibri", "Carlito"], ["Cambria", "Caladea"]]) {
+for (const [font, family] of [["Arial", "Arial"], ["Calibri", "Carlito"], ["Cambria", "Caladea"]]) {
   it(`retains authored ${font} through the RTF font table and run selections`, async () => {
     const output = await convert(`<w:p>${run("Text", font)}</w:p>`);
     assert.ok(new TextDecoder().decode(output).includes(`${font};`));
@@ -47,7 +47,7 @@ it("retains mixed families and resets to inherited document and paragraph defaul
     '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/></w:rPr></w:rPrDefault></w:docDefaults>' +
     '<w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:rFonts w:ascii="Cambria"/></w:rPr></w:style>' +
     '<w:style w:type="paragraph" w:styleId="Derived"><w:basedOn w:val="Base"/></w:style>');
-  assert.deepEqual(runs(output), [["A", "Helvetica"], ["B", "Carlito"], ["C", "Helvetica"], ["D", "Caladea"], ["E", "Helvetica"], ["F", "Caladea"]]);
+  assert.deepEqual(runs(output), [["A", "Arial"], ["B", "Carlito"], ["C", "Arial"], ["D", "Caladea"], ["E", "Arial"], ["F", "Caladea"]]);
 });
 
 it("resolves character styles and Latin theme defaults before writing RTF selections", async () => {
@@ -63,18 +63,18 @@ it("resolves character styles and Latin theme defaults before writing RTF select
 it("preserves Unicode and font switches across storage chunks", async () => {
   const text = "é".repeat(8191) + "😀";
   const output = await convert(`<w:p>${run(text, "Arial")}${run("B", "Calibri")}${run("C")}</w:p>`);
-  assert.deepEqual(runs(output), [...text].map(char => [char, "Helvetica"]).concat([["B", "Carlito"], ["C", "Helvetica"]]));
+  assert.deepEqual(runs(output), [...text].map(char => [char, "Arial"]).concat([["B", "Carlito"], ["C", "Helvetica"]]));
 });
 
-for (const [font, family] of [["Courier New", "Courier"], ["Times New Roman", "Times New Roman"], ["Arial", "Helvetica"]]) {
+for (const [font, family] of [["Courier New", "Courier"], ["Times New Roman", "Times New Roman"], ["Arial", "Arial"]]) {
   it(`declares table-only ${font} and preserves the Arial control`, async () => {
     const output = await convert(`<w:tbl><w:tr><w:tc><w:p>${run("A", font)}</w:p></w:tc><w:tc><w:p>${run("B", "Arial")}</w:p></w:tc></w:tr></w:tbl>`);
     assert.ok(new TextDecoder().decode(output).includes(`${font};`));
     assert.ok(new TextDecoder().decode(output).includes("Arial;"));
-    assert.deepEqual(runs(output).filter(([text]) => text !== "\t"), [["A", family], ["B", "Helvetica"]]);
+    assert.deepEqual(runs(output).filter(([text]) => text !== "\t"), [["A", family], ["B", "Arial"]]);
   });
 }
 it("declares a family first encountered in a later table cell after body text", async () => {
   const output = await convert(`<w:p>${run("A", "Arial")}</w:p><w:tbl><w:tr><w:tc><w:p>${run("B", "Arial")}</w:p></w:tc><w:tc><w:p>${run("C", "Courier New")}</w:p></w:tc></w:tr><w:tr><w:tc><w:p>${run("D", "Times New Roman")}</w:p></w:tc></w:tr></w:tbl>`);
-  assert.deepEqual(runs(output).filter(([text]) => text !== "\t"), [["A", "Helvetica"], ["B", "Helvetica"], ["C", "Courier"], ["D", "Times New Roman"]]);
+  assert.deepEqual(runs(output).filter(([text]) => text !== "\t"), [["A", "Arial"], ["B", "Arial"], ["C", "Courier"], ["D", "Times New Roman"]]);
 });

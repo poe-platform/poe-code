@@ -50,7 +50,7 @@ for (const route of ["command", "file", "sync"] as const) {
     assert.deepEqual(lines, ["Font metric", "marker repeats", "here"]);
   });
   // Existing column tests cover this same 80-paragraph input on all five routes.
-  if (route === "command") for (const [fixture, pages, font] of [["../columns-one", 4, "NotoSerif-Regular"], ["columns-existing-arial", 3, "Helvetica"]] as const)
+  if (route === "command") for (const [fixture, pages, font] of [["../columns-one", 4, "NotoSerif-Regular"], ["columns-existing-arial", 3, "LiberationSans"]] as const)
     it(`preserves theme ${fixture} reference pagination (${route})`, async () => {
       const pdf = await convert(new Uint8Array(readFileSync(new URL(`./fixtures/aptos-fallback/${fixture}.docx`, import.meta.url))), route);
       assert.equal(pdf.pageCount, pages);
@@ -61,7 +61,7 @@ for (const route of ["command", "file", "sync"] as const) {
   it(`uses honest styled fallback faces for Aptos Display and preserves Arial and Calibri (${route})`, async () => {
     const cases = [["Aptos Display", "", "NotoSerif-Regular"], ["Aptos", "<w:b/>", "NotoSerif-Bold"],
       ["Aptos", "<w:i/>", "NotoSerif-Italic"], ["Aptos", "<w:b/><w:i/>", "NotoSerif-BoldItalic"],
-      ["Arial", "", "Helvetica"], ["Calibri", "", "Carlito-Regular"]] as const;
+      ["Arial", "", "LiberationSans"], ["Calibri", "", "Carlito-Regular"]] as const;
     const body = cases.map(([family, properties]) => `<w:p><w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/>${properties}</w:rPr><w:t>Marker</w:t></w:r></w:p>`).join("");
     const input = createStoredZipArchive({ "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`) });
     const glyphs = (await convert(input, route)).getPage(0).evaluateDisplayList().glyphs;

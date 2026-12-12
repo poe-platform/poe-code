@@ -14,13 +14,13 @@ const fonts = new Map<string, ParsedTrueTypeFont>();
 let japanese: ResolvedPageFont | undefined;
 
 export function docxEmbeddedFont(style: keyof typeof calcFontData, family?: DocxFontFamily): ParsedTrueTypeFont {
-  const data = family === "Times New Roman" ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "NotoSerif" ? docxNotoSerifFontData : family === "Carlito" ? pptxCarlitoFontData : family === "Caladea" ? docxCaladeaFontData : undefined;
+  const data = family === "Arial" ? calcFontData : family === "Times New Roman" ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "NotoSerif" ? docxNotoSerifFontData : family === "Carlito" ? pptxCarlitoFontData : family === "Caladea" ? docxCaladeaFontData : undefined;
   const key = data && (style !== "Unicode" || family === "Courier") ? `${family}${style}` : style;
   let font = fonts.get(key);
   if (!font) {
     const bytes = readZipArchiveEntries(Uint8Array.from(atob((style === "Unicode" && family === "Courier" ? docxMonoUnicodeFontData : data && style !== "Unicode" ? data[style] : calcFontData[style]).zip), char => char.charCodeAt(0))).get("font.ttf")!;
     font = parseTrueTypeFont(bytes);
-    if (family === "Times New Roman" && style !== "Unicode") {
+    if ((family === "Arial" || family === "Times New Roman") && style !== "Unicode") {
       // Keep the existing WinAnsi advances, including symbols whose Liberation
       // metrics differ from the standard face, while embedding the matching outlines.
       const parsed = font, widths = new Map<number, number>();
@@ -51,7 +51,7 @@ export function docxPdfFont(character: string, bold: boolean, italic: boolean, f
     cp >= 0x370 && cp <= 0x52f && !(cp >= 0x483 && cp <= 0x489) ||
     cp >= 0x1e00 && cp <= 0x1fff || cp >= 0x2010 && cp <= 0x2027 || cp >= 0x2030 && cp <= 0x2bff;
   if (simple) {
-    if (family !== "Times New Roman" && family !== "NotoSerif" && family !== "Caladea" && family !== "Carlito" && (encodeWinAnsiChar(character) !== 63 || character === "?")) return "standard";
+    if (family !== "Times New Roman" && family !== "Arial" && family !== "NotoSerif" && family !== "Caladea" && family !== "Carlito" && (encodeWinAnsiChar(character) !== 63 || character === "?")) return "standard";
     const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
     let font = docxEmbeddedFont(style, family);
     if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) {

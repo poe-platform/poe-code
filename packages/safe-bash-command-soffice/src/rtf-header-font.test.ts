@@ -10,9 +10,9 @@ import { createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileC
 // Each header baseline is 47.20pt and each body baseline is 83.25pt.
 const cases = [
   {name: "implicit", header: String.raw`{\header\pard HEADER marker\par}`, fonts: ["Times-Roman"]},
-  {name: "explicit sans", header: String.raw`{\header\pard\f0 HEADER marker\par}`, fonts: ["Helvetica"]},
-  {name: "explicit serif", header: String.raw`{\header\pard\f1 HEADER marker\par}`, fonts: ["Times-Roman"]},
-  {name: "nested font scope", header: String.raw`{\header\pard HEADER {\f0 mark}er\par}`, fonts: ["Times-Roman", "Helvetica", "Times-Roman"]},
+  {name: "explicit sans", header: String.raw`{\header\pard\f0 HEADER marker\par}`, fonts: ["LiberationSans"]},
+  {name: "explicit serif", header: String.raw`{\header\pard\f1 HEADER marker\par}`, fonts: ["LiberationSerif"]},
+  {name: "nested font scope", header: String.raw`{\header\pard HEADER {\f0 mark}er\par}`, fonts: ["Times-Roman", "LiberationSans", "Times-Roman"]},
   {name: "three pages with footer", header: String.raw`{\header\pard HEADER marker\par}{\footer\pard FOOTER marker\par}`, fonts: ["Times-Roman"], third: true},
   {name: "no header", header: "", fonts: []}
 ];
@@ -47,7 +47,7 @@ for (const mode of ["sync", "async", "command", "file"] as const) {
       const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
       const body = glyphs.filter(g => Math.abs(792 - g.baselineY - 83.25) < 0.01);
       assert.equal(body.map(g => g.unicode).join(""), ["First page", "Second page", "Third page"][page]);
-      assert.ok(body.every(g => g.fontName === "Helvetica" && g.fontSize === 12));
+      assert.ok(body.every(g => g.fontName === "LiberationSans" && g.fontSize === 12));
       const header = glyphs.filter(g => 792 - g.baselineY < 72);
       assert.equal(header.map(g => g.unicode).join(""), fixture.header ? "HEADER marker" : "");
       assert.ok(header.every(g => Math.abs(792 - g.baselineY - 47.2) < 0.01 && g.fontSize === 12));

@@ -189,7 +189,7 @@ export class DocxStoryLines<Image = never> {
     if (this.style.size !== style.size || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.strike !== style.strike || this.style.color !== style.color || this.style.fontFamily !== style.fontFamily) {
       this.flushText(); this.textX = this.width; this.style = style;
     }
-    const font = style.fontFamily === "Caladea" || style.fontFamily === "Carlito" || style.fontFamily === "NotoSerif"
+    const font = style.fontFamily === "Arial" || style.fontFamily === "Caladea" || style.fontFamily === "Carlito" || style.fontFamily === "NotoSerif"
       ? docxEmbeddedFont(style.bold ? style.italic ? "BoldItalic" : "Bold" : style.italic ? "Italic" : "Regular", style.fontFamily) : docxFontName(style.fontFamily, !!style.bold, !!style.italic);
     const size = style.size ?? 11;
     for (const character of text) {

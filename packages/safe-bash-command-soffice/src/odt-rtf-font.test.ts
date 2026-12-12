@@ -36,7 +36,7 @@ async function convert(source: Uint8Array) {
     return await readFuseFile(filesystem, "/input.rtf");
   } finally { await filesystem.destroy(); }
 }
-for (const [name, family] of [["calibri", "Carlito"], ["cambria", "Caladea"], ["courier", "Courier"], ["times", "Times-Roman"]]) {
+for (const [name, family] of [["calibri", "Carlito"], ["cambria", "Caladea"], ["courier", "Courier"], ["times", "Times New Roman"]]) {
   it(`preserves the supplied ${name} ODT font and 12pt size in RTF`, async () => {
     const source = new Uint8Array(await readFile(new URL(`./fixtures/odt-rtf-font-${name}.odt`, import.meta.url)));
     const actual = runs(await convert(source));
@@ -49,5 +49,5 @@ it("preserves mixed paragraph families, nested overrides, and restored inherited
     <style:style style:name="Body" style:family="paragraph"><style:text-properties fo:font-family="Calibri" fo:font-size="12pt"/></style:style>
     ${["Cambria", "Courier New", "Times New Roman", "Arial"].map((font, id) => `<style:style style:name="F${id}" style:family="text"><style:text-properties fo:font-family="${font}"/></style:style>`).join("")}
     </office:automatic-styles><office:body><office:text><text:p text:style-name="Body">A<text:span text:style-name="F0">B<text:span text:style-name="F1">C</text:span>D</text:span>E<text:span text:style-name="F2">F</text:span><text:span text:style-name="F3">G</text:span>H</text:p></office:text></office:body></office:document-content>`)});
-  assert.deepEqual(runs(await convert(source)), [["A", "Carlito", 12], ["B", "Caladea", 12], ["C", "Courier", 12], ["D", "Caladea", 12], ["E", "Carlito", 12], ["F", "Times-Roman", 12], ["G", "Helvetica", 12], ["H", "Carlito", 12]]);
+  assert.deepEqual(runs(await convert(source)), [["A", "Carlito", 12], ["B", "Caladea", 12], ["C", "Courier", 12], ["D", "Caladea", 12], ["E", "Carlito", 12], ["F", "Times New Roman", 12], ["G", "Arial", 12], ["H", "Carlito", 12]]);
 });

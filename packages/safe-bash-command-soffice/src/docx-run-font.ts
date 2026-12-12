@@ -1,6 +1,6 @@
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 
-export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman", "Caladea", "Carlito", "NotoSerif", "Times New Roman"] as const;
+export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman", "Caladea", "Carlito", "NotoSerif", "Times New Roman", "Arial"] as const;
 export type DocxFontFamily = typeof docxFontFamilies[number];
 
 export function docxThemeFont(name: string | undefined, fallback: string | undefined, theme?: {major?: string | undefined; minor?: string | undefined}): string | undefined {
@@ -16,7 +16,8 @@ export function docxRunFont(ascii?: string, hAnsi?: string, asciiTheme?: string,
   const family = (name: string): DocxFontFamily => {
     switch (name.trim().toLowerCase()) {
       case "aptos": case "aptos display": return "NotoSerif";
-      case "arial": case "helvetica": case "liberation sans": return "Helvetica";
+      case "arial": return "Arial";
+      case "helvetica": case "liberation sans": return "Helvetica";
       case "calibri": case "calibri light": case "carlito": return "Carlito";
       case "courier new": case "courier": case "liberation mono": return "Courier";
       case "cambria": case "caladea": return "Caladea";
@@ -26,6 +27,7 @@ export function docxRunFont(ascii?: string, hAnsi?: string, asciiTheme?: string,
     }
   };
   const first = ascii === undefined ? undefined : family(ascii), second = hAnsi === undefined ? undefined : family(hAnsi);
+  if (first === "Arial" && second === "Helvetica" || first === "Helvetica" && second === "Arial") return "Arial";
   if (first && second && first !== second) throw new Error("Unsupported DOCX run font: mixed ASCII and hAnsi families");
   return first ?? second;
 }

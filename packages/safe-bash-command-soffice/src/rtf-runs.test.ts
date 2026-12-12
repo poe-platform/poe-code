@@ -83,10 +83,10 @@ it("keeps run offsets across retained pages and separates multiple RTF inputs", 
 
 for (const mode of ["sync", "async", "command"] as const) {
   for (const [name, body, expected] of [
-    ["serif fixture", String.raw`\f0\fs24 Font marker`, [["Font marker", "Times-Roman"]]],
+    ["serif fixture", String.raw`\f0\fs24 Font marker`, [["Font marker", "LiberationSerif"]]],
     ["mono fixture", String.raw`\f1\fs24 Font marker`, [["Font marker", "LiberationMono"]]],
-    ["scoped selections", String.raw`\f0 Wi{\f1 Wi{\f2 Wi}Wi}Wi\f2 Wi`, [["Wi", "Times-Roman"], ["Wi", "LiberationMono"], ["Wi", "Helvetica"], ["Wi", "LiberationMono"], ["Wi", "Times-Roman"], ["Wi", "Helvetica"]]],
-    ["default and plain reset", String.raw`Wi{\f1 Wi\plain Wi}Wi`, [["Wi", "Times-Roman"], ["Wi", "LiberationMono"], ["WiWi", "Times-Roman"]]]
+    ["scoped selections", String.raw`\f0 Wi{\f1 Wi{\f2 Wi}Wi}Wi\f2 Wi`, [["Wi", "LiberationSerif"], ["Wi", "LiberationMono"], ["Wi", "LiberationSans"], ["Wi", "LiberationMono"], ["Wi", "LiberationSerif"], ["Wi", "LiberationSans"]]],
+    ["default and plain reset", String.raw`Wi{\f1 Wi\plain Wi}Wi`, [["Wi", "LiberationSerif"], ["Wi", "LiberationMono"], ["WiWi", "LiberationSerif"]]]
   ] as const) it(`preserves RTF font families and advances: ${name} (${mode})`, async () => {
     const input = new TextEncoder().encode(String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Times New Roman;}{\f1 Courier New;}{\f2 Arial;}}${body}\par}`);
     let output: Uint8Array;
@@ -110,11 +110,11 @@ for (const mode of ["sync", "async", "command"] as const) {
     }
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => [...text].map(char => [char, font])));
-    // Standard font AFM widths: W/i distinguish proportional serif/sans and fixed pitch.
+    // Embedded fallback font widths: W/i distinguish proportional serif/sans and fixed pitch.
     for (let index = 0; index < glyphs.length - 1; index++) {
       const glyph = glyphs[index]!;
       if (glyph.unicode !== "W" && glyph.unicode !== "i") continue;
-      const width = glyph.fontName === "LiberationMono" ? 600 : glyph.unicode === "W" ? 944 : glyph.fontName === "Times-Roman" ? 278 : 222;
+      const width = glyph.fontName === "LiberationMono" ? 600 : glyph.unicode === "W" ? 944 : glyph.fontName === "LiberationSerif" ? 278 : 222;
       assert.ok(Math.abs(glyphs[index + 1]!.matrix[4] - glyph.matrix[4] - width * 12 / 1000) < 0.02);
     }
   });

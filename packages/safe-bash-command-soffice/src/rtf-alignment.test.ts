@@ -50,7 +50,7 @@ for (const mode of ["sync", "async", "command"] as const) {
   it(`centers the supplied RTF paragraph without changing its text or font (${mode})`, async () => {
     const line = (await convert(fixture))[0]![0]!;
     assert.equal(line.map(g => g.unicode).join(""), "Centered marker");
-    assert.ok(line.every(g => g.fontSize === 12 && g.fontName === "Helvetica"));
+    assert.ok(line.every(g => g.fontSize === 12 && g.fontName === "LiberationSans"));
     assert.ok(Math.abs((line[0]!.bbox[0] + line.at(-1)!.bbox[2]) / 2 - 306) < 0.02);
     // The supplied LibreOffice WASM PDF starts at 261.1 pt (Arial 12).
     assert.ok(Math.abs(line[0]!.bbox[0] - 261.1) < 0.2);

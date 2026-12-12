@@ -55,7 +55,7 @@ for (const route of ["command", "async", "sync"] as const) {
       assert.ok(Math.abs(glyph.fontSize - (supertext || subtext ? 7 : 12)) < (subtext ? 0.06 : 0.001), `${glyph.unicode} size: ${glyph.fontSize}`);
       assert.ok(name === "nested groups and resets" && supertext ? glyph.baselineY > baseline : Math.abs(glyph.baselineY - baseline - (supertext ? 4.75 : subtext ? -1 : 0)) < 0.001, `${glyph.unicode} baseline shift: ${glyph.baselineY - baseline}`);
       if (name === "nested groups and resets") {
-        assert.equal(glyph.fontName, glyph.unicode === "G" ? "Helvetica" : "LiberationMono-BoldItalic");
+        assert.equal(glyph.fontName, glyph.unicode === "G" ? "LiberationSans" : "LiberationMono-BoldItalic");
         assert.deepEqual([glyph.color.r, glyph.color.g, glyph.color.b], glyph.unicode === "G" ? [0, 0, 0] : [1, 0, 0]);
       }
     }

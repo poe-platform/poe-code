@@ -52,14 +52,14 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily">>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
+export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily">>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
   let needed = direction === "rtl";
   for (const char of text) if (isComplexScript(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
   if (!needed) return undefined;
   if (text.length > 65536) throw new RangeError("Word PDF bidi paragraph working limit exceeded");
   if (styles.length > 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
-  const embedding = bidi.getEmbeddingLevels(text, direction);
-  const byteOffsets = new Uint32Array(text.length + 1), indices = new Map<number, number>();
+  const byteOffsets: number[] = [], indices = new Map<number, number>();
+  let rendered = "";
   const selected: {font: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number; complexScript: boolean}[] = [];
   let byte = 0, styleIndex = 0;
   let previousComplex = false, previousStyle: T | undefined;
@@ -72,19 +72,29 @@ export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" |
     // selection, preserve the existing fallback-space metrics.
     const complex: boolean = isComplexScript(cp) || char === " " && (style?.fontFamilyCs === "DejaVu Sans" || style?.sizeCs !== undefined && style.sizeCs !== (style.size ?? (heading ? 18 : 11))) && previousComplex && style === previousStyle;
     previousComplex = complex; previousStyle = style;
-    const complexScript: boolean = isComplexScript(cp) || char === " " && !!selected[i - 1]?.complexScript && style === selected[i - 1]?.style;
+    const complexScript: boolean = isComplexScript(cp) || char === " " && !!selected[rendered.length - 1]?.complexScript && style === selected[rendered.length - 1]?.style;
+    const display = style?.smallCaps ? (style.turkishCase ? char.toLocaleUpperCase("tr") : char.toUpperCase()) : char;
     const bold = style?.bold ?? heading, italic = !!style?.italic;
-    const simple = complex || control(cp) ? docxEmbeddedFont(style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily) : docxPdfFont(char, bold, italic, style?.fontFamily);
+    const simple = complex || control(cp) ? docxEmbeddedFont(style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily) : docxPdfFont(display, bold, italic, style?.fontFamily);
     const font = typeof simple !== "string" ? simple : simple === "standard"
       ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : docxEmbeddedFont("Unicode", style?.fontFamily);
-    if (!control(cp) && !font.getGlyphId(cp) && char.trim()) throw new PdfError("E_CAPABILITY", `Word PDF has no supported font for U+${cp.toString(16).toUpperCase()}`);
-    const size = docxScript((complex ? style?.sizeCs : undefined) ?? style?.size ?? (heading ? 18 : 11), style?.verticalAlign, bold, italic, style?.fontFamily).size;
+    for (const character of display) {
+      const codePoint = character.codePointAt(0)!;
+      if (!control(codePoint) && !font.getGlyphId(codePoint) && character.trim()) throw new PdfError("E_CAPABILITY", `Word PDF has no supported font for U+${codePoint.toString(16).toUpperCase()}`);
+    }
+    const size = docxScript((complex ? style?.sizeCs : undefined) ?? style?.size ?? (heading ? 18 : 11), style?.verticalAlign, bold, italic, style?.fontFamily).size * (display !== char ? 0.8 : 1);
     // Writer synthesizes complex-script italic on the regular Arabic face.
     const skew = complex && style?.italicCs ? 0.3462535606 : 0;
-    indices.set(byte, i);
-    for (let j = 0; j < char.length; j++) {byteOffsets[i + j] = byte; selected[i + j] = {font, style, size, skew, complexScript};}
+    // Rendered capitals may expand (ß → SS); every rendered code unit keeps
+    // its authored UTF-8 offset for style selection and line wrapping.
+    indices.set(byte, rendered.length);
+    for (let j = 0; j < display.length; j++) {byteOffsets.push(byte); selected.push({font, style, size, skew, complexScript});}
+    rendered += display;
+    if (rendered.length > 65536) throw new RangeError("Word PDF bidi paragraph working limit exceeded");
     byte += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4; i += char.length;
   }
+  text = rendered;
+  const embedding = bidi.getEmbeddingLevels(text, direction);
   byteOffsets[text.length] = byte; indices.set(byte, text.length);
   const shape = (first: number, end: number) => {
     const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number}[] = [];

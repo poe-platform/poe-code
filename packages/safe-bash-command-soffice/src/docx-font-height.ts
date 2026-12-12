@@ -160,7 +160,7 @@ export function rtfSubscript(size: number, bold: boolean, italic: boolean, famil
 
 /** Ordinary Word scripts share one paint size across measurement, glyphs and decoration. */
 export function docxScript(size: number, alignment: "superscript" | "subscript" | undefined, bold = false, italic = false, family: DocxFontFamily = "Helvetica") {
-  if (alignment === "subscript") return {size: size * 0.65, baselineRise: -size * 0.2};
+  if (alignment === "subscript") return rtfSubscript(size, bold, italic, family);
   if (alignment === "superscript") return rtfSuperscript(size, bold, italic, family);
   return {size, baselineRise: 0};
 }

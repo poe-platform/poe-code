@@ -1,0 +1,128 @@
+[
+  {
+    "name": "docx-script-scale-next-arial-8-baseline",
+    "size": 8.0,
+    "baseline": 708.75,
+    "scriptBaseline": 708.75,
+    "nextBaseline": 682.9
+  },
+  {
+    "name": "docx-script-scale-next-arial-8-subscript",
+    "size": 4.6,
+    "baseline": 708.75,
+    "scriptBaseline": 708.05,
+    "nextBaseline": 682.9
+  },
+  {
+    "name": "docx-script-scale-next-arial-12-baseline",
+    "size": 12.0,
+    "baseline": 708.75,
+    "scriptBaseline": 708.75,
+    "nextBaseline": 682.9
+  },
+  {
+    "name": "docx-script-scale-next-arial-12-subscript",
+    "size": 7.0,
+    "baseline": 708.75,
+    "scriptBaseline": 707.75,
+    "nextBaseline": 682.9
+  },
+  {
+    "name": "docx-script-scale-next-arial-24-baseline",
+    "size": 24.0,
+    "baseline": 697.45,
+    "scriptBaseline": 697.45,
+    "nextBaseline": 667.05
+  },
+  {
+    "name": "docx-script-scale-next-arial-24-subscript",
+    "size": 13.9,
+    "baseline": 697.45,
+    "scriptBaseline": 695.25,
+    "nextBaseline": 667.05
+  },
+  {
+    "name": "docx-script-scale-next-times-8-baseline",
+    "size": 8.0,
+    "baseline": 708.75,
+    "scriptBaseline": 708.75,
+    "nextBaseline": 682.9
+  },
+  {
+    "name": "docx-script-scale-next-times-8-subscript",
+    "size": 4.6,
+    "baseline": 708.75,
+    "scriptBaseline": 708.05,
+    "nextBaseline": 682.9
+  },
+  {
+    "name": "docx-script-scale-next-times-12-baseline",
+    "size": 12.0,
+    "baseline": 708.75,
+    "scriptBaseline": 708.75,
+    "nextBaseline": 682.85
+  },
+  {
+    "name": "docx-script-scale-next-times-12-subscript",
+    "size": 7.0,
+    "baseline": 708.75,
+    "scriptBaseline": 707.65,
+    "nextBaseline": 682.85
+  },
+  {
+    "name": "docx-script-scale-next-times-24-baseline",
+    "size": 24.0,
+    "baseline": 697.6,
+    "scriptBaseline": 697.6,
+    "nextBaseline": 667.05
+  },
+  {
+    "name": "docx-script-scale-next-times-24-subscript",
+    "size": 13.9,
+    "baseline": 697.6,
+    "scriptBaseline": 695.4,
+    "nextBaseline": 667.05
+  },
+  {
+    "name": "docx-script-scale-next-mono-8-baseline",
+    "size": 8.0,
+    "baseline": 708.75,
+    "scriptBaseline": 708.75,
+    "nextBaseline": 682.9
+  },
+  {
+    "name": "docx-script-scale-next-mono-8-subscript",
+    "size": 4.6,
+    "baseline": 708.75,
+    "scriptBaseline": 707.75,
+    "nextBaseline": 682.9
+  },
+  {
+    "name": "docx-script-scale-next-mono-12-baseline",
+    "size": 12.0,
+    "baseline": 708.75,
+    "scriptBaseline": 708.75,
+    "nextBaseline": 681.7
+  },
+  {
+    "name": "docx-script-scale-next-mono-12-subscript",
+    "size": 7.0,
+    "baseline": 708.75,
+    "scriptBaseline": 707.25,
+    "nextBaseline": 681.7
+  },
+  {
+    "name": "docx-script-scale-next-mono-24-baseline",
+    "size": 24.0,
+    "baseline": 700.0,
+    "scriptBaseline": 700.0,
+    "nextBaseline": 667.5
+  },
+  {
+    "name": "docx-script-scale-next-mono-24-subscript",
+    "size": 13.9,
+    "baseline": 700.0,
+    "scriptBaseline": 697.0,
+    "nextBaseline": 667.5
+  }
+]

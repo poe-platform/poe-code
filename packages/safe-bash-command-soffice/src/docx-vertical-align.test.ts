@@ -31,7 +31,7 @@ function verify(bytes: Uint8Array, repeat = 1) {
       assert.ok(baseline, "each script remains near its surrounding baseline");
       if (script) {
         assert.ok(glyph.fontSize < 9, "script glyphs must be smaller");
-        assert.ok((glyph.baselineY - baseline.baselineY) * script > 2, "script baseline must move in the requested direction");
+        assert.ok((glyph.baselineY - baseline.baselineY) * script > 0.8, "script baseline must move in the requested direction");
         assert.equal(glyph.fontName, script > 0 ? "Helvetica-Bold" : "Helvetica-Oblique");
       } else assert.equal(glyph.fontSize, 11, "explicit reset and adjacent runs retain baseline size");
       if (!script && repeat === 1) assert.equal(glyph.baselineY, 720, "baseline resets must not inherit the preceding script's rise");
@@ -55,8 +55,8 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) for (const alignment o
     assert.equal(glyphs.map(g => g.unicode).join(""), "BeforeTargetResetAfter");
     assert.ok([...glyphs.slice(0, 6), ...glyphs.slice(12)].every(g => g.baselineY === 720 && g.fontSize === 11));
     for (const glyph of glyphs.slice(6, 12)) {
-      assert.equal(glyph.fontSize, alignment === "baseline" ? 11 : alignment === "superscript" ? 6.4 : 7.15);
-      assert.equal(glyph.baselineY, alignment === "superscript" ? 724.45 : alignment === "subscript" ? 717.8 : 720);
+      assert.equal(glyph.fontSize, alignment === "baseline" ? 11 : 6.4);
+      assert.equal(glyph.baselineY, alignment === "superscript" ? 724.45 : alignment === "subscript" ? 719.1 : 720);
     }
   });
 }

@@ -936,7 +936,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             } else {
               // Ordinary text keeps its rounded total height; retain the band below
               // its baseline so another face can contribute a taller ascent.
-              descent = Math.max(descent, frameMetrics ? frameMetrics.descent : math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, textAscent, textDescent)) : active?.verticalAlign === "subscript" ? (0.65 * 0.25 + 0.2) * runSize : Math.round(runHeight * 20) / 20 - docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
+              descent = Math.max(descent, frameMetrics ? frameMetrics.descent : math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, textAscent, textDescent)) : Math.round(runHeight * 20) / 20 - docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
               natural = Math.max(natural, runHeight, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) + descent : 0, math ? Math.max(textAscent + textDescent, (math.ascent + math.descent) * runSize) : 0);
               ascent = Math.max(ascent, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : frameMetrics ? frameMetrics.ascent
                 : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, textAscent, textDescent)) : docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) + ascentOffset);

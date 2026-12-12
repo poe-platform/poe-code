@@ -59,7 +59,8 @@ try {
       declaration: true,
       outDir: "dist",
       rootDir: "src",
-      typeRoots: [path.join(repoRoot, "node_modules", "@types")]
+      typeRoots: [path.join(repoRoot, "node_modules", "@types")],
+      types: ["node"]
     },
     include: ["src"]
   });
@@ -137,7 +138,8 @@ export const root = defineGroup({
       module: "NodeNext",
       moduleResolution: "NodeNext",
       noEmit: true,
-      typeRoots: [path.join(repoRoot, "node_modules", "@types")]
+      typeRoots: [path.join(repoRoot, "node_modules", "@types")],
+      types: ["node"]
     },
     include: ["consumer.ts"]
   });
@@ -190,7 +192,8 @@ await disposed;
       declaration: true,
       emitDeclarationOnly: true,
       outDir: "declaration-dist",
-      typeRoots: [path.join(repoRoot, "node_modules", "@types")]
+      typeRoots: [path.join(repoRoot, "node_modules", "@types")],
+      types: ["node"]
     },
     include: ["consumer-declaration.ts"]
   });

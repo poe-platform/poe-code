@@ -53,8 +53,9 @@ it(`${mode} matches WASM note justification spacing: ${name}`, async () => {
       assert.ok(error < 0.5, `line ${index} visible glyph X error: ${error}pt`);
       // The original long controls straddle a whole-twip expansion boundary.
       // Remove ordinary font advances so a left-control offset cannot hide it.
-      if (!name.endsWith("left") && !name.endsWith("left-control") && line.text.includes("Beforenotetext")) {
-        const leftName = name.startsWith("justify-returned-") ? `${name}-left-control`
+      if (!name.endsWith("left") && !name.endsWith("left-control") && !name.includes("-left-") && line.text.includes("Beforenotetext")) {
+        const leftName = name.startsWith("justify-gap-") ? name.replace("-both-", "-left-")
+          : name.startsWith("justify-returned-") ? `${name}-left-control`
           : name.includes("footnote") ? "note-justify-footnote-left" : "note-justify-endnote-left";
         const left = baselines[leftName as keyof typeof baselines][index]!;
         const error = Math.max(...line.expansion.map((expansion, i) => Math.abs(expansion - (reference.x[i]! - left.x[i]!))));

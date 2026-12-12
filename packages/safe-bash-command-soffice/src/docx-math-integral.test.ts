@@ -15,10 +15,10 @@ const document = (equation: string, prose = false) => createStoredZipArchive({"w
 
 // The supplied LibreOffice WASM output with naryPr omitted has the same text
 // and display list as visible-wasm.pdf, including the integral outline and limits.
-for (const sample of ["math-integral", "math-integral-hidden", "math-nary-default", "math-nary-no-properties", "math-nary-side-limits", "math-nary-triple-contour"])
+for (const sample of ["math-integral", "math-integral-hidden", "math-nary-default", "math-nary-no-properties", "math-nary-double", "math-nary-side-limits", "math-nary-triple-contour"])
 it(`matches supplied WASM integral geometry through the command (${sample})`, async () => {
-  const directory = sample === "math-nary-triple-contour" ? "math-triple-contour-integral" : "math-integral";
-  const operator = sample === "math-nary-triple-contour" ? "∰" : "∫";
+  const directory = sample === "math-nary-double" ? "math-double-integral" : sample === "math-nary-triple-contour" ? "math-triple-contour-integral" : "math-integral";
+  const operator = sample === "math-nary-double" ? "∬" : sample === "math-nary-triple-contour" ? "∰" : "∫";
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/${directory}/${sample}.docx`, import.meta.url)));
   const original = input.slice(), fs = createMemoryFuseFileSystem();
   let stderr = "";
@@ -56,7 +56,7 @@ it(`matches supplied WASM integral geometry through the command (${sample})`, as
   } finally { await fs.destroy(); }
 });
 
-for (const operator of ["∫", "∰"])
+for (const operator of ["∫", "∬", "∰"])
 for (const hideLower of [false, true]) for (const hideUpper of [false, true])
 it(`keeps ${operator} limits and neighboring prose clear (lower=${hideLower}, upper=${hideUpper})`, async () => {
   const fs = createMemoryFuseFileSystem();
@@ -88,7 +88,7 @@ it(`keeps ${operator} limits and neighboring prose clear (lower=${hideLower}, up
   } finally { await fs.destroy(); }
 });
 
-for (const operator of ["∫", "∰"])
+for (const operator of ["∫", "∬", "∰"])
 for (const failure of ["output limit", "cancel publication", "text budget", "node budget", "depth budget", "unsupported operator", "duplicate property", "invalid hide", "invalid placement", "missing placement", "duplicate placement", "missing operand"])
 it(`keeps ${operator} source and output atomic for ${failure}`, async () => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController();

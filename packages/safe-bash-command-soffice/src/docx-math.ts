@@ -440,7 +440,7 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       for (const property of properties?.children ?? []) {
         const value = property.attributes.find(attribute => attribute.localName === "val")?.value ?? "1";
         if (property.children.length || settings.has(property.localName) ||
-            !(property.localName === "chr" && ["∑", "∏", "∐", "∫", "∭", "∰"].includes(value) || property.localName === "limLoc" && ["undOvr", "subSup"].includes(value) ||
+            !(property.localName === "chr" && ["∑", "∏", "∐", "∫", "∬", "∭", "∰"].includes(value) || property.localName === "limLoc" && ["undOvr", "subSup"].includes(value) ||
               ["subHide", "supHide", "grow"].includes(property.localName) && ["0", "1", "false", "true", "off", "on"].includes(value))) unsupported("nary properties");
         settings.set(property.localName, value);
       }
@@ -461,7 +461,7 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       const width = Math.max(symbolWidth, sub?.width ?? 0, sup?.width ?? 0);
       // Integral limits center on its advance rectangle; the operand still
       // follows the ink border. Hidden limits leave the operator at the origin.
-      const integral = ["∫", "∭", "∰"].includes(operator);
+      const integral = ["∫", "∬", "∭", "∰"].includes(operator);
       const limitWidth = integral ? Math.max(width, font.measureTextWidth(operator, symbolSize)) : width;
       const symbolX = integral ? Math.max(0, (width - font.measureTextWidth(operator, symbolSize)) / 2) : (width - symbolWidth) / 2;
       place({width: symbolWidth, ascent: Math.max(...outline.map(point => point.y)) * symbolSize + border,

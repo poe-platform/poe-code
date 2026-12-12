@@ -314,7 +314,7 @@ describe("obscure tar, zip, unzip, gzip, bzip2, xz, and zstd matrix", () => {
     await h.expectOk("cd /u && zip -q -0 /u.zip greet.txt");
 
     const listL = await h.expectOk("unzip -l /u.zip");
-    assert.match(listL.stdout, /^Archive: {2}\/u\.zip\n {2}Length {6}Date {4}Time {4}Name\n--------- {2}---------- ----- {3}----\n {8}6 {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} {3}greet\.txt\n--------- {21}-------\n {8}6 {21}1 file\n$/);
+    assert.match(listL.stdout, /^Archive: {2}\/u\.zip\n {2}Length {6}Date {4}Time {4}Name\n--------- {2}---------- ----- {3}----\n {8}6 {2}\d{2}-\d{2}-\d{4} \d{2}:\d{2} {3}greet\.txt\n--------- {21}-------\n {8}6 {21}1 file\n$/);
 
     const listV = await h.expectOk("unzip -v /u.zip");
     assert.match(listV.stdout, /Stored/);

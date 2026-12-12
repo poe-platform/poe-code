@@ -184,7 +184,9 @@ describe("obscure shell declare -F, read -n/-N, readonly builtins/arithmetic/loo
       assert.equal(r.stdout, "b_out:0\nc_out:0\nb_zero:1\n");
       assert.equal(
         r.stderr,
-        "break: only meaningful in a loop\ncontinue: only meaningful in a loop\nbreak: invalid loop count\n"
+        "shell: line 1: break: only meaningful in a `for', `while', or `until' loop\n" +
+          "shell: line 1: continue: only meaningful in a `for', `while', or `until' loop\n" +
+          "shell: line 1: break: 0: loop count out of range\n"
       );
     });
   });

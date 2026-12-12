@@ -471,21 +471,15 @@ impl<'a> Fill<'_, 'a> {
         {
             matched = true;
             if matches!(input, Input::Check(_)) || a.kind == "Btn" {
-                let default = self.on_value(&d, &kids);
+                let default;
                 let state = match input {
-                    Input::Check(true) => &default,
+                    Input::Check(true) => {
+                        default = self.on_value(&d, &kids);
+                        &default
+                    }
                     Input::Check(false) => "Off",
-                    Input::Values(values) => match values.first().map(String::as_str).unwrap_or("")
-                    {
-                        "Off" | "false" | "0" | "" => "Off",
-                        "true" => &default,
-                        s => s,
-                    },
-                    Input::Text(s) => match s.as_str() {
-                        "Off" | "false" | "0" | "" => "Off",
-                        "true" => &default,
-                        s => s,
-                    },
+                    Input::Values(values) => values.first().map(String::as_str).unwrap_or(""),
+                    Input::Text(s) => s,
                 };
                 set(&mut d, b"FT", word(b"/Btn"));
                 set(&mut d, b"V", name(state));

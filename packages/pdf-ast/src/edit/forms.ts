@@ -407,16 +407,8 @@ export function setDocumentFormField(
     const existingFt = existing.inheritedFt || (ftNode?.kind === "name" ? ftNode.decoded : "");
     if (typeof value === "boolean" || existingFt === "Btn") {
       const buttonValue = Array.isArray(value) ? value[0] ?? "" : value;
-      const onValue = resolveCheckboxOnValue(doc, existing.dict);
-      const isChecked =
-        typeof buttonValue === "boolean"
-          ? buttonValue
-          : buttonValue !== "Off" && buttonValue !== "false" && buttonValue !== "0" && buttonValue !== "";
-      const chosenOn =
-        typeof buttonValue === "string" && buttonValue !== "true" && buttonValue !== "false" && buttonValue !== "Off"
-          ? buttonValue
-          : onValue;
-      const targetState = cosName(isChecked ? chosenOn : "Off");
+      const state = typeof buttonValue === "string" ? buttonValue : buttonValue ? resolveCheckboxOnValue(doc, existing.dict) : "Off";
+      const targetState = cosName(state);
       dictSet(existing.dict, "FT", cosName("Btn"));
       dictSet(existing.dict, "V", targetState);
       dictSet(existing.dict, "AS", targetState);
@@ -428,8 +420,8 @@ export function setDocumentFormField(
             const ap = doc.resolveDict(dictGet(kidDict, "AP"));
             const nDict = ap ? doc.resolveDict(dictGet(ap, "N")) : undefined;
             if (nDict && nDict.entries.length > 0) {
-              const supportsChosen = isChecked && dictGet(nDict, chosenOn) !== undefined;
-              dictSet(kidDict, "AS", cosName(supportsChosen ? chosenOn : "Off"));
+              const supportsChosen = state !== "Off" && dictGet(nDict, state) !== undefined;
+              dictSet(kidDict, "AS", cosName(supportsChosen ? state : "Off"));
             } else {
               dictSet(kidDict, "AS", targetState);
             }

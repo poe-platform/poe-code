@@ -161,15 +161,13 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
       if (update) {
         const value = Array.isArray(update.value) ? update.value[0] ?? "" : update.value;
         if (typeof value === "boolean" || inherited.ft === "Btn") {
-          const on = await onValue(field.location);
-          const checked = typeof value === "boolean" ? value : value !== "Off" && value !== "false" && value !== "0" && value !== "";
-          const chosen = typeof value === "string" && value !== "true" && value !== "false" && value !== "Off" ? value : on;
-          const state = cosName(checked ? chosen : "Off");
+          const chosen = typeof value === "string" ? value : value ? await onValue(field.location) : "Off";
+          const state = cosName(chosen);
           dictSet(field.value, "FT", cosName("Btn")); dictSet(field.value, "V", state); dictSet(field.value, "AS", state); await store.set(field.owner);
           if (kids?.value.kind === "array") for (let i = 0; i < kids.value.items.length; i++) {
             await checkpoint(); const kid = await locate(itemLocation(kids.location, i, kids.value.items[i]!)); if (kid?.value.kind !== "dict") continue;
             const normal = await locate(child(child(kid.location, "AP"), "N"));
-            const selected = normal?.value.kind === "dict" && normal.value.entries.length ? cosName(checked && dictGet(normal.value, chosen) !== undefined ? chosen : "Off") : state;
+            const selected = normal?.value.kind === "dict" && normal.value.entries.length ? cosName(chosen !== "Off" && dictGet(normal.value, chosen) !== undefined ? chosen : "Off") : state;
             dictSet(kid.value, "AS", selected); await store.set(kid.owner);
           }
           continue;

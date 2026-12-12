@@ -83,7 +83,7 @@ describe("obscure crypto, checksum, base64/base32, openssl, gpg, ssh, and ssh-ke
         "SHA_TAG_CHK:2:sha256sum: the --tag option is meaningless when verifying checksums",
         "SHA_BIN_CHK:2:sha256sum: --zero, --binary and --text are not supported with --check",
         "SHA_DIR:1:sha256sum: /tmp/hash_dir: Is a directory",
-        "SHA_NOENT:1:sha256sum: ENOENT: no such file or directory, readStream '/tmp/no_such_hash.txt'",
+        "SHA_NOENT:1:sha256sum: ENOENT: no such file or directory, lookup '/tmp/no_such_hash.txt'",
         "SHA_IGN_NO_C:1:sha256sum: verification options require --check",
       ].join("\n")
     );
@@ -196,7 +196,7 @@ describe("obscure crypto, checksum, base64/base32, openssl, gpg, ssh, and ssh-ke
         "46fb7408d4f285228f4af516ea25851b */tmp/ck.txt",
         "CK_CLUSTER_L:0",
         "CK_DIR:1:cksum: /tmp/ck_dir: Is a directory",
-        "CK_NOENT:1:cksum: ENOENT: no such file or directory, readStream '/tmp/no_such_ck.txt'",
+        "CK_NOENT:1:cksum: ENOENT: no such file or directory, lookup '/tmp/no_such_ck.txt'",
       ].join("\n")
     );
   });
@@ -295,8 +295,8 @@ describe("obscure crypto, checksum, base64/base32, openssl, gpg, ssh, and ssh-ke
         "d29y",
         "bGQ=",
         "B_PLUS4:0",
-        "B_DIR:1:base64: EISDIR: illegal operation on a directory, readStream '/tmp/b64_dir'",
-        "B_NOENT:1:base32: ENOENT: no such file or directory, readStream '/tmp/no_such_b32.txt'",
+        "B_DIR:1:base64: EISDIR: illegal operation on a directory, read",
+        "B_NOENT:1:base32: ENOENT: no such file or directory, lookup '/tmp/no_such_b32.txt'",
       ].join("\n")
     );
   });

@@ -299,6 +299,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let highlight = false;
     let verticalAlign: "superscript" | "subscript" | undefined;
     let propertiesEnd = -1;
+    let pageBreaks = 0;
     const fields = new DocxBodyFields();
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
       for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "tab", "br", "cr", "noBreakHyphen", ...(documentBlocks ? ["oMath", "oMathPara"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
@@ -350,6 +351,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       else if (name === "t" && run.end !== run.open) span = await retainXmlText(storage, xml.xml.read(run.body), signal, false);
       else if (name !== "t" && run.end === run.open) span = name === "tab" ? tab : newline;
       if (!span) continue;
+      if (plainText && name === "br" && await fieldValue(await xml.attribute(run, "type")) === "page") pageBreaks++;
       const inherited = (name === "t" || math) ? await runProperties?.get(BigInt(run.name.start)) ?? 0n : 0n;
       if (inherited & 1n) {
         const source = span, decoder = new TextDecoder("utf-8", {ignoreBOM: true});
@@ -405,6 +407,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       await runs.add(span); length += span.size;
     }
     const joined = await runs.finish(), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+    // A standalone page break already has its paragraph's text boundary.
+    if (plainText && pageBreaks === 1 && joined.size === 1 && await xml.name(element.name) === "p") return {position: joined.position, size: 0};
     if (!trim) return joined;
     let first = -1, last = 0, offset = 0;
     const inspect = (text: string) => { for (const char of text) { const point = char.codePointAt(0)!, size = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4; if (char === "\n" || preserveStyles && char === "\t" || char.trim()) { if (first < 0) first = offset; last = offset + size; } offset += size; } };

@@ -4,9 +4,15 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
 
-// The first four cases match recorded LibreOffice WASM 24.8.8 outputs.
+// Paragraph and page-break expectations use recorded LibreOffice WASM 24.8.8 outputs.
 const cases = [
   ["two paragraphs", "<w:p><w:r><w:t>Alpha</w:t></w:r></w:p><w:p><w:r><w:t>Beta</w:t></w:r></w:p>", "Alpha\nBeta\n"],
+  // Recorded LibreOffice WASM page-break controls, including BOM in the assertion below.
+  ["standalone page break", '<w:p><w:r><w:t>Alpha</w:t></w:r></w:p><w:p><w:r><w:br w:type="page"/></w:r></w:p><w:p><w:r><w:t>Beta</w:t></w:r></w:p>', "Alpha\n\nBeta\n"],
+  ["inline page break", '<w:p><w:r><w:t>Alpha</w:t><w:br w:type="page"/><w:t>Beta</w:t></w:r></w:p>', "Alpha\nBeta\n"],
+  ["inline line break", '<w:p><w:r><w:t>Alpha</w:t><w:br/><w:t>Beta</w:t></w:r></w:p>', "Alpha\nBeta\n"],
+  ["page break before", '<w:p><w:r><w:t>Alpha</w:t></w:r></w:p><w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>Beta</w:t></w:r></w:p>', "Alpha\nBeta\n"],
+  ["standalone line break", '<w:p><w:r><w:t>Alpha</w:t></w:r></w:p><w:p><w:r><w:br/></w:r></w:p><w:p><w:r><w:t>Beta</w:t></w:r></w:p>', "Alpha\n\n\nBeta\n"],
   ["empty middle", "<w:p><w:r><w:t>Alpha</w:t></w:r></w:p><w:p/><w:p><w:r><w:t>Beta</w:t></w:r></w:p>", "Alpha\n\nBeta\n"],
   ["empty leading", "<w:p/><w:p><w:r><w:t>Alpha</w:t></w:r></w:p>", "\nAlpha\n"],
   ["empty trailing", "<w:p><w:r><w:t>Alpha</w:t></w:r></w:p><w:p/>", "Alpha\n\n"],

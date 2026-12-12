@@ -23,7 +23,7 @@ async function convert(input: Uint8Array, mode: "command" | "file") {
   } finally { await fs.destroy(); }
 }
 for (const mode of ["command", "file"] as const) {
-  for (const [fixture, expected] of [["body-field", "Body page: 1"], ["body-page-start-5", "Body page: 5\n\n\nBody page: 6"]]) {
+  for (const [fixture, expected] of [["body-field", "Body page: 1"], ["body-page-start-5", "Body page: 5\n\nBody page: 6"]]) {
     it(`expands supplied DOCX PAGE fields in TXT: ${fixture} (${mode})`, async () => {
       assert.equal((await convert(new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.docx`, import.meta.url))), mode)).trim(), expected);
     });

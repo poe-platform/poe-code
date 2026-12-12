@@ -201,8 +201,13 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       for (let row = 0; row < table.rows; row++) {
         const cells = await table.cells(row);
         await append("\\trowd\\trgaph108\\trleft0");
-        for (let column = 0; column < cells; column++)
-          await append(`\\cellx${Math.round((column + 1) * 9360 / cells)}`);
+        let columns = 0, edge = 0;
+        for (let column = 0; column < cells; column++) columns += await table.colSpan!(row, column);
+        // RTF represents a horizontal span as one cell ending at the last covered column.
+        for (let column = 0; column < cells; column++) {
+          edge += await table.colSpan!(row, column);
+          await append(`\\cellx${Math.round(edge * 9360 / columns)}`);
+        }
         await append("\n");
         for (let column = 0; column < cells; column++) {
           for await (const image of table.images!(row, column)) {

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { renderRtf } from "safe-bash-command-unrtf";
+import { renderRtf, tokenizeRtf } from "safe-bash-command-unrtf";
 import { parseFragment } from "parse5";
 import { createSofficeCommand, createStoredZipArchive } from "./index.js";
 
@@ -11,6 +11,7 @@ const encode = (text: string) => new TextEncoder().encode(text);
 function document(table: string) {
   return createStoredZipArchive({"content.xml": encode(`<office:document-content xmlns:office="office" xmlns:text="text" xmlns:table="table" xmlns:style="style" xmlns:fo="fo"><office:automatic-styles><style:style style:name="Bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style></office:automatic-styles><office:body><office:text><table:table>${table}</table:table><text:p>Following paragraph</text:p></office:text></office:body></office:document-content>`)});
 }
+const merged = '<table:table-row><table:table-cell table:number-columns-spanned="2"><text:p><text:span text:style-name="Bold">BOLD cell</text:span></text:p></table:table-cell><table:covered-table-cell/></table:table-row>';
 const row = '<table:table-row><table:table-cell><text:p><text:span text:style-name="Bold">BOLD cell</text:span></text:p></table:table-cell><table:table-cell><text:p>PLAIN cell</text:p></table:table-cell></table:table-row>';
 async function convert(input: Uint8Array, maxOutputBytes?: number, signal = new AbortController().signal) {
   const fs = createMemoryFuseFileSystem(), previous = encode("previous output");
@@ -51,8 +52,43 @@ for (const [name, input, rows] of [
   if (rows === 2) assert.ok(output.indexOf("Following paragraph") > output.indexOf("</table>"));
   assert.deepEqual(await readFuseFile(result.fs, "/input.odt"), input);
 });
+for (const [name, input, boundaries, content] of [
+  ["reported horizontal merge", new Uint8Array(await readFile(new URL("./fixtures/odt-merged-two-cells.odt", import.meta.url))), [[1]], [["BOLD cell"]]],
+  ["merged row above ordinary cells", document(merged + row), [[1], [0.5, 1]], [["BOLD cell"], ["BOLD cell", "PLAIN cell"]]],
+  ["partial row merge", document(merged.replace("</table:table-row>", '<table:table-cell><text:p>Right cell</text:p></table:table-cell></table:table-row>')), [[2 / 3, 1]], [["BOLD cell", "Right cell"]]]
+] as const) it(`preserves ${name} occupancy and styled text once`, async () => {
+  const result = await convert(input);
+  assert.equal((await result.run()).exitCode, 0, result.diagnostic());
+  const output = await readFuseFile(result.fs, "/input.rtf");
+  const edges: number[][] = [];
+  for await (const token of tokenizeRtf(toByteSource(output), {signal: new AbortController().signal})) {
+    if (token.kind !== "control") continue;
+    if (token.name === "trowd") edges.push([]);
+    if (token.name === "cellx") edges.at(-1)!.push(token.parameter!);
+  }
+  const width = edges[0]!.at(-1)!;
+  assert.deepEqual(edges.map(row => row.map(edge => edge / width)), boundaries);
+  const rendered = await html(output), tree = parseFragment(rendered);
+  const text = (node: typeof tree | typeof tree.childNodes[number]): string => "value" in node ? node.value : "childNodes" in node ? node.childNodes.map(text).join("") : "";
+  const rows: string[][] = [], bold: string[] = [];
+  function visit(node: typeof tree | typeof tree.childNodes[number]) {
+    if ("tagName" in node && node.tagName === "tr") rows.push([]);
+    if ("tagName" in node && node.tagName === "td") rows.at(-1)!.push(text(node));
+    if ("tagName" in node && node.tagName === "strong") bold.push(text(node));
+    if ("childNodes" in node) node.childNodes.forEach(visit);
+  }
+  visit(tree);
+  assert.deepEqual(rows, content);
+  assert.deepEqual(bold, content.map(() => "BOLD cell"));
+  if (name !== "reported horizontal merge") assert.ok(rendered.indexOf("Following paragraph") > rendered.indexOf("</table>"));
+  assert.deepEqual(await readFuseFile(result.fs, "/input.odt"), input);
+});
 for (const [name, body] of [
-  ["merged cell", row.replace("<table:table-cell>", '<table:table-cell table:number-columns-spanned="2">')],
+  ["merge missing its covered cell", row.replace("<table:table-cell>", '<table:table-cell table:number-columns-spanned="2">')],
+  ["vertical merge", merged.replace('table:number-columns-spanned="2"', 'table:number-rows-spanned="2"')],
+  ["extra covered cell", merged.replace("<table:covered-table-cell/>", "<table:covered-table-cell/><table:covered-table-cell/>")],
+  ["unfinished merge", merged.replace('table:number-columns-spanned="2"', 'table:number-columns-spanned="3"')],
+  ...["0", "-1", "1.5", "NaN", "9007199254740992"].map(value => [`invalid span ${value}`, merged.replace('table:number-columns-spanned="2"', `table:number-columns-spanned="${value}"`)]),
   ["repeated row", row.replace("<table:table-row>", '<table:table-row table:number-rows-repeated="2">')],
   ["covered cell", '<table:table-row><table:covered-table-cell/></table:table-row>'],
   ["repeated cell", row.replace("<table:table-cell>", '<table:table-cell table:number-columns-repeated="2">')],
@@ -71,7 +107,7 @@ it("streams a large styled cell and preserves subsequent cells", async () => {
   assert.ok(output.includes(value)); assert.ok(output.includes("PLAIN cell"));
 });
 for (const failure of ["limit", "cancellation"]) it(`preserves table input and output on ${failure}`, async () => {
-  const controller = new AbortController(), input = document(row), result = await convert(input, failure === "limit" ? 10 : undefined, controller.signal);
+  const controller = new AbortController(), input = document(merged + row), result = await convert(input, failure === "limit" ? 10 : undefined, controller.signal);
   if (failure === "cancellation") controller.abort();
   await assert.rejects(async () => result.run());
   assert.deepEqual(await readFuseFile(result.fs, "/input.odt"), input);

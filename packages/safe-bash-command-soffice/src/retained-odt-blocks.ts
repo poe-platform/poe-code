@@ -313,19 +313,32 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       for await (const part of index.elements(element.open + 1, element.end,
         ["table", "covered-table-cell", "table-cell", "table-row"], true, true)) {
         const name = await index.name(part.name);
-        if (name === "table" || name === "covered-table-cell") blocks.hasUnsupportedOdtTable = true;
-        for (const property of ["number-columns-spanned", "number-rows-spanned", "number-columns-repeated", "number-rows-repeated"]) {
+        if (name === "table") blocks.hasUnsupportedOdtTable = true;
+        for (const property of ["number-rows-spanned", "number-columns-repeated", "number-rows-repeated"]) {
           const value = await attribute(part, property);
           if (value !== undefined && value !== "1") blocks.hasUnsupportedOdtTable = true;
         }
       }
       blocks.beginTable();
       for await (const row of index.elements(element.open + 1, element.end, ["table-row"])) {
-        for await (const cell of index.elements(row.open + 1, row.end, ["table-cell"], true)) {
+        let covered = 0;
+        for await (const cell of index.elements(row.open + 1, row.end, ["table-cell", "covered-table-cell"], true)) {
+          if (await index.name(cell.name) === "covered-table-cell") {
+            if (covered) covered--;
+            else blocks.hasUnsupportedOdtTable = true;
+            continue;
+          }
+          if (covered) blocks.hasUnsupportedOdtTable = true;
+          let colSpan = Number(await attribute(cell, "number-columns-spanned") ?? 1);
+          if (!Number.isSafeInteger(colSpan) || colSpan < 1) {
+            blocks.hasUnsupportedOdtTable = true; colSpan = 1;
+          }
+          covered = colSpan - 1;
           const padding = await margins(await attribute(cell, "style-name", 4096), "padding", true);
           await blocks.cell(await formattedText(cell.open + 1, cell.end, false, cell, true), false, true, undefined, undefined, undefined,
-            {...padding, top: padding.top ?? 6, bottom: padding.bottom ?? 6});
+            {...padding, top: padding.top ?? 6, bottom: padding.bottom ?? 6}, colSpan);
         }
+        if (covered) blocks.hasUnsupportedOdtTable = true;
         await blocks.endRow();
       }
       await blocks.endTable();

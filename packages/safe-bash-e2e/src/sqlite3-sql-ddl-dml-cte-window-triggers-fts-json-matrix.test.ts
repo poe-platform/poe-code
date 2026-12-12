@@ -71,9 +71,9 @@ INSERT INTO users VALUES (1, 'ada@example.com'), (2, 'grace@example.com');
 .read /workspace/setup.sql
 .tables
 .indexes
-.once /workspace/users.csv
 .mode csv
 .headers on
+.once /workspace/users.csv
 SELECT * FROM users ORDER BY id;
 .output stdout
 .dump

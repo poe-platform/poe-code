@@ -46,7 +46,7 @@ import { docxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotation.js";
-import { validateNoteElement } from "./docx-footnotes.js";
+import { footnoteHeight, footnoteBaselines, validateNoteElement } from "./docx-footnotes.js";
 import { DocxStoryContent, parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageBackground } from "./docx-page-background.js";
 import { sameDocxPageSize, type DocxPageSize, docxPageDimension, docxPageSizes } from "./docx-page-size.js";
@@ -282,13 +282,21 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const styles: NonNullable<DocBlock["styles"]> = [];
       const lines = kind === "footnote" ? new DocxStoryLines(contentWidth, height) : undefined;
       try {
-        lines?.add(text);
+        for (const paragraph of pptxElements(note, "p")) for (const run of pptxElements(paragraph, "r")) {
+          if (pptxElements(run, `${kind}Ref`).next().done) continue;
+          const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
+          const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : styleFonts(paragraph, run).size;
+          styles.push({start: 0, end: marker.length + 1, bold: false, italic: false, size});
+          lines?.add(text, size === undefined ? {} : {size});
+        }
         for (const paragraph of pptxElements(note, "p")) {
           for (const run of pptxElements(paragraph, "r")) {
             const fontFamily = fonts?.resolve(paragraph, run);
+            const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
+            const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : styleFonts(paragraph, run).size;
             for (const node of pptxElements(run, "t")) {
-              if (fontFamily) styles.push({start: text.length, end: text.length + node.text.length, bold: false, italic: false, fontFamily});
-              text += node.text; lines?.add(node.text, {fontFamily});
+              if (fontFamily || size !== undefined) styles.push({start: text.length, end: text.length + node.text.length, bold: false, italic: false, fontFamily, size});
+              text += node.text; lines?.add(node.text, {fontFamily, ...(size === undefined ? {} : {size})});
             }
           }
           text += "\n"; lines?.endLine();
@@ -535,7 +543,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           styles.push({start: text.length, end: text.length + marker.length, bold, italic, fontFamily, strike, underline, underlineColor, color, highlight, uri,
             ...rtfSuperscript(size ?? (kind === "heading" ? 18 : 11), bold, italic, fontFamily ?? "Helvetica")});
           text += marker;
-          if (pendingFootnotes.length * 15 > height) throw new Error("Unsupported DOCX footnotes: notes do not fit on page");
+          if (footnoteHeight(pendingFootnotes) > height) throw new Error("Unsupported DOCX footnotes: notes do not fit on page");
         }
         else if (run.localName === "br" && ["page", "column"].includes(attribute(run, "type") ?? "")) { flush(); blocks.push({kind: attribute(run, "type") === "column" ? "columnBreak" : "pageBreak"}); }
         else if (run.localName === "br" || run.localName === "cr") text += "\n";
@@ -937,16 +945,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   let y = layout.top, column = 0, previousAfter = 0, pageNotes: FootnoteLine[] = [];
   const left = () => layout.left + column * (layout.contentWidth + (stories?.columnGap ?? 0));
   const finishNotes = () => {
+    const baselines = footnoteBaselines(pageNotes, layout.bottom);
     for (const [index, line] of pageNotes.entries())
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
         if (!("text" in run)) continue;
-        page.drawText(run.text, {x: layout.left + run.x, y: layout.bottom + (pageNotes.length - index - 1) * 15, size: 11, font: runFont("fontFamily" in run ? run.fontFamily : undefined, false, false, run.text)});
+        page.drawText(run.text, {x: layout.left + run.x, y: baselines[index]!, size: "size" in run ? run.size ?? 11 : 11, font: runFont("fontFamily" in run ? run.fontFamily : undefined, false, false, run.text)});
       }
     pageNotes = [];
   };
 
   const ensureSpace = (needed: number) => {
-    if (y - needed < layout.bottom + (pageNotes.length ? pageNotes.length * 15 + 10 : 0)) {
+    if (y - needed < layout.bottom + (pageNotes.length ? footnoteHeight(pageNotes) + 10 : 0)) {
       if (column + 1 < (stories?.columnCount ?? 1)) column++;
       else { finishNotes(); page = addPage(); column = 0; }
       y = layout.top; previousAfter = 0;
@@ -1109,7 +1118,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       }
       if (!measuring && block.footnotes?.length) {
         const mathHeight = styles.reduce((height, style) => height + Math.max(0, (style.math?.ascent ?? 1) * (style.size ?? size) - size) + Math.max(0, (style.math?.descent ?? 0.25) * (style.size ?? size) - size * 0.25), 0);
-        const needed = lines.length * docxLineAdvance(docxFontHeight(size, heading), spacingRule) + (spacingRule?.rule === "exact" ? 0 : mathHeight * lineSpacing) + 11 + block.footnotes.length * 15 + 10;
+        const needed = lines.length * docxLineAdvance(docxFontHeight(size, heading), spacingRule) + (spacingRule?.rule === "exact" ? 0 : mathHeight * lineSpacing) + 11 + footnoteHeight(block.footnotes) + 10;
         if (layout.top - needed < layout.bottom) throw new Error("Unsupported DOCX footnote paragraph: does not fit on page");
         ensureSpace(needed);
         pageNotes.push(...block.footnotes);
@@ -1329,7 +1338,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const next = !nextSize || sameDocxPageSize(nextSize, currentSize) ? keeps.get(blockIndex + 1) : undefined;
         if (block.keepNext && next !== undefined) measuredNeed = Math.max(measuredNeed,
           measuredHeight + Math.max(block.spaceAfter ?? (heading ? 4 : 5), blocks[blockIndex + 1]!.spaceBefore ?? 0) + next);
-        keeps.set(blockIndex, measuredNeed + (block.footnotes?.length ? block.footnotes.length * 15 + 10 : 0));
+        keeps.set(blockIndex, measuredNeed + (block.footnotes?.length ? footnoteHeight(block.footnotes) + 10 : 0));
         continue;
       }
       previousAfter = block.spaceAfter ?? (heading ? 4 : 5);

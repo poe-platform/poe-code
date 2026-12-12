@@ -126,13 +126,15 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       } else if (await word(document, node, "r")) {
         const properties = await child(document, node, "rPr");
         active = await inherit(await lookup(document, await child(document, properties, "rStyle")), active);
+        const directSize = await size(document, properties);
+        if (directSize !== undefined) active = (active & ~(2047n << 5n)) | (directSize << 5n);
         for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n]] as const) {
           const property = await child(document, properties, name);
           if (property) active = await enabled(document, property) ? active | bit : active & ~bit;
         }
         const color = pdf && await child(document, properties, "color");
         if (color) active = await paint(document, color, active);
-      } else if (await word(document, node, "t") || ["oMath", "oMathPara", "footnoteReference", "endnoteReference"].includes(await small(document.raw(node.localName)))) await runProperties.set(BigInt(node.name.start), active | 8n);
+      } else if (await word(document, node, "t") || ["oMath", "oMathPara", "footnoteRef", "endnoteRef", "footnoteReference", "endnoteReference"].includes(await small(document.raw(node.localName)))) await runProperties.set(BigInt(node.name.start), active | 8n);
       await scopes.set(BigInt(depth), active);
     }
     failed = false;

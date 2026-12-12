@@ -31,7 +31,7 @@ import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { DocxStoryTable } from "./docx-story-table.js";
-import { validateNoteElement } from "./docx-footnotes.js";
+import { footnoteHeight, validateNoteElement } from "./docx-footnotes.js";
 import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories, type DocxStoryStyle } from "./docx-stories.js";
 import { retainedDocxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
@@ -805,12 +805,16 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const part = path ? await names.get(await literal(path)) : undefined;
         if (!part) throw new Error(`Missing referenced DOCX ${kind}s part`);
         const notes = new SpanMap(storage, signal), noteStyles = new SpanMap(storage, signal), used = new SpanMap(storage, signal), noteXml = await open(part, true);
-        let noteFonts: Awaited<ReturnType<typeof retainDocxFonts>>;
+        let noteFonts: Awaited<ReturnType<typeof retainDocxFonts>>, noteSizes: Awaited<ReturnType<typeof retainDocxRunProperties>>;
+        const labelSizes = new IntegerTable(storage);
         try {
           const styleXml = styles ? await open(styles) : undefined;
           try {
             const themeXml = fontTheme ? await open(fontTheme) : undefined;
-            try { noteFonts = await retainDocxFonts(noteXml, styleXml, storage, context, themeXml); }
+            try {
+              noteFonts = await retainDocxFonts(noteXml, styleXml, storage, context, themeXml);
+              noteSizes = await retainDocxRunProperties(noteXml, styleXml, storage, context);
+            }
             finally { await themeXml?.xml.close(); }
           } finally { await styleXml?.xml.close(); }
           let root = false;
@@ -821,7 +825,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const id = await value(noteXml, note, "id"), key = await literal(id ?? "");
             if (!id || await notes.get(key)) throw new Error(`Invalid duplicate DOCX ${kind} id`);
             const content = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal);
-            let markers = 0, length = 0, family = 0;
+            let markers = 0, length = 0, family = 0, labelSize = 0;
             for (let index = note.open + 1; index < note.end; index++) {
               const token = await noteXml.token(index);
               if (token.kind === "end-name" && await noteXml.name(token.range) === "p") { await content.add(newline); length += newline.size; }
@@ -830,11 +834,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               for await (const element of noteXml.elements(index, note.end, [name], true, name !== "t")) {
                 validateNoteElement(name, kind);
                 if (name === "r") family = Number(await noteFonts?.get(BigInt(element.first * 3)) ?? 0n);
-                if (name === `${kind}Ref`) markers++;
+                const halfPoints = Number(((await noteSizes?.get(BigInt(element.name.start)) ?? 0n) >> 5n) & 2047n);
+                if (name === `${kind}Ref`) { markers++; labelSize = halfPoints; }
                 if (name === "t") {
                   const span = await retainXmlText(storage, noteXml.xml.read(element.body), signal, false);
                   const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
-                  view.setFloat64(0, length); view.setFloat64(8, span.size); bytes[89] = family;
+                  view.setFloat64(0, length); view.setFloat64(8, span.size); view.setFloat64(72, halfPoints / 2); bytes[89] = family;
                   const position = await storage.append(bytes); await styles.add({position, size: bytes.length});
                   await content.add(span); length += span.size;
                 }
@@ -842,7 +847,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
             }
             if (markers !== 1) throw new Error(`Invalid DOCX ${kind} marker`);
-            await notes.set(key, await content.finish());
+            const span = await content.finish();
+            await notes.set(key, span); await labelSizes.set(BigInt(span.position), BigInt(labelSize));
             await noteStyles.set(key, await styles.finish());
           }
         } finally { await noteXml.xml.close(); }
@@ -856,14 +862,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (previous) return previous;
           const marker = formatCounter(++resolvedNotes, kind === "endnote" ? "lowerRoman" : "decimal"), markerSpan = await literal(marker);
           await used.set(key, markerSpan);
+          const labelSize = Number(await labelSizes.get(BigInt(note.position))) / 2;
           if (kind === "endnote") {
             const content = await retain((async function* () { yield encoder.encode(marker + " "); yield* read(note); })());
             const key = await literal(String(endnoteCount++)), source = (await noteStyles.get(await literal(id)))!;
-            const shifted = new RetainedSpans(storage, signal);
+            const shifted = new RetainedSpans(storage, signal), label = new Uint8Array(112), labelView = new DataView(label.buffer);
+            labelView.setFloat64(8, marker.length + 1); labelView.setFloat64(72, labelSize);
+            await shifted.add({position: await storage.append(label), size: label.length});
             for (let offset = 0; offset < source.size; offset += 112) {
               signal.throwIfAborted();
               const bytes = await storage.read(source.position + offset, 112), view = new DataView(bytes.buffer, bytes.byteOffset, 112);
-              if (!bytes[89]) continue;
+              if (!bytes[89] && !view.getFloat64(72)) continue;
               view.setFloat64(0, view.getFloat64(0) + marker.length + 1);
               await shifted.add({position: await storage.append(bytes), size: 112});
             }
@@ -872,20 +881,20 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           const lines = new DocxStoryLines(layout.contentWidth, documentBlocks.pageSize.height);
           try {
-            lines.add(marker + " ");
+            lines.add(marker + " ", labelSize ? {size: labelSize} : {});
             const styles = (await noteStyles.get(key))!;
             let cursor = 0;
-            const add = async (start: number, size: number, fontFamily?: DocxFontFamily) => {
-              const decoder = new TextDecoder();
-              for await (const bytes of read({position: note.position + start, size})) lines.add(decoder.decode(bytes, {stream: true}), {fontFamily});
-              lines.add(decoder.decode(), {fontFamily});
+            const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0) => {
+              const decoder = new TextDecoder(), style = {fontFamily, ...(fontSize ? {size: fontSize} : {})};
+              for await (const bytes of read({position: note.position + start, size})) lines.add(decoder.decode(bytes, {stream: true}), style);
+              lines.add(decoder.decode(), style);
             };
             for (let offset = 0; offset < styles.size; offset += 112) {
               signal.throwIfAborted();
               const bytes = await storage.read(styles.position + offset, 112), view = new DataView(bytes.buffer, bytes.byteOffset, 112);
               const start = view.getFloat64(0), size = view.getFloat64(8);
               await add(cursor, start - cursor);
-              await add(start, size, docxFontFamilies[bytes[89]! - 1]);
+              await add(start, size, docxFontFamilies[bytes[89]! - 1], view.getFloat64(72));
               cursor = start + size;
             }
             await add(cursor, note.size - cursor);
@@ -896,7 +905,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             throw new Error(`Unsupported DOCX ${kind}: note does not fit on page`, {cause: error});
           }
           segmentNotes.push(...lines.lines);
-          if (segmentNotes.length * 15 > documentBlocks.pageSize.height) throw new Error(`Unsupported DOCX ${kind}s: notes do not fit on page`);
+          if (footnoteHeight(segmentNotes) > documentBlocks.pageSize.height) throw new Error(`Unsupported DOCX ${kind}s: notes do not fit on page`);
           return markerSpan;
         });
         for await (const table of xml.elements(0, xml.count, ["tbl"]))

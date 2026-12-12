@@ -1,4 +1,4 @@
-import type { FootnoteLine } from "./docx-footnotes.js";
+import { footnoteHeight, footnoteBaselines, type FootnoteLine } from "./docx-footnotes.js";
 import { OdpTableBorderLines } from "./odp-cell-borders.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
@@ -82,14 +82,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let imageAdvance = 0, imageLineHeight = 0;
   const columnLeft = () => left + column * (contentWidth + (stories?.columnGap ?? 0));
   const storyImages = new Map<number, NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>>();
-  const bodyBottom = () => layout.bottom + (pageNotes.length ? pageNotes.length * 15 + 10 : 0);
+  const bodyBottom = () => layout.bottom + (pageNotes.length ? footnoteHeight(pageNotes) + 10 : 0);
   const finishPage = async () => {
     if (pdf.tags) await pdf.append(pdf.tags.end());
+    const baselines = footnoteBaselines(pageNotes, layout.bottom);
     for (const [index, line] of pageNotes.entries()) {
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
         if (!("text" in run)) continue;
-        await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${left + run.x} ${layout.bottom + (pageNotes.length - index - 1) * 15} Tm\n`);
-        await pdf.text(run.text, false, 11, false, "fontFamily" in run ? run.fontFamily : undefined); await pdf.append("ET\nQ\n");
+        await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${left + run.x} ${baselines[index]!} Tm\n`);
+        await pdf.text(run.text, false, "size" in run ? run.size ?? 11 : 11, false, "fontFamily" in run ? run.fontFamily : undefined); await pdf.append("ET\nQ\n");
       }
     }
     pageNotes = [];
@@ -645,7 +646,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         else if (units && units + space + next > lineMaximum(lines === 1)) { lines++; units = next; }
         else units += (units ? space : 0) + next;
       }
-      const needed = lines * docxLineAdvance(docxFontHeight(size, heading), spacingRule) + (spacingRule?.rule === "exact" ? 0 : mathHeight * lineSpacing) + 11 + notes.length * 15 + 10;
+      const needed = lines * docxLineAdvance(docxFontHeight(size, heading), spacingRule) + (spacingRule?.rule === "exact" ? 0 : mathHeight * lineSpacing) + 11 + footnoteHeight(notes) + 10;
       if (layout.top - needed < layout.bottom) throw new Error("Unsupported DOCX footnote paragraph: does not fit on page");
       if (y - needed < bodyBottom()) await finishPage();
       pageNotes.push(...notes);
@@ -880,7 +881,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const following = await text.paragraphSpacing?.(snapshot, block + 1);
         measuredNeed = Math.max(measuredNeed, measuredHeight + Math.max(spacing?.after ?? (heading ? 4 : 5), following?.before ?? 0) + nextNeeded);
       }
-      await keeps.set(BigInt(block), BigInt(Math.ceil((measuredNeed + (notes.length ? notes.length * 15 + 10 : 0)) * 1_000_000)));
+      await keeps.set(BigInt(block), BigInt(Math.ceil((measuredNeed + (notes.length ? footnoteHeight(notes) + 10 : 0)) * 1_000_000)));
       continue;
     }
     if (pdf.tags) await pdf.append(pdf.tags.end());

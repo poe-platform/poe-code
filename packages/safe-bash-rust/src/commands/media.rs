@@ -7764,7 +7764,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     } else if json_version.is_some() && (json_keys.is_empty() || json_keys.iter().any(|key| key == "pages")) {
         if json_keys.is_empty() || json_keys.iter().any(|key| matches!(key.as_str(), "qpdf" | "objects" | "objectinfo")) {
             pdf_reader::RecoveryInspection::All { pages: true }
-        } else { pdf_reader::RecoveryInspection::Pages }
+        } else { pdf_reader::RecoveryInspection::PageContents }
     } else if let Some(spec) = show_object.as_deref() {
         pdf_reader::RecoveryInspection::Object(spec)
     } else if show_lin || check_lin || show_npages || show_xref || show_enc || json_version.is_some() && json_keys.iter().all(|key| key == "encrypt") {

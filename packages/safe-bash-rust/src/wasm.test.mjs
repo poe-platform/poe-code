@@ -277,6 +277,7 @@ import "./qpdf-trailers.wasm.test.mjs";
 
 import "./qpdf-stream-recovery.wasm.test.mjs";
 
+import "./qpdf-json-page-recovery.wasm.test.mjs";
 import "./qpdf-attachments.wasm.test.mjs";
 
 import "./jbig2-truncation.wasm.test.mjs";

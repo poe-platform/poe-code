@@ -1034,6 +1034,7 @@ pub(super) enum RecoveryInspection<'a> {
     Index,
     Object(&'a str),
     Pages,
+    PageContents,
     All { pages: bool },
 }
 
@@ -1082,10 +1083,27 @@ pub(super) fn recovery_warnings(bytes: &[u8], password: &str, input: &str, inspe
         let valid_page_tree = catalog.as_ref().and_then(|catalog| catalog.get(b"Pages"))
             .and_then(|pages| objects.lookup_object(pages))
             .is_some_and(|(_, pages, stream)| matches!(pages, Value::Dict(_)) && stream.is_none());
-        if valid_page_tree && matches!(inspection, RecoveryInspection::Pages | RecoveryInspection::All { pages: true }) {
+        if valid_page_tree && matches!(inspection, RecoveryInspection::Pages | RecoveryInspection::PageContents | RecoveryInspection::All { pages: true }) {
             if let Some(root) = trailer.get(b"Root").and_then(Value::reference)
-                && let Some((_, _, warnings)) = objects.repair_pages(root, 0, input) {
+                && let Some((pages, tree, warnings)) = objects.repair_pages(root, 0, input) {
                 page_warnings.push_str(&warnings);
+                if matches!(inspection, RecoveryInspection::PageContents) {
+                    for id in pages {
+                        let Some(page) = objects.page_dict(id, &tree) else { continue; };
+                        let Some((_, contents, stream)) = page.get(b"Contents").and_then(|v| objects.lookup_object(v)) else { continue; };
+                        match (contents, stream) {
+                            (dict, Some(cursor)) => { objects.stream(&dict, cursor); }
+                            (Value::Array(items), None) => {
+                                for item in items {
+                                    if let Some((_, dict, Some(cursor))) = objects.lookup_object(&item) {
+                                        objects.stream(&dict, cursor);
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
             }
         }
 

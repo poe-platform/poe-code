@@ -22,7 +22,7 @@ permissions:
   packages: write
 concurrency:
   group: ci-agent-skill-config-${{ github.ref }}
-  queue: max
+  queue: single
   cancel-in-progress: false
 jobs:
   check:

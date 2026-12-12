@@ -7,7 +7,7 @@ on:
     paths:
       - packages/opencode-poe-auth/**
 concurrency:
-  queue: max
+  queue: single
   group: release-opencode-poe-auth
   cancel-in-progress: false
 permissions:

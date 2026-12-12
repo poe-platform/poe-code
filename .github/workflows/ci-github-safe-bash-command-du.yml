@@ -30,7 +30,7 @@ permissions:
   packages: write
 concurrency:
   group: ci-safe-bash-command-du-${{ github.ref }}
-  queue: max
+  queue: single
   cancel-in-progress: false
 jobs:
   check:

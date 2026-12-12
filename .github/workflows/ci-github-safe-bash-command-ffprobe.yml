@@ -78,7 +78,7 @@ permissions:
   packages: write
 concurrency:
   group: ci-safe-bash-command-ffprobe-${{ github.ref }}
-  queue: max
+  queue: single
   cancel-in-progress: false
 jobs:
   check:

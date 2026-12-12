@@ -32,7 +32,7 @@ permissions:
   packages: write
 concurrency:
   group: ci-safe-bash-command-numfmt-${{ github.ref }}
-  queue: max
+  queue: single
   cancel-in-progress: false
 jobs:
   check:

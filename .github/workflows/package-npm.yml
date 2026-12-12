@@ -334,5 +334,5 @@ jobs:
           NODE
     concurrency:
       group: npm-package-${{ inputs.package }}
-      queue: max
+      queue: single
       cancel-in-progress: false

@@ -22,7 +22,7 @@ permissions:
   packages: write
 concurrency:
   group: ci-tiny-oauth-test-server-${{ github.ref }}
-  queue: max
+  queue: single
   cancel-in-progress: false
 jobs:
   check:

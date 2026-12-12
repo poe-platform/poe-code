@@ -146,5 +146,5 @@ jobs:
           NODE
     concurrency:
       group: github-package-${{ inputs.package }}-${{ inputs.publish && 'publish' || github.sha }}
-      queue: max
+      queue: single
       cancel-in-progress: false

@@ -32,7 +32,7 @@ permissions:
   packages: write
 concurrency:
   group: ci-auth-store-${{ github.ref }}
-  queue: max
+  queue: single
   cancel-in-progress: false
 jobs:
   check:

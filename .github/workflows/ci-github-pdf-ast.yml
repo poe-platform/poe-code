@@ -74,7 +74,7 @@ permissions:
   packages: write
 concurrency:
   group: ci-pdf-ast-${{ github.ref }}
-  queue: max
+  queue: single
   cancel-in-progress: false
 jobs:
   check:

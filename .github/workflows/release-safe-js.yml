@@ -94,5 +94,5 @@ jobs:
         run: gh workflow run release-safe.yml --ref main -f package=safe-js
 concurrency:
   group: ci-safe-js-release-${{ github.ref }}
-  queue: max
+  queue: single
   cancel-in-progress: false

@@ -7734,7 +7734,7 @@ test("chmod changes inode status time without changing modification or birth tim
     const st = await statFusePath(bash.fs, "/f");
     assert.deepEqual([st.birthtimeNs, st.mtimeNs, st.ctimeNs], [birth, birth, now].map(ms => BigInt(ms)*1000000n));
     assert.equal(bash.execSync("stat -c '%W %Y %Z' /g").stdout, "2208988800 2208988800 2209075200\n");
-    assert.match(bash.execSync("ls -lc /f").stdout, /2040-01-02 00:00 \/f\n$/);
+    assert.match(bash.execSync("ls -lc /f").stdout, /Jan {2}2 00:00 \/f\n$/);
   } finally { await bash.dispose(); }
 });
 

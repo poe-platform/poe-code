@@ -301,7 +301,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             if (pptxElements(run, "footnoteRef").next().done) continue;
             const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
             const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : styleFonts(paragraph, run).size;
-            lines.add(text, size === undefined ? {} : {size});
+            lines.add(text, {fontFamily: fonts?.resolve(paragraph, run), ...(size === undefined ? {} : {size})});
           }
         }
         for (const paragraph of pptxElements(note, "p")) {
@@ -318,7 +318,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : styleFonts(paragraph, run).size;
             for (const node of run.children) {
               if (kind === "endnote" && node.localName === "endnoteRef") {
-                styles.push({start: text.length, end: text.length + marker.length + 1, bold: false, italic: false, size});
+                styles.push({start: text.length, end: text.length + marker.length + 1, bold: false, italic: false, fontFamily, size});
                 text += marker + " "; continue;
               }
               if (kind === "endnote" && node.localName === "br") { flush(); destination.push({kind: "pageBreak"}); continue; }

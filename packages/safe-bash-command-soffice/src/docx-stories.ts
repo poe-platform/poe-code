@@ -1,5 +1,6 @@
 import type { DocxIndent } from "./docx-indent.js";
-import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
+import { docxParagraphProperties } from "./docx-paragraph-properties.js";
+import { docxLineAdvance, docxLineSpacing, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { docxRunFont, DocxRunFonts, type DocxFontFamily } from "./docx-run-font.js";
@@ -478,11 +479,13 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
   if (contentWidth < 11) throw new Error("DOCX header/footer leaves no usable body area");
   const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, stories.headerFontMetrics ? "ascent" : stories.headerAscent !== undefined);
-  const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat, stories.footerDescent !== undefined);
+  const footerMetrics = stories.footerDescent !== undefined ? true
+    : stories.footerMinHeight === undefined && !selected.footer.some(part => "row" in part) ? "ascent" : false;
+  const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat, footerMetrics);
   // Reserve the widest page number before placing body content.
   const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, stories.headerFontMetrics ? "ascent" : stories.headerAscent !== undefined);
   const headerHeight = reservedHeader.reduce((sum, line) => sum + line.height, 0);
-  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, stories.footerDescent !== undefined).reduce((sum, line) => sum + line.height, 0);
+  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, footerMetrics).reduce((sum, line) => sum + line.height, 0);
   // Anchor imported RTF headers using the resolved first line, including scripts,
   // images and line spacing. Runs that wrapped away cannot move its top.
   const headerAscent = header[0]?.ascent ?? 0;
@@ -490,14 +493,25 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     ? Math.round((height - margins.header - headerAscent) * 10) / 10 + headerAscent
     : height - margins.header;
   const renderedFooterHeight = footer.reduce((sum, line) => sum + line.height, 0);
-  // Only runs left on the final rendered line anchor an RTF footer. Spacing
+  // Only runs left on the final rendered line anchor a footer. Spacing
   // changes its line box, while baseline-aligned images add no descent.
   let footerDescent = 0;
-  if (stories.footerDescent !== undefined) for (const run of footer.at(-1)?.runs ?? []) if ("text" in run)
-    footerDescent = Math.max(footerDescent, Math.round(docxFontDescent(run.size ?? 11, run.bold, run.italic, run.fontFamily) * 20) / 20
+  if (footerMetrics) for (const run of footer.at(-1)?.runs ?? []) if ("text" in run)
+    footerDescent = Math.max(footerDescent, Math.round(docxFontDescent(run.size ?? 11, run.bold, run.italic, run.fontFamily ?? docxRunFont(run.sourceFontFamily)) * 20) / 20
       - (run.baselineRise ?? 0));
-  let footerY = stories.footerDescent === undefined || !footer.length ? margins.footer - 1 + renderedFooterHeight
-    : Math.round((margins.footer + footerDescent) * 10) / 10 + renderedFooterHeight - (footer.at(-1)!.height - footer.at(-1)!.ascent!);
+  // DOCX proportional paragraph leading is based on the paragraph-mark font.
+  // It remains below the final baseline even when its runs change font size.
+  let footerLeading = 0;
+  if (stories.footerDescent === undefined && stories.footerMinHeight === undefined) {
+    const paragraph = selected.footer.filter(part => "alignment" in part).at(-1);
+    if (paragraph && "alignment" in paragraph && paragraph.lineSpacing?.rule === "auto") {
+      const font = paragraph.paragraphFont;
+      const natural = docxFontHeight(font?.size ?? 11, font?.bold, font?.italic, docxRunFont(font?.sourceFontFamily));
+      footerLeading = docxLineAdvance(natural, paragraph.lineSpacing) - natural;
+    }
+  }
+  let footerY = !footerMetrics || !footer.length ? margins.footer - 1 + renderedFooterHeight
+    : (stories.footerDescent === undefined ? margins.footer + footerDescent + footerLeading : Math.round((margins.footer + footerDescent) * 10) / 10) + renderedFooterHeight - (footer.at(-1)!.height - footer.at(-1)!.ascent!);
   if (stories.footerMinHeight !== undefined && footer.length) {
     const first = footer[0]!, last = footer.at(-1)!;
     let ascent = 0, descent = 0;
@@ -569,8 +583,9 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
   const relBytes = entries.get("word/_rels/document.xml.rels");
   const relationships = relBytes ? [...elements(parseXml(new TextDecoder().decode(relBytes)))].filter(element => element.localName === "Relationship") : [];
   const styleBytes = entries.get("word/styles.xml"), themeBytes = entries.get("word/theme/theme1.xml");
+  const styleRoot = styleBytes ? parseXml(new TextDecoder().decode(styleBytes)) : undefined;
   const styleFonts = docxStyleFonts(styleBytes, true);
-  const fonts = new DocxRunFonts(styleBytes ? parseXml(new TextDecoder().decode(styleBytes)) : undefined, themeBytes ? parseXml(new TextDecoder().decode(themeBytes)) : undefined);
+  const fonts = new DocxRunFonts(styleRoot, themeBytes ? parseXml(new TextDecoder().decode(themeBytes)) : undefined);
   const result: DocxStories[] = [];
   for (const section of sections) {
     const previous = result.at(-1);
@@ -608,11 +623,20 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       if (!bytes) throw new Error(`Missing referenced DOCX ${kind}`);
       const story = parseXml(new TextDecoder().decode(bytes));
       if (story.localName !== (kind === "header" ? "hdr" : "ftr")) throw new Error(`Invalid DOCX ${kind} part`);
+      const properties = docxParagraphProperties(styleRoot, story);
       const lines = new DocxStoryContent<Uint8Array>(width - stories.margins.left - stories.margins.right, height);
       const table = new DocxStoryTable(lines, width - stories.margins.left - stories.margins.right, height);
       const visit = (element: XmlElement, style: DocxStoryStyle = {}, paragraph = story) => {
         if (element.localName === "p") paragraph = element;
         const content = table.cell ?? lines;
+        if (element.localName === "p" && kind === "footer") {
+          const spacing = properties(element).spacing, font = styleFonts(element, element);
+          const lineSpacing = docxLineSpacing(spacing[2], spacing[3]);
+          content.parts.push({alignment: "left", ...(lineSpacing ? {lineSpacing} : {}), paragraphFont: {
+            ...(font.size === undefined ? {} : {size: font.size}), bold: font.bold, italic: font.italic,
+            sourceFontFamily: fonts.resolve(element, element)
+          }});
+        }
         if (element.localName === "pPr" || element.localName === "rPr") return;
         if (element.localName === "r") {
           const inherited = styleFonts(paragraph, element);

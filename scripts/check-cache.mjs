@@ -6,13 +6,50 @@ import os from "node:os";
 import path from "node:path";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { preProcessFile } from "typescript";
+import { parse as parseToml } from "smol-toml";
 import { workspaceUnitSelections } from "./workspace-test-ownership.mjs";
 
 export function checkCacheDirectory(environment = process.env) {
   return path.resolve(environment.POE_CHECK_CACHE_DIR ?? path.join(environment.XDG_CACHE_HOME ?? path.join(os.homedir(), ".cache"), "poe-code", "checks-v1"));
 }
 
-function defaultCheckFiles(plan, environment, fileSystem, selected, event) {
+function cargoInputDirectories(root, workspace, fileSystem) {
+  const directories = new Set();
+  const visit = manifest => {
+    const relative = path.relative(root, path.dirname(manifest));
+    if (!relative || relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) return false;
+    const directory = relative.split(path.sep).join("/");
+    if (directories.has(directory)) return true;
+    directories.add(directory);
+    let parsed;
+    try {
+      if (fileSystem.realpathSync(manifest) !== manifest) return false;
+      parsed = parseToml(fileSystem.readFileSync(manifest, "utf8"));
+    }
+    catch { return false; }
+    // These need Cargo's workspace/override resolution, not a partial path graph.
+    if (parsed.patch || parsed.replace || parsed.package?.workspace
+      || Object.values(parsed.package ?? {}).some(value => value?.workspace)
+      || Object.keys(parsed.workspace ?? {}).some(key => key !== "resolver")) return false;
+    for (const table of [parsed, ...Object.values(parsed.target ?? {})]) {
+      for (const kind of ["dependencies", "build-dependencies", "dev-dependencies"]) {
+        for (const dependency of Object.values(table[kind] ?? {})) {
+          if (dependency.workspace) return false;
+          if (typeof dependency.path === "string"
+            && !visit(path.resolve(path.dirname(manifest), dependency.path, "Cargo.toml"))) return false;
+        }
+      }
+    }
+    return true;
+  };
+  for (const filename of ["Cargo.toml", "bindings/Cargo.toml"]) {
+    const manifest = path.join(root, workspace, filename);
+    if (fileSystem.existsSync(manifest) && !visit(manifest)) return null;
+  }
+  return directories;
+}
+
+function defaultCheckFiles(plan, environment, fileSystem, selected, event, cargoDirectories) {
   const cached = execFileSync("git", ["ls-files", "--cached", "-z", "--", ".", ":!packages/safe-bash/tests", ":!docs"], { cwd: plan.root, env: environment, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }).split("\0").filter(Boolean);
   const byName = new Map(plan.workspaces.map(workspace => [workspace.name, workspace]));
   const edges = new Map(plan.workspaces.map(workspace => [workspace.name, []]));
@@ -24,8 +61,10 @@ function defaultCheckFiles(plan, environment, fileSystem, selected, event) {
     for (const dependency of edges.get(name) ?? []) visit(dependency);
   };
   for (const name of selected) visit(name);
+  for (const name of closure) cargoDirectories.set(name, cargoInputDirectories(plan.root, byName.get(name).path, fileSystem));
   const otherPaths = [
     "src", "tests", "scripts",
+    ...[...cargoDirectories.values()].flatMap(directories => [...directories ?? []]),
     ...[...closure].flatMap(name => [...new Set(["build", event])].flatMap(task => {
       const settings = { ...plan.configuration?.tasks?.[task], ...plan.configuration?.tasks?.[name + "#" + task] };
       return (settings.inputs ?? []).filter(input => input.startsWith("$TURBO_ROOT$/")).map(input => {
@@ -55,10 +94,12 @@ export function createTaskFingerprints(plan, {
   environment = process.env,
   selected = plan.workspaces.map(workspace => workspace.name),
   event = "test:unit",
-  files = defaultCheckFiles(plan, environment, fileSystem, selected, event),
+  files,
   runtime = { versions: process.versions, platform: process.platform, arch: process.arch },
   includeRoot = false
 } = {}) {
+  const cargoDirectories = new Map();
+  files ??= defaultCheckFiles(plan, environment, fileSystem, selected, event, cargoDirectories);
   const relevantNames = new Set(event === "build"
     ? ["NODE_ENV", "NODE_OPTIONS", "S3_HTTP_EXPORTS_REVISION", "FULL_GATE_ROOT"]
     : ["PATH", "TZ", "LANG", "LC_ALL", "LC_CTYPE", "NODE_ENV", "NODE_OPTIONS", "CI", "GITHUB_ACTIONS", "FORCE_COLOR", "NO_COLOR", "S3_HTTP_EXPORTS_REVISION", "FULL_GATE_ROOT"]);
@@ -278,6 +319,15 @@ export function createTaskFingerprints(plan, {
       if (isWorkspaceTestFile(file)) continue;
       hash.update(read(file));
       for (const dependency of importedPackages(file, new Set(), hash)) if (dependency !== name) dependencies.get(name).add(dependency);
+    }
+    const workspace = plan.workspaces.find(workspace => workspace.name === name).path;
+    const nativeDirectories = cargoDirectories.has(name) ? cargoDirectories.get(name) : cargoInputDirectories(plan.root, workspace, fileSystem);
+    if (nativeDirectories === null) uncacheable.add(name);
+    else {
+      const prefixes = [...nativeDirectories].filter(directory => directory !== workspace && !directory.startsWith(workspace + "/")).map(directory => directory + "/");
+      if (prefixes.length) for (const file of inputFiles) {
+        if (!file.startsWith(workspace + "/") && prefixes.some(prefix => file.startsWith(prefix))) hash.update(read(file));
+      }
     }
     hashRootInputs(hash, name, "build");
     ownSource.set(name, hash.digest("hex"));

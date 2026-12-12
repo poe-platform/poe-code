@@ -46,6 +46,79 @@ describe("content-addressed check cache", () => {
     expect(after.get("other")).toBe(before.get("other"));
   });
 
+  it.each(["build", "test:unit"])("tracks Cargo path dependencies from core and binding manifests for %s", event => {
+    const files: Record<string, string> = {
+      "packages/toolcraft-template-rust/package.json": '{"name":"toolcraft-template-rust"}',
+      "packages/toolcraft-template-rust/Cargo.toml": '[dependencies]\nmcp-protocol-rust = { path = "../mcp-protocol-rust" }',
+      "packages/toolcraft-template-rust/src/lib.rs": "pub const TEMPLATE: u8 = 1;",
+      "packages/toolcraft-template-rust/bindings/Cargo.toml": '[dependencies]\ncore = { path = ".." }\nbinding = { path = "../../binding-helper" }',
+      "packages/mcp-protocol-rust/Cargo.toml": '[dependencies]\ncodec = { path = "../shared-codec" }',
+      "packages/mcp-protocol-rust/src/lib.rs": "pub const PROTOCOL: u8 = 1;",
+      "packages/shared-codec/Cargo.toml": '[package]\nname = "shared-codec"',
+      "packages/shared-codec/src/lib.rs": "pub const CODEC: u8 = 1;",
+      "packages/binding-helper/Cargo.toml": '[build-dependencies]\ncodegen = { path = "../codegen" }\n[dev-dependencies]\nfixtures = { path = "../fixtures" }\n[target.\'cfg(unix)\'.dependencies]\nhost = { path = "../host" }',
+      "packages/binding-helper/src/lib.rs": "pub const BINDING: u8 = 1;",
+      "packages/codegen/Cargo.toml": '[package]\nname = "codegen"',
+      "packages/codegen/src/lib.rs": "pub const CODEGEN: u8 = 1;",
+      "packages/fixtures/Cargo.toml": '[package]\nname = "fixtures"',
+      "packages/fixtures/src/lib.rs": "pub const FIXTURE: u8 = 1;",
+      "packages/host/Cargo.toml": '[package]\nname = "host"',
+      "packages/host/src/lib.rs": "pub const HOST: u8 = 1;",
+      "packages/unrelated/package.json": '{"name":"unrelated"}',
+      "packages/unrelated/Cargo.toml": '[package]\nname = "unrelated"',
+      "packages/unrelated/src/lib.rs": "pub const UNRELATED: u8 = 1;",
+      "packages/unrelated/src/index.ts": "unrelated"
+    };
+    const fileSystem = createFsFromVolume(Volume.fromJSON(Object.fromEntries(
+      Object.entries(files).map(([file, contents]) => ["/repo/" + file, contents]))));
+    const plan = {root: "/repo", workspaces: [
+      {name: "toolcraft-template-rust", path: "packages/toolcraft-template-rust"},
+      {name: "unrelated", path: "packages/unrelated"}
+    ], edges: []};
+    const keys = () => createTaskFingerprints(plan, {files: Object.keys(files), fileSystem, event, environment: {}, runtime: "node-test"});
+    const before = keys();
+    expect(before.size).toBe(2);
+    for (const dependency of ["mcp-protocol-rust", "shared-codec", "binding-helper", "codegen", "fixtures", "host"]) {
+      const file = "packages/" + dependency + "/src/lib.rs";
+      fileSystem.writeFileSync("/repo/" + file, files[file] + "\npub const CHANGED: bool = true;");
+      const after = keys();
+      expect(after.get("toolcraft-template-rust"), dependency).not.toBe(before.get("toolcraft-template-rust"));
+      expect(after.get("unrelated"), dependency).toBe(before.get("unrelated"));
+      fileSystem.writeFileSync("/repo/" + file, files[file]);
+    }
+    for (const file of ["packages/mcp-protocol-rust/Cargo.toml", "packages/shared-codec/Cargo.toml", "packages/toolcraft-template-rust/bindings/Cargo.toml"]) {
+      fileSystem.writeFileSync("/repo/" + file, files[file] + "\n# changed manifest");
+      expect(keys().get("toolcraft-template-rust"), file).not.toBe(before.get("toolcraft-template-rust"));
+      fileSystem.writeFileSync("/repo/" + file, files[file]);
+    }
+    fileSystem.writeFileSync("/repo/packages/unrelated/src/lib.rs", "pub const UNRELATED: u8 = 2;");
+    expect(keys().get("toolcraft-template-rust")).toBe(before.get("toolcraft-template-rust"));
+    const relocated = createFsFromVolume(Volume.fromJSON(Object.fromEntries(
+      Object.entries(files).map(([file, contents]) => ["/other-checkout/" + file, contents]))));
+    expect(createTaskFingerprints({...plan, root: "/other-checkout"}, {
+      files: Object.keys(files), fileSystem: relocated, event, environment: {}, runtime: "node-test"
+    }).get("toolcraft-template-rust")).toBe(before.get("toolcraft-template-rust"));
+  });
+
+  it.each([
+    '[dependencies]\nshared = { workspace = true }',
+    '[workspace]\nmembers = ["member"]',
+    '[patch.crates-io]\nshared = { path = "../shared" }',
+    '[dependencies]\nshared = { path = "../../../outside" }',
+    '[dependencies]\nshared = { path = "../missing" }'
+  ])("declines cache reuse when Cargo path ownership cannot be resolved: %s", manifest => {
+    const state = fixture();
+    state.fileSystem.writeFileSync("/repo/packages/beta/Cargo.toml", manifest);
+    for (const event of ["build", "test:unit"]) {
+      const keys = createTaskFingerprints(state.plan, {
+        files: [...state.files, "packages/beta/Cargo.toml"], fileSystem: state.fileSystem, environment: {}, runtime: "node-test", event
+      });
+      expect(keys.has("alpha")).toBe(false);
+      expect(keys.has("beta")).toBe(false);
+      expect(keys.has("other")).toBe(true);
+    }
+  });
+
   it.each(["build", "test:unit"])("includes declared root inputs in %s dependency fingerprints", event => {
     const state = fixture();
     const native = "packages/native/src/lib.rs";

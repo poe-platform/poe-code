@@ -2,20 +2,24 @@ import { workerdBundle } from "./workerd-bundle.fixture.js";
 import {fileURLToPath} from "node:url";
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
-import {expect, it} from "vitest";
+import {beforeAll, expect, it} from "vitest";
 
-it.each(["odt", "transformed-odt", "csv-odt", "rtf", "transformed-rtf", "csv-rtf", "latex", "transformed-latex", "csv-latex", "rst", "transformed-rst", "csv-rst", "json", "plain", "html5", "transformed-json", "transformed-plain", "transformed-html5", "csv-json", "csv-plain", "csv-html5", "commonmark", "gfm", "transformed-commonmark", "transformed-gfm", "csv-gfm"])("streams filter generations through external pages in workerd (%s)", async scenario => {
-  const delimited = scenario.startsWith("csv-");
-  const transformed = scenario.startsWith("transformed-");
-  const target = scenario.split("-").at(-1)!;
+let bundled: Awaited<ReturnType<typeof build>>;
+beforeAll(async () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
-  const bundled = await build({
+  bundled = await build({
     stdin: {resolveDir: root, contents: `
       export {convertToOutput, createJsonFilterCapability} from "./packages/safe-bash-command-pandoc/dist/index.js";
       export {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "@poe-code/safe-fs/core";
       export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
     `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent",
   });
+});
+
+it.each(["odt", "transformed-odt", "csv-odt", "rtf", "transformed-rtf", "csv-rtf", "latex", "transformed-latex", "csv-latex", "rst", "transformed-rst", "csv-rst", "json", "plain", "html5", "transformed-json", "transformed-plain", "transformed-html5", "csv-json", "csv-plain", "csv-html5", "commonmark", "gfm", "transformed-commonmark", "transformed-gfm", "csv-gfm"])("streams filter generations through external pages in workerd (%s)", async scenario => {
+  const delimited = scenario.startsWith("csv-");
+  const transformed = scenario.startsWith("transformed-");
+  const target = scenario.split("-").at(-1)!;
   const runtime = new Miniflare({
     compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"],
     ...workerdBundle(bundled, `

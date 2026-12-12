@@ -2,16 +2,21 @@ import { workerdBundle } from "./workerd-bundle.fixture.js";
 import {fileURLToPath} from "node:url";
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
-import {expect,it} from "vitest";
-// CSV and TSV read the same fixture; keep TSV coverage for both APIs through RTF.
-it.each(["sdk-rtf","sdk-odt","command-rtf","command-odt","sdk-html","command-html"].flatMap(mode => ["json", "rtf", "csv", "tsv"].filter(from => from !== "tsv" || mode.endsWith("-rtf")).map(from => [mode, from] as const)))("preserves Lua image resources with R2 storage (%s from %s)",async (mode,from)=>{
-  const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL("../",import.meta.url)),contents:`
+import {beforeAll,expect,it} from "vitest";
+
+let bundle: Awaited<ReturnType<typeof build>>;
+beforeAll(async () => {
+  bundle=await build({stdin:{resolveDir:fileURLToPath(new URL("../",import.meta.url)),contents:`
     export {convertToOutput,createLuaFilterCapability} from "./packages/safe-bash-command-pandoc/dist/index.js";
     export {createPandocCommand} from "./packages/safe-bash-command-pandoc/dist/command.js";
     export {statFusePath,resolveFusePath} from "@poe-code/safe-fs/runtime-core";
     export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory} from "@poe-code/safe-fs/core";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `},bundle:true,platform:"browser",conditions:["workerd"],format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture",write:false,logLevel:"silent"});
+});
+
+// CSV and TSV read the same fixture; keep TSV coverage for both APIs through RTF.
+it.each(["sdk-rtf","sdk-odt","command-rtf","command-odt","sdk-html","command-html"].flatMap(mode => ["json", "rtf", "csv", "tsv"].filter(from => from !== "tsv" || mode.endsWith("-rtf")).map(from => [mode, from] as const)))("preserves Lua image resources with R2 storage (%s from %s)",async (mode,from)=>{
   const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,r2Buckets:["PAGES"],...workerdBundle(bundle, `
     export default {async fetch(request,env){
       const [mode,to]=new URL(request.url).pathname.slice(1).split('-'),encoder=new TextEncoder();

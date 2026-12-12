@@ -2,7 +2,7 @@ import { createTrueTypeFontHandle } from "@poe-code/pdf-ast";
 import { DocxStoryLines } from "./docx-stories.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
-import { docxFontDescent, docxHighlightMetrics, docxFontHeight, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
+import { docxFontDescent, docxHighlightMetrics, docxFontHeight, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
 import { docxTableProperties } from "./docx-table-properties.js";
 import { docxEmbeddedFont, docxPdfFont } from "./docx-pdf-font.js";
 import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertical.js";
@@ -1287,9 +1287,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
               page.drawText(" ", {x, y, size: spaceSize, font, color: spaceColor});
               const advance = font.widthOfTextAtSize(" ", spaceSize) + wordSpacing;
+              const underline = active?.underline === 1 && active.underlineOffset === undefined ? docxSingleUnderline(spaceSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
               const underlinePaint = active?.underlineColor;
               const doubleUnderline = active?.underline === 2 ? docxDoubleUnderline(spaceSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
-              for (const offset of doubleUnderline?.offsets ?? (active?.underline ? [spaceSize * (active.underlineOffset ?? -0.1)] : [])) page.drawLine({x1: x, x2: x + advance, y1: y + offset, y2: y + offset, stroke: underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : spaceColor, strokeWidth: doubleUnderline?.width ?? spaceSize * 0.05});
+              for (const offset of doubleUnderline?.offsets ?? (active?.underline ? [underline ? -underline.offset : spaceSize * (active.underlineOffset ?? -0.1)] : [])) page.drawLine({x1: x, x2: x + advance, y1: y + offset, y2: y + offset, stroke: underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : spaceColor, strokeWidth: underline?.width ?? doubleUnderline?.width ?? spaceSize * 0.05});
               const doubleStrike = active?.strike === "double" ? docxDoubleStrike(spaceSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
               const strike = active?.fontStrike ? docxFontStrike(spaceSize, heading || !!active.bold, !!active.italic, active.fontFamily) : active?.strike === true ? docxSingleStrike(spaceSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
               for (const offset of doubleStrike?.offsets ?? (active?.strike ? [spaceSize * 0.3] : [])) {
@@ -1360,10 +1361,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   const paint = active?.color;
                   page.drawText(segment.text, {x, y: y + rise, size: segment.size, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
                   const advance = font.widthOfTextAtSize(segment.text, segment.size);
-                  // Default Helvetica AFM underline metrics; Writer imports retain their own offset.
+                  const underline = active?.underline === 1 && active.underlineOffset === undefined ? docxSingleUnderline(segment.size, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
                   const underlinePaint = active?.underlineColor ?? paint;
                   const doubleUnderline = active?.underline === 2 ? docxDoubleUnderline(segment.size, bold, italic, active.fontFamily) : undefined;
-                  for (const offset of doubleUnderline?.offsets ?? (active?.underline ? [segment.size * (active.underlineOffset ?? -0.1)] : [])) page.drawLine({x1: x, x2: x + advance, y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(Number.parseInt(underlinePaint.slice(0, 2), 16) / 255, Number.parseInt(underlinePaint.slice(2, 4), 16) / 255, Number.parseInt(underlinePaint.slice(4, 6), 16) / 255) : color, strokeWidth: doubleUnderline?.width ?? segment.size * 0.05});
+                  for (const offset of doubleUnderline?.offsets ?? (active?.underline ? [underline ? -underline.offset : segment.size * (active.underlineOffset ?? -0.1)] : [])) page.drawLine({x1: x, x2: x + advance, y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(Number.parseInt(underlinePaint.slice(0, 2), 16) / 255, Number.parseInt(underlinePaint.slice(2, 4), 16) / 255, Number.parseInt(underlinePaint.slice(4, 6), 16) / 255) : color, strokeWidth: underline?.width ?? doubleUnderline?.width ?? segment.size * 0.05});
                   const doubleStrike = active?.strike === "double" ? docxDoubleStrike(segment.size, bold, italic, active.fontFamily) : undefined;
                   const strike = active?.fontStrike ? docxFontStrike(segment.size, bold, italic, active.fontFamily) : active?.strike === true ? docxSingleStrike(segment.size, bold, italic, active.fontFamily) : undefined;
                   for (const offset of doubleStrike?.offsets ?? (active?.strike ? [segment.size * 0.3] : [])) {
@@ -2010,7 +2011,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
         const {size, baselineRise} = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
         const previous = styles.at(-1), uri = uris.get(step.uri);
         if (previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === (step.underline ? 1 : 0) && previous.size === size && previous.fontFamily === fontFamily && previous.color === color) previous.end = text.length;
-        else styles.push({start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline ? 1 : 0, size, baselineRise, fontFamily, color, ...(uri ? {uri} : {})});
+        else styles.push({start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline ? 1 : 0, underlineOffset: -0.1, size, baselineRise, fontFamily, color, ...(uri ? {uri} : {})});
       }
       next = steps.next();
     }

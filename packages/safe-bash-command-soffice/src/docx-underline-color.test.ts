@@ -52,7 +52,7 @@ for (const route of routes) {
       const lines = display.paths.filter(path => {
         const [start, end] = path.segments;
         return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle &&
-          [0.1, 0.2].some(offset => Math.abs(start.y - glyph.baselineY + glyph.fontSize * offset) < 0.001);
+          [0.8, 2.1].some(offset => Math.abs(start.y - glyph.baselineY + offset) < 0.001);
       });
       assert.equal(lines.length, 2);
     }

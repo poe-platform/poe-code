@@ -45,8 +45,13 @@ function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number)
       assert.equal(covered.length, expected(glyph.unicode), `underline at ${glyph.unicode} (${middle}, ${glyph.baselineY})`);
       covered.sort((a, b) => b.y - a.y);
       for (const [index, line] of covered.entries()) {
-        assert.ok(Math.abs(line.width - glyph.fontSize * 0.05) < 0.001);
-        assert.ok(Math.abs(line.y - (glyph.baselineY - glyph.fontSize * 0.1 * (index + 1))) < 0.001);
+        // Liberation Sans device-rounded geometry: single center/width and double centers/width.
+        const metrics = new Map([[11, [1.2, 0.6, 0.8, 2.1, 0.4]], [18, [2, 1, 1.4, 3.2, 0.6]],
+          [20, [2.2, 1.1, 1.5, 3.6, 0.7]], [7.15, [0.8, 0.4, 0.5, 1.4, 0.2]]]).get(glyph.fontSize)!;
+        const width = covered.length === 1 ? metrics[1]! : metrics[4]!;
+        const offset = covered.length === 1 ? metrics[0]! : metrics[2 + index]!;
+        assert.ok(Math.abs(line.width - width) < 0.001);
+        assert.ok(Math.abs(line.y - (glyph.baselineY - offset)) < 0.001);
       }
     }
     // Every painted endpoint must be a glyph advance boundary, never the page margin.

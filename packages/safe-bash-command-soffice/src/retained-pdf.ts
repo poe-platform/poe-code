@@ -5,7 +5,7 @@ import type { DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
 import { cosString, formatPdfNumber, serializeCosNodeBytes } from "@poe-code/pdf-ast";
-import { docxHighlightMetrics, docxFontHeight, docxFontAscent, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike } from "./docx-font-height.js";
+import { docxHighlightMetrics, docxFontHeight, docxFontAscent, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
 import { docxLineAdvance } from "./docx-line-spacing.js";
 import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
 import { formatCounter } from "./retained-docx-numbering.js";
@@ -924,13 +924,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const runSize = active.size ?? size;
         const paintSize = active.verticalAlign ? runSize * 0.65 : runSize;
         const doubleStrike = active.strike === "double" ? docxDoubleStrike(paintSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
+        const underline = active.underline === 1 && active.underlineOffset === undefined ? docxSingleUnderline(paintSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
         const strike = active.fontStrike ? docxFontStrike(paintSize, heading || !!active.bold, !!active.italic, active.fontFamily) : active.strike === true ? docxSingleStrike(paintSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
-        // Helvetica AFM: underline position -100 and thickness 50 per 1000 em.
         const doubleUnderline = active.underline === 2 ? docxDoubleUnderline(paintSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
-        for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : active.underline ? [(active.underlineOffset ?? -0.1) * paintSize] : []), ...(doubleStrike?.offsets ?? (active.strike ? [paintSize * 0.3] : []))]) {
+        for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : active.underline ? [underline ? -underline.offset : (active.underlineOffset ?? -0.1) * paintSize] : []), ...(doubleStrike?.offsets ?? (active.strike ? [paintSize * 0.3] : []))]) {
           const lineY = y + rise + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : offset);
           const linePaint = offset < 0 && active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
-          const thickness = offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : paintSize * 0.05;
+          const thickness = offset < 0 && underline ? underline.width : offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : paintSize * 0.05;
           await pdf.append(`ET\nq\n${linePaint} RG\n${thickness} w\n${runLeft} ${lineY} m\n${runRight} ${lineY} l\nS\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
         }
       };

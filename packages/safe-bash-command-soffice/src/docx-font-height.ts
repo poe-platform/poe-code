@@ -98,6 +98,27 @@ export function docxDoubleStrike(size: number, bold = false, italic = false, fam
   return {width: width / 10, offsets: [-(first + center) / 10, -(second + center + width) / 10]};
 }
 
+/** Writer's PDF1 reference device uses 720dpi (one tenth of a point).
+ * LibreOffice ignores the Liberation faces' post underline metrics (Common.xcs,
+ * FontsDontUseUnderlineMetrics), deriving their line from ascent/descent instead.
+ * Other faces use post's top edge plus half the rounded stroke width. */
+export function docxSingleUnderline(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont) {
+  const {font} = metrics(bold, italic, family, resolved);
+  const scale = size * 10 / font.unitsPerEm;
+  let width: number, offset: number;
+  if (["Liberation Sans", "Liberation Serif", "Liberation Mono"].includes(font.familyName ?? "")) {
+    const ascent = Math.round(font.ascent * scale), descent = Math.round(-font.descent * scale);
+    let depth = descent > 0 ? descent : Math.max(1, Math.floor(ascent / 10));
+    if (3 * depth > ascent) depth = Math.floor(ascent / 3);
+    width = Math.max(1, Math.round(depth / 4));
+    offset = Math.floor(descent / 2) + 1;
+  } else {
+    width = Math.ceil(font.underlineThickness * scale);
+    offset = Math.ceil(-font.underlinePosition * scale) + Math.floor(width / 2);
+  }
+  return {width: width / 10, offset: offset / 10};
+}
+
 /** Writer reduces in integer twips; the WASM PDF rounds size/ascent to tenths and leading to twips. */
 export function rtfSuperscript(size: number, bold: boolean, italic: boolean, family: DocxFontFamily, scale = 58) {
   const font = metrics(bold, italic, family);

@@ -201,7 +201,7 @@ describe("obscure arithmetic, arrays, and parameter transforms parity matrix", (
       assert.equal(r.exitCode, 0);
       assert.equal(
         r.stdout,
-        "u_def=fallback|u_alt=|q_def=qfallback|q_alt=qcolon|ne_def=|ne_cdef=\n"
+        "u_def=fallback|u_alt=|q_def=qfallback|q_alt=qcolon|ne_def=|ne_cdef=necolon\n"
       );
       assert.equal(r.stderr, "");
     });

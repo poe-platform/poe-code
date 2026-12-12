@@ -35,8 +35,21 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     return id;
   };
   for (let block = 0; block < snapshot.count; block++) {
-    if (await document.table(snapshot, block) || await document.image(snapshot, block) || await document.pageBreak(snapshot, block)) continue;
-    for await (const run of document.styles(snapshot, block)) if (run.sourceFontFamily) await fontId(run.sourceFontFamily);
+    await yieldTurn(signal);
+    const table = await document.table(snapshot, block);
+    if (table) {
+      for (let row = 0; row < table.rows; row++) {
+        const cells = await table.cells(row);
+        for (let column = 0; column < cells; column++) {
+          for await (const run of table.styles!(row, column)) {
+            await yieldTurn(signal);
+            if (run.sourceFontFamily) await fontId(run.sourceFontFamily);
+          }
+        }
+      }
+    } else if (!await document.image(snapshot, block) && !await document.pageBreak(snapshot, block)) {
+      for await (const run of document.styles(snapshot, block)) if (run.sourceFontFamily) await fontId(run.sourceFontFamily);
+    }
   }
   const stories = await document.sectionStories(0);
   for (const kind of ["header", "footer"] as const) for (const part of stories?.[kind] ?? []) if ("text" in part && part.sourceFontFamily) await fontId(part.sourceFontFamily);

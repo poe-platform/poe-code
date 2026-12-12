@@ -1574,7 +1574,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const top = paragraphTop + (paragraph.before ?? 0) + (margins?.top ?? 0);
             extraTop += image.height - paragraph.image.height + (margins?.top ?? 0) + (margins?.bottom ?? 0);
             paragraphTop = top + image.height + (margins?.bottom ?? 0);
-            previousAfter = paragraph.after ?? 0;
+            // Bare graphics keep the interparagraph gap without adding a terminal margin.
+            previousAfter = paragraph.after ?? 283 / 20;
             return [{...paragraph, top, image}];
           }
           if (!paragraph.margins) return [paragraph];
@@ -1607,7 +1608,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const cellHeights = block.rows.map((row, rIdx) => row.map((text, cIdx) => {
         let height = cellParagraphs[rIdx]![cIdx]!.some(paragraph => paragraph.lineSpacing) ? 0 : 10;
         for (const paragraph of cellParagraphs[rIdx]![cIdx]!) {
-          if (paragraph.image) { height = Math.max(height, paragraph.top + paragraph.image.height + (paragraph.image.margins?.bottom ?? 0)); continue; }
+          if (paragraph.image) { height = Math.max(height, paragraph.top + paragraph.image.height + (paragraph.image.margins?.bottom ?? 0) + (paragraph.after ?? 0)); continue; }
           const size = paragraph.styles.reduce((size, style) => Math.max(size, style.size ?? 10), 10);
           height = Math.max(height, paragraph.top + (paragraph.height ?? 10 + (size - 10) * 0.5));
         }

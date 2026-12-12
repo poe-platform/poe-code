@@ -366,7 +366,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       const before = table.top - (previous ? previous.top + (previous.image?.height ?? 15) : 0);
       if (content.text === "\ufffc" && content.styles[0]?.image) {
         const image = content.styles[0].image;
-        paragraphs.push({left: 0, top: table.top, before, after: 283 / 20, text: "", styles: [], image});
+        paragraphs.push({left: 0, top: table.top, before, text: "", styles: [], image});
         table.top += image.height;
       } else {
         // Keep adjacent graphics in one paragraph so the line layout owns wrapping.

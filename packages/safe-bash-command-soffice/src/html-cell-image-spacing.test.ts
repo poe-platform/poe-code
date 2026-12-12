@@ -86,6 +86,44 @@ for (const route of ["command", "file"] as const) {
       }
     });
 
+  for (const [shape, bottom] of [["bare", 0], ["default", 14.15], ["zero", 0], ["eight", 8], ["twenty", 20], ["shorthand", 0]] as const)
+    for (const inner of [false, true])
+      test(`HTML single-image paragraph lower spacing: ${shape}, inner=${inner} (${route})`, async () => {
+        const style = shape === "default" ? "" : shape === "shorthand" ? "margin:0" : `margin-bottom:${bottom}pt`;
+        const image = picture(30), content = shape === "bare" ? image : `<p style="${style}">${image}</p>`;
+        const display = await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr><td>${content}${inner ? '<p style="margin:0pt">Inner</p>' : ""}</td><td>Z</td></tr></table><p style="margin:0pt">Following</p></div>`, route);
+        assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), inner ? "InnerZFollowing" : "ZFollowing");
+        assert.equal(display.images.length, 1);
+        const rendered = display.images[0]!;
+        assert.deepEqual([rendered.width, rendered.height], [40, 20]);
+        assert.deepEqual(rendered.matrix.slice(0, 4), [30, 0, 0, 22.5]);
+        assert.deepEqual(rendered.decodedRgba, Uint8Array.from({length: 40 * 20 * 4}, (_, index) => index % 4 === 0 || index % 4 === 3 ? 255 : 0));
+        near(792 - rendered.matrix[5] - rendered.matrix[3], 28.35);
+        // Recorded WASM: final default p gives 76.25pt, bare/zero gives 62.10pt.
+        // A following cell paragraph consumes the image gap once, including bare images.
+        const gap = inner && shape === "bare" ? 14.15 : bottom;
+        near(792 - display.glyphs.find(glyph => glyph.unicode === "F")!.baselineY, 62.1 + gap + (inner ? 13.8 : 0));
+        near(792 - display.glyphs.find(glyph => glyph.unicode === "Z")!.baselineY, 43.95 + gap / 2 + (inner ? 6.9 : 0));
+        if (inner) near(792 - display.glyphs[0]!.baselineY, 62.1 + gap);
+      });
+
+  test(`HTML final image paragraph spacing accumulates per row (${route})`, async () => {
+    const display = await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr><td><p>${picture(30)}</p></td></tr><tr><td><p>${picture(30)}</p></td></tr></table><p style="margin:0pt">Following</p></div>`, route);
+    assert.equal(display.images.length, 2);
+    near(display.images[0]!.matrix[5] - display.images[1]!.matrix[5], 22.5 + 14.15);
+    near(792 - display.glyphs[0]!.baselineY, 76.25 + 22.5 + 14.15);
+  });
+
+  test(`HTML final image paragraph spacing respects the neighboring cell maximum (${route})`, async () => {
+    const displays = [];
+    for (const style of ["margin-bottom:0pt", ""]) displays.push(await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr valign="top"><td><p style="${style}">${picture(30)}</p></td><td><p style="margin:0pt">A<br>B<br>C<br>D</p></td></tr></table><p style="margin:0pt">Following</p></div>`, route));
+    for (const display of displays) {
+      assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "ABCDFollowing");
+      near(792 - display.glyphs[4]!.baselineY, 94.8);
+    }
+    near(displays[0]!.images[0]!.matrix[5], displays[1]!.images[0]!.matrix[5]);
+  });
+
   test(`HTML body image retains its recorded baseline (${route})`, async () => {
     const display = await convert(`<div style="font-family:Arial;font-size:12pt"><p>A</p>${picture(40)}<p>B</p></div>`, route);
     assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "AB");

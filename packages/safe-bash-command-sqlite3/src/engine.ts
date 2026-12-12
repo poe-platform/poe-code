@@ -4061,6 +4061,11 @@ export class SqliteDatabase {
       }
       const realOld = colObj.name;
       colObj.name = newCol;
+      for (const columns of [tbl.primaryKeyCols, ...tbl.uniqueColSets, ...(tbl.implicitIndexes ?? []).map(index => index.columns)]) {
+        for (let i = 0; i < columns.length; i++) {
+          if (columns[i]!.toLowerCase() === realOld.toLowerCase()) columns[i] = newCol;
+        }
+      }
       for (const r of tbl.rows) {
         yield;
         r.data[newCol] = r.data[realOld] ?? null;
@@ -4068,14 +4073,26 @@ export class SqliteDatabase {
       }
       const newColRaw = tokens[idx + 2]?.raw ?? newCol;
       const schemaTokens = tokenizeSql(tbl.sql);
-      let pDepth = 0;
-      for (const tk of schemaTokens) {
-        if (tk.value === "(") pDepth += 1;
-        else if (tk.value === ")") pDepth -= 1;
-        else if (pDepth >= 1 && tk.value.toLowerCase() === realOld.toLowerCase()) {
-          tk.value = newCol;
-          tk.raw = newColRaw;
-          break;
+      const open = schemaTokens.findIndex(token => token.type === "punct" && token.value === "(");
+      const close = schemaTokens.map(token => token.type === "punct" ? token.value : "").lastIndexOf(")");
+      for (const part of this.splitTopLevelComma(schemaTokens.slice(open + 1, close))) {
+        const start = part[0]?.type === "word" && part[0].value.toUpperCase() === "CONSTRAINT" ? 2 : 0;
+        const keyword = part[start]?.type === "word" ? part[start].value.toUpperCase() : "";
+        let names: Token[];
+        if (keyword === "UNIQUE" || keyword === "PRIMARY") {
+          const keyStart = start + (keyword === "PRIMARY" ? 3 : 2);
+          const keyEnd = part.findIndex((token, i) => i >= keyStart && token.type === "punct" && token.value === ")");
+          names = this.splitTopLevelComma(part.slice(keyStart, keyEnd)).map(key => key[0]!);
+        } else if (keyword === "CHECK" || keyword === "FOREIGN") {
+          continue;
+        } else {
+          names = [part[0]!];
+        }
+        for (const token of names) {
+          if (token.value.toLowerCase() !== realOld.toLowerCase()) continue;
+          token.value = newCol;
+          token.raw = newColRaw;
+          token.type = tokens[idx + 2]!.type;
         }
       }
       tbl.sql = reconstructTokensSql(schemaTokens);

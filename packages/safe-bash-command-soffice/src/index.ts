@@ -1214,7 +1214,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             if (!whitespace) { space = 0; gap = ""; }
             if (!whitespace || active?.preserveSpace) {
-              space += sized ? Math.ceil(docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(" ", heading) : 1;
+              space += sized ? Math.ceil((docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) + (active?.spaceExpansion ?? 0)) * unitScale) : columns ? docxColumnTextWidth(" ", heading) : 1;
               gap += " ";
             }
             whitespace = true;
@@ -1389,14 +1389,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 ? !active || active.end > text.indexOf(word, offset) ? Math.floor(spacingTwips / 2) : spacingTwips : 0;
               const beforeSpace = -Math.trunc(-beforeTwips / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000;
               const afterSpace = twipSpacing ? -Math.trunc(-(spacingTwips - beforeTwips) / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000 : wordSpacing;
-              const advance = font.widthOfTextAtSize(" ", spaceSize) + beforeSpace + afterSpace;
+              const expansion = active?.spaceExpansion ?? 0;
+              const advance = font.widthOfTextAtSize(" ", spaceSize) + expansion + beforeSpace + afterSpace;
               if (active?.highlight) {
                 const {ascent, descent} = docxHighlightMetrics(spaceSize, active.bold, !!active.italic, active.fontFamily);
                 page.drawRect({x, y: y - descent, width: advance, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
               }
               const paint = active?.color;
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
-              page.drawText(" ", {x: x + beforeSpace, y, size: spaceSize, font, color: spaceColor});
+              page.drawText(" ", {x: x + beforeSpace + expansion, y, size: spaceSize, font, color: spaceColor});
               spacingLoss += wordSpacing - beforeSpace - afterSpace;
               const underline = active?.underline === 1 && active.underlineOffset === undefined ? docxSingleUnderline(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               const underlinePaint = active?.underlineColor;
@@ -2161,7 +2162,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
             stories.footerDescent = footerLineDescent;
           }
           const metrics = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
-          const style = {...metrics, autoKerning: step.autoKerning, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")};
+          const style = {...metrics, spaceExpansion: step.expandedSpace && fontFamily !== "Courier" ? metrics.size / 6 : 0, autoKerning: step.autoKerning, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")};
           if (step.pageField) story.simple(step.pageField, style);
           else story.add(step.value, style);
         }
@@ -2204,9 +2205,10 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
         text += step.value;
         const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!, color = step.color.toString(16).padStart(6, "0");
         const {size, baselineRise} = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
+        const spaceExpansion = step.expandedSpace && fontFamily !== "Courier" ? size / 6 : 0;
         const previous = styles.at(-1), uri = uris.get(step.uri);
-        if (!previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.color === color) previous.end = text.length;
-        else styles.push({start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline, size, baselineRise, fontFamily, color, ...(uri ? {uri} : {})});
+        if (previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.color === color) previous.end = text.length;
+        else styles.push({spaceExpansion, preserveSpace: true, start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline, size, baselineRise, fontFamily, color, ...(uri ? {uri} : {})});
       }
       next = steps.next();
     }

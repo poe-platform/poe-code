@@ -868,7 +868,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           : docxFontHeight(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
         const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? character.toUpperCase() : character;
         const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
-        const kern = active?.autoKerning && active === previousStyle && !active.math && !active.image && !active.pageField && !bidi
+        const kern = !active?.spaceExpansion && active?.autoKerning && active === previousStyle && !active.math && !active.image && !active.pageField && !bidi
           ? runKerning(previousCharacter, display, active.bold ?? heading, !!active.italic, active.fontFamily) * paintSize : 0;
         const kernUnits = Math.round(kern * unitScale);
         previousStyle = active;
@@ -883,7 +883,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           if (!whitespace) { gapPosition = position; gapUnits = 0; }
           if (!whitespace || retainGaps) gapUnits += sized ? Math.ceil((bidi ? bidi.widthAt(position) : docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * unitScale) : space;
-          gapUnits += kernUnits;
+          gapUnits += kernUnits + Math.round((active?.spaceExpansion ?? 0) * unitScale);
           whitespace = true;
           if (character === "\n") {
             await finishTab();
@@ -1270,7 +1270,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             paintedStyle = active;
             if (range.space) {
               const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
-              const kern = active?.autoKerning ? runKerning(paintedCharacter, " ", active.bold ?? heading, !!active.italic, active.fontFamily) : 0;
+              const kern = !active?.spaceExpansion && active?.autoKerning ? runKerning(paintedCharacter, " ", active.bold ?? heading, !!active.italic, active.fontFamily) : 0;
               if (kern) { await pdf.append(`[${formatPdfNumber(-kern * 1000)}] TJ\n`); x += kern * paintSize; }
               paintedCharacter = " ";
               if (!retainGaps) x += await pdf.text(" ", active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
@@ -1279,7 +1279,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
                   const value = decoder.decode(bytes, {stream: true});
                   if (active?.highlight) await highlight(docxRunWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily), paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight);
-                  x += await pdf.text(value, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
+                  if (active?.spaceExpansion) {
+                    for (const character of value) {
+                      await pdf.append(`[${formatPdfNumber(-active.spaceExpansion / paintSize * 1000)}] TJ\n`);
+                      x += active.spaceExpansion + await pdf.text(character, active.bold ?? heading, paintSize, active.italic, active.fontFamily);
+                    }
+                  } else x += await pdf.text(value, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
                 }
                 x += await pdf.text(decoder.decode(), active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
               }

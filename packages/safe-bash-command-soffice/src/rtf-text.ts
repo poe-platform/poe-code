@@ -20,7 +20,7 @@ export type RtfTextStep =
   | { readonly kind: "font-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-read"; readonly index: number }
-  | { readonly kind: "text"; readonly lineSpacing: DocxLineSpacing | undefined; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly leftIndent: number; readonly firstLineIndent: number; readonly uri: number; readonly pageField?: "PAGE" | "NUMPAGES" | undefined; readonly alignment: "center" | "right" | undefined; readonly color: number; readonly highlight: number; readonly font: number; readonly value: string; readonly autoKerning: boolean; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean | "double"; readonly underline: number; readonly script: number; readonly size: number; readonly baselineRise: number };
+  | { readonly kind: "text"; readonly lineSpacing: DocxLineSpacing | undefined; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly leftIndent: number; readonly firstLineIndent: number; readonly uri: number; readonly pageField?: "PAGE" | "NUMPAGES" | undefined; readonly alignment: "center" | "right" | undefined; readonly color: number; readonly highlight: number; readonly font: number; readonly value: string; readonly expandedSpace?: boolean; readonly autoKerning: boolean; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean | "double"; readonly underline: number; readonly script: number; readonly size: number; readonly baselineRise: number };
 const latin1 = new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, index) => index));
 const letter = (byte: number | undefined): boolean => byte !== undefined && (byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122);
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
@@ -30,6 +30,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
   let position = 0, depth = 0, hidden = false, bold = false, italic = false, strike: boolean | "double" = false, underline = 0, script = 0, fontSize = 24, font = 0, defaultFont = 0, fontTableDepth = 0, fontName = "", fontClass = 0;
   // Zero means no highlight; RGB + 1 keeps black distinct in retained storage.
   let highlight = 0, autoKerning = true;
+  let longerSpaceSequence = true, generatorDepth = 0, generatorPrefix = "";
   let lineSpace = 0, lineMultiple = false;
   let color = 0, colorTableDepth = 0, colorIndex = 0, red = 0, green = 0, blue = 0;
   let leftIndent = 0, firstLineIndent = 0;
@@ -76,6 +77,10 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
   let picture: {depth: number; png: boolean; position: number; end: number; binary: boolean; width: number; height: number; scaleX: number; scaleY: number; crop: [number, number, number, number]} | undefined;
   let resultDepth = 0, resultEmitted = false;
   let pending: Extract<RtfTextStep, { kind: "text" }> | undefined;
+  let pendingSpace: Extract<RtfTextStep, {kind: "text"}> | undefined;
+  function* finishSpace(): Generator<RtfTextStep, void, number | undefined> {
+    if (pendingSpace) { yield pendingSpace; pendingSpace = undefined; }
+  }
   function* text(value: string, pageField?: "PAGE" | "NUMPAGES", paragraphEnd = false): Generator<RtfTextStep, void, number | undefined> {
     if (uriInstructionDepth) { if (instructionDepth && instruction.length < 128) instruction += value; yield* instructionText(value); return; }
     if (resultDepth) {
@@ -93,11 +98,21 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
       yield previous;
     }
     const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, leftIndent, firstLineIndent, pageField, uri, alignment, color, highlight, font, autoKerning, bold, italic, strike, underline, script, size: fontSize / 2, baselineRise: 0, value } as const;
+    // Retain only one lookahead character: expansion is layout metadata, never text.
+    if (pdf && longerSpaceSequence && value === " ") {
+      if (pendingSpace) {
+        yield {...pendingSpace, expandedSpace: true};
+        pendingSpace = {...step, expandedSpace: true};
+      } else pendingSpace = step;
+      return;
+    }
+    yield* finishSpace();
     if (unit >= 0xd800 && unit <= 0xdbff) pending = step;
     else yield step;
   }
   while (position < size) {
     const byte = yield { kind: "read", position: position++ };
+    if (byte === 123 || byte === 125 || byte === 92) yield* finishSpace();
     if (byte === 123) {
       skip = 0;
       yield { kind: "group-write", index: depth * 22, value: hidden ? 1 : 0 };
@@ -125,6 +140,10 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
       yield {kind: "group-write", index: depth * 22 + 19, value: highlight};
       depth++;
     } else if (byte === 125) {
+      if (generatorDepth === depth) {
+        if (generatorPrefix.toLowerCase() !== "microsoft") longerSpaceSequence = false;
+        generatorDepth = 0;
+      }
       if (picture?.depth === depth) {
         if (picture.png) {
           if (pending) { yield pending; pending = undefined; }
@@ -209,6 +228,8 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           if (word === "bin" && Number.isSafeInteger(parameter) && parameter > 0) position += parameter;
           continue;
         }
+        if (word === "generator") { generatorDepth = depth; generatorPrefix = ""; hidden = true; }
+        if (!hidden && (word === "dntblnsbdb" || word === "stshfdbch" && hasParameter && parameter !== 31505)) longerSpaceSequence = false;
         if (word === "field" && !hidden) field = ++fieldCount;
         if (word === "fldinst" && field && !uriInstructionDepth) {
           uriInstructionDepth = depth; instructionState = "keyword"; keywordLength = 0; escaped = false; uriText = ""; hidden = true;
@@ -355,6 +376,8 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
       picture.end = position;
     } else if (skip && byte !== 13 && byte !== 10) {
       skip--;
+    } else if (generatorDepth && byte !== undefined && byte !== 13 && byte !== 10) {
+      if (generatorPrefix.length < 9) generatorPrefix += latin1[byte]!;
     } else if (instructionDepth && byte !== undefined && byte !== 13 && byte !== 10) {
       yield* text(latin1[byte]!);
     } else if (colorTableDepth && byte === 59) {
@@ -369,6 +392,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
       } else if (byte !== 13 && byte !== 10 && fontName.length < 128) fontName += latin1[byte]!;
     } else if ((!hidden || uriInstructionDepth) && byte !== undefined && byte !== 13 && byte !== 10) yield* text(latin1[byte]!);
   }
+  yield* finishSpace();
   if (picture?.png) throw new Error("Truncated RTF picture group");
   if (pending) yield pending;
   // Document paper controls keep their authored axes, including in landscape.

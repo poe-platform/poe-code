@@ -13,7 +13,7 @@ import { docxRunColor } from "./docx-color.js";
 import { docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
 import { nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
 
-export interface DocxStoryStyle { baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
+export interface DocxStoryStyle { spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
 
 export interface DocxStoryLine<Image> {
   height: number;
@@ -79,7 +79,7 @@ export class DocxStoryContent<Image = never> {
     if (!text) return;
     this.bounds.add(text, style);
     const last = this.parts.at(-1);
-    if (last && "text" in last && last.size === style.size && last.baselineRise === style.baselineRise && last.autoKerning === style.autoKerning && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.strike === style.strike && last.color === style.color && last.highlight === style.highlight && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
+    if (last && "text" in last && last.spaceExpansion === style.spaceExpansion && last.size === style.size && last.baselineRise === style.baselineRise && last.autoKerning === style.autoKerning && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.strike === style.strike && last.color === style.color && last.highlight === style.highlight && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
     else this.parts.push({text, ...style});
   }
   simple(instruction: string, style: DocxStoryStyle = {}): void {
@@ -207,7 +207,7 @@ export class DocxStoryLines<Image = never> {
     this.width = Math.max(0, this.width); this.textX = this.width;
   }
   add(text: string, style: DocxStoryStyle = {}): void {
-    if (this.style.autoKerning !== style.autoKerning || this.style.size !== style.size || this.style.baselineRise !== style.baselineRise || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.strike !== style.strike || this.style.color !== style.color || this.style.highlight !== style.highlight || this.style.fontFamily !== style.fontFamily) {
+    if (this.style.spaceExpansion !== style.spaceExpansion || this.style.autoKerning !== style.autoKerning || this.style.size !== style.size || this.style.baselineRise !== style.baselineRise || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.strike !== style.strike || this.style.color !== style.color || this.style.highlight !== style.highlight || this.style.fontFamily !== style.fontFamily) {
       this.flushText(); this.textX = this.width; this.style = style;
     }
     const size = style.size ?? 11;
@@ -225,7 +225,8 @@ export class DocxStoryLines<Image = never> {
         this.width = next; this.textX = this.width;
         continue;
       }
-      const width = docxRunWidth(char, size, !!style.bold, !!style.italic, style.fontFamily);
+      const expansion = char === " " ? style.spaceExpansion ?? 0 : 0;
+      const width = expansion + docxRunWidth(char, size, !!style.bold, !!style.italic, style.fontFamily);
       let kern = style.autoKerning ? runKerning(this.line.slice(-1), char, !!style.bold, !!style.italic, style.fontFamily) * size : 0;
       if (this.width + width + kern > this.maximum - this.right && (this.line || this.runs.length || this.width > this.left)) {
         const space = this.line.lastIndexOf(" ");
@@ -241,7 +242,11 @@ export class DocxStoryLines<Image = never> {
       }
       this.lineHeight = Math.max(this.lineHeight, style.size === undefined ? 15 : size * 1.15);
       if (this.usedHeight + this.lineHeight > this.height) throw new Error("DOCX header/footer does not fit on the page");
-      this.line += char; this.width += width + kern;
+      if (expansion) {
+        this.flushText(); this.textX = this.width + expansion;
+        this.line = char; this.width += width;
+        this.flushText(); this.textX = this.width;
+      } else { this.line += char; this.width += width + kern; }
     }
   }
   private flushText(): void {

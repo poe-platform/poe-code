@@ -503,7 +503,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
               while (!style.done && style.value.start + style.value.length <= cursor) style = await styles.next();
               const active = !style.done && style.value.start <= cursor ? style.value : undefined;
               const point = character.codePointAt(0)!, count = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
-              for (const span of lines.add(character, count, docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic), active?.size ?? 10)) yield line(span);
+              for (const span of lines.add(character, count, docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily), active?.size ?? 10)) yield line(span);
               cursor += count;
             }
           }

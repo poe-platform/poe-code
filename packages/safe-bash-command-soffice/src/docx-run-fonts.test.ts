@@ -103,6 +103,42 @@ for (const mode of ["command", "async", "sync"] as const) {
     }
   });
 
+  for (const [name, font] of [["courier", "Courier"], ["times", "Times-Roman"], ["arial", "Helvetica"]] as const)
+    it(`preserves table run fonts from the WASM ${name} fixture (${mode})`, async () => {
+      const result = await convert(new Uint8Array(readFileSync(new URL(`./fixtures/run-fonts/docx-cell-${name}.docx`, import.meta.url))));
+      assert.equal(result.exitCode, 0, result.stderr);
+      const glyphs = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().glyphs;
+      // Recorded LibreOffice WASM: LiberationMono/Serif/Sans 12pt, then Sans 12pt.
+      assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName, g.fontSize]),
+        [["Table marker", font], ["Cell control", "Helvetica"]].flatMap(([text, font]) => Array.from(text!, char => [char, font, 12])));
+      if (name === "courier") for (let index = 1; index < 12; index++)
+        assert.ok(Math.abs(glyphs[index]!.matrix[4] - glyphs[index - 1]!.matrix[4] - 7.2) < 0.002);
+    });
+
+  for (const aligned of [false, true]) it(`preserves mixed table families and sizes (${mode}, aligned=${aligned})`, async () => {
+    const runs = [
+      ["Mi", "Courier New", "Courier", 12], ["Serif", "Times New Roman", "Times-Roman", 16],
+      ["Sans", "Arial", "Helvetica", 10], ["Cambria", "Cambria", "Caladea-Regular", 12],
+      ["Calibri", "Calibri", "Carlito-Regular", 14], ["Aptos", "Aptos", "NotoSerif-Regular", 12]
+    ] as const;
+    const result = await convert(document(`<w:tbl><w:tr><w:tc><w:p>${aligned ? '<w:pPr><w:jc w:val="left"/></w:pPr>' : ""}` +
+      runs.map(([text, family, , size]) => run(text, face(family) + `<w:sz w:val="${size * 2}"/>`)).join("") +
+      `</w:p></w:tc><w:tc><w:p>${run("Control", face("Arial") + '<w:sz w:val="24"/>')}</w:p></w:tc></w:tr></w:tbl>`));
+    assert.equal(result.exitCode, 0, result.stderr);
+    const glyphs = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().glyphs;
+    assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName?.split("+").at(-1), g.fontSize]),
+      [...runs, ["Control", "Arial", "Helvetica", 12] as const].flatMap(([text, , font, size]) => Array.from(text, char => [char, font, size])));
+  });
+
+  for (const aligned of [false, true]) it(`wraps table text with Courier advances (${mode}, aligned=${aligned})`, async () => {
+    const result = await convert(document('<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/><w:tblW w:w="960" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="960"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="960" w:type="dxa"/></w:tcPr><w:p>' +
+      (aligned ? '<w:pPr><w:jc w:val="left"/></w:pPr>' : '') + run("iiiiiiiiii", face("Courier New") + '<w:sz w:val="24"/>') + '</w:p></w:tc></w:tr></w:tbl>'));
+    assert.equal(result.exitCode, 0, result.stderr);
+    const glyphs = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().glyphs;
+    assert.deepEqual([...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y).map(g => g.unicode).join("")), ["iiiii", "iiiii"]);
+    assert.ok(glyphs.every(g => g.fontName === "Courier" && g.fontSize === 12));
+  });
+
   it(`inherits document, paragraph and character fonts without leaking overrides (${mode})`, async () => {
     const styles = `<w:docDefaults><w:rPrDefault><w:rPr>${face("Times New Roman")}</w:rPr></w:rPrDefault></w:docDefaults>` +
       `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr>${face("Courier New")}</w:rPr></w:style>` +

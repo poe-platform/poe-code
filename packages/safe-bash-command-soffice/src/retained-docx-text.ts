@@ -985,7 +985,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     for await (const block of blocks()) {
       if (await xml.name(block.name) === "tbl") {
         if (documentBlocks) for await (const run of xml.elements(block.open + 1, block.end, ["r"])) {
-          if (fonts && Number(await fonts.get(BigInt(run.first * 3))) > 1) throw new Error("Unsupported DOCX run font in table");
           if ((await runStyle(run)).highlight) throw new Error("Unsupported DOCX run highlight in table");
         }
         await closeLists();

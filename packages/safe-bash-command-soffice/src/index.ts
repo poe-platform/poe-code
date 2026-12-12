@@ -295,11 +295,6 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       if (pdf) for (const highlight of pptxElements(element, "highlight")) {
         if (docxRunHighlight(attribute(highlight, "val"))) throw new Error("Unsupported DOCX run highlight in table");
       }
-      if (fonts) for (const paragraph of pptxElements(element, "p"))
-        for (const run of pptxElements(paragraph, "r")) {
-          const family = fonts.resolve(paragraph, run);
-          if (family && family !== "Helvetica") throw new Error("Unsupported DOCX run font in table");
-        }
       const tableRows = element.children.filter(child => child.localName === "tr");
       const cellColSpans = tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
         const span = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "gridSpan");
@@ -335,10 +330,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           for (const {paragraph, left, top} of nested || horizontal ? docxCellParagraphs(cell) : [...pptxElements(cell, "p")].map(paragraph => ({paragraph, left: 0, top: 0}))) {
             const first = text.length, firstStyle = spans.length;
             const fields = new DocxBodyFields();
-            const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined): void => {
+            const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined, fontFamily?: DocxFontFamily): void => {
               const run = part.localName === "fldSimple" ? [...pptxElements(part, "r")][0] : part;
               if (run?.localName === "r") {
                 ({bold, italic, size} = styleFonts(paragraph, run));
+                fontFamily = fonts?.resolve(paragraph, run);
                 for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
                   const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
                   if (property.localName === "b") bold = enabled;
@@ -351,11 +347,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
               const pageField = pdf && (part.localName === "fldSimple" && docxPageField(attribute(part, "instr") ?? "") || part.localName === "fldChar" && fields.marker(attribute(part, "fldCharType")));
               if (pageField || part.localName === "t" && !fields.suppress) {
                 const value = pageField ? "1" : part.text;
-                if (pdf && (bold || italic || pageField || size !== undefined)) spans.push({start: text.length, end: text.length + value.length, bold, italic, pageField, size});
+                if (pdf && (fontFamily || bold || italic || pageField || size !== undefined)) spans.push({start: text.length, end: text.length + value.length, bold, italic, pageField, size, fontFamily});
                 text += value;
                 return;
               }
-              for (const child of part.children) visit(child, bold, italic, size);
+              for (const child of part.children) visit(child, bold, italic, size, fontFamily);
             };
             visit(paragraph);
             if (nested || horizontal) {
@@ -1306,7 +1302,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           for (const character of paragraph.text) {
             while (paragraph.styles[styleIndex] && paragraph.styles[styleIndex]!.end <= position) styleIndex++;
             const next = paragraph.styles[styleIndex], active = next && next.start <= position ? next : undefined;
-            spans.push(...lines.add(character, character.length, docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic), active?.size ?? 10));
+            spans.push(...lines.add(character, character.length, docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily), active?.size ?? 10));
             position += character.length;
           }
           spans.push(lines.finish());
@@ -1335,7 +1331,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         for (const character of text) {
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
           const next = styles[styleIndex], active = next && next.start <= offset ? next : undefined;
-          length += docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic);
+          length += docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily);
           offset += character.length;
         }
         return Math.max(height, length);
@@ -1425,7 +1421,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
             const next = styles[styleIndex], active = next && next.start <= offset ? next : undefined;
             const end = Math.min(cellText.length, active ? active.end : next?.start ?? cellText.length);
-            const value = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : cellText.slice(offset, end), font = doc.embedStandardFont(docxFontName(undefined, active?.bold, active?.italic));
+            const value = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : cellText.slice(offset, end), font = runFont(active?.fontFamily, active?.bold, active?.italic, value);
             page.drawText(value, {x, y: paragraph.top !== undefined ? rowTop - 16 - paragraph.top - offsetY : direction ? 0 : vertical ? rowTop - 16 - offsetY : exact || cellParagraphs?.[rIdx]?.some(cell => cell.length) ? rowTop - 16 : rowBottom + 6, size: active?.size ?? 10, font});
             x += font.widthOfTextAtSize(value, active?.size ?? 10); offset = end; draws++;
           }

@@ -28,7 +28,7 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
       } else {
         const blank = character === " " || character === "\t";
         if (!blank && space) { wordStart = position; wordWidth = 0; beforeWordSize = size; wordSize = 0; }
-        const advance = docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic);
+        const advance = docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily);
         if (!blank && used && used + advance > width) {
           const moveWord = wordWidth > 0 && wordWidth + advance <= width && used > wordWidth;
           await finishLine(moveWord ? beforeWordSize : size);

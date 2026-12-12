@@ -7,12 +7,12 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCliSync } from "./index.js";
 
-for (const mode of ["command", "sync"] as const) for (const widths of [[144, 144], [72, 216], [144]]) {
-  it(`retains borderless RTF table rows and widths ${widths} (${mode})`, async () => {
+for (const mode of ["command", "sync"] as const) for (const widths of [[144, 144], [72, 216], [144]]) for (const size of [10, 12, 24]) {
+  it(`retains borderless RTF table rows and widths ${widths} at ${size}pt (${mode})`, async () => {
     const rows = (widths.length === 1 ? [["A1"]] : [["A1", "B1"], ["A2", "B2"]]).map(row => row.slice(0, widths.length));
     let edge = 0;
     const definition = widths.map(width => `\\cellx${(edge += width) * 20}`).join("");
-    const source = widths[0] === 144 && widths.length === 2 ? new Uint8Array(readFileSync(new URL("./fixtures/rtf-content-table.rtf", import.meta.url))) : new TextEncoder().encode(String.raw`{\rtf1\ansi{\fonttbl{\f0 Arial;}}\f0\fs24 ` + rows.map(row => String.raw`\trowd\trgaph0\trleft0` + definition + String.raw`\pard\intbl ` + row.map(cell => `${cell}\\cell `).join("") + String.raw`\row`).join("") + String.raw`\pard After table\par}`);
+    const source = size === 12 && widths[0] === 144 && widths.length === 2 ? new Uint8Array(readFileSync(new URL("./fixtures/rtf-content-table.rtf", import.meta.url))) : new TextEncoder().encode(String.raw`{\rtf1\ansi{\fonttbl{\f0 Arial;}}\f0\fs` + size * 2 + " " + rows.map(row => String.raw`\trowd\trgaph0\trleft0` + definition + String.raw`\pard\intbl ` + row.map(cell => `${cell}\\cell `).join("") + String.raw`\row`).join("") + String.raw`\pard After table\par}`);
     const args = ["--convert-to", 'pdf:writer_pdf_Export:{"UseTaggedPDF":true}', "/input.rtf"];
     let output: Uint8Array;
     if (mode === "sync") {
@@ -47,6 +47,13 @@ for (const mode of ["command", "sync"] as const) for (const widths of [[144, 144
       assert.equal(glyphs[2]!.baselineY, first.baselineY);
       assert.equal(glyphs[2]!.matrix[4] - first.matrix[4], widths[0]);
       assert.equal(glyphs[6]!.matrix[4] - secondRow.matrix[4], widths[0]);
+    }
+    // Recorded LibreOffice WASM origins: 72.1pt, then each authored column width.
+    let expectedX = 72.1;
+    for (let cell = 0; cell < widths.length; cell++) {
+      assert.ok(Math.abs(glyphs[cell * 2]!.matrix[4] - expectedX) <= 0.2,
+        `cell ${cell}: expected X ${expectedX}, got ${glyphs[cell * 2]!.matrix[4]}`);
+      expectedX += widths[cell]!;
     }
     assert.equal(after.matrix[4], 72);
     assert.ok([...parseContentOperators(pdf.getPage(0).getRawContentStream())].every(command => command.operator !== "S"), "borderless tables must not acquire borders");
@@ -99,7 +106,7 @@ it("keeps empty cells, styles, page breaks and repeated RTF inputs separate", as
     const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), page ? "BoldAfter" : "Bold");
     assert.ok(glyphs.slice(0, 4).every(g => g.fontName?.includes("Bold")));
-    assert.equal(glyphs[0]!.matrix[4], 150);
+    assert.equal(glyphs[0]!.matrix[4], 144);
   }
   assert.equal(PdfDocument.load(await readFuseFile(fs, "/two.pdf")).extractText().trim(), "Plain");
   assert.deepEqual(await readFuseFile(fs, "/one.rtf"), input);

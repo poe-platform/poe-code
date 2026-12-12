@@ -300,6 +300,8 @@ export class RetainedRtfText {
     }
     return {rows: (last - first) / columns, columns, columnWidths, borders: {},
       cells: async () => columns,
+      // RTF text starts at the authored grid; retain the existing vertical spacing.
+      vertical: async () => ({left: 0, right: 0, top: 6, bottom: 6}),
       styles: (row, cell) => this.blockStyles(first + row * columns + cell, this.cells),
       streamCell: (row, cell) => this.streamAt(snapshot.firstPage, first + row * columns + cell, this.cells)};
   }

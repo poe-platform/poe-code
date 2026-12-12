@@ -1992,7 +1992,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
       }
       else if (step.kind === "row-start") {
         paragraph(); inRow = true; row = []; rowStyles = []; widths = []; edge = 0;
-        if (!table) { table = {kind: "table", rows: [], cellStyles: [], borders: {}, pageSize}; blocks.push(table); }
+        if (!table) { table = {kind: "table", rows: [], cellStyles: [], cellParagraphs: [], borders: {}, pageSize}; blocks.push(table); }
       }
       else if (step.kind === "cell-edge" && inRow) {
         if (step.value <= edge) throw new Error("Invalid RTF cell width");
@@ -2005,6 +2005,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
         if (!widths.length || row.length !== widths.length) throw new Error("Invalid RTF table row");
         if (table.columnWidths && table.columnWidths.length !== widths.length) throw new Error("Unsupported RTF changing table grid");
         table.columnWidths = widths; table.rows!.push(row); table.cellStyles!.push(rowStyles); inRow = false;
+        table.cellParagraphs!.push(row.map((text, column) => [{left: 0, top: 0, text, styles: rowStyles[column]!, margins: [0, 0]}]));
       }
       else if (step.kind === "page-break") { table = undefined; paragraph(); blocks.push({kind: "pageBreak", pageSize}); }
       else if (step.kind === "picture") {

@@ -655,12 +655,13 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       async *sourceParagraphs(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const position = Number(await cellParagraphs.get(BigInt(cell * 2))), size = Number(await cellParagraphs.get(BigInt(cell * 2 + 1)) ?? 0n);
-        for (let offset = 0; offset < size; offset += 56) {
+        for (let offset = 0; offset < size; offset += 72) {
           signal.throwIfAborted();
-          const bytes = await storage.read(position + offset, 56), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+          const bytes = await storage.read(position + offset, 72), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+          const before = view.getFloat64(56), after = view.getFloat64(64);
           const alignment = view.getFloat64(32), line = view.getFloat64(40), rule = view.getFloat64(48);
           const lineSpacing: DocxLineSpacing | undefined = line ? {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"} : undefined;
-          yield {lineSpacing, text: read(view.getFloat64(0), view.getFloat64(8)), styles: readStyles(view.getFloat64(16), view.getFloat64(24), 0),
+          yield {before: before ? (before - 1) / 20 : undefined, after: after ? (after - 1) / 20 : undefined, lineSpacing, text: read(view.getFloat64(0), view.getFloat64(8)), styles: readStyles(view.getFloat64(16), view.getFloat64(24), 0),
             alignment: alignment === 1 ? "center" as const : alignment === 2 ? "right" as const : alignment === 3 ? "both" as const : "left" as const};
         }
       },

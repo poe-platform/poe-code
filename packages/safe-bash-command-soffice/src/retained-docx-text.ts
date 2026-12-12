@@ -1285,12 +1285,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
               const paragraphs = new RetainedSpans(storage, signal);
               const retainParagraph = async (paragraph: OfficeElement) => {
-                const span = await text(paragraph, true), bytes = new Uint8Array(56), view = new DataView(bytes.buffer);
+                const span = await text(paragraph, true), bytes = new Uint8Array(72), view = new DataView(bytes.buffer);
                 const spacingIndex = BigInt(paragraph.first) * 4n;
                 [span.position, span.size, span.styles?.position ?? 0, span.styles?.size ?? 0,
                   Number(await paragraphProperties?.alignments.get(BigInt(paragraph.first)) ?? 0n),
                   Number(await paragraphProperties?.spacing.get(spacingIndex + 2n) ?? 0n),
-                  Number(await paragraphProperties?.spacing.get(spacingIndex + 3n) ?? 0n)].forEach((value, index) => view.setFloat64(index * 8, value));
+                  Number(await paragraphProperties?.spacing.get(spacingIndex + 3n) ?? 0n),
+                  Number(await paragraphProperties?.spacing.get(spacingIndex) ?? 0n),
+                  Number(await paragraphProperties?.spacing.get(spacingIndex + 1n) ?? 0n)].forEach((value, index) => view.setFloat64(index * 8, value));
                 await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 return span;
               };

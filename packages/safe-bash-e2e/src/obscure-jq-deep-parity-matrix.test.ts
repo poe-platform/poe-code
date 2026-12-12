@@ -235,8 +235,8 @@ printf '"ABC-123"' | jq -c 'capture("(?<a>[a-z]+)-(?<n>[0-9]+)"; "i")'
       r.stdout,
       [
         '{"offset":0,"length":3,"string":"foo","captures":[{"offset":0,"length":3,"string":"foo","name":null}]}',
-        '[{"offset":1,"length":2,"string":"aa","captures":[{"offset":1,"length":1,"string":"a","name":"x"},{"offset":2,"length":1,"string":"a","name":null}]},{"offset":4,"length":1,"string":"a","captures":[{"offset":4,"length":1,"string":"a","name":"x"},{"offset":-1,"length":0,"string":null,"name":null}]}]',
-        '[{"offset":0,"length":1,"string":"b","captures":[{"offset":-1,"length":0,"string":null,"name":"x"}]},{"offset":2,"length":2,"string":"ab","captures":[{"offset":2,"length":1,"string":"a","name":"x"}]}]',
+        '[{"offset":1,"length":2,"string":"aa","captures":[{"offset":1,"length":1,"string":"a","name":"x"},{"offset":2,"length":1,"string":"a","name":null}]},{"offset":4,"length":1,"string":"a","captures":[{"offset":4,"length":1,"string":"a","name":"x"},{"offset":-1,"string":null,"length":0,"name":null}]}]',
+        '[{"offset":0,"length":1,"string":"b","captures":[{"offset":-1,"string":null,"length":0,"name":"x"}]},{"offset":2,"length":2,"string":"ab","captures":[{"offset":2,"length":1,"string":"a","name":"x"}]}]',
         '{"a":"abc","n":"123"}',
         '{"a":"ABC","n":"123"}',
         "",

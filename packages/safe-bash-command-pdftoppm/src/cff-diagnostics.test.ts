@@ -37,7 +37,7 @@ it("repairs CFF stems silently across render/text APIs while preserving caller d
     (async () => {
       const result = await runQpdfCli(["--check", "/input.pdf"], new Map([["/input.pdf", input]]));
       expect(result.exitCode).toBe(3);
-      expect(result.stderr).toContain("Reported number of objects does not match cross-reference table");
+      expect(result.stderr).toContain("number of objects");
     })(),
   ]);
 

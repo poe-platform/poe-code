@@ -1,7 +1,7 @@
 import { docxFitWidth } from "./docx-pdf-font.js";
 import { docxFitSpacing } from "./docx-run-size.js";
 import { sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
-import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
+import type { DocxRunBorder } from "./docx-run-border.js";
 import { docxTextShadow } from "./docx-shadow.js";
 import {docxEmbossPaths} from "./docx-emboss.js";
 import { drawOutlinedText } from "./docx-text-outline.js";
@@ -467,7 +467,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           for (const {paragraph, left, top} of nested || horizontal ? docxCellParagraphs(cell) : [...pptxElements(cell, "p")].map(paragraph => ({paragraph, left: 0, top: 0}))) {
             const first = text.length, firstStyle = spans.length;
             const fields = new DocxBodyFields();
-            const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined, fontFamily?: DocxFontFamily, highlight: boolean | string = false, verticalAlign?: string, position?: number, characterSpacing?: number, horizontalScale?: number, outline = false, color?: string, emphasis?: number, shadow = false, emboss = false, imprint = false, strike: boolean | "double" = false, border?: DocxParagraphBorder, smallCaps = false): void => {
+            const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined, fontFamily?: DocxFontFamily, highlight: boolean | string = false, verticalAlign?: string, position?: number, characterSpacing?: number, horizontalScale?: number, outline = false, color?: string, emphasis?: number, shadow = false, emboss = false, imprint = false, strike: boolean | "double" = false, border?: DocxRunBorder, smallCaps = false): void => {
               const run = part.localName === "fldSimple" ? [...pptxElements(part, "r")][0] : part;
               if (run?.localName === "r") {
                 ({bold, italic, smallCaps, size, verticalAlign, characterSpacing, horizontalScale, outline = false, color, emphasis, shadow = false, emboss = false, imprint = false, strike, border, shading: highlight = false} = styleFonts(paragraph, run));
@@ -594,7 +594,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         text = ""; styles = []; pendingFootnotes = [];
       };
       const fields = new DocxBodyFields();
-      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxParagraphBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         let {run} = current;
@@ -1274,7 +1274,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let space = columns ? docxColumnTextWidth(" ", heading) : 1, whitespace = false, gap = " ";
         let paintAdjustment = 0, wordPaintAdjustment = 0, gapPaintAdjustment = 0;
         let previousSpacing: number | undefined, previousPaintSize = size;
-        let wordBorder: DocxParagraphBorder | undefined, firstBorder: DocxParagraphBorder | undefined, lastBorder: DocxParagraphBorder | undefined, gapBorder: DocxParagraphBorder | undefined;
+        let wordBorder: DocxRunBorder | undefined, firstBorder: DocxRunBorder | undefined, lastBorder: DocxRunBorder | undefined, gapBorder: DocxRunBorder | undefined;
         const finishWord = () => {
           if (!word) return;
           wordUnits += (wordBorder ? wordBorder.width + wordBorder.space : 0) * unitScale;
@@ -1490,7 +1490,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           };
           let spacingLoss = 0, paintStyleIndex = styleIndex;
           let previousSpacing: number | undefined;
-          let runBox: {border: DocxParagraphBorder; left: number; right: number; ascent: number; descent: number} | undefined;
+          let runBox: {border: DocxRunBorder; left: number; right: number; ascent: number; descent: number} | undefined;
           const finishRunBorder = () => {
             if (!runBox) return;
             const {border, left, right, ascent, descent} = runBox;
@@ -1499,10 +1499,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const content = page.getContentAst();
             content.push({kind: "graphics-group", ops: [
               {kind: "state-op", operator: "RG", operands: [stroke.r, stroke.g, stroke.b].map(value => cosNumber(value))},
-              {kind: "state-op", operator: "w", operands: [cosNumber(border.width)]},
+              {kind: "state-op", operator: "w", operands: [cosNumber(border.style === "double" ? border.width / 3 : border.width)]},
               {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
               {kind: "state-op", operator: "d", operands: [{kind: "array", items: border.style === "dashed" ? [8, 2.5].map(value => cosNumber(value)) : []}, cosNumber(0)]},
-              ...runBorderLines(border, left, right + border.width + border.space, y + ascent, y - descent).map(([x1, y1, x2, y2]) => ({
+              ...Array.from(runBorderLines(border, left, right + border.width + border.space, y + ascent, y - descent), ([x1, y1, x2, y2]) => ({
                 kind: "path-op" as const, paint: "S" as const, segments: [{kind: "move" as const, x: x1, y: y1}, {kind: "line" as const, x: x2, y: y2}]
               }))
             ]});
@@ -1948,13 +1948,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const direction = block.cellDirections?.[rIdx]?.[cIdx];
           const cellWidth = columnWidths?.[cIdx] ?? colWidth;
           let offset = 0, styleIndex = 0, x = direction ? 0 : cellX + (paragraph.inset ?? cellPadding + paragraph.left * (cellWidth - cellPadding * 2)), draws = 0, previousSpacing = 0;
-          let runBox: {border: DocxParagraphBorder; left: number; right: number; top: number; bottom: number} | undefined;
+          let runBox: {border: DocxRunBorder; left: number; right: number; top: number; bottom: number} | undefined;
           const finishCellBorder = () => {
             if (!runBox) return;
             const {border, left, right, top, bottom} = runBox;
             const color = rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255);
             for (const [x1, y1, x2, y2] of runBorderLines(border, left, right + border.width + border.space, top, bottom)) {
-              page.drawLine({x1, y1, x2, y2, stroke: color, strokeWidth: border.width}); draws++;
+              page.drawLine({x1, y1, x2, y2, stroke: color, strokeWidth: border.style === "double" ? border.width / 3 : border.width}); draws++;
             }
             x += border.width + border.space;
             runBox = undefined;

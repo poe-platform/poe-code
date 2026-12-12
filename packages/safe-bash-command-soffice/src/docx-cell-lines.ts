@@ -1,7 +1,7 @@
 import {docxEmphasisMetrics, docxFontHeight, docxParagraphAscent, docxPosition} from "./docx-font-height.js";
 import {docxLineAdvance, type DocxLineSpacing} from "./docx-line-spacing.js";
 import {sameRunBorder} from "./docx-run-border.js";
-import type {DocxParagraphBorder} from "./docx-paragraph-borders.js";
+import type {DocxRunBorder} from "./docx-run-border.js";
 import type {DocxFontFamily} from "./docx-run-font.js";
 
 /** Greedy line spans; offsets may be UTF-8 bytes or UTF-16 units. No text is buffered. */
@@ -16,7 +16,7 @@ export class DocxCellLines {
   private breakWidth = 0;
   private beforeBreak = 0;
   private previousTracking = 0;
-  private border: DocxParagraphBorder | undefined;
+  private border: DocxRunBorder | undefined;
   private wordTracking = 0;
   private size = 0;
   private wordSize = 0;
@@ -46,7 +46,7 @@ export class DocxCellLines {
     this.height += advance - (this.height ? 0 : leadingAdjustment);
     return {start, end, width, top, height: this.spacing ? advance - ascent + 10 - leadingAdjustment : 10 + Math.max(0, (size - 10) * 0.5)};
   }
-  *add(character: string, length: number, advance: number, size = 10, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxParagraphBorder) {
+  *add(character: string, length: number, advance: number, size = 10, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxRunBorder) {
     const leadingTracking = tracking < 0 && tracking === this.previousTracking ? tracking : 0;
     advance += Math.max(0, tracking) + leadingTracking;
     this.previousTracking = tracking;

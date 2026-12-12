@@ -3,32 +3,35 @@ import { docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
 import { docxCharacterSpacing, docxRunWidth } from "./docx-run-size.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 
-/** Character borders share size/color/spacing validation with single paragraph borders. */
-export function docxRunBorder(style: string | undefined, size: string | undefined, color: string | undefined, space: string | undefined): DocxParagraphBorder | undefined {
-  if (style !== "single" && style !== "dashed") return undefined;
+export interface DocxRunBorder extends DocxParagraphBorder { style?: "double" | "dashed" }
+
+export function docxRunBorder(style: string | undefined, size: string | undefined, color: string | undefined, space: string | undefined): DocxRunBorder | undefined {
+  if (style !== "single" && style !== "double" && style !== "dashed") return undefined;
   const border = docxParagraphBorder("single", size, color, space)!;
-  return style === "dashed" ? {...border, style} : border;
+  // Layout reserves both strokes and the gap; paint uses one third of that width.
+  return style === "double" ? {...border, style, width: border.width * 3} : style === "dashed" ? {...border, style} : border;
 }
 
-/** Compact key for the bounded run/word tables: RGB, eighth-point width, five-bit padding, dashed flag. */
-export function packRunBorder(border: DocxParagraphBorder | undefined): bigint {
-  return border ? BigInt(parseInt(border.color, 16)) | BigInt(border.width * 8) << 24n | BigInt(border.space) << 32n | (border.style === "dashed" ? 1n << 37n : 0n) : 0n;
+/** Compact key for the bounded run/word tables: RGB, eighth-point component width, five-bit padding, style. */
+export function packRunBorder(border: DocxRunBorder | undefined): bigint {
+  return border ? BigInt(parseInt(border.color, 16)) | BigInt((border.style === "double" ? border.width / 3 : border.width) * 8) << 24n | BigInt(border.space) << 32n | (border.style === "double" ? 1n : border.style === "dashed" ? 3n : 0n) << 37n : 0n;
 }
-export function unpackRunBorder(value: bigint): DocxParagraphBorder | undefined {
-  return value ? {color: Number(value & 0xffffffn).toString(16).padStart(6, "0"), width: Number(value >> 24n & 255n) / 8, space: Number(value >> 32n & 31n), ...(value & 1n << 37n ? {style: "dashed" as const} : {})} : undefined;
+export function unpackRunBorder(value: bigint): DocxRunBorder | undefined {
+  const style = value >> 37n === 1n ? "double" : value >> 37n === 3n ? "dashed" : undefined;
+  return value ? {...(style ? {style} : {}), color: Number(value & 0xffffffn).toString(16).padStart(6, "0"), width: Number(value >> 24n & 255n) / 8 * (style === "double" ? 3 : 1), space: Number(value >> 32n & 31n)} : undefined;
 }
-export function sameRunBorder(a: DocxParagraphBorder | undefined, b: DocxParagraphBorder | undefined): boolean {
+export function sameRunBorder(a: DocxRunBorder | undefined, b: DocxRunBorder | undefined): boolean {
   return a?.style === b?.style && a?.width === b?.width && a?.space === b?.space && a?.color.toLowerCase() === b?.color.toLowerCase();
 }
 /** Writer's inclusive portion rectangle ends one twip before the next edge. */
-export function runBorderLines(border: DocxParagraphBorder, left: number, right: number, top: number, bottom: number) {
-  const half = border.width / 2;
-  return [
-    [left, top - half, right - 0.05, top - half],
-    [right - half - 0.05, top, right - half - 0.05, bottom + 0.05],
-    [right - 0.05, bottom + half + 0.05, left, bottom + half + 0.05],
-    [left + half, bottom + 0.05, left + half, top]
-  ] as const;
+export function* runBorderLines(border: DocxRunBorder, left: number, right: number, top: number, bottom: number) {
+  const width = border.style === "double" ? border.width / 3 : border.width, half = width / 2;
+  for (const inset of border.style === "double" ? [0, width * 2] : [0]) {
+    yield [left + inset, top - inset - half, right - inset - 0.05, top - inset - half] as const;
+    yield [right - inset - half - 0.05, top - inset, right - inset - half - 0.05, bottom + inset + 0.05] as const;
+    yield [right - inset - 0.05, bottom + inset + half + 0.05, left + inset, bottom + inset + half + 0.05] as const;
+    yield [left + inset + half, bottom + inset + 0.05, left + inset + half, top - inset] as const;
+  }
 }
 
 /** Join matching story borders across paint runs, using their original font portion bounds. */
@@ -51,6 +54,6 @@ export function* docxStoryBorderLines<Image>(line: DocxStoryLine<Image>, left: n
     }
     const stroke = {r: parseInt(border.color.slice(0, 2), 16) / 255, g: parseInt(border.color.slice(2, 4), 16) / 255, b: parseInt(border.color.slice(4, 6), 16) / 255};
     for (const [x1, y1, x2, y2] of runBorderLines(border, left + first.x - clearance, left + right + clearance, baseline + ascent, baseline - descent))
-      yield {x1, y1, x2, y2, stroke, strokeWidth: border.width};
+      yield {x1, y1, x2, y2, stroke, strokeWidth: border.style === "double" ? border.width / 3 : border.width};
   }
 }

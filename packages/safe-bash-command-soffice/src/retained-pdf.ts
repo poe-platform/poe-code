@@ -1,7 +1,7 @@
 import { docxFitWidth } from "./docx-pdf-font.js";
 import { docxFitSpacing } from "./docx-run-size.js";
 import { packRunBorder, unpackRunBorder, sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
-import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
+import type { DocxRunBorder } from "./docx-run-border.js";
 import { docxTextShadow } from "./docx-shadow.js";
 import {docxEmbossPaths} from "./docx-emboss.js";
 import { rectanglePdfPath } from "./rectangle-pdf-path.js";
@@ -654,19 +654,19 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               comment = await comments!.next();
             }
           };
-          let runBox: {border: DocxParagraphBorder; left: number; right: number; top: number; bottom: number} | undefined;
+          let runBox: {border: DocxRunBorder; left: number; right: number; top: number; bottom: number} | undefined;
           const finishCellBorder = async () => {
             if (!runBox) return;
             const {border, left, right, top, bottom} = runBox;
             runX += border.width + border.space;
             const color = [0, 2, 4].map(i => parseInt(border.color.slice(i, i + 2), 16) / 255).join(" ");
-            await pdf.append(`ET\nq\n${matrix} cm\n${color} RG\n${border.width} w\n`);
+            await pdf.append(`ET\nq\n${matrix} cm\n${color} RG\n${border.style === "double" ? border.width / 3 : border.width} w\n`);
             for (const [x1, y1, x2, y2] of runBorderLines(border, left, right + border.width + border.space, top, bottom))
               await pdf.append(`${x1} ${y1} m\n${x2} ${y2} l S\n`);
             await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
             runBox = undefined;
           };
-          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxParagraphBorder, smallCaps = false, escapementSize?: number) => {
+          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxRunBorder, smallCaps = false, escapementSize?: number) => {
             const scale = horizontalScale / 100, originalSize = size;
             await pdf.append(`${horizontalScale} Tz\n`);
             let chunk = "";
@@ -989,7 +989,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         Number(await words.get(BigInt(word * 9 + 3))) / unitScale,
         Number(await words.get(BigInt(word * 9 + 4))) / unitScale);
     };
-    let wordBorder: DocxParagraphBorder | undefined, firstBorder: DocxParagraphBorder | undefined, gapBorder = 0n;
+    let wordBorder: DocxRunBorder | undefined, firstBorder: DocxRunBorder | undefined, gapBorder = 0n;
     const finishWord = async () => {
       if (!wordBytes) return;
       wordUnits += (wordBorder ? wordBorder.width + wordBorder.space : 0) * unitScale;
@@ -1404,13 +1404,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         ? Math.max(0, lineWidth(firstLine) - justificationWidth) / gaps : 0;
       let spacingLoss = 0;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
-      let runBox: {border: DocxParagraphBorder; left: number; right: number; ascent: number; descent: number} | undefined;
+      let runBox: {border: DocxRunBorder; left: number; right: number; ascent: number; descent: number} | undefined;
       const finishRunBorder = async () => {
         if (!runBox) return;
         const {border, left, right, ascent, descent} = runBox;
         x += border.width + border.space;
         const color = [0, 2, 4].map(i => parseInt(border.color.slice(i, i + 2), 16) / 255).join(" ");
-        await pdf.append(`ET\nq\n${border.style === "dashed" ? "0 J\n[8 2.5] 0 d\n" : ""}${color} RG\n${border.width} w\n`);
+        await pdf.append(`ET\nq\n${border.style === "dashed" ? "0 J\n[8 2.5] 0 d\n" : ""}${color} RG\n${border.style === "double" ? border.width / 3 : border.width} w\n`);
         for (const [x1, y1, x2, y2] of runBorderLines(border, left, right + border.width + border.space, y + ascent, y - descent))
           await pdf.append(`${x1} ${y1} m ${x2} ${y2} l S\n`);
         await pdf.append(`Q\nBT\n1 0 0 1 ${x} ${y} Tm\n`);

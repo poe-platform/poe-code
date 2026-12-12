@@ -845,10 +845,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   }
                 } else if (["pPr", "rPr", "t", "fldSimple", "fldChar", "instrText"].includes(name)) {
                   for await (const element of story.elements(index, story.count, [name], true)) {
-                    if (name === "rPr") for await (const property of story.elements(element.open + 1, element.end, ["b", "i", "u", "strike", "color", "sz", "rPrChange"], true, true)) {
+                    if (name === "rPr") for await (const property of story.elements(element.open + 1, element.end, ["b", "i", "u", "strike", "color", "sz", "position", "rPrChange"], true, true)) {
                       const propertyName = await story.name(property.name);
                       // Revision history follows the current run properties.
                       if (propertyName === "rPrChange") break;
+                      if (propertyName === "position") { style.position = docxRunPosition(await value(story, property, "val") ?? ""); continue; }
                       if (propertyName === "sz") { style.size = docxRunSize(await value(story, property, "val") ?? ""); continue; }
                       if (propertyName === "b") style.bold = !["0", "false", "off"].includes(await value(story, property, "val") ?? "");
                       else if (propertyName === "i") style.italic = !["0", "false", "off"].includes(await value(story, property, "val") ?? "");
@@ -887,7 +888,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                         style.autoKerning = Boolean((inherited ?? 0n) & 65536n);
                         const alignment = (inherited ?? 0n) >> 50n & 3n;
                         const verticalAlign = alignment === 1n ? "superscript" : alignment === 2n ? "subscript" : undefined;
-                        if (verticalAlign) painted = {...style, fontFamily, escapementSize: style.size ?? 11, ...docxScript(style.size ?? 11, verticalAlign, style.bold, style.italic, fontFamily)};
+                        if (style.position !== undefined) painted = {...style, fontFamily,
+                          baselineRise: docxPosition(style.position, style.size ?? 11, style.bold, style.italic, fontFamily).baselineRise};
+                        else if (verticalAlign) painted = {...style, fontFamily, escapementSize: style.size ?? 11, ...docxScript(style.size ?? 11, verticalAlign, style.bold, style.italic, fontFamily)};
                       }
                       const add = (text: string) => name === "t" ? content.add(text, painted) : content.instruction(text);
                       const span = name === "t" ? await runText(story, element) : await retainXmlText(storage, story.xml.read(element.body), signal, false);

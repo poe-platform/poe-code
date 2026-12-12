@@ -11,9 +11,9 @@ import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { docxImageDimension } from "./docx-image-size.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { DocxStoryTable } from "./docx-story-table.js";
-import { docxRunSize, docxRunWidth } from "./docx-run-size.js";
+import { docxRunPosition, docxRunSize, docxRunWidth } from "./docx-run-size.js";
 import { docxRunColor } from "./docx-color.js";
-import { docxFontDescent, docxFontHeight, docxParagraphAscent, docxScript } from "./docx-font-height.js";
+import { docxFontDescent, docxFontHeight, docxParagraphAscent, docxPosition, docxScript } from "./docx-font-height.js";
 import { docxTabLeader, nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
 import { PdfError } from "@poe-code/pdf-ast";
 
@@ -105,7 +105,7 @@ export class DocxStoryContent<Image = never> {
     if (!text) return;
     this.bounds.add(text, style);
     const last = this.parts.at(-1);
-    if (last && "text" in last && last.escapementSize === style.escapementSize && last.spaceExpansion === style.spaceExpansion && last.size === style.size && last.baselineRise === style.baselineRise && last.autoKerning === style.autoKerning && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.strike === style.strike && last.color === style.color && last.highlight === style.highlight && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
+    if (last && "text" in last && last.position === style.position && last.escapementSize === style.escapementSize && last.spaceExpansion === style.spaceExpansion && last.size === style.size && last.baselineRise === style.baselineRise && last.autoKerning === style.autoKerning && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.strike === style.strike && last.color === style.color && last.highlight === style.highlight && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
     else this.parts.push({text, ...style});
   }
   simple(instruction: string, style: DocxStoryStyle = {}): void {
@@ -219,6 +219,11 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       for (const cell of part.row) {
         for (const [index, line] of renderDocxStory(cell.parts, cell.width, height - usedHeight, page, total, pageNumberFormat, fontMetrics, measure).entries()) {
           const target = row[index] ??= {height: 15, runs: []};
+          if (line.ascent !== undefined) {
+            const descent = Math.max(target.runs.length ? target.height - (target.ascent ?? target.height - 4) : 0, line.height - line.ascent);
+            target.ascent = Math.max(target.ascent ?? 0, line.ascent);
+            target.height = Math.max(target.height, target.ascent + descent);
+          }
           target.height = Math.max(target.height, line.height);
           target.runs.push(...line.runs.map(run => ({...run, x: x + run.x})));
         }
@@ -492,7 +497,7 @@ export class DocxStoryLines<Image = never> {
     const offset = (this.maximum - this.right - this.width) * (this.alignment === "center" ? 0.5 : this.alignment === "right" ? 1 : 0);
     for (const run of this.runs) run.x += offset;
     let ascent: number | undefined;
-    if (this.fontMetrics) {
+    if (this.fontMetrics || this.runs.some(run => "text" in run && run.position !== undefined)) {
       // Adjacent baselines span this line's descent and the next line's ascent.
       // Resolve both from the complete line, including raised text and images.
       // Automatic DOCX scripts keep the original bounds regardless of paint rounding.
@@ -502,6 +507,12 @@ export class DocxStoryLines<Image = never> {
         if ("text" in run) {
           const size = run.escapementSize ?? run.size ?? 11, rise = run.escapementSize === undefined ? run.baselineRise ?? 0 : 0;
           const family = run.fontFamily ?? docxRunFont(run.sourceFontFamily);
+          if (run.position !== undefined) {
+            const bounds = docxPosition(run.position, size, run.bold, run.italic, family);
+            ascent = Math.max(ascent, bounds.ascent);
+            descent = Math.max(descent, bounds.descent);
+            continue;
+          }
           const above = docxParagraphAscent(size, run.bold, run.italic, family);
           ascent = Math.max(ascent, above + rise);
           descent = Math.max(descent, docxFontHeight(size, run.bold, run.italic, family) - above - rise);
@@ -513,7 +524,7 @@ export class DocxStoryLines<Image = never> {
       }
       // DOCX anchoring retains its existing line advances and body reservation.
       // Imported RTF also resolves the complete line box and spacing.
-      if (this.fontMetrics === true) {
+      if (this.fontMetrics === true || this.runs.some(run => "text" in run && run.position)) {
         const natural = ascent + descent;
         height = docxLineAdvance(natural, this.lineSpacing);
         if (this.lineSpacing?.rule === "exact") ascent = Math.trunc(height * 20 * 4 / 5) / 20;
@@ -703,11 +714,15 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
           const inherited = styleFonts(paragraph, element);
           style = {sourceFontFamily: fonts.resolve(paragraph, element), bold: inherited.bold, italic: inherited.italic, ...(inherited.size === undefined ? {} : {size: inherited.size})};
           for (const property of element.children.find(child => child.localName === "rPr")?.children ?? []) {
+            if (property.localName === "position") style.position = docxRunPosition(attribute(property, "val") ?? "");
             if (property.localName === "sz") style.size = docxRunSize(attribute(property, "val") ?? "");
             if (property.localName === "b") style.bold = !["0", "false", "off"].includes(attribute(property, "val") ?? "");
             if (property.localName === "color") style.color = docxRunColor(attribute(property, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined));
           }
-          if (inherited.verticalAlign) {
+          if (style.position !== undefined) {
+            style.fontFamily = fonts.resolve(paragraph, element);
+            style.baselineRise = docxPosition(style.position, style.size ?? 11, style.bold, style.italic, style.fontFamily).baselineRise;
+          } else if (inherited.verticalAlign) {
             style.fontFamily = fonts.resolve(paragraph, element);
             style.escapementSize = style.size ?? 11;
             Object.assign(style, docxScript(style.size ?? 11, inherited.verticalAlign, style.bold, style.italic, style.fontFamily));

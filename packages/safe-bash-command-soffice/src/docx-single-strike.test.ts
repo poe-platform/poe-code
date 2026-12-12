@@ -115,8 +115,9 @@ for (const mode of ["command", "shaped", "sync"] as const) {
       if (struck) {
         const point = paths[0]!.segments[0]!;
         assert.ok("y" in point);
-        assert.ok(Math.abs(point.y - glyph.baselineY - (glyph.fontSize === 20 ? 4.6 : 3)) < 0.001);
-        assert.ok(Math.abs(paths[0]!.strokeWidth - (glyph.fontSize === 20 ? 1.4 : 0.9)) < 0.001);
+        // Writer scales 20pt scripts to 11.6pt before rounding the 720dpi strike metrics.
+        assert.ok(Math.abs(point.y - glyph.baselineY - (glyph.fontSize === 20 ? 4.6 : 2.7)) < 0.001);
+        assert.ok(Math.abs(paths[0]!.strokeWidth - (glyph.fontSize === 20 ? 1.4 : 0.8)) < 0.001);
       }
     }
   });

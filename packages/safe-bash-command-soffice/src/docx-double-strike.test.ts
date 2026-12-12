@@ -58,10 +58,11 @@ for (const shaped of [false, true]) for (const properties of ["<w:b/>", "<w:i/>"
       const paths = page.paths.filter(path => { const points = path.segments.filter(s => s.kind === "move" || s.kind === "line"); return points.length === 2 && points[0]!.x <= middle && points[1]!.x >= middle && points[0]!.y > glyph.baselineY && points[0]!.y < glyph.baselineY + glyph.fontSize / 2; });
       assert.equal(paths.length, index >= page.glyphs.length - 5 ? 0 : 2);
       if (paths.length) {
+        // Writer scales 24pt scripts to 13.9pt; 720dpi metrics use that painted size.
         const reduced = properties.includes("vertAlign");
-        assert.deepEqual(paths.map(path => Math.round(((path.segments[0] as {y: number}).y - glyph.baselineY) * 1000) / 1000), reduced ? [4.3, 2.2] : [6.7, 3.4]);
+        assert.deepEqual(paths.map(path => Math.round(((path.segments[0] as {y: number}).y - glyph.baselineY) * 1000) / 1000), reduced ? [3.8, 2] : [6.7, 3.4]);
         for (const path of paths) {
-          assert.equal(path.strokeWidth, reduced ? 0.7 : 1.1);
+          assert.equal(path.strokeWidth, reduced ? 0.6 : 1.1);
           assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 1});
         }
       }

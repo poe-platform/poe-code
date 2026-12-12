@@ -58,8 +58,9 @@ for (const shaped of [false, true]) it(`keeps selected-face single underlines sc
   assert.equal(plain.paths.length, 0);
   assert.ok(new Set(actual.glyphs.map(g => g.baselineY)).size > 2);
   // Carlito uses post metrics rather than the Liberation fallback. Its four
-  // faces share top=-103 and thickness=194 at 2048 units per em.
-  const expected = {X: [2.4, 2.3], Y: [2.4, 2.3], Z: [2.4, 2.3], B: [2.4, 2.3], U: [1.5, 1.5], D: [1.5, 1.5]};
+  // faces share top=-103 and thickness=194 at 2048 units per em;
+  // Writer scales 24pt scripts to 13.9pt before rounding the underline metrics.
+  const expected = {X: [2.4, 2.3], Y: [2.4, 2.3], Z: [2.4, 2.3], B: [2.4, 2.3], U: [1.4, 1.4], D: [1.4, 1.4]};
   for (const glyph of actual.glyphs) {
     if (glyph.unicode === " ") continue;
     const middle = glyph.matrix[4] + glyph.advanceWidth / 2;

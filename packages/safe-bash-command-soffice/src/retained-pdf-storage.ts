@@ -5,7 +5,7 @@ import type { DocxShapedGlyph } from "./docx-bidi.js";
 import { ParsedCosDocument, embedTrueTypeFontInCos, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import type { RetainedImage } from "./retained-blocks.js";
-import { pdfPageIndices } from "./pdf-filter.js";
+import { pdfPageIndices, pdfPageLayout } from "./pdf-filter.js";
 import { pdfaCjkFont, pdfaMetadata, pdfaStandardFont, usePdfa } from "./pdfa.js";
 import { finalizeRetainedPdfa } from "./pdfa-flatten.js";
 import { SpanMap } from "./retained-office-xml.js";
@@ -328,6 +328,7 @@ export class RetainedPdf {
     const {title, subject, keywords, author, creator, filterOptions, width = 612, height = 792} = options;
   let selectedPages: number[] | undefined;
   let pageMode: string | undefined;
+  let pageLayout: string | undefined;
   let outputPages = pageCount, version = "1.7", copied = false;
   if (filterOptions?.trim().startsWith("{")) {
     let filter: Record<string, unknown> | undefined;
@@ -339,6 +340,7 @@ export class RetainedPdf {
       const initialView = unwrap("InitialView");
       if (initialView === 1 || initialView === "1") pageMode = "UseOutlines";
       else if (initialView === 2 || initialView === "2") pageMode = "UseThumbs";
+      pageLayout = pdfPageLayout(unwrap("PageLayout"));
       const bookmarks = unwrap("ExportBookmarks");
       if (bookmarks === false || bookmarks === "false") outlineCount = 0;
       const range = unwrap("PageRange"), requestedVersion = unwrap("SelectPdfVersion");
@@ -507,7 +509,7 @@ export class RetainedPdf {
   }
   let kidsLength = 0; for await (const bytes of kids()) kidsLength += bytes.length;
   async function* objects(): AsyncGenerator<PdfRetainedOutputObject | PdfSerializedOutputObject> {
-    yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...(pageMode ? {PageMode: cosName(pageMode)} : {}), ...metadata, ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
+    yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...(pageMode ? {PageMode: cosName(pageMode)} : {}), ...(pageLayout ? {PageLayout: cosName(pageLayout)} : {}), ...metadata, ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
       ...(tags ? {StructTreeRoot: cosRef(structureRoot), MarkInfo: cosDict({Marked: {kind: "boolean", value: true}})} : {}) }));
     yield { objectNumber: 2, generationNumber: 0, body: { length: kidsLength, chunks: kids() } };
     if ((typeof title === "object" || author || subject || keywords) && !copied) {

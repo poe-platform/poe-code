@@ -23,6 +23,13 @@ export function pdfPageIndices(range: string, pageCount: number): number[] {
   return indices;
 }
 
+export function pdfPageLayout(value: unknown): string | undefined {
+  if (value === 1 || value === "1") return "SinglePage";
+  if (value === 2 || value === "2") return "OneColumn";
+  if (value === 3 || value === "3") return "TwoColumnRight";
+  return undefined;
+}
+
 export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string): Uint8Array {
   if (filterOptions?.trim().startsWith("{")) {
     let parsedFilter: Record<string, unknown>;
@@ -69,6 +76,8 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string): Uint8
     if (initialView === 1 || initialView === "1") dictSet(catalog, "PageMode", cosName("UseOutlines"));
     else if (initialView === 2 || initialView === "2") dictSet(catalog, "PageMode", cosName("UseThumbs"));
     else if (initialView === 0 || initialView === "0") dictDelete(catalog, "PageMode");
+    const layout = pdfPageLayout(unwrap("PageLayout"));
+    if (layout) dictSet(pdfDoc.cos.resolveDict(pdfDoc.cos.rootRef)!, "PageLayout", cosName(layout));
     if (useTaggedPdf(filterOptions)) writePdfStructure(pdfDoc);
     const verVal = unwrap("SelectPdfVersion");
     if (verVal === 15 || verVal === "15") pdfDoc.setVersion("1.5");

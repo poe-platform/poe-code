@@ -21,7 +21,7 @@ import { addDocxTabStop, type DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxIndent } from "./docx-indent.js";
 import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
 import { docxRunSize } from "./docx-run-size.js";
-import { docxFontHeight, rtfSuperscript } from "./docx-font-height.js";
+import { docxFontHeight } from "./docx-font-height.js";
 import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
 import { docxRunHighlight, docxNoteHighlightColors } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
@@ -464,7 +464,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const id = linked && await xml.attribute(linked, "id");
           if (id) uri = await hyperlinks.get(await retain(xml.xml.value(id, true)));
         }
-        const reference = resolveNotes.has(name) ? rtfSuperscript(size ?? 11, bold, italic, fontFamily ?? "Helvetica") : undefined;
+        const reference = resolveNotes.has(name);
         if (inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
@@ -479,9 +479,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           // Strike uses the low bits; keep automatic kerning in the high bit.
           if (inherited & 65536n) bytes[86] |= 128;
           if (reference) {
-            bytes[90] |= 64;
-            view.setFloat64(64, reference.baselineRise);
-            view.setFloat64(72, reference.size);
+            // Retain the full citation font for line layout; shrink only when reading its paint style.
+            bytes[88] |= 16;
+            view.setFloat64(64, 0);
+            view.setFloat64(72, size ?? 11);
           }
           if (pageField === "PAGE") {
             bytes[90] |= 8;

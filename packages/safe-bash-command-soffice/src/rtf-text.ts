@@ -278,6 +278,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
             // Header and footer substreams start without the body's font selection.
             // Group storage offsets the index by one to retain it in an unsigned table.
             font = -1;
+            bold = false;
             storyDepth = depth; storyKind = word; yield { kind: storyKind, active: true };
           }
           else if (["margl", "margr", "margt", "margb", "headery", "footery"].includes(word) && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) {

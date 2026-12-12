@@ -727,6 +727,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const ascentOffset = !frame && !layout.baselineInset ? baselineInset - docxParagraphAscent(baselineInset) : 0;
     let textAscent = 0, textDescent = 0;
     if (text.styles) for await (const style of text.styles(snapshot, block)) {
+      if (style.presentationMarker) continue;
       const surroundingSize = style.size ?? size;
       const a = docxParagraphAscent(surroundingSize, style.bold ?? heading, !!style.italic, style.fontFamily);
       textAscent = Math.max(textAscent, a);
@@ -736,7 +737,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const lineSpacing = spacingRule?.rule === "auto" ? spacingRule.line / 240 : 1;
     const measurementStyles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let measurementStyle = await measurementStyles?.next();
-    const paragraphStyle = measurementStyle && !measurementStyle.done ? measurementStyle.value : undefined;
+    let paragraphStyle = measurementStyle && !measurementStyle.done ? measurementStyle.value : undefined;
+    if (paragraphStyle?.presentationMarker && text.styles) {
+      for await (const style of text.styles(snapshot, block)) if (!style.presentationMarker) { paragraphStyle = style; break; }
+    }
     let position = 0, start = 0, wordBytes = 0, wordUnits = 0, count = 0, ascent = 0, descent = hasEscapement || hasInlineImages ? 0 : size * 0.25, natural = 0, hasImage = false;
     let gapUnits = 0, gapPosition = 0, whitespace = false;
     let tab = -1, spanUnits = 0, decimalUnits: number | undefined, wordDecimal: number | undefined;
@@ -824,23 +828,26 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await finishWord(); gapUnits = 0; gapPosition = position;
             if (!afterSpace) units -= kernUnits;
           }
-          if (hasEscapement && !math && !image) {
-            const base = active?.escapementSize ?? runSize;
-            const bold = active?.bold ?? heading, italic = !!active?.italic, face = active?.fontFamily;
-            const rise = active?.escapementSize === undefined ? 0 : active.baselineRise ?? 0;
-            // Escapement shifts the complete ascent band, rounded once to twips.
-            const a = Math.max(docxParagraphAscent(base, bold, italic, face),
-              Math.round((docxFontHeight(runSize, bold, italic, face) - docxFontDescent(runSize, bold, italic, face)) * 20) / 20 + rise);
-            const d = Math.max(Math.round(docxFontDescent(base, bold, italic, face) * 20) / 20,
-              Math.round(docxFontDescent(runSize, bold, italic, face) * 20) / 20 - rise);
-            ascent = Math.max(ascent, a + ascentOffset);
-            descent = Math.max(descent, d);
-            natural = Math.max(natural, a + d);
-          } else {
-            descent = Math.max(descent, math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, textAscent, textDescent)) : active?.verticalAlign === "subscript" ? (0.65 * 0.25 + 0.2) * runSize : hasInlineImages ? Math.round(docxFontDescent(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * 20) / 20 : runSize * 0.25);
-            natural = Math.max(natural, runHeight, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) + descent : 0, math ? Math.max(textAscent + textDescent, (math.ascent + math.descent) * runSize) : 0);
-            ascent = Math.max(ascent, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : frame ? docxFontAscent(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
-              : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, textAscent, textDescent)) : docxParagraphAscent(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) + ascentOffset);
+          // Impress paints list labels against the body line without enlarging it.
+          if (!active?.presentationMarker) {
+            if (hasEscapement && !math && !image) {
+              const base = active?.escapementSize ?? runSize;
+              const bold = active?.bold ?? heading, italic = !!active?.italic, face = active?.fontFamily;
+              const rise = active?.escapementSize === undefined ? 0 : active.baselineRise ?? 0;
+              // Escapement shifts the complete ascent band, rounded once to twips.
+              const a = Math.max(docxParagraphAscent(base, bold, italic, face),
+                Math.round((docxFontHeight(runSize, bold, italic, face) - docxFontDescent(runSize, bold, italic, face)) * 20) / 20 + rise);
+              const d = Math.max(Math.round(docxFontDescent(base, bold, italic, face) * 20) / 20,
+                Math.round(docxFontDescent(runSize, bold, italic, face) * 20) / 20 - rise);
+              ascent = Math.max(ascent, a + ascentOffset);
+              descent = Math.max(descent, d);
+              natural = Math.max(natural, a + d);
+            } else {
+              descent = Math.max(descent, math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, textAscent, textDescent)) : active?.verticalAlign === "subscript" ? (0.65 * 0.25 + 0.2) * runSize : hasInlineImages ? Math.round(docxFontDescent(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * 20) / 20 : runSize * 0.25);
+              natural = Math.max(natural, runHeight, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) + descent : 0, math ? Math.max(textAscent + textDescent, (math.ascent + math.descent) * runSize) : 0);
+              ascent = Math.max(ascent, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : frame ? docxFontAscent(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
+                : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, textAscent, textDescent)) : docxParagraphAscent(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) + ascentOffset);
+            }
           }
           if (!wordBytes) start = position;
           if (character === "." && wordDecimal === undefined) wordDecimal = wordUnits;

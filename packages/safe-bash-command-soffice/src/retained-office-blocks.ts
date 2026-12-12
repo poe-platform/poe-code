@@ -412,7 +412,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
         - docxFontDescent(bodySize, !!style?.bold, !!style?.italic, style?.fontFamily)
         - docxFontAscent(size, false, false, fontFamily) + docxFontDescent(size, false, false, fontFamily)) / 2 : 0;
       const label = list.bullet?.character ?? list.label.slice(0, list.label.length - list.numbering!.separator.length);
-      yield {start: 0, length: new TextEncoder().encode(label).length, bold: false, italic: false, fontFamily, size, baselineRise};
+      yield {start: 0, length: new TextEncoder().encode(label).length, bold: false, italic: false, fontFamily, size, baselineRise, presentationMarker: true};
     }
     yield* this.readStyles(view.getFloat64(0), view.getFloat64(8), view.getFloat64(16));
   }

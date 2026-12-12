@@ -5,7 +5,7 @@ import type { DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
 import { cosString, formatPdfNumber, serializeCosNodeBytes } from "@poe-code/pdf-ast";
-import { docxHighlightMetrics, docxFontHeight, docxFontAscent, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrikeWidth, docxFontStrike } from "./docx-font-height.js";
+import { docxHighlightMetrics, docxFontHeight, docxFontAscent, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrikeWidth, docxSingleStrike, docxFontStrike } from "./docx-font-height.js";
 import { docxStrikeOffsets } from "./docx-strike.js";
 import { docxLineAdvance } from "./docx-line-spacing.js";
 import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
@@ -924,7 +924,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string) => {
         const runSize = active.size ?? size;
         const paintSize = active.verticalAlign ? runSize * 0.65 : runSize;
-        const strike = active.fontStrike ? docxFontStrike(paintSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
+        const strike = active.fontStrike ? docxFontStrike(paintSize, heading || !!active.bold, !!active.italic, active.fontFamily) : active.strike === true ? docxSingleStrike(paintSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
         // Helvetica AFM: underline position -100 and thickness 50 per 1000 em.
         const doubleUnderline = active.underline === 2 ? docxDoubleUnderline(paintSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
         for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : active.underline ? [(active.underlineOffset ?? -0.1) * paintSize] : []), ...docxStrikeOffsets(active.strike).map(offset => offset * paintSize)]) {

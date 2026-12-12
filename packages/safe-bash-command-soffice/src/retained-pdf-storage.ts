@@ -1,5 +1,5 @@
 import { PdfWatermark } from "./pdf-watermark.js";
-import { docxHighlightMetrics, docxDoubleUnderline, docxDoubleStrikeWidth, docxFontStrike } from "./docx-font-height.js";
+import { docxHighlightMetrics, docxDoubleUnderline, docxDoubleStrikeWidth, docxSingleStrike, docxFontStrike } from "./docx-font-height.js";
 import { docxStrikeOffsets } from "./docx-strike.js";
 import { docxPdfFont } from "./docx-pdf-font.js";
 import type { DocxShapedGlyph } from "./docx-bidi.js";
@@ -128,7 +128,7 @@ export class RetainedPdf {
       await this.append(`${color} rg\n/${resource.name} ${glyph.size} Tf\n1 0 0 1 ${left} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`);
       if (glyph.actualText !== undefined) await this.append("EMC\n");
       if (style?.underline || style?.strike) {
-        const strike = style.fontStrike ? docxFontStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
+        const strike = style.fontStrike ? docxFontStrike(glyph.size, false, false, style.fontFamily, glyph.font) : style.strike === true ? docxSingleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
         await this.append(`ET\nq\n${color} RG\n`);
         const doubleUnderline = style.underline === 2 ? docxDoubleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
         for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : style.underline ? [(style.underlineOffset ?? -0.1) * glyph.size] : []), ...docxStrikeOffsets(style.strike).map(offset => offset * glyph.size)]) {

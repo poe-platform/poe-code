@@ -103,6 +103,28 @@ export function docxFontStrike(size: number, bold = false, italic = false, famil
   return {width: size * font.strikeSize, offset: size * font.strikePosition};
 }
 
+/** Writer's PDF1 device rounds font metrics to 720dpi (tenths of a point).
+ * Common.xcs excludes Liberation faces from OS/2 decoration metrics; their
+ * strike uses ascent/descent instead (fontmetric.cxx:ImplInitTextLineSize).
+ * PDF strokes are centered, so remove half the integer-pixel line height. */
+export function docxSingleStrike(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont) {
+  const face = metrics(bold, italic, family, resolved), height = Math.round(size * 10);
+  const scale = height / face.font.unitsPerEm;
+  let width: number, offset: number;
+  if (["Liberation Sans", "Liberation Serif", "Liberation Mono"].includes(face.font.familyName ?? "")) {
+    const ascent = Math.round(face.font.ascent * scale), descent = Math.round(-face.font.descent * scale);
+    let depth = descent > 0 ? descent : Math.max(1, Math.floor(ascent / 10));
+    if (3 * depth > ascent) depth = Math.floor(ascent / 3);
+    width = Math.max(1, Math.round(depth / 4));
+    // ascent - internalLeading = height - descent; the half-width terms cancel.
+    offset = Math.floor((height - descent) / 3);
+  } else {
+    width = Math.ceil(height * face.strikeSize);
+    offset = Math.floor(height * face.strikePosition) - Math.floor(width / 2);
+  }
+  return {width: width / 10, offset: offset / 10};
+}
+
 /** Ink height, excluding the font ascent reserved for taller glyphs. */
 export function docxFontInkAscent(text: string, size: number, italic: boolean, family: DocxFontFamily): number {
   const {font} = metrics(false, italic, family);

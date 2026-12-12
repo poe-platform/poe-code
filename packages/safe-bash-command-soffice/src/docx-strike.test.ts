@@ -75,7 +75,8 @@ for (const mode of ["command", "libreoffice", "file", "async", "sync"] as const)
       for (const path of strikes) assert.ok(Math.abs(path.strokeWidth - size / 30) < 0.001, `stroke width ${path.strokeWidth}`);
       const underlines = page.paths.filter(path => path.strokeColor?.b === 1);
       assert.equal(underlines.length, bidi ? 6 : 1);
-      for (const path of [...underlines, ...single.paths]) assert.ok(Math.abs(path.strokeWidth - size * 0.05) < 0.001);
+      for (const path of [...underlines, ...single.paths.filter(path => path.strokeColor?.b === 1)]) assert.ok(Math.abs(path.strokeWidth - size * 0.05) < 0.001);
+      for (const path of single.paths.filter(path => path.strokeColor?.r === 1)) assert.ok(Math.abs(path.strokeWidth - (size === 12 ? 0.6 : 1.3)) < 0.001);
     });
   }
 

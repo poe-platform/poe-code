@@ -153,7 +153,11 @@ jobs:
            writeFileSync(filename,JSON.stringify(manifest,null,2)+'\n');
            writeFileSync('package-lock.json',JSON.stringify(lock,null,2)+'\n');
           }
-          try {execFileSync('npm',['install','--omit=peer','--ignore-scripts','--no-audit','--no-fund'],{stdio:'inherit'});}
+          const args=['install','--omit=peer','--ignore-scripts','--no-audit','--no-fund'];
+          try {
+           try {execFileSync('npm',[...args,'--prefer-offline'],{stdio:'inherit'});}
+           catch {execFileSync('npm',args,{stdio:'inherit'});}
+          }
           finally {
            if(process.env.SAFE_FS_TARBALL){
             writeFileSync(filename,original);

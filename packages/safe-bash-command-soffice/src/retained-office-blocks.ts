@@ -242,10 +242,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     return JSON.parse(new TextDecoder().decode(await this.storage.read(position, size)));
   }
   async addRectangle(rectangle: RetainedRectangle): Promise<void> {
-    const dashOffset = 80 + (rectangle.corners?.length ?? 0) * 16;
+    const dashOffset = 88 + (rectangle.corners?.length ?? 0) * 16;
     const bytes = new Uint8Array(dashOffset + rectangle.dash.length * 8), view = new DataView(bytes.buffer);
-    [rectangle.x, rectangle.y, rectangle.width, rectangle.height, rectangle.color, rectangle.opacity, rectangle.stroke, rectangle.strokeWidth, rectangle.strokeOpacity, rectangle.cornerRadius].forEach((value, index) => view.setFloat64(index * 8, value));
-    rectangle.corners?.forEach(({x, y}, index) => { view.setFloat64(80 + index * 16, x); view.setFloat64(88 + index * 16, y); });
+    [rectangle.x, rectangle.y, rectangle.width, rectangle.height, rectangle.color, rectangle.opacity, rectangle.stroke, rectangle.strokeWidth, rectangle.strokeOpacity, rectangle.cornerRadius, rectangle.lineJoin].forEach((value, index) => view.setFloat64(index * 8, value));
+    rectangle.corners?.forEach(({x, y}, index) => { view.setFloat64(88 + index * 16, x); view.setFloat64(96 + index * 16, y); });
     rectangle.dash.forEach((value, index) => view.setFloat64(dashOffset + index * 8, value));
     await this.record(9, await this.storage.append(bytes), bytes.length, rectangle.dash.length);
   }
@@ -256,8 +256,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const bytes = await this.storage.read(Number(await this.blocks.get(BigInt(block + 1))), size), view = new DataView(bytes.buffer, bytes.byteOffset, size);
     const dashCount = Number(await this.blocks.get(BigInt(block + 3))), dashOffset = size - dashCount * 8;
     const dash = Array.from({length: dashCount}, (_, index) => view.getFloat64(dashOffset + index * 8));
-    const corners = dashOffset > 80 ? Array.from({length: (dashOffset - 80) / 16}, (_, index) => ({x: view.getFloat64(80 + index * 16), y: view.getFloat64(88 + index * 16)})) : undefined;
-    return {x: view.getFloat64(0), y: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), corners, cornerRadius: view.getFloat64(72), dash, color: view.getFloat64(32), opacity: view.getFloat64(40), stroke: view.getFloat64(48), strokeWidth: view.getFloat64(56), strokeOpacity: view.getFloat64(64)};
+    const corners = dashOffset > 88 ? Array.from({length: (dashOffset - 88) / 16}, (_, index) => ({x: view.getFloat64(88 + index * 16), y: view.getFloat64(96 + index * 16)})) : undefined;
+    return {x: view.getFloat64(0), y: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), corners, cornerRadius: view.getFloat64(72), lineJoin: view.getFloat64(80), dash, color: view.getFloat64(32), opacity: view.getFloat64(40), stroke: view.getFloat64(48), strokeWidth: view.getFloat64(56), strokeOpacity: view.getFloat64(64)};
   }
   async setTextFrame(frame: {x: number; y: number; width: number; height: number; first: boolean; rotation: number; verticalAlign?: string | undefined}): Promise<void> {
     const bytes = new Uint8Array(56), view = new DataView(bytes.buffer);

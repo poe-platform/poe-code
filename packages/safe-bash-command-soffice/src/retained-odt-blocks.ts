@@ -71,7 +71,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   let defaultMinimumRowHeight: number | undefined;
   let defaultFill: {fill?: string | undefined; fillColor?: string | undefined; opacity?: string | undefined} = {};
   let defaultCellFill: typeof defaultFill = {};
-  let defaultStroke: {stroke?: string | undefined; strokeColor?: string | undefined; strokeWidth?: string | undefined; strokeOpacity?: string | undefined; strokeDash?: string | undefined} = {};
+  let defaultStroke: {stroke?: string | undefined; strokeColor?: string | undefined; strokeWidth?: string | undefined; strokeOpacity?: string | undefined; strokeDash?: string | undefined; strokeLinejoin?: string | undefined} = {};
   let styleCount = 0, defaults: OdtImageMargins = {}, defaultPadding: OdtImageMargins = {}, defaultCellPadding: OdtImageMargins = {};
   const key = async (name: string) => {
     const bytes = new TextEncoder().encode(name);
@@ -140,7 +140,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (family !== "graphic" && family !== "table-cell" && family !== "drawing-page") continue;
       const attributes = new Map<string, string>();
       for await (const properties of source.elements(style.open + 1, style.end, family === "table-cell" ? ["table-cell-properties", "graphic-properties"] : [`${family}-properties`], true)) {
-        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "background-color", "opacity", "stroke", "stroke-color", "stroke-width", "stroke-opacity", "stroke-dash", "textarea-vertical-align", "vertical-align", "border", "border-top", "border-right", "border-bottom", "border-left", "visibility"]) {
+        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "background-color", "opacity", "stroke", "stroke-color", "stroke-width", "stroke-opacity", "stroke-dash", "stroke-linejoin", "textarea-vertical-align", "vertical-align", "border", "border-top", "border-right", "border-bottom", "border-left", "visibility"]) {
           const value = await attribute(properties, name, name === "stroke-dash" ? 4096 : 64, source);
           if (value !== undefined) attributes.set(name, value);
         }
@@ -153,7 +153,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         fill.fill ??= background === "transparent" ? "none" : "solid";
         if (background !== "transparent") fill.fillColor ??= background;
       }
-      const stroke = {stroke: attributes.get("stroke"), strokeColor: attributes.get("stroke-color"), strokeWidth: attributes.get("stroke-width"), strokeOpacity: attributes.get("stroke-opacity"), strokeDash: attributes.get("stroke-dash")};
+      const stroke = {stroke: attributes.get("stroke"), strokeColor: attributes.get("stroke-color"), strokeWidth: attributes.get("stroke-width"), strokeOpacity: attributes.get("stroke-opacity"), strokeDash: attributes.get("stroke-dash"), strokeLinejoin: attributes.get("stroke-linejoin")};
       const margins = odtGraphicMargins(attributes);
       const padding = odtGraphicMargins(new Map([...attributes].filter(([name]) => name.startsWith("padding")).map(([name, value]) => [name.replace("padding", "margin"), value])));
       if (await source.name(style.name) === "default-style") {
@@ -233,12 +233,12 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (!span) break;
       const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as typeof paint & {parent?: string};
       paint.fill ??= style.fill; paint.fillColor ??= style.fillColor; paint.opacity ??= style.opacity;
-      paint.stroke ??= style.stroke; paint.strokeColor ??= style.strokeColor; paint.strokeWidth ??= style.strokeWidth; paint.strokeOpacity ??= style.strokeOpacity; paint.strokeDash ??= style.strokeDash;
+      paint.stroke ??= style.stroke; paint.strokeColor ??= style.strokeColor; paint.strokeWidth ??= style.strokeWidth; paint.strokeOpacity ??= style.strokeOpacity; paint.strokeDash ??= style.strokeDash; paint.strokeLinejoin ??= style.strokeLinejoin;
       name = style.parent;
     }
     // Impress object defaults apply only after authored styles and document defaults.
     paint.fill ??= defaultFill.fill ?? "solid"; paint.fillColor ??= defaultFill.fillColor ?? "#729fcf"; paint.opacity ??= defaultFill.opacity;
-    paint.stroke ??= defaultStroke.stroke; paint.strokeColor ??= defaultStroke.strokeColor; paint.strokeWidth ??= defaultStroke.strokeWidth; paint.strokeOpacity ??= defaultStroke.strokeOpacity; paint.strokeDash ??= defaultStroke.strokeDash;
+    paint.stroke ??= defaultStroke.stroke; paint.strokeColor ??= defaultStroke.strokeColor; paint.strokeWidth ??= defaultStroke.strokeWidth; paint.strokeOpacity ??= defaultStroke.strokeOpacity; paint.strokeDash ??= defaultStroke.strokeDash; paint.strokeLinejoin ??= defaultStroke.strokeLinejoin;
     return paint;
   };
   const stroke = (paint: typeof defaultStroke) => {
@@ -296,7 +296,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     // LibreOffice starts rectangle dashes at the bottom midpoint, toward the left.
     if (dash.length) corners!.unshift({x: x + width / 2, y: y + height});
     if (corners && transform) odfDrawTransform(corners, transform);
-    await blocks.addRectangle({x, y, width, height, corners, cornerRadius, dash, color, opacity, stroke: outline?.color ?? -1, strokeWidth: outline?.width ?? 0, strokeOpacity});
+    await blocks.addRectangle({x, y, width, height, corners, cornerRadius, lineJoin: paint.strokeLinejoin === "miter" ? 0 : paint.strokeLinejoin === "bevel" ? 2 : 1, dash, color, opacity, stroke: outline?.color ?? -1, strokeWidth: outline?.width ?? 0, strokeOpacity});
     return color;
   };
   const tableProperties = async (element: OfficeElement, styles: SpanMap) => {

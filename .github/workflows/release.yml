@@ -106,6 +106,8 @@ jobs:
           import { createHash } from 'node:crypto';
           import { setTimeout } from 'node:timers/promises';
           import semanticRelease from 'semantic-release';
+          import { execFileSync } from 'node:child_process';
+          import { stageRootPackage } from './scripts/stage-root-package.mjs';
           const config = JSON.parse(readFileSync('.releaserc.json', 'utf8'));
           let analyzed = false;
           let releaseType;
@@ -118,6 +120,11 @@ jobs:
             const wrapped = Object.fromEntries(Object.entries(plugin).filter(([hook]) => hooks.has(hook)).map(([hook, fn]) => [hook, async (settings, context) => {
               // env-ci uses the real checked-out publication branch. Plugins keep the
               // authentic Actions context, including main's ref/SHA and OIDC provenance.
+              if (name === '@semantic-release/npm' && hook === 'publish') {
+                const dependencies = JSON.parse(execFileSync('npm', ['query', '.bundled', '--workspaces=false'], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }));
+                await stageRootPackage(context.cwd, 'out/root-publication', dependencies);
+                settings = { ...settings, pkgRoot: 'out/root-publication' };
+              }
               const result = await fn(settings, { ...context, env: { ...context.env, GITHUB_ACTIONS: process.env.GITHUB_ACTIONS } });
               if (hook === 'analyzeCommits') {
                 analyzed = true;

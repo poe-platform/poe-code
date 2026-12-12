@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { collectPackageFiles } from "../packages/package-lint/dist/bundle-policy.js";
+import { finalizePublicPackage, publicBundledManifest } from "./finalize-public-package.mjs";
+
+function stagedTargets(target) {
+  if (typeof target === "string") return "./dist/" + (target.startsWith("./") ? target.slice(2) : target);
+  if (target === null) return null;
+  return Object.fromEntries(Object.entries(target).map(([key, value]) => [key, stagedTargets(value)]));
+}
+
+export async function stageRootPackage(root, destination, dependencies) {
+  assert.ok(!fs.existsSync(destination), "Root publication directory already exists");
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  // Preserve dist-to-workspace paths and give both one ancestor dependency tree.
+  // The inner manifest also preserves self imports, private imports and CLI version reads.
+  const runtime = publicBundledManifest(manifest);
+  delete runtime.workspaces;
+  const external = new Set(Object.keys(runtime.dependencies ?? {}).map(name => "node_modules/" + name));
+  dependencies = dependencies.filter(node => !external.has(node.location)).map(node => {
+    const bundled = structuredClone(node);
+    for (const field of ["dependencies", "optionalDependencies"]) {
+      for (const name of Object.keys(bundled[field] ?? {})) {
+        const resolved = node.to.find(location => location.endsWith("node_modules/" + name));
+        if (external.has(resolved)) delete bundled[field][name];
+      }
+    }
+    return bundled;
+  });
+  const published = structuredClone(runtime);
+  for (const field of ["main", "types", "bin", "exports", "imports"]) {
+    if (published[field]) published[field] = stagedTargets(published[field]);
+  }
+  published.files = ["dist", "README.md", "LICENSE"];
+  for (const node of dependencies) {
+    assert.ok(node.location.startsWith("node_modules/") && !node.location.split("/").includes("..") &&
+      !fs.lstatSync(node.path).isSymbolicLink(), "Expected an installed package, not a workspace link: " + node.location);
+  }
+  const files = await collectPackageFiles(root, manifest.files, {
+    readdir: filename => fs.promises.readdir(filename, { withFileTypes: true }),
+    stat: filename => fs.promises.stat(filename)
+  });
+  for (const filename of files) {
+    const target = path.join(destination, "dist", filename);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(path.join(root, filename), target);
+  }
+  for (const filename of ["README.md", "LICENSE"]) fs.copyFileSync(path.join(root, filename), path.join(destination, filename));
+  fs.writeFileSync(path.join(destination, "dist/package.json"), JSON.stringify(runtime, null, 2) + "\n");
+  const stagedDependencies = dependencies.map(node => {
+    const target = path.join(destination, node.location);
+    fs.mkdirSync(target, { recursive: true });
+    for (const entry of fs.readdirSync(node.path)) {
+      if (entry !== "node_modules") fs.cpSync(path.join(node.path, entry), path.join(target, entry), { recursive: true });
+    }
+    return { ...node, path: target };
+  });
+  // Finalization selects the actual runtime closure and strips bundle metadata
+  // which would otherwise make Bun request the embedded private packages again.
+  fs.writeFileSync(path.join(destination, "package.json"), JSON.stringify({ ...published,
+    bundleDependencies: manifest.bundleDependencies ?? manifest.bundledDependencies
+  }, null, 2) + "\n");
+  finalizePublicPackage(destination, stagedDependencies);
+  fs.rmSync(path.join(destination, "node_modules"), { recursive: true, force: true });
+}

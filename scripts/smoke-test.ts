@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { parse } from "shell-quote";
 import ts from "@typescript/native";
+import { stageRootPackage } from "./stage-root-package.mjs";
 
 // ── Smoke test commands ──────────────────────────────────────
 // Each entry is a command that must exit 0.
@@ -55,8 +56,14 @@ async function install(): Promise<InstallContext> {
   const context = { packageDir: tmpDir, sdkProjectDir };
   try {
     console.log("Packing and installing in a temporary consumer...");
+    if (!program.opts().prebuilt) execSync("npm run build", { stdio: "pipe" });
+    const dependencies = JSON.parse(execSync("npm query .bundled --workspaces=false", {
+      encoding: "utf8", maxBuffer: 32 * 1024 * 1024
+    }));
+    const publicationDir = path.join(tmpDir, "package");
+    await stageRootPackage(rootDir, publicationDir, dependencies);
     execSync(
-      `npm pack --pack-destination "${tmpDir}" --silent${program.opts().prebuilt ? " --ignore-scripts" : ""}`,
+      `npm pack "${publicationDir}" --pack-destination "${tmpDir}" --silent --ignore-scripts`,
       {
         stdio: "pipe"
       }

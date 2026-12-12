@@ -1,12 +1,18 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "@typescript/native";
 import { Volume } from "memfs";
 
 const originalArguments = process.argv;
+const stageRootPackage = vi.fn();
+beforeEach(() => {
+  stageRootPackage.mockReset();
+  vi.doMock("./stage-root-package.mjs", () => ({ stageRootPackage }));
+});
 afterEach(() => {
   process.argv = originalArguments;
   vi.doUnmock("node:child_process");
   vi.doUnmock("node:fs");
+  vi.doUnmock("./stage-root-package.mjs");
   vi.resetModules();
 });
 
@@ -15,7 +21,7 @@ describe("packed smoke build selection", () => {
     const stop = new Error("installation observed");
     const execSync = vi.fn((command: string) => {
       if (command.startsWith("npm install ")) throw stop;
-      return "";
+      return command.startsWith("npm query ") ? "[]" : "";
     });
     vi.doMock("node:child_process", () => ({ execSync, spawnSync: vi.fn() }));
     vi.doMock("node:fs", async (importOriginal) => ({
@@ -27,6 +33,7 @@ describe("packed smoke build selection", () => {
     }));
     process.argv = [process.execPath, "scripts/smoke-test.ts", "--prebuilt"];
     await expect(import("./smoke-test.js")).rejects.toBe(stop);
+    expect(stageRootPackage).toHaveBeenCalledWith(expect.any(String), "/smoke-owned/pack/package", []);
     expect(execSync).toHaveBeenCalledWith(
       `npm install "/smoke-owned/pack/poe-code.tgz" "https://registry.npmjs.org/typescript/-/typescript-${ts.version}.tgz" --loglevel=error`,
       { cwd: "/smoke-owned/sdk", stdio: "pipe" }
@@ -38,7 +45,7 @@ describe("packed smoke build selection", () => {
     volume.mkdirSync("/smoke-owned/sdk", { recursive: true });
     const stop = new Error("SDK fixture ready");
     vi.doMock("node:child_process", () => ({
-      execSync: vi.fn(() => ""),
+      execSync: vi.fn((command: string) => command.startsWith("npm query ") ? "[]" : ""),
       spawnSync: vi.fn((_binary: string, args: string[]) => {
         if (args[0]?.endsWith("sdk-smoke.mjs")) throw stop;
         return { status: 0, stdout: "", stderr: "" };
@@ -71,7 +78,7 @@ describe("packed smoke build selection", () => {
       if (command.startsWith("npm install ")) {
         throw command.includes("--silent") ? new Error("Command failed") : failure;
       }
-      return "";
+      return command.startsWith("npm query ") ? "[]" : "";
     });
     vi.doMock("node:child_process", () => ({ execSync, spawnSync: vi.fn() }));
     vi.doMock("node:fs", async (importOriginal) => ({
@@ -91,7 +98,7 @@ describe("packed smoke build selection", () => {
 
   it("runs the temporary installed CLI without mutating the global installation", async () => {
     const stop = new Error("installed CLI observed");
-    const execSync = vi.fn(() => "");
+    const execSync = vi.fn((command: string) => command.startsWith("npm query ") ? "[]" : "");
     const spawnSync = vi.fn(() => {
       throw stop;
     });
@@ -116,10 +123,11 @@ describe("packed smoke build selection", () => {
     );
   });
 
-  it.each([false, true])("skips only the pack lifecycle when prebuilt=%s", async (prebuilt) => {
+  it.each([false, true])("stages the publication and builds only when prebuilt=%s is false", async (prebuilt) => {
     const stop = new Error("packing observed");
-    const execSync = vi.fn(() => {
-      throw stop;
+    const execSync = vi.fn((command: string) => {
+      if (command.startsWith("npm pack ")) throw stop;
+      return command.startsWith("npm query ") ? "[]" : "";
     });
     vi.doMock("node:child_process", () => ({ execSync, spawnSync: vi.fn() }));
     vi.doMock("node:fs", async (importOriginal) => ({
@@ -129,8 +137,10 @@ describe("packed smoke build selection", () => {
     }));
     process.argv = [process.execPath, "scripts/smoke-test.ts", ...(prebuilt ? ["--prebuilt"] : [])];
     await expect(import("./smoke-test.js")).rejects.toThrow(stop);
+    expect(execSync.mock.calls.some(([command]) => command === "npm run build")).toBe(!prebuilt);
+    expect(stageRootPackage).toHaveBeenCalledWith(expect.any(String), "/smoke-owned/package", []);
     expect(execSync).toHaveBeenCalledWith(
-      `npm pack --pack-destination "/smoke-owned" --silent${prebuilt ? " --ignore-scripts" : ""}`,
+      'npm pack "/smoke-owned/package" --pack-destination "/smoke-owned" --silent --ignore-scripts',
       { stdio: "pipe" }
     );
   });

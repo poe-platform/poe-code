@@ -23,7 +23,9 @@ HTML/HTM inputs parse headings, paragraphs, lists, and tables and decode HTML en
 for TXT, PDF, DOCX, and `--cat` output. Scripts, styles, and document metadata are omitted.
 PDF paragraphs, headings, and list text preserve inline CSS `color: #RGB` and
 `color: #RRGGBB`, including inherited colors and nested span overrides. Invalid
-color declarations leave inherited or default text paint unchanged.
+color declarations leave inherited or default text paint unchanged. Single strikethrough
+from `<s>`, `<strike>`, and inline `text-decoration:line-through` stays on its authored
+text, including nested styles, spaces, and wrapped lines.
 Asynchronous DOCX conversion preserves bullet and decimal list markers in TXT and PDF,
 and emits nested HTML lists with their starting numbers. DOCX HTML exports preserve
 inline bold and italic text in paragraphs, headings, lists, and tables.

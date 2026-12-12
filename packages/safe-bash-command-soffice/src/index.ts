@@ -1,5 +1,5 @@
 import { docxMathSymbolFont } from "./docx-math-font.js";
-import { docxHighlightMetrics, docxFontHeight, docxParagraphAscent, docxDoubleStrikeWidth, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
+import { docxHighlightMetrics, docxFontHeight, docxParagraphAscent, docxDoubleStrikeWidth, docxFontStrike, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
 import { docxTableProperties } from "./docx-table-properties.js";
 import { docxEmbeddedFont, docxPdfFont } from "./docx-pdf-font.js";
 import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertical.js";
@@ -1200,7 +1200,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const advance = font.widthOfTextAtSize(" ", spaceSize) + wordSpacing;
               const underlinePaint = active?.underlineColor;
               for (let line = 1; line <= (active?.underline ?? 0); line++) page.drawLine({x1: x, x2: x + advance, y1: y - spaceSize * 0.1 * line, y2: y - spaceSize * 0.1 * line, stroke: underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : spaceColor, strokeWidth: spaceSize * 0.05});
-              for (const offset of docxStrikeOffsets(active?.strike)) page.drawLine({x1: x, x2: x + advance, y1: y + spaceSize * offset, y2: y + spaceSize * offset, stroke: spaceColor, strokeWidth: active?.strike === "double" ? docxDoubleStrikeWidth(spaceSize, heading || !!active.bold, !!active.italic, active.fontFamily) : spaceSize * 0.05});
+              const strike = active?.fontStrike ? docxFontStrike(spaceSize, heading || !!active.bold, !!active.italic, active.fontFamily) : undefined;
+              for (const offset of docxStrikeOffsets(active?.strike)) {
+                const lineY = y + (strike ? Math.round(strike.offset * 20) / 20 : spaceSize * offset);
+                page.drawLine({x1: x, x2: x + advance, y1: lineY, y2: lineY, stroke: spaceColor, strokeWidth: strike ? Math.round(strike.width * 20) / 20 : active?.strike === "double" ? docxDoubleStrikeWidth(spaceSize, heading || !!active.bold, !!active.italic, active.fontFamily) : spaceSize * 0.05});
+              }
               x += advance;
             }
             offset = text.indexOf(word, offset);
@@ -1261,7 +1265,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   // Helvetica AFM: underline position -100 and thickness 50 per 1000 em.
                   const underlinePaint = active?.underlineColor ?? paint;
                   for (let line = 1; line <= (active?.underline ?? 0); line++) page.drawLine({x1: x, x2: x + advance, y1: y + rise - segment.size * 0.1 * line, y2: y + rise - segment.size * 0.1 * line, stroke: underlinePaint ? rgb(Number.parseInt(underlinePaint.slice(0, 2), 16) / 255, Number.parseInt(underlinePaint.slice(2, 4), 16) / 255, Number.parseInt(underlinePaint.slice(4, 6), 16) / 255) : color, strokeWidth: segment.size * 0.05});
-                  for (const offset of docxStrikeOffsets(active?.strike)) page.drawLine({x1: x, x2: x + advance, y1: y + rise + segment.size * offset, y2: y + rise + segment.size * offset, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: active?.strike === "double" ? docxDoubleStrikeWidth(segment.size, bold, italic, active.fontFamily) : segment.size * 0.05});
+                  const strike = active?.fontStrike ? docxFontStrike(segment.size, bold, italic, active.fontFamily) : undefined;
+                  for (const offset of docxStrikeOffsets(active?.strike)) {
+                    const lineY = y + rise + (strike ? Math.round(strike.offset * 20) / 20 : segment.size * offset);
+                    page.drawLine({x1: x, x2: x + advance, y1: lineY, y2: lineY, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: strike ? Math.round(strike.width * 20) / 20 : active?.strike === "double" ? docxDoubleStrikeWidth(segment.size, bold, italic, active.fontFamily) : segment.size * 0.05});
+                  }
                   x += advance;
                 }
               }

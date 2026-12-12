@@ -378,14 +378,15 @@ fn page_labels_and_widget_fields_match_both_json_schemas() {
 
 #[test]
 fn externalized_images_are_in_page_summaries_and_respect_object_selection() {
+    // JS report values with native qpdf dictionary ordering and sidecar separators.
     for (flags, expected) in [
         (
             "--json=1  --json-stream-data=inline --json-stream-prefix=p-",
-            "6098eb8b701c0fef0bd927ad286068b4c662ac0e9894bc88a761e64f27fa61b4",
+            "4dda1055269e501c5da7cadf60f17938a718e8383e013ccd4aec4913bc6ac0b9",
         ),
         (
             "--json=2  --json-stream-data=file --json-stream-prefix=p-",
-            "ed45adcc09941adacc3eff51191cc7cde2b2e113949d496242207d5006bea079",
+            "2c2502fad8490b85017dd4e852321734efc967e3fbbec9fec4f52c6461f439cd",
         ),
         (
             "--json=1 --json-key=pages --json-stream-data=inline --json-stream-prefix=p-",
@@ -397,7 +398,7 @@ fn externalized_images_are_in_page_summaries_and_respect_object_selection() {
         ),
         (
             "--json=2 --json-object=999 --json-stream-data=file --json-stream-prefix=p-",
-            "b94a0251d54261ae72f7fbfa1a4b57b0f824d761a25a47026a7f1877d509d69f",
+            "6640c52c0af840d94be9d94b79df2df38eeb212e963c9dddff5cc3ccf2c8d371",
         ),
     ] {
         let fs = MemoryVfs::new();
@@ -429,5 +430,44 @@ fn externalized_images_are_in_page_summaries_and_respect_object_selection() {
             .map(|b| format!("{b:02x}"))
             .collect::<String>();
         assert_eq!(digest, expected, "{flags}: {}", out.stdout);
+        if flags == "--json=2  --json-stream-data=file --json-stream-prefix=p-" {
+            // JSON file mode keeps decoded image bytes and replacement page content.
+            for (id, bytes) in [
+                (4, b"q\n/ImExt4 Do\nQ\n/ImExt5 Do".as_slice()), (6, b""),
+                (8, b"\0 EI \x01\x02\x03"), (9, b"\0"),
+                (10, b"q\n/ImExt2 Do\nQ\n/ImExt3 Do"),
+                (11, b"\0 EI \x01\x02\x03"), (12, b"\0"),
+            ] {
+                assert_eq!(run_fuse_future(read_fuse_file(
+                    &fs.fuse(), format!("/p--{id}").as_bytes(), &Default::default(),
+                )).unwrap(), bytes, "stream {id}");
+            }
+        }
+    }
+}
+
+#[test]
+fn externalized_json_retains_physical_stream_lengths() {
+    let fs = MemoryVfs::new();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(), b"/in.pdf", include_bytes!("fixtures/qpdf-inline-images.pdf"),
+        &Default::default(),
+    )).unwrap();
+    let args = ["in.pdf", "--externalize-inline-images", "--ii-min-bytes=1", "--json=1"]
+        .map(str::to_owned);
+    let out = try_run_archive_command(
+        "qpdf", &args, "", "/", &Default::default(), &fs.fuse(),
+        &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+    ).unwrap();
+    assert_eq!(out.exit_code, 0, "{}", out.stderr);
+    let report = json::parse(out.stdout.as_bytes(), Default::default()).unwrap();
+    // These are the encoded lengths of the JS-compatible replacement streams.
+    // Native qpdf also reports physical lengths, with its own image separators.
+    for (id, length) in [("4 0 R", 26.), ("8 0 R", 8.), ("9 0 R", 3.),
+                         ("10 0 R", 26.), ("11 0 R", 8.), ("12 0 R", 3.)] {
+        assert_eq!(report.get("objects").unwrap().get(id).unwrap().get("/Length"),
+            Some(&Value::Number(length)), "{id}: {}", out.stdout);
+        assert_eq!(report.get("objectinfo").unwrap().get(id).unwrap()
+            .get("stream").unwrap().get("length"), Some(&Value::Number(length)), "{id}");
     }
 }

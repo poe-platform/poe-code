@@ -329,13 +329,12 @@ impl<'a> PageSource<'a> {
         let mut edits=BTreeMap::new();
         let mut warnings = Vec::new();
         let mut edited_pages=BTreeSet::new();
-        let mut lengths=BTreeMap::new();
         if let Some((minimum,compress))=inline_images{
             let mut state=super::pdf_stamp::LayerState::default();
             state.counts=self.objects.reference_counts(&self.pages,&self.tree);
             let mut next=highest.checked_add(1).ok_or(SHELL_ERROR)?;
             let mut left=limit;
-            lengths=state.externalize_images(&mut self.objects,&self.pages,&mut self.tree,&mut edits,&mut next,&mut left,minimum,compress).map_err(|_|SHELL_ERROR)?;
+            state.externalize_images(&mut self.objects,&self.pages,&mut self.tree,&mut edits,&mut next,&mut left,minimum,compress).map_err(|_|SHELL_ERROR)?;
             state.finish(&mut edits,left).map_err(|_|SHELL_ERROR)?;
             ids.extend(edits.keys().copied().filter(|id|id.0>highest));
             highest=next-1;
@@ -373,12 +372,9 @@ impl<'a> PageSource<'a> {
             let mut stream_offset = 0;
             let (mut v, stream) = if let Some(body)=edits.remove(&id){
                 let mut c=super::super::Cursor(&body);
-                let mut v=c.value(0,&mut self.objects.tokens,true).ok_or(INVALID)?.into_owned();c.skip();
+                let v=c.value(0,&mut self.objects.tokens,true).ok_or(INVALID)?.into_owned();c.skip();
                 let raw=if c.0.is_empty(){None}else{
                     let b=c.0.strip_prefix(b"stream\n").and_then(|s|s.strip_suffix(b"\nendstream")).ok_or(INVALID)?;
-                    if let Value::Dict(d)=&mut v{
-                        if let Some(length)=lengths.remove(&id){super::set(d,b"Length",length)}else{d.retain(|(k,_)|k.as_ref()!=b"Length")}
-                    }
                     Some(b.to_vec().into())
                 };
                 (v,raw)

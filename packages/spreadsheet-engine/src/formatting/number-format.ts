@@ -214,8 +214,9 @@ function specialNumericFormat(value: number, pattern: string, host: FormatHost):
   const scientific = scientificFormat(value, scanned, host);
   if (scientific) return scientific;
   let start = 0, end = scanned.length;
-  while (start < end && scanned[start]!.literal) start++;
-  while (end > start && scanned[end - 1]!.literal) end--;
+  // Parentheses are literal fraction affixes even without quotes or escapes.
+  while (start < end && (scanned[start]!.literal || scanned[start]!.text === "(")) start++;
+  while (end > start && (scanned[end - 1]!.literal || scanned[end - 1]!.text === ")")) end--;
   // Literal spaces are fraction separators, but other embedded literals must
   // not become numeric syntax (for example a quoted slash or digit).
   const core = scanned.slice(start, end);

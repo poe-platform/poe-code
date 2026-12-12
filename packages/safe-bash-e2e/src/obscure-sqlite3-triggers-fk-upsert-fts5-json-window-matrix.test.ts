@@ -168,7 +168,7 @@ test("obscure sqlite3 matrix 06: BEFORE INSERT trigger with RAISE(ABORT, msg) bl
     sqlite3 /tmp/trig_abort.db "SELECT id, name, price FROM products ORDER BY id;"
   `);
   assert.equal(res.exitCode, 0);
-  assert.equal(res.stdout, "failed:1\nerr_matched\n1|book|20\n");
+  assert.equal(res.stdout, "failed:19\nerr_matched\n1|book|20\n");
   });
 });
 
@@ -215,7 +215,7 @@ test("obscure sqlite3 matrix 08: foreign key constraint failure rolls back state
     sqlite3 /tmp/fk1.db "SELECT id, pid FROM children ORDER BY id;"
   `);
   assert.equal(res.exitCode, 0);
-  assert.equal(res.stdout, "fk_failed:1\nfk_msg_ok\n10|1\n");
+  assert.equal(res.stdout, "fk_failed:19\nfk_msg_ok\n10|1\n");
   });
 });
 

@@ -453,8 +453,13 @@ impl Drawing {
             else { drawing.namespace != DRAWING || drawing.tag.rsplit(':').next() != Some("wsDr") } {
             return Err("Invalid DrawingML root".into());
         }
-        let mut pending = vec![&drawing];
-        while let Some(element) = pending.pop() {
+        let relationships = self.parts.get(&rel_path(&self.root))
+            .map(|(_, bytes)| root(bytes)).transpose()?;
+        let mut scopes = Vec::new();
+        let mut pending = vec![(&drawing, 0)];
+        while let Some((element, depth)) = pending.pop() {
+            scopes.truncate(depth);
+            scopes.push(element);
             if element.namespace == DRAWING
                 && matches!(
                     element.tag.rsplit(':').next(),
@@ -463,7 +468,21 @@ impl Drawing {
             {
                 super::drawings::anchors::validate(element)?;
             }
-            pending.extend(children(element));
+            if element.namespace == "http://schemas.openxmlformats.org/drawingml/2006/chart"
+                && element.tag.rsplit(':').next() == Some("chart")
+            {
+                let (_, id) = super::drawings::relationship_attribute(element, &scopes)
+                    .ok_or("Missing drawing chart relationship")?;
+                let relation = relationships.as_ref()
+                    .and_then(|root| children(root).find(|relation| attr(relation, "Id") == Some(id)))
+                    .ok_or("Missing drawing chart relationship")?;
+                if attr(relation, "Type") != Some("http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart")
+                    || attr(relation, "TargetMode").is_some_and(|mode| mode != "Internal")
+                {
+                    return Err("Invalid drawing chart relationship".into());
+                }
+            }
+            pending.extend(children(element).map(|child| (child, depth + 1)));
         }
         self.validate_parts()
     }

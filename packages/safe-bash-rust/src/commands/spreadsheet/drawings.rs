@@ -216,7 +216,7 @@ pub(super) fn serialize(nodes: &[Node], work: &mut usize) -> Result<String, Stri
     Ok(output)
 }
 
-fn relationship_attribute<'a>(
+pub(super) fn relationship_attribute<'a>(
     element: &'a Element,
     scopes: &[&Element],
 ) -> Option<(&'a str, &'a str)> {

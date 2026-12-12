@@ -400,3 +400,17 @@ fn newly_authored_charts_share_one_excel_drawing_with_retained_images() {
         );
     }
 }
+
+#[test]
+fn retained_drawings_reject_chart_references_with_image_relationships() {
+    use safe_bash_rust::commands::codecs::serialize_zip_archive;
+    let source = include_bytes!("fixtures/drawings/image06.xlsx");
+    assert!(Spreadsheet::import_xlsx(source, LIMIT).is_ok());
+    let mut parts = parse_zip_archive(source).unwrap();
+    let relationships = parts.iter_mut()
+        .find(|part| part.name == "xl/drawings/_rels/drawing1.xml.rels").unwrap();
+    let xml = String::from_utf8(relationships.content.clone()).unwrap();
+    assert!(xml.contains("relationships/chart"));
+    relationships.content = xml.replace("relationships/chart", "relationships/image").into_bytes();
+    assert!(Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), LIMIT).is_err());
+}

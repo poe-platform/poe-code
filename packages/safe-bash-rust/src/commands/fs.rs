@@ -6889,6 +6889,7 @@ mod tests {
         for fs in [&first, &second] {
             fixture_file(fs, "/clock", b"x").unwrap();
         }
+        let second_atime = metadata(&second, "/clock", true).unwrap().atime_ms;
         fixture_hard_link(&first, "/clock", "/alias").unwrap();
         let touched = cmd_touch(
             &args(&["-a", "-t", "200001010000", "/clock"]),
@@ -6903,16 +6904,17 @@ mod tests {
         };
         assert_eq!(
             metadata(&second, "/clock", true).unwrap().atime_ms,
-            metadata(&second, "/clock", true).unwrap().mtime_ms
+            second_atime
         );
         assert_eq!(metadata(&first, "/alias", true).unwrap().atime_ms, 946_684_800_000.0);
         assert!(listing(&first, "/alias").contains("Jan  1  2000"));
         run_fuse_future(remove_fuse_path(&first, b"/clock", &Default::default())).unwrap();
         fixture_file(&first, "/clock", b"new").unwrap();
-        assert_eq!(
+        assert_ne!(
             metadata(&first, "/clock", true).unwrap().atime_ms,
-            metadata(&first, "/clock", true).unwrap().mtime_ms
+            metadata(&first, "/alias", true).unwrap().atime_ms
         );
+        assert_eq!(metadata(&first, "/alias", true).unwrap().atime_ms, 946_684_800_000.0);
     }
 
     #[test]

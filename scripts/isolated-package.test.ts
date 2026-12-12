@@ -617,22 +617,22 @@ describe("Safe Bash bundled dependency materialization", () => {
   });
 
   it("omits only the already-excluded development paths before copying", () => {
-    const owners = ["safe-bash-command-ssconvert", "safe-bash-command-ruby", "other"];
+    const owners = ["safe-bash-command-ssconvert", "safe-bash-command-ruby", "@formatjs/intl-numberformat", "@poe-code/safe-js", "other"];
     const nodes = owners.map(name => ({ name, version: "1.0.0", location: "node_modules/" + name,
       path: process.cwd() + "/node_modules/" + name, to: [] }));
     vi.mocked(execFileSync).mockReturnValue(JSON.stringify([
       { location: selected, dependencies: Object.fromEntries(owners.map(name => [name, "1.0.0"])), to: nodes.map(node => node.location) },
       ...nodes
     ]));
-    const omitted = ["safe-bash-command-ssconvert/dist/testing"];
-    const retained = ["safe-bash-command-ssconvert/dist/index.d.ts", "safe-bash-command-ruby/dist/runtime/usr/local/lib/ruby/test/unit.rb", "other/dist/testing"];
+    const omitted = ["safe-bash-command-ssconvert/dist/testing", "@formatjs/intl-numberformat/locale-data", "@poe-code/safe-js/dist/node_modules/@formatjs/intl-numberformat/locale-data"];
+    const retained = ["safe-bash-command-ssconvert/dist/index.d.ts", "safe-bash-command-ruby/dist/runtime/usr/local/lib/ruby/test/unit.rb", "@formatjs/intl-numberformat/index.d.ts", "@poe-code/safe-js/dist/intl-data/dist/numberformat.js", "@poe-code/safe-js/dist/node_modules/@formatjs/intl-numberformat/LICENSE.md", "other/dist/testing"];
     vol.fromJSON(Object.fromEntries([
       ...nodes.map(node => [node.path + "/package.json", JSON.stringify({ name: node.name, version: node.version })]),
       ...[...omitted, ...retained].map(filename => [process.cwd() + "/node_modules/" + filename, "payload"])
     ]));
     materializeBundledDependencies("safe-bash");
     for (const filename of [...omitted, ...retained]) {
-      const owner = filename.split("/")[0];
+      const owner = owners.find(name => filename.startsWith(name + "/"))!;
       const source = process.cwd() + "/node_modules/" + owner;
       const filter = vi.mocked(fs.cpSync).mock.calls.find(([filename]) => filename === source)![2]!.filter!;
       expect(filter(process.cwd() + "/node_modules/" + filename, selected + "/node_modules/" + filename)).toBe(retained.includes(filename));

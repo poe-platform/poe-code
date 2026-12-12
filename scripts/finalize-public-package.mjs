@@ -10,6 +10,9 @@ export const sourceMapSuffixes = [".js.map", ".mjs.map", ".cjs.map", ".d.ts.map"
 // These specific development paths are unused by runtime and public exports.
 // Do not remove test-named directories generally: Ruby's lib/test is runtime.
 export const developmentArtifactPaths = [
+  // SafeJS ships all locales in its generated numberformat.js; these are build inputs.
+  "node_modules/@formatjs/intl-numberformat/locale-data",
+  "node_modules/@poe-code/safe-js/dist/node_modules/@formatjs/intl-numberformat/locale-data",
   "node_modules/safe-bash-command-ssconvert/dist/testing",
   "node_modules/fengari/test",
   "node_modules/zod/src/v3/tests",
@@ -86,11 +89,6 @@ export function removeDevelopmentArtifacts(directory) {
     }
   }
   const { name } = JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8"));
-  // SafeJS's generated numberformat.js contains every locale; these original
-  // files are build inputs. Keep the FormatJS engine, declarations and license.
-  if (name === "@poe-platform/safe-js") {
-    fs.rmSync(path.join(directory, "dist/node_modules/@formatjs/intl-numberformat/locale-data"), { recursive: true, force: true });
-  }
   if (name !== "@poe-platform/safe-bash") return;
   shareBundledFontData(directory);
   const python = path.join(directory, "dist/node_modules/@antonz/python-wasi/dist/python.wasm");
@@ -99,8 +97,6 @@ export function removeDevelopmentArtifacts(directory) {
     const stripped = stripWasmDebug(original);
     if (stripped !== original) fs.writeFileSync(python, stripped);
   }
-  fs.rmSync(path.join(directory, "dist/node_modules/@formatjs/intl-numberformat/locale-data"), { recursive: true, force: true });
-  fs.rmSync(path.join(directory, "dist/node_modules/@poe-code/safe-js/dist/node_modules/@formatjs/intl-numberformat/locale-data"), { recursive: true, force: true });
   const media = path.join(directory, "dist/node_modules/@poe-code/media-codecs");
   const mediaManifest = path.join(media, "package.json");
   if (fs.existsSync(mediaManifest)) {

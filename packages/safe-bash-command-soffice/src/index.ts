@@ -1194,7 +1194,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
         const border = lineIndex === lines.length - 1 ? block.bottomBorder : undefined;
         const borderHeight = border ? border.space + border.width : 0;
-        const lineNeeded = (spacingRule?.rule === "exact" ? advance * 4 / 5 - size + descent : advance + (heading ? 2 : 1)) + borderHeight;
+        const baselineOffset = spacingRule?.rule === "atLeast" ? advance - docxLineAdvance(natural, undefined)
+          : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
+        const lineNeeded = Math.max(block.pageSize || spacingRule ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), border ? advance + (heading ? 2 : 1) : 0) + borderHeight;
         if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
         if (measuring) {
           if (block.keepLines || block.keepNext && keeps.has(blockIndex + 1) || lineIndex === 0) measuredNeed = Math.max(measuredNeed, measuredHeight + lineNeeded);
@@ -1218,8 +1220,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         // Match retained layout: minimum leading is above the natural line,
         // while exact line boxes use a four-fifths ascent.
-        const baselineOffset = spacingRule?.rule === "atLeast" ? advance - docxLineAdvance(natural, undefined)
-          : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
         y -= extraAbove + baselineOffset;
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
         const lineLeft = left() + lineIndent(lineIndex === 0) + (alignment && alignment !== "both" ? (lineWidth(lineIndex === 0) - lineWidths[lineIndex]!) / (alignment === "center" ? 2 : 1) : 0);

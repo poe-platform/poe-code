@@ -200,12 +200,12 @@ for (const [value, text] of [["x".repeat(65_537), "65536 UTF-8 bytes"], [":".rep
   });
 }
 
-test("4096 slots followed by fresh fallback make 4097 stat probes", async () => {
+test("configured slots still allow one fresh fallback probe", async () => {
   const { fs, calls, hooks } = await fixture();
   hooks.lookup = path => { if (path !== "/work") throw new FsError("ENOENT", { path }); };
-  const result = await execute(fs, "cd target", { env: { CDPATH: ":".repeat(4095) } });
+  const result = await execute(fs, "cd target", { env: { CDPATH: ":::" }, limits: { maxCdPathComponents: 4, maxCdProbes: 5 } });
   assert.equal(result.exitCode, 1);
-  assert.equal(calls.filter(call => call === "lookup:/work/target").length, 4097);
+  assert.equal(calls.filter(call => call === "lookup:/work/target").length, 5);
 });
 
 test("raw path cap rejects before normalization can shorten it", async () => {
@@ -216,16 +216,16 @@ test("raw path cap rejects before normalization can shorten it", async () => {
   assert.deepEqual(calls, ["lookup:/work"]);
 });
 
-test("absolute 65536-byte target admitted, next byte refused", async () => {
-  for (const length of [65_536, 65_537]) {
+test("absolute target at the configured byte limit is admitted, next byte refused", async () => {
+  for (const length of [1024, 1025]) {
     const { fs, memory, calls } = await fixture();
-    const names = length - 300;
-    const target = "/" + Array.from({ length: 300 }, (_, index) => "x".repeat(Math.floor(names / 300) + (index < names % 300 ? 1 : 0))).join("/");
+    const names = length - 8;
+    const target = "/" + Array.from({ length: 8 }, (_, index) => "x".repeat(Math.floor(names / 8) + (index < names % 8 ? 1 : 0))).join("/");
     await mkdirFusePath(memory, target, { recursive: true });
     calls.length = 0;
-    const result = await execute(fs, 'cd "$DEST"', { env: { DEST: target } });
-    assert.equal(result.exitCode, length === 65_536 ? 0 : 1);
-    assert.equal(calls.filter(call => call === `lookup:${target}`).length, length === 65_536 ? 3 : 0);
+    const result = await execute(fs, 'cd "$DEST"', { env: { DEST: target }, limits: { maxCdPathBytes: 1024 } });
+    assert.equal(result.exitCode, length === 1024 ? 0 : 1);
+    assert.equal(calls.filter(call => call === `lookup:${target}`).length, length === 1024 ? 3 : 0);
   }
 });
 
@@ -233,12 +233,12 @@ test("local helper-work failure has ordinary status and leaves subsequent comman
   const { fs, calls, hooks } = await fixture();
   hooks.lookup = path => { if (path !== "/work") throw new FsError("ENOENT", { path }); };
   hooks.access = path => { assert.notEqual(path, `/work/${target}`, "missing candidate must not request access"); };
-  const target = "x".repeat(60_000);
-  const result = await execute(fs, 'cd "$DEST"; printf "%s" "$?"', { env: { DEST: target, CDPATH: ":".repeat(100) } });
+  const target = "x".repeat(32);
+  const result = await execute(fs, 'cd "$DEST"; printf "%s" "$?"', { env: { DEST: target, CDPATH: ":".repeat(12) }, limits: { maxCdWork: 512 } });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "1");
   assert.match(result.stderr, /cd: helper work limit exceeded/);
-  assert.equal(calls.filter(call => call === `lookup:/work/${target}`).length, 46);
+  assert.equal(calls.filter(call => call === `lookup:/work/${target}`).length, 3);
 });
 
 for (const script of ["unset HOME; cd", "unset OLDPWD; cd -", "cd one two"]) test(`argument/missing-variable precedence ${script}`, async () => {

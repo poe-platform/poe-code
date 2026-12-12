@@ -404,8 +404,8 @@
         }
       },
       "rewritten": {
-        "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkCnJlYWwgcGF5bG9hZA==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 34 >>\n",
+        "stream": "QQD/IA==",
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n",
         "javascript": {
           "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ=",
           "dictionary": "Object is stream.  Dictionary:\n<< /Length 35 >>\n"
@@ -536,8 +536,8 @@
         }
       },
       "rewritten": {
-        "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkCnJlYWwgcGF5bG9hZA==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 34 /Pad 0 >>\n",
+        "stream": "QQD/IA==",
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 /Pad 0 >>\n",
         "javascript": {
           "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ=",
           "dictionary": "Object is stream.  Dictionary:\n<< /Length 35 /Pad 0 >>\n"
@@ -605,8 +605,8 @@
         }
       },
       "rewritten": {
-        "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkCnJlYWwgcGF5bG9hZA==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Ignore 35 /Length 34 /Pad 0 >>\n",
+        "stream": "QQD/IA==",
+        "dictionary": "Object is stream.  Dictionary:\n<< /Ignore 35 /Length 4 /Pad 0 >>\n",
         "javascript": {
           "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ=",
           "dictionary": "Object is stream.  Dictionary:\n<< /Ignore 35 /Length 35 /Pad 0 >>\n"

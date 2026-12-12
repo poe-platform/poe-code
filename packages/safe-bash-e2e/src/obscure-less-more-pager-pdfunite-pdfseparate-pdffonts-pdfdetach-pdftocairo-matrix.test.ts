@@ -196,7 +196,8 @@ describe("obscure less/more pager + pdfunite/pdfseparate/pdffonts/pdfdetach/pdft
       pdftotext -nopgbrk /workspace/merged.pdf - | sed '/^[[:space:]]*$/d' | less -N '+/Section 2'
     `);
     assert.equal(r.exitCode, 0, r.stderr);
-    assert.match(r.stdout, /Title:\s+Manual v1/);
+    // pdfunite drops input metadata when merging PDFs.
+    assert.doesNotMatch(r.stdout, /^Title:/m);
     assert.match(r.stdout, /Pages:\s+3/);
     assert.match(r.stdout, /2\s+Section 2: Install/);
     assert.match(r.stdout, /3\s+Section 3: Operations/);

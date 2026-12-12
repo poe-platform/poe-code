@@ -25,6 +25,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 
 /** Body structure uses scalar storage handles; repeating stories are page-bounded. */
 export class RetainedOfficeBlocks implements RetainedTextBlocks {
+  documentAuthor?: SofficeSnapshot | undefined;
   documentTitle?: SofficeSnapshot | undefined;
   bookmarks?: NonNullable<RetainedTextBlocks["bookmarks"]>;
   comments?: NonNullable<RetainedTextBlocks["comments"]>;

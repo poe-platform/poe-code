@@ -2,8 +2,8 @@ import { openRetainedXmlDocument } from "@poe-code/office-xml";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
-/** Decode only the authored Dublin Core title, retaining its bytes in caller storage. */
-export async function retainDocumentTitle(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext): Promise<SofficeSnapshot | undefined> {
+/** Decode an authored document property, retaining its bytes in caller storage. */
+export async function retainDocumentProperty(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, localName: string, namespace = "http://purl.org/dc/elements/1.1/"): Promise<SofficeSnapshot | undefined> {
   const { signal } = context;
   const xml = await openRetainedXmlDocument((async function* () {
     for (let at = 0; at < source.size; at += 16384) {
@@ -18,8 +18,8 @@ export async function retainDocumentTitle(storage: PagedStorage, source: Soffice
   };
   try {
     for await (const node of xml.elements(xml.root)) {
-      if (node.kind !== "element" || !await equals(xml.raw(node.localName), "title") ||
-          !await equals(xml.namespace(node), "http://purl.org/dc/elements/1.1/")) continue;
+      if (node.kind !== "element" || !await equals(xml.raw(node.localName), localName) ||
+          !await equals(xml.namespace(node), namespace)) continue;
       const position = storage.allocate(0); let size = 0;
       for await (const bytes of xml.text(node)) {
         signal.throwIfAborted();

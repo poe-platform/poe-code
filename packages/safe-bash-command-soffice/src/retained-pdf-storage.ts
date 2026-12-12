@@ -319,13 +319,13 @@ export class RetainedPdf {
     }
     await this.append(`${formatPdfNumber(width)} 0 0 ${formatPdfNumber(height)} ${formatPdfNumber(x)} ${formatPdfNumber(y)} cm\n/Image${this.imageCount} Do\nQ\n`); this.imageCount++;
   }
-  async save(options: {title?: string | { position: number; size: number } | undefined; creator: string; width?: number; height?: number; filterOptions?: string | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
+  async save(options: {author?: {position: number; size: number} | undefined; title?: string | { position: number; size: number } | undefined; creator: string; width?: number; height?: number; filterOptions?: string | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
     const pageSize = this.pageSize.bind(this);
     const {destinations, links, pageLinks} = this;
     const {storage, context, signal, encoder, pages, shapedLines, shapedLineCount, images, pageImages, imageCount, pageCount, unicodeMappings, annotations, pageAnnotations, pageGraphicsStates, standardFonts, embeddedFonts, outlines, tags} = this;
     let {outlineCount} = this;
     const unicode = unicodeMappings.size > 0;
-    const {title, creator, filterOptions, width = 612, height = 792} = options;
+    const {title, author, creator, filterOptions, width = 612, height = 792} = options;
   let selectedPages: number[] | undefined;
   let outputPages = pageCount, version = "1.7", copied = false;
   if (filterOptions?.trim().startsWith("{")) {
@@ -374,7 +374,7 @@ export class RetainedPdf {
     signal.throwIfAborted();
     archiveFonts.set(name, pdfaStandardFont(fontObjects, name));
   }
-  const metadata: Partial<ReturnType<typeof pdfaMetadata>> = archival ? pdfaMetadata(fontObjects, {producer: "@poe-code/pdf-ast", ...(!copied ? {title: typeof title === "object" ? "" : title, creator} : {})}) : {};
+  const metadata: Partial<ReturnType<typeof pdfaMetadata>> = archival ? pdfaMetadata(fontObjects, {producer: "@poe-code/pdf-ast", ...(!copied ? {title: typeof title === "object" ? "" : title, author: author ? "" : undefined, creator} : {})}) : {};
   const unicodeDictionary = cosDict({Type: cosName("Font"), Subtype: cosName("Type0"), BaseFont: cosName("HeiseiMin-W3"), Encoding: cosName("UniJIS-UTF16-H"),
     DescendantFonts: cosArray([cosDict({Subtype: cosName("CIDFontType0"), BaseFont: cosName("HeiseiMin-W3"), CIDSystemInfo: cosDict({Registry: cosString("Adobe"), Ordering: cosString("Japan1"), Supplement: cosNumber(6)})})]), ToUnicode: cosRef(unicodeFont + 3)});
   const archivalUnicode = archival && unicode ? pdfaCjkFont(fontObjects, unicodeDictionary) : undefined;
@@ -461,12 +461,12 @@ export class RetainedPdf {
       yield encoder.encode(" >> >>\n");
     }
   }
-  async function* titleText() {
-    if (typeof title !== "object") return;
+  async function* metadataText(value: string | {position: number; size: number} | undefined) {
+    if (typeof value !== "object") { if (value !== undefined) yield value; return; }
     const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
-    for (let at = 0; at < title.size; at += 4096) {
+    for (let at = 0; at < value.size; at += 4096) {
       signal.throwIfAborted();
-      yield decoder.decode(await storage.read(title.position + at, Math.min(4096, title.size - at)), {stream: true});
+      yield decoder.decode(await storage.read(value.position + at, Math.min(4096, value.size - at)), {stream: true});
     }
     yield decoder.decode();
   }
@@ -475,30 +475,38 @@ export class RetainedPdf {
     yield serializeCosNodeBytes(cosString("@poe-code/pdf-ast"));
     yield encoder.encode(" /Creator ");
     yield serializeCosNodeBytes(cosString(creator));
-    yield encoder.encode(" /Title <FEFF");
-    for await (const text of titleText()) {
-      let hex = "";
-      for (let i = 0; i < text.length; i++) hex += text.charCodeAt(i).toString(16).padStart(4, "0");
-      yield encoder.encode(hex);
+    for (const [name, value] of [["Title", title], ["Author", author]] as const) {
+      if (value === undefined) continue;
+      yield encoder.encode(` /${name} <FEFF`);
+      for await (const text of metadataText(value)) {
+        let hex = "";
+        for (let i = 0; i < text.length; i++) hex += text.charCodeAt(i).toString(16).padStart(4, "0");
+        yield encoder.encode(hex);
+      }
+      yield encoder.encode(">");
     }
-    yield encoder.encode("> >>");
+    yield encoder.encode(" >>");
   }
-  async function* xmpTitle() {
+  async function* xmpMetadata() {
     const original = fontObjects.resolve(metadata.Metadata);
     if (original?.kind !== "stream") return;
-    // pdfaMetadata emitted an empty title; insert retained text into that slot.
     const xml = new TextDecoder().decode(original.rawBytes);
-    const start = xml.indexOf('<rdf:li xml:lang="x-default">') + '<rdf:li xml:lang="x-default">'.length;
-    yield encoder.encode(xml.slice(0, start));
-    for await (const text of titleText()) yield encoder.encode(text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"));
-    yield encoder.encode(xml.slice(start));
+    let at = 0;
+    for (const [marker, value] of [['<rdf:li xml:lang="x-default">', title], ['<dc:creator><rdf:Seq><rdf:li>', author]] as const) {
+      if (typeof value !== "object") continue;
+      const start = xml.indexOf(marker, at) + marker.length;
+      yield encoder.encode(xml.slice(at, start));
+      for await (const text of metadataText(value)) yield encoder.encode(text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"));
+      at = start;
+    }
+    yield encoder.encode(xml.slice(at));
   }
   let kidsLength = 0; for await (const bytes of kids()) kidsLength += bytes.length;
   async function* objects(): AsyncGenerator<PdfRetainedOutputObject | PdfSerializedOutputObject> {
     yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...metadata, ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
       ...(tags ? {StructTreeRoot: cosRef(structureRoot), MarkInfo: cosDict({Marked: {kind: "boolean", value: true}})} : {}) }));
     yield { objectNumber: 2, generationNumber: 0, body: { length: kidsLength, chunks: kids() } };
-    if (typeof title === "object" && !copied) {
+    if ((typeof title === "object" || author) && !copied) {
       let length = 0; for await (const bytes of info()) length += bytes.length;
       yield { objectNumber: 3, generationNumber: 0, body: { length, chunks: info() } };
     } else yield object(3, cosDict({ Producer: cosString("@poe-code/pdf-ast"), ...(!copied ? { ...(typeof title !== "string" ? {} : {Title: cosString(title)}), Creator: cosString(creator) } : {}) }));
@@ -575,11 +583,11 @@ export class RetainedPdf {
       }};
     }
     for (const object of fontObjects.objects.values()) {
-      if (typeof title === "object" && !copied && metadata.Metadata?.objectNumber === object.objectNumber) {
-        let length = 0; for await (const bytes of xmpTitle()) length += bytes.length;
+      if ((typeof title === "object" || author) && !copied && metadata.Metadata?.objectNumber === object.objectNumber) {
+        let length = 0; for await (const bytes of xmpMetadata()) length += bytes.length;
         async function* body() {
           yield encoder.encode(`<< /Type /Metadata /Subtype /XML /Length ${length} >>\nstream\n`);
-          yield* xmpTitle();
+          yield* xmpMetadata();
           yield encoder.encode("\nendstream");
         }
         let bodyLength = 0; for await (const bytes of body()) bodyLength += bytes.length;

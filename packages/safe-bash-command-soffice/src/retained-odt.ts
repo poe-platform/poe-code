@@ -1,4 +1,4 @@
-import { retainDocumentTitle } from "./retained-document-title.js";
+import { retainDocumentProperty } from "./retained-document-property.js";
 import { retainTextPdf } from "./retained-pdf.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { OdtDocxParts } from "./retained-odt-docx-parts.js";
@@ -54,7 +54,10 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
   let failed = true;
   try {
     if (options.blocks) {
-      if (metadata) options.blocks.documentTitle = await retainDocumentTitle(storage, metadata, context);
+      if (metadata) {
+        options.blocks.documentTitle = await retainDocumentProperty(storage, metadata, context, "title");
+        options.blocks.documentAuthor = await retainDocumentProperty(storage, metadata, context, "initial-creator", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0");
+      }
       const styleXml = styles ? await open(styles) : undefined;
       try {
         if (styleXml) options.blocks.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, options.blocks);

@@ -1,4 +1,4 @@
-import { retainDocumentTitle } from "./retained-document-title.js";
+import { retainDocumentProperty } from "./retained-document-property.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import { RetainedDocxComments } from "./retained-docx-comments.js";
 import { retainTextPdf } from "./retained-pdf.js";
@@ -114,7 +114,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   });
   if (documentBlocks) {
     const core = await names.get(await literal("docProps/core.xml"));
-    if (core) documentBlocks.documentTitle = await retainDocumentTitle(storage, core, context);
+    if (core) {
+      documentBlocks.documentTitle = await retainDocumentProperty(storage, core, context, "title");
+      documentBlocks.documentAuthor = await retainDocumentProperty(storage, core, context, "creator");
+    }
   }
   if (!document) throw new Error("Invalid Word package: missing word/document.xml");
   if (contentTypes) {

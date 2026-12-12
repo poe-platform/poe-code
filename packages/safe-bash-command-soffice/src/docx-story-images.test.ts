@@ -46,7 +46,8 @@ for (const mode of ["sync", "async", "retained", "soffice", "libreoffice"] as co
     return {exitCode: result.exitCode, diagnostic: "stderr" in result ? result.stderr : diagnostic, output};
   }
   for (const kinds of [["header"], ["footer"], ["header", "footer"]]) {
-    for (const crowded of [false, true]) it(`renders inline ${kinds.join("/")} images on ${crowded ? "automatic" : "explicit"} pages (${mode})`, async () => {
+    for (const crowded of [false, true])
+    if (mode !== "libreoffice" || kinds.length === 1 && kinds[0] === "header" && !crowded) it(`renders inline ${kinds.join("/")} images on ${crowded ? "automatic" : "explicit"} pages (${mode})`, async () => {
       const result = await convert(document(kinds, "", crowded));
       assert.equal(result.exitCode, 0, result.diagnostic);
       const pdf = PdfDocument.load(result.output);
@@ -75,7 +76,7 @@ for (const mode of ["sync", "async", "retained", "soffice", "libreoffice"] as co
       }
     });
   }
-  it(`wraps an inline picture to the next line when preceding text fills the width (${mode})`, async () => {
+  if (mode !== "libreoffice") it(`wraps an inline picture to the next line when preceding text fills the width (${mode})`, async () => {
     const result = await convert(document(["header"], "wrap"));
     assert.equal(result.exitCode, 0, result.diagnostic);
     const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
@@ -84,7 +85,7 @@ for (const mode of ["sync", "async", "retained", "soffice", "libreoffice"] as co
     assert.ok(display.glyphs.some(glyph => glyph.unicode === "B" && glyph.baselineY > image.matrix[5] + 72));
     assert.ok(display.glyphs.some(glyph => glyph.unicode === "A" && Math.abs(glyph.matrix[4] - 216) < 0.01 && glyph.baselineY === image.matrix[5]));
   });
-  it(`combines table pictures, page fields, and body image resources (${mode})`, async () => {
+  if (mode !== "libreoffice") it(`combines table pictures, page fields, and body image resources (${mode})`, async () => {
     const entries = readZipArchiveEntries(document(["header", "footer"]));
     for (const kind of ["header", "footer"]) {
       const tag = kind === "header" ? "hdr" : "ftr", path = `word/stories/${kind}.xml`;
@@ -111,7 +112,7 @@ for (const mode of ["sync", "async", "retained", "soffice", "libreoffice"] as co
     }
   });
   for (const problem of ["missing-rels", "wrong-type", "missing-media", "external", "oversized", "bad-image"])
-    it(`rejects story image ${problem} atomically (${mode})`, async () => {
+    if (mode !== "libreoffice" || problem === "missing-media") it(`rejects story image ${problem} atomically (${mode})`, async () => {
       const result = await convert(document(["header", "footer"], problem));
       assert.equal(result.exitCode, 1);
       assert.ok(result.diagnostic.includes("DOCX"), result.diagnostic);

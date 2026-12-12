@@ -45,11 +45,11 @@ for (const mode of ['sync','async','retained','command','libreoffice'] as const)
     ['cx="6350"', 0.5, 226.8],
     ['cy="3175"', 432, 0.25],
     ['cx="12801600" cy="6400800"', 504, 252]
-  ] as const) it(`preserves DOCX picture dimensions (${mode}, ${extent})`, async () => {
+  ] as const) if (mode !== 'libreoffice') it(`preserves DOCX picture dimensions (${mode}, ${extent})`, async () => {
     const input = document('break', '', undefined, extent), files = new Map([['/doc.docx', input]]), fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, '/doc.docx', input);
     const args = ['--convert-to', 'pdf', '/doc.docx'];
-    const result = mode === 'sync' ? runSofficeCliSync(args, files) : mode === 'async' ? await runSofficeCli(args, files) : mode === 'retained' ? await runSofficeFileCli(args, {filesystem:fs, stdout: {async write() {}}, stderr: {async write() {}}}) : await (mode === 'libreoffice' ? createLibreofficeCommand() : createSofficeCommand()).execute({command: mode === 'libreoffice' ? 'libreoffice' : 'soffice', cwd: '/', env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(''), stdout: {async write() {}}, stderr: {async write() {}}});
+    const result = mode === 'sync' ? runSofficeCliSync(args, files) : mode === 'async' ? await runSofficeCli(args, files) : mode === 'retained' ? await runSofficeFileCli(args, {filesystem:fs, stdout: {async write() {}}, stderr: {async write() {}}}) : await createSofficeCommand().execute({command: 'soffice', cwd: '/', env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(''), stdout: {async write() {}}, stderr: {async write() {}}});
     assert.equal(result.exitCode, 0);
     const pdf = PdfDocument.load(mode === 'sync' || mode === 'async' ? files.get('/doc.pdf')! : await readFuseFile(fs, '/doc.pdf'));
     assert.equal(pdf.pageCount, 2);
@@ -69,7 +69,8 @@ for (const mode of ['sync','async','retained','command','libreoffice'] as const)
     ['w:w="15840" w:h="12240" w:orient="landscape"', 792, 612],
     ['', 612, 792]
   ] as const)
-  for (const kind of ['break','before','inline','none','false:0','false:false','false:off']) it(`preserves DOCX ${kind} pages (${mode}, ${width}x${height})`, async () => {
+  for (const kind of ['break','before','inline','none','false:0','false:false','false:off'])
+  if (mode !== 'libreoffice' || pageSize === 'w:w="12240" w:h="15840"' && kind === 'break') it(`preserves DOCX ${kind} pages (${mode}, ${width}x${height})`, async () => {
     const input = document(kind, "", pageSize), files = new Map([['/doc.docx',input]]), fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, '/doc.docx',input);
     const args = ['--headless','--convert-to','pdf','/doc.docx'];
@@ -99,20 +100,21 @@ for (const mode of ['sync','async','retained','command','libreoffice'] as const)
     assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry=>new TextDecoder().decode(entry.name)).sort(),mode === 'sync' || mode === 'async' ? ['doc.docx'] : ['doc.docx','doc.pdf']);
   });
   for (const [twips, expectedHeight, heightPages, widthPages] of [[15840, 792, 1, 2], [12240, 612, 2, 1]] as const)
-  for (const layout of ['height', 'width'] as const) it(`uses DOCX ${layout} for automatic layout (${mode}, ${expectedHeight})`, async () => {
+  for (const layout of ['height', 'width'] as const) if (mode !== 'libreoffice') it(`uses DOCX ${layout} for automatic layout (${mode}, ${expectedHeight})`, async () => {
     const body = Array.from({length: layout === 'height' ? 30 : 23}, (_, index) => `<w:p><w:r><w:t>${layout === 'height' ? 'ROW ' + index : Array(20).fill('word').join(' ')}</w:t></w:r></w:p>`).join('');
     const input = createStoredZipArchive({'word/document.xml': new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${body}<w:sectPr><w:pgSz w:w="${twips === 15840 ? 12240 : 15840}" w:h="${twips}"/></w:sectPr></w:body></w:document>`)});
     const files = new Map([['/doc.docx', input]]), fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, '/doc.docx', input);
     const args = ['--convert-to', 'pdf', '/doc.docx'];
-    const result = mode === 'sync' ? runSofficeCliSync(args, files) : mode === 'async' ? await runSofficeCli(args, files) : mode === 'retained' ? await runSofficeFileCli(args, {filesystem:fs, stdout: {async write() {}}, stderr: {async write() {}}}) : await (mode === 'libreoffice' ? createLibreofficeCommand() : createSofficeCommand()).execute({command: mode === 'libreoffice' ? 'libreoffice' : 'soffice', cwd: '/', env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(''), stdout: {async write() {}}, stderr: {async write() {}}});
+    const result = mode === 'sync' ? runSofficeCliSync(args, files) : mode === 'async' ? await runSofficeCli(args, files) : mode === 'retained' ? await runSofficeFileCli(args, {filesystem:fs, stdout: {async write() {}}, stderr: {async write() {}}}) : await createSofficeCommand().execute({command: 'soffice', cwd: '/', env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(''), stdout: {async write() {}}, stderr: {async write() {}}});
     assert.equal(result.exitCode, 0);
     const pdf = PdfDocument.load(mode === 'sync' || mode === 'async' ? files.get('/doc.pdf')! : await readFuseFile(fs, '/doc.pdf'));
     assert.equal(pdf.pageCount, layout === 'height' ? heightPages : widthPages);
     for (let index = 0; index < pdf.pageCount; index++) assert.equal(pdf.getPage(index).height, expectedHeight);
   });
   for (const dimension of ['w', 'h'])
-  for (const problem of ['missing','invalid','jpeg','jpeg-tables','size:0','size:-1','size:NaN','size:Infinity','size:288001','size:bad','size:','size:0x100','size:1.5', ...['0', '-1', 'NaN', 'Infinity', 'bad', '', '0x100', '1.5', '1e309'].map(value => 'extent:' + value)]) it(`rejects DOCX ${problem} image and preserves output (${mode}, ${dimension})`,async()=>{
+  for (const problem of ['missing','invalid','jpeg','jpeg-tables','size:0','size:-1','size:NaN','size:Infinity','size:288001','size:bad','size:','size:0x100','size:1.5', ...['0', '-1', 'NaN', 'Infinity', 'bad', '', '0x100', '1.5', '1e309'].map(value => 'extent:' + value)])
+  if (mode !== 'libreoffice' || dimension === 'w' && problem === 'missing') it(`rejects DOCX ${problem} image and preserves output (${mode}, ${dimension})`,async()=>{
     const input=document('break',problem, problem.startsWith('size:') ? `w:${dimension}="${problem.slice(5)}"` : 'w:w="12240" w:h="15840"', problem.startsWith('extent:') ? `${dimension === 'w' ? 'cx' : 'cy'}="${problem.slice(7)}"` : undefined), previous=Uint8Array.of(1,2,3), files=new Map([['/doc.docx',input],['/doc.pdf',previous]]),fs=createMemoryFuseFileSystem();
     await writeFuseFile(fs, '/doc.docx',input);await writeFuseFile(fs, '/doc.pdf',previous);
     const args=['--convert-to','pdf','/doc.docx'];

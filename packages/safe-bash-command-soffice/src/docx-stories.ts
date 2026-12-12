@@ -2,7 +2,7 @@ import type { DocxIndent } from "./docx-indent.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
-import { DocxRunFonts, type DocxFontFamily } from "./docx-run-font.js";
+import { docxRunFont, DocxRunFonts, type DocxFontFamily } from "./docx-run-font.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
 import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
@@ -34,6 +34,8 @@ export interface DocxStories<Image = Uint8Array> {
   footerPresent?: boolean;
   /** Authored ODT header minimum for the RTF body-top reservation. */
   headerMinHeight?: number;
+  /** DOCX headers use authored font metrics without RTF baseline rounding. */
+  headerFontMetrics?: boolean;
   /** Retained first-line ascent measured from the authored header top. */
   headerAscent?: number;
   /** RTF footer baseline is anchored by the final line descent. */
@@ -148,7 +150,7 @@ export class DocxStoryContent<Image = never> {
   }
 }
 
-export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics = false, measure = docxRunWidth): DocxStoryLine<Image>[] {
+export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics: boolean | "ascent" = false, measure = docxRunWidth): DocxStoryLine<Image>[] {
   const result: DocxStoryLine<Image>[] = [];
   let lines = new DocxStoryLines<Image>(width, height, 0, fontMetrics, measure), usedHeight = 0;
   for (const part of parts) {
@@ -214,7 +216,7 @@ export class DocxStoryLines<Image = never> {
   private lineHeight = 0;
   private usedHeight = 0;
   private style: DocxStoryStyle = {};
-  constructor(private readonly maximum: number, private readonly height: number, firstLine = 0, private readonly fontMetrics = false, private readonly measure = docxRunWidth) {
+  constructor(private readonly maximum: number, private readonly height: number, firstLine = 0, private readonly fontMetrics: boolean | "ascent" = false, private readonly measure = docxRunWidth) {
     if (maximum < 11) throw new Error("DOCX header/footer has no usable page width");
     if (firstLine >= maximum) throw new Error("Unsupported DOCX paragraph indent: no text width");
     this.width = firstLine; this.textX = firstLine;
@@ -234,7 +236,7 @@ export class DocxStoryLines<Image = never> {
   }
   add(text: string, style: DocxStoryStyle = {}): void {
     let previousStyle = this.style;
-    if (this.style.spaceExpansion !== style.spaceExpansion || this.style.autoKerning !== style.autoKerning || this.style.size !== style.size || this.style.baselineRise !== style.baselineRise || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.strike !== style.strike || this.style.color !== style.color || this.style.highlight !== style.highlight || this.style.fontFamily !== style.fontFamily) {
+    if (this.style.sourceFontFamily !== style.sourceFontFamily || this.style.spaceExpansion !== style.spaceExpansion || this.style.autoKerning !== style.autoKerning || this.style.size !== style.size || this.style.baselineRise !== style.baselineRise || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.strike !== style.strike || this.style.color !== style.color || this.style.highlight !== style.highlight || this.style.fontFamily !== style.fontFamily) {
       this.flushText(); this.textX = this.width; this.style = style;
     }
     const size = style.size ?? 11;
@@ -358,7 +360,7 @@ export class DocxStoryLines<Image = never> {
     this.endLine(undefined, true);
   }
   private flushText(): void {
-    if (this.line) this.runs.push({...(this.style.autoKerning === undefined ? {} : {autoKerning: this.style.autoKerning}), ...(this.style.baselineRise === undefined ? {} : {baselineRise: this.style.baselineRise}), text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), bold: !!this.style.bold, ...(this.style.italic === undefined ? {} : {italic: this.style.italic}), underline: this.style.underline ?? false, strike: this.style.strike ?? false, color: this.style.color, highlight: this.style.highlight, fontFamily: this.style.fontFamily});
+    if (this.line) this.runs.push({...(this.style.autoKerning === undefined ? {} : {autoKerning: this.style.autoKerning}), ...(this.style.baselineRise === undefined ? {} : {baselineRise: this.style.baselineRise}), text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), bold: !!this.style.bold, ...(this.style.italic === undefined ? {} : {italic: this.style.italic}), underline: this.style.underline ?? false, strike: this.style.strike ?? false, color: this.style.color, highlight: this.style.highlight, fontFamily: this.style.fontFamily, ...(this.style.sourceFontFamily === undefined ? {} : {sourceFontFamily: this.style.sourceFontFamily})});
     this.line = "";
   }
   addField(text: string, style: DocxStoryStyle): void {
@@ -439,19 +441,24 @@ export class DocxStoryLines<Image = never> {
       for (const run of this.runs) {
         if ("text" in run) {
           const size = run.size ?? 11, rise = run.baselineRise ?? 0;
-          const above = docxParagraphAscent(size, run.bold, run.italic, run.fontFamily);
+          const family = run.fontFamily ?? docxRunFont(run.sourceFontFamily);
+          const above = docxParagraphAscent(size, run.bold, run.italic, family);
           ascent = Math.max(ascent, above + rise);
-          descent = Math.max(descent, docxFontHeight(size, run.bold, run.italic, run.fontFamily) - above - rise);
+          descent = Math.max(descent, docxFontHeight(size, run.bold, run.italic, family) - above - rise);
         } else ascent = Math.max(ascent, run.height);
       }
       if (!this.runs.length) {
         ascent = docxParagraphAscent(11);
         descent = docxFontHeight(11) - ascent;
       }
-      const natural = ascent + descent;
-      height = docxLineAdvance(natural, this.lineSpacing);
-      if (this.lineSpacing?.rule === "exact") ascent = Math.trunc(height * 20 * 4 / 5) / 20;
-      else if (this.lineSpacing?.rule === "atLeast") ascent += height - natural;
+      // DOCX anchoring retains its existing line advances and body reservation.
+      // Imported RTF also resolves the complete line box and spacing.
+      if (this.fontMetrics === true) {
+        const natural = ascent + descent;
+        height = docxLineAdvance(natural, this.lineSpacing);
+        if (this.lineSpacing?.rule === "exact") ascent = Math.trunc(height * 20 * 4 / 5) / 20;
+        else if (this.lineSpacing?.rule === "atLeast") ascent += height - natural;
+      }
       if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     }
     this.lines.push({height, ...(ascent === undefined ? {} : {ascent}), runs: this.runs});
@@ -470,10 +477,10 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   const contentWidth = stories.columnGap === undefined ? storyWidth : (storyWidth - stories.columnGap * ((stories.columnCount ?? 2) - 1)) / (stories.columnCount ?? 2);
   if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
   if (contentWidth < 11) throw new Error("DOCX header/footer leaves no usable body area");
-  const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, stories.headerAscent !== undefined);
+  const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, stories.headerFontMetrics ? "ascent" : stories.headerAscent !== undefined);
   const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat, stories.footerDescent !== undefined);
   // Reserve the widest page number before placing body content.
-  const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, stories.headerAscent !== undefined);
+  const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, stories.headerFontMetrics ? "ascent" : stories.headerAscent !== undefined);
   const headerHeight = reservedHeader.reduce((sum, line) => sum + line.height, 0);
   const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, stories.footerDescent !== undefined).reduce((sum, line) => sum + line.height, 0);
   // Anchor imported RTF headers using the resolved first line, including scripts,
@@ -569,6 +576,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
     const previous = result.at(-1);
     const stories: DocxStories = {
       ...(columnGap === undefined ? {} : {columnGap, columnCount}),
+      headerFontMetrics: true,
       header: previous?.header ?? [], footer: previous?.footer ?? [],
       first: {...previous?.first ?? {header: [], footer: []}},
       ...(even ? {even: {...previous?.even ?? {header: [], footer: []}}} : {}),
@@ -608,7 +616,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
         if (element.localName === "pPr" || element.localName === "rPr") return;
         if (element.localName === "r") {
           const inherited = styleFonts(paragraph, element);
-          style = {bold: inherited.bold, italic: inherited.italic, ...(inherited.size === undefined ? {} : {size: inherited.size})};
+          style = {sourceFontFamily: fonts.resolve(paragraph, element), bold: inherited.bold, italic: inherited.italic, ...(inherited.size === undefined ? {} : {size: inherited.size})};
           for (const property of element.children.find(child => child.localName === "rPr")?.children ?? []) {
             if (property.localName === "sz") style.size = docxRunSize(attribute(property, "val") ?? "");
             if (property.localName === "b") style.bold = !["0", "false", "off"].includes(attribute(property, "val") ?? "");

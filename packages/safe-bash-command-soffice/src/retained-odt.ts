@@ -17,7 +17,7 @@ import { retainOdtHeader } from "./retained-odt-header.js";
 import { retainOdtDocxRuns, type OdtDocxRuns } from "./retained-odt-docx-runs.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
-interface OdtOutput { readonly paragraphSeparator?: string; readonly plainText?: boolean; readonly htmlTitle?: string; readonly docx?: OdtDocxParts; readonly blocks?: RetainedOfficeBlocks; readonly bodyFontSize?: number }
+interface OdtOutput { readonly paragraphSeparator?: string; readonly plainText?: boolean; readonly htmlTitle?: string; readonly docx?: OdtDocxParts; readonly blocks?: RetainedOfficeBlocks; readonly bodyFontSize?: number; readonly filterOptions?: string | undefined }
 
 /** ODT/ODS/ODP text, HTML and WordprocessingML: values and output spans stay in caller storage. */
 export async function retainOdtText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, options: OdtOutput = {}): Promise<SofficeSnapshot> {
@@ -54,7 +54,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       const styleXml = styles ? await open(styles) : undefined;
       try {
         if (styleXml) options.blocks.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, options.blocks);
-        await retainOdtBlocks(xml, storage, signal, options.blocks, resources, styleXml, options.bodyFontSize);
+        await retainOdtBlocks(xml, storage, signal, options.blocks, resources, styleXml, options.bodyFontSize, options.filterOptions);
       } finally { await styleXml?.close(); }
       failed = false;
       return {position: storage.allocate(0), size: 0};

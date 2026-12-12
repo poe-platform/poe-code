@@ -18,7 +18,7 @@ export async function retainOdfPageLayouts(styles: OfficeXml, storage: PagedStor
     const name = await key(element, "name");
     if (name) await (master ? masters : layouts).set(name, {position: element.first, size: element.end + 1 - element.first});
   }
-  return async (selected?: SofficeSnapshot) => {
+  return async (selected?: SofficeSnapshot, notes = false) => {
     let master = firstMaster;
     if (selected?.size) {
       const span = await masters.get(selected);
@@ -26,7 +26,9 @@ export async function retainOdfPageLayouts(styles: OfficeXml, storage: PagedStor
       if (span) for await (const element of styles.elements(span.position, span.position + span.size, ["master-page"], true)) { master = element; break; }
     }
     if (!master) return undefined;
-    const layoutName = await key(master, "page-layout-name");
+    let owner: OfficeElement | undefined = notes ? undefined : master;
+    if (notes) for await (const element of styles.elements(master.open + 1, master.end, ["notes"], true)) { owner = element; break; }
+    const layoutName = owner ? await key(owner, "page-layout-name") : undefined;
     const layout = layoutName ? await layouts.get(layoutName) : undefined;
     const size: Partial<DocxPageSize> = {};
     let properties: OfficeElement | undefined;

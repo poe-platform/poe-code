@@ -22,7 +22,7 @@ import { odtFramePosition } from "./odt-frame-position.js";
 import { odtImagePath, odtImagePlacement, odtGraphicMargins, type OdtImageMargins } from "./odt-image.js";
 
 /** ODT PDF blocks retain text, frame order and packaged media in caller storage. */
-export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: RetainedOfficeBlocks, resources: SpanMap, stylesXml?: RetainedXml, bodyFontSize = 11): Promise<void> {
+export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: RetainedOfficeBlocks, resources: SpanMap, stylesXml?: RetainedXml, bodyFontSize = 11, filterOptions?: string): Promise<void> {
   const index = new OfficeXml(xml, storage, signal);
   await index.retain();
   const definitions = stylesXml ? new OfficeXml(stylesXml, storage, signal) : undefined;
@@ -469,82 +469,98 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       presentation = true;
       const pageLayout = definitions ? await retainOdfPageLayouts(definitions, storage, signal) : undefined;
       const defaultSize = {...blocks.pageSize};
+      let filter: Record<string, unknown> = {};
+      if (filterOptions?.trim().startsWith("{")) {
+        try { const parsed = JSON.parse(filterOptions); if (parsed && typeof parsed === "object") filter = parsed; }
+        catch { /* Invalid JSON FilterData uses the default export settings. */ }
+      }
+      const enabled = (key: string) => {
+        const option = filter[key];
+        const value = option && typeof option === "object" && "value" in option ? option.value : option;
+        return value === true || value === "true";
+      };
+      const exportNotes = enabled("ExportNotesPages"), onlyNotes = exportNotes && enabled("ExportOnlyNotesPages");
       let slides = 0;
-      for await (const page of index.elements(body.open + 1, body.end, ["page"], true)) {
-        if (await attribute(page, "visibility") === "hidden") continue;
-        if (slides++) await blocks.addPageBreak();
-        const range = await index.attribute(page, "master-page-name");
-        const selected = range ? await retainXmlText(storage, xml.read(range), signal, false) : undefined;
-        const layout = await pageLayout?.(selected);
-        blocks.pageSize = {...defaultSize, ...layout?.size};
-        let styleName = await attribute(page, "style-name", 4096), remaining = styleCount + 1;
-        let fill: string | undefined, color: string | undefined;
-        while (styleName !== undefined) {
-          signal.throwIfAborted();
-          if (!remaining--) throw new Error("Cyclic ODP page style inheritance");
-          const span = await pageStyles.get(await key(styleName));
-          if (!span) break;
-          const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {fill?: string; fillColor?: string; parent?: string};
-          fill ??= style.fill; color ??= style.fillColor; styleName = style.parent;
-        }
-        blocks.slideBackground = fill === "solid" && color?.length === 7 && color[0] === "#" &&
-          Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)) ? color.slice(1) : undefined;
-        const first = blocks.snapshot().count;
-        const name = await index.attribute(page, "name");
-        if (name?.length) await blocks.setPageOutline(first, xml.value(name, true));
-        for await (const element of index.elements(page.open + 1, page.end, ["p", "h", "table", "frame", "notes", "ellipse", "line", "rect"], true)) {
-          const tag = await index.name(element.name);
-          if (tag === "notes") continue;
-          if (tag === "rect") {
+      // Impress exports all ordinary slides before the corresponding notes pages.
+      for (const notes of exportNotes ? onlyNotes ? [true] : [false, true] : [false]) {
+        for await (const page of index.elements(body.open + 1, body.end, ["page"], true)) {
+          if (await attribute(page, "visibility") === "hidden") continue;
+          if (slides++) await blocks.addPageBreak();
+          const range = await index.attribute(page, "master-page-name");
+          const selected = range ? await retainXmlText(storage, xml.read(range), signal, false) : undefined;
+          const layout = await pageLayout?.(selected, notes);
+          blocks.pageSize = notes ? {width: 612, height: 792, ...layout?.size} : {...defaultSize, ...layout?.size};
+          let content: OfficeElement | undefined = notes ? undefined : page;
+          if (notes) for await (const element of index.elements(page.open + 1, page.end, ["notes"], true)) { content = element; break; }
+          let styleName = content ? await attribute(content, "style-name", 4096) : undefined, remaining = styleCount + 1;
+          let fill: string | undefined, color: string | undefined;
+          while (styleName !== undefined) {
+            signal.throwIfAborted();
+            if (!remaining--) throw new Error("Cyclic ODP page style inheritance");
+            const span = await pageStyles.get(await key(styleName));
+            if (!span) break;
+            const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {fill?: string; fillColor?: string; parent?: string};
+            fill ??= style.fill; color ??= style.fillColor; styleName = style.parent;
+          }
+          blocks.slideBackground = fill === "solid" && color?.length === 7 && color[0] === "#" &&
+            Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)) ? color.slice(1) : undefined;
+          const first = blocks.snapshot().count;
+          const name = await index.attribute(page, "name");
+          if (!notes && name?.length) await blocks.setPageOutline(first, xml.value(name, true));
+          for await (const element of index.elements(content ? content.open + 1 : page.end, content?.end ?? page.end, ["p", "h", "table", "frame", "notes", "ellipse", "line", "rect"], true)) {
+            const tag = await index.name(element.name);
+            if (tag === "notes") continue;
+            if (tag === "rect") {
+              await rectangle(element);
+              yield* index.elements(element.open + 1, element.end, ["p", "h", "table"], true);
+              continue;
+            }
+            if (tag === "line") { await line(element); continue; }
+            if (tag === "ellipse") {
+              // Arcs and sectors have different geometry; retain only full ellipses.
+              const kind = await attribute(element, "kind");
+              if (kind !== undefined && kind !== "full") continue;
+              let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
+              let fill: string | undefined, color: string | undefined;
+              while (name !== undefined) {
+                signal.throwIfAborted();
+                if (!remaining--) throw new Error("Cyclic ODT style inheritance");
+                const span = await graphicStyles.get(await key(name));
+                if (!span) break;
+                const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {fill?: string; fillColor?: string; parent?: string};
+                fill ??= style.fill; color ??= style.fillColor; name = style.parent;
+              }
+              fill ??= defaultFill.fill; color ??= defaultFill.fillColor;
+              if (fill === "solid" && color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char))) {
+                const width = odtLength(await attribute(element, "width")), height = odtLength(await attribute(element, "height"));
+                if (width < 0 || height < 0) throw new Error("Invalid ODP ellipse dimensions");
+                if (width && height) await blocks.addEllipse({x: odtLength(await attribute(element, "x") ?? "0pt"), y: odtLength(await attribute(element, "y") ?? "0pt"), width, height, fill: parseInt(color.slice(1), 16)});
+              }
+              continue;
+            }
+            if (tag !== "frame") { yield element; continue; }
+            if (await frame(element)) continue;
             await rectangle(element);
-            yield* index.elements(element.open + 1, element.end, ["p", "h", "table"], true);
-            continue;
-          }
-          if (tag === "line") { await line(element); continue; }
-          if (tag === "ellipse") {
-            // Arcs and sectors have different geometry; retain only full ellipses.
-            const kind = await attribute(element, "kind");
-            if (kind !== undefined && kind !== "full") continue;
-            let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
-            let fill: string | undefined, color: string | undefined;
-            while (name !== undefined) {
-              signal.throwIfAborted();
-              if (!remaining--) throw new Error("Cyclic ODT style inheritance");
-              const span = await graphicStyles.get(await key(name));
-              if (!span) break;
-              const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {fill?: string; fillColor?: string; parent?: string};
-              fill ??= style.fill; color ??= style.fillColor; name = style.parent;
+            const width = await attribute(element, "width"), height = await attribute(element, "height");
+            if (width !== undefined && height !== undefined) {
+              const padding = await margins(await attribute(element, "style-name", 4096), "padding");
+              // Impress's default text distances: 0.25 cm horizontally, 0.125 cm vertically.
+              const left = padding.left ?? 72 / 2.54 / 4, top = padding.top ?? 72 / 2.54 / 8;
+              const position = odtFramePosition(await attribute(element, "x"), await attribute(element, "y"), await attribute(element, "transform", 4096));
+              tableFrame = {...position, width: odtLength(width), height: odtLength(height), first: true};
+              const cos = Math.cos(position.rotation), sin = Math.sin(position.rotation);
+              textFrame = {x: position.x + cos * left + sin * top, y: position.y - sin * left + cos * top,
+                rotation: position.rotation,
+                width: odtLength(width) - left - (padding.right ?? 72 / 2.54 / 4),
+                height: odtLength(height) - top - (padding.bottom ?? 72 / 2.54 / 8), first: true,
+                verticalAlign: await verticalAlign(await attribute(element, "style-name", 4096))};
+              if (textFrame.width <= 0 || textFrame.height <= 0) throw new Error("Invalid ODP text frame dimensions");
             }
-            fill ??= defaultFill.fill; color ??= defaultFill.fillColor;
-            if (fill === "solid" && color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char))) {
-              const width = odtLength(await attribute(element, "width")), height = odtLength(await attribute(element, "height"));
-              if (width < 0 || height < 0) throw new Error("Invalid ODP ellipse dimensions");
-              if (width && height) await blocks.addEllipse({x: odtLength(await attribute(element, "x") ?? "0pt"), y: odtLength(await attribute(element, "y") ?? "0pt"), width, height, fill: parseInt(color.slice(1), 16)});
-            }
-            continue;
+            yield* lists(element.open + 1, element.end);
+            textFrame = undefined; tableFrame = undefined;
           }
-          if (tag !== "frame") { yield element; continue; }
-          if (await frame(element)) continue;
-          await rectangle(element);
-          const width = await attribute(element, "width"), height = await attribute(element, "height");
-          if (width !== undefined && height !== undefined) {
-            const padding = await margins(await attribute(element, "style-name", 4096), "padding");
-            // Impress's default text distances: 0.25 cm horizontally, 0.125 cm vertically.
-            const left = padding.left ?? 72 / 2.54 / 4, top = padding.top ?? 72 / 2.54 / 8;
-            const position = odtFramePosition(await attribute(element, "x"), await attribute(element, "y"), await attribute(element, "transform", 4096));
-            tableFrame = {...position, width: odtLength(width), height: odtLength(height), first: true};
-            const cos = Math.cos(position.rotation), sin = Math.sin(position.rotation);
-            textFrame = {x: position.x + cos * left + sin * top, y: position.y - sin * left + cos * top,
-              rotation: position.rotation,
-              width: odtLength(width) - left - (padding.right ?? 72 / 2.54 / 4),
-              height: odtLength(height) - top - (padding.bottom ?? 72 / 2.54 / 8), first: true,
-              verticalAlign: await verticalAlign(await attribute(element, "style-name", 4096))};
-            if (textFrame.width <= 0 || textFrame.height <= 0) throw new Error("Invalid ODP text frame dimensions");
-          }
-          yield* lists(element.open + 1, element.end);
-          textFrame = undefined; tableFrame = undefined;
+          if (blocks.snapshot().count === first) await blocks.paragraph({position: storage.allocate(0), size: 0}, false);
         }
-        if (blocks.snapshot().count === first) await blocks.paragraph({position: storage.allocate(0), size: 0}, false);
       }
       return;
     }

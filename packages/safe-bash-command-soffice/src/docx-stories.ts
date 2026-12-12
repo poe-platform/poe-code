@@ -176,8 +176,14 @@ export class DocxStoryLines<Image = never> {
   private lineHeight = 0;
   private usedHeight = 0;
   private style: DocxStoryStyle = {};
-  constructor(private readonly maximum: number, private readonly height: number) {
+  constructor(private readonly maximum: number, private readonly height: number, firstLine = 0) {
     if (maximum < 11) throw new Error("DOCX header/footer has no usable page width");
+    this.width = firstLine; this.textX = firstLine;
+  }
+  /** Finish a hanging marker and start its text at or beyond the paragraph origin. */
+  finishMarker(): void {
+    this.flushText();
+    this.width = Math.max(0, this.width); this.textX = this.width;
   }
   add(text: string, style: DocxStoryStyle = {}): void {
     if (this.style.size !== style.size || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.strike !== style.strike || this.style.color !== style.color || this.style.fontFamily !== style.fontFamily) {

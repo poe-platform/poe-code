@@ -6,13 +6,13 @@ import { odtLength } from "./odt-length.js";
 import { retainXmlText } from "./retained-xml-text.js";
 
 /** Resolve paragraph alignment, indentation and breaks with style names and cached results in caller storage. */
-export async function retainOdtParagraphProperties(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
+export async function retainOdtParagraphProperties(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal, noteDefaults?: (name: {position: number; size: number}) => Promise<boolean>) {
   const named = new SpanMap(storage, signal), alignments = new IntegerTable(storage), breaks = new IntegerTable(storage), indents = new IntegerTable(storage), backgrounds = new IntegerTable(storage);
   const boxes = new IntegerTable(storage);
   let defaultBox: RetainedParagraphBox = {borders: {}, padding: {}};
   const masters = new SpanMap(storage, signal), masterBreaks = new IntegerTable(storage);
   const offset = styles?.count ?? 0;
-  let defaultLeft = 0, defaultRight = 0, defaultFirstLine = 0;
+  let defaultLeft: number | undefined, defaultRight = 0, defaultFirstLine: number | undefined;
   let defaultBackground = 0n, defaultAlignment = 0n, defaultBreak = 0n, count = 0;
   const key = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     const range = await owner.attribute(element, name);
@@ -92,6 +92,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
     let background: bigint | undefined, masterBreak: bigint | undefined;
     let left: number | undefined, right: number | undefined, firstLine: number | undefined;
     let name = await key(owner, paragraph, "style-name"), value: bigint | undefined, breakBefore: bigint | undefined, first: number | undefined;
+    const hanging = noteDefaults && (!name || await noteDefaults(name));
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();
       const span = await named.get(name);
@@ -141,8 +142,8 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
     value ??= defaultAlignment;
     breakBefore ??= defaultBreak;
     // Without paragraph properties Writer retains the Endnote style's 6mm hanging indent.
-    left ??= endnote && !paragraphPropertiesPresent ? 17 : defaultLeft;
-    firstLine ??= endnote && !paragraphPropertiesPresent ? -17 : defaultFirstLine;
+    left ??= endnote && !paragraphPropertiesPresent ? 17 : defaultLeft ?? (hanging ? 17 : 0);
+    firstLine ??= endnote && !paragraphPropertiesPresent ? -17 : defaultFirstLine ?? (hanging ? -17 : 0);
     right ??= defaultRight;
     if (first !== undefined) {
       const boxBytes = new TextEncoder().encode(JSON.stringify(box));

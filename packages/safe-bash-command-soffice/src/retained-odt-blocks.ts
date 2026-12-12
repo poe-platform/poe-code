@@ -18,6 +18,7 @@ import { retainOdtColors } from "./retained-odt-colors.js";
 import { retainOdtFamilies, odtFontFamily } from "./retained-odt-families.js";
 import { retainOdtTabs } from "./retained-odt-tabs.js";
 import { retainOdtParagraphProperties } from "./retained-odt-paragraph-properties.js";
+import { retainOdtNoteDefaults } from "./retained-odt-note-defaults.js";
 import { retainOdtSpacing } from "./retained-odt-spacing.js";
 import { retainOdtLists, type OdtListElement } from "./retained-odt-lists.js";
 import { retainOdtInsertions } from "./retained-odt-insertions.js";
@@ -47,6 +48,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   const backgrounds = await retainOdtColors(index, definitions, storage, signal, "background-color");
   const families = await retainOdtFamilies(index, definitions, storage, signal);
   const paragraphProperties = await retainOdtParagraphProperties(index, definitions, storage, signal);
+  let noteParagraphProperties: typeof paragraphProperties | undefined;
   const spacing = await retainOdtSpacing(index, definitions, storage, signal);
   const lists = await retainOdtLists(index, definitions, storage, signal);
   const tabs = await retainOdtTabs(index, definitions, storage, signal);
@@ -354,13 +356,15 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           const endnote = kind === "endnote";
           if (!endnote && (cell || textFrame)) throw new Error("Unsupported ODT footnote reference location");
           const margins = blocks.pageSize.margins;
-          const lines = new DocxStoryLines(blocks.pageSize.width - (margins?.left ?? 54) - (margins?.right ?? 54) - 17, blocks.pageSize.height);
+          const width = blocks.pageSize.width - (margins?.left ?? 54) - (margins?.right ?? 54);
           for await (const marker of index.elements(note.open + 1, note.end, ["note-citation"])) {
             citation = await text(marker.open + 1, marker.end);
           }
           if (!citation?.size || citation.size > 4096) throw new Error("Invalid ODT note citation");
           if (endnote) { noteEnd = note.end; break; }
-          let marker: ({text: string; x: number} & DocxStoryStyle) | undefined;
+          noteParagraphProperties ??= await retainOdtParagraphProperties(index, definitions, storage, signal,
+            await retainOdtNoteDefaults(index, definitions, storage, signal));
+          let firstParagraph = true;
           for await (const body of index.elements(note.open + 1, note.end, ["note-body"])) {
             for await (const nested of index.elements(body.open + 1, body.end, ["note"], true)) {
               throw new Error(`Unsupported nested ODT footnote at ${nested.open}`);
@@ -371,7 +375,14 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
               const face = resolved.face && resolved.face.size <= 4096 ? new TextDecoder().decode(await storage.read(resolved.face.position, resolved.face.size)) : undefined;
               const base: DocxStoryStyle = {size: resolved.size ?? bodyFontSize, bold: !!resolved.bold, italic: !!resolved.italic,
                 underline: !!resolved.underline, strike: !!resolved.strike, fontFamily: odtFontFamily(face)};
-              marker ??= {text: new TextDecoder().decode(await storage.read(citation.position, citation.size)), x: 0, ...base};
+              const {indent} = await noteParagraphProperties(paragraph);
+              const lines = new DocxStoryLines(width - indent.left - indent.right,
+                blocks.pageSize.height - footnoteHeight(notes), indent.firstLine);
+              if (firstParagraph) {
+                lines.add(new TextDecoder().decode(await storage.read(citation.position, citation.size)), base);
+                lines.finishMarker();
+                firstParagraph = false;
+              }
               const add = async (start: number, end: number, style: DocxStoryStyle) => {
                 const decoder = new TextDecoder();
                 for (let offset = start; offset < end; offset += 16384) {
@@ -390,19 +401,16 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
               }
               await add(offset, span.size, base);
               lines.endLine();
+              for (const line of lines.lines) {
+                for (const run of line.runs) run.x += indent.left;
+                let ascent = 0, descent = 0;
+                for (const run of line.runs) if ("text" in run) {
+                  ascent = Math.max(ascent, docxParagraphAscent(run.size ?? bodyFontSize, run.bold, run.italic, run.fontFamily));
+                  descent = Math.max(descent, Math.round(docxFontDescent(run.size ?? bodyFontSize, run.bold, run.italic, run.fontFamily) * 20) / 20);
+                }
+                notes.push({...line, height: ascent + descent || line.height, descent});
+              }
             }
-          }
-          if (!lines.lines.length) lines.endLine();
-          for (const [index, line] of lines.lines.entries()) {
-            // Writer's default footnote has a 6mm hanging indent, rounded to twips.
-            for (const run of line.runs) run.x += 17;
-            if (index === 0 && marker) line.runs.unshift(marker);
-            let ascent = 0, descent = 0;
-            for (const run of line.runs) if ("text" in run) {
-              ascent = Math.max(ascent, docxParagraphAscent(run.size ?? bodyFontSize, run.bold, run.italic, run.fontFamily));
-              descent = Math.max(descent, Math.round(docxFontDescent(run.size ?? bodyFontSize, run.bold, run.italic, run.fontFamily) * 20) / 20);
-            }
-            notes.push({...line, height: ascent + descent || line.height, descent});
           }
           if (footnoteHeight(notes) > blocks.pageSize.height) throw new Error("Unsupported ODT footnotes: notes do not fit on page");
           noteEnd = note.end; break;

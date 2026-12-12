@@ -92,7 +92,7 @@ for (const route of ["command", "file"] as const) for (const variant of ["input"
         assert.equal(line.map(glyph => glyph.unicode).join(""), `${page + index + 1}FOOTNOTE ${page + index ? "SECOND" : "MARKER"}`);
         assert.ok(line.every(glyph => glyph.fontSize === (variant === "serif18" ? 18 : 12)));
         assert.ok(line.every(glyph => glyph.fontName === (variant === "serif18" ? "Times-Roman" : "Helvetica")));
-        assert.ok(Math.abs(line[1]!.bbox[0] - line[0]!.bbox[0] - 17) < 0.15);
+        assert.ok(Math.abs(line[1]!.bbox[0] - line[0]!.bbox[0] - (variant === "serif18" || variant === "later" ? 17 : 6.65)) < 0.15);
       }
       const body = glyphs.filter(glyph => glyph.baselineY > 100);
       assert.ok(Math.abs(792 - body[0]!.baselineY - 65.25) < 0.1);
@@ -121,5 +121,48 @@ for (const route of ["command", "file"] as const) test(`ODT footnote retains inh
   assert.ok(emphasized.every(glyph => glyph.color.r === 1 && glyph.color.g === 0 && glyph.color.b === 0));
   assert.ok([...note.slice(0, 7), ...note.slice(10)].every(glyph => glyph.fontName === "Times-Roman" && glyph.fontSize === 18));
   assert.ok(note[0]!.baselineY > note.at(-1)!.baselineY);
-  assert.equal(note[1]!.bbox[0], note[16]!.bbox[0]);
+  assert.equal(note[0]!.bbox[0], note[16]!.bbox[0]);
+  assert.equal(note[1]!.bbox[0] - note[0]!.bbox[0], 17);
+});
+
+for (const route of ["command", "file"] as const) for (const variant of ["indent36", "two-lines"] as const)
+  test(`ODT footnote retains paragraph indents and continuation origins (${variant}, ${route})`, async () => {
+    const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-footnote/${variant}.odt`, import.meta.url))), route);
+    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    const note = glyphs.filter(glyph => glyph.baselineY < 100);
+    const expected = variant === "indent36" ? [75.7, 90.1] : [54.1, 60.75];
+    for (const [index, x] of expected.entries())
+      assert.ok(Math.abs(note[index]!.bbox[0] - x) < 0.15, `expected x ${x}, got ${note[index]!.bbox[0]}`);
+    if (variant === "two-lines") {
+      const continuation = note.find(glyph => glyph.baselineY !== note[0]!.baselineY)!;
+      assert.equal(continuation.unicode, "S");
+      assert.ok(Math.abs(continuation.bbox[0] - 54.1) < 0.15);
+      assert.ok(Math.abs(note[0]!.baselineY - continuation.baselineY - 13.8) < 0.1);
+    }
+    assert.equal(glyphs.filter(glyph => glyph.baselineY > 100).map(glyph => glyph.unicode).join(""), "Before 1after.Second body paragraph.");
+  });
+
+for (const route of ["command", "file"] as const) test(`ODT footnote wraps within inherited margins (${route})`, async () => {
+  const input = createStoredZipArchive({"content.xml": encode(`<office:document-content ${namespaces}>
+    <office:automatic-styles>
+      <style:style style:name="Base" style:family="paragraph"><style:paragraph-properties fo:margin-left="36pt" fo:margin-right="360pt" fo:text-indent="-14.4pt"/><style:text-properties fo:font-family="Arial" fo:font-size="12pt"/></style:style>
+      <style:style style:name="Note" style:family="paragraph" style:parent-style-name="Base"/>
+    </office:automatic-styles>
+    <office:body><office:text><text:p>Body<text:note text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body>
+      <text:p text:style-name="Note">${"word ".repeat(12)}end</text:p>
+    </text:note-body></text:note>after.</text:p></office:text></office:body></office:document-content>`)});
+  const pdf = await convert(input, route);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  const marker = glyphs.find(glyph => glyph.unicode === "1" && glyph.fontSize === 12)!;
+  const note = glyphs.filter(glyph => glyph.baselineY <= marker.baselineY);
+  assert.ok(Math.abs(marker.bbox[0] - 75.6) < 0.01);
+  assert.ok(Math.abs(note[1]!.bbox[0] - 90) < 0.01);
+  const baselines = [...new Set(note.map(glyph => glyph.baselineY))];
+  assert.ok(baselines.length > 1);
+  for (const baseline of baselines.slice(1)) {
+    const line = note.filter(glyph => glyph.baselineY === baseline);
+    assert.equal(line[0]!.bbox[0], 90);
+    assert.ok(line.at(-1)!.bbox[2] <= 198);
+  }
+  assert.equal(note.map(glyph => glyph.unicode).join("").split(" ").join(""), `1${"word".repeat(12)}end`);
 });

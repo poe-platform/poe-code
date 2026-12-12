@@ -4348,7 +4348,7 @@ test("Wasm host commands inherit exported bindings and preserve bytes in native 
     assert.equal(r.exitCode, 23);
     assert.deepEqual([...r.stderrBytes], [254]);
     assert.deepEqual([...await readFuseFile(bash.fs, "/out")], [0,255,65]);
-    assert.deepEqual(seen, [{cwd:"/", argv0:"/bin/probe", args:[[255]], env:{BASE:"initial",PWD:"/",PUB:"public",TMP:"once"}, input:[0,255,65]}]);
+    assert.deepEqual(seen, [{cwd:"/", argv0:"/bin/probe", args:[[255]], env:{BASE:"initial",PWD:"/",PUB:"public",SHLVL:"1",TMP:"once"}, input:[0,255,65]}]);
     const piped = await bash.exec("printf ok | probe | cat");
     assert.equal(piped.stdout, "ok");
     assert.equal(seen.at(-1).argv0, undefined);
@@ -5432,7 +5432,7 @@ test("jq env and $ENV read exported variables independently of jq arguments", as
   try {
     const init = "hidden=secret; declare -a a=(private); export __label=first; ";
     for (const [query, expected] of [
-      ["jq -nc 'env | keys'", ["PWD", "__label"]],
+      ["jq -nc 'env | keys'", ["PWD", "SHLVL", "__label"]],
       ["jq -nc '[env.__label,$ENV.__label,env.hidden,$ENV.a]'", ["first", "first", null, null]],
       [`jq --arg __label argument --arg ENV other -nc '[env.__label,$__label,$ENV]'`, ["first", "argument", "other"]],
       [`jq -nc 'def env: "overridden"; [env,$ENV.__label]'`, ["overridden", "first"]],
@@ -5449,10 +5449,10 @@ test("commands receive exported scalar values without array elements or shell bo
   const bash = new RustWasmBash();
   try {
     const init = "hidden=secret; export __shown=ok; declare -a items=(private); export items; ";
-    for (const command of ["printenv", "env", "bash -c printenv"]) {
+    for (const [command, level] of [["printenv", "1"], ["env", "1"], ["bash -c printenv", "2"]]) {
       const result = await bash.exec(init + command);
       assert.equal(result.exitCode, 0, result.stderr);
-      assert.deepEqual(result.stdout.trimEnd().split("\n").sort(), ["PWD=/workspace", "__shown=ok"]);
+      assert.deepEqual(result.stdout.trimEnd().split("\n").sort(), ["PWD=/workspace", `SHLVL=${level}`, "__shown=ok"]);
     }
     const restored = await bash.exec(init + "op environment snapshot create check >/dev/null; op environment snapshot restore check --shell bash");
     assert.equal(restored.exitCode, 0, restored.stderr);

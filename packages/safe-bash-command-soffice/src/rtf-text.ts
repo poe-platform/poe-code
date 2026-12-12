@@ -133,7 +133,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
         picture = undefined;
       }
       skip = 0;
-      if (depth === resultDepth) {
+      if (resultDepth && depth === resultDepth) {
         if (!resultEmitted) yield* text("1");
         resultDepth = 0;
       }

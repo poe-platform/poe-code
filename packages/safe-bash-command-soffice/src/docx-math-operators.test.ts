@@ -12,7 +12,7 @@ const archive = (equation: string) => createStoredZipArchive({"word/document.xml
   `<m:oMath>${equation}</m:oMath></w:p></w:body></w:document>`)});
 
 for (const mode of ["command", "async", "sync"] as const)
-for (const operator of ["+", "="])
+for (const operator of ["+", "=", "/"])
 for (const property of ["", "<m:nor/>", "<m:lit/>", '<m:lit m:val="0"/>'])
 it(`uses math operator glyphs and spacing except in normal/literal runs (${mode}, ${operator}, ${property})`, async () => {
   const input = archive(run(`1${operator}2`, property)), original = input.slice();
@@ -35,10 +35,10 @@ it(`uses math operator glyphs and spacing except in normal/literal runs (${mode}
     assert.equal(glyphs[2]!.fontName, "Times-Roman");
     if (property === "<m:nor/>" || property === "<m:lit/>") {
       assert.equal(glyphs[1]!.fontName, "Times-Roman");
-      assert.ok(Math.abs(glyphs[2]!.bbox[2] - glyphs[0]!.matrix[4] - 18.768) < 0.01);
+      assert.ok(Math.abs(glyphs[2]!.bbox[2] - glyphs[0]!.matrix[4] - (operator === "/" ? 15.336 : 18.768)) < 0.01);
     } else {
       // Actual @matbee/libreoffice-converter 2.7.2 WASM output, not a native oracle.
-      const expected = PdfDocument.load(readFileSync(new URL(`./fixtures/math-operators/${operator === "+" ? "plus" : "equal"}-wasm.pdf`, import.meta.url)))
+      const expected = PdfDocument.load(readFileSync(new URL(`./fixtures/${operator === "/" ? "math-slash/ordinary" : "math-operators/" + (operator === "+" ? "plus" : "equal")}-wasm.pdf`, import.meta.url)))
         .getPage(0).evaluateDisplayList().glyphs;
       assert.ok(glyphs[1]!.fontName.includes("OpenSymbol"), glyphs[1]!.fontName);
       for (let i = 1; i < 3; i++) assert.ok(Math.abs(glyphs[i]!.matrix[4] - glyphs[0]!.matrix[4] -
@@ -103,7 +103,7 @@ it(`preserves source and previous output for operator ${failure}`, async () => {
     return backing.publish!(...args);
   }};
   const input = archive(failure === "text limit" ? run("1+".repeat(2049)) : failure === "node limit" ? run("1+2").repeat(130)
-    : failure === "depth limit" ? "<m:e>".repeat(17) + run("1+2") + "</m:e>".repeat(17) : run("1+2=3"));
+    : failure === "depth limit" ? "<m:e>".repeat(17) + run("1+2") + "</m:e>".repeat(17) : run("1+2=3/4"));
   const original = input.slice(), previous = Uint8Array.of(1, 2, 3);
   try {
     await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);

@@ -36,12 +36,12 @@ it(`preserves variable and upright math faces (${mode}, ${property || "default"}
     let x = glyphs[6]!.matrix[4];
     for (const [index, char] of [...`a${expression}b`].entries()) {
       const glyph = glyphs[index + 6]!, font = "ab".includes(char) || !normal && "xy".includes(char) ? "Times-Italic" : "Times-Roman";
-      const operator = !normal && char === "+";
-      if (operator) x += 0.65;
+      const operator = !normal && "+/".includes(char);
+      if (operator) x += char === "/" ? 0.9 : 0.65;
       assert.equal(glyph.fontName, operator ? "OpenSymbol" : font);
       assert.equal(glyph.fontSize, 12);
       assert.ok(Math.abs(glyph.matrix[4] - x) < 0.003);
-      x += operator ? 7.0078125 + 0.8 : measureStandard14TextWidth(char, font, 12);
+      x += operator ? (char === "/" ? 3.333984375 + 1.07 : 7.0078125 + 0.8) : measureStandard14TextWidth(char, font, 12);
     }
     assert.ok(Math.abs(glyphs[8 + expression.length]!.matrix[4] - x) < 0.003);
     assert.ok(glyphs.slice(8 + expression.length).every(g => g.fontName === "Helvetica" && g.fontSize === 11));

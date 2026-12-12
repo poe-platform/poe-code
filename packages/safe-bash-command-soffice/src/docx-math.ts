@@ -110,14 +110,15 @@ export function docxMathBox(root: MathElement): DocxMathBox {
     if (node.localName === "t") {
       if (node.children.length || node.text.includes("\n") || node.text.includes("\t")) unsupported("non-text math run");
       for (const character of node.text) {
-        const symbol = !normal && "+-=−".includes(character);
+        const symbol = !normal && "+-=−/".includes(character);
         const italic = !normal && character.toUpperCase() !== character.toLowerCase();
         if (symbol) {
           // OpenSymbol side bearings plus SmBinHorNode's horizontal distance.
           // At 12pt, the pinned WASM places + at 6.65pt and its right operand
           // at 14.45pt; = (and the same-width minus) at 6.30pt and 16.25pt.
-          const left = size * (character === "+" ? 0.65 : 0.3) / 12;
-          const right = size * (character === "+" ? 0.8 : 0.42) / 12;
+          // Division places / at 6.90pt and its right operand at 11.30pt.
+          const left = size * (character === "/" ? 0.9 : character === "+" ? 0.65 : 0.3) / 12;
+          const right = size * (character === "/" ? 1.07 : character === "+" ? 0.8 : 0.42) / 12;
           if (context.operand) box.width += left;
           box.runs.push({text: character, italic: false, symbol: true, x: box.width, y: 0, size});
           box.width += docxMathSymbolFont().measureTextWidth(character, size) + right;
@@ -453,10 +454,10 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       if (children.length !== names.length || names.some((name, index) => children[index]?.localName !== name)) unsupported(`invalid ${node.localName} operands`);
       if (fraction && fractionType === "lin") {
         // Linear fractions keep full-size operands and a searchable slash on
-        // one baseline, with the WASM reference's 0.9pt spacing at 12pt.
+        // one baseline, using the ordinary division operator's glyph and gaps.
         place(visit(children[0]!, size, normal), 0, 0);
-        place(visit({localName: "t", text: "/", children: [], attributes: []}, size), box.width + size * 0.075, 0);
-        place(visit(children[1]!, size, normal), box.width + size * 0.075, 0);
+        place(visit({localName: "t", text: "/", children: [], attributes: []}, size, false, {operand: true}), box.width, 0);
+        place(visit(children[1]!, size, normal), box.width, 0);
       } else if (fraction) {
         // LibreOffice's ordinary stacks keep full-size operands at every depth.
         // The noBar stack has a 0.05-em gap.

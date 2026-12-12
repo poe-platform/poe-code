@@ -30,7 +30,7 @@
   "dependencies": {
     "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.34",
     "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.1",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.7"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "poeCode": {
     "safeLibraryExports": {

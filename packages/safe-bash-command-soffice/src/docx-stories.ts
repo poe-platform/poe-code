@@ -401,7 +401,9 @@ export class DocxStoryLines<Image = never> {
         const measured = this.measure(run.text, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily);
         return width + Math.round(measured * 20) / 20 - measured;
       }, this.width);
-      const spacing = gaps ? Math.max(0, this.maximum - this.right - width) / gaps : 0;
+      // Subtract in whole twips: 8.4pt / 14 gaps must not floor to 11 twips.
+      const spacingTwips = gaps ? Math.max(0, Math.round((this.maximum - this.right - width) * 20)) / gaps : 0;
+      const spacing = spacingTwips / 20;
       if (spacing) {
         let offset = 0;
         this.runs = this.runs.flatMap((run): DocxStoryLine<Image>["runs"] => {
@@ -415,7 +417,7 @@ export class DocxStoryLines<Image = never> {
             if (index < words.length - 1) {
               // Writer lays out in twips, then exports integer PDF adjustments.
               // A space inside a run shares its expansion across both sides.
-              const twips = Math.floor(spacing * 20), size = run.size ?? 11;
+              const twips = Math.floor(spacingTwips), size = run.size ?? 11;
               const before = index || word ? index < words.length - 2 || words.at(-1) ? Math.floor(twips / 2) : twips : 0;
               const painted = -(Math.trunc(-before / 20 / size * 1000 + 0.5) + Math.trunc(-(twips - before) / 20 / size * 1000 + 0.5)) * size / 1000;
               offset += spacing;

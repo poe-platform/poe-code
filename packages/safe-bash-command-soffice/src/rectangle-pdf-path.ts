@@ -3,9 +3,20 @@ import type { RetainedRectangle } from "./retained-blocks.js";
 
 export function rectanglePdfPath(rectangle: RetainedRectangle, pageHeight: number): string {
   const {x, y, width, height, corners, cornerRadius} = rectangle;
-  if (!cornerRadius) return corners
-    ? corners.map(({x, y}, index) => `${formatPdfNumber(x)} ${formatPdfNumber(pageHeight - y)} ${index ? "l" : "m"}`).join("\n") + "\nh"
-    : `${[x, pageHeight - y - height, width, height].map(formatPdfNumber).join(" ")} re`;
+  if (!cornerRadius) {
+    let points = corners;
+    if (points && rectangle.dash.length) {
+      const [origin, first, second] = points;
+      // A reflection reverses the polygon, but LibreOffice retains the primitive's
+      // dash direction. Keep its transformed midpoint and reverse only traversal.
+      if ((first!.x - origin!.x) * (second!.y - origin!.y)
+        - (first!.y - origin!.y) * (second!.x - origin!.x) < 0)
+        points = [origin!, ...points.slice(1).reverse()];
+    }
+    return points
+      ? points.map(({x, y}, index) => `${formatPdfNumber(x)} ${formatPdfNumber(pageHeight - y)} ${index ? "l" : "m"}`).join("\n") + "\nh"
+      : `${[x, pageHeight - y - height, width, height].map(formatPdfNumber).join(" ")} re`;
+  }
 
   const rx = Math.min(cornerRadius, width / 2), ry = Math.min(cornerRadius, height / 2);
   const k = 4 * (Math.sqrt(2) - 1) / 3;

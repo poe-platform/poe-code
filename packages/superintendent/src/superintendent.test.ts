@@ -1,4 +1,4 @@
-import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory } from "@poe-platform/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
 import { parseTaskBoard } from "./document/tasks.js";
 import {

@@ -1,5 +1,5 @@
-import { realpathFusePath } from "@poe-code/safe-fs/runtime-core";
-import { posixPath as path, type FuseFileSystem } from "@poe-code/safe-fs";
+import { realpathFusePath } from "@poe-platform/safe-fs/runtime-core";
+import { posixPath as path, type FuseFileSystem } from "@poe-platform/safe-fs";
 import { openDefaultFileSystem, defaultCwd } from "#superintendent-filesystem";
 
 export async function isDirectExecution(

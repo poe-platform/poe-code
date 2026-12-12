@@ -1,4 +1,4 @@
-import { readFuseDirectory, writeFuseFile, removeFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory, writeFuseFile, removeFusePath } from "@poe-platform/safe-fs/runtime-core";
 import path from "node:path";
 import { createFs, readText } from "../../testing/filesystem.js";
 import { describe, expect, it, vi } from "vitest";

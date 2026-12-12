@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFs, readText } from "../testing/filesystem.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { McpClient, createSdkTestPair } from "tiny-mcp-client";
 import { createMCPServer } from "toolcraft/mcp";
 import { createSuperintendentMcpGroup } from "./commands/index.js";

@@ -7,7 +7,7 @@ import {
   readFuseFile,
   writeFuseFile,
   readFuseDirectory
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 
 it("runs a superintendent plan on portable storage without Node compatibility", async () => {
   const bundle = await build({

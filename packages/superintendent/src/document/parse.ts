@@ -1,7 +1,7 @@
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { defaultCwd } from "#superintendent-filesystem";
-import { posixPath as path } from "@poe-code/safe-fs";
+import { posixPath as path } from "@poe-platform/safe-fs";
 import {
   parseDocument as parseConfigDocument,
   resolve as resolveConfigExtends

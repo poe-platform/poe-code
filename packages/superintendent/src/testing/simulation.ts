@@ -1,7 +1,7 @@
-import { posixPath as path } from "@poe-code/safe-fs";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { posixPath as path } from "@poe-platform/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { resolveWorkflowPath } from "@poe-code/agent-harness-tools";
 import { isMap, parseDocument, type YAMLMap } from "yaml";
 import {

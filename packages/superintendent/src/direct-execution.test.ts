@@ -1,6 +1,6 @@
 import { expect, it, vi, afterEach } from "vitest";
 import { createFs } from "../testing/filesystem.js";
-import { symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { symlinkFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { isDirectExecution } from "./direct-execution.js";
 
 it("resolves a direct entrypoint through its supplied filesystem", async () => {

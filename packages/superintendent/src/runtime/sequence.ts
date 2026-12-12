@@ -1,6 +1,6 @@
-import { posixPath as path } from "@poe-code/safe-fs";
+import { posixPath as path } from "@poe-platform/safe-fs";
 import { openDefaultFileSystem } from "#superintendent-filesystem";
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import {
   createRunQueue,
   makeRunLogFileName,

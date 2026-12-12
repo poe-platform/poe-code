@@ -1,4 +1,4 @@
-import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { setImmediate } from "node:timers/promises";
 import { createFs, readText } from "../../testing/filesystem.js";
 import { expect, it, vi } from "vitest";

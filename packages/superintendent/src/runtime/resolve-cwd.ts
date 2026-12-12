@@ -1,4 +1,4 @@
-import { posixPath as path } from "@poe-code/safe-fs";
+import { posixPath as path } from "@poe-platform/safe-fs";
 import type { AgentRoleConfig } from "../document/parse.js";
 
 export function resolveRoleCwd(

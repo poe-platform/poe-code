@@ -1,7 +1,7 @@
 import { openDefaultFileSystem } from "#superintendent-filesystem";
 import { type SuperintendentCommandRuntime } from "../filesystem.js";
 import { host } from "#superintendent-command-platform";
-import { posixPath as path } from "@poe-code/safe-fs";
+import { posixPath as path } from "@poe-platform/safe-fs";
 import { S, defineCommand } from "toolcraft/runtime";
 import {
   planConfigScope,

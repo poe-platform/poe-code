@@ -1,7 +1,7 @@
-import { mkdirFusePath, rmdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, rmdirFusePath, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFs } from "../../testing/filesystem.js";
-import { FsError } from "@poe-code/safe-fs/contracts";
+import { FsError } from "@poe-platform/safe-fs/contracts";
 import type { CreateWorktreeOptions } from "@poe-code/worktree";
 
 const worktreeMocks = vi.hoisted(() => ({

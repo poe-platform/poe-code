@@ -1,6 +1,6 @@
 import { createFs, readText } from "../../testing/filesystem.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { statFusePath, symlinkFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { statFusePath, symlinkFusePath, readFuseDirectory } from "@poe-platform/safe-fs/runtime-core";
 import { defineGroup } from "toolcraft";
 import { createCommandTestHarness, fakeService, type RunResult } from "toolcraft/testing";
 import { describe, expect, it, vi } from "vitest";

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
 import { createFs } from "../../testing/filesystem.js";
-import { mkdirFusePath, symlinkFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, symlinkFusePath, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { ensurePlanDirectory, installCommand, type InstallResult } from "./install.js";
 
 const renderPrimitives = {

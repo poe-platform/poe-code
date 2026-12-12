@@ -1,11 +1,11 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import {
   mkdirFusePath,
   rmdirFusePath,
   writeFuseFile,
   removeFusePath
-} from "@poe-code/safe-fs/runtime-core";
-import { posixPath as path } from "@poe-code/safe-fs";
+} from "@poe-platform/safe-fs/runtime-core";
+import { posixPath as path } from "@poe-platform/safe-fs";
 import { UserError } from "toolcraft/user-error";
 import { hasOwnErrorCode } from "../error-codes.js";
 

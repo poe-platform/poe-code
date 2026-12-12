@@ -1,12 +1,12 @@
 import type { SuperintendentCommandRuntime } from "../filesystem.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { isFsError } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { isFsError } from "@poe-platform/safe-fs/contracts";
 import { openDefaultFileSystem } from "#superintendent-filesystem";
-import { readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import type { Dashboard, DashboardOptions } from "toolcraft-design";
 import type { AcpSpawnContext, SpawnMode } from "@poe-code/agent-spawn";
 import { host } from "#superintendent-command-platform";
-import { posixPath as path } from "@poe-code/safe-fs";
+import { posixPath as path } from "@poe-platform/safe-fs";
 import { nodeSpawn, nodeSpawnSync, execShell } from "#superintendent-command-platform";
 import {
   discoverPlans,

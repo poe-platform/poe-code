@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { openDefaultFileSystem } from "#superintendent-filesystem";
 import { createMCPServer } from "toolcraft/mcp";
 import { createServer, type Server } from "tiny-stdio-mcp-server";

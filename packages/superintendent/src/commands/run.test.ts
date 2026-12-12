@@ -1,8 +1,8 @@
-import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SpawnResult } from "@poe-code/agent-spawn";
 import { createFs } from "../../testing/filesystem.js";
-import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath } from "@poe-platform/safe-fs/runtime-core";
 import type { RunLoopOptions } from "../runtime/loop.js";
 import type { Dashboard, DashboardOptions } from "toolcraft-design";
 import { createRunQueue } from "@poe-code/agent-harness-tools";

@@ -1,5 +1,5 @@
 import { createFs } from "../../testing/filesystem.js";
-import { posixPath } from "@poe-code/safe-fs/contracts";
+import { posixPath } from "@poe-platform/safe-fs/contracts";
 import { UserError } from "toolcraft";
 import { describe, expect, it, vi } from "vitest";
 import {

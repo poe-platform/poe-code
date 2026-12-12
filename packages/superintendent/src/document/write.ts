@@ -1,5 +1,5 @@
 import { defaultCwd } from "#superintendent-filesystem";
-import { posixPath as path } from "@poe-code/safe-fs";
+import { posixPath as path } from "@poe-platform/safe-fs";
 import { isMap, parseDocument, type YAMLMap } from "yaml";
 import {
   parseSuperintendentDoc,

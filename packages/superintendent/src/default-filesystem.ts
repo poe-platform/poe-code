@@ -1,4 +1,4 @@
-export { openRealFuseFileSystem as openDefaultFileSystem } from "@poe-code/safe-fs/fs/real";
+export { openRealFuseFileSystem as openDefaultFileSystem } from "@poe-platform/safe-fs/fs/real";
 export function defaultCwd(): string {
   return process.cwd();
 }

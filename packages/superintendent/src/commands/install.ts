@@ -1,9 +1,9 @@
-import { statFusePath, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { statFusePath, mkdirFusePath } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { openDefaultFileSystem } from "#superintendent-filesystem";
 import { type SuperintendentCommandRuntime } from "../filesystem.js";
 import { host } from "#superintendent-command-platform";
-import { posixPath as path } from "@poe-code/safe-fs";
+import { posixPath as path } from "@poe-platform/safe-fs";
 import { skillTemplate } from "#superintendent-template";
 import { S, UserError, defineCommand } from "toolcraft/runtime";
 import {

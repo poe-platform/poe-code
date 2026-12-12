@@ -1,8 +1,8 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { openDefaultFileSystem } from "#superintendent-filesystem";
 import type { SuperintendentCommandRuntime } from "../filesystem.js";
-import { posixPath as path } from "@poe-code/safe-fs";
+import { posixPath as path } from "@poe-platform/safe-fs";
 import { host } from "#superintendent-command-platform";
 import { S, UserError, defineCommand, defineGroup } from "toolcraft/runtime";
 import { hasOwnErrorCode } from "../error-codes.js";

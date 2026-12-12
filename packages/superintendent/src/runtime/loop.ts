@@ -3,10 +3,10 @@ import {
   writeFuseFile,
   renameFusePath,
   removeFusePath
-} from "@poe-code/safe-fs/runtime-core";
-import { posixPath as path } from "@poe-code/safe-fs";
+} from "@poe-platform/safe-fs/runtime-core";
+import { posixPath as path } from "@poe-platform/safe-fs";
 import { defaultCwd, defaultHome, openDefaultFileSystem } from "#superintendent-filesystem";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { makeRunLogFileName, resolveWorkflowPath } from "@poe-code/agent-harness-tools";
 import { resolveSuperintendentDoc, type SuperintendentDoc } from "../document/parse.js";
 import { parseTaskBoard } from "../document/tasks.js";

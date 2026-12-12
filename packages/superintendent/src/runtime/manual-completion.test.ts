@@ -1,7 +1,7 @@
-import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { setImmediate } from "node:timers/promises";
 import { createFs, readText } from "../../testing/filesystem.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { createCompleteCommand } from "../commands/complete.js";
 import { transitionState } from "../document/write.js";

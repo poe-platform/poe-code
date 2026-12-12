@@ -206,7 +206,7 @@ printf 'inv=%d:%s|%d:%s\\n' "$sb" "$(tr '\\n' '/' < e_bash)" "$ss" "$(tr '\\n' '
     });
   });
 
-  it("8. source/. missing filename and invalid option diagnostics", async () => {
+  it("8. source/. missing filename and missing -p operand diagnostics", async () => {
     await withE2EHarness(async (bash) => {
       const r = await bash.exec(`
 . 2>e1; s1=$?
@@ -223,7 +223,7 @@ printf 's3=%d:%s\\n' "$s3" "$(tr '\\n' '/' < e3)"
         [
           "s1=2:shell: line 2: .: filename argument required/.: usage: . [-p path] filename [arguments]/",
           "s2=2:shell: line 3: source: filename argument required/source: usage: source [-p path] filename [arguments]/",
-          "s3=2:shell: line 4: source: -p: unsupported option/",
+          "s3=2:shell: line 4: source: -p: option requires an argument/source: usage: source [-p path] filename [arguments]/",
           "",
         ].join("\n")
       );

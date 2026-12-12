@@ -283,7 +283,13 @@ describe("isolated Safe Bash shared runtime", () => {
   });
 
   it("retains the selected published runtime and removes only installed nested copies", () => {
+    const bundled = "node_modules/command/dist/node_modules/safe-bash-contracts/package.json";
+    const fixture = "node_modules/command/tests/fixture/node_modules/safe-bash-contracts/package.json";
+    const manifest = JSON.stringify({ name: "@poe-platform/safe-bash-contracts", version: "0.0.2" });
+    vol.fromJSON({ [bundled]: manifest, [fixture]: manifest }, process.cwd());
     normalizeSharedRuntimes("safe-bash", selected);
+    expect(memoryFs.existsSync(bundled)).toBe(false);
+    expect(memoryFs.readFileSync(fixture, "utf8")).toBe(manifest);
     expect(memoryFs.existsSync(nested)).toBe(false);
     expect(memoryFs.existsSync(workspaceNested)).toBe(false);
     expect(memoryFs.readFileSync(canonical + "/dist/command.js", "utf8")).toBe("canonical runtime");
@@ -387,6 +393,7 @@ describe("isolated Safe Bash shared runtime", () => {
       "outside/node_modules/safe-bash-contracts/package.json": JSON.stringify({ name: "@poe-platform/safe-bash-contracts", version: "0.0.2" })
     }, process.cwd());
     memoryFs.symlinkSync("../outside", "node_modules/foreign");
+    memoryFs.symlinkSync("../../outside", "node_modules/command/dist");
     const readdir = fs.readdirSync;
     const nativeLink = memoryFs.readdirSync("outside/node_modules/safe-bash-contracts", { withFileTypes: true })[0]!;
     Object.defineProperty(nativeLink, "parentPath", { value: "node_modules/foreign/node_modules/safe-bash-contracts" });

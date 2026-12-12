@@ -18,9 +18,20 @@ export function normalizeSharedRuntimes(directory, packages) {
   while (pending.length) {
     const directory = pending.pop();
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
       const filename = path.resolve(directory, entry.name);
-      if (entry.isDirectory()) pending.push(filename);
-      else if (entry.isFile() && entry.name === "package.json") installedManifests.push(filename);
+      if (entry.name.startsWith("@")) {
+        pending.push(filename);
+        continue;
+      }
+      const manifest = path.join(filename, "package.json");
+      if (fs.lstatSync(manifest, { throwIfNoEntry: false })?.isFile()) installedManifests.push(manifest);
+      // npm dependencies and this repository's standalone bundled dependencies.
+      for (const parent of [filename, path.join(filename, "dist")]) {
+        if (!fs.lstatSync(parent, { throwIfNoEntry: false })?.isDirectory()) continue;
+        const dependencies = path.join(parent, "node_modules");
+        if (fs.lstatSync(dependencies, { throwIfNoEntry: false })?.isDirectory()) pending.push(dependencies);
+      }
     }
   }
   const selected = [...packages.values()].find(pkg => pkg.directory === directory).manifest;

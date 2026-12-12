@@ -356,7 +356,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
             const directPosition = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "position");
             const position = directPosition ? docxRunPosition(attribute(directPosition, "val") ?? "") : undefined;
-            const runMetrics = {horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? {escapementSize: size ?? (lines ? 11 : 12), ...docxScript(size ?? (lines ? 11 : 12), inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily)} : {})};
+            const runMetrics = {outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? {escapementSize: size ?? (lines ? 11 : 12), ...docxScript(size ?? (lines ? 11 : 12), inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily)} : {})};
             const underline = inherited.underline;
             const highlight = inherited.highlight;
             for (const node of run.children) {
@@ -1088,7 +1088,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         let advance = 0;
         for (const text of spacing ? [...run.text] : [run.text]) {
-          page.drawText(text, {x: x + advance, y: baseline, size, font, color});
+          if ("outline" in run && run.outline) drawOutlinedText(page, text, {x: x + advance, y: baseline, size, font, color});
+          else page.drawText(text, {x: x + advance, y: baseline, size, font, color});
           if (scale !== 1) {
             const content = page.getContentAst(), drawing = content.pop()!;
             content.push({kind: "graphics-group", ops: [

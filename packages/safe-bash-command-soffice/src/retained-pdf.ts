@@ -126,7 +126,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         const color = style.color ?? "000000";
         const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
-        await pdf.append(`q\n${rgb} rg\nBT\n${scale} 0 0 1 ${left + run.x} ${baseline} Tm\n`);
+        await pdf.append(`q\n${style.outline ? `2 Tr\n0.25 w\n${rgb} RG\n1 1 1` : rgb} rg\nBT\n${scale} 0 0 1 ${left + run.x} ${baseline} Tm\n`);
         // PDF character spacing uses text space; keep authored tracking in page points.
         if (spacing) await pdf.append(`${spacing / scale} Tc\n`);
         const advance = await pdf.text(run.text, !!style.bold, size, style.italic, style.fontFamily) * scale + trackingWidth;

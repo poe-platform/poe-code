@@ -1,0 +1,410 @@
+[
+  {
+    "name": "outline-context-next-endnote-direct",
+    "text": "Before iafter.Second body paragraph.iBefore HH HH AfterSecond paragraph",
+    "hs": [
+      {
+        "x": 131.45,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      },
+      {
+        "x": 148.778,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      },
+      {
+        "x": 172.754,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      },
+      {
+        "x": 190.082,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      }
+    ]
+  },
+  {
+    "name": "outline-context-next-endnote-inherited",
+    "text": "Before iafter.Second body paragraph.iBefore HH HH AfterSecond paragraph",
+    "hs": [
+      {
+        "x": 131.45,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      },
+      {
+        "x": 148.778,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      },
+      {
+        "x": 172.754,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      },
+      {
+        "x": 190.082,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      }
+    ]
+  },
+  {
+    "name": "outline-context-next-endnote-off",
+    "text": "Before iafter.Second body paragraph.iBefore HH HH AfterSecond paragraph",
+    "hs": [
+      {
+        "x": 131.45,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      },
+      {
+        "x": 148.778,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      },
+      {
+        "x": 172.754,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      },
+      {
+        "x": 190.082,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      }
+    ]
+  },
+  {
+    "name": "outline-context-next-endnote-plain",
+    "text": "Before iafter.Second body paragraph.iBefore HH HH AfterSecond paragraph",
+    "hs": [
+      {
+        "x": 131.45,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      },
+      {
+        "x": 148.778,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      },
+      {
+        "x": 172.754,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      },
+      {
+        "x": 190.082,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      }
+    ]
+  },
+  {
+    "name": "outline-context-next-endnote-reset",
+    "text": "Before iafter.Second body paragraph.iBefore HH HH AfterSecond paragraph",
+    "hs": [
+      {
+        "x": 131.45,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      },
+      {
+        "x": 148.778,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      },
+      {
+        "x": 172.754,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      },
+      {
+        "x": 190.082,
+        "y": 644,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      }
+    ]
+  },
+  {
+    "name": "outline-context-next-endnote-small",
+    "text": "Before iafter.Second body paragraph.iBefore HH HH AfterSecond paragraph",
+    "hs": [
+      {
+        "x": 131.45,
+        "y": 655.3,
+        "size": 12,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      },
+      {
+        "x": 140.11399999999998,
+        "y": 655.3,
+        "size": 12,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      },
+      {
+        "x": 152.10199999999998,
+        "y": 655.3,
+        "size": 12,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      },
+      {
+        "x": 160.76599999999996,
+        "y": 655.3,
+        "size": 12,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      }
+    ]
+  },
+  {
+    "name": "outline-context-next-footnote-direct",
+    "text": "Before 1after.Second body paragraph.1Before HH HH AfterSecond paragraph",
+    "hs": [
+      {
+        "x": 135.45,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      },
+      {
+        "x": 152.778,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      },
+      {
+        "x": 176.754,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      },
+      {
+        "x": 194.082,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      }
+    ]
+  },
+  {
+    "name": "outline-context-next-footnote-inherited",
+    "text": "Before 1after.Second body paragraph.1Before HH HH AfterSecond paragraph",
+    "hs": [
+      {
+        "x": 135.45,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      },
+      {
+        "x": 152.778,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      },
+      {
+        "x": 176.754,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      },
+      {
+        "x": 194.082,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      }
+    ]
+  },
+  {
+    "name": "outline-context-next-footnote-off",
+    "text": "Before 1after.Second body paragraph.1Before HH HH AfterSecond paragraph",
+    "hs": [
+      {
+        "x": 135.45,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      },
+      {
+        "x": 152.778,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      },
+      {
+        "x": 176.754,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      },
+      {
+        "x": 194.082,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      }
+    ]
+  },
+  {
+    "name": "outline-context-next-footnote-plain",
+    "text": "Before 1after.Second body paragraph.1Before HH HH AfterSecond paragraph",
+    "hs": [
+      {
+        "x": 135.45,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      },
+      {
+        "x": 152.778,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      },
+      {
+        "x": 176.754,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      },
+      {
+        "x": 194.082,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      }
+    ]
+  },
+  {
+    "name": "outline-context-next-footnote-reset",
+    "text": "Before 1after.Second body paragraph.1Before HH HH AfterSecond paragraph",
+    "hs": [
+      {
+        "x": 135.45,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      },
+      {
+        "x": 152.778,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      },
+      {
+        "x": 176.754,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      },
+      {
+        "x": 194.082,
+        "y": 104.95,
+        "size": 24,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 0
+      }
+    ]
+  },
+  {
+    "name": "outline-context-next-footnote-small",
+    "text": "Before 1after.Second body paragraph.1Before HH HH AfterSecond paragraph",
+    "hs": [
+      {
+        "x": 135.45,
+        "y": 100.4,
+        "size": 12,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      },
+      {
+        "x": 144.11399999999998,
+        "y": 100.4,
+        "size": 12,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      },
+      {
+        "x": 156.10199999999998,
+        "y": 100.4,
+        "size": 12,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      },
+      {
+        "x": 164.76599999999996,
+        "y": 100.4,
+        "size": 12,
+        "font": "BAAAAA+LiberationSans",
+        "mode": 2
+      }
+    ]
+  }
+]

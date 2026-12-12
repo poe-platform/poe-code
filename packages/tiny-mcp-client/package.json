@@ -37,7 +37,8 @@
       "tiny-stdio-mcp-server"
     ],
     "scriptTests": [
-      "scripts/workerd-tiny-mcp-client.test.ts"
+      "scripts/workerd-tiny-mcp-client.test.ts",
+      "scripts/tiny-mcp-client-build.test.ts"
     ]
   },
   "exports": {

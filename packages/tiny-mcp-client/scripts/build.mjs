@@ -19,7 +19,7 @@ try {
   await rm(distDir, { recursive: true, force: true });
   execFileSync(
     process.execPath,
-    [require.resolve("typescript/bin/tsc"), "--emitDeclarationOnly"],
+    [path.join(path.dirname(require.resolve("@typescript/native/package.json")), "bin/tsc"), "--emitDeclarationOnly"],
     { cwd: packageDir, stdio: "inherit" }
   );
 

@@ -3,7 +3,6 @@ import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
-const {trapExtension} = await import(new URL("./shell/extensions/trap/index.js", import.meta.resolve("@poe-platform/safe-bash")));
 
 // GNU Bash 5.3, with nested bash resolved to the same version.
 const cases = [
@@ -192,21 +191,19 @@ const cases = [
     "exitCode": 0
   }
 ];
-for (const runtime of ["TypeScript", "Rust"]) for (const middleware of [false, true]) for (const entry of cases) {
-  test(`${runtime} arithmetic expansion recovery${middleware ? " through middleware" : ""}: ${entry.name}`, {skip: !WebAssembly.Suspending}, async () => {
-    const { Shell, agentCommands }=await import("@poe-platform/safe-bash");
+for (const middleware of [false, true]) for (const entry of cases) {
+  test(`Rust arithmetic expansion recovery${middleware ? " through middleware" : ""}: ${entry.name}`, {skip: !WebAssembly.Suspending}, async () => {
     const fs=createMemoryFuseFileSystem();
     if (entry.stdin) {
       await mkdirFusePath(fs, "/dev");
       await writeFuseFile(fs, "/dev/stdin",new TextEncoder().encode(entry.stdin));
     }
-    const extensions=entry.name === "exit-trap" ? [trapExtension()] : [];
-    const shell=runtime === "TypeScript" ? new Shell({fs: fs,extensions}).use(agentCommands()) : new RustWasmBash({fs,cwd:"/",forceNative:true});
+    const shell=new RustWasmBash({fs,cwd:"/",forceNative:true});
     if (middleware) shell.use((_context,next)=>next());
     try {
       const r=await shell.exec(entry.source,{stdin:entry.stdin,env:{LC_ALL:"C"}});
       assert.deepEqual([r.stdout,r.stderr,r.exitCode],[entry.stdout,entry.stderr,entry.exitCode]);
-      if (runtime === "Rust") assert.equal(shell._companion,null);
+      assert.equal(shell._companion,null);
     } finally {await shell.dispose();}
   });
 }

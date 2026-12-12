@@ -171,7 +171,7 @@ TAIL'
     );
   });
 
-  it("11. awk paragraph mode (RS='') and custom single-byte RS vs multi-byte RS validation", async () => {
+  it("11. awk paragraph mode (RS='') and custom single-byte and multi-character record separators", async () => {
     const env = createEnv();
     const res = await env.exec(`
       printf 'p1_a\\np1_b\\n\\n\\np2_a\\np2_b\\n' | awk 'BEGIN { RS=""; OFS="+" } { print NR, $1, $2 }'
@@ -190,7 +190,9 @@ TAIL'
         "1 rec1",
         "2 rec2",
         "3 rec3",
-        "MULTIRS_RC=2",
+        "1 rec1",
+        "2 rec2",
+        "MULTIRS_RC=0",
         "",
       ].join("\n")
     );

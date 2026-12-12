@@ -95,6 +95,15 @@ it("composites translucent dashed outlines over their independent fill", async (
     sample(raster, x * 4, y * 4).forEach((value, channel) => assert.ok(Math.abs(value - color[channel]!) <= 1, `paint at (${x}, ${y}): ${value} != ${color[channel]}`));
 });
 
+it("aligns relative dashes around the entire rectangle and retains opacity and solid strokes", async () => {
+  const relative = await convert(deck('draw:dots1="2" draw:dots1-length="100%" draw:dots2="1" draw:dots2-length="400%" draw:distance="200%"'));
+  // 2pt imports as 71 hundredths of a millimetre. An absolute pattern
+  // with that metric provides an independent full-perimeter paint control.
+  const unit = 71 * 72 / 2540;
+  const absolute = await convert(deck(`draw:dots1="2" draw:dots1-length="${unit}pt" draw:dots2="1" draw:dots2-length="${unit * 4}pt" draw:distance="${unit * 2}pt"`));
+  assert.deepEqual(relative.getPage(0).renderToPng({scale: 4}), absolute.getPage(0).renderToPng({scale: 4}));
+});
+
 for (const mode of ["cancel", "budget", "count"] as const) it(`keeps dashed rectangle output atomic on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), previous = Uint8Array.of(1, 2, 3), failure = new Error("cancelled");
   const input = deck(mode === "count" ? 'draw:dots1="1000000000" draw:dots1-length="8pt" draw:distance="4pt"' : undefined);

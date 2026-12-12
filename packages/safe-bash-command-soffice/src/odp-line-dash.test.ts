@@ -72,7 +72,7 @@ for (const automatic of [false, true]) it(`inherits named dashes and restores op
 });
 
 for (const [definition, expected] of [
-  ['draw:dots1="2" draw:dots1-length="100%" draw:dots2="1" draw:dots2-length="400%" draw:distance="200%"', [2, 4, 2, 4, 8, 4]],
+  ['draw:dots1="2" draw:dots1-length="100%" draw:dots2="1" draw:dots2-length="400%" draw:distance="200%"', [2.0125984251968503, 4.025196850393701, 2.0125984251968503, 4.025196850393701, 8.050393700787401, 4.025196850393701]],
   ['draw:dots1="1" draw:distance="4pt"', [2, 4]]
 ] as const) it(`resolves dot counts and stroke-relative lengths: ${definition}`, async () => {
   const pdf = await convert(deck(definition));

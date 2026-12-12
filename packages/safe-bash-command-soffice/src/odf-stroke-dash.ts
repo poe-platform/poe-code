@@ -7,11 +7,14 @@ export function odfStrokeDash(attributes: Record<string, string>, width: number)
     throw new Error("Invalid ODF stroke dash: expected at most 64 dots/dashes");
   // LibreOffice XDash's minimum absolute dash and hairline width, in points.
   const minimum = 26.95 * 72 / 2540, lineWidth = width || minimum;
+  // ODF imports stroke widths as integer hundredths of a millimetre before
+  // resolving percentages. Keep this metric local to relative dash lengths.
+  const relativeWidth = Math.round(width * 2540 / 72) * 72 / 2540 || minimum;
   const length = (value: string) => {
     const relative = value.endsWith("%");
     const amount = relative ? Number(value.slice(0, -1)) : odtLength(value);
     if (!Number.isFinite(amount) || amount < 0) throw new Error("Invalid ODF stroke dash length");
-    const result = amount === 0 ? lineWidth : relative ? amount * lineWidth / 100 : Math.max(minimum, amount);
+    const result = relative ? (amount || 100) * relativeWidth / 100 : amount === 0 ? lineWidth : Math.max(minimum, amount);
     if (!Number.isFinite(result)) throw new Error("Invalid ODF stroke dash length");
     return result;
   };

@@ -706,7 +706,7 @@ fn publish_media_output(
     fs: &dyn crate::vfs::fuse::FuseFileSystem,
     budget: &crate::ExecutionBudget,
     path: &str,
-    bytes: &[u8],
+    bytes: impl AsRef<[u8]>,
     preserve_identity: bool,
 ) -> Result<(), String> {
     use crate::vfs::fuse::{FuseMutationOptions, FusePublicationOptions};
@@ -716,7 +716,7 @@ fn publish_media_output(
     if target.entry.as_ref().is_some_and(|entry| entry.stat.metadata.kind != crate::vfs::VfsEntryKind::File) {
         return Err("EISDIR: image publication requires a regular file".into());
     }
-    budget.add_output_bytes(bytes.len())?;
+    budget.add_output_bytes(bytes.as_ref().len())?;
     let options = FusePublicationOptions {
         mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &target.ancestors, ..Default::default() },
         expected: target.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
@@ -736,7 +736,7 @@ fn publish_magick_output(
     fs: &dyn crate::vfs::fuse::FuseFileSystem,
     budget: &crate::ExecutionBudget,
     path: &str,
-    bytes: &[u8],
+    bytes: impl AsRef<[u8]>,
 ) -> Result<(), String> {
     use crate::vfs::fuse_runtime::{FuseOutputStream, OpenFuseOutputOptions, resolve_fuse_publication_target, run_fuse_future};
     let mut resolution = budget.fuse_path_options(path)?;
@@ -752,7 +752,7 @@ fn publish_magick_output(
         target.forget()?;
         return publish_media_output(fs, budget, path, bytes, false);
     }
-    budget.add_output_bytes(bytes.len())?;
+    budget.add_output_bytes(bytes.as_ref().len())?;
     // The resolved parent remains pinned, including when a final symlink led
     // here. A replacement symlink must not redirect the ordinary output.
     resolution.root = Some(target.parent);
@@ -762,7 +762,7 @@ fn publish_magick_output(
     }))?;
     let stat = &output.file().path.entry.stat.metadata;
     let result = if stat.kind == crate::vfs::VfsEntryKind::File && stat.mode & 0o170000 == 0o100000 {
-        output.push(bytes)
+        output.push(bytes.as_ref())
     } else {
         Err("ENOTSUP: special inode image publication unavailable".into())
     };

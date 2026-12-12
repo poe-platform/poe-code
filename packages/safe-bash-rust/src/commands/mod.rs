@@ -35,26 +35,28 @@ use crate::ExecutionBudget;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-pub(crate) struct FuseBytesSource<'a> {
-    remaining: &'a [u8],
+pub(crate) struct FuseBytesSource<B> {
+    bytes: B,
+    offset: usize,
 }
 
-impl<'a> FuseBytesSource<'a> {
-    pub(crate) fn new(bytes: &'a [u8]) -> Self {
-        Self { remaining: bytes }
+impl<B: AsRef<[u8]>> FuseBytesSource<B> {
+    pub(crate) fn new(bytes: B) -> Self {
+        Self { bytes, offset: 0 }
     }
 }
 
-impl crate::vfs::fuse::FuseByteSource for FuseBytesSource<'_> {
+impl<B: AsRef<[u8]>> crate::vfs::fuse::FuseByteSource for FuseBytesSource<B> {
     fn poll_next(
         &mut self,
         _: &mut std::task::Context<'_>,
     ) -> std::task::Poll<Option<Result<Vec<u8>, String>>> {
-        if self.remaining.is_empty() {
+        let remaining = &self.bytes.as_ref()[self.offset..];
+        if remaining.is_empty() {
             return std::task::Poll::Ready(None);
         }
-        let (chunk, rest) = self.remaining.split_at(self.remaining.len().min(64 * 1024));
-        self.remaining = rest;
+        let chunk = &remaining[..remaining.len().min(64 * 1024)];
+        self.offset += chunk.len();
         std::task::Poll::Ready(Some(Ok(chunk.to_vec())))
     }
 
@@ -62,7 +64,7 @@ impl crate::vfs::fuse::FuseByteSource for FuseBytesSource<'_> {
         &mut self,
         _: &mut std::task::Context<'_>,
     ) -> std::task::Poll<Result<(), String>> {
-        self.remaining = &[];
+        self.offset = self.bytes.as_ref().len();
         std::task::Poll::Ready(Ok(()))
     }
 }

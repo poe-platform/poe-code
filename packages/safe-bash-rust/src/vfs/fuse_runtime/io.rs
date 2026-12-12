@@ -425,5 +425,7 @@ pub async fn read_fuse_file(
             .map_err(|_| "ENOSPC: insufficient memory for file collection")?;
         data.extend_from_slice(&chunk);
     }
+    // Do not retain geometric collection capacity while consumers decode the file.
+    data.shrink_to_fit();
     Ok(data)
 }

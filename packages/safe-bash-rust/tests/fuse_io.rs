@@ -7,6 +7,43 @@ use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
+fn collected_files_do_not_retain_chunk_growth_capacity() {
+    let storage = MemoryVfs::new();
+    let fs = storage.fuse();
+    for size in [0, 1, 65535, 65536, 65537, 131071, 131072, 131073] {
+        let input: Vec<u8> = (0..size).map(|index| index as u8).collect();
+        run_fuse_future(write_fuse_file(&fs, b"/file", &input, &Default::default())).unwrap();
+        let output =
+            run_fuse_future(read_fuse_file(&fs, b"/file", &Default::default())).unwrap();
+        assert_eq!(output, input);
+        assert_eq!(output.capacity(), output.len(), "file size {size}");
+    }
+}
+
+#[test]
+fn collection_reads_to_eof_when_open_size_is_stale() {
+    let storage = MemoryVfs::new();
+    let input = vec![42; 65537];
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        &input,
+        &Default::default(),
+    ))
+    .unwrap();
+    for size in [0, 1, 65536, 131072] {
+        let mut fs = IoFs::new(&storage, true);
+        fs.reported_size = Some(size);
+        let output =
+            run_fuse_future(read_fuse_file(&fs, b"/file", &Default::default())).unwrap();
+        assert_eq!(output, input, "reported size {size}");
+        assert_eq!(output.capacity(), input.len());
+        assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
+        assert_eq!(fs.forgets.load(std::sync::atomic::Ordering::Relaxed), 1);
+    }
+}
+
+#[test]
 fn stream_reads_retained_inode_incrementally_after_replacement() {
     let storage = MemoryVfs::new();
     run_fuse_future(write_fuse_file(
@@ -329,6 +366,7 @@ struct IoFs {
     forgets: std::sync::atomic::AtomicUsize,
     read_error: bool,
     file_mode: Option<u32>,
+    reported_size: Option<u64>,
     oversized: bool,
     fail_release: bool,
     cancel_after_open: Option<CancellationToken>,
@@ -356,6 +394,7 @@ impl IoFs {
             forgets: 0.into(),
             read_error: false,
             file_mode: None,
+            reported_size: None,
             oversized: false,
             fail_release: false,
             cancel_after_open: None,
@@ -412,6 +451,9 @@ impl FuseFileSystem for IoFs {
             return Err("EIO: admission failed".into());
         }
         let mut stat = self.inner.getattr(ino, fh, options)?;
+        if let Some(size) = self.reported_size {
+            stat.metadata.size = size;
+        }
         if fh.is_some()
             && let Some(mode) = self.file_mode
         {

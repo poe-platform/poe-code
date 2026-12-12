@@ -211,12 +211,12 @@ impl Raster {
             drop(self);
             bytes
         };
-        Self::publish_bytes(&bytes,path,cwd,fs, budget)
+        Self::publish_bytes(bytes,path,cwd,fs, budget)
     }
 
-    pub fn publish_bytes(bytes: &[u8], path: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> super::BuiltinOutcome {
+    pub fn publish_bytes(bytes: impl AsRef<[u8]>, path: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> super::BuiltinOutcome {
         if path == "-" {
-            return super::ok_out(&crate::vfs::bytes_to_stream_string(bytes));
+            return super::ok_out(&crate::vfs::bytes_to_stream_string(bytes.as_ref()));
         }
         match super::publish_magick_output(fs, budget, &crate::vfs::path::absolute_operand(cwd, path), bytes) {
             Ok(()) => super::ok_out(""),

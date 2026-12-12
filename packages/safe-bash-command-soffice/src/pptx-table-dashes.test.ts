@@ -16,6 +16,17 @@ const referenceInk: Record<string, string> = {
   dot: "10010010010010010010010010010010010010010010010010010010010010010010010010010010010010010010010010010010010010010010010010010010",
   dashDot: "00011111000001111111111111111000001111100000111111111111111100000111110000011111111111111110000011111000001111111111111111000001"
 };
+// Recorded from the same WASM PDFs, beyond the second cell's start.
+const laterInk: Record<string, string> = {
+  dash: "11111111111111000001111111111111111000001111111111111111000001111111111111111000001111111111111111000001111111111111111000001111",
+  dot: "01001001001001001001001001001001001001001001001001001001001001001001001001001001001001001001001001001001001001001001001001001001",
+  dashDot: "00011111111111111110000011111000001111111111111111000001111100000111111111111111100000111110000011111111111111110000011111000001"
+};
+const verticalInk: Record<string, string> = {
+  dash: "111111000001111111111111111000001111111111111111000001111111111111111000001111111111111111000001",
+  dot: "001001001001001001001001001001001001001001001001001001001001001001001001001001001001001001001001",
+  dashDot: "111000001111111111111111000001111100000111111111111111100000111110000011111111111111110000011111"
+};
 async function convert(input: Uint8Array) {
   const fs = createMemoryFuseFileSystem();
   try {
@@ -46,6 +57,12 @@ for (const [pattern, expected] of Object.entries(patterns)) {
     const raster = decodePngImage(page.renderToPng({scale: 4}));
     const ink = Array.from({length: 128}, (_, i) => raster.data[(288 * raster.width + 320 + i * 2) * 4 + 1]! < 128 ? "1" : "0").join("");
     assert.equal(ink, referenceInk[pattern]);
+    if (pattern !== "solid") {
+      const later = Array.from({length: 128}, (_, i) => raster.data[(288 * raster.width + 960 + i * 2) * 4 + 1]! < 128 ? "1" : "0").join("");
+      assert.equal(later, laterInk[pattern], "continuous horizontal phase across cells");
+      const vertical = Array.from({length: 96}, (_, i) => raster.data[((640 + i * 2) * raster.width + 288) * 4 + 1]! < 128 ? "1" : "0").join("");
+      assert.equal(vertical, verticalInk[pattern], "continuous top-to-bottom phase across rows");
+    }
   });
   for (const width of [12700, 38100]) it(`renders ${pattern} gaps at ${width} EMU independently of corners`, async () => {
     const page = await convert(deck(cell(pattern, width)));
@@ -96,3 +113,22 @@ for (const failure of ["budget", "cancel"] as const) it(`keeps patterned source 
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
   } finally { await backing.destroy(); }
 });
+
+for (const width of [12700, 38100]) {
+  it(`joins matching patterned cells at ${width} EMU`, async () => {
+    const page = await convert(deck(cell("dash", width).repeat(3)));
+    const strokes = page.evaluateDisplayList().paths.filter(path => path.strokeColor);
+    assert.equal(strokes.length, 1);
+    assert.deepEqual(strokes[0]!.segments, [{kind: "move", x: 72, y: 468}, {kind: "line", x: 360, y: 468}]);
+  });
+  for (const middle of [cell("dash", width, "lnT", true), cell("dot", width), cell("dash", width === 12700 ? 38100 : 12700)]) {
+    it(`restarts phase across a gap or style change at ${width} EMU`, async () => {
+      const page = await convert(deck(cell("dash", width) + middle + cell("dash", width)));
+      const strokes = page.evaluateDisplayList().paths.filter(path => path.strokeColor);
+      const last = strokes.at(-1)!;
+      assert.deepEqual(last.dashArray, patterns.dash);
+      assert.equal(last.dashPhase ?? 0, 0);
+      assert.deepEqual(last.segments, [{kind: "move", x: 264, y: 468}, {kind: "line", x: 360, y: 468}]);
+    });
+  }
+}

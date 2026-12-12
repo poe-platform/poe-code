@@ -476,6 +476,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     if(borderRows){
       const borderEdges=new SlideRecords(storage,12);
       const horizontalJunctions=new IntegerTable(storage),verticalJunctions=new IntegerTable(storage);
+      const horizontalStarts=new IntegerTable(storage),verticalStarts=new IntegerTable(storage),paintedEdges=new IntegerTable(storage);
       const junction=(row:number,column:number)=>(BigInt(row)<<32n)|BigInt(column);
       for(let record=0;record<borderRows.count;record++){
         const [row,top,bottom,first]=await borderRows.get(record),count=await table.cells(row!);
@@ -508,6 +509,8 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
             const startRow=side===2?row!:row!+verticalSpan!,endRow=side===3?row!+verticalSpan!:row!;
             const startColumn=side===1?cell+span:cell,endColumn=side===0?cell:cell+span;
             await borderEdges.add([x1,y1,x2,y2,color,weight,Number(header),startRow,startColumn,endRow,endColumn,pattern]);
+            if(pattern>0)await (side<2?verticalStarts:horizontalStarts).set(
+              side<2?junction(endRow,endColumn):junction(startRow,startColumn),BigInt(borderEdges.count));
             const junctions=side<2?verticalJunctions:horizontalJunctions;
             for(let offset=0;offset<=(side<2?verticalSpan!:span);offset++){
               const key=side<2?junction(row!+offset,startColumn):junction(startRow,cell+offset);
@@ -526,10 +529,31 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       // Resolve joins after collecting visible edges, so noFill, shared-edge
       // precedence and merged cells all use the geometry that will be painted.
       for(let edge=0;edge<borderEdges.count;edge++){
+        if(await paintedEdges.get(BigInt(edge)))continue;
         const values=await borderEdges.get(edge);
         let [x1,y1,x2,y2]=values;
-        const [, , , ,color,weight,header,startRow,startColumn,endRow,endColumn,pattern]=values;
+        const [, , , ,color,weight,header,,,,,pattern]=values;
+        let [startRow,startColumn,endRow,endColumn]=values.slice(7,11);
         const horizontal=y1===y2,junctions=horizontal?verticalJunctions:horizontalJunctions;
+        // Paint matching collinear patterned edges as one stroke. Index raw cell
+        // junctions so missing/noFill edges and style changes break the run.
+        while(pattern!>0){
+          const next=Number((await (horizontal?horizontalStarts:verticalStarts).get(
+            horizontal?junction(endRow!,endColumn!):junction(startRow!,startColumn!)))??0n)-1;
+          if(next<0||next===edge||await paintedEdges.get(BigInt(next)))break;
+          const adjacent=await borderEdges.get(next);
+          if(!Object.is(color,adjacent[4])||weight!==adjacent[5]||pattern!==adjacent[11]
+            ||(Number.isNaN(color)&&header!==adjacent[6]))break;
+          if(horizontal){
+            if(x2!==adjacent[0]||y1!==adjacent[1]||y2!==adjacent[3])break;
+            x2=adjacent[2];endRow=adjacent[9];endColumn=adjacent[10];
+          }else{
+            if(y1!==adjacent[3]||x1!==adjacent[0]||x2!==adjacent[2])break;
+            y1=adjacent[1];startRow=adjacent[7];startColumn=adjacent[8];
+          }
+          await paintedEdges.set(BigInt(next),1n);
+          await yieldTurn(signal);
+        }
         const start=Number(await junctions.get(junction(startRow!,startColumn!))),end=Number(await junctions.get(junction(endRow!,endColumn!)));
         const before=start?(await borderEdges.get(start-1))[5]!/2:0,after=end?(await borderEdges.get(end-1))[5]!/2:0;
         if(horizontal){x1!-=before;x2!+=after;}else{y1!-=before;y2!+=after;}
@@ -537,6 +561,8 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         const rgb=Number.isNaN(color)?fallback:[16,8,0].map(shift=>formatPdfNumber((color!>>shift&255)/255)).join(' ');
         // Impress table dashes use fixed point lengths, independent of line width.
         const dash=pattern===1?"8 2.5":pattern===2?"0.5 1":pattern===3?"8 2.5 2.5 2.5":pattern===4?"8 2.5 2.5 2.5 2.5 2.5":"";
+        // Impress starts vertical dash runs at their top endpoint.
+        if(pattern!>0&&!horizontal)[y1,y2]=[y2,y1];
         await pdf.append(`q\n[${dash}] 0 d\n${rgb} RG\n${formatPdfNumber(weight!)} w\n${formatPdfNumber(x1!)} ${formatPdfNumber(y1!)} m\n${formatPdfNumber(x2!)} ${formatPdfNumber(y2!)} l\nS\nQ\n`);
         await yieldTurn(signal);
       }

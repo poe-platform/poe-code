@@ -125,10 +125,15 @@ function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
       if (name !== enabled && name !== "normal") return;
       result[enabled] = name === enabled;
     } else if (property === "font-size") {
-      if (value?.type !== "Dimension" || ident.decode(value.unit).toLowerCase() !== "pt") return;
+      if (value?.type !== "Dimension") return;
+      const unit = ident.decode(value.unit).toLowerCase();
+      if (unit !== "pt" && unit !== "px") return;
       const size = Number(value.value);
       if (!Number.isFinite(size) || size < 0) return;
-      result.size = size;
+      // Writer truncates pixels before converting to twips at 96 DPI;
+      // zero heights and values outside its signed-integer guard are ignored.
+      if (unit === "px" && (size < 1 || size >= 0x7fffffff / 2)) return;
+      result.size = unit === "px" ? Math.trunc(size) * 0.75 : size;
     } else if (property === "text-align") {
       if (value?.type !== "Identifier") return;
       const alignment = ident.decode(value.name).toLowerCase();

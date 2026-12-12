@@ -1,6 +1,6 @@
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { posixPath as path } from "@poe-platform/safe-fs/runtime-core";
 const VARIABLE_NAME = "[a-zA-Z_][a-zA-Z0-9_]*(?:\\.[a-zA-Z_][a-zA-Z0-9_]*)*";
 const PLACEHOLDER = new RegExp(
   `\\\\(\\{\\{\\s*${VARIABLE_NAME}\\s*\\}\\})|\\{\\{\\s*(${VARIABLE_NAME})\\s*\\}\\}`,

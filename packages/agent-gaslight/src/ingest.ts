@@ -1,12 +1,12 @@
-import { isFsError } from "@poe-code/safe-fs/contracts";
+import { isFsError } from "@poe-platform/safe-fs/contracts";
 import {
   statFusePath,
   mkdirFusePath,
   writeFuseFile,
   removeFusePath,
   renameFusePath
-} from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+} from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import {
   hostCwd,
   hostEnvironment,
@@ -14,7 +14,7 @@ import {
   collectHumanPromptsWithStats
 } from "#gaslight-platform";
 import { openDefaultFileSystem } from "#gaslight-platform";
-import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
+import { posixPath as path } from "@poe-platform/safe-fs/runtime-core";
 import parseDuration from "parse-duration";
 import { parseGaslightConfig } from "./config.js";
 import type { HumanPromptRecord } from "@poe-code/agent-traces";

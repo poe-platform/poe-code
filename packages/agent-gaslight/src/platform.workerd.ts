@@ -1,4 +1,4 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import type { GaslightSpawn, GaslightCollectHumanPrompts } from "./types.js";
 export async function openDefaultFileSystem(_root: string): Promise<FuseFileSystem> {
   throw new Error("Gaslight requires an injected filesystem in Workers.");

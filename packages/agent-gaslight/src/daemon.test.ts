@@ -1,4 +1,4 @@
-import { setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { setattrFusePath, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { createFs } from "../testing/filesystem.js";
 import { describe, expect, it, vi } from "vitest";
 import { runGaslightDaemon } from "./daemon.js";

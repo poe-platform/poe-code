@@ -1,4 +1,4 @@
-import { mkdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, symlinkFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { createFs, readText, directoryNames } from "../testing/filesystem.js";
 import { describe, expect, it, vi } from "vitest";
 import { ingestGaslight } from "./ingest.js";

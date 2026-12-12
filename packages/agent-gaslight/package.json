@@ -20,13 +20,12 @@
     "dist"
   ],
   "dependencies": {
-    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.5",
+    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.16",
     "@poe-code/agent-traces": "*",
     "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.3",
     "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
     "parse-duration": "^2.1.5",
-    "yaml": "^2.8.2",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
+    "yaml": "^2.8.2"
   },
   "imports": {
     "#gaslight-platform": {
@@ -36,5 +35,11 @@
       "worker": "./dist/platform.workerd.js",
       "default": "./dist/platform.js"
     }
+  },
+  "peerDependencies": {
+    "@poe-platform/safe-fs": "1.0.43"
+  },
+  "devDependencies": {
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   }
 }

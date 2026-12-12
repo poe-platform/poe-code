@@ -2,7 +2,7 @@ import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { createFs, directoryNames } from "../testing/filesystem.js";
-import { mkdirFusePath, writeFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 
 it("runs and archives a Gaslight plan using an injected portable filesystem", async () => {
   const bundle = await build({

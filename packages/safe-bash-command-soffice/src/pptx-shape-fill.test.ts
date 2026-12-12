@@ -284,6 +284,31 @@ for (const [name, dx, color] of [["none", 0, undefined], ["black-right6", 6, {r:
     assert.deepEqual(pixel(decodePngImage(page.renderToPng({scale:1})), 100, 100), [255,0,0,255]);
   });
 
+// Bounds recorded from LibreOffice WASM 24.8.8.0.0, in top-origin points.
+// The supplied sy=150000 control retains ordinary height in that build.
+for (const [name, bounds, outside] of [
+  ["wide150", [41.981,71.972,257.924,143.943], 0],
+  ["narrow50", [113.981,71.972,185.981,143.943], 255],
+  ["tall150", [77.981,71.972,221.953,143.943], 0]
+] as const) it(`preserves the recorded shadow size without resizing its foreground: ${name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/pptx-shadow-${name}.pptx`, import.meta.url)));
+  const page = (await convert(input)).getPage(0), paths = page.evaluateDisplayList().paths;
+  assert.equal(paths.length, 2);
+  assert.deepEqual(paths[0]!.fillColor, {r:0,g:0,b:0});
+  const rect = paths[0]!.segments[0]!;
+  assert.equal(rect.kind, "rect");
+  if (rect.kind !== "rect") return;
+  const actual = [rect.x, 540-rect.y-rect.height, rect.x+rect.width, 540-rect.y];
+  actual.forEach((value, i) => assert.ok(Math.abs(value-bounds[i]!) < 0.1, `${actual} vs ${bounds}`));
+  assert.deepEqual(paths.at(-1)!.fillColor, {r:1,g:0,b:0});
+  assert.deepEqual(paths.at(-1)!.segments, [{kind:"rect",x:72,y:396,width:144,height:72}]);
+  const raster = decodePngImage(page.renderToPng({scale:2}));
+  assert.deepEqual(pixel(raster,440,200), [outside,outside,outside,255]);
+  assert.deepEqual(pixel(raster,100,200), name === "wide150" ? [0,0,0,255] : [255,255,255,255]);
+  assert.deepEqual(pixel(raster,200,200), [255,0,0,255]);
+  for (const y of [71,144]) assert.deepEqual(pixel(raster,440,y*2), [255,255,255,255]);
+});
+
 const hardShadow = '<a:effectLst><a:outerShdw dist="152400" dir="5400000"><a:srgbClr val="0000FF"/></a:outerShdw></a:effectLst>';
 for (const [name, opacity, gray] of [["alpha50", 0.5, 128], ["alpha0", 0, 255], ["black-right6", 1, 0]] as const)
   it(`composites the attached outer shadow at its authored opacity: ${name}`, async () => {

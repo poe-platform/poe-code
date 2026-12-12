@@ -42,11 +42,11 @@ test("HTML default serif metrics determine wrapping, with author overrides resto
     if (!lines.has(glyph.baselineY)) lines.set(glyph.baselineY, []);
     lines.get(glyph.baselineY)!.push(glyph);
   }
-  // Times/Liberation Serif W is 944/1000 em: 19 pairs plus 18 spaces fit 504pt;
-  // a twentieth pair would exceed that width. Helvetica 11pt fits 21 pairs.
+  // Times/Liberation Serif W is 944/1000 em: 20 pairs plus 19 spaces fit 526.95pt;
+  // a twenty-first pair would exceed that width.
   assert.deepEqual([...lines.values()].map(line => line.map(g => g.unicode).join("")),
-    [Array(19).fill("WW").join(" "), Array(19).fill("WW").join(" "), "WW WW", "ABCDE"]);
-  assert.ok(glyphs.every(g => g.bbox[0] >= 54 && g.bbox[2] <= 558.002));
+    [Array(20).fill("WW").join(" "), Array(20).fill("WW").join(" "), "ABCDE"]);
+  assert.ok(glyphs.every(g => g.bbox[0] >= 56.7 && g.bbox[2] <= 583.652));
   assert.deepEqual(glyphs.slice(-5).map(g => [g.fontName, g.fontSize]),
     [["Times-Roman", 12], ["Helvetica", 12], ["Times-Roman", 12], ["Courier", 16], ["Times-Roman", 12]]);
   assert.deepEqual(await readFuseFile(fs, "/input.html"), input);

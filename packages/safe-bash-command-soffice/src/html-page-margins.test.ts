@@ -37,8 +37,25 @@ for (const route of ["command", "file", "async", "sync"] as const) {
     assert.equal(glyph.fontSize, control.fontSize);
   });
 
+  // Recorded LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2)
+  // Arial 12pt controls: Writer HTML has 2cm left and 1cm right margins.
+  for (const [length, expected] of [[48, [48]], [49, [49]], [50, [50]], [51, [51]], [52, [52]], [53, [52, 1]], [60, [52, 8]], [100, [52, 48]]] as const) {
+    test(`HTML matches Writer wrapping for ${length} wide letters (${route})`, async () => {
+      const input = new TextEncoder().encode(`<p style="font-family:Arial;font-size:12pt">${"M".repeat(length)}</p>`);
+      const pdf = await convert(input, route), page = pdf.getPage(0);
+      assert.equal(pdf.pageCount, 1);
+      assert.equal(page.width, 612); assert.equal(page.height, 792);
+      const lines = new Map<number, number>();
+      for (const glyph of page.evaluateDisplayList().glyphs) {
+        assert.equal(glyph.fontSize, 12);
+        lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? 0) + 1);
+      }
+      assert.deepEqual([...lines.values()], expected);
+    });
+  }
+
   test(`HTML margins constrain wrapping and every page (${route})`, async () => {
-    const input = new TextEncoder().encode('<p style="font-family:Arial;font-size:12pt">' + Array(60).fill("M".repeat(50)).join("<br>") + "</p>");
+    const input = new TextEncoder().encode('<p style="font-family:Arial;font-size:12pt">' + Array(60).fill("M".repeat(53)).join("<br>") + "</p>");
     const pdf = await convert(input, route);
     assert.ok(pdf.pageCount > 1);
     let count = 0;
@@ -46,12 +63,12 @@ for (const route of ["command", "file", "async", "sync"] as const) {
       const page = pdf.getPage(index), glyphs = page.evaluateDisplayList().glyphs;
       const lines = new Map<number, number>();
       for (const glyph of glyphs) {
-        assert.ok(glyph.matrix[4] >= 56.69 && glyph.matrix[4] + glyph.advanceWidth <= 555.31);
+        assert.ok(glyph.matrix[4] >= 56.69 && glyph.matrix[4] + glyph.advanceWidth <= 583.65);
         assert.ok(glyph.baselineY >= 28.35);
         lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? 0) + 1);
       }
       assert.ok(Math.abs(page.height - glyphs[0]!.baselineY - 39.6) < 1);
-      assert.ok([...lines.values()].every(length => length < 50), "fifty wide letters must wrap within the HTML margins");
+      assert.ok([...lines.values()].every(length => length <= 52), "fifty-three wide letters must wrap within the HTML margins");
       if (index === 0) {
         const baselines = [...lines.keys()].sort((a, b) => b - a);
         const pitch = baselines[0]! - baselines[1]!;
@@ -60,6 +77,6 @@ for (const route of ["command", "file", "async", "sync"] as const) {
       }
       count += glyphs.length;
     }
-    assert.equal(count, 3000);
+    assert.equal(count, 3180);
   });
 }

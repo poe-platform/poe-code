@@ -2342,9 +2342,9 @@ function* runSofficeSteps(
             : { kind: "paragraph", text: l }
         );
         if (targetExt === "pdf") {
-          // Writer HTML uses 2cm horizontal and 1cm vertical page margins, in twips.
+          // Writer HTML uses 2cm left and 1cm right/top/bottom page margins, in twips.
           const stories: DocxStories[] | undefined = isHtml ? [{header: [], footer: [],
-            margins: {left: 1134 / 20, right: 1134 / 20, top: 567 / 20, bottom: 567 / 20, header: 0, footer: 0}}] : preserveEmptyLines ? [plainTextStories] : undefined;
+            margins: {left: 1134 / 20, right: 567 / 20, top: 567 / 20, bottom: 567 / 20, header: 0, footer: 0}}] : preserveEmptyLines ? [plainTextStories] : undefined;
           if (!isHtml) for (const block of blocks) if (block.text?.includes("\t")) block.tabStops = plainTextTabStops(docxStoryLayout(612, 792, stories?.[0]).contentWidth);
           outBytes = yield* renderBlocksToPdf(blocks, stem, {stories, tagged: useTaggedPdf(filterOpts)});
         }

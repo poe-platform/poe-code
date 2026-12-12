@@ -99,7 +99,7 @@ test("HTML underlines track wrapped text, spaces, colors and sizes", async () =>
     assert.ok(start?.kind === "move" && end?.kind === "line");
     assert.ok(Math.abs(path.strokeWidth - 1.2) < 0.001);
     assert.deepEqual(path.strokeColor, { r: 1, g: 0, b: 0 });
-    assert.ok(start.x >= 56.7 && end.x <= 555.301);
+    assert.ok(start.x >= 56.7 && end.x <= 583.651);
   }
   for (const glyph of page.glyphs) {
     const middle = glyph.matrix[4] + glyph.advanceWidth / 2;

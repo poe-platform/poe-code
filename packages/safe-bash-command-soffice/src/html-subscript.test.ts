@@ -40,7 +40,7 @@ for (const route of ["command", "async", "sync"] as const) {
     }
     if (name === "wrapped formulas") {
       assert.ok(new Set(glyphs.filter(g => g.unicode === "H").map(g => g.baselineY)).size > 1, "formulas wrap");
-      assert.ok(glyphs.every(g => g.bbox[0] >= 54 && g.bbox[2] <= 558.002), "all characters fit the content width");
+      assert.ok(glyphs.every(g => g.bbox[0] >= 56.7 && g.bbox[2] <= 583.652), "all characters fit the content width");
     }
     assert.deepEqual(await readFuseFile(fs, "/sub.html"), input);
     assert.deepEqual(files.get("/sub.html"), input);

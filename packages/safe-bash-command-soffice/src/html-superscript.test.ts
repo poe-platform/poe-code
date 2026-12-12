@@ -39,7 +39,7 @@ for (const route of ["command", "async", "sync"] as const) {
       }
       if (wrapped) {
         assert.ok(new Set(glyphs.filter(g => g.unicode === "m").map(g => g.baselineY)).size > 1, "expressions wrap");
-        assert.ok(glyphs.every(g => g.bbox[0] >= 54 && g.bbox[2] <= 558.002), "wrapped glyphs fit the page");
+        assert.ok(glyphs.every(g => g.bbox[0] >= 56.7 && g.bbox[2] <= 583.652), "wrapped glyphs fit the page");
       }
       assert.deepEqual(await readFuseFile(fs, "/sup.html"), input);
       assert.deepEqual(files.get("/sup.html"), input);

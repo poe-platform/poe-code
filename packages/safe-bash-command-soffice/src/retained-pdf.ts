@@ -1,6 +1,6 @@
 import type { DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
-import { docxMathFont, docxMathSize, docxMathRise } from "./docx-math.js";
+import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
 import { cosString, serializeCosNodeBytes } from "@poe-code/pdf-ast";
 import { docxFontHeight, docxFontAscent, docxParagraphAscent, docxDoubleStrikeWidth, docxFontStrike } from "./docx-font-height.js";
 import { docxStrikeOffsets } from "./docx-strike.js";
@@ -31,6 +31,21 @@ import type { RetainedSofficeContext } from "./retained-input.js";
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
   title: string, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
   const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
+  const paintMath = async (math: DocxMathBox, x: number, mathY: number, color: string) => {
+    const runSize = docxMathSize;
+    for (const run of math.runs) {
+      if (run.actualText) {
+        await pdf.append("/Span << /ActualText ");
+        await pdf.append(serializeCosNodeBytes(cosString(run.actualText)));
+        await pdf.append(" >> BDC\n");
+      }
+      await pdf.append(`BT\n${run.scaleX ?? 1} 0 0 1 ${x + run.x * runSize} ${mathY + run.y * runSize} Tm\n`);
+      await pdf.text(run.text, false, run.size * runSize, run.italic, run.symbol ? docxMathSymbolFont() : docxMathFont);
+      await pdf.append("ET\n");
+      if (run.actualText) await pdf.append("EMC\n");
+    }
+    for (const bar of math.bars) await pdf.append(`q\n${color} RG\n${runSize * (bar.thickness ?? 0.045)} w\n${x + bar.x * runSize} ${mathY + bar.y * runSize} m\n${x + (bar.x + bar.width) * runSize} ${mathY + (bar.y + (bar.rise ?? 0)) * runSize} l\nS\nQ\n`);
+  };
   const retainField = async (source: number | undefined, value: string) => {
     if (source === undefined || !fieldValues) return;
     const bytes = new TextEncoder().encode(value);
@@ -290,7 +305,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           let baseline = cellLines ? Number(await cellLines.baselines.get(0n)) / 1000 : 10;
           let nextLine = paragraph.top === undefined && cellLines?.count ? Number(await cellLines.starts.get(0n)) : Infinity;
           let runX = 0, runY = 0;
-          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted = false) => {
+          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted = false, math?: DocxMathBox) => {
             let chunk = "";
             const flush = async () => {
               if (!chunk) return;
@@ -310,7 +325,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 baseline = nextBaseline;
                 nextLine = ++line < cellLines!.count ? Number(await cellLines!.starts.get(BigInt(line))) : Infinity;
               }
-              if (character !== "\n") chunk += character;
+              if (math) {
+                await flush();
+                await pdf.append(`ET\nq\n${matrix} cm\n`);
+                await paintMath(math, runX, runY + docxMathRise(math, 10, 2.5), "0 0 0");
+                runX += math.width * docxMathSize;
+                await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
+              } else if (character !== "\n") chunk += character;
               const point = character.codePointAt(0)!;
               characterPosition += point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
             }
@@ -341,7 +362,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const value = decoder.decode(bytes.subarray(offset, offset + length), {stream: true});
               hasPageFields ||= !!active?.pageField;
               if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
-              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight);
+              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math);
               offset += length; position += length;
             }
           }
@@ -663,18 +684,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const math = active.math, mathY = y + docxMathRise(active.math, textAscent, textDescent);
               if (math.display) x = lineLeft + (lineWidth(firstLine) - math.width * runSize) / 2;
               await pdf.append("ET\n");
-              for (const run of math.runs) {
-                if (run.actualText) {
-                  await pdf.append("/Span << /ActualText ");
-                  await pdf.append(serializeCosNodeBytes(cosString(run.actualText)));
-                  await pdf.append(" >> BDC\n");
-                }
-                await pdf.append(`BT\n${run.scaleX ?? 1} 0 0 1 ${x + run.x * runSize} ${mathY + run.y * runSize} Tm\n`);
-                await pdf.text(run.text, false, run.size * runSize, run.italic, run.symbol ? docxMathSymbolFont() : docxMathFont);
-                await pdf.append("ET\n");
-                if (run.actualText) await pdf.append("EMC\n");
-              }
-              for (const bar of math.bars) await pdf.append(`q\n${defaultPaint} RG\n${runSize * (bar.thickness ?? 0.045)} w\n${x + bar.x * runSize} ${mathY + bar.y * runSize} m\n${x + (bar.x + bar.width) * runSize} ${mathY + (bar.y + (bar.rise ?? 0)) * runSize} l\nS\nQ\n`);
+              await paintMath(math, x, mathY, defaultPaint);
               x += math.width * runSize;
               await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n1 0 0 1 ${x} ${y} Tm\n`);
             } else {

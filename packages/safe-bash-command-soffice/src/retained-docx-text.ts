@@ -339,7 +339,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       } else if (fields.suppress) continue;
       if (name === "fldSimple") pageField = docxPageField(await fieldValue(await xml.attribute(run, "instr")));
       const math = name === "oMath" || name === "oMathPara" ? await retainedDocxMath(xml, run) : undefined;
-      if (math && (!preserveStyles || await xml.name(element.name) === "tc")) throw new Error("Unsupported DOCX equation in table");
+      if (math && !preserveStyles) throw new Error("Unsupported DOCX equation in table");
       let span: SofficeSnapshot | undefined;
       if (pageField) {
         const size = fieldValues ? Number(await fieldValues.get(BigInt(run.name.start * 2 + 1))) : 0;

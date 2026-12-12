@@ -1,5 +1,6 @@
 import { docxPageNumberFormats, docxMarginNames, type DocxPageSize } from "./docx-page-size.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
+import {docxMathSize} from "./docx-math.js";
 import {DocxCellLines} from "./docx-cell-lines.js";
 import {docxRunWidth} from "./docx-run-size.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
@@ -503,7 +504,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
               while (!style.done && style.value.start + style.value.length <= cursor) style = await styles.next();
               const active = !style.done && style.value.start <= cursor ? style.value : undefined;
               const point = character.codePointAt(0)!, count = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
-              for (const span of lines.add(character, count, docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily), active?.size ?? 10)) yield line(span);
+              const math = active?.math;
+              const advance = math ? math.width * docxMathSize : docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily);
+              if (math && advance > available) throw new Error("Unsupported DOCX equation: wider than the table cell");
+              for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : active?.size ?? 10)) yield line(span);
               cursor += count;
             }
           }

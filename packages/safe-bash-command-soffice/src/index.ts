@@ -1417,8 +1417,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (shaped) {
           ascent = 0; descent = 0; natural = 0; covered = end;
           for (const glyph of shaped.glyphs) {
-            const a = docxParagraphAscent(glyph.size, false, false, undefined, glyph.font);
-            const h = docxFontHeight(glyph.size, false, false, undefined, glyph.font);
+            const emphasis = glyph.style?.emphasis ? docxEmphasisMetrics(glyph.style.emphasis, glyph.size, false, false, undefined, glyph.font) : undefined;
+            const a = emphasis?.ascent ?? docxParagraphAscent(glyph.size, false, false, undefined, glyph.font);
+            const h = emphasis?.height ?? docxFontHeight(glyph.size, false, false, undefined, glyph.font);
             ascent = Math.max(ascent, a + ascentOffset);
             descent = Math.max(descent, h - a);
             natural = Math.max(natural, h);

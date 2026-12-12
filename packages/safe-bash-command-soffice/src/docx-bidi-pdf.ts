@@ -1,3 +1,4 @@
+import {docxEmphasisPath} from "./docx-font-height.js";
 import {cosArray, cosDict, cosHexString, cosName, cosNumber, cosStream, dictGet, dictSet, embedTrueTypeFontInCos, serializeContentAst, type PdfContentNode, type PdfPage, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import type {DocxShapedGlyph} from "./docx-bidi.js";
 import type {DocBlock} from "./html.js";
@@ -19,6 +20,11 @@ export function drawDocxBidiLine(page: PdfPage, glyphs: DocxShapedGlyph<NonNulla
       {kind: "show-text", token: cosHexString(glyph.id.toString(16).padStart(4, "0"))}
     ]};
     content.push(glyph.actualText === undefined ? text : {kind: "marked-content", tag: "Span", actualText: glyph.actualText, children: [text]});
+    const style = glyph.style;
+    if (style?.emphasis) {
+      const segments = docxEmphasisPath(glyph.unicode, style.emphasis, x + glyph.x, y + glyph.y + (style.baselineRise ?? 0), glyph.size, !!style.bold, !!style.italic, style.fontFamily, scale, glyph);
+      if (segments.length) content.push({kind: "path-op", segments, paint: "f*"});
+    }
   }
   const resources = cosDict({Font: cosDict(Object.fromEntries([...fonts].map(([font, entry]) => [entry.name, embedTrueTypeFontInCos(page.cosDoc, font, entry.glyphs)])))});
   const form = page.cosDoc.allocateObject(cosStream(serializeContentAst(content), {dict: cosDict({

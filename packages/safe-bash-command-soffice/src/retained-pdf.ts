@@ -1119,7 +1119,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               descent = Math.max(descent, runHeight - a + borderClearance);
               natural = Math.max(natural, runHeight + 2 * borderClearance);
             } else if (active?.emphasis && !math && !image) {
-              const bounds = docxEmphasisMetrics(active.emphasis, lineSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+              const bounds = docxEmphasisMetrics(active.emphasis, lineSize, active.bold ?? heading, !!active.italic, active.fontFamily, bidiFont?.font);
               ascent = Math.max(ascent, bounds.ascent + ascentOffset);
               descent = Math.max(descent, bounds.descent);
               natural = Math.max(natural, bounds.height);

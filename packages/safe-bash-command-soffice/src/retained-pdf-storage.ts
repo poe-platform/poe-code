@@ -1,5 +1,5 @@
 import { docxShadowPath } from "./docx-shadow.js";
-import { docxShadowOffset } from "./docx-font-height.js";
+import { docxEmphasisPath, docxShadowOffset } from "./docx-font-height.js";
 import {docxEmbossPaths} from "./docx-emboss.js";
 import { docxCharacterSpacing } from "./docx-run-size.js";
 import {docxScript} from "./docx-font-height.js";
@@ -180,6 +180,14 @@ export class RetainedPdf {
       }
       await this.append(`${style?.outline && !style.emboss && !style.imprint ? `2 Tr\n0.25 w\n${color} RG\n1 1 1` : `0 Tr\n${(style?.emboss || style?.imprint) && color === "0 0 0" ? "1 1 1" : color}`} rg\n/${resource.name} ${glyph.size} Tf\n${scale} 0 ${glyph.skew * scale} 1 ${left} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`);
       if (glyph.actualText !== undefined) await this.append("EMC\n");
+      if (style?.emphasis) {
+        const segments = docxEmphasisPath(glyph.unicode, style.emphasis, left, bottom, glyph.size, !!style.bold, !!style.italic, style.fontFamily, scale, glyph);
+        if (segments.length) {
+          await this.append(`ET\nq\n${color} rg\n`);
+          await this.append(serializeContentAst([{kind: "path-op", segments, paint: "f*"}]));
+          await this.append("\nQ\nBT\n");
+        }
+      }
       if (style?.underline || style?.strike) {
         const doubleStrike = style.strike === "double" ? docxDoubleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
         const underline = style.underline === 1 && style.underlineOffset === undefined ? docxSingleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;

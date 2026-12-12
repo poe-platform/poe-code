@@ -233,7 +233,7 @@ describe("obscure deferred heredoc, indirect parameter, integer nounset, arithme
     );
   });
 
-  it("12. recursive arithmetic evaluation preserves side effects before failure and formats outer error token", async () => {
+  it("12. recursive arithmetic evaluation preserves side effects before failure and reports the inner expression and error token", async () => {
     const h = await createE2EHarness({ cwd: "/work" });
     const res = await h.exec(
       [
@@ -246,7 +246,7 @@ describe("obscure deferred heredoc, indirect parameter, integer nounset, arithme
     assert.equal(res.stdout, "status=1 a=1 x=<unset>\n");
     assert.equal(
       res.stderr,
-      'shell: line 2: ((: a++, x = b : arithmetic syntax error in expression (error token is ", x = b ")\n',
+      'shell: line 2: ((: foo bar: arithmetic syntax error in expression (error token is "bar")\n',
     );
   });
 

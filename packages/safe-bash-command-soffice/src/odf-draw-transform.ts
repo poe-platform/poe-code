@@ -24,6 +24,10 @@ export function odfDrawTransform(points: {x: number; y: number}[], transform: st
     } else if (name === "scale") {
       if (!values.length || values.length > 2) throw new Error("Invalid ODF draw scale");
       a = Number(values[0]); d = Number(values[1] ?? values[0]);
+    } else if (name === "skewX") {
+      if (values.length !== 1) throw new Error("Invalid ODF draw skew");
+      // ODF uses radians and the historical negative X-shear convention.
+      c = -Math.tan(Number(values[0]));
     } else if (name === "rotate") {
       if (values.length !== 1) throw new Error("Invalid ODF draw rotation");
       // ODF radians turn counterclockwise in the top-left page coordinate system.

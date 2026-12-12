@@ -77,6 +77,9 @@ function deck(transform: string, opacity = 100) {
 }
 
 for (const [transform, expected] of [
+  ["skewX(0) translate(100pt 100pt)", [[112, 124], [152, 124], [152, 144], [112, 144]]],
+  ["skewX(0.7853981633974483) translate(100pt 100pt) scale(2 0.5)", [[176, 62], [256, 62], [216, 72], [136, 72]]],
+  ["translate(100pt 100pt) scale(2 0.5) skewX(0.7853981633974483)", [[162, 62], [242, 62], [232, 72], [152, 72]]],
   ["scale(2 0.5) translate(100pt 100pt)", [[124, 112], [204, 112], [204, 122], [124, 122]]],
   ["translate(100pt 100pt) scale(2 0.5)", [[224, 62], [304, 62], [304, 72], [224, 72]]],
   [`rotate(${Math.atan(0.75)}) scale(2 0.5) translate(100pt 100pt)`, [[148, 106], [212, 94], [236, 102], [172, 114]]],
@@ -92,10 +95,11 @@ for (const [transform, expected] of [
   assert.equal(display.paths[1]!.strokeWidth, 2);
 });
 
-for (const mode of ["cancel", "budget", "invalid", "oversized", "overflow"] as const)
+for (const mode of ["cancel", "budget", "invalid", "oversized", "overflow", "skew-empty", "skew-arity", "skew-nan", "skew-infinite", "skew-overflow"] as const)
 it(`preserves source and existing output on transformed rectangle ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), previous = Uint8Array.of(1, 2, 3), failure = new Error("cancelled");
-  const input = deck(mode === "invalid" ? "scale(nope)" : mode === "oversized" ? "translate(1pt) ".repeat(400) : mode === "overflow" ? "scale(1e308) scale(1e308)" : "scale(2 0.5) translate(100pt 100pt)");
+  const invalidSkew = {"skew-empty": "skewX()", "skew-arity": "skewX(0.3 0.4)", "skew-nan": "skewX(nope)", "skew-infinite": "skewX(1e999)", "skew-overflow": "scale(1e306) skewX(1.5707963267948966)"};
+  const input = deck(mode in invalidSkew ? invalidSkew[mode as keyof typeof invalidSkew] : mode === "invalid" ? "scale(nope)" : mode === "oversized" ? "translate(1pt) ".repeat(400) : mode === "overflow" ? "scale(1e308) scale(1e308)" : "skewX(0.3) translate(100pt 100pt)");
   try {
     await writeFuseFile(fs, "/input.odp", input); await writeFuseFile(fs, "/input.pdf", previous);
     const filesystem = new Proxy(fs, {get(target, key) {

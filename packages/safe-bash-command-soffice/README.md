@@ -40,7 +40,7 @@ new PDF page; `auto` clears the break, and an initial break adds no blank page.
 Asynchronous DOCX conversion preserves bullet and decimal list markers in TXT and PDF,
 and emits nested HTML lists with their starting numbers. DOCX HTML exports preserve
 inline bold and italic text in paragraphs, headings, lists, and tables.
-DOCX PDF export retains ordinary paragraph comments as Text annotations at their range endpoints, including Unicode text and author metadata. `ExportNotes=false` suppresses comments without changing body layout.
+DOCX PDF export retains ordinary paragraph comments as Text annotations at their range endpoints, including Unicode text and author metadata. `ExportNotes=false` suppresses comments without changing body layout. Asynchronous Writer PDF export accepts `ReduceImageResolution:true` with `MaxImageResolution` in DPI (300 when omitted). PNG and JPEG pictures are downsampled from their placed size without upscaling; placement and PNG transparency are preserved. Set `ReduceImageResolution:false` to retain the original samples.
 DOCX-to-DOCX saves validate the input and preserve its original package, including
 headers, images, tables, styles, relationships, and content types.
 ODT PDF tables honor authored minimum row heights, including inherited and default styles;

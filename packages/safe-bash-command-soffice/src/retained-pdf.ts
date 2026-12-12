@@ -33,7 +33,7 @@ import type { RetainedSofficeContext } from "./retained-input.js";
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
   title: string | { position: number; size: number } | undefined, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
   const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
-  let exportNotes = true, losslessImages = true, imageQuality = 90;
+  let exportNotes = true, losslessImages = true, imageQuality = 90, maxImageResolution = 0;
   if (filterOptions?.trim().startsWith("{")) {
     try {
       const options = JSON.parse(filterOptions);
@@ -47,6 +47,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const option = options.ExportNotes;
       const value = option && typeof option === "object" ? option.value : option;
       exportNotes = value !== false && value !== "false";
+      const reduce = options.ReduceImageResolution?.value ?? options.ReduceImageResolution;
+      const resolution = Number(options.MaxImageResolution?.value ?? options.MaxImageResolution ?? 300);
+      if ((reduce === true || reduce === "true") && Number.isFinite(resolution) && resolution > 0) maxImageResolution = resolution;
     } catch { /* Malformed filters retain the default PDF export settings. */ }
   }
   const paintMath = async (math: DocxMathBox, x: number, mathY: number, color: string) => {
@@ -89,7 +92,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let frameY = 0;
   let imageAdvance = 0, imageLineHeight = 0;
   const columnLeft = () => left + column * (contentWidth + (stories?.columnGap ?? 0));
-  const storyImages = new Map<number, NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>>();
+  const storyImages = new Map<string, NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>>();
   const bodyBottom = () => layout.bottom + (pageNotes.length ? footnoteHeight(pageNotes) + 10 : 0);
   const finishPage = async () => {
     if (pdf.tags) await pdf.append(pdf.tags.end());
@@ -230,7 +233,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     if (image) {
       if (measuring) continue;
-      const retained = await retainPdfImage(storage, image, signal, losslessImages, imageQuality);
+      const retained = await retainPdfImage(storage, image, signal, losslessImages, imageQuality, maxImageResolution);
       if (!retained) throw new Error("Invalid referenced DOCX image");
       if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
       const margins = image.margins;
@@ -549,11 +552,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             signal.throwIfAborted();
             if (image.textOffset > previousText) imageTop -= 16;
             previousText = image.textOffset;
-            const retained = await retainPdfImage(storage, image, signal, losslessImages, imageQuality);
-            if (!retained) throw new Error("Invalid referenced DOCX image");
-            if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
             const scale = Math.min(1, Math.max(1, cellWidth - 12) / image.width);
             const imageWidth = image.width * scale, imageHeight = image.height * scale;
+            const retained = await retainPdfImage(storage, {...image, width: imageWidth, height: imageHeight}, signal, losslessImages, imageQuality, maxImageResolution);
+            if (!retained) throw new Error("Invalid referenced DOCX image");
+            if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
             await pdf.append(`q\n${x} ${bottom} ${cellWidth} ${height} re\nW n\n`);
             await pdf.image(retained, {
               x: x + 6 + (image.flipHorizontal ? imageWidth : 0),
@@ -1131,12 +1134,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             await pdf.append("Q\n");
           } else {
-            let image = storyImages.get(run.image.position);
+            const key = `${run.image.position}:${run.width}:${run.height}`;
+            let image = storyImages.get(key);
             if (!image) {
-              const retained = await retainPdfImage(storage, {...run.image, width: run.width, height: run.height}, signal, losslessImages, imageQuality);
+              const retained = await retainPdfImage(storage, {...run.image, width: run.width, height: run.height}, signal, losslessImages, imageQuality, maxImageResolution);
               if (!retained) throw new Error("Invalid referenced DOCX header/footer image");
               if (retained.jpeg && retained.position === run.image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
-              image = retained; storyImages.set(run.image.position, image);
+              image = retained; storyImages.set(key, image);
             }
             await pdf.image(image, {x: finalLayout.left + run.x, y: baseline, width: run.width, height: run.height});
           }

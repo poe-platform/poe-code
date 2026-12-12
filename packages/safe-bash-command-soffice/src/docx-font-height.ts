@@ -102,3 +102,23 @@ export function docxMathTextBounds(text: string, size: number, italic: boolean) 
     right: Math.max(width, Math.ceil((run.bbox.maxX * scale + size / 20 + 72 / 2540) * 20) / 20)
   };
 }
+
+/** Numeric StarMath tokens use Liberation Serif pair positioning. */
+export function docxMathNumeralLayout(text: string, size: number) {
+  const {font} = metrics(false, false, "Times-Roman");
+  const run = font.layout(text), scale = size / font.unitsPerEm;
+  let x = 0;
+  const origins = run.positions.map(position => {
+    const origin = x;
+    x += position.xAdvance;
+    return origin * scale;
+  });
+  // HarfBuzz shares legacy kern adjustments between the adjacent advances.
+  // SmDrawingVisitor uses DrawStretchText; GenericSalLayout::Justify resets
+  // the last origin to width minus that glyph's shaped advance, dropping its
+  // half-pair offset. Fontkit assigns the entire pair to the left advance.
+  const previous = run.positions.length - 2;
+  if (previous >= 0) origins[previous + 1]! -=
+    (run.positions[previous]!.xAdvance - run.glyphs[previous]!.advanceWidth) * scale / 2;
+  return {origins, width: x * scale};
+}

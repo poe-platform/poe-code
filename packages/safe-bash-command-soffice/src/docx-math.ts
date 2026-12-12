@@ -2,7 +2,7 @@ import { cosDict, cosName, PdfDocument, resolvePageFonts, measureStandard14TextW
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxPdfFont } from "./docx-pdf-font.js";
 import type { OfficeElement, OfficeXml } from "./retained-office-xml.js";
-import { docxFontAscent, docxFontHeight, docxFontInkAscent, docxParagraphAscent, docxMathTextBounds } from "./docx-font-height.js";
+import { docxFontAscent, docxFontHeight, docxFontInkAscent, docxParagraphAscent, docxMathTextBounds, docxMathNumeralLayout } from "./docx-font-height.js";
 
 // LibreOffice SmFormat defaults: 12pt, Times-compatible serif for equation text.
 export const docxMathSize = 12;
@@ -118,7 +118,24 @@ export function docxMathBox(root: MathElement): DocxMathBox {
     };
     if (node.localName === "t") {
       if (node.children.length || node.text.includes("\n") || node.text.includes("\t")) unsupported("non-text math run");
-      for (const character of node.text) {
+      const characters = Array.from(node.text);
+      for (let index = 0; index < characters.length; index++) {
+        const character = characters[index]!;
+        if (character >= "0" && character <= "9") {
+          let text = character;
+          while (index + 1 < characters.length && characters[index + 1]! >= "0" && characters[index + 1]! <= "9") text += characters[++index];
+          const layout = docxMathNumeralLayout(text, size);
+          if (layout.width === text.length * size / 2) {
+            box.runs.push({text, italic: false, x: box.width, y: 0, size});
+          } else {
+            for (let digit = 0; digit < text.length; digit++) box.runs.push({
+              text: text[digit]!, italic: false, x: box.width + layout.origins[digit]!, y: 0, size
+            });
+          }
+          box.width += layout.width;
+          context.operand = true;
+          continue;
+        }
         const symbol = !normal && "+-=−/".includes(character);
         const italic = !normal && character.toUpperCase() !== character.toLowerCase();
         if (symbol) {

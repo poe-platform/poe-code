@@ -55,6 +55,14 @@ it("preserves heading identifiers and classes in both Markdown writers", async (
     }
   }
 });
+it("omits only regenerable heading IDs in both Markdown writers", async () => {
+  const header = (id: string, title: string, classes: string[] = []): Block => ({t: "Header", c: [1, [id, classes, []], [s(title)]]});
+  const blocks = [header("report", "Report"), header("report-1", "Report"), header("custom", "Report", ["wide"]), header("report-2", "Report", ["wide"])];
+  expect(await md(blocks, "markdown")).toBe("# Report\n\n# Report\n\n# Report {#custom .wide}\n\n# Report {.wide}\n");
+  expect(await md(blocks, "markdown-auto_identifiers")).toBe("# Report {#report}\n\n# Report {#report-1}\n\n# Report {#custom .wide}\n\n# Report {#report-2 .wide}\n");
+  expect(await md([header("report", "Other"), header("report-1", "Report")], "markdown")).toBe("# Other {#report}\n\n# Report\n");
+  expect(await md([header("", "Report"), header("report-1", "Report"), header("report-2", "Report")], "markdown")).toBe("# Report\n\n# Report\n\n# Report\n");
+});
 it("keeps heading attribute projection explicit when the extension is disabled", async () => {
   const blocks: Block[] = [{t: "Header", c: [1, ["custom", ["loud"], []], [s("Heading")]]}];
   for (const to of ["markdown-header_attributes", "gfm", "commonmark"]) {

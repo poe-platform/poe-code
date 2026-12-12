@@ -1,3 +1,4 @@
+import {headingIdentifier} from "./heading-attributes.js";
 import { markdownListMarker } from "./markdown-list-marker.js";
 import { taskListState } from "./task-list.js";
 import type { Attr, Block, Inline } from "./ast-types.js";
@@ -8,6 +9,7 @@ import { writeGfm } from "./table-writers.js";
 
 /** Reserve worst-case expansion before constructing each intermediate string. */
 class Markdown {
+  readonly headingIds = new Set<string>();
   readonly notes: {blocks: readonly Block[]; path: string}[] = [];
   readonly targets = new Map<string, {count: number; id: string; target: readonly [string, string]}>();
   constructor(readonly context: AdapterContext, readonly selection: FormatSelection) {}
@@ -228,7 +230,16 @@ class Markdown {
           const attr = node.c[1], attributes: string[] = [];
           if (this.selection.extensions.header_attributes) {
             if (attr[2].length) this.loss(p, "attributes");
-            if (attr[0]) attributes.push(this.join(["#", attr[0]]));
+            let id = attr[0];
+            if (this.selection.extensions.auto_identifiers) {
+              const base = headingIdentifier(node.c[2], this.context);
+              let generated = base, suffix = 1;
+              while (this.headingIds.has(generated)) {this.context.checkpoint(); generated = `${base}-${suffix++}`;}
+              this.context.charge("retainedBytes", (id || generated).length * 2);
+              this.headingIds.add(id || generated);
+              if (id === generated) id = "";
+            }
+            if (id) attributes.push(this.join(["#", id]));
             for (const name of attr[1]) attributes.push(this.join([".", name]));
           } else this.attrs(attr, p);
           const suffix = attributes.length ? this.join([" {", this.join(attributes, " "), "}"]) : "";

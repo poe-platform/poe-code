@@ -1,3 +1,5 @@
+import {retainedTextIdentifier} from "./retained-heading-identifier.js";
+import {BackedTextSet} from "./backed-text-set.js";
 import {markdownListMarker} from "./markdown-list-marker.js";
 import {emitRetainedOutput, reserveRetainedOutput} from "./retained-output-budgets.js";
 import {IntegerTable, PagedStorage} from "@poe-code/safe-fs/storage";
@@ -20,6 +22,7 @@ type Job = {projection?: number | undefined; op: string; node: number; path: num
  * of the resident heap. Reference collision chains retain exact target identity. */
 class MarkdownTape {
   readonly text: BackedText;
+  private readonly headingIds: BackedTextSet;
   private top = 0;
   // Each native table/text projection has an independent cumulative length.
   // Jobs inherit a pointer to that length; nested projections use another slot.
@@ -36,6 +39,26 @@ class MarkdownTape {
     private readonly context: ExecutionContext, private readonly options: ConversionOptions, private readonly selection: FormatSelection) {
     this.text = new BackedText(storage, units => context.cooperate(units));
     this.buckets = new IntegerTable(storage);
+    this.headingIds = new BackedTextSet(storage, this.text);
+  }
+  private async headingIdentifier(inlines: number): Promise<TextRange> {
+    const text = emptyText(), end = (await this.tree.describe(inlines)).end;
+    for (let cursor = inlines + 32; cursor < end;) {
+      await this.context.cooperate();
+      const node = await this.tree.describe(cursor);
+      if (node.kind === "object") {
+        const tag = await this.tag(cursor), content = await this.tree.property(cursor, "c");
+        if (tag === "Note" || tag === "RawInline") {cursor = node.end; continue;}
+        if (["Link", "Image", "Span", "Quoted", "Cite"].includes(tag)) {cursor = await this.at(content!, 1); continue;}
+        if (["Str", "Code", "Math", "Space", "SoftBreak", "LineBreak"].includes(tag)) {
+          const value = tag === "Str" ? await this.scalar(content!) : tag === "Code" || tag === "Math"
+            ? await this.scalar(await this.at(content!, 1)) : await this.literal(" ");
+          await this.text.append(text, value); cursor = node.end; continue;
+        }
+      }
+      cursor = node.kind === "object" || node.kind === "array" ? cursor + 32 : node.end;
+    }
+    return retainedTextIdentifier(this.text, text, this.context);
   }
   private async record(value: unknown): Promise<number> {
     const payload = new TextEncoder().encode(JSON.stringify(value)), bytes = new Uint8Array(8 + payload.length);
@@ -590,7 +613,17 @@ class MarkdownTape {
       if (job.op === "header") {
         const suffix = emptyText();
         if (this.selection.extensions.header_attributes) {
-          const attr = await this.at(job.node, 1), id = await this.scalar(attr + 32);
+          const attr = await this.at(job.node, 1);
+          let id = await this.scalar(attr + 32);
+          if (this.selection.extensions.auto_identifiers) {
+            const base = await this.headingIdentifier(await this.at(job.node, 2));
+            let generated = base, suffix = 1;
+            while (await this.headingIds.has(generated)) generated = await this.join(await this.text.from(this.text.chunks(base)), await this.literal(`-${suffix++}`));
+            const equal = new BackedTextSet(this.storage, this.text);
+            await equal.add(generated);
+            await this.headingIds.add(id.units ? id : generated);
+            if (await equal.has(id)) id = emptyText();
+          }
           if (id.units) await this.text.append(suffix, await this.join(await this.literal(" {#"), id));
           const classes = await this.at(attr, 1), end = (await this.tree.describe(classes)).end;
           for (let cursor = classes + 32; cursor < end; cursor = (await this.tree.describe(cursor)).end) {

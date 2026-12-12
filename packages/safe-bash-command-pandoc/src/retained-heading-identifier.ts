@@ -1,5 +1,5 @@
 import type {AdapterContext} from "./types.js";
-import {emptyText} from "./backed-text.js";
+import {emptyText, type BackedText, type TextRange} from "./backed-text.js";
 import type {RetainedRtfAst, RtfValue} from "./retained-rtf-ast.js";
 
 /** Extract heading text without notes, raw markup, or link/format attributes. */
@@ -21,11 +21,15 @@ export async function retainedHeadingIdentifier(ast: RetainedRtfAst, inlines: Rt
       return {descend: (await ast.at(content!, 1))!};
     }
   });
+  return retainedTextIdentifier(ast.text, text, context, gfm);
+}
+
+export async function retainedTextIdentifier(backing: BackedText, text: TextRange, context: AdapterContext, gfm = false) {
   context.charge("retainedBytes", text.units * 4);
-  const lower = await ast.text.lower(text);
+  const lower = await backing.lower(text);
   let started = false;
-  const id = await ast.text.from((async function* () {
-    for await (const chunk of ast.text.unicodeChunks(lower)) {
+  const id = await backing.from((async function* () {
+    for await (const chunk of backing.unicodeChunks(lower)) {
       let output = "";
       for (const char of chunk) {
         if (!gfm && !started) {if (!/\p{L}/u.test(char)) continue; started = true;}
@@ -35,5 +39,5 @@ export async function retainedHeadingIdentifier(ast: RetainedRtfAst, inlines: Rt
       if (output) yield output;
     }
   })());
-  return gfm || id.units ? id : ast.text.from(["section"]);
+  return gfm || id.units ? id : backing.from(["section"]);
 }

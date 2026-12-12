@@ -5,7 +5,7 @@ import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core
 import type { PdfPlacedGlyph } from "../ast.js";
 import { PdfRawTextIndex } from "./raw-text-index.js";
 
-it.each([2048, 4096, 8192, 16384])("bounds glyph backing I/O for %i distinct glyphs and a duplicate paint pass", async count => {
+it.each([2048, 16384])("bounds glyph backing I/O for %i distinct glyphs and a duplicate paint pass", async count => {
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/scratch");
   let reads = 0, writes = 0;

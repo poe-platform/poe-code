@@ -29,6 +29,12 @@ export function docxRunSpacing(value: string): number {
   return spacing;
 }
 
+/** Writer accepts horizontal run width percentages from 1 through 600. */
+export function docxRunScale(value: string): number {
+  const percent = Number(value);
+  return Number.isInteger(percent) && percent >= 1 && percent <= 600 ? percent : 100;
+}
+
 export function docxCharacterSpacing(twips: number | undefined, size: number): number {
   const points = Math.max((twips ?? 0) / 20, -size / 6);
   // Writer emits integer PDF text adjustments in thousandths of the font size.

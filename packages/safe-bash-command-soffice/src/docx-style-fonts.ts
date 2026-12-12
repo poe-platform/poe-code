@@ -1,7 +1,7 @@
 import { docxNoteHighlight } from "./docx-highlight.js";
 import { docxRunColor } from "./docx-color.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
-import { docxRunSize, docxRunSpacing } from "./docx-run-size.js";
+import { docxRunSize, docxRunSpacing, docxRunScale } from "./docx-run-size.js";
 import { docxRunUnderline } from "./docx-underline.js";
 import { docxRunStrike } from "./docx-strike.js";
 
@@ -76,9 +76,10 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false) {
     const highlight = pdf ? child(properties, "highlight") ?? inheritedProperty(paragraphStyle, "highlight") : undefined;
     const underline = pdf ? child(properties, "u") ?? inheritedProperty(characterStyle, "u") ?? inheritedProperty(paragraphStyle, "u") ?? child(defaults, "u") : undefined;
     const spacing = pdf ? child(properties, "spacing") ?? inheritedProperty(characterStyle, "spacing") ?? inheritedProperty(paragraphStyle, "spacing") ?? child(defaults, "spacing") : undefined;
+    const scale = pdf ? child(properties, "w") ?? inheritedProperty(characterStyle, "w") ?? inheritedProperty(paragraphStyle, "w") ?? child(defaults, "w") : undefined;
     const alignment = child(properties, "vertAlign") ?? inheritedProperty(characterStyle, "vertAlign") ?? inheritedProperty(paragraphStyle, "vertAlign") ?? child(defaults, "vertAlign");
     const value = attribute(alignment, "val");
     const verticalAlign: "superscript" | "subscript" | undefined = value === "superscript" || value === "subscript" ? value : undefined;
-    return {size, characterSpacing: spacing ? docxRunSpacing(attribute(spacing, "val") ?? "") : undefined, verticalAlign, underline: underline ? docxRunUnderline(attribute(underline, "val")) : 0, highlight: highlight ? docxNoteHighlight(attribute(highlight, "val")) : undefined, color: color ? docxRunColor(attribute(color, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(color, name) !== undefined)) : undefined, strike: resolve("strike"), bold: resolve("b"), italic: resolve("i"), smallCaps: resolve("smallCaps") && !resolve("caps")};
+    return {size, horizontalScale: scale ? docxRunScale(attribute(scale, "val") ?? "") : undefined, characterSpacing: spacing ? docxRunSpacing(attribute(spacing, "val") ?? "") : undefined, verticalAlign, underline: underline ? docxRunUnderline(attribute(underline, "val")) : 0, highlight: highlight ? docxNoteHighlight(attribute(highlight, "val")) : undefined, color: color ? docxRunColor(attribute(color, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(color, name) !== undefined)) : undefined, strike: resolve("strike"), bold: resolve("b"), italic: resolve("i"), smallCaps: resolve("smallCaps") && !resolve("caps")};
   };
 }

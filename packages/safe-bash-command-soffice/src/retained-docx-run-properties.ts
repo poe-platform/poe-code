@@ -4,7 +4,7 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { openRetainedXmlDocument, type RetainedXmlDocument, type RetainedXmlNode } from "@poe-code/office-xml";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { OfficeXml, SpanMap } from "./retained-office-xml.js";
-import { docxRunSize, docxRunSpacing } from "./docx-run-size.js";
+import { docxRunSize, docxRunSpacing, docxRunScale } from "./docx-run-size.js";
 import { docxRunUnderline } from "./docx-underline.js";
 import { docxRunStrike } from "./docx-strike.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
@@ -45,7 +45,7 @@ async function enabled(document: RetainedXmlDocument, node: RetainedXmlNode): Pr
 export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false): Promise<{runs: IntegerTable; paragraphStyles: IntegerTable; spacing: IntegerTable} | undefined> {
   let found = false;
   for (const source of [xml, styles]) {
-    if (source) for await (const ignored of source.elements(0, source.count, ["caps", "smallCaps", "b", "i", "strike", "sz", ...(pdf ? ["color", "kern", "highlight", "u", "vertAlign", "spacing"] : [])], true, true)) { found = true; break; }
+    if (source) for await (const ignored of source.elements(0, source.count, ["caps", "smallCaps", "b", "i", "strike", "sz", ...(pdf ? ["color", "kern", "highlight", "u", "vertAlign", "spacing", "w"] : [])], true, true)) { found = true; break; }
   }
   if (!found) return undefined;
   const open = (source: OfficeXml) => openRetainedXmlDocument(source.xml.read({start: 0, length: source.xml.byteLength}), {
@@ -74,6 +74,12 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const value = await attribute(owner, property, "val");
       return docxRunSpacing(value ? await small(owner.text(value)) : "");
     };
+    const horizontalScale = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
+      const property = pdf && await child(owner, properties, "w");
+      if (!property) return undefined;
+      const value = await attribute(owner, property, "val");
+      return BigInt(docxRunScale(value ? await small(owner.text(value)) : ""));
+    };
     const kerning = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
       const property = pdf && await child(owner, properties, "kern");
       if (!property) return undefined;
@@ -99,7 +105,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     // Low five bits hold flags, the next eleven hold half-point size, bit 16
     // holds automatic kerning, bits 17–41 hold RGB + 1, bit 42 holds strike, bits 43–47
     // hold the highlight palette index + 1, bits 48–49 hold the underline kind,
-    // and bits 50–51 hold ordinary vertical alignment.
+    // bits 50–51 hold ordinary vertical alignment, and bits 52–61 hold horizontal scale percent.
     const paint = async (owner: RetainedXmlDocument, property: RetainedXmlNode, active: bigint) => {
       const value = await attribute(owner, property, "val");
       const themed = !!(await attribute(owner, property, "themeColor") || await attribute(owner, property, "themeTint") || await attribute(owner, property, "themeShade"));
@@ -122,6 +128,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const value = await child(definitions, properties, name);
         if (value && await enabled(definitions, value)) defaults |= bit;
       }
+      defaults |= (await horizontalScale(definitions, properties) ?? 0n) << 52n;
       defaults |= (await verticalAlign(definitions, properties) ?? 0n) << 50n;
       defaults |= (await underline(definitions, properties) ?? 0n) << 48n;
       if (await kerning(definitions, properties)) defaults |= 65536n;
@@ -141,13 +148,14 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       return entry && definitions ? definitions.node(entry.position) : undefined;
     };
     const inherit = async (style: RetainedXmlNode | undefined, active: bigint, paragraph = false, activeSpacing = defaultSpacing) => {
-      let inheritedSpacing: number | undefined;
+      let inheritedSpacing: number | undefined, inheritedScale: bigint | undefined;
       let inheritedSize: bigint | undefined, inheritedUnderline: bigint | undefined, inheritedAlignment: bigint | undefined;
       let colored = false, highlighted = false, inheritedKerning: boolean | undefined;
       for (let visited = 0; style && definitions; visited++) {
         if (visited % 64 === 0) await yieldTurn(context.signal);
         if (visited >= styleCount) throw new Error("Invalid DOCX style inheritance cycle");
         const properties = await child(definitions, style, "rPr");
+        inheritedScale ??= await horizontalScale(definitions, properties);
         inheritedSpacing ??= await tracking(definitions, properties);
         inheritedAlignment ??= await verticalAlign(definitions, properties);
         inheritedSize ??= await size(definitions, properties);
@@ -167,6 +175,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (background) { active = await highlight(definitions, background, active); highlighted = true; }
         style = await lookup(definitions, await child(definitions, style, "basedOn"));
       }
+      if (inheritedScale !== undefined) active = (active & ~(1023n << 52n)) | (inheritedScale << 52n);
       if (inheritedAlignment !== undefined) active = (active & ~(3n << 50n)) | (inheritedAlignment << 50n);
       if (inheritedUnderline !== undefined) active = (active & ~(3n << 48n)) | (inheritedUnderline << 48n);
       if (inheritedKerning !== undefined) active = inheritedKerning ? active | 65536n : active & ~65536n;
@@ -192,6 +201,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const properties = await child(document, node, "rPr");
         ({active, activeSpacing} = await inherit(await lookup(document, await child(document, properties, "rStyle")), active, false, activeSpacing));
         activeSpacing = await tracking(document, properties) ?? activeSpacing;
+        const directScale = await horizontalScale(document, properties);
+        if (directScale !== undefined) active = (active & ~(1023n << 52n)) | (directScale << 52n);
         const directAlignment = await verticalAlign(document, properties);
         if (directAlignment !== undefined) active = (active & ~(3n << 50n)) | (directAlignment << 50n);
         const directKerning = await kerning(document, properties);

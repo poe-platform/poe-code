@@ -790,7 +790,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (text.styles) for await (const style of text.styles(snapshot, block)) {
       hasInlineImages ||= !!style.image;
       hasEscapement ||= style.escapementSize !== undefined;
-      if (style.characterSpacing || style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) sized = true;
+      if (style.horizontalScale || style.characterSpacing || style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) sized = true;
     }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
@@ -895,7 +895,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const kern = continuesRunKerning(previousStyle, active) && active && !active.math && !active.image && !active.pageField
           && !previousStyle?.math && !previousStyle?.image && !previousStyle?.pageField
           && active.verticalAlign === previousStyle?.verticalAlign && active.smallCaps === previousStyle?.smallCaps && !bidi
-          ? runKerning(previousCharacter, display, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * previousPaintSize : 0;
+          ? runKerning(previousCharacter, display, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * previousPaintSize * (previousStyle?.horizontalScale ?? 100) / 100 : 0;
         const tracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
         // Spacing belongs between glyphs. A line's final positive tracking must
         // not force the last word to wrap; the next gap owns that advance.
@@ -914,7 +914,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             count++; gapUnits = 0; whitespace = true; position += bytes; continue;
           }
           if (!whitespace) { gapPosition = position; gapUnits = 0; }
-          if (!whitespace || retainGaps) gapUnits += sized ? Math.ceil((bidi ? bidi.widthAt(position) : docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * unitScale) : space;
+          if (!whitespace || retainGaps) gapUnits += sized ? Math.ceil((bidi ? bidi.widthAt(position) : docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100) * unitScale) : space;
           gapUnits += kernUnits + Math.round((active?.spaceExpansion ?? 0) * unitScale);
           whitespace = true;
           if (character === "\n") {
@@ -934,7 +934,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const math = active?.start === position ? active.math : undefined;
           const image = active?.start === position ? active.image : undefined;
           if (image && wordBytes) { await finishWord(); gapUnits = 0; gapPosition = position; }
-          let units = image ? Math.ceil((image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0)) * unitScale) : bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? Math.ceil(docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
+          let units = image ? Math.ceil((image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0)) * unitScale) : bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? Math.ceil(docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100 * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
           if (!afterSpace) units += kernUnits;
           if (math && units > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
           if ((columns || sized) && wordBytes && wordUnits + units > maximum) {
@@ -1338,10 +1338,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (link?.uri.position !== active?.uri?.position) await finishLink();
             if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
             const runSize = active?.math ? docxMathSize : active?.size ?? size;
+            const scale = (active?.horizontalScale ?? 100) / 100;
+            if (scale !== 1) await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
             let runLeft = x;
             if (pdf.tags && hasInlineImages && (range.space || !active?.image)) {
               const tag = await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0));
-              if (tag) await pdf.append(`ET\n${tag}BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n1 0 0 1 ${x} ${y} Tm\n`);
+              if (tag) await pdf.append(`ET\n${tag}BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n${scale} 0 0 1 ${x} ${y} Tm\n`);
             }
             let kernEnabled = continuesRunKerning(paintedStyle, active) && !active?.math && !active?.image && !active?.pageField
               && !paintedStyle?.math && !paintedStyle?.image && !paintedStyle?.pageField
@@ -1349,15 +1351,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const previousPaintedStyle = paintedStyle;
             if (endnoteSeparator !== undefined && paintedStyle !== active && spacingLoss) {
               x += spacingLoss; spacingLoss = 0;
-              await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
+              await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
             }
             paintedStyle = active;
             if (range.space) {
               const {size: paintSize, baselineRise} = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
               const rise = active?.baselineRise ?? baselineRise;
               if (rise) await pdf.append(`${rise} Ts\n`);
-              const kern = kernEnabled ? runKerning(paintedCharacter, " ", previousPaintedStyle?.bold ?? heading, !!previousPaintedStyle?.italic, previousPaintedStyle?.fontFamily) * paintedSize : 0;
-              if (kern) { x += kern; await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`); }
+              const kern = kernEnabled ? runKerning(paintedCharacter, " ", previousPaintedStyle?.bold ?? heading, !!previousPaintedStyle?.italic, previousPaintedStyle?.fontFamily) * paintedSize * (previousPaintedStyle?.horizontalScale ?? 100) / 100 : 0;
+              if (kern) { x += kern; await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`); }
               paintedCharacter = " "; paintedSize = paintSize;
               const tracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
               if (tracking) {
@@ -1365,12 +1367,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const drawSpaces = async (value: string) => {
                   for (const character of value) {
                     if (tracking < 0 && previous?.characterSpacing === active?.characterSpacing) x += tracking;
-                    await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
-                    x += await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
+                    await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+                    x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily)) * scale;
                     if (tracking > 0) x += tracking;
                     previous = active;
                   }
-                  await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
+                  await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
                 };
                 if (!retainGaps) await drawSpaces(" ");
                 else {
@@ -1379,13 +1381,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   await drawSpaces(decoder.decode());
                 }
               }
-              else if (!retainGaps) x += await pdf.text(" ", active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
+              else if (!retainGaps) x += (await pdf.text(" ", active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily)) * scale;
               else {
                 const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
                 let spaceOffset = offset;
                 for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
                   const value = decoder.decode(bytes, {stream: true});
-                  if (active?.highlight && !(endnoteSeparator !== undefined && wordSpacing)) await highlight(docxRunWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily), paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight, rise);
+                  if (active?.highlight && !(endnoteSeparator !== undefined && wordSpacing)) await highlight(docxRunWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) * scale, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight, rise);
                   if (endnoteSeparator !== undefined && wordSpacing) {
                     for (const character of value) {
                       const point = character.codePointAt(0)!;
@@ -1397,27 +1399,27 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       const afterSpace = -Math.trunc(-(twips - before) / 20 / paintSize * 1000 + 0.5) * paintSize / 1000;
                       if (active?.highlight) await highlight(docxRunWidth(character, paintSize, active.bold, !!active.italic, active.fontFamily) + beforeSpace + afterSpace, paintSize, active.bold, !!active.italic, active.fontFamily, active.highlight, rise);
                       x += beforeSpace;
-                      await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
-                      x += await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
+                      await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+                      x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily)) * scale;
                       x += afterSpace;
                       spacingLoss += spacing - beforeSpace - afterSpace;
-                      await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
+                      await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
                       spaceOffset += length;
                     }
                   } else if (active?.spaceExpansion) {
                     for (const character of value) {
                       await pdf.append(`[${formatPdfNumber(-active.spaceExpansion / paintSize * 1000)}] TJ\n`);
-                      x += active.spaceExpansion + await pdf.text(character, active.bold ?? heading, paintSize, active.italic, active.fontFamily);
+                      x += active.spaceExpansion + (await pdf.text(character, active.bold ?? heading, paintSize, active.italic, active.fontFamily)) * scale;
                     }
-                  } else x += await pdf.text(value, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
+                  } else x += (await pdf.text(value, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily)) * scale;
                 }
-                x += await pdf.text(decoder.decode(), active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
+                x += (await pdf.text(decoder.decode(), active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily)) * scale;
               }
               if (end === limit && wordSpacing && endnoteSeparator === undefined) {
                 if (active?.highlight) await highlight(wordSpacing, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight, rise);
                 x += wordSpacing;
               }
-              if (wordSpacing) await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
+              if (wordSpacing) await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
               if (rise) await pdf.append("0 Ts\n");
             }
             else if (active?.image) {
@@ -1440,7 +1442,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }, docxImagePdfCrop(image));
               if (pdf.tags) await pdf.append(pdf.tags.end());
               x += image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0);
-              await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n1 0 0 1 ${x} ${y} Tm\n`);
+              await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n${scale} 0 0 1 ${x} ${y} Tm\n`);
             }
             else if (active?.math) {
               const math = active.math, mathY = y + docxMathRise(active.math, textAscent, textDescent);
@@ -1448,7 +1450,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await pdf.append("ET\n");
               await paintMath(math, x, mathY, defaultPaint);
               x += math.width * runSize;
-              await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n1 0 0 1 ${x} ${y} Tm\n`);
+              await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n${scale} 0 0 1 ${x} ${y} Tm\n`);
             } else {
               const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).size;
               const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).baselineRise;
@@ -1465,8 +1467,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     let enabled = kernEnabled;
                     let previousStyle = firstCharacter ? previousPaintedStyle : active, previousSize = paintedSize;
                     for (const character of part.text) {
-                      width += docxRunWidth(character, part.size, active.bold ?? heading, !!active.italic, active.fontFamily);
-                      if (enabled) width += runKerning(previous, character, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * previousSize;
+                      width += docxRunWidth(character, part.size, active.bold ?? heading, !!active.italic, active.fontFamily) * scale;
+                      if (enabled) width += runKerning(previous, character, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * previousSize * (previousStyle?.horizontalScale ?? 100) / 100;
                       previous = character; enabled = !!active.autoKerning; previousStyle = active; previousSize = part.size;
                     }
                     await highlight(width, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.highlight, rise);
@@ -1476,31 +1478,31 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     let run = "";
                     for (const character of part.text) {
                       const previousStyle = firstCharacter ? previousPaintedStyle : active;
-                      const kern = (kernEnabled ? runKerning(paintedCharacter, character, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * paintedSize : 0)
+                      const kern = (kernEnabled ? runKerning(paintedCharacter, character, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * paintedSize * (previousStyle?.horizontalScale ?? 100) / 100 : 0)
                         + (tracking < 0 && paintedCharacter && previousStyle?.characterSpacing === active.characterSpacing ? tracking : 0);
                       kernEnabled = !!active.autoKerning;
                       if (firstCharacter && (active.underline === 3 || active.underline === 4 && wave?.active !== active)) { runLeft += kern; waveLeft += kern; }
                       firstCharacter = false;
                       if (kern) {
-                        if (run) x += await pdf.text(run, active.bold ?? heading, part.size, active.italic, active.fontFamily);
+                        if (run) x += (await pdf.text(run, active.bold ?? heading, part.size, active.italic, active.fontFamily)) * scale;
                         // Position in points: the preceding font owns this advance,
                         // while text() selects the next run's PDF font and size.
                         x += kern;
-                        await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`); run = "";
+                        await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`); run = "";
                       }
                       run += character; paintedCharacter = character; paintedSize = part.size;
                       if (tracking > 0) {
-                        x += await pdf.text(run, active.bold ?? heading, part.size, active.italic, active.fontFamily) + tracking;
-                        await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`); run = "";
+                        x += (await pdf.text(run, active.bold ?? heading, part.size, active.italic, active.fontFamily)) * scale + tracking;
+                        await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`); run = "";
                       }
                     }
-                    if (run) x += await pdf.text(run, active.bold ?? heading, part.size, active.italic, active.fontFamily);
+                    if (run) x += (await pdf.text(run, active.bold ?? heading, part.size, active.italic, active.fontFamily)) * scale;
                   } else {
-                    x += await pdf.text(part.text, active?.bold ?? heading, part.size, active?.italic, active?.fontFamily);
+                    x += (await pdf.text(part.text, active?.bold ?? heading, part.size, active?.italic, active?.fontFamily)) * scale;
                     paintedCharacter = part.text.slice(-1); paintedSize = part.size; firstCharacter = false;
                   }
                   if (active?.underline === 4) {
-                    for (const [left, right] of waveUnderlineRanges(part.text, value => docxRunWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.autoKerning))) {
+                    for (const [left, right] of waveUnderlineRanges(part.text, value => docxRunWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.autoKerning) * scale)) {
                       if (left || part.text.startsWith("\u00a0")) await finishWave();
                       await addWave(active, waveLeft + left, waveLeft + right, rise, paint);
                     }
@@ -1522,6 +1524,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await pdf.text("", active?.bold ?? heading, runSize, active?.italic, active?.fontFamily);
               }
             }
+            if (scale !== 1) await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
             if ((active?.underline || active?.strike) && !active.math && !active.image) {
               const rise = active.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).baselineRise;
               await decorate(active, runLeft, x, rise, paint, range.space);

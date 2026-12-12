@@ -330,11 +330,11 @@ describe("obscure df, cal, ncal, whoami, egrep, fgrep, rgrep, less, more, and sy
 root:x:0:0:root:/root:/bin/bash
 alice:x:1042:1042:Alice:/home/alice:/bin/sh
 EOF
-        EUID=1042 whoami
-        UID=0 whoami
-        EUID=65534 whoami
-        EUID=9999 WHOAMI=custom_who USER=fallback_user whoami
-        unset EUID UID WHOAMI
+        env EUID=1042 whoami
+        env UID=0 whoami
+        env EUID=65534 whoami
+        env EUID=9999 WHOAMI=custom_who USER=fallback_user whoami
+        unset WHOAMI
         USER=bob whoami
         unset USER
         LOGNAME=charlie whoami
@@ -515,7 +515,7 @@ EOF
   it("17. uname and hostname support -a/-s/-f/-d/-i/-I/-A/-y, UNAME_*/HOSTNAME env overrides, and root-only hostname mutation", async () => {
     await withE2EHarness(async (h) => {
       const r = await h.exec(`
-        EUID=0 hostname "app01.internal.example"
+        env EUID=0 hostname "app01.internal.example"
         hostname
         hostname -s
         hostname -d
@@ -541,7 +541,7 @@ EOF
         ].join("\n")
       );
 
-      const rNonRoot = await h.exec(`EUID=1000 UID=1000 USER=user hostname forbidden-host`);
+      const rNonRoot = await h.exec(`env EUID=1000 UID=1000 USER=user hostname forbidden-host`);
       assert.equal(rNonRoot.exitCode, 1);
       assert.equal(rNonRoot.stderr, "hostname: you must be root to change the host name\n");
     });

@@ -196,11 +196,11 @@ describe("obscure getconf, locale, id, uname, nproc, pathchk, mktemp, readlink, 
   it("5. id distinguishes real vs effective UID/GID (UID/EUID/GID/EGID) across default output, -u/-g/-G with -r/-n, and -Z context", async () => {
     await withE2EHarness(async (h) => {
       const r = await h.exec(String.raw`
-        UID=1000 EUID=0 GID=1000 EGID=0 USER=alice GROUP=devs id
-        UID=1000 EUID=0 USER=alice id -u
-        UID=1000 EUID=0 USER=alice id -ur
-        UID=1000 EUID=0 USER=alice id -un
-        UID=1000 EUID=0 USER=alice id -urn
+        env UID=1000 EUID=0 GID=1000 EGID=0 USER=alice GROUP=devs id
+        env UID=1000 EUID=0 USER=alice id -u
+        env UID=1000 EUID=0 USER=alice id -ur
+        env UID=1000 EUID=0 USER=alice id -un
+        env UID=1000 EUID=0 USER=alice id -urn
         GID=1000 EGID=0 GROUP=devs id -g
         GID=1000 EGID=0 GROUP=devs id -gr
         GID=1000 EGID=0 GROUP=devs id -gn

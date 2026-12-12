@@ -2,13 +2,10 @@ import { readFile } from "node:fs/promises";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createSsconvertCommand } from "./commands.js";
 import { xlsxFormat } from "./formats/xlsx.js";
 import { csvFormat } from "./formats/csv.js";
-
-// Exercise the current engine through the public command, keeping codec dependencies pinned.
-vi.mock("@poe-code/spreadsheet-engine", () => vi.importActual("../../spreadsheet-engine/src/index.ts"));
 
 // Gnumeric 1.12.62 exact output for TEXT(-0.125,"?/?;(?/?)") and the retained report.
 describe.each(["negative", "positive"])("%s fraction section", sign => {

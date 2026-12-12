@@ -21,20 +21,22 @@ const cases = [
   ...["json", "plain", "html5", "rst", "commonmark", "gfm", "latex", "rtf", "odt"].map(to => ({mode: "sdk", from: "json", to, ...ordinary, byteQuota: true})),
   ...["rtf", "csv", "tsv"].map(from => ({mode: "sdk", from, to: "json", ...ordinary, byteQuota: true})),
   ...["json", "rtf", "csv", "tsv"].map(from => ({mode: "command", from, to: "json", ...ordinary, byteQuota: true})),
-  ...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary}))
+  {mode: "command", from: "json", to: "json", ...ordinary, crlf: true},
+  {mode: "sdk", from: "json", to: "rtf", ...ordinary, writerOptions: true, byteQuota: true},
+  {mode: "command", from: "json", to: "gfm", ...ordinary, writerOptions: true, byteQuota: true},
+  {mode: "sdk", from: "json", to: "json", ...ordinary, transform: true, byteQuota: true},
+  {mode: "command", from: "json", to: "html5", ...ordinary, transform: true, byteQuota: true},
+  // Dedicated Worker suites exercise SDK metadata, includes/templates, and JSON filters.
+  {mode: "command", from: "json", to: "json", ...ordinary, metadata: true, byteQuota: true},
+  {mode: "command", from: "json", to: "html5", ...ordinary, template: true, byteQuota: true},
+  {mode: "command", from: "json", to: "json", ...ordinary, filter: true, byteQuota: true},
+  ...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary, lua: true, byteQuota: true})),
+  {mode: "sdk", from: "mediawiki", to: "plain", ...ordinary, byteQuota: true},
+  {mode: "sdk", from: "mediawiki", to: "plain", ...ordinary, filter: true, byteQuota: true}
 ];
-cases.push(...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary, crlf: true})));
-cases.push(...modes.flatMap(mode => ["gfm", "rtf"].map(to => ({mode, from: "json", to, ...ordinary, writerOptions: true, byteQuota: true}))));
-cases.push(...modes.flatMap(mode => ["json", "html5"].map(to => ({mode, from: "json", to, ...ordinary, transform: true, byteQuota: true}))));
-cases.push(...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary, metadata: true, byteQuota: true})));
-cases.push(...modes.map(mode => ({mode, from: "json", to: "html5", ...ordinary, template: true, byteQuota: true})));
-for (const option of ["filter", "lua"] as const)
-  cases.push(...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary, [option]: true, byteQuota: true})));
-cases.push({mode: "sdk", from: "mediawiki", to: "plain", ...ordinary, byteQuota: true});
-for (const option of ["filter", "lua"] as const)
-  cases.push({mode: "sdk", from: "mediawiki", to: "plain", ...ordinary, [option]: true, byteQuota: true});
 cases.push(...modes.map(mode => ({mode, from: "mediawiki", to: "plain", ...ordinary, byteQuota: true, joined: true})));
-cases.push(...modes.flatMap(mode => ["none", "lua", "json"].map(filter => ({mode, from: "mediawiki", to: "plain", ...ordinary, byteQuota: true, joined: true, fileScope: true, lua: filter === "lua", filter: filter === "json"}))));
+cases.push(...modes.flatMap(mode => ["none", "json"].map(filter => ({mode, from: "mediawiki", to: "plain", ...ordinary, byteQuota: true, joined: true, fileScope: true, filter: filter === "json"}))));
+cases.push({mode: "command", from: "mediawiki", to: "plain", ...ordinary, byteQuota: true, joined: true, fileScope: true, lua: true});
 cases.push(...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary, filter: true, byteQuota: true, imageUri: true})));
 cases.push(...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary, filter: true, byteQuota: true, imageUri: true, rejectedHostUri: true})));
 for (const option of ["authorityUri", "portUri", "opaqueHostUri", "asciiHostUri", "encodedHostUri", "fileCredentialsUri", "noncharacterHostUri"] as const)

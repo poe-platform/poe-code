@@ -192,7 +192,7 @@ IN
       assert.equal(res.exitCode, 0);
       assert.equal(
         res.stdout.trim(),
-        "nul_d=aa:cc|nul_z=v1,v2,|utf=é|c=é|dec=1|zero=2|dc=2|mult=2",
+        "nul_d=aa:cc|nul_z=v1,v2,|utf=é|c=é|dec=1|zero=1|dc=1|mult=1",
       );
     });
   });

@@ -137,7 +137,17 @@ fn external_mapping_relationships_are_not_imported() {
                 .into_bytes();
         }
     });
-    let book = Spreadsheet::import_xlsx(&source, LIMIT).unwrap();
+    let mut book = Spreadsheet::import_xlsx(&source, LIMIT).unwrap();
+    assert!(book.options.xml_maps.is_none());
+    assert!(
+        book.sheets
+            .iter()
+            .all(|sheet| sheet.single_xml_cells.is_none())
+    );
+    assert_eq!(parts(&book.export_xlsx(LIMIT).unwrap()), parts(&source));
+
+    // Source parts remain in unchanged exports, but ignored mappings are absent from the model.
+    book.source_package = None;
     let saved = parts(&book.export_xlsx(LIMIT).unwrap());
     assert!(!saved.contains_key("xl/xmlMaps.xml"));
     assert!(!saved.contains_key("xl/tables/tableSingleCells1.xml"));

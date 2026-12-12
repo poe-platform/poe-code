@@ -1,3 +1,4 @@
+use office_package_rust::xml::{self, Node};
 use safe_bash_rust::commands::{codecs::parse_zip_archive, spreadsheet::Spreadsheet};
 use std::collections::BTreeMap;
 const LIMIT: usize = 50_000_000;
@@ -58,6 +59,41 @@ fn shipment_query_survives_edits_json_and_repeated_saves() {
 fn query_parts_follow_relationships_and_preserve_nonsequential_column_ids() {
     let mut entries = parse_zip_archive(SOURCE).unwrap();
     for entry in &mut entries {
+        if entry.name == "[Content_Types].xml" {
+            let mut content = String::from_utf8(entry.content.clone()).unwrap();
+            let document = xml::parse(&content, None, None).unwrap();
+            let mut relocated_overrides = 0;
+            for node in &document.nodes {
+                let Node::Element(root) = node else { continue };
+                for node in &root.children {
+                    let Node::Element(element) = node else {
+                        continue;
+                    };
+                    if element.tag.rsplit(':').next() != Some("Override") {
+                        continue;
+                    }
+                    for (key, value) in &element.attrs {
+                        if key != "PartName" {
+                            continue;
+                        }
+                        let relocated = match value.as_str() {
+                            "/xl/connections.xml" => "/data/source.xml",
+                            "/xl/queryTables/queryTable1.xml" => "/data/query.xml",
+                            _ => continue,
+                        };
+                        let updated = content.replace(
+                            &format!("PartName=\"{value}\""),
+                            &format!("PartName=\"{relocated}\""),
+                        );
+                        assert_ne!(updated, content);
+                        content = updated;
+                        relocated_overrides += 1;
+                    }
+                }
+            }
+            assert_eq!(relocated_overrides, 2);
+            entry.content = content.into_bytes();
+        }
         if entry.name.ends_with(".rels") {
             entry.content = String::from_utf8(entry.content.clone())
                 .unwrap()
@@ -84,7 +120,19 @@ fn query_parts_follow_relationships_and_preserve_nonsequential_column_ids() {
         };
     }
     let source = safe_bash_rust::commands::codecs::serialize_zip_archive(&entries);
-    let book = Spreadsheet::import_xlsx(&source, LIMIT).unwrap();
+    let original = parts(&source);
+    let mut book = Spreadsheet::import_xlsx(&source, LIMIT).unwrap();
+    assert_eq!(
+        book.options.connections.as_ref().unwrap().as_bytes(),
+        original["data/source.xml"]
+    );
+    let query = book.options.tables[0].query.as_ref().unwrap();
+    assert_eq!(query.xml.as_bytes(), original["data/query.xml"]);
+    assert_eq!(query.columns[&1], (9, Some(2)));
+    assert_eq!(parts(&book.export_xlsx(LIMIT).unwrap()), original);
+
+    // Unchanged exports retain the source package; select the model writer explicitly.
+    book.source_package = None;
     let output = parts(&book.export_xlsx(LIMIT).unwrap());
     assert_eq!(
         output.get("xl/connections.xml"),

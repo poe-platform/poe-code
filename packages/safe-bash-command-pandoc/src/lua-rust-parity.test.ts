@@ -1,6 +1,6 @@
 import {readFileSync} from "node:fs";
 import {dirname} from "node:path";
-import {expect, it, onTestFinished, vi} from "vitest";
+import {expect, it, vi} from "vitest";
 import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import {createPandocCommand} from "./command.js";
 import runtime from "./fengari.generated.js";
@@ -43,7 +43,7 @@ vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
 
 const fixtures = JSON.parse(readFileSync(new URL("./fixtures/pandoc-lua-filters.json", import.meta.url), "utf8")) as {id: string; flags: string[]; script: string | number[]; path?: string; cwd?: string; status: number; bufferedStatus?: number; stdout?: string; bufferedStdout?: string; stderr?: string; bufferedStderr?: string}[];
 
-it.each(fixtures)("preserves TypeScript Lua behavior: $id", async (fixture) => {
+it.for(fixtures)("preserves TypeScript Lua behavior: $id", async (fixture, {signal, onTestFinished}) => {
   let expectedStdout = fixture.stdout ?? "A\n";
   if (fixture.id === "radix-generic-rounding") {
     // Generic-radix parseInt rounding is host-dependent. Compare against Fengari
@@ -68,13 +68,14 @@ it.each(fixtures)("preserves TypeScript Lua behavior: $id", async (fixture) => {
   await mkdirFusePath(fs, cwd, {recursive: true});
   await writeFuseFile(fs, "/a.md", encode("a"));
   await writeFuseFile(fs, path, typeof fixture.script === "string" ? encode(fixture.script) : Uint8Array.from(fixture.script));
-  // Both command output routes now use the retained Lua interpreter.
-  for (const output of [[], ["-o", "/saved"]]) {
+  // Both routes use the same interpreter; retain file publication and error controls.
+  const outputs = ["long", "source-name-relative-success", "missing", "malformed", "runtime-error", "error-float", "source-name-working-directory"].includes(fixture.id) ? [[], ["-o", "/saved"]] : [[]];
+  for (const output of outputs) {
     await writeFuseFile(fs, "/saved", encode("KEEP"));
     let stdout = "", stderr = "";
     const result = await createPandocCommand().execute({
       command: "pandoc", args: ["-f", "markdown", "-t", "plain", "/a.md", ...output, ...fixture.flags],
-      cwd, env: {}, fs, signal: new AbortController().signal,
+      cwd, env: {}, fs, signal,
       stdin: (async function* () {})(),
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}

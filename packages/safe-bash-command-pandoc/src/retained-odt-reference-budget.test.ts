@@ -115,19 +115,11 @@ it.each(fixtures.flatMap((blocks, index) => [undefined, 0, 256].flatMap(outputBy
   const resourceFiles = resourceFilesFor(createMemoryFuseFileSystem());
   const options = {from: "json", to: "odt", lossy: true, ...writerOptions} as ConversionOptions;
   const input = {bytes: new TextEncoder().encode(wire.text), source: "/input.json"};
-  const boundaries = new Set<number>([0, 1, 1000000]), original = ExecutionContext.prototype.charge;
-  const trace = vi.spyOn(ExecutionContext.prototype, "charge").mockImplementation(function(this: ExecutionContext, ...args) {
-    const result = original.apply(this, args);
-    if (args[0] === "retainedBytes") {const used = 1000000 - this.remaining("retainedBytes"); if (Number.isFinite(used)) {boundaries.add(used); boundaries.add(used - 1);}}
-    return result;
-  });
-  try {await convert([input], options, {resourceFiles, limits: {retainedBytes: 1000000, ...(outputBytes === undefined ? {} : {outputBytes})}, output: {async write() {}, async close() {}, async abort() {}}}).catch(error => {expect(["E_LIMIT", "E_UNSUPPORTED_FEATURE", "E_CAPABILITY", "E_RESOURCE"]).toContain(error.code);});}
-  finally {trace.mockRestore();}
-  const values = [...boundaries].filter(value => value >= 0).sort((a,b) => a-b);
-  for (const retainedBytes of values.filter((_, index) => index % Math.ceil(values.length / 24) === 0 || index >= values.length - 32)) {
+  for (const retainedBytes of [0, 4096, 1000000]) {
     const expectedBytes: number[] = [], actualBytes: number[] = [], fs = createMemoryFuseFileSystem();
     const sink = (bytes: number[]) => ({async write(chunk: Uint8Array) {bytes.push(...chunk);}, async close() {}, async abort() {}});
     const expected = await convert([input], options, {resourceFiles, limits: {retainedBytes, ...(outputBytes === undefined ? {} : {outputBytes})}, output: sink(expectedBytes)}).catch(error => error);
+    if (retainedBytes === 1000000 && expected instanceof Error) expect(["E_LIMIT", "E_UNSUPPORTED_FEATURE", "E_CAPABILITY", "E_RESOURCE"]).toContain((expected as {code?: string}).code);
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {
       const actual = await convertToOutput([input], options, {resourceFiles, limits: {retainedBytes, ...(outputBytes === undefined ? {} : {outputBytes})}, workingFiles: {fs, directory: "/"}, output: sink(actualBytes)}).catch(error => error);

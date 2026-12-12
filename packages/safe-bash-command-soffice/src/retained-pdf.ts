@@ -818,9 +818,6 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const remaining = y - protectedNeed - bodyBottom();
       if (!frame && (measuredLines ? Math.round(remaining * 1_000_000) : remaining) < 0) await nextColumn();
       if (frame && firstLine) y -= size;
-      if (firstLine) {
-        if (outline) await pdf.outline(outline.level, outline.title, y);
-      }
       const boxTop = y + size, boxBottom = boxTop - topInset - advance - bottomInset;
       y -= topInset;
       if (paragraphFill) {
@@ -849,6 +846,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // four-fifths ascent. Restore this displacement after painting so the
       // next line/paragraph still starts at the line-box advance.
       y -= extraAbove + baselineOffset;
+      // Anchor above the painted first line, after pagination, padding and leading.
+      if (firstLine && outline) await pdf.outline(outline.level, outline.title, y + ascent - ascentOffset);
       const defaultPaint = heading ? "0.1 0.15 0.28" : "0 0 0";
       let paint = defaultPaint;
       const shaped = bidi && end > first ? bidi.line(Number(await words.get(BigInt(first * 9))),

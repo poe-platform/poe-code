@@ -9,6 +9,8 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from 
 
 async function outlines(bytes: Uint8Array) {
   const pdf = await PDFDocument.load(bytes), result: {title: string; depth: number; page: number}[] = [];
+  const rendered = PdfDocument.load(bytes);
+  const offsets = new Map<number, number>();
   const walk = (parent: PDFDict, depth: number) => {
     let previous: PDFRef | undefined;
     for (let ref = parent.get(PDFName.of("First")); ref instanceof PDFRef;) {
@@ -18,7 +20,16 @@ async function outlines(bytes: Uint8Array) {
       const destination = item.lookup(PDFName.of("Dest"), PDFArray);
       const page = pdf.getPages().findIndex(page => page.ref === destination.get(0));
       assert.ok(page >= 0);
-      result.push({title: item.lookup(PDFName.of("Title"), PDFString, PDFHexString).decodeText(), depth, page});
+      const title = item.lookup(PDFName.of("Title"), PDFString, PDFHexString).decodeText();
+      const glyphs = rendered.getPage(page).evaluateDisplayList().glyphs;
+      const start = glyphs.map(glyph => glyph.unicode).join("").indexOf(title, offsets.get(page) ?? 0);
+      assert.ok(start >= 0);
+      offsets.set(page, start + title.length);
+      const top = Math.max(...glyphs.slice(start, start + title.length).map(glyph => glyph.bbox[3]));
+      const target = destination.lookup(3, PDFNumber).asNumber();
+      assert.ok(target >= top - 0.01, `${title}: bookmark ${target} clips heading top ${top}`);
+      assert.ok(target <= top + glyphs[start]!.fontSize / 2, `${title}: bookmark is too far above heading`);
+      result.push({title, depth, page});
       if (item.has(PDFName.of("First"))) walk(item, depth + 1);
       previous = ref;
       ref = item.get(PDFName.of("Next"));
@@ -35,6 +46,23 @@ const supplied = new Uint8Array(readFileSync(new URL("./fixtures/odt-navigation-
 const nested = createStoredZipArchive({"content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:text="text" xmlns:style="style" xmlns:fo="fo">
 <office:automatic-styles><style:style style:name="Break" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style></office:automatic-styles>
 <office:body><office:text><text:h text:outline-level="1">Chapter One</text:h><text:p>Plain body</text:p><text:h text:outline-level="2">Section Two</text:h><text:h text:outline-level="3">Detail Three</text:h><text:h text:outline-level="2">Section Two</text:h><text:h text:outline-level="1" text:style-name="Break">Chapter Four</text:h><text:p>Last body</text:p></office:text></office:body></office:document-content>`)});
+
+for (const size of [9, 12, 18]) it(`anchors ${size}pt headings after padding, minimum leading and page breaks`, async () => {
+  const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:text="text" xmlns:style="style" xmlns:fo="fo">
+<office:automatic-styles><style:style style:name="Heading" style:family="paragraph"><style:text-properties fo:font-size="${size}pt"/><style:paragraph-properties fo:padding="6pt" fo:break-before="page" style:line-height-at-least="30pt"/></style:style></office:automatic-styles>
+<office:body><office:text><text:p>Plain body</text:p><text:h text:outline-level="1" text:style-name="Heading">Repeated heading</text:h><text:h text:outline-level="3" text:style-name="Heading">Repeated heading</text:h></office:text></office:body></office:document-content>`)});
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/input.odt", input);
+    const result = await runSofficeFileCli(["--convert-to", "pdf", "/input.odt"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual(await outlines(await readFuseFile(fs, "/input.pdf")), [
+      {title: "Repeated heading", depth: 0, page: 1},
+      {title: "Repeated heading", depth: 1, page: 2}
+    ]);
+    assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
+  } finally {await fs.destroy();}
+});
 
 for (const route of ["command", "file"] as const)
 for (const input of [supplied, nested])

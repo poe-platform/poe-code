@@ -297,6 +297,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const flush = (empty = false) => {
         if (text.trim() || empty) destination.push({kind: "paragraph", text: text.trimEnd(), styles, lineSpacing: noteLineSpacing, alignment: noteAlignment, indent: noteIndent,
           ...(text.includes("\t") ? {tabStops: [{position: 36, alignment: "left"}]} : {})});
+        if (text.length && noteIndent) noteIndent = {...noteIndent, firstLine: 0};
         text = ""; styles = [];
       };
       const lines = kind === "footnote" ? new DocxStoryLines(contentWidth, height) : undefined;

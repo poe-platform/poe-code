@@ -1,0 +1,138 @@
+{
+  "docx-note-paragraph-next-footnote-plain": [
+    {
+      "x": 90.1,
+      "text": "1Before MARKER after",
+      "bodyX": 96.75
+    },
+    {
+      "x": 90.1,
+      "text": "Second paragraph"
+    }
+  ],
+  "docx-note-paragraph-next-footnote-indent-first": [
+    {
+      "x": 108.1,
+      "text": "1Before note text note text note text note text note text note text note text ",
+      "bodyX": 114.75
+    },
+    {
+      "x": 90.1,
+      "text": "note text note text note text note text note text note text note text note text note "
+    },
+    {
+      "x": 90.1,
+      "text": "text note text note text end."
+    },
+    {
+      "x": 90.1,
+      "text": "Second paragraph"
+    }
+  ],
+  "docx-note-paragraph-next-endnote-plain": [
+    {
+      "x": 90.1,
+      "text": "iBefore MARKER after",
+      "bodyX": 92.75
+    },
+    {
+      "x": 90.1,
+      "text": "Second paragraph"
+    }
+  ],
+  "docx-note-paragraph-next-endnote-indent-first": [
+    {
+      "x": 108.1,
+      "text": "iBefore note text note text note text note text note text note text note text note ",
+      "bodyX": 110.75
+    },
+    {
+      "x": 90.1,
+      "text": "text note text note text note text note text note text note text note text note text "
+    },
+    {
+      "x": 90.1,
+      "text": "note text note text end."
+    },
+    {
+      "x": 90.1,
+      "text": "Second paragraph"
+    }
+  ],
+  "docx-note-paragraph-style-footnote-indent-first": [
+    {
+      "x": 108.1,
+      "text": "1Before note text note text note text note text note text note text note text ",
+      "bodyX": 114.75
+    },
+    {
+      "x": 90.1,
+      "text": "note text note text note text note text note text note text note text note text note "
+    },
+    {
+      "x": 90.1,
+      "text": "text note text note text end."
+    },
+    {
+      "x": 90.1,
+      "text": "Second paragraph"
+    }
+  ],
+  "docx-note-paragraph-style-footnote-plain-long": [
+    {
+      "x": 90.1,
+      "text": "1Before note text note text note text note text note text note text note text note ",
+      "bodyX": 96.75
+    },
+    {
+      "x": 90.1,
+      "text": "text note text note text note text note text note text note text note text note text "
+    },
+    {
+      "x": 90.1,
+      "text": "note text note text end."
+    },
+    {
+      "x": 90.1,
+      "text": "Second paragraph"
+    }
+  ],
+  "docx-note-paragraph-style-endnote-indent-first": [
+    {
+      "x": 108.1,
+      "text": "iBefore note text note text note text note text note text note text note text note ",
+      "bodyX": 110.75
+    },
+    {
+      "x": 90.1,
+      "text": "text note text note text note text note text note text note text note text note text "
+    },
+    {
+      "x": 90.1,
+      "text": "note text note text end."
+    },
+    {
+      "x": 90.1,
+      "text": "Second paragraph"
+    }
+  ],
+  "docx-note-paragraph-style-endnote-plain-long": [
+    {
+      "x": 90.1,
+      "text": "iBefore note text note text note text note text note text note text note text note ",
+      "bodyX": 92.75
+    },
+    {
+      "x": 90.1,
+      "text": "text note text note text note text note text note text note text note text note text "
+    },
+    {
+      "x": 90.1,
+      "text": "note text note text end."
+    },
+    {
+      "x": 90.1,
+      "text": "Second paragraph"
+    }
+  ]
+}

@@ -185,12 +185,14 @@ export class DocxStoryLines<Image = never> {
   private style: DocxStoryStyle = {};
   constructor(private readonly maximum: number, private readonly height: number, firstLine = 0) {
     if (maximum < 11) throw new Error("DOCX header/footer has no usable page width");
+    if (firstLine >= maximum) throw new Error("Unsupported DOCX paragraph indent: no text width");
     this.width = firstLine; this.textX = firstLine;
   }
   setIndent(indent?: DocxIndent): void {
     this.left = indent?.left ?? 0;
     this.right = indent?.right ?? 0;
     this.width = this.left + (indent?.firstLine ?? 0);
+    if (this.maximum - this.right <= Math.max(this.left, this.width)) throw new Error("Unsupported DOCX paragraph indent: no text width");
     this.textX = this.width;
   }
   /** Finish a hanging marker and start its text at or beyond the paragraph origin. */

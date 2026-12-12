@@ -308,7 +308,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       const note = (await endnotes.get(key))!, styles = await endnoteStyles.get(key);
       const paragraphs = (await endnoteParagraphs.get(key))!;
       let start = 0, offset = 0, paragraph = 0, first = documentBlocks!.snapshot().count;
-      let tabbed = false;
+      let tabbed = false, firstLine = true;
       for await (const bytes of read(note)) {
         for (let i = 0; i < bytes.length; i++) {
           if (bytes[i] === 9) tabbed = true;
@@ -318,10 +318,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const alignment = view.getFloat64(32);
           if (end > start || bytes[i] === 30 && documentBlocks!.snapshot().count === first)
             await documentBlocks!.paragraph({position: note.position + start, size: end - start}, false, styles, -start,
-              alignment === 1 ? "center" : alignment === 2 ? "right" : undefined, {left: view.getFloat64(40), firstLine: documentBlocks!.snapshot().count === first ? view.getFloat64(48) : 0, right: view.getFloat64(56)}, tabbed ? [{position: 36, alignment: "left"}] : []);
+              alignment === 1 ? "center" : alignment === 2 ? "right" : undefined, {left: view.getFloat64(40), firstLine: firstLine ? view.getFloat64(48) : 0, right: view.getFloat64(56)}, tabbed ? [{position: 36, alignment: "left"}] : []);
+          if (end > start) firstLine = false;
           tabbed = false;
           if (bytes[i] === 30) {
-            paragraph++;
+            paragraph++; firstLine = true;
             const before = view.getFloat64(0), after = view.getFloat64(8), line = view.getFloat64(16), rule = view.getFloat64(24);
             const end = documentBlocks!.snapshot().count;
             await documentBlocks!.setParagraphSpacing(first, end - 1, before ? (before - 1) / 20 : 0, after ? (after - 1) / 20 : 0);

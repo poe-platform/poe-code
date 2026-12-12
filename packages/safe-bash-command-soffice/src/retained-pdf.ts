@@ -1523,14 +1523,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             if (segment) advance += await pdf.text(segment, !!run.bold, size, run.italic, run.fontFamily);
             await pdf.append("ET\n");
+            const underlineAdvance = advance + (run.breakSpace ?? 0);
             if (run.underline === 4) {
               await pdf.append(`${rgb} RG\n`);
-              await pdf.waveUnderline(finalLayout.left + run.x, finalLayout.left + run.x + advance, baseline, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily);
+              await pdf.waveUnderline(finalLayout.left + run.x, finalLayout.left + run.x + underlineAdvance, baseline, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily);
             } else if (run.underline) {
               const size = run.size ?? 11, left = finalLayout.left + run.x;
               const single = run.underline === 2 ? undefined : docxSingleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
               const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
-              const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning)) : [[0, advance]];
+              const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning)) : [[0, underlineAdvance]];
               for (const [start, end] of ranges) for (const offset of metrics.offsets) {
                 const bottom = baseline + offset;
                 await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + start!} ${bottom} m ${left + end!} ${bottom} l S\n`);

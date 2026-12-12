@@ -17,7 +17,7 @@ export interface DocxStoryStyle { spaceExpansion?: number; baselineRise?: number
 
 export interface DocxStoryLine<Image> {
   height: number;
-  runs: ({text: string; x: number; tabWidth?: number} & DocxStoryStyle | {image: Image; x: number; width: number; height: number})[];
+  runs: ({text: string; x: number; tabWidth?: number; breakSpace?: number} & DocxStoryStyle | {image: Image; x: number; width: number; height: number})[];
 }
 
 export interface DocxStories<Image = Uint8Array> {
@@ -235,6 +235,9 @@ export class DocxStoryLines<Image = never> {
           this.line = this.line.slice(0, space);
           this.width = this.textX + docxRunWidth(this.line, size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning);
           this.endLine(undefined, true); this.line = tail;
+          // Keep the wrap separator for decoration without changing text alignment or justification.
+          const last = this.lines.at(-1)!.runs.at(-1);
+          if (last && "text" in last) last.breakSpace = docxRunWidth(" ", size, !!style.bold, !!style.italic, style.fontFamily);
           this.width += docxRunWidth(tail, size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning);
         } else this.endLine(undefined, true);
         kern = style.autoKerning ? runKerning(this.line.slice(-1), char, !!style.bold, !!style.italic, style.fontFamily) * size : 0;

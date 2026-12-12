@@ -1,0 +1,54 @@
+{
+  "footnote": [
+    {
+      "x": 90.1,
+      "y": 659.9,
+      "size": 12.0,
+      "text": "1FIRST"
+    },
+    {
+      "x": 90.1,
+      "y": 675.75,
+      "size": 12.0,
+      "text": "SECOND"
+    },
+    {
+      "x": 90.1,
+      "y": 691.6,
+      "size": 12.0,
+      "text": "THIRD"
+    },
+    {
+      "x": 90.1,
+      "y": 717.45,
+      "size": 12.0,
+      "text": "Second paragraph"
+    }
+  ],
+  "endnote": [
+    {
+      "x": 90.1,
+      "y": 136.7,
+      "size": 12.0,
+      "text": "iFIRST"
+    },
+    {
+      "x": 90.1,
+      "y": 152.55,
+      "size": 12.0,
+      "text": "SECOND"
+    },
+    {
+      "x": 90.1,
+      "y": 168.4,
+      "size": 12.0,
+      "text": "THIRD"
+    },
+    {
+      "x": 90.1,
+      "y": 194.25,
+      "size": 12.0,
+      "text": "Second paragraph"
+    }
+  ]
+}

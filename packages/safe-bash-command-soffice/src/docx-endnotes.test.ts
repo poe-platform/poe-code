@@ -51,6 +51,16 @@ async function convert(mode: typeof modes[number], input: Uint8Array) {
   return {result, diagnostic, previous, output: buffered ? files.get("/doc.pdf")! : await readFuseFile(fs, "/doc.pdf")};
 }
 for (const mode of modes) {
+  it(`generates an omitted endnote marker without changing numbering or layout (${mode})`, async () => {
+    const omitted = await convert(mode, fixture("no-marker"));
+    const explicit = await convert(mode, fixture());
+    assert.equal(omitted.result.exitCode, 0, omitted.diagnostic);
+    assert.equal(explicit.result.exitCode, 0, explicit.diagnostic);
+    const actual = PdfDocument.load(omitted.output), expected = PdfDocument.load(explicit.output);
+    assert.equal(actual.pageCount, expected.pageCount);
+    for (let page = 0; page < actual.pageCount; page++)
+      assert.deepEqual(actual.getPage(page).evaluateDisplayList().glyphs, expected.getPage(page).evaluateDisplayList().glyphs);
+  });
   for (const pageBreak of [false, true]) it(`renders endnotes in reference order after the body (${mode}, pageBreak=${pageBreak})`, async () => {
     const {result, diagnostic, output} = await convert(mode, fixture("", pageBreak));
     assert.equal(result.exitCode, 0, diagnostic);
@@ -94,7 +104,7 @@ for (const mode of modes) {
     assert.equal(text.split("Long evidence.").length - 1, 24);
     assert.ok(text.includes("Final evidence.") && text.includes("iiSecond evidence."), text);
   });
-  for (const problem of ["dangling", "missing-part", "missing-rels", "table", "field", "format", "nested", "no-marker", "duplicate", "external", "custom", "columns", "body-table", "custom-marker"]) it(`rejects ${problem} endnotes atomically (${mode})`, async () => {
+  for (const problem of ["dangling", "missing-part", "missing-rels", "table", "field", "format", "nested", "duplicate", "external", "custom", "columns", "body-table", "custom-marker"]) it(`rejects ${problem} endnotes atomically (${mode})`, async () => {
     const {result, diagnostic, output, previous} = await convert(mode, fixture(problem));
     assert.equal(result.exitCode, 1, diagnostic);
     assert.ok(diagnostic.toLowerCase().includes("endnote"), diagnostic);

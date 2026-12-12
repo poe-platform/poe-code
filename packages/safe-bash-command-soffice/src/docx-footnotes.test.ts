@@ -45,6 +45,16 @@ async function convert(mode: typeof modes[number], input: Uint8Array) {
   return {result, diagnostic, previous, output: buffered ? files.get("/doc.pdf")! : await readFuseFile(fs, "/doc.pdf")};
 }
 for (const mode of modes) {
+  it(`generates an omitted footnote marker without changing numbering or layout (${mode})`, async () => {
+    const omitted = await convert(mode, fixture("no-marker"));
+    const explicit = await convert(mode, fixture());
+    assert.equal(omitted.result.exitCode, 0, omitted.diagnostic);
+    assert.equal(explicit.result.exitCode, 0, explicit.diagnostic);
+    const actual = PdfDocument.load(omitted.output), expected = PdfDocument.load(explicit.output);
+    assert.equal(actual.pageCount, expected.pageCount);
+    for (let page = 0; page < actual.pageCount; page++)
+      assert.deepEqual(actual.getPage(page).evaluateDisplayList().glyphs, expected.getPage(page).evaluateDisplayList().glyphs);
+  });
   for (const crowded of [false, true]) it(`renders matching footnotes on their reference pages (${mode}, crowded=${crowded})`, async () => {
     const {result, diagnostic, output} = await convert(mode, fixture("", crowded));
     assert.equal(result.exitCode, 0, diagnostic);
@@ -64,7 +74,7 @@ for (const mode of modes) {
       assert.ok(glyphs.filter(glyph => glyph.baselineY >= 100).every(glyph => glyph.bbox[1] > Math.max(...note.map(glyph => glyph.bbox[3]))));
     }
   });
-  for (const problem of ["dangling", "missing-part", "missing-rels", "table", "field", "format", "overflow", "custom", "no-marker", "external", "duplicate", "paragraph-overflow", "columns", "sections", "body-table"]) it(`rejects ${problem} footnotes atomically (${mode})`, async () => {
+  for (const problem of ["dangling", "missing-part", "missing-rels", "table", "field", "format", "overflow", "custom", "external", "duplicate", "paragraph-overflow", "columns", "sections", "body-table"]) it(`rejects ${problem} footnotes atomically (${mode})`, async () => {
     const {result, diagnostic, output, previous} = await convert(mode, fixture(problem));
     assert.equal(result.exitCode, 1, diagnostic);
     assert.ok(diagnostic.toLowerCase().includes("footnote"), diagnostic);

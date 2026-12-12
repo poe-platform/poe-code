@@ -16,7 +16,7 @@ import { docxExactRowHeight } from "./docx-row-height.js";
 import { retainDocxOutline } from "./retained-docx-outline.js";
 import { readDocxTabStops, retainDocxParagraphProperties } from "./retained-docx-paragraph-properties.js";
 import { retainDocxFonts } from "./retained-docx-fonts.js";
-import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
+import { docxFontFamilies, docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import { addDocxTabStop, type DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxIndent } from "./docx-indent.js";
 import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
@@ -962,7 +962,20 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (!id || await notes.get(key)) throw new Error(`Invalid duplicate DOCX ${kind} id`);
             const content = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), paragraphs = new RetainedSpans(storage, signal);
             let markers = 0, length = 0, family = 0, labelRun = 0n, labelFamily = 0;
+            let generatedMarker = -1;
+            if ((await noteXml.elements(note.open + 1, note.end, [`${kind}Ref`], true).next()).done) {
+              const paragraph = (await noteXml.elements(note.open + 1, note.end, ["p"], true).next()).value;
+              if (!paragraph) throw new Error(`Invalid DOCX ${kind} marker`);
+              labelRun = await noteRuns?.paragraphStyles.get(BigInt(paragraph.name.start)) ?? 0n;
+              const fontPosition = Number(await noteFonts?.paragraphStyles.get(BigInt(paragraph.first * 3 + 1)) ?? 0n);
+              const fontLength = Number(await noteFonts?.paragraphStyles.get(BigInt(paragraph.first * 3 + 2)) ?? 0n);
+              if (fontLength) labelFamily = docxFontFamilies.indexOf(docxRunFont(new TextDecoder().decode(await storage.read(fontPosition, fontLength)))!) + 1;
+              // Insert after paragraph properties (including pageBreakBefore), before any text.
+              const run = (await noteXml.elements(paragraph.open + 1, paragraph.end, ["r"], true).next()).value;
+              generatedMarker = run?.first ?? (paragraph.open === paragraph.end ? paragraph.first : paragraph.end);
+            }
             for (let index = note.open + 1; index < note.end; index++) {
+              if (kind === "endnote" && index === generatedMarker) { await content.add(await literal("\0")); length++; }
               const token = await noteXml.token(index);
               if (token.kind === "end-name" && await noteXml.name(token.range) === "p") { await content.add(await literal("\x1e")); length++; }
               if (token.kind !== "start-name") continue;
@@ -1009,7 +1022,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 index = element.end; break;
               }
             }
-            if (markers !== 1) throw new Error(`Invalid DOCX ${kind} marker`);
+            if (markers > 1) throw new Error(`Invalid DOCX ${kind} marker`);
             const span = await content.finish();
             await notes.set(key, span); await labelRuns.set(BigInt(span.position), labelRun);
             await labelFamilies.set(BigInt(span.position), BigInt(labelFamily));

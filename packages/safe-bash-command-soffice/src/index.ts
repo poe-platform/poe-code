@@ -287,7 +287,13 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         for (const child of element.children) visit(child);
       };
       visit(note);
-      if (markers !== 1) throw new Error(`Invalid DOCX ${kind} marker`);
+      if (markers > 1) throw new Error(`Invalid DOCX ${kind} marker`);
+      if (!markers) {
+        const paragraph = pptxElements(note, "p").next().value;
+        if (!paragraph) throw new Error(`Invalid DOCX ${kind} marker`);
+        // Writer creates an automatic label even when the note omits its placeholder.
+        paragraph.children.unshift(parseXml(`<w:r xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:${kind}Ref/></w:r>`));
+      }
       const number = usedNotes.size + 1, marker = formatCounter(number, kind === "endnote" ? "lowerRoman" : "decimal");
       usedNotes.set(id, marker);
       let text = "";

@@ -33,10 +33,8 @@ export function htmlTableWidths(value: string | undefined, rows: string[][], cel
         // font heights (VCL ImplNewFont / FreetypeFont). Keep PDF run sizes intact.
         const measuredSize = available === undefined ? size : Math.max(1, Math.round(size / 0.75)) * 0.75;
         const width = active?.image ? active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0) : docxRunWidth(character, measuredSize, !!active?.bold, !!active?.italic, active?.fontFamily);
-        if (active?.image) {
-          minimum = Math.max(minimum, word, width);
-          word = 0;
-        } else if (" \t\r\n".includes(character)) word = 0;
+        // Adjacent images and text share one unbroken minimum until whitespace.
+        if (" \t\r\n".includes(character)) word = 0;
         else word += width;
         line = "\r\n".includes(character) ? 0 : line + width;
         minimum = Math.max(minimum, word);

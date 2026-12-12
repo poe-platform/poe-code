@@ -76,7 +76,7 @@ for (const route of ["command", "file"] as const) {
       near(first!.matrix[4], 56.7);
       // Recorded WASM: adjacent pictures share a baseline; BR stacks by 30pt.
       near(792 - first!.matrix[5], 58.35);
-      if (shape === "break" || shape === "narrow") {
+      if (shape === "break") {
         near(second!.matrix[4], first!.matrix[4]);
         near(first!.matrix[5] - second!.matrix[5], 30);
       } else {

@@ -523,11 +523,26 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       place(sup, width - sup.width, size * 0.5);
     } else if (["sSup", "sSub", "sSubSup", "f"].includes(node.localName)) {
       const fraction = node.localName === "f";
-      let fractionType = "bar";
+      let fractionType = "bar", fractionControl = false;
       const names = fraction ? ["num", "den"] : node.localName === "sSup" ? ["e", "sup"] : node.localName === "sSub" ? ["e", "sub"] : ["e", "sub", "sup"];
       const children = node.children.filter(child => child.localName !== node.localName + "Pr");
       for (const property of node.children.filter(child => child.localName === node.localName + "Pr")) {
         for (const setting of property.children) {
+          if (fraction && setting.localName === "ctrlPr") {
+            const run = setting.children[0], fontSize = run?.children[0];
+            if (fractionControl || setting.attributes.length || setting.children.length > 1 ||
+                run && (run.localName !== "rPr" || run.attributes.length || run.children.length > 1)) unsupported("f control properties");
+            if (fontSize) {
+              const value = fontSize.attributes[0]?.value ?? "";
+              if (fontSize.localName !== "sz" || fontSize.children.length || fontSize.attributes.length !== 1 ||
+                  fontSize.attributes[0]?.localName !== "val" || !value ||
+                  !Array.from(value).every(character => character >= "0" && character <= "9") ||
+                  !Number.isSafeInteger(Number(value)) || Number(value) <= 0) unsupported("f control font size");
+            }
+            // LibreOffice consumes Word control formatting without scaling the equation.
+            fractionControl = true;
+            continue;
+          }
           const value = setting.attributes.find(attr => attr.localName === "val")?.value;
           if (!(fraction && setting.localName === "type" && (value === "bar" || value === "lin" || value === "noBar") && !setting.children.length)) unsupported(`${node.localName} properties`);
           fractionType = value;

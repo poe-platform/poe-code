@@ -439,18 +439,19 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const family = await families.get(BigInt(at));
         const background = await backgrounds.get(BigInt(at));
         const runPosition = citation ? 58 : textPosition;
-        if (runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || underline || strike || color || (background && background <= 0x1000000n) || family || uri) {
+        const runStrike = !!resume || strike;
+        if (runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || underline || runStrike || color || (background && background <= 0x1000000n) || family || uri) {
           const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
           if (uri) { view.setFloat64(32, uri.position); view.setFloat64(40, uri.size); }
-          bytes[86] = Number(strike ?? false);
+          bytes[86] = Number(runStrike ?? false);
           bytes[87] = Number(underline ?? false);
           if (background && background <= 0x1000000n) {
             // ODF text runs have no math payload; retain RGB in its unused slot.
             bytes[88] = 2; view.setUint32(48, Number(background) - 1);
           }
           // Writer single underlines sit 13/120 em below the baseline; strikes use font metrics.
-          bytes[90] = (counted ? 2 : 0) | (underline ? 16 : 0) | (strike ? 32 : 0);
+          bytes[90] = (counted ? 2 : 0) | (underline ? 16 : 0) | (runStrike ? 32 : 0);
           if (runPosition) {
             const base = size ?? (heading ? 18 : bodyFontSize);
             const face = docxFontFamilies[Number(family ?? 0n) - 1] ?? "Helvetica";

@@ -236,7 +236,15 @@ impl FuseFileSystem for JqStreamFs {
         fh: Option<FuseFileHandle>,
         options: &safe_bash_rust::vfs::fuse::FuseGetattrOptions<'_>,
     ) -> Result<FuseStat, String> {
-        self.inner.getattr(ino, fh, options)
+        let mut stat = self.inner.getattr(ino, fh, options)?;
+        // Regular-file reads stop at the declared size, including for non-seekable files.
+        match self.files.get(&ino).copied() {
+            Some("/oversized") => stat.metadata.size = 1025,
+            // Keep the injected read error before EOF.
+            Some("/late-error" | "/json-error") => stat.metadata.size += 1,
+            _ => {}
+        }
+        Ok(stat)
     }
     fn open<'a>(
         &'a self,

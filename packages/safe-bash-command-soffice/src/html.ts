@@ -315,14 +315,35 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   let leftMargin = 0;
   let spacing: ReturnType<typeof paragraphStyle> = {};
   let styles: NonNullable<DocBlock["styles"]> = [];
-  const tables: { rows: string[][]; row: string[]; cell: string | undefined; paragraphs: NonNullable<DocBlock["cellParagraphs"]>; offset: number; top: number }[] = [];
+  const tables: { rows: string[][]; row: string[]; cell: string | undefined; styles: NonNullable<DocBlock["styles"]>; cellStyles: NonNullable<DocBlock["cellStyles"]>; paragraphs: NonNullable<DocBlock["cellParagraphs"]>; offset: number; styleOffset: number; top: number }[] = [];
+  const cellContent = (table: typeof tables[number], offset = 0, styleIndex = 0) => {
+    const source = table.cell ?? "", remaining = source.slice(offset);
+    const start = offset + remaining.length - remaining.trimStart().length;
+    const end = offset + remaining.trimEnd().length;
+    let text = "", whitespace = false;
+    const styles: NonNullable<DocBlock["styles"]> = [];
+    for (let index = start; index < end; index++) {
+      const character = source[index]!, space = " \t\n\r\f".includes(character);
+      if (space && whitespace) continue;
+      whitespace = space;
+      while (table.styles[styleIndex] && table.styles[styleIndex]!.end <= index) styleIndex++;
+      const active = table.styles[styleIndex], previous = styles.at(-1);
+      if (active && active.start <= index) {
+        if (previous?.end === text.length && previous.bold === active.bold && previous.italic === active.italic) previous.end++;
+        else styles.push({...active, start: text.length, end: text.length + 1});
+      }
+      text += space ? " " : character;
+    }
+    return {text, styles};
+  };
   const flushCell = (table: typeof tables[number]) => {
-    const text = (table.cell ?? "").slice(table.offset).replace(/[\t\n\r\f ]+/g, " ").trim();
-    if (text) {
-      table.paragraphs.at(-1)!.at(-1)!.push({left: 0, top: table.top, text, styles: [], margins: [6, 6]});
+    const content = cellContent(table, table.offset, table.styleOffset);
+    if (content.text) {
+      table.paragraphs.at(-1)!.at(-1)!.push({left: 0, top: table.top, ...content, margins: [6, 6]});
       table.top += 15;
     }
     table.offset = table.cell?.length ?? 0;
+    table.styleOffset = table.styles.length;
   };
   const flush = () => {
     const value = preformatted ? text : text.split("\n").map(line => line.replace(/[\t\r\f ]+/g, " ").trim()).join("\n");
@@ -365,7 +386,10 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   const append = (value: string, style: InlineStyle = {}) => {
     const table = tables.at(-1);
     if (table) {
-      if (table.cell !== undefined) table.cell += value;
+      if (table.cell !== undefined) {
+        if ((style.bold || style.italic) && value) table.styles.push({start: table.cell.length, end: table.cell.length + value.length, bold: style.bold ?? false, italic: style.italic ?? false});
+        table.cell += value;
+      }
     } else {
       if (kind === "paragraph" && !preformatted) style = { size: 12, fontFamily: "Times-Roman", ...style };
       if ((style.bold !== undefined || style.italic !== undefined || style.fontFamily || style.color || style.highlight || style.size !== undefined || style.verticalAlign || style.uri || style.strike || style.underline) && value) {
@@ -414,24 +438,27 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         const table = tables.pop()!;
         if (tables.length) append(table.rows.map(row => row.join(" ")).join(" "));
         else blocks.push({ kind: "table", rows: table.rows,
+          ...(table.cellStyles.some(row => row.some(styles => styles.length)) ? {cellStyles: table.cellStyles} : {}),
           ...(table.paragraphs.some(row => row.some(cell => cell.length)) ? {cellParagraphs: table.paragraphs} : {}) });
       } else {
         if (!tables.length) flush();
-        tables.push({ rows: [], row: [], cell: undefined, paragraphs: [], offset: 0, top: 0 });
+        tables.push({ rows: [], row: [], cell: undefined, styles: [], cellStyles: [], paragraphs: [], offset: 0, styleOffset: 0, top: 0 });
       }
     } else if (tables.length) {
       const table = tables.at(-1)!;
       if (tag === "tr") {
         if (exit) table.rows.push(table.row);
-        else { table.row = []; table.paragraphs.push([]); }
+        else { table.row = []; table.cellStyles.push([]); table.paragraphs.push([]); }
       } else if (tag === "td" || tag === "th") {
         if (exit) {
           const paragraphs = table.paragraphs.at(-1)!.at(-1)!;
           if (paragraphs.length) flushCell(table);
-          table.row.push((table.cell ?? "").replace(/[\t\n\r\f ]+/g, " ").trim());
+          const content = cellContent(table);
+          table.row.push(content.text);
+          table.cellStyles.at(-1)!.push(content.styles);
           table.cell = undefined;
         } else {
-          table.cell = ""; table.offset = 0; table.top = 0;
+          table.cell = ""; table.styles = []; table.offset = 0; table.styleOffset = 0; table.top = 0;
           table.paragraphs.at(-1)!.push([]);
         }
       } else if (tag === "img" && !exit && images && table.cell !== undefined && "attrs" in node) {

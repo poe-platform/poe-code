@@ -493,12 +493,15 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         place(visit(children[1]!, size, normal), box.width, 0);
       } else if (fraction) {
         // LibreOffice's ordinary stacks keep full-size operands at every depth.
-        // The noBar stack has a 0.05-em gap.
-        // Reserve complete operand bounds, including nested math, in both layouts.
+        // SmBinVerNode aligns complete operand boxes to SmRectangleNode, whose
+        // height includes the 5% stroke and a 5% font border on each side.
+        // Numerator/denominator distances are zero; noBar uses a 0.05-em gap.
         const noBar = fractionType === "noBar";
         const numerator = visit(children[0]!, size), denominator = visit(children[1]!, size);
-        const width = Math.max(numerator.width, denominator.width) + (noBar ? 0 : size * 0.3), axis = size * 0.3;
-        const gap = size * (noBar ? 0.025 : 0.15);
+        const width = Math.max(numerator.width, denominator.width) + (noBar ? 0 : size * 0.3);
+        // SmRect's middle alignment is 121/422 em above a text baseline.
+        const axis = size * (noBar ? 0.3 : 121 / 422);
+        const gap = size * (noBar ? 0.025 : (0.05 + 2 * 0.05) / 2);
         place(numerator, (width - numerator.width) / 2, axis + gap + numerator.descent);
         place(denominator, (width - denominator.width) / 2, axis - gap - denominator.ascent);
         box.width = width;

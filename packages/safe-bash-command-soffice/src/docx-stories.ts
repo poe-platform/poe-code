@@ -219,7 +219,7 @@ export class DocxStoryLines<Image = never> {
         continue;
       }
       const width = typeof font === "string" ? measureStandard14TextWidth(char, font, size) : font.measureTextWidth(char, size);
-      if (this.width + width > this.maximum - this.right && (this.line || this.runs.length)) {
+      if (this.width + width > this.maximum - this.right && (this.line || this.runs.length || this.width > this.left)) {
         const space = this.line.lastIndexOf(" ");
         if (space > 0) {
           const tail = this.line.slice(space + 1);

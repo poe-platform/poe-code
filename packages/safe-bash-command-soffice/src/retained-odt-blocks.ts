@@ -43,6 +43,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   const graphicStyles = new SpanMap(storage, signal), cellStyles = new SpanMap(storage, signal), tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal);
   let defaultVerticalAlign: string | undefined;
   let defaultFill: {fill?: string | undefined; fillColor?: string | undefined; opacity?: string | undefined} = {};
+  let defaultCellFill: typeof defaultFill = {};
   let defaultStroke: {stroke?: string | undefined; color?: string | undefined; width?: string | undefined} = {};
   let styleCount = 0, defaults: OdtImageMargins = {}, defaultPadding: OdtImageMargins = {}, defaultCellPadding: OdtImageMargins = {};
   const key = async (name: string) => {
@@ -88,20 +89,25 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       if (family !== "graphic" && family !== "table-cell" && family !== "drawing-page") continue;
       const attributes = new Map<string, string>();
-      for await (const properties of source.elements(style.open + 1, style.end, [`${family}-properties`], true)) {
-        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "opacity", "stroke", "stroke-color", "stroke-width", "textarea-vertical-align"]) {
+      for await (const properties of source.elements(style.open + 1, style.end, family === "table-cell" ? ["table-cell-properties", "graphic-properties"] : [`${family}-properties`], true)) {
+        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "background-color", "opacity", "stroke", "stroke-color", "stroke-width", "textarea-vertical-align"]) {
           const value = await attribute(properties, name, 64, source);
           if (value !== undefined) attributes.set(name, value);
         }
       }
       const verticalAlign = attributes.get("textarea-vertical-align");
       const fill = {fill: attributes.get("fill"), fillColor: attributes.get("fill-color"), opacity: attributes.get("opacity")};
+      if (family === "table-cell" && attributes.has("background-color")) {
+        const background = attributes.get("background-color")!;
+        fill.fill ??= background === "transparent" ? "none" : "solid";
+        if (background !== "transparent") fill.fillColor ??= background;
+      }
       const stroke = {stroke: attributes.get("stroke"), color: attributes.get("stroke-color"), width: attributes.get("stroke-width")};
       const margins = odtGraphicMargins(attributes);
       const padding = odtGraphicMargins(new Map([...attributes].filter(([name]) => name.startsWith("padding")).map(([name, value]) => [name.replace("padding", "margin"), value])));
       if (await source.name(style.name) === "default-style") {
         if (family === "drawing-page") continue;
-        if (family === "table-cell") defaultCellPadding = padding;
+        if (family === "table-cell") { defaultCellPadding = padding; defaultCellFill = fill; }
         else { defaultVerticalAlign = verticalAlign; defaults = margins; defaultPadding = padding; defaultFill = fill; defaultStroke = stroke; }
         continue;
       }
@@ -135,6 +141,23 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       name = style.parent;
     }
     return defaultVerticalAlign;
+  };
+  const cellFill = async (name: string | undefined): Promise<string | undefined> => {
+    let remaining = styleCount + 1;
+    const paint: typeof defaultFill = {};
+    while (name !== undefined) {
+      signal.throwIfAborted();
+      if (!remaining--) throw new Error("Cyclic ODT style inheritance");
+      const span = await cellStyles.get(await key(name));
+      if (!span) break;
+      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as typeof defaultFill & {parent?: string};
+      paint.fill ??= style.fill; paint.fillColor ??= style.fillColor; name = style.parent;
+    }
+    if ((paint.fill ?? defaultCellFill.fill) !== "solid") return;
+    const color = paint.fillColor ?? defaultCellFill.fillColor;
+    if (color?.length !== 7 || color[0] !== "#" || !Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)))
+      throw new Error("Invalid ODT cell fill color");
+    return color.slice(1);
   };
   const line = async (element: OfficeElement) => {
     let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
@@ -516,8 +539,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             blocks.hasUnsupportedOdtTable = true; colSpan = 1;
           }
           covered = colSpan - 1; rowColumns += colSpan;
-          const padding = await margins(await attribute(cell, "style-name", 4096), "padding", true);
-          await blocks.cell(await formattedText(cell.open + 1, cell.end, false, cell, true), false, true, undefined, undefined, undefined,
+          const styleName = await attribute(cell, "style-name", 4096), padding = await margins(styleName, "padding", true);
+          await blocks.cell(await formattedText(cell.open + 1, cell.end, false, cell, true), false, true, await cellFill(styleName), undefined, undefined,
             {...padding, top: padding.top ?? 6, bottom: padding.bottom ?? 6}, colSpan);
         }
         if (covered) blocks.hasUnsupportedOdtTable = true;

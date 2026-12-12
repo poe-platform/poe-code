@@ -1222,7 +1222,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const style = styles[styleIndex], active = style && style.start <= offset ? style : undefined;
           const runSize = active?.math ? docxMathSize : active?.size ?? size;
           const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? char.toUpperCase() : char;
-          const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
+          const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
           if (!char.trim() && !active?.preserveSpace) {
             if (width && !whitespace) gap = measureFit(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
             whitespace = true;
@@ -1268,7 +1268,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const style = styles[styleIndex], active = style && style.start <= offset ? style : undefined;
           const math = active?.start === offset ? active.math : undefined, runSize = active?.math ? docxMathSize : active?.size ?? size;
           const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? char.toUpperCase() : char;
-          const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
+          const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
           const tracking = measureSpacing(active?.characterSpacing, paintSize);
           const trackingAdvance = Math.max(0, measureSpacing(previousSpacing, previousPaintSize))
             + (tracking < 0 && previousSpacing === active?.characterSpacing ? tracking : 0);
@@ -1357,7 +1357,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           // Note justification uses integer-twip portion widths, not PDF advances.
           if (alignment === "both" && block.endnoteSeparator !== undefined) {
-            const paintSize = docxScript(style.size ?? runSize, style.verticalAlign, style.bold, !!style.italic, style.fontFamily).size;
+            const paintSize = docxScript(style.size ?? runSize, style.verticalAlign, style.bold, !!style.italic, style.fontFamily, style.emphasis).size;
             const width = docxRunWidth(text.slice(Math.max(start, style.start), Math.min(end, style.end)), paintSize, style.bold, !!style.italic, style.fontFamily);
             justificationWidth += Math.round(width * 20) / 20 - width;
           }
@@ -1493,8 +1493,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const next = lineLeft + tabPositions.get(offset - 1)!;
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset - 1) styleIndex++;
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset - 1 ? styles[styleIndex] : undefined;
-              const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).size;
-              const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).baselineRise;
+              const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
+              const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
               font = runFont(active?.fontFamily, active?.bold ?? heading, active?.italic);
               const leader = docxTabLeader(tabStops, x - left(), next - left(), font.widthOfTextAtSize(".", paintSize));
               const paint = active?.color;
@@ -1512,7 +1512,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
               changeRunBorder(active);
-              const script = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
+              const script = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
               const spaceSize = sized ? script.size : size, rise = active?.baselineRise ?? script.baselineRise;
               if (sized) font = runFont(active?.fontFamily, active?.bold ?? heading, active?.italic);
               // Writer paints each styled portion at its layout origin. Within
@@ -1624,8 +1624,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 for (const bar of active.math.bars) page.drawLine({x1: x + bar.x * runSize, x2: x + (bar.x + bar.width) * runSize, y1: mathY + bar.y * runSize, y2: mathY + (bar.y + (bar.rise ?? 0)) * runSize, stroke: color, strokeWidth: runSize * (bar.thickness ?? 0.045)});
                 x += active.math.width * runSize;
               } else {
-                const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).size;
-                const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily).baselineRise;
+                const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
+                const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
                 for (const segment of active?.smallCaps ? docxSmallCaps(part, paintSize) : [{text: part, size: paintSize}]) {
                   if (active?.highlight) {
                     const {ascent, descent} = docxHighlightMetrics(segment.size, active.bold, !!active.italic, active.fontFamily);
@@ -1694,7 +1694,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             while (text[offset] === " ") {
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
-              const {size: paintSize, baselineRise} = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
+              const {size: paintSize, baselineRise} = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
               const rise = active?.baselineRise ?? baselineRise;
               const width = docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
               const paint = active?.underlineColor ?? active?.color;

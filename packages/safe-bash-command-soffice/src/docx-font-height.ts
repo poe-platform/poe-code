@@ -173,11 +173,18 @@ export function docxPosition(position: number, size: number, bold = false, itali
     ascent: (ascent + Math.max(0, rise)) / 20, descent: (height - ascent + Math.max(0, -rise)) / 20};
 }
 
-/** Ordinary Word scripts share one paint size across measurement, glyphs and decoration. */
-export function docxScript(size: number, alignment: "superscript" | "subscript" | undefined, bold = false, italic = false, family: DocxFontFamily = "Helvetica") {
-  if (alignment === "subscript") return rtfSubscript(size, bold, italic, family);
-  if (alignment === "superscript") return rtfSuperscript(size, bold, italic, family);
-  return {size, baselineRise: 0};
+/** Word's automatic scripts compare original and reduced font metrics, including emphasis. */
+export function docxScript(size: number, alignment: "superscript" | "subscript" | undefined, bold = false, italic = false, family: DocxFontFamily = "Helvetica", emphasis = 0) {
+  if (!alignment) return {size, baselineRise: 0};
+  const script = alignment === "subscript" ? rtfSubscript(size, bold, italic, family) : rtfSuperscript(size, bold, italic, family);
+  if (emphasis && (alignment === "subscript" ? emphasis === 4 : emphasis !== 4)) {
+    const {font} = metrics(bold, italic, family);
+    // CalcEsc uses the PDF1 device's integer emphasis band at both sizes.
+    const band = (points: number) => Math.max(1, Math.trunc((Math.round(points * 10 * font.ascent / font.unitsPerEm)
+      + Math.round(points * 10 * -font.descent / font.unitsPerEm)) / 4)) / 10;
+    script.baselineRise += (band(size) - band(script.size)) * (alignment === "subscript" ? -1 : 1);
+  }
+  return script;
 }
 
 /** Single strike position and thickness from the selected face's OS/2 metrics. */

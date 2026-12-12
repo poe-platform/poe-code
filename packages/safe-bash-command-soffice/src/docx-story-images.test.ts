@@ -90,7 +90,7 @@ for (const mode of ["sync", "async", "retained", "soffice", "libreoffice"] as co
       const tag = kind === "header" ? "hdr" : "ftr", path = `word/stories/${kind}.xml`;
       const xml = new TextDecoder().decode(entries.get(path));
       entries.set(path, encode(xml.replace("<w:p>", '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="9360"/></w:tblPr><w:tblGrid><w:gridCol w:w="9360"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:type="dxa" w:w="9360"/></w:tcPr><w:p>')
-        .replace("<w:t>Before</w:t>", '<w:t>Page </w:t></w:r><w:fldSimple w:instr="PAGE"/><w:r><w:t> of </w:t></w:r><w:fldSimple w:instr="NUMPAGES"/><w:r>')
+        .replace("<w:t>Before</w:t>", '<w:t xml:space="preserve">Page </w:t></w:r><w:fldSimple w:instr="PAGE"/><w:r><w:t xml:space="preserve"> of </w:t></w:r><w:fldSimple w:instr="NUMPAGES"/><w:r>')
         .replace(`</w:${tag}>`, `</w:tc></w:tr></w:tbl></w:${tag}>`)));
       if (kind === "header") {
         const drawing = xml.slice(xml.indexOf("<w:drawing>"), xml.indexOf("</w:drawing>") + "</w:drawing>".length);

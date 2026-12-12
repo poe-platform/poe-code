@@ -68,7 +68,8 @@ it(`preserves rounded rectangle dash paint for ${name} (${route})`, async () => 
 for (const [name, transform, map] of [
   ["double reflection", "scale(-1 -1) translate(400pt 300pt)", (x: number, y: number) => [400 - x, 300 - y]],
   ["rotation and reflection", `scale(-1 1) rotate(${Math.PI / 2}) translate(200pt 100pt)`, (x: number, y: number) => [200 + y, 100 + x]],
-  ["positive scale", "scale(1.5 2) translate(100pt 100pt)", (x: number, y: number) => [100 + x * 1.5, 100 + y * 2]],
+  // Extend the straight sides by 72pt in each axis; keep corner offsets absolute.
+  ["positive scale", "scale(1.5 2) translate(100pt 100pt)", (x: number, y: number) => [100 + x + (x < 36 ? 0 : x > 108 ? 72 : 36), 100 + y + (y < 36 ? 0 : 72)]],
   ["rotation", `rotate(${Math.PI / 2}) translate(200pt 300pt)`, (x: number, y: number) => [200 + y, 300 - x]]
 ] as const) it(`preserves rounded dash paint through ${name}`, async () => {
   const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:draw="draw" xmlns:style="style" xmlns:svg="svg"><office:automatic-styles><draw:stroke-dash draw:name="D" draw:dots1="1" draw:dots1-length="8pt" draw:distance="4pt"/><style:style style:name="G" style:family="graphic"><style:graphic-properties draw:fill="none" draw:stroke="dash" draw:stroke-dash="D" svg:stroke-width="2pt" svg:stroke-color="#0000ff"/></style:style></office:automatic-styles><office:body><office:presentation><draw:page><draw:rect draw:style-name="G" svg:width="144pt" svg:height="72pt" draw:corner-radius="18pt" draw:transform="${transform}"/></draw:page></office:presentation></office:body></office:document-content>`)});

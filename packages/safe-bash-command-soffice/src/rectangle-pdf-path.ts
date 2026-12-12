@@ -18,14 +18,21 @@ export function rectanglePdfPath(rectangle: RetainedRectangle, pageHeight: numbe
       : `${[x, pageHeight - y - height, width, height].map(formatPdfNumber).join(" ")} re`;
   }
 
-  const rx = Math.min(cornerRadius, width / 2), ry = Math.min(cornerRadius, height / 2);
   const k = 4 * (Math.sqrt(2) - 1) / 3;
   // Existing transformed corners are bottom-left, top-left, top-right, bottom-right,
   // optionally preceded by the dash origin. Map curves into that same plane so
-  // scaling and rotation affect geometry without scaling the outline width.
+  // rotation and shear affect geometry without scaling the absolute radius.
   const left = corners?.at(-3) ?? {x, y};
   const right = corners?.at(-2) ?? {x: x + width, y};
   const bottom = corners?.at(-4) ?? {x, y: y + height};
+  const ux = right.x - left.x, uy = right.y - left.y;
+  const vx = bottom.x - left.x, vy = bottom.y - left.y;
+  const modelWidth = Math.hypot(ux, uy);
+  // Remove rotation and X shear to recover the final model height. The length
+  // of the slanted side includes shear and would incorrectly shrink its radius.
+  const modelHeight = modelWidth ? Math.abs(ux * vy - uy * vx) / modelWidth : Math.hypot(vx, vy);
+  const rx = Math.min(cornerRadius / modelWidth, 0.5) * width;
+  const ry = Math.min(cornerRadius / modelHeight, 0.5) * height;
   const reverse = rectangle.dash.length > 0 && (right.x - left.x) * (bottom.y - left.y)
     - (right.y - left.y) * (bottom.x - left.x) < 0;
   const point = (dx: number, dy: number) => {

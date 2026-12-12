@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { gzipSync, gunzipSync } from "node:zlib";
-import ts from "typescript";
 
 export function stripWasmDebug(bytes) {
   assert.ok(bytes.subarray(0, 8).equals(Buffer.from([0, 97, 115, 109, 1, 0, 0, 0])), "Expected a WebAssembly module");
@@ -37,33 +35,4 @@ export function stripWasmDebug(bytes) {
     cursor = end;
   }
   return removed ? Buffer.concat(retained) : bytes;
-}
-
-export function stripCsvkitWasmDebug(text) {
-  const outer = ts.createSourceFile("python-worker-source.js", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
-  const declaration = outer.statements.filter(ts.isVariableStatement)
-    .flatMap(statement => statement.declarationList.declarations)
-    .find(declaration => declaration.name.getText(outer) === "source");
-  const source = declaration?.initializer;
-  assert.ok(source && ts.isStringLiteral(source), "Expected CSVkit's serialized worker source");
-  const worker = ts.createSourceFile("worker.js", source.text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
-  const edits = [];
-  const visit = node => {
-    if (ts.isStringLiteral(node) && node.text.startsWith("H4sI")) {
-      const bytes = gunzipSync(Buffer.from(node.text, "base64"));
-      if (bytes.subarray(0, 8).equals(Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]))) {
-        const stripped = stripWasmDebug(bytes);
-        if (stripped !== bytes) edits.push({
-          start: node.getStart(worker), end: node.end,
-          value: JSON.stringify(gzipSync(stripped, { level: 9 }).toString("base64"))
-        });
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(worker);
-  if (!edits.length) return text;
-  let result = source.text;
-  for (const edit of edits.reverse()) result = result.slice(0, edit.start) + edit.value + result.slice(edit.end);
-  return text.slice(0, source.getStart(outer)) + JSON.stringify(result) + text.slice(source.end);
 }

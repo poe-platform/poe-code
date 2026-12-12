@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { stripCsvkitWasmDebug, stripWasmDebug } from "./strip-wasm-debug.mjs";
+import { stripWasmDebug } from "./strip-wasm-debug.mjs";
 import { shareBundledFontData } from "../packages/safe-bash/scripts/share-bundled-font-data.mjs";
 
 export const sourceMapSuffixes = [".js.map", ".mjs.map", ".cjs.map", ".d.ts.map", ".d.mts.map", ".d.cts.map"];
@@ -65,12 +65,6 @@ export function removeDevelopmentArtifacts(directory) {
     const original = fs.readFileSync(target);
     const stripped = stripWasmDebug(original);
     if (stripped !== original) fs.writeFileSync(target, stripped);
-  }
-  const csvkit = path.join(directory, "dist/node_modules/safe-bash-command-csvkit/dist/python-worker-source.js");
-  if (fs.existsSync(csvkit)) {
-    const original = fs.readFileSync(csvkit, "utf8");
-    const stripped = stripCsvkitWasmDebug(original);
-    if (stripped !== original) fs.writeFileSync(csvkit, stripped);
   }
   fs.rmSync(path.join(directory, "dist/node_modules/@formatjs/intl-numberformat/locale-data"), { recursive: true, force: true });
   const media = path.join(directory, "dist/node_modules/@poe-code/media-codecs");

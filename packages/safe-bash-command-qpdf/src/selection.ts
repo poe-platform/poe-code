@@ -25,7 +25,7 @@ async function validate(document: PdfRetainedDocument, storage: PdfIndexStorage,
 /** Consume source documents sequentially. Inactive inputs keep their acquired
  * handles, but release range caches and all document/index/decoder ownership. */
 export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfFileSource, inputs: ReadonlyMap<string, PdfFileSource | undefined>,
-  storage: PdfIndexStorage, options: RetainedQpdfOptions, signal: AbortSignal): Promise<PdfRetainedPageCopy> {
+  storage: PdfIndexStorage, options: RetainedQpdfOptions, signal: AbortSignal, onWarning: (message: string, file: string | undefined) => void): Promise<PdfRetainedPageCopy> {
   const primaryPageCount = await validate(base, storage, signal, options.inputFile);
   const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const primaryPages = new IntegerTable(backing);
@@ -35,10 +35,10 @@ export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfF
     try { await document?.close(); }
     finally { await activeInput.releaseCache(); }
   }
-  async function acquire(input: PdfFileSource, password: string | undefined) {
+  async function acquire(input: PdfFileSource, password: string | undefined, file: string | undefined) {
     if (active && activeInput === input && activePassword === password) return active;
     await closeActive(); activeInput = input; activePassword = password;
-    return active = await PdfRetainedDocument.open(input, storage, { signal, recovery: "repair", xref: { xrefMode: "qpdf" }, ...(password === undefined ? {} : { password }) });
+    return active = await PdfRetainedDocument.open(input, storage, { onWarning: message => onWarning(message, file), signal, recovery: "repair", xref: { xrefMode: "qpdf" }, ...(password === undefined ? {} : { password }) });
   }
   async function* selections(): AsyncGenerator<PdfRetainedPageSelection> {
     for (const spec of options.pageSpecs) {
@@ -47,7 +47,7 @@ export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfF
       if (!input) throw new QpdfMissingInput(spec.file);
       try {
         const password = spec.password ?? options.password;
-        const document = await acquire(input, password);
+        const document = await acquire(input, password, key);
         // The primary input was already fully validated before copying its
         // metadata. A changed password still opens an authenticated reader.
         const count = input === source && password === options.password
@@ -61,12 +61,12 @@ export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfF
     }
   }
   const collated = options.collateCounts !== undefined && options.pageSpecs.length > 1;
-  const selected = collated ? collatedSelections(inputs, storage, options, signal, primaryPages) : selections();
+  const selected = collated ? collatedSelections(inputs, storage, options, signal, primaryPages, onWarning) : selections();
   async function* withPrimaryInformation(): AsyncGenerator<PdfRetainedPageSelection> {
     if (!options.emptyInput) yield { document: base, indices: [] };
     if (collated) await closeActive();
     yield* selected;
-    if (!options.emptyInput) yield { document: await acquire(source, options.password), indices: [], pageMap: primaryPages, copyCatalog: true };
+    if (!options.emptyInput) yield { document: await acquire(source, options.password, options.inputFile), indices: [], pageMap: primaryPages, copyCatalog: true };
   }
   let failed = false;
   try { return await createRetainedPageCopy(withPrimaryInformation(), storage, { ...(options.emptyInput ? { metadata: {} } : { preserveInfo: true }), signal, selectPageLabels: true }); }
@@ -82,10 +82,10 @@ export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfF
  * Each yielded batch deliberately starts a new object-copy mapping, matching
  * the ordinary qpdf collator even when pages share fonts or image resources. */
 async function* collatedSelections(inputs: ReadonlyMap<string, PdfFileSource | undefined>, storage: PdfIndexStorage,
-  options: RetainedQpdfOptions, signal: AbortSignal, primaryPages: IntegerTable): AsyncGenerator<PdfRetainedPageSelection> {
+  options: RetainedQpdfOptions, signal: AbortSignal, primaryPages: IntegerTable, onWarning: (message: string, file: string | undefined) => void): AsyncGenerator<PdfRetainedPageSelection> {
   const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   let failed = false;
-  const states: { primary: boolean; resources: IntegerTable; input: PdfFileSource; password: string | undefined; indices: Generator<number, void, void>; next: IteratorResult<number, void> }[] = [];
+  const states: { file: string | undefined; primary: boolean; resources: IntegerTable; input: PdfFileSource; password: string | undefined; indices: Generator<number, void, void>; next: IteratorResult<number, void> }[] = [];
   try {
     for (const spec of options.pageSpecs) {
       signal.throwIfAborted();
@@ -94,10 +94,10 @@ async function* collatedSelections(inputs: ReadonlyMap<string, PdfFileSource | u
       const password = spec.password ?? options.password;
       let document: PdfRetainedDocument | undefined, failed = false;
       try {
-        document = await PdfRetainedDocument.open(input, storage, { signal, recovery: "repair", xref: { xrefMode: "qpdf" }, ...(password === undefined ? {} : { password }) });
+        document = await PdfRetainedDocument.open(input, storage, { onWarning: message => onWarning(message, key), signal, recovery: "repair", xref: { xrefMode: "qpdf" }, ...(password === undefined ? {} : { password }) });
         const indices = iterateQpdfPageRange(spec.range, await validate(document, storage, signal, key), key);
         const next = options.collateCounts![states.length % options.collateCounts!.length] === 0 ? indices.return() : indices.next();
-        states.push({ primary: key === options.inputFile, resources: new IntegerTable(backing), input, password, indices, next });
+        states.push({ file: key, primary: key === options.inputFile, resources: new IntegerTable(backing), input, password, indices, next });
       } catch (error) {
         failed = true;
         if (error instanceof PdfPasswordError) throw new QpdfPasswordError(key ?? spec.file);
@@ -113,7 +113,7 @@ async function* collatedSelections(inputs: ReadonlyMap<string, PdfFileSource | u
       signal.throwIfAborted(); if (state.next.done) continue;
       let document: PdfRetainedDocument | undefined, failed = false;
       try {
-        document = await PdfRetainedDocument.open(state.input, storage, { signal, recovery: "repair", xref: { xrefMode: "qpdf" }, ...(state.password === undefined ? {} : { password: state.password }) });
+        document = await PdfRetainedDocument.open(state.input, storage, { onWarning: message => onWarning(message, state.file), signal, recovery: "repair", xref: { xrefMode: "qpdf" }, ...(state.password === undefined ? {} : { password: state.password }) });
         function* batch() {
           for (let count = 0; count < options.collateCounts![index % options.collateCounts!.length]! && !state.next.done; count++) {
             const page = state.next.value; state.next = state.indices.next(); yield page - 1;

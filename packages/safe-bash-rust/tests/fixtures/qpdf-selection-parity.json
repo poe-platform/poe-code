@@ -199,9 +199,9 @@
     ],
     "defaultPages": 1,
     "outputPages": 1,
-    "status": 0,
+    "status": 3,
     "stdout": "",
-    "stderr": "",
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "native": {
       "status": 3,
       "stdout": "",
@@ -427,9 +427,9 @@
     ],
     "defaultPages": 1,
     "outputPages": 1,
-    "status": 0,
+    "status": 3,
     "stdout": "",
-    "stderr": "",
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "native": {
       "status": 3,
       "stdout": "",
@@ -697,7 +697,7 @@
     "buffered": {
       "status": 2,
       "stdout": "",
-      "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
     },
     "retained": {
       "status": 2,
@@ -967,7 +967,7 @@
     "buffered": {
       "status": 2,
       "stdout": "",
-      "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n"
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find /Root dictionary\n"
     },
     "retained": {
       "status": 2,
@@ -1237,7 +1237,7 @@
     "buffered": {
       "status": 2,
       "stdout": "",
-      "stderr": "qpdf: in.pdf: unable to find page tree\n"
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
     },
     "retained": {
       "status": 2,
@@ -1507,7 +1507,7 @@
     "buffered": {
       "status": 2,
       "stdout": "",
-      "stderr": "qpdf: in.pdf: unable to find page tree\n"
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find page tree\n"
     },
     "retained": {
       "status": 2,
@@ -1735,9 +1735,9 @@
     ],
     "defaultPages": 1,
     "outputPages": 1,
-    "status": 0,
+    "status": 3,
     "stdout": "",
-    "stderr": "",
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "native": {
       "status": 3,
       "stdout": "",
@@ -2005,7 +2005,7 @@
     "buffered": {
       "status": 2,
       "stdout": "",
-      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
     },
     "retained": {
       "status": 2,

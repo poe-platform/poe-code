@@ -54,8 +54,8 @@ for (const route of ["buffered", "sync", "retained"]) for (const operation of ["
       assert.ok(result.stderr.endsWith(`qpdf: in.pdf: ${fixture.error}\n`), result.stderr);
       assert.deepEqual(files.get("out.pdf"), keep);
     } else {
-      assert.ok(result.exitCode === 0 || result.exitCode === 3, result.stderr);
-      if (fixture.name.startsWith("strict")) assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.exitCode, fixture.name.startsWith("strict") ? 0 : 3, result.stderr);
+      if (fixture.name.startsWith("strict")) assert.equal(result.stderr, "");
       const output = PdfDocument.load(files.get("out.pdf")!);
       const widths = operation === "empty" ? fixture.widths : [100, ...fixture.widths];
       assert.deepEqual(Array.from({ length: output.pageCount }, (_, index) => output.getPage(index).getSize().width), widths);

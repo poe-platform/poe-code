@@ -1257,7 +1257,7 @@ function* executeQpdfCli(
   }
 
   let baseDoc: PdfDocument;
-  const onWarning = (message: string) => { warnings.add(`WARNING: ${inputFile ?? "empty"}: ${message}\n`); };
+  const onWarning = (message: string, file = inputFile ?? "empty") => { warnings.add(`WARNING: ${file}: ${message}\n`); };
 
   if (emptyInput) {
     baseDoc = PdfDocument.create();
@@ -1868,7 +1868,7 @@ function* executeQpdfCli(
       }
       const srcPw = spec.password ?? password;
       let srcDoc: PdfDocument;
-      try { srcDoc = (yield* PdfDocument.loadSteps(srcBytes, { recovery: "repair", xrefMode: "qpdf", ...(srcPw !== undefined ? { password: srcPw } : {}) })); }
+      try { srcDoc = (yield* PdfDocument.loadSteps(srcBytes, { onWarning: message => onWarning(message, spec.file === "." ? inputFile : spec.file), recovery: "repair", xrefMode: "qpdf", ...(srcPw !== undefined ? { password: srcPw } : {}) })); }
       catch (error) {
         if (!(error instanceof PdfPasswordError)) throw error;
         return { exitCode: 2, stdout: "", stderr: `qpdf: ${spec.file === "." ? inputFile : spec.file}: invalid password\n` };

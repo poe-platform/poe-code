@@ -81,9 +81,9 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
   const diagnostic = async (message: string) => { await writeBytes(context.stderr, new TextEncoder().encode(message), signal); return { exitCode: 2 }; };
   const inputName = options.inputFile;
   const warnings = new Set<string>();
-  const onWarning = (message: string) => { warnings.add(message); };
+  const onWarning = (message: string, file = inputName ?? "empty") => { warnings.add(`WARNING: ${file}: ${message}\n`); };
   async function success(): Promise<{ exitCode: number }> {
-    if (warnings.size && !options.noWarn) await writeBytes(context.stderr, new TextEncoder().encode([...warnings].map(message => `WARNING: ${inputName ?? "empty"}: ${message}\n`).join("") + "qpdf: operation succeeded with warnings\n"), signal);
+    if (warnings.size && !options.noWarn) await writeBytes(context.stderr, new TextEncoder().encode([...warnings].join("") + "qpdf: operation succeeded with warnings\n"), signal);
     return { exitCode: warnings.size && !options.warningExit0 ? 3 : 0 };
   }
   const useEmpty = options.emptyInput && !options.isEncrypted && !options.requiresPassword;
@@ -276,7 +276,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
           while (!step.done) { signal.throwIfAborted(); step = await parts.next(); }
           linearized = step.value;
         } finally { await parts.return(false); }
-        for (const message of linearizationWarnings) warnings.add(message);
+        for (const message of linearizationWarnings) onWarning(message);
       }
       let version = document.crossReference.version;
       if (options.check) {
@@ -316,7 +316,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         const parts = linearizationParts(document, source, storage, inputName, count, signal, options.showLinearization, linearizationWarnings);
         chunks.push((async function* () {
           for await (const part of parts) yield* encodeDisplayParts([part], signal);
-          for (const message of linearizationWarnings) warnings.add(message);
+          for (const message of linearizationWarnings) onWarning(message);
         })());
       }
       if (options.showXref) {
@@ -382,7 +382,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
     const encryption = outputEncryption?.encryption;
     if (options.forceVersion && encryption && Number(options.forceVersion) < (encryption.revision >= 5 ? 2 : encryption.version === 4 ? 1.6 : encryption.revision >= 3 ? 1.4 : 1.3)) outputEncryption = undefined;
     if (options.pageSpecs.length) {
-      selectionGraph = await copyQpdfSelections(document, source, inputs, storage, options, signal);
+      selectionGraph = await copyQpdfSelections(document, source, inputs, storage, options, signal, onWarning);
       document = await selectionGraph.openDocument();
     }
     let pageCount = 0;

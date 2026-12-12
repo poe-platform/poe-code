@@ -1578,7 +1578,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   const paint = active?.color;
                   if (active?.shadow && !active.emboss && !active.imprint) {
                     const content = page.getContentAst();
-                    for (const shadow of docxTextShadow(segment.text, x, y + rise, segment.size, active.bold ?? heading, !!active.italic, active.fontFamily, paint, (active.horizontalScale ?? 100) / 100)) content.push(shadow);
+                    for (const shadow of docxTextShadow(segment.text, x, y + rise, segment.size, active.bold ?? heading, !!active.italic, active.fontFamily, paint ?? (heading ? "1A2647" : "000000"), (active.horizontalScale ?? 100) / 100)) content.push(shadow);
                     page.setContentAst(content);
                   }
                   const textOptions = {x, y: y + rise, size: segment.size, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color};

@@ -1472,7 +1472,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const paintText = async (value: string, fontSize: number) => {
                 if (active?.shadow && !active.emboss && !active.imprint && value) {
                   await pdf.append("ET\n");
-                  for (const shadow of docxTextShadow(value, x, y + rise, fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.color, scale)) {
+                  for (const shadow of docxTextShadow(value, x, y + rise, fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.color ?? (heading ? "1A2647" : "000000"), scale)) {
                     signal.throwIfAborted();
                     await pdf.append(serializeContentAst([shadow]));
                   }

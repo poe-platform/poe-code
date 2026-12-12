@@ -170,7 +170,7 @@ export class RetainedPdf {
       if (style?.shadow && !style.emboss && !style.imprint) {
         await this.append("ET\n");
         await this.append(serializeContentAst([docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left, bottom, glyph.size,
-          docxShadowOffset(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font), style.color)]));
+          docxShadowOffset(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font), style.color ?? "262626")]));
         await this.append("BT\n");
       }
       if (glyph.actualText !== undefined) {

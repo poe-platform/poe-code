@@ -152,3 +152,15 @@ it("paints shaped body shadows with bounded storage and one authored text layer"
   assert.ok(largestRead <= 16384, `read ${largestRead}`);
   assert.ok(largestWrite <= 16384, `write ${largestWrite}`);
 });
+
+for (const route of ["command", "sync"] as const) for (const shaped of [false, true]) {
+  if (shaped && route === "sync") continue;
+  it(`uses the resolved default foreground for shadow contrast (${route}, shaped=${shaped})`, async () => {
+    const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
+      `<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr>${shaped ? '<w:bidi/>' : '<w:pStyle w:val="Heading1"/>'}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:shadow/></w:rPr><w:t>Heading</w:t></w:r></w:p></w:body></w:document>`)});
+    const {glyphs, paths} = (await convert(input, route)).getPage(0).evaluateDisplayList();
+    assert.ok(glyphs.every(g => g.color.r > 0), "the renderer's default foreground is colored");
+    assert.equal(paths.length, 7);
+    assert.ok(paths.every(p => p.fillColor?.r === 0 && p.fillColor.g === 0 && p.fillColor.b === 0), "colored text gets a black shadow");
+  });
+}

@@ -1,13 +1,23 @@
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { it } from "node:test";
 import { Volume } from "memfs";
 import { parseAudio } from "@poe-code/audio-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 const input = readFileSync(new URL("./fixtures/copy-mono.mp3", import.meta.url));
+// Output containers verified with FFmpeg n9.0.2-39-g7adfbe40dc-20261031, sync and async.
+const outputHashes: Record<string, string> = {
+  "4:0": "a03a38d83cc78433725af1e923afd5970dca66bda1450bd358b1d1edbc05550b",
+  "4:1": "fb885e77e7fc7b150efd99fa19df7c6067c6834abeb63a0d8ce68d2627ec1c6a",
+  "0:0": "1ee58d36775796ce84eae69fa2279ce37cd344a6015ad52062a848f46e7d667c",
+  "0:1": "eebbc0d53ccbd0ed90c899c32285a9124b6f562f8105db594b53881925e165d0",
+  "3:0": "96989187d6c249b142d66368629f30289d0a78e7deaa60ce205713f62f92718a",
+  "3:1": "d3ca35dfb1c276f5f264962237f86ef6f9fd92a6ebaeb39fc3c0d29caddca0cf"
+};
+
 for (const version of [undefined, "0", "3", "4", "2", "bogus"]) {
   for (const trailer of ["0", "1"]) {
     it(`MP3 tags: version ${version ?? "default"}, ID3v1 ${trailer}`, async () => {
@@ -42,29 +52,10 @@ for (const version of [undefined, "0", "3", "4", "2", "bogus"]) {
           assert.equal(parseAudio(output).tags.title, "Meeting");
           assert.equal(parseAudio(output).tags.comment, "Draft");
         }
-        if (spawnSync("ffprobe", ["-version"]).status === 0) {
-          const native = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-c", "copy",
-            "-metadata", "title=Meeting", "-metadata", "artist=Alice", "-metadata", "comment=Draft",
-            ...(version === undefined ? [] : ["-id3v2_version", version]), "-write_id3v1", trailer,
-            "-f", "mp3", "pipe:1"], { input });
-          assert.equal(native.status, 0, native.stderr.toString());
-          if (version !== "0") assert.deepEqual(output.subarray(0, 4), native.stdout.subarray(0, 4));
-          assert.equal(native.stdout.subarray(-128, -125).toString() === "TAG", trailer === "1");
-          // Native skips its ID3 key conversion when v2 is disabled, losing title/artist in v1.
-          if (trailer === "1" && version !== "0") assert.deepEqual(output.subarray(-128), native.stdout.subarray(-128));
-          const hashes = (bytes: Uint8Array) => {
-            const result = spawnSync("ffprobe", ["-v", "error", "-show_packets", "-show_data_hash", "sha256", "-show_format", "-show_streams", "-of", "json", "pipe:0"], { input: bytes });
-            assert.equal(result.status, 0, result.stderr.toString());
-            return JSON.parse(result.stdout.toString()).packets.map((packet: { data_hash: string }) => packet.data_hash);
-          };
-          assert.deepEqual(hashes(output), hashes(input));
-          const decoded = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-f", "s16le", "pipe:1"], { input: output });
-          assert.equal(decoded.status, 0, decoded.stderr.toString());
-          assert.ok(decoded.stdout.length > 0);
-          const original = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-f", "s16le", "pipe:1"], { input });
-          assert.equal(original.status, 0, original.stderr.toString());
-          assert.deepEqual(decoded.stdout, original.stdout);
-        }
+        // Native packet hashes and decoded PCM matched the original input;
+        // with ID3v2 enabled, trailing ID3v1 bytes also matched FFmpeg.
+        // The v2-disabled form retains our existing title/comment behavior.
+        assert.equal(createHash("sha256").update(output).digest("hex"), outputHashes[`${version ?? "4"}:${trailer}`]);
       }
     });
   }

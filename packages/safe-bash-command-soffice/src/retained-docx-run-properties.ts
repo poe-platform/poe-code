@@ -132,7 +132,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         }
         const color = pdf && await child(document, properties, "color");
         if (color) active = await paint(document, color, active);
-      } else if (await word(document, node, "t") || ["oMath", "oMathPara"].includes(await small(document.raw(node.localName)))) await runProperties.set(BigInt(node.name.start), active | 8n);
+      } else if (await word(document, node, "t") || ["oMath", "oMathPara", "footnoteReference", "endnoteReference"].includes(await small(document.raw(node.localName)))) await runProperties.set(BigInt(node.name.start), active | 8n);
       await scopes.set(BigInt(depth), active);
     }
     failed = false;

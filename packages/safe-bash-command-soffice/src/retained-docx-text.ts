@@ -20,6 +20,7 @@ import { addDocxTabStop, type DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxIndent } from "./docx-indent.js";
 import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
 import { docxRunSize } from "./docx-run-size.js";
+import { rtfSuperscript } from "./docx-font-height.js";
 import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
 import { docxRunHighlight } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
@@ -359,8 +360,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       else if (name !== "t" && run.end === run.open) span = name === "tab" ? tab : newline;
       if (!span) continue;
       if (plainText && name === "br" && await fieldValue(await xml.attribute(run, "type")) === "page") pageBreaks++;
-      const inherited = (name === "t" || math) ? await runProperties?.get(BigInt(run.name.start)) ?? 0n : 0n;
-      if (inherited & 1n) {
+      const inherited = (name === "t" || math || resolveNotes.has(name)) ? await runProperties?.get(BigInt(run.name.start)) ?? 0n : 0n;
+      if (inherited & 1n && !resolveNotes.has(name)) {
         const source = span, decoder = new TextDecoder("utf-8", {ignoreBOM: true});
         span = await retain((async function* () {
           for await (const bytes of read(source)) yield encoder.encode(decoder.decode(bytes, {stream: true}).toUpperCase());
@@ -390,7 +391,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const id = linked && await xml.attribute(linked, "id");
           if (id) uri = await hyperlinks.get(await retain(xml.xml.value(id, true)));
         }
-        if (inherited & 16n || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri?.size || math || pageField) {
+        const reference = resolveNotes.has(name) ? rtfSuperscript(size ?? 11, bold, italic, fontFamily ?? "Helvetica") : undefined;
+        if (inherited & 16n || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri?.size || math || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : undefined;
           const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
@@ -400,7 +402,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[87] = underline;
           bytes[88] = Number(highlight);
           bytes[89] = fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
-          bytes[90] = Number(Boolean(inherited & 16n) && !(inherited & 1n));
+          bytes[90] = Number(Boolean(inherited & 16n) && !(inherited & 1n) && !reference);
+          if (reference) {
+            bytes[90] |= 64;
+            view.setFloat64(64, reference.baselineRise);
+            view.setFloat64(72, reference.size);
+          }
           if (pageField === "PAGE") {
             bytes[90] |= 8;
             view.setFloat64(48, run.name.start);
@@ -847,7 +854,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (kind === "footnote" && previous || await value(xml, reference, "customMarkFollows")) throw new Error(`Unsupported DOCX ${kind} reference`);
           remainingNotes--;
           if (previous) return previous;
-          const marker = `[${formatCounter(++resolvedNotes, kind === "endnote" ? "lowerRoman" : "decimal")}]`, markerSpan = await literal(marker);
+          const marker = formatCounter(++resolvedNotes, kind === "endnote" ? "lowerRoman" : "decimal"), markerSpan = await literal(marker);
           await used.set(key, markerSpan);
           if (kind === "endnote") {
             const content = await retain((async function* () { yield encoder.encode(marker + " "); yield* read(note); })());

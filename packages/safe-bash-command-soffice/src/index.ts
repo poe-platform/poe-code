@@ -276,7 +276,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       };
       visit(note);
       if (markers !== 1) throw new Error(`Invalid DOCX ${kind} marker`);
-      const number = usedNotes.size + 1, marker = `[${formatCounter(number, kind === "endnote" ? "lowerRoman" : "decimal")}]`;
+      const number = usedNotes.size + 1, marker = formatCounter(number, kind === "endnote" ? "lowerRoman" : "decimal");
       usedNotes.set(id, marker);
       let text = marker + " ";
       const styles: NonNullable<DocBlock["styles"]> = [];
@@ -531,7 +531,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           text += value;
         }
         else if (pdf && resolveNotes.has(run.localName)) {
-          text += resolveNotes.get(run.localName)!(run);
+          const marker = resolveNotes.get(run.localName)!(run);
+          styles.push({start: text.length, end: text.length + marker.length, bold, italic, fontFamily, strike, underline, underlineColor, color, highlight, uri,
+            ...rtfSuperscript(size ?? (kind === "heading" ? 18 : 11), bold, italic, fontFamily ?? "Helvetica")});
+          text += marker;
           if (pendingFootnotes.length * 15 > height) throw new Error("Unsupported DOCX footnotes: notes do not fit on page");
         }
         else if (run.localName === "br" && ["page", "column"].includes(attribute(run, "type") ?? "")) { flush(); blocks.push({kind: attribute(run, "type") === "column" ? "columnBreak" : "pageBreak"}); }

@@ -50,10 +50,10 @@ for (const mode of modes) {
     assert.equal(result.exitCode, 0, diagnostic);
     const pdf = PdfDocument.load(output);
     assert.equal(pdf.pageCount, crowded ? 3 : 2);
-    if (crowded) assert.ok(!pdf.getPage(0).extractText().includes("[1]"));
+    if (crowded) assert.ok(!pdf.getPage(0).extractText().includes("1"));
     for (let index = 0; index < 2; index++) {
       const page = pdf.getPage(index + (crowded ? 1 : 0)), text = page.extractText();
-      const marker = `[${index + 1}]`;
+      const marker = String(index + 1);
       assert.ok(text.includes(index ? "Second result." : "Result confirmed."));
       assert.equal(text.split(marker).length - 1, 2, text);
       assert.ok(text.includes(index ? "Second evidence." : "Evidence verified by Ada."), text);
@@ -80,8 +80,8 @@ for (const mode of modes) {
     const pdf = PdfDocument.load(output);
     assert.equal(pdf.pageCount, 1);
     const page = pdf.getPage(0), text = page.extractText();
-    assert.ok(text.includes("Result confirmed.[1]"), text);
-    assert.ok(text.includes("[1] Evidence verified by Ada."), text);
+    assert.ok(text.includes("Result confirmed.1"), text);
+    assert.ok(text.includes("1 Evidence verified by Ada."), text);
     assert.ok(page.evaluateDisplayList().glyphs.some(glyph => glyph.baselineY === 72));
   });
   it(`keeps two notes below body and above a footer (${mode})`, async () => {
@@ -94,7 +94,7 @@ for (const mode of modes) {
     const pdf = PdfDocument.load(output);
     assert.equal(pdf.pageCount, 1);
     const page = pdf.getPage(0), text = page.extractText();
-    for (const expected of ["[1] Evidence verified by Ada.", "[2] Second evidence.", "Company footer"]) assert.ok(text.includes(expected), text);
+    for (const expected of ["1 Evidence verified by Ada.", "2 Second evidence.", "Company footer"]) assert.ok(text.includes(expected), text);
     const baselines = [...new Set(page.evaluateDisplayList().glyphs.map(glyph => glyph.baselineY))].sort((a,b) => a-b);
     assert.ok(baselines[1]! - baselines[0]! >= 20);
     assert.equal(baselines[2]! - baselines[1]!, 15);

@@ -444,7 +444,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       firstParagraph ??= blocks.snapshot().count;
       lastParagraph = blocks.snapshot().count;
       if (list?.bullet || list?.numbering) await blocks.setOdtList(list);
-      await blocks.paragraph(span, heading, span.styles, -span.trim, properties.alignment, list?.indent ?? {...properties.indent, firstLine: firstParagraph === lastParagraph ? properties.indent.firstLine : 0}, stops);
+      await blocks.paragraph(span, heading, span.styles, -span.trim, properties.alignment, {...properties.indent, ...(list?.indent ?? {firstLine: firstParagraph === lastParagraph ? properties.indent.firstLine : 0})}, stops);
       await blocks.setParagraphFill(lastParagraph, blocks.snapshot().count, properties.background);
       if (list) element.list = {label: "", indent: {left: list.indent.left, firstLine: 0}, tabStops: []};
       if (textFrame) textFrame.first = false;

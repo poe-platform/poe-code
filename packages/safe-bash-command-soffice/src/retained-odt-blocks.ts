@@ -22,6 +22,7 @@ import { retainOdtNoteDefaults } from "./retained-odt-note-defaults.js";
 import { retainOdtSpacing } from "./retained-odt-spacing.js";
 import { retainOdtLists, type OdtListElement } from "./retained-odt-lists.js";
 import { retainOdtInsertions } from "./retained-odt-insertions.js";
+import { odfLineMarker } from "./odf-line-marker.js";
 import { odfStrokeDash } from "./odf-stroke-dash.js";
 import { odtLength } from "./odt-length.js";
 import { odtFramePosition } from "./odt-frame-position.js";
@@ -65,14 +66,14 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     return value + decoder.decode();
   };
   const pageStyles = new SpanMap(storage, signal), rowStyles = new SpanMap(storage, signal);
-  const strokeDashes = new SpanMap(storage, signal);
+  const strokeDashes = new SpanMap(storage, signal), markers = new SpanMap(storage, signal);
   const graphicStyles = new SpanMap(storage, signal), cellStyles = new SpanMap(storage, signal), tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal);
   let defaultCellBorders = new Map<string, string>();
   let defaultVerticalAlign: string | undefined, defaultCellVerticalAlign: string | undefined;
   let defaultMinimumRowHeight: number | undefined;
   let defaultFill: {fill?: string | undefined; fillColor?: string | undefined; opacity?: string | undefined} = {};
   let defaultCellFill: typeof defaultFill = {};
-  let defaultStroke: {stroke?: string | undefined; strokeColor?: string | undefined; strokeWidth?: string | undefined; strokeOpacity?: string | undefined; strokeDash?: string | undefined; strokeLinejoin?: string | undefined; strokeLinecap?: string | undefined} = {};
+  let defaultStroke: {stroke?: string | undefined; strokeColor?: string | undefined; strokeWidth?: string | undefined; strokeOpacity?: string | undefined; strokeDash?: string | undefined; strokeLinejoin?: string | undefined; strokeLinecap?: string | undefined; markerStart?: string | undefined; markerEnd?: string | undefined; markerStartWidth?: string | undefined; markerEndWidth?: string | undefined; markerStartCenter?: string | undefined; markerEndCenter?: string | undefined} = {};
   let styleCount = 0, defaults: OdtImageMargins = {}, defaultPadding: OdtImageMargins = {}, defaultCellPadding: OdtImageMargins = {};
   const key = async (name: string) => {
     const bytes = new TextEncoder().encode(name);
@@ -80,6 +81,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   };
   for (const source of [definitions, index]) {
     if (!source) continue;
+    for await (const marker of source.elements(0, source.count, ["marker"], true)) {
+      const name = await attribute(marker, "name", 4096, source);
+      const path = await attribute(marker, "d", 4096, source), viewBox = await attribute(marker, "viewBox", 256, source);
+      if (name === undefined || path === undefined || viewBox === undefined) continue;
+      // ViewBox origin translation cancels when docking by the polygon's own bounds.
+      await markers.set(await key(name), await key(path));
+    }
     for await (const dash of source.elements(0, source.count, ["stroke-dash"], true)) {
       const name = await attribute(dash, "name", 4096, source);
       if (name === undefined) continue;
@@ -141,8 +149,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (family !== "graphic" && family !== "table-cell" && family !== "drawing-page") continue;
       const attributes = new Map<string, string>();
       for await (const properties of source.elements(style.open + 1, style.end, family === "table-cell" ? ["table-cell-properties", "graphic-properties"] : [`${family}-properties`], true)) {
-        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "background-color", "opacity", "stroke", "stroke-color", "stroke-width", "stroke-opacity", "stroke-dash", "stroke-linejoin", "stroke-linecap", "textarea-vertical-align", "vertical-align", "border", "border-top", "border-right", "border-bottom", "border-left", "visibility"]) {
-          const value = await attribute(properties, name, name === "stroke-dash" ? 4096 : 64, source);
+        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "background-color", "opacity", "stroke", "stroke-color", "stroke-width", "stroke-opacity", "stroke-dash", "stroke-linejoin", "stroke-linecap", "marker-start", "marker-end", "marker-start-width", "marker-end-width", "marker-start-center", "marker-end-center", "textarea-vertical-align", "vertical-align", "border", "border-top", "border-right", "border-bottom", "border-left", "visibility"]) {
+          const value = await attribute(properties, name, ["stroke-dash", "marker-start", "marker-end"].includes(name) ? 4096 : 64, source);
           if (value !== undefined) attributes.set(name, value);
         }
       }
@@ -154,7 +162,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         fill.fill ??= background === "transparent" ? "none" : "solid";
         if (background !== "transparent") fill.fillColor ??= background;
       }
-      const stroke = {stroke: attributes.get("stroke"), strokeColor: attributes.get("stroke-color"), strokeWidth: attributes.get("stroke-width"), strokeOpacity: attributes.get("stroke-opacity"), strokeDash: attributes.get("stroke-dash"), strokeLinejoin: attributes.get("stroke-linejoin"), strokeLinecap: attributes.get("stroke-linecap")};
+      const stroke = {stroke: attributes.get("stroke"), strokeColor: attributes.get("stroke-color"), strokeWidth: attributes.get("stroke-width"), strokeOpacity: attributes.get("stroke-opacity"), strokeDash: attributes.get("stroke-dash"), strokeLinejoin: attributes.get("stroke-linejoin"), strokeLinecap: attributes.get("stroke-linecap"), markerStart: attributes.get("marker-start"), markerEnd: attributes.get("marker-end"), markerStartWidth: attributes.get("marker-start-width"), markerEndWidth: attributes.get("marker-end-width"), markerStartCenter: attributes.get("marker-start-center"), markerEndCenter: attributes.get("marker-end-center")};
       const margins = odtGraphicMargins(attributes);
       const padding = odtGraphicMargins(new Map([...attributes].filter(([name]) => name.startsWith("padding")).map(([name, value]) => [name.replace("padding", "margin"), value])));
       if (await source.name(style.name) === "default-style") {
@@ -235,11 +243,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as typeof paint & {parent?: string};
       paint.fill ??= style.fill; paint.fillColor ??= style.fillColor; paint.opacity ??= style.opacity;
       paint.stroke ??= style.stroke; paint.strokeColor ??= style.strokeColor; paint.strokeWidth ??= style.strokeWidth; paint.strokeOpacity ??= style.strokeOpacity; paint.strokeDash ??= style.strokeDash; paint.strokeLinejoin ??= style.strokeLinejoin; paint.strokeLinecap ??= style.strokeLinecap;
+      for (const field of ["markerStart", "markerEnd", "markerStartWidth", "markerEndWidth", "markerStartCenter", "markerEndCenter"] as const) paint[field] ??= style[field];
       name = style.parent;
     }
     // Impress object defaults apply only after authored styles and document defaults.
     paint.fill ??= defaultFill.fill ?? "solid"; paint.fillColor ??= defaultFill.fillColor ?? "#729fcf"; paint.opacity ??= defaultFill.opacity;
     paint.stroke ??= defaultStroke.stroke; paint.strokeColor ??= defaultStroke.strokeColor; paint.strokeWidth ??= defaultStroke.strokeWidth; paint.strokeOpacity ??= defaultStroke.strokeOpacity; paint.strokeDash ??= defaultStroke.strokeDash; paint.strokeLinejoin ??= defaultStroke.strokeLinejoin; paint.strokeLinecap ??= defaultStroke.strokeLinecap;
+    for (const field of ["markerStart", "markerEnd", "markerStartWidth", "markerEndWidth", "markerStartCenter", "markerEndCenter"] as const) paint[field] ??= defaultStroke[field];
     return paint;
   };
   const stroke = (paint: typeof defaultStroke) => {
@@ -268,7 +278,17 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     const end = {x: odtLength(await attribute(element, "x2") ?? "0pt"), y: odtLength(await attribute(element, "y2") ?? "0pt")};
     const transform = await attribute(element, "transform", 4096);
     if (transform) odfDrawTransform([start, end], transform);
-    await blocks.addLine({x1: start.x, y1: start.y, x2: end.x, y2: end.y, ...paint, opacity, cap: style.strokeLinecap === "round" ? 1 : style.strokeLinecap === "square" ? 2 : 0, dash: await strokeDash(style, paint.width)});
+    const marker = async (name: string | undefined, width: string | undefined, center: string | undefined, head: typeof start, tail: typeof start) => {
+      if (!name) return;
+      const path = await markers.get(await key(name));
+      if (!path) return;
+      const size = odtLength(width ?? "0.2cm");
+      if (size < 0 || center !== undefined && center !== "true" && center !== "false") throw new Error("Invalid ODF line marker style");
+      return odfLineMarker(new TextDecoder().decode(await storage.read(path.position, path.size)), size, center === "true", head, tail);
+    };
+    const startMarker = await marker(style.markerStart, style.markerStartWidth, style.markerStartCenter, start, end);
+    const endMarker = await marker(style.markerEnd, style.markerEndWidth, style.markerEndCenter, end, start);
+    await blocks.addLine({startMarker, endMarker, x1: start.x, y1: start.y, x2: end.x, y2: end.y, ...paint, opacity, cap: style.strokeLinecap === "round" ? 1 : style.strokeLinecap === "square" ? 2 : 0, dash: await strokeDash(style, paint.width)});
   };
   const rectangle = async (element: OfficeElement) => {
     const paint = await graphicPaint(element);

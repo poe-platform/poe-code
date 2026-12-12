@@ -1,6 +1,6 @@
 import type { FootnoteLine } from "./docx-footnotes.js";
 import type { OdpCellBorders } from "./odp-cell-borders.js";
-import type { RetainedEllipse } from "./retained-blocks.js";
+import type { RetainedEllipse, RetainedLine } from "./retained-blocks.js";
 import { docxPageNumberFormats, docxMarginNames, type DocxPageSize } from "./docx-page-size.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import {docxMathSize} from "./docx-math.js";
@@ -470,18 +470,25 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const kind = await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4));
     return kind === 4n ? "always" : kind === 5n ? "before" : kind === 6n ? "column" : undefined;
   }
-  async addLine(line: {x1: number; y1: number; x2: number; y2: number; width: number; color: number; opacity: number; cap: number; dash: number[]}): Promise<void> {
-    const bytes = new Uint8Array(56 + line.dash.length * 8), view = new DataView(bytes.buffer);
-    for (const [index, value] of [line.x1, line.y1, line.x2, line.y2, line.width, line.color, line.opacity, ...line.dash].entries()) view.setFloat64(index * 8, value);
+  async addLine(line: RetainedLine): Promise<void> {
+    let markerPosition = 0, markerSize = 0;
+    if (line.startMarker || line.endMarker) {
+      const markers = new TextEncoder().encode(JSON.stringify({startMarker: line.startMarker, endMarker: line.endMarker}));
+      markerPosition = await this.storage.append(markers); markerSize = markers.length;
+    }
+    const bytes = new Uint8Array(72 + line.dash.length * 8), view = new DataView(bytes.buffer);
+    for (const [index, value] of [line.x1, line.y1, line.x2, line.y2, line.width, line.color, line.opacity, markerPosition, markerSize, ...line.dash].entries()) view.setFloat64(index * 8, value);
     await this.record(8, await this.storage.append(bytes), line.dash.length, line.cap);
   }
-  async line(snapshot: RetainedTextSnapshot, index: number) {
+  async line(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedLine | undefined> {
     const block = (snapshot.firstBlock + index) * 4;
     if (await this.blocks.get(BigInt(block)) !== 8n) return undefined;
     const count = Number(await this.blocks.get(BigInt(block + 2)));
-    const bytes = await this.storage.read(Number(await this.blocks.get(BigInt(block + 1))), 56 + count * 8);
+    const bytes = await this.storage.read(Number(await this.blocks.get(BigInt(block + 1))), 72 + count * 8);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    return {x1: view.getFloat64(0), y1: view.getFloat64(8), x2: view.getFloat64(16), y2: view.getFloat64(24), width: view.getFloat64(32), color: view.getFloat64(40), opacity: view.getFloat64(48), cap: Number(await this.blocks.get(BigInt(block + 3))), dash: Array.from({length: count}, (_, at) => view.getFloat64(56 + at * 8))};
+    const markers: Pick<RetainedLine, "startMarker" | "endMarker"> = view.getFloat64(64)
+      ? JSON.parse(new TextDecoder().decode(await this.storage.read(view.getFloat64(56), view.getFloat64(64)))) : {};
+    return {x1: view.getFloat64(0), y1: view.getFloat64(8), x2: view.getFloat64(16), y2: view.getFloat64(24), width: view.getFloat64(32), color: view.getFloat64(40), opacity: view.getFloat64(48), cap: Number(await this.blocks.get(BigInt(block + 3))), dash: Array.from({length: count}, (_, at) => view.getFloat64(72 + at * 8)), ...markers};
   }
   async addEllipse(ellipse: RetainedEllipse): Promise<void> {
     const dash = ellipse.stroke?.dash ?? [];

@@ -220,7 +220,24 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await pdf.append(`q\n${color} RG\n`);
         if (line.opacity < 1) await pdf.strokeOpacity(line.opacity);
         await pdf.append(`${line.cap} J\n[${line.dash.join(" ")}] 0 d\n`);
-        await pdf.append(`${line.width} w\n${line.x1} ${height - line.y1} m\n${line.x2} ${height - line.y2} l\nS\nQ\n`);
+        const length = Math.hypot(line.x2 - line.x1, line.y2 - line.y1);
+        const start = Math.min(length, line.startMarker?.inset ?? 0), end = Math.min(length, line.endMarker?.inset ?? 0);
+        const dx = length ? (line.x2 - line.x1) / length : 0, dy = length ? (line.y2 - line.y1) / length : 0;
+        if (start + end <= length)
+          await pdf.append(`${line.width} w\n${line.x1 + dx * start} ${height - line.y1 - dy * start} m\n${line.x2 - dx * end} ${height - line.y2 + dy * end} l\nS\n`);
+        if (line.startMarker || line.endMarker) {
+          await pdf.append(`${color} rg\n`);
+          if (line.opacity < 1) await pdf.fillOpacity(line.opacity);
+          for (const marker of [line.startMarker, line.endMarker]) {
+            if (!marker) continue;
+            for (const [index, point] of marker.points.entries()) {
+              if (point.move && index) await pdf.append("h\n");
+              await pdf.append(`${point.x} ${height - point.y} ${point.move ? "m" : "l"}\n`);
+            }
+            await pdf.append("h\nf*\n");
+          }
+        }
+        await pdf.append("Q\n");
       }
       continue;
     }

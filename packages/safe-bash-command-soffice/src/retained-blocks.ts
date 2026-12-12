@@ -18,6 +18,18 @@ export interface RetainedParagraphBox {
   padding: Partial<Record<"top" | "right" | "bottom" | "left", number>>;
 }
 
+export interface RetainedLineMarker {
+  points: {x: number; y: number; move: boolean}[];
+  inset: number;
+}
+
+export interface RetainedLine {
+  x1: number; y1: number; x2: number; y2: number;
+  width: number; color: number; opacity: number; cap: number; dash: number[];
+  startMarker?: RetainedLineMarker | undefined;
+  endMarker?: RetainedLineMarker | undefined;
+}
+
 export interface RetainedTextBlocks {
   readonly slidesAndNotes?: boolean;
   readonly documentKeywords?: {position: number; size: number} | undefined;
@@ -58,7 +70,7 @@ export interface RetainedTextBlocks {
   direction?(snapshot: RetainedTextSnapshot, index: number): Promise<"ltr" | "rtl">;
   pageBreak?(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | "column" | undefined>;
   styles?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<{ start: number; length: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; autoKerning?: boolean | undefined; preserveSpace?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; sourceFontFamily?: string | undefined; strike?: boolean | "double"; fontStrike?: boolean | undefined; underline?: number | undefined; revision?: boolean | undefined; underlineOffset?: number | undefined; underlineColor?: string | undefined; color?: string | undefined; highlight?: boolean | string | undefined; size?: number | undefined; baselineRise?: number | undefined; presentationMarker?: boolean; escapementSize?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: {position: number; size: number} | undefined; pageField?: false | "PAGE" | "NUMPAGES" | undefined; pageFieldFormat?: string | undefined; pageFieldSource?: number | undefined; math?: DocxMathBox | undefined; image?: RetainedImage | undefined }>;
-  line?(snapshot: RetainedTextSnapshot, index: number): Promise<{x1: number; y1: number; x2: number; y2: number; width: number; color: number; opacity: number; cap: number; dash: number[]} | undefined>;
+  line?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedLine | undefined>;
   ellipse?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedEllipse | undefined>;
   rectangle?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedRectangle | undefined>;
   image?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedImage | undefined>;

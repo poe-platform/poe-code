@@ -75,6 +75,13 @@ it("retains processors, type-aware parsers and unsupported rules on ESLint", () 
     })
   ).toBe(false);
 });
+it.each([1, "warn"])("keeps unsupported warning rules on ESLint with severity %s", (severity) => {
+  const state = fixture(true);
+  expect(state.backend.admit({
+    ...state.subject,
+    configuration: { ...state.subject.configuration, rules: { "custom/rule": [severity] } }
+  })).toBe(false);
+});
 it("confirms positive native diagnostics through ESLint with original bytes", async () => {
   const state = fixture();
   state.invoke.mockResolvedValueOnce({

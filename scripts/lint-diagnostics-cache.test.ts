@@ -1,4 +1,5 @@
 import { createFsFromVolume, Volume } from "memfs";
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createCheckCache } from "./check-cache.mjs";
 import { createLintDiagnosticsCache } from "./lint-diagnostics-cache.mjs";
@@ -13,6 +14,22 @@ function fixture() {
 }
 
 describe("lint diagnostic caching", () => {
+  it.each([false, true])("rejects pre-warning-fix false-clean receipts (batch: %s)", (batchMode) => {
+    const { store, subject, result } = fixture();
+    const salt = "tool-versions";
+    const configurationKey = createHash("sha256").update(JSON.stringify(subject.configuration)).digest("hex");
+    const key = createHash("sha256").update(salt).update(configurationKey)
+      .update("src/unit.ts").update(subject.bytes).digest("hex");
+    store.write(key, { success: true, result });
+    const indexKey = createHash("sha256").update("lint-diagnostics-index-v1\0" + salt).digest("hex");
+    store.write(indexKey, { success: true, keys: [key] });
+    const cache = createLintDiagnosticsCache({ root: "/repo", store, salt, batchMode });
+    expect(cache.read(subject)).toBeNull();
+    cache.save(subject, result);
+    cache.flush();
+    expect(createLintDiagnosticsCache({ root: "/repo", store, salt, batchMode }).read(subject))
+      .toMatchObject(result);
+  });
   it("reads current files on a warm run and rejects changed source", async () => {
     const fileSystem = createFsFromVolume(new Volume());
     const diagnosticsCache = createLintDiagnosticsCache({ root, salt: "tools", store: createCheckCache({ directory: "/cache", fileSystem }) });

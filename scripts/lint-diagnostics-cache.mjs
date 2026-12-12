@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 
 export function createLintDiagnosticsCache({ root, store, salt, batchMode = false }) {
+  // Receipts from before native warning coverage can incorrectly mark files clean.
+  salt = createHash("sha256").update("lint-diagnostics-v2\0").update(salt).digest("hex");
   const configurations = new WeakMap();
   const indexKey = createHash("sha256").update("lint-diagnostics-index-v1\0" + salt).digest("hex");
   const indexRecord = batchMode ? store.read(indexKey) : null;

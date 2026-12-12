@@ -20,7 +20,7 @@ export function createNativeLintBackend({ root, fileSystem = fs, catalogue, invo
     const rules = {};
     for (const [name, setting] of Object.entries(configuration.rules ?? {})) {
       const values = Array.isArray(setting) ? setting : [setting];
-      if (values[0] === 0 || values[0] === "off" || (fileSystem === fs && (values[0] === 1 || values[0] === "warn"))) continue;
+      if (values[0] === 0 || values[0] === "off") continue;
       // Module syntax parsing already rejects legacy octal literals.
       if (name === "no-octal" || name === "no-dupe-args") continue;
       const scope = name.startsWith("@typescript-eslint/") ? "typescript" : "eslint";

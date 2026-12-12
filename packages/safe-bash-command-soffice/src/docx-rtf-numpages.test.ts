@@ -7,7 +7,7 @@ import { createSofficeCommand, createStoredZipArchive } from "./index.js";
 
 const encoder = new TextEncoder(), decoder = new TextDecoder();
 const fixture = new Uint8Array(await readFile(new URL("./fixtures/docx-rtf-numpages.docx", import.meta.url)));
-const run = (text: string) => `<w:r><w:t>${text}</w:t></w:r>`;
+const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
 function source(pages: number, complex: boolean) {
   const field = complex ? '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> NUMPAGES </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' + run("99") + '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : `<w:fldSimple w:instr="NUMPAGES">${run("99")}</w:fldSimple>`;
   return createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${Array.from({length: pages}, () => `<w:p>${run("Value: ")}${field}${run(" end")}</w:p>`).join('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')}</w:body></w:document>`)});
@@ -37,7 +37,7 @@ for (const [name, input, pages] of [["reported fixture", fixture, 2], ["three-pa
         const rtf = decoder.decode(await readFuseFile(fs, "/input.rtf"));
         assert.equal(rtf.split("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt }}").length - 1, pages, rtf);
         assert.equal(rtf.split("\\page\n").length - 1, pages - 1, rtf);
-        assert.equal(rtf.split("Value: ").length - 1, pages);
+        assert.equal(rtf.split("Value:").length - 1, pages);
         assert.ok(!rtf.includes("99"), rtf);
       } else {
         if (mode === "cancel publication") await assert.rejects(async () => result);

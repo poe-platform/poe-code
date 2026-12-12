@@ -73,6 +73,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly tableBorders: IntegerTable;
   private readonly cells: IntegerTable;
   private readonly cellLayouts: IntegerTable;
+  private readonly cellParagraphs: IntegerTable;
   private readonly cellAlignments: IntegerTable;
   private readonly cellBorders: IntegerTable;
   private readonly cellVerticals: IntegerTable;
@@ -96,6 +97,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.images = new IntegerTable(storage);
     this.cellImages = new IntegerTable(storage);
     this.cellLayouts = new IntegerTable(storage);
+    this.cellParagraphs = new IntegerTable(storage);
     this.cellAlignments = new IntegerTable(storage);
     this.cellBorders = new IntegerTable(storage);
     this.cellVerticals = new IntegerTable(storage);
@@ -467,6 +469,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   }
   cellBorderModel?: "separating" | "collapsing" | undefined;
   beginTable(): void { this.tableFirst = this.rowCount; this.columns = 0; }
+  async setCellParagraphs(span: SofficeSnapshot): Promise<void> {
+    await this.cellParagraphs.set(BigInt(this.cellCount * 2), BigInt(span.position));
+    await this.cellParagraphs.set(BigInt(this.cellCount * 2 + 1), BigInt(span.size));
+  }
   async cell(span: SofficeSnapshot & {styles?: SofficeSnapshot; trim?: number; alignments?: SofficeSnapshot}, numeric = false, text = !numeric, fill?: string, direction?: "tbRl" | "btLr", layout?: SofficeSnapshot, vertical?: DocxCellVertical, colSpan = 1, borders?: OdpCellBorders, rowSpan = 1): Promise<void> {
     if (borders) {
       const bytes = new TextEncoder().encode(JSON.stringify(borders));
@@ -623,6 +629,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const cellColSpans = this.cellColSpans, cellBorders = this.cellBorders;
     const hasCellBorders = !!await cellBorders.get((await rowTable.get(BigInt(first * 4)) ?? 0n) * 2n + 1n);
     const cellAlignments = this.cellAlignments;
+    const cellParagraphs = this.cellParagraphs;
     const cellLayouts = this.cellLayouts, cellVerticals = this.cellVerticals, storage = this.storage, signal = this.signal;
     const indentPointer = await this.tableIndents.get(BigInt(snapshot.firstBlock + index));
     const indentBytes = indentPointer === undefined ? undefined : await storage.read(Number(indentPointer), 8);
@@ -643,6 +650,17 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           signal.throwIfAborted();
           const bytes = await storage.read(position + offset, 16), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
           yield {start: Math.max(0, view.getFloat64(0) - trim), factor: view.getFloat64(8)};
+        }
+      },
+      async *sourceParagraphs(row, column) {
+        const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
+        const position = Number(await cellParagraphs.get(BigInt(cell * 2))), size = Number(await cellParagraphs.get(BigInt(cell * 2 + 1)) ?? 0n);
+        for (let offset = 0; offset < size; offset += 40) {
+          signal.throwIfAborted();
+          const bytes = await storage.read(position + offset, 40), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+          const alignment = view.getFloat64(32);
+          yield {text: read(view.getFloat64(0), view.getFloat64(8)), styles: readStyles(view.getFloat64(16), view.getFloat64(24), 0),
+            alignment: alignment === 1 ? "center" as const : alignment === 2 ? "right" as const : alignment === 3 ? "both" as const : "left" as const};
         }
       },
       async *paragraphs(row, column, width) {

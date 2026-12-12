@@ -47,8 +47,8 @@ for (const route of ["command", "file"] as const) {
     const complex = '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PA</w:instrText></w:r>' +
       '<w:r><w:instrText>GE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
       '<w:r><w:t>99</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>';
-    const rtf = await convert(docx('<w:p><w:r><w:t>Before 99 </w:t></w:r>' + simple + complex +
-      '<w:r><w:t> after café</w:t></w:r></w:p>' +
+    const rtf = await convert(docx('<w:p><w:r><w:t xml:space="preserve">Before 99 </w:t></w:r>' + simple + complex +
+      '<w:r><w:t xml:space="preserve"> after café</w:t></w:r></w:p>' +
       `<w:tbl><w:tblGrid><w:gridCol w:w="4320"/></w:tblGrid><w:tr><w:tc><w:p>${simple}</w:p></w:tc></w:tr></w:tbl>`), route);
     assert.equal(rtf.split(field).length - 1, 3, rtf);
     let text = "";

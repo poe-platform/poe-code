@@ -41,7 +41,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       for (let row = 0; row < table.rows; row++) {
         const cells = await table.cells(row);
         for (let column = 0; column < cells; column++) {
-          for await (const run of table.styles!(row, column)) {
+          for await (const paragraph of table.sourceParagraphs!(row, column)) for await (const run of paragraph.styles) {
             await yieldTurn(signal);
             if (run.sourceFontFamily) await fontId(run.sourceFontFamily);
           }
@@ -90,7 +90,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     if (table) {
       for (let row = 0; row < table.rows; row++) {
         const cells = await table.cells(row);
-        for (let column = 0; column < cells; column++) await palette(table.styles!(row, column));
+        for (let column = 0; column < cells; column++) for await (const paragraph of table.sourceParagraphs!(row, column)) await palette(paragraph.styles);
       }
     } else await palette(document.styles(snapshot, block));
   }
@@ -223,8 +223,15 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           await append(`\\cellx${Math.round(width * 20)}`);
         }
         for (let column = 0; column < cells; column++) {
-          await append("{\\pard\\plain\\intbl ");
-          await content(table.streamCell(row, column), table.styles!(row, column));
+          await append("{");
+          let first = true;
+          for await (const paragraph of table.sourceParagraphs!(row, column)) {
+            if (!first) await append("\\par\n");
+            first = false;
+            await append(`\\pard\\plain\\intbl\\${paragraph.alignment === "center" ? "qc" : paragraph.alignment === "right" ? "qr" : paragraph.alignment === "both" ? "qj" : "ql"} `);
+            await content(paragraph.text, paragraph.styles);
+          }
+          if (first) await append("\\pard\\plain\\intbl ");
           await append("\\cell}");
         }
         await append("\\row}\n");

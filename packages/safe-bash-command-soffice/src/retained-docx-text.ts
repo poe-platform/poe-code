@@ -1297,7 +1297,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   fill = docxShading(await attribute("val"), await attribute("fill"), await attribute("color"), themed, "cell");
                 }
               }
-              const layout = await retainDocxCell(xml, cell, storage, signal, block, paragraphProperties?.alignments, paragraph => text(paragraph, true));
+              const paragraphs = new RetainedSpans(storage, signal);
+              const retainParagraph = async (paragraph: OfficeElement) => {
+                const span = await text(paragraph, true), bytes = new Uint8Array(40), view = new DataView(bytes.buffer);
+                [span.position, span.size, span.styles?.position ?? 0, span.styles?.size ?? 0,
+                  Number(await paragraphProperties?.alignments.get(BigInt(paragraph.first)) ?? 0n)].forEach((value, index) => view.setFloat64(index * 8, value));
+                await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
+                return span;
+              };
+              const layout = await retainDocxCell(xml, cell, storage, signal, block, paragraphProperties?.alignments, retainParagraph);
+              if (!layout) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"])) await retainParagraph(paragraph);
+              await documentBlocks.setCellParagraphs(await paragraphs.finish());
               const cellText = layout ? {position: 0, size: 0} : await text(cell, true);
               await addImages(cell, true);
               await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical, colSpan); cells += colSpan;

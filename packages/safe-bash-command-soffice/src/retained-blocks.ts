@@ -76,6 +76,7 @@ export interface RetainedTable {
   readonly indent?: number;
   readonly alignment?: "left" | "center" | "right";
   images?(row: number, column: number): AsyncIterable<RetainedImage & {readonly textOffset: number}>;
+  sourceParagraphs?(row: number, column: number): AsyncIterable<{alignment: "left" | "center" | "right" | "both"; text: AsyncIterable<Uint8Array>; styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>}>;
   paragraphs?(row: number, column: number, width: number): AsyncIterable<{left: number; top: number; height?: number; continuation?: boolean; inset?: number; text: AsyncIterable<Uint8Array>; styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>}>;
   cells(row: number): Promise<number>;
   colSpan?(row: number, column: number): Promise<number>;

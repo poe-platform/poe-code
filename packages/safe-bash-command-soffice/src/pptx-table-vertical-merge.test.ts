@@ -48,8 +48,8 @@ it('preserves the supplied vertical merge fixture', async () => {
     assert.deepEqual(await readFuseFile(fs,'/input.pptx'),input);
     const display=PdfDocument.load(await readFuseFile(fs,'/input.pdf')).getPage(0).evaluateDisplayList();
     const edges=display.paths.filter(path=>path.strokeColor).map(path=>path.segments);
-    assert.ok(edges.some(edge=>JSON.stringify(edge)===JSON.stringify([{kind:'move',x:216,y:396},{kind:'line',x:360,y:396}])), 'right cells retain the divider');
-    assert.ok(edges.some(edge=>JSON.stringify(edge)===JSON.stringify([{kind:'move',x:72,y:324},{kind:'line',x:72,y:468}])), 'left border spans both rows');
+    assert.ok(edges.some(edge=>JSON.stringify(edge)===JSON.stringify([{kind:'move',x:214.675,y:396},{kind:'line',x:361.325,y:396}])), 'right cells retain the divider');
+    assert.ok(edges.some(edge=>JSON.stringify(edge)===JSON.stringify([{kind:'move',x:72,y:322.675},{kind:'line',x:72,y:469.325}])), 'left border spans both rows');
     assert.equal(edges.some(edge=>edge.some(point=>point.kind==='line'&&point.y===396&&point.x<216)),false,'no divider crosses the merged column');
   } finally {await fs.destroy();}
 });

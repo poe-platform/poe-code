@@ -473,42 +473,70 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       }
       cellParagraph+=count;rowTop=bottom;await yieldTurn(signal);
     }
-    if(borderRows)for(let record=0;record<borderRows.count;record++){
-      const [row,top,bottom,first]=await borderRows.get(record),count=await table.cells(row!);
-      const aboveCount=row!>0?await table.cells(row!-1):0,belowCount=row!+1<table.rows?await table.cells(row!+1):0;
-      let left=x!,previousCell: number | undefined;
-      for(let cell=0;cell<count;cell++){
-        const cellWidth=await cellWidthAt(cell,count,first!);
-        if(!cellWidth)continue;
-        const span=(await slide.cellLayouts.get(first!+cell))[6]!;
-        const [verticalSpan]=await slide.cellSpans.get(first!+cell);
-        if(!verticalSpan){previousCell=cell;left+=cellWidth;continue;}
-        let cellBottom=bottom!;
-        for(let next=row!+1;next<Math.min(table.rows,row!+verticalSpan);next++){
-          cellBottom-=(await measuredRows.get(next))[0]!;
-          await yieldTurn(signal);
-        }
-        const borders=await slide.cellBorders.get(first!+cell);
-        const edge=async(side:number,neighbor:number|undefined,opposite:number,x1:number,y1:number,x2:number,y2:number)=>{
-          let color=borders[side*2]!,weight=borders[side*2+1]!;
-          if(neighbor!==undefined){
-            const adjacent=await slide.cellBorders.get(neighbor),paint=adjacent[opposite*2]!,size=adjacent[opposite*2+1]!;
-            const authored=!Number.isNaN(color)||!Number.isNaN(weight),other=!Number.isNaN(paint)||!Number.isNaN(size);
-            // An authored edge supersedes the fallback. Visible neighboring edges
-            // survive noFill; competing visible edges use the greater width.
-            if(other&&(!authored||(color<0&&paint>=0)||(paint>=0&&color>=0&&size>weight))){color=paint;weight=size;}
+    if(borderRows){
+      const borderEdges=new SlideRecords(storage,11);
+      const horizontalJunctions=new IntegerTable(storage),verticalJunctions=new IntegerTable(storage);
+      const junction=(row:number,column:number)=>(BigInt(row)<<32n)|BigInt(column);
+      for(let record=0;record<borderRows.count;record++){
+        const [row,top,bottom,first]=await borderRows.get(record),count=await table.cells(row!);
+        const aboveCount=row!>0?await table.cells(row!-1):0,belowCount=row!+1<table.rows?await table.cells(row!+1):0;
+        let left=x!,previousCell: number | undefined;
+        for(let cell=0;cell<count;cell++){
+          const cellWidth=await cellWidthAt(cell,count,first!);
+          if(!cellWidth)continue;
+          const span=(await slide.cellLayouts.get(first!+cell))[6]!;
+          const [verticalSpan]=await slide.cellSpans.get(first!+cell);
+          if(!verticalSpan){previousCell=cell;left+=cellWidth;continue;}
+          let cellBottom=bottom!;
+          for(let next=row!+1;next<Math.min(table.rows,row!+verticalSpan);next++){
+            cellBottom-=(await measuredRows.get(next))[0]!;
+            await yieldTurn(signal);
           }
-          if(color<0||weight===0)return;
-          const header=row===0&&(side!==0||cell===0),fallback=header?"0.5 0.55 0.62":"0.7 0.72 0.75";
-          const rgb=Number.isNaN(color)?fallback:[16,8,0].map(shift=>formatPdfNumber((color>>shift&255)/255)).join(' ');
-          if(Number.isNaN(weight))weight=header?0.75:0.5;
-          await pdf.append(`q\n${rgb} RG\n${formatPdfNumber(weight)} w\n${formatPdfNumber(x1)} ${formatPdfNumber(y1)} m\n${formatPdfNumber(x2)} ${formatPdfNumber(y2)} l\nS\nQ\n`);
-        };
-        await edge(0,previousCell===undefined?undefined:first!+previousCell,1,left,cellBottom,left,top!);
-        if(cell+span>=count)await edge(1,undefined,0,left+cellWidth,cellBottom,left+cellWidth,top!);
-        await edge(2,cell<aboveCount?first!-aboveCount+cell:undefined,3,left,top!,left+cellWidth,top!);
-        if(verticalSpan>1||cell>=belowCount||record===borderRows.count-1)await edge(3,verticalSpan===1&&cell<belowCount?first!+count+cell:undefined,2,left,cellBottom,left+cellWidth,cellBottom);
-        previousCell=cell;left+=cellWidth;await yieldTurn(signal);
+          const borders=await slide.cellBorders.get(first!+cell);
+          const edge=async(side:number,neighbor:number|undefined,opposite:number,x1:number,y1:number,x2:number,y2:number)=>{
+            let color=borders[side*2]!,weight=borders[side*2+1]!;
+            if(neighbor!==undefined){
+              const adjacent=await slide.cellBorders.get(neighbor),paint=adjacent[opposite*2]!,size=adjacent[opposite*2+1]!;
+              const authored=!Number.isNaN(color)||!Number.isNaN(weight),other=!Number.isNaN(paint)||!Number.isNaN(size);
+              // An authored edge supersedes the fallback. Visible neighboring edges
+              // survive noFill; competing visible edges use the greater width.
+              if(other&&(!authored||(color<0&&paint>=0)||(paint>=0&&color>=0&&size>weight))){color=paint;weight=size;}
+            }
+            if(color<0||weight===0)return;
+            const header=row===0&&(side!==0||cell===0);
+            if(Number.isNaN(weight))weight=header?0.75:0.5;
+            const startRow=side===2?row!:row!+verticalSpan!,endRow=side===3?row!+verticalSpan!:row!;
+            const startColumn=side===1?cell+span:cell,endColumn=side===0?cell:cell+span;
+            await borderEdges.add([x1,y1,x2,y2,color,weight,Number(header),startRow,startColumn,endRow,endColumn]);
+            const junctions=side<2?verticalJunctions:horizontalJunctions;
+            for(let offset=0;offset<=(side<2?verticalSpan!:span);offset++){
+              const key=side<2?junction(row!+offset,startColumn):junction(startRow,cell+offset);
+              const previous=Number(await junctions.get(key));
+              if(!previous||(await borderEdges.get(previous-1))[5]!<weight)await junctions.set(key,BigInt(borderEdges.count));
+              await yieldTurn(signal);
+            }
+          };
+          await edge(0,previousCell===undefined?undefined:first!+previousCell,1,left,cellBottom,left,top!);
+          if(cell+span>=count)await edge(1,undefined,0,left+cellWidth,cellBottom,left+cellWidth,top!);
+          await edge(2,cell<aboveCount?first!-aboveCount+cell:undefined,3,left,top!,left+cellWidth,top!);
+          if(verticalSpan>1||cell>=belowCount||record===borderRows.count-1)await edge(3,verticalSpan===1&&cell<belowCount?first!+count+cell:undefined,2,left,cellBottom,left+cellWidth,cellBottom);
+          previousCell=cell;left+=cellWidth;await yieldTurn(signal);
+        }
+      }
+      // Resolve joins after collecting visible edges, so noFill, shared-edge
+      // precedence and merged cells all use the geometry that will be painted.
+      for(let edge=0;edge<borderEdges.count;edge++){
+        const values=await borderEdges.get(edge);
+        let [x1,y1,x2,y2]=values;
+        const [, , , ,color,weight,header,startRow,startColumn,endRow,endColumn]=values;
+        const horizontal=y1===y2,junctions=horizontal?verticalJunctions:horizontalJunctions;
+        const start=Number(await junctions.get(junction(startRow!,startColumn!))),end=Number(await junctions.get(junction(endRow!,endColumn!)));
+        const before=start?(await borderEdges.get(start-1))[5]!/2:0,after=end?(await borderEdges.get(end-1))[5]!/2:0;
+        if(horizontal){x1!-=before;x2!+=after;}else{y1!-=before;y2!+=after;}
+        const fallback=header?"0.5 0.55 0.62":"0.7 0.72 0.75";
+        const rgb=Number.isNaN(color)?fallback:[16,8,0].map(shift=>formatPdfNumber((color!>>shift&255)/255)).join(' ');
+        await pdf.append(`q\n${rgb} RG\n${formatPdfNumber(weight!)} w\n${formatPdfNumber(x1!)} ${formatPdfNumber(y1!)} m\n${formatPdfNumber(x2!)} ${formatPdfNumber(y2!)} l\nS\nQ\n`);
+        await yieldTurn(signal);
       }
     }
   }

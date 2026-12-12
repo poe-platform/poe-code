@@ -367,7 +367,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     return {position: span.position + Math.max(0, first), size: first < 0 ? 0 : last - first};
   };
-  const text = async (element: OfficeElement, preserveStyles = false, linkScope = element, heading = false): Promise<SofficeSnapshot & { styles?: SofficeSnapshot; comments?: SofficeSnapshot }> => {
+  const text = async (element: OfficeElement, preserveStyles = false, linkScope = element, heading = false, table = false): Promise<SofficeSnapshot & { styles?: SofficeSnapshot; comments?: SofficeSnapshot }> => {
     const runs = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), points = new RetainedSpans(storage, signal);
     const links = xml.elements(linkScope.open + 1, linkScope.end, ["hyperlink"])[Symbol.asyncIterator]();
     let link = preserveStyles ? await links.next() : undefined, linkedOwner = -1, uri: SofficeSnapshot | undefined;
@@ -483,6 +483,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[88] = image ? 3 : Number(highlight);
           bytes[89] = fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
           bytes[90] = Number(Boolean(inherited & 16n) && !(inherited & 1n) && !reference);
+          // Table script runs retain their source size for row layout.
+          if (table && !reference && !math && !image && verticalAlign === "superscript") bytes[88] |= 32;
           // Strike uses the low bits; keep automatic kerning in the high bit.
           if (inherited & 65536n) bytes[86] |= 128;
           if (reference) {
@@ -1427,7 +1429,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
               const paragraphs = new RetainedSpans(storage, signal);
               const retainParagraph = async (paragraph: OfficeElement) => {
-                const span = await text(paragraph, true), bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
+                const span = await text(paragraph, true, paragraph, false, true), bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
                 const spacingIndex = BigInt(paragraph.first) * 4n;
                 [span.position, span.size, span.styles?.position ?? 0, span.styles?.size ?? 0,
                   Number(await paragraphProperties?.alignments.get(BigInt(paragraph.first)) ?? 0n),
@@ -1444,7 +1446,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const layout = await retainDocxCell(xml, cell, storage, signal, [vertical.left!, vertical.right!], paragraphProperties?.alignments, retainParagraph);
               if (!layout) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"], true)) await retainParagraph(paragraph);
               await documentBlocks.setCellParagraphs(await paragraphs.finish());
-              const cellText = await text(cell, true);
+              const cellText = await text(cell, true, cell, false, true);
               await addImages(cell, true);
               await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical, colSpan); cells += colSpan;
             } else if (markup) {

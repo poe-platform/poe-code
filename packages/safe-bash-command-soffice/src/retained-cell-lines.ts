@@ -44,12 +44,12 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
         const blank = character === " " || character === "\t";
         if (!blank && space) { wordStart = position; wordWidth = 0; beforeWordWidth = inkWidth; beforeWordSize = size; beforeWordDescent = descent; wordSize = wordDescent = 0; }
         const math = active?.math;
-        const runSize = math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : active?.size ?? 10;
+        const runSize = math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : active?.escapementSize ?? active?.size ?? 10;
         const ascent = writer ? docxParagraphAscent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily) : impress ? deviceMetric(docxFontAscent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily)) : runSize;
         // Keep Writer's rounded total height: separately rounding descent adds
         // a twip per line at some sizes. Mixed runs still maximize both bounds.
         const below = writer ? Math.round(docxFontHeight(runSize, !!active?.bold, !!active?.italic, active?.fontFamily) * 20) / 20 - ascent : impress ? deviceMetric(docxFontDescent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily)) : 0;
-        const advance = math ? math.width * docxMathSize : docxRunWidth(character, runSize, !!active?.bold, !!active?.italic, active?.fontFamily);
+        const advance = math ? math.width * docxMathSize : docxRunWidth(character, active?.size ?? runSize, !!active?.bold, !!active?.italic, active?.fontFamily);
         if (math && advance > width) throw new Error("Unsupported DOCX equation: wider than the table cell");
         if (!blank && used && used + advance > width) {
           const moveWord = wordWidth > 0 && wordWidth + advance <= width && used > wordWidth;

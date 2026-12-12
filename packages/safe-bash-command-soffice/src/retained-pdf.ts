@@ -679,10 +679,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
               hasPageFields ||= !!active?.pageField;
               if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
+              if (value) await pdf.append(`${active?.baselineRise ?? 0} Ts\n`);
               if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike === true, active?.underlineColor);
               offset += length; position += length;
             }
           }
+          await pdf.append("0 Ts\n");
           const tail = decoder.decode();
           if (tail) await paint(tail, false);
           await emitComments(Infinity, 10);

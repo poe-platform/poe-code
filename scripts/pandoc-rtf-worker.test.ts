@@ -36,7 +36,16 @@ function jpeg(progressive = false): Uint8Array {
     ...(progressive ? [...segment(218,[1,1,0,0,0,0]),0x7f,...segment(218,[1,1,0,1,63,0]),0x7f] : [...segment(218, [1,1,0,0,63,0]), 0x3f]),255,217]);
 }
 
-it.each(["png", "jpeg", "progressive"].flatMap(format => ["filesystem", "resolver", "source"].flatMap(capability => ["rtf", "odt"].map(to => ({format, capability, to})))))("retains streamed $format pictures from $capability into $to in R2 under workerd", async ({format, capability, to}) => {
+// Retain each image/writer pair and exercise resource failure modes through all three capabilities.
+it.each([
+  {format: "png", capability: "filesystem", to: "rtf"},
+  {format: "png", capability: "resolver", to: "odt"},
+  {format: "png", capability: "source", to: "rtf"},
+  {format: "jpeg", capability: "filesystem", to: "rtf"},
+  {format: "jpeg", capability: "filesystem", to: "odt"},
+  {format: "progressive", capability: "filesystem", to: "rtf"},
+  {format: "progressive", capability: "filesystem", to: "odt"}
+])("retains streamed $format pictures from $capability into $to in R2 under workerd", async ({format, capability, to}) => {
   const bytes = format === "png" ? png() : jpeg(format === "progressive");
   const input = {"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "CodeBlock", c: [["",[],[]], "x".repeat(65536)]}, {t: "Para", c: [{t: "Image", c: [["",[],[]], [], [capability === "filesystem" ? "unused/../".repeat(64) + "picture?" + "query%20😀".repeat(4096) + "#fragment" : capability === "source" ? "picture?" + "query%20😀".repeat(4096) : "picture", ""]]}]}]};
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundled, `

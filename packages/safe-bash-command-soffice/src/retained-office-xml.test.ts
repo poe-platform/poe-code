@@ -22,7 +22,7 @@ it("replays retained tokens across storage eviction without scalar index travers
     for (const reverse of [false, true]) for (let offset = 0; offset < expected.length; offset++) {
       const at = reverse ? expected.length - offset - 1 : offset;
       const token = expected[at]!;
-      assert.deepEqual(await indexed.token(at), {kind: token.kind, range: token.range, empty: !!token.empty});
+      assert.deepEqual(await indexed.token(at), {kind: token.kind, range: token.range, empty: !!token.empty, preserveSpace: false});
     }
     assert.ok(get.mock.callCount() <= expected.length * 2, "replay must not decode each token through four scalar lookups");
     controller.abort();
@@ -53,7 +53,7 @@ it("preserves permissive element selection and full-width token ranges", async (
     const token: XmlLexicalToken = {kind: "text", range: {start: 2 ** 40 + 1, length: 2 ** 35 + 3}};
     const at = indexed.count;
     await indexed.retain((async function* () { yield token; })());
-    assert.deepEqual(await indexed.token(at), {...token, empty: false});
+    assert.deepEqual(await indexed.token(at), {...token, empty: false, preserveSpace: false});
   } finally {
     await xml.close();
     await storage.close();

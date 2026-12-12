@@ -364,6 +364,7 @@ yq '.service.db.pool |= (. * 2) | {"name": .service.name, "pool": .service.db.po
           "",
           "name: auth",
           "pool: 10",
+          "---",
           "name: billing",
           "pool: 4",
           "",

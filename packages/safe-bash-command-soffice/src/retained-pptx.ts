@@ -702,7 +702,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                   }
                   if (values.dist! < 0 || values.blurRad! < 0) throw new Error('Invalid PPTX shadow geometry');
                   // LibreOffice ignores skew but keeps the ordinary outer shadow.
-                  if (values.sx! <= 0) continue;
+                  if (values.sx === 0) continue;
                   const alignment = await owner.attribute(outer,'algn');
                   if (alignment && alignment.length > 64) throw new Error('Invalid PPTX shadow alignment');
                   for await (const color of owner.elements(outer.open+1,outer.end,['srgbClr','schemeClr'],true)) {
@@ -778,7 +778,9 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               if (shadow && fill >= 0 && opacity > 0) {
                 const direction = (shadow.direction + (shadow.rotate ? (groupScaleX<0?-angle:angle)+groupAngle : 0))*Math.PI/180;
                 const dx = shadow.distance*Math.cos(direction), dy = shadow.distance*Math.sin(direction);
-                const shadowWidth = Math.abs(width)/12700*shadow.scaleX;
+                // Supported silhouettes are horizontally symmetric, so reflection
+                // preserves their paint while the retained box needs a positive extent.
+                const shadowWidth = Math.abs(width)/12700*Math.abs(shadow.scaleX);
                 const anchor = ['l','tl','bl'].includes(shadow.alignment) ? 0 : ['r','tr','br'].includes(shadow.alignment) ? 1 : 0.5;
                 // Anchor horizontal scaling before applying the shadow offset. The
                 // recorded LibreOffice WASM sy=150% control keeps ordinary height.

@@ -91,14 +91,18 @@ for (const route of ["command", "file"] as const) for (const control of ["two", 
   const marker = glyphs[0]!, body = glyphs.find(g => g.unicode === "E")!;
   assert.equal(marker.fontSize, control === "serif18" ? 18 : 12);
   assert.equal(marker.fontName, body.fontName);
-  assert.ok(Math.abs(body.matrix[4] - (control === "serif18" ? 73.8 : 59.45)) < 0.15, `body x: ${body.matrix[4]}`);
+  assert.ok(Math.abs(body.matrix[4] - (control === "two" ? 59.45 : 73.8)) < 0.15, `body x: ${body.matrix[4]}`);
   assert.ok(Math.abs(marker.matrix[4] - 56.8) < 0.15, `marker x: ${marker.matrix[4]}`);
   assert.ok(Math.abs(marker.baselineY - (792 - (control === "serif18" ? 73.5 : 67.95))) < 0.05, `marker baseline: ${marker.baselineY}`);
   if (control !== "serif18") {
     const second = glyphs.find(g => g.baselineY < marker.baselineY)!;
     assert.ok(Math.abs(second.baselineY - (792 - 81.75)) < 0.05);
     assert.equal(second.fontSize, 12);
-    assert.ok(page.extractText().includes("iiENDNOTE SECOND"));
+    assert.ok(glyphs.map(g => g.unicode).join("").includes("iiENDNOTE SECOND"));
+    if (control === "later") {
+      const secondBody = glyphs.find(g => g.unicode === "E" && g.baselineY < marker.baselineY)!;
+      assert.ok(Math.abs(secondBody.matrix[4] - 73.8) < 0.15);
+    }
   }
   assert.ok(!pdf.getPage(0).extractText().includes("ENDNOTE"));
 });
@@ -127,3 +131,17 @@ test("ODT endnote continuation retains inherited text margin", async () => {
   assert.equal(continuation.matrix[4], first.matrix[4]);
   assert.ok(continuation.baselineY < first.baselineY);
 });
+
+// Empty paragraph-properties do not change the shared automatic style identity.
+for (const control of ["sans-no-paragraph-properties", "serif-empty-paragraph-properties"] as const)
+  test(`ODT endnote defaults follow the shared style parent (${control})`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-endnotes/odt-note-indent-endnote-${control}.odt`, import.meta.url)));
+    const pdf = await convert(input, "command");
+    assert.equal(pdf.pageCount, 2);
+    const glyphs = pdf.getPage(1).evaluateDisplayList().glyphs;
+    const body = glyphs.find(g => g.unicode === "E")!;
+    assert.ok(Math.abs(body.matrix[4] - (control === "sans-no-paragraph-properties" ? 59.45 : 73.8)) < 0.15, `body x: ${body.matrix[4]}`);
+    assert.ok(Math.abs(glyphs[0]!.matrix[4] - 56.8) < 0.15);
+    assert.equal(glyphs[0]!.fontName, body.fontName);
+    assert.equal(body.fontSize, control === "sans-no-paragraph-properties" ? 12 : 18);
+  });

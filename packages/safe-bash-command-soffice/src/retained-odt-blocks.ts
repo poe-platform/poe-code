@@ -781,6 +781,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     for await (const note of index.elements(0, index.count, ["note"], true)) {
       if (await attribute(note, "note-class") !== "endnote") continue;
       if (!endnotesStarted) {
+        noteParagraphProperties ??= await retainOdtParagraphProperties(index, definitions, storage, signal,
+          await retainOdtNoteDefaults(index, definitions, storage, signal));
         await blocks.addPageBreak();
         // Writer's separate Endnote page style defaults to 2 cm margins.
         const margin = Math.round(2 * 72 / 2.54 * 20) / 20;
@@ -795,7 +797,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       for await (const body of index.elements(note.open + 1, note.end, ["note-body"])) {
         for await (const element of lists(body.open + 1, body.end)) {
-          const {indent} = await paragraphProperties(element, index, true);
+          const {indent} = await noteParagraphProperties!(element);
           // A hanging label ends at the paragraph's text margin; zero-indent notes stay inline.
           const hanging = label && indent.firstLine < 0;
           yield label ? {...element, list: {label: label + (hanging ? "\t" : ""), indent,
@@ -901,7 +903,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       await blocks.endTable(false, undefined, widths);
       continue;
     }
-    const properties = await paragraphProperties(element, index, endnotesStarted);
+    const properties = await (endnotesStarted ? noteParagraphProperties! : paragraphProperties)(element);
     if (!presentation && properties.breakBefore && blocks.snapshot().count) await blocks.addPageBreak(true);
     firstParagraph = lastParagraph = undefined;
     let first = element.open + 1;

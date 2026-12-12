@@ -1,0 +1,14 @@
+[
+  {"family": "Arial", "size": 12, "after": 0.0, "baselines": [47.25, 83.25, 109.1]},
+  {"family": "Arial", "size": 12, "after": 10.0, "baselines": [47.25, 83.25, 109.1]},
+  {"family": "Arial", "size": 24, "after": 0.0, "baselines": [58.55, 83.25, 109.1]},
+  {"family": "Arial", "size": 24, "after": 10.0, "baselines": [58.55, 86.9, 112.75]},
+  {"family": "Times New Roman", "size": 12, "after": 0.0, "baselines": [47.2, 83.25, 109.1]},
+  {"family": "Times New Roman", "size": 12, "after": 10.0, "baselines": [47.2, 83.25, 109.1]},
+  {"family": "Times New Roman", "size": 24, "after": 0.0, "baselines": [58.4, 83.25, 109.1]},
+  {"family": "Times New Roman", "size": 24, "after": 10.0, "baselines": [58.4, 86.9, 112.75]},
+  {"family": "Courier New", "size": 12, "after": 0.0, "baselines": [46.0, 83.25, 109.1]},
+  {"family": "Courier New", "size": 12, "after": 10.0, "baselines": [46.0, 83.25, 109.1]},
+  {"family": "Courier New", "size": 24, "after": 0.0, "baselines": [56.0, 83.25, 109.1]},
+  {"family": "Courier New", "size": 24, "after": 10.0, "baselines": [56.0, 86.5, 112.35]}
+]

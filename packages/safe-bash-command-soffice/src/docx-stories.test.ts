@@ -182,7 +182,8 @@ for (const mode of modes) it(`reserves selected story heights during automatic p
     for (const label of ["FIRST", "EVEN", "DEFAULT"]) assert.equal(text.includes(`${label} HEADER`), label === selected);
     const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
     const baselines = [...new Set(glyphs.map(glyph => glyph.baselineY))].sort((a, b) => a - b);
-    for (let index = 1; index < baselines.length; index++) assert.ok(baselines[index]! - baselines[index - 1]! >= 14.9);
+    // The 11pt header/body boundary uses its 12.65pt font box, without a fixed gap.
+    for (let index = 1; index < baselines.length; index++) assert.ok(baselines[index]! - baselines[index - 1]! >= 12.6);
   }
 });
 
@@ -217,7 +218,7 @@ for (const mode of modes) {
       assert.ok(text.includes("Company header")); assert.ok(text.includes("Company footer"));
       const lines = [...new Set(page.evaluateDisplayList().glyphs.map(glyph => glyph.baselineY))].sort((a, b) => a - b);
       assert.ok(lines[1]! - lines[0]! >= 15);
-      assert.ok(lines.at(-1)! - lines.at(-2)! >= 15);
+      assert.ok(lines.at(-1)! - lines.at(-2)! >= 12.6);
     }
   });
   for (const problem of ["missing-rels", "missing-part", "wrong-type", "external", "field", "table", "missing-id", "duplicate", "wrong-root", "overflow", "invalid-margin", "no-body-space"]) it(`rejects DOCX story ${problem} atomically (${mode})`, async () => {

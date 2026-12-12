@@ -67,7 +67,7 @@ for (const alias of ["soffice", "libreoffice"] as const) {
     assert.equal(result.exitCode, 0, result.stderr);
     textAndPlacement(result.output, [fixture === "distinct" ? "FALLBACK MARKER" : "Datum plane"], 72);
   });
-  for (const [name, body, expected, declarations] of [
+  if (alias === "soffice") for (const [name, body, expected, declarations] of [
     ["unsupported namespace", alternate(choice("future", p("Wrong"))), ["Fallback"]],
     ["first supported choice", alternate(choice("future", p("Wrong")) + choice("w", p("First")) + choice("w", p("Second"))), ["First"]],
     ["all required namespaces", alternate(choice("w future", p("Wrong")) + choice("w a", p("Selected"))), ["Selected"]],

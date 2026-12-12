@@ -70,7 +70,7 @@
   },
   "dependencies": {
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "imports": {
     "#tiny-mcp-spawn": {

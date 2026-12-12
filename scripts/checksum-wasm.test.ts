@@ -307,95 +307,57 @@ it.each(["browser", "workerd"] as const)("encodes spreadsheet PNG checksums and 
   expect(inflateSync(Buffer.concat(parts))).toEqual(expected);
 });
 
-it.each(["browser", "workerd"] as const)("validates NUT frame CRCs through Rust in %s", async condition => {
-  const contents = `import {nutAst, allMediaAsts} from '@poe-code/mp4-ast';
+it.each(["browser", "workerd"] as const)("preserves NUT, Ogg/FLAC and Matroska checksums in %s", async condition => {
+  const input = readFileSync(new URL("../packages/mp4-ast/src/fixtures/vp9-alpha.webm", import.meta.url));
+  const contents = `import {encodeWav, readOgg} from '@poe-code/audio-ast';
+    import {nutAst, allMediaAsts, parseWav, oggAst, parseMkv, serializeMkv} from '@poe-code/mp4-ast';
     const ast = nutAst(), raw = allMediaAsts().find(plugin => plugin.id === 's16le');
     const pcm = Uint8Array.from({length: 24000}, (_, i) => i % 256);
-    const doc = raw.parse(pcm, {sampleRate: 8000, channels: 2, decodeAudio: false});
-    const bytes = ast.serialize(doc, {audioCodec: 'copy'});
-    const samples = ast.parse(bytes, {decodeAudio: false}).tracks[0].samples;
-    const damaged = bytes.slice(); damaged[samples[0].offset - 1] ^= 1;
+    const nutDoc = raw.parse(pcm, {sampleRate: 8000, channels: 2, decodeAudio: false});
+    const nut = ast.serialize(nutDoc, {audioCodec: 'copy'});
+    const samples = ast.parse(nut, {decodeAudio: false}).tracks[0].samples;
+    const damaged = nut.slice(); damaged[samples[0].offset - 1] ^= 1;
     let error; try {ast.parse(damaged, {decodeAudio: false});} catch (cause) {error = cause.message;}
-    export const result = {bytes: Array.from(bytes), samples: samples.length, error};`;
-  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
-    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
-    ...(condition === "browser" ? {globalName: "nut"} : {}), outdir: "/memory/nut",
-    loader: {".wasm": "copy"}, write: false});
-  let result: {bytes: number[]; samples: number; error?: string};
-  if (condition === "browser") {
-    const context = {TextEncoder, TextDecoder, atob, AbortSignal, AbortController,
-      nut: undefined as {result: typeof result} | undefined};
-    runInNewContext(bundle.outputFiles![0]!.text, context);
-    result = context.nut!.result;
-  } else {
-    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
-      ...workerdBundle(bundle, 'export default {fetch() {return Response.json(api.result);}};')});
-    try { result = await (await runtime.dispatchFetch("https://nut.test")).json(); }
-    finally { await runtime.dispose(); }
-  }
-  expect(result.samples).toBe(12);
-  expect(result.error).toBe("Invalid NUT frame checksum");
-  // Captured before replacing the TypeScript NUT checksum implementations.
-  expect(createHash("sha256").update(Uint8Array.from(result.bytes)).digest("hex"))
-    .toBe("d8689e03ca821fba13ca2ed460d24c423a36f9f021a2f0d21f75b36e1eab184f");
-});
-
-it.each(["browser", "workerd"] as const)("preserves Ogg page checksums and FLAC MD5 in %s", async condition => {
-  const contents = `import {encodeWav, readOgg} from '@poe-code/audio-ast';
-    import {parseWav, oggAst} from '@poe-code/mp4-ast';
-    const doc = parseWav(encodeWav({sampleRate: 48000,
+    const oggDoc = parseWav(encodeWav({sampleRate: 48000,
       channels: [Float64Array.from({length: 65537}, (_, i) => Math.sin(i * 0.1) * 0.4)]}));
-    const ogg = oggAst().serialize(doc, {audioCodec: 'flac'});
-    export const result = {bytes: Array.from(ogg), packets: readOgg(ogg).packets.length};`;
+    const ogg = oggAst().serialize(oggDoc, {audioCodec: 'flac'});
+    const mkvDoc = parseMkv(Uint8Array.from(${JSON.stringify([...input])}));
+    mkvDoc.attachments = [{tags: {filename: 'data.bin', mimetype: 'application/octet-stream'},
+      data: Uint8Array.from({length: 65537}, (_, i) => i * 37 + 11), size: 65537}];
+    export const result = {
+      nut: {bytes: Array.from(nut), samples: samples.length, error},
+      ogg: {bytes: Array.from(ogg), packets: readOgg(ogg).packets.length},
+      matroska: Array.from(serializeMkv(mkvDoc))
+    };`;
   const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
-    ...(condition === "browser" ? {globalName: "ogg"} : {}), outdir: "/memory/ogg",
+    ...(condition === "browser" ? {globalName: "media"} : {}), outdir: "/memory/media",
     loader: {".wasm": "copy"}, write: false, metafile: true});
   expect(Object.keys(bundle.metafile!.inputs).some(name => name.endsWith("safe-bash-checksum-engine/dist/crc32-be.js"))).toBe(true);
   expect(Object.keys(bundle.metafile!.inputs).some(name => name.endsWith("safe-bash-checksum-engine/dist/md5.js"))).toBe(true);
-  let result: {bytes: number[]; packets: number};
+  let result: {nut: {bytes: number[]; samples: number; error?: string}; ogg: {bytes: number[]; packets: number}; matroska: number[]};
   if (condition === "browser") {
     const context = {TextEncoder, TextDecoder, atob, AbortSignal, AbortController,
-      ogg: undefined as {result: typeof result} | undefined};
+      media: undefined as {result: typeof result} | undefined};
     runInNewContext(bundle.outputFiles![0]!.text, context);
-    result = context.ogg!.result;
+    result = context.media!.result;
   } else {
     const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
       ...workerdBundle(bundle, 'export default {fetch() {return Response.json(api.result);}};')});
-    try { result = await (await runtime.dispatchFetch("https://ogg.test")).json(); }
+    try { result = await (await runtime.dispatchFetch("https://media.test")).json(); }
     finally { await runtime.dispose(); }
   }
-  expect(result.packets).toBe(35);
+  expect(result.nut.samples).toBe(12);
+  expect(result.nut.error).toBe("Invalid NUT frame checksum");
+  // Captured before replacing the TypeScript NUT checksum implementations.
+  expect(createHash("sha256").update(Uint8Array.from(result.nut.bytes)).digest("hex"))
+    .toBe("d8689e03ca821fba13ca2ed460d24c423a36f9f021a2f0d21f75b36e1eab184f");
+  expect(result.ogg.packets).toBe(35);
   // Captured with both original TypeScript Ogg checksum implementations.
-  expect(createHash("sha256").update(Uint8Array.from(result.bytes)).digest("hex"))
+  expect(createHash("sha256").update(Uint8Array.from(result.ogg.bytes)).digest("hex"))
     .toBe("97dea4b819f5c32470ca64d5388b6cd5105724114a217a8cb13ce1cc4501d319");
-});
-
-it.each(["browser", "workerd"] as const)("preserves Matroska CRC32 output in %s", async condition => {
-  const input = readFileSync(new URL("../packages/mp4-ast/src/fixtures/vp9-alpha.webm", import.meta.url));
-  const contents = `import {parseMkv, serializeMkv} from '@poe-code/mp4-ast';
-    const doc = parseMkv(Uint8Array.from(${JSON.stringify([...input])}));
-    doc.attachments = [{tags: {filename: 'data.bin', mimetype: 'application/octet-stream'},
-      data: Uint8Array.from({length: 65537}, (_, i) => i * 37 + 11), size: 65537}];
-    export const bytes = Array.from(serializeMkv(doc));`;
-  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
-    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
-    ...(condition === "browser" ? {globalName: "mkv"} : {}), outdir: "/memory/mkv",
-    loader: {".wasm": "copy"}, write: false});
-  let bytes: number[];
-  if (condition === "browser") {
-    const context = {TextEncoder, TextDecoder, atob, AbortSignal, AbortController,
-      mkv: undefined as {bytes: number[]} | undefined};
-    runInNewContext(bundle.outputFiles![0]!.text, context);
-    bytes = context.mkv!.bytes;
-  } else {
-    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
-      ...workerdBundle(bundle, 'export default {fetch() {return Response.json(api.bytes);}};')});
-    try { bytes = await (await runtime.dispatchFetch("https://mkv.test")).json(); }
-    finally { await runtime.dispose(); }
-  }
   // Captured before replacing the local CRC table with the shared Rust engine.
-  expect(createHash("sha256").update(Uint8Array.from(bytes)).digest("hex"))
+  expect(createHash("sha256").update(Uint8Array.from(result.matroska)).digest("hex"))
     .toBe("de1a00f11c835474e5a38756414c024c7294e43e0f65779f3e025b9009a9e1cc");
 });
 

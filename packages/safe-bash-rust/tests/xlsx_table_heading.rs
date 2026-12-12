@@ -1,3 +1,6 @@
+#[path = "support/xlsx_cells.rs"]
+mod xlsx_cells;
+
 use safe_bash_rust::commands::spreadsheet::Spreadsheet;
 
 const LIMIT: usize = 50_000_000;
@@ -15,9 +18,10 @@ fn imported_table_heading_line_break_preserves_invoice_total() {
         .find(|part| part.name == "xl/worksheets/sheet2.xml")
         .unwrap();
     let report = String::from_utf8(report.content).unwrap();
-    assert!(report.contains("<v>110</v>"), "{report}");
+    xlsx_cells::assert_cells(&report, &[("B1", "n", "110")]);
     assert!(!report.contains("#REF!"), "{report}");
     let mut reopened = Spreadsheet::import_xlsx(&saved, LIMIT).unwrap();
+    assert_eq!(reopened.input(1, 0, 1), "=SUM(InvoiceLines[Line\nAmount])");
     assert_eq!(reopened.display(1, 0, 1, LIMIT).unwrap(), "110");
     reopened
         .edit(

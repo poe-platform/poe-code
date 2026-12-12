@@ -1,3 +1,6 @@
+#[path = "support/xlsx_cells.rs"]
+mod xlsx_cells;
+
 use safe_bash_rust::commands::{codecs::parse_zip_archive, spreadsheet::Spreadsheet};
 
 const LIMIT: usize = 50_000_000;
@@ -13,18 +16,10 @@ fn percentile_reserve_survives_xlsx_save() {
         .find(|entry| entry.name == "xl/worksheets/sheet2.xml")
         .unwrap();
     let xml = std::str::from_utf8(&worksheet.content).unwrap();
-    for (address, expected) in [("B1", 0.2), ("B2", 5000.), ("B3", 0.2)] {
-        let start = xml.find(&format!("<c r=\"{address}\"")).unwrap();
-        let cell = xml[start..].split("</c>").next().unwrap();
-        let value = cell
-            .split("<v>")
-            .nth(1)
-            .unwrap()
-            .split("</v>")
-            .next()
-            .unwrap();
-        assert_eq!(value.parse::<f64>().unwrap(), expected, "{cell}");
-    }
+    xlsx_cells::assert_cells(
+        xml,
+        &[("B1", "n", "0.2"), ("B2", "n", "5000"), ("B3", "n", "0.2")],
+    );
 }
 
 #[test]

@@ -1,3 +1,6 @@
+#[path = "support/xlsx_cells.rs"]
+mod xlsx_cells;
+
 use safe_bash_rust::commands::{
     codecs::parse_zip_archive,
     spreadsheet::{Spreadsheet, Value},
@@ -18,12 +21,14 @@ fn excel_boolean_text_errors_survive_saving() {
         .find(|entry| entry.name == "xl/worksheets/sheet1.xml")
         .unwrap();
     let xml = std::str::from_utf8(&worksheet.content).unwrap();
-    for address in ["G756", "J276", "I1252"] {
-        let start = xml.find(&format!("<c r=\"{address}\"")).unwrap();
-        let cell = xml[start..].split("</c>").next().unwrap();
-        assert!(cell.contains("t=\"e\""), "{address}: {cell}");
-        assert!(cell.contains("<v>#VALUE!</v>"), "{address}: {cell}");
-    }
+    xlsx_cells::assert_cells(
+        xml,
+        &[
+            ("G756", "e", "#VALUE!"),
+            ("J276", "e", "#VALUE!"),
+            ("I1252", "e", "#VALUE!"),
+        ],
+    );
     let reopened = Spreadsheet::import_xlsx(&saved, LIMIT).unwrap();
     assert_eq!(reopened.input(0, 17, 1), "=\"TRUE\"");
     assert!(matches!(

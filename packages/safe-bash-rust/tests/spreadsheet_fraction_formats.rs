@@ -1,3 +1,6 @@
+#[path = "support/xlsx_cells.rs"]
+mod xlsx_cells;
+
 use safe_bash_rust::commands::{codecs::parse_zip_archive, spreadsheet::Spreadsheet};
 
 const LIMIT: usize = 50_000_000;
@@ -14,14 +17,10 @@ fn fraction_order_quantity_survives_xlsx_save() {
         .find(|entry| entry.name == "xl/worksheets/sheet2.xml")
         .unwrap();
     let xml = std::str::from_utf8(&worksheet.content).unwrap();
-    for (address, expected) in [("B1", "1/8"), ("B2", "10"), ("B3", "10")] {
-        let start = xml.find(&format!("<c r=\"{address}\"")).unwrap();
-        let cell = xml[start..].split("</c>").next().unwrap();
-        assert!(
-            cell.contains(&format!("<v>{expected}</v>")),
-            "{address}: {cell}"
-        );
-    }
+    xlsx_cells::assert_cells(
+        xml,
+        &[("B1", "str", "1/8"), ("B2", "n", "10"), ("B3", "n", "10")],
+    );
     let reopened = Spreadsheet::import_xlsx(&saved, LIMIT).unwrap();
     for (row, expected) in [(0, "1/8"), (1, "10"), (2, "10")] {
         assert_eq!(reopened.display(1, row, 1, LIMIT).unwrap(), expected);

@@ -1,3 +1,6 @@
+#[path = "support/xlsx_cells.rs"]
+mod xlsx_cells;
+
 use safe_bash_rust::commands::{codecs::parse_zip_archive, spreadsheet::Spreadsheet};
 
 const LIMIT: usize = 50_000_000;
@@ -13,15 +16,17 @@ fn sales_in_millions_preserve_amounts_and_captions_when_saved() {
         .find(|entry| entry.name == "xl/worksheets/sheet2.xml")
         .unwrap();
     let xml = std::str::from_utf8(&worksheet.content).unwrap();
+    xlsx_cells::assert_cells(
+        xml,
+        &[
+            ("B1", "str", "12.5"),
+            ("B2", "n", "12500000"),
+            ("B3", "str", "$12.5M"),
+            ("B4", "n", "12.5"),
+        ],
+    );
     let reopened = Spreadsheet::import_xlsx(&saved, LIMIT).unwrap();
     for (row, expected) in ["12.5", "12500000", "$12.5M", "12.5"].iter().enumerate() {
-        let address = format!("B{}", row + 1);
-        let start = xml.find(&format!("<c r=\"{address}\"")).unwrap();
-        let cell = xml[start..].split("</c>").next().unwrap();
-        assert!(
-            cell.contains(&format!("<v>{expected}</v>")),
-            "{address}: {cell}"
-        );
         assert_eq!(reopened.display(1, row, 1, LIMIT).unwrap(), *expected);
     }
 }
@@ -39,7 +44,7 @@ fn excel_calculated_millions_text_survives_saving() {
         .find(|entry| entry.name == "xl/worksheets/sheet1.xml")
         .unwrap();
     let xml = std::str::from_utf8(&worksheet.content).unwrap();
-    assert!(xml.contains("<v>123,457 Millions</v>"), "{xml}");
+    xlsx_cells::assert_cells(xml, &[("L10", "str", "123,457 Millions")]);
     let reopened = Spreadsheet::import_xlsx(&saved, LIMIT).unwrap();
     assert_eq!(
         reopened.display(0, 9, 11, LIMIT).unwrap(),

@@ -1,3 +1,6 @@
+#[path = "support/xlsx_cells.rs"]
+mod xlsx_cells;
+
 use safe_bash_rust::commands::spreadsheet::Spreadsheet;
 
 const LIMIT: usize = 50_000_000;
@@ -13,11 +16,10 @@ fn trimmean_repair_reserve_survives_xlsx_save() {
         .find(|entry| entry.name == "xl/worksheets/sheet2.xml")
         .unwrap();
     let xml = std::str::from_utf8(&worksheet.content).unwrap();
-    for (address, expected) in [("B1", "100"), ("B2", "10000"), ("B3", "100")] {
-        let start = xml.find(&format!("<c r=\"{address}\"")).unwrap();
-        let cell = xml[start..].split("</c>").next().unwrap();
-        assert!(cell.contains(&format!("<v>{expected}</v>")), "{cell}");
-    }
+    xlsx_cells::assert_cells(
+        xml,
+        &[("B1", "n", "100"), ("B2", "n", "10000"), ("B3", "n", "100")],
+    );
 }
 
 #[test]

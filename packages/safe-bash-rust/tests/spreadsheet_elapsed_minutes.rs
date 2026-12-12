@@ -1,3 +1,6 @@
+#[path = "support/xlsx_cells.rs"]
+mod xlsx_cells;
+
 use safe_bash_rust::commands::{codecs::parse_zip_archive, spreadsheet::Spreadsheet};
 
 const LIMIT: usize = 50_000_000;
@@ -16,23 +19,14 @@ fn elapsed_minutes_preserve_timesheet_billing_in_saved_xlsx() {
         .find(|entry| entry.name == "xl/worksheets/sheet2.xml")
         .unwrap();
     let xml = std::str::from_utf8(&worksheet.content).unwrap();
-    for (address, kind, value) in [
-        ("B1", "str", "3600"),
-        ("B2", "n", "7200"),
-        ("B3", "n", "7200"),
-    ] {
-        let start = xml.find(&format!("<c r=\"{address}\"")).unwrap();
-        let cell = xml[start..].split("</c>").next().unwrap();
-        let header = cell.split('>').next().unwrap();
-        assert!(
-            header.contains(&format!("t=\"{kind}\"")) || kind == "n" && !header.contains(" t="),
-            "{address}: {cell}"
-        );
-        assert!(
-            cell.contains(&format!("<v>{value}</v>")),
-            "{address}: {cell}"
-        );
-    }
+    xlsx_cells::assert_cells(
+        xml,
+        &[
+            ("B1", "str", "3600"),
+            ("B2", "n", "7200"),
+            ("B3", "n", "7200"),
+        ],
+    );
     let reopened = Spreadsheet::import_xlsx(&saved, LIMIT).unwrap();
     for book in [&book, &reopened] {
         for (row, expected) in [(0, "3600"), (1, "7200"), (2, "7200")] {

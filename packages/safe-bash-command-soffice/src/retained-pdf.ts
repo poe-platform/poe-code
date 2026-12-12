@@ -1444,9 +1444,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
             }
             if (run.strike) {
-              const metrics = docxSingleStrike(run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily);
-              const left = finalLayout.left + run.x, y = baseline + metrics.offset;
-              await pdf.append(`${rgb} RG\n${metrics.width} w\n${left} ${y} m ${left + advance} ${y} l S\n`);
+              const size = run.size ?? 11, left = finalLayout.left + run.x;
+              const single = run.strike === "double" ? undefined : docxSingleStrike(size, !!run.bold, !!run.italic, run.fontFamily);
+              const metrics = single ? {width: single.width, offsets: [single.offset]} : docxDoubleStrike(size, !!run.bold, !!run.italic, run.fontFamily);
+              for (const offset of metrics.offsets) {
+                const y = baseline + offset;
+                await pdf.append(`${rgb} RG\n${metrics.width} w\n${left} ${y} m ${left + advance} ${y} l S\n`);
+              }
             }
             await pdf.append("Q\n");
           } else {

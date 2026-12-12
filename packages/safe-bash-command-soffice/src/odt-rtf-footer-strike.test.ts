@@ -35,7 +35,7 @@ async function inspect(bytes: Uint8Array, footer: [string, boolean][]) {
   assert.equal(body.trim(), "BODY marker", "footer remains a separate story");
   assert.equal(new TextDecoder().decode(bytes).split("{\\footer").length, 2);
   const parser = rtfTextSteps(bytes.length), groups = new Map<number, number>(), colors = new Map<number, number>();
-  const actual: [string, boolean][] = [];
+  const actual: [string, boolean | "double"][] = [];
   let step = parser.next();
   while (!step.done) {
     const event = step.value;

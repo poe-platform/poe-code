@@ -22,7 +22,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
 }
 function inspect(bytes: Uint8Array, expected: [string, string, boolean][]) {
   const parser = rtfTextSteps(bytes.length), groups = new Map<number, number>(), colors = new Map<number, number>();
-  const actual: [string, string, boolean][] = [];
+  const actual: [string, string, boolean | "double"][] = [];
   let story = "body", step = parser.next();
   while (!step.done) {
     const event = step.value;

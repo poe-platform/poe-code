@@ -63,7 +63,7 @@ export class RetainedRtfText {
     let before = 0, after = 0;
     let lineSpacing: DocxLineSpacing | undefined;
     let alignment: "center" | "right" | undefined;
-    let runAutoKerning = true, runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike = false, runUnderline = 0, runFont = 0, runColor = 0, runHighlight = 0;
+    let runAutoKerning = true, runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike: boolean | "double" = false, runUnderline = 0, runFont = 0, runColor = 0, runHighlight = 0;
     let runField: "PAGE" | "NUMPAGES" | undefined;
     const finishRun = async () => {
       if (runStart === length) return;
@@ -73,7 +73,7 @@ export class RetainedRtfText {
       await runs.set(row + 4n, BigInt(runFont));
       await runs.set(row + 5n, runItalic ? 1n : 0n);
       await runs.set(row + 6n, BigInt(runColor));
-      await runs.set(row + 7n, runStrike ? 1n : 0n);
+      await runs.set(row + 7n, runStrike === "double" ? 2n : runStrike ? 1n : 0n);
       await runs.set(row + 8n, BigInt(runUnderline));
       await runs.set(row + 9n, BigInt(Math.round(Math.abs(runRise) * 20) * 2 + (runRise < 0 ? 1 : 0)));
       await runs.set(row + 10n, runField === "PAGE" ? 2n : runField === "NUMPAGES" ? 1n : 0n);
@@ -368,7 +368,7 @@ export class RetainedRtfText {
         ...(uriSize ? {uri: {position: Number(await this.uris.get(BigInt(uriId * 2))), size: uriSize}} : {}),
         baselineRise: Math.floor(rise / 2) / 20 * (rise % 2 ? -1 : 1),
         highlight: (await this.runs.get(at + 12n)) ? (Number(await this.runs.get(at + 12n)) - 1).toString(16).padStart(6, "0") : false,
-        strike: !!(await this.runs.get(at + 7n)),
+        strike: await this.runs.get(at + 7n) === 2n ? "double" as const : !!(await this.runs.get(at + 7n)),
         underline: Number(await this.runs.get(at + 8n)),
         color: Number(await this.runs.get(at + 6n)).toString(16).padStart(6, "0"),
         size: Number(await this.runs.get(at + 2n)) / 20, autoKerning: !!(Number(await this.runs.get(at + 3n)) & 2), bold: !!(Number(await this.runs.get(at + 3n)) & 1), italic: !!(await this.runs.get(at + 5n)), fontFamily: docxFontFamilies[Number(await this.runs.get(at + 4n))]};

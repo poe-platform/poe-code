@@ -1825,8 +1825,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               for (const offset of metrics.offsets) page.drawLine({x1: x, x2: x + advance, y1: baseline + offset, y2: baseline + offset, stroke: paint, strokeWidth: metrics.width});
             }
             if (run.strike) {
-              const metrics = docxSingleStrike(size, !!run.bold, !!run.italic, run.fontFamily), y = baseline + metrics.offset;
-              page.drawLine({x1: x, x2: x + advance, y1: y, y2: y, stroke: paint, strokeWidth: metrics.width});
+              const single = run.strike === "double" ? undefined : docxSingleStrike(size, !!run.bold, !!run.italic, run.fontFamily);
+              const metrics = single ? {width: single.width, offsets: [single.offset]} : docxDoubleStrike(size, !!run.bold, !!run.italic, run.fontFamily);
+              for (const offset of metrics.offsets) page.drawLine({x1: x, x2: x + advance, y1: baseline + offset, y2: baseline + offset, stroke: paint, strokeWidth: metrics.width});
             }
           }
           else {

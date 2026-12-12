@@ -30,7 +30,7 @@ for (const route of ["command", "file"] as const) {
     ["First Second", ["First Second"]],
     ["Before <b>First</b> <br> <i>Second</i> After", ["Before First", "Second After"]]
   ] as const) test(`HTML cell keeps ${content} line layout (${route})`, async () => {
-    const display = await convert(`<table><tr><td><p>${content}</p></td><td>Neighbor</td></tr><tr><td>Next</td></tr></table><p>Body</p>`, route);
+    const display = await convert(`<table style="font-size:12pt"><tr><td><p>${content}</p></td><td>Neighbor</td></tr><tr><td>Next</td></tr></table><p>Body</p>`, route);
     const cellText = lines.join("");
     const glyphs = display.glyphs.slice(0, cellText.length);
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), cellText);

@@ -315,7 +315,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   let spacing: ReturnType<typeof paragraphStyle> = {};
   let paragraphCss = "";
   let styles: NonNullable<DocBlock["styles"]> = [];
-  const tables: { rows: string[][]; row: string[]; cell: string | undefined; styles: NonNullable<DocBlock["styles"]>; cellStyles: NonNullable<DocBlock["cellStyles"]>; paragraphs: NonNullable<DocBlock["cellParagraphs"]>; offset: number; styleOffset: number; top: number }[] = [];
+  const tables: { rows: string[][]; row: string[]; cell: string | undefined; styles: NonNullable<DocBlock["styles"]>; cellStyles: NonNullable<DocBlock["cellStyles"]>; paragraphs: NonNullable<DocBlock["cellParagraphs"]>; offset: number; styleOffset: number; top: number; lineSpacing: DocxLineSpacing | undefined }[] = [];
   const cellContent = (table: typeof tables[number], offset = 0, styleIndex = 0) => {
     const source = table.cell ?? "";
     let start = offset, end = source.length;
@@ -345,7 +345,10 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   const flushCell = (table: typeof tables[number]) => {
     const content = cellContent(table, table.offset, table.styleOffset);
     if (content.text) {
-      table.paragraphs.at(-1)!.at(-1)!.push({left: 0, top: table.top, ...content, margins: [6, 6]});
+      const paragraphs = table.paragraphs.at(-1)!.at(-1)!, previous = paragraphs.at(-1);
+      // Carry the gap between imported blocks separately from their measured lines.
+      const before = table.top - (previous ? previous.top + (previous.image?.height ?? 15) : 0);
+      paragraphs.push({left: 0, top: table.top, before, ...content, margins: [6, 6], lineSpacing: table.lineSpacing ?? {line: 240, rule: "auto"}});
       table.top += 15;
     }
     table.offset = table.cell?.length ?? 0;
@@ -459,10 +462,6 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         const tableCss = parseCss("attrs" in node ? node.attrs.find(attr => attr.name === "style")?.value ?? "" : "", {context: "declarationList"});
         const cssWidth = tableCss.type === "DeclarationList" && tableCss.children.some(declaration => declaration.type === "Declaration" && ident.decode(declaration.property).toLowerCase() === "width");
         const columnWidths = htmlTableWidths("attrs" in node ? node.attrs.find(attr => attr.name === "width")?.value : undefined, table.rows, table.cellStyles);
-        if (columnWidths) for (const [rowIndex, row] of table.rows.entries()) for (const [column, text] of row.entries()) {
-          const paragraphs = table.paragraphs[rowIndex]![column]!;
-          if (!paragraphs.length && text) paragraphs.push({left: 0, top: 0, text, styles: table.cellStyles[rowIndex]![column]!, margins: [6, 6]});
-        }
         if (tables.length) append(table.rows.map(row => row.join(" ")).join(" "));
         else blocks.push({ kind: "table", rows: table.rows,
           ...(columnWidths ? {columnWidths} : {}),
@@ -472,7 +471,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
           ...(table.paragraphs.some(row => row.some(cell => cell.length)) ? {cellParagraphs: table.paragraphs} : {}) });
       } else {
         if (!tables.length) flush();
-        tables.push({ rows: [], row: [], cell: undefined, styles: [], cellStyles: [], paragraphs: [], offset: 0, styleOffset: 0, top: 0 });
+        tables.push({ rows: [], row: [], cell: undefined, styles: [], cellStyles: [], paragraphs: [], offset: 0, styleOffset: 0, top: 0, lineSpacing: undefined });
       }
     } else if (tables.length) {
       const table = tables.at(-1)!;
@@ -481,14 +480,13 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         else { table.row = []; table.cellStyles.push([]); table.paragraphs.push([]); }
       } else if (tag === "td" || tag === "th") {
         if (exit) {
-          const paragraphs = table.paragraphs.at(-1)!.at(-1)!;
-          if (paragraphs.length || table.cell?.includes("\n")) flushCell(table);
+          flushCell(table);
           const content = cellContent(table);
           table.row.push(content.text);
           table.cellStyles.at(-1)!.push(content.styles);
           table.cell = undefined;
         } else {
-          table.cell = ""; table.styles = []; table.offset = 0; table.styleOffset = 0; table.top = 0;
+          table.cell = ""; table.styles = []; table.offset = 0; table.styleOffset = 0; table.top = 0; table.lineSpacing = style.lineSpacing;
           table.paragraphs.at(-1)!.push([]);
         }
       } else if (tag === "img" && !exit && images && table.cell !== undefined && "attrs" in node) {
@@ -503,6 +501,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       else if (boundaries.has(tag)) {
         if (tag === "p" && table.cell !== undefined) {
           flushCell(table);
+          table.lineSpacing = style.lineSpacing;
           // Writer's default HTML paragraph gap is 5mm (283 twips),
           // separate from the line advance used for br and wrapped text.
           if (exit) table.top += 283 / 20;

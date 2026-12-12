@@ -1462,6 +1462,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const image = {...paragraph.image, width: paragraph.image.width * scale, height: paragraph.image.height * scale};
             const top = paragraph.top + extraTop;
             extraTop += image.height - paragraph.image.height;
+            paragraphTop = top + image.height;
+            previousAfter = 0;
             return [{...paragraph, top, image}];
           }
           if (!paragraph.margins) return [paragraph];

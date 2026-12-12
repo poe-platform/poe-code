@@ -19,11 +19,15 @@ export class DocxCellLines {
   private descent = 0;
   private wordDescent = 0;
   private beforeBreakDescent = 0;
+  private emptyAscent = 0;
+  private emptyDescent = 0;
   height = 0;
   constructor(private readonly maximum: number, private readonly spacing?: DocxLineSpacing) {}
   private line(start: number, end: number, width: number, size: number, descent: number) {
-    size ||= this.spacing ? docxParagraphAscent(10) : 10;
-    if (this.spacing && !descent) descent = Math.round(docxFontHeight(10) * 20) / 20 - docxParagraphAscent(10);
+    if (!size) {
+      size = this.emptyAscent || (this.spacing ? docxParagraphAscent(10) : 10);
+      descent = this.emptyAscent ? this.emptyDescent : this.spacing ? Math.round(docxFontHeight(10) * 20) / 20 - size : 0;
+    }
     const advance = this.spacing ? docxLineAdvance(size + descent, this.spacing) : size * 1.5;
     const ascent = this.spacing?.rule === "exact" ? advance * 4 / 5
       : size + (this.spacing?.rule === "atLeast" ? advance - size - descent : 0);
@@ -34,6 +38,8 @@ export class DocxCellLines {
   *add(character: string, length: number, advance: number, size = 10, bold = false, italic = false, family?: DocxFontFamily) {
     const ascent = this.spacing ? docxParagraphAscent(size, bold, italic, family) : size;
     const descent = this.spacing ? Math.round(docxFontHeight(size, bold, italic, family) * 20) / 20 - ascent : 0;
+    this.emptyAscent = ascent;
+    this.emptyDescent = descent;
     if (character === '\n' || character === '\r') {
       if (!this.size) {this.size = ascent; this.descent = descent;}
       yield this.finish();

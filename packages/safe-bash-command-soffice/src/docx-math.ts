@@ -22,7 +22,7 @@ export interface DocxMathBox {
   descent: number;
   display: boolean;
   runs: { text: string; italic: boolean; symbol?: boolean; actualText?: string; boundsText?: string; x: number; y: number; size: number; scaleX?: number }[];
-  bars: { x: number; y: number; width: number; rise?: number; thickness?: number }[];
+  bars: { x: number; y: number; width: number; rise?: number; thickness?: number; border?: number }[];
 }
 
 let mathFonts: ReturnType<typeof resolvePageFonts> | undefined;
@@ -68,7 +68,8 @@ function mathBounds(box: DocxMathBox) {
     right = Math.max(right, ink ? ink.right : run.x + text.right / docxMathSize);
   }
   for (const bar of box.bars) {
-    left = Math.min(left, bar.x); right = Math.max(right, bar.x + bar.width);
+    left = Math.min(left, bar.x - (bar.border ?? 0));
+    right = Math.max(right, bar.x + bar.width + (bar.border ?? 0));
   }
   return {left, right};
 }
@@ -498,14 +499,22 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         // Numerator/denominator distances are zero; noBar uses a 0.05-em gap.
         const noBar = fractionType === "noBar";
         const numerator = visit(children[0]!, size), denominator = visit(children[1]!, size);
-        const width = Math.max(numerator.width, denominator.width) + (noBar ? 0 : size * 0.3);
+        const numBounds = noBar ? {left: 0, right: numerator.width} : mathBounds(numerator);
+        const denBounds = noBar ? {left: 0, right: denominator.width} : mathBounds(denominator);
+        // SmBinVerNode centers italic rectangles and extends each end by 10%.
+        const width = Math.max(numBounds.right - numBounds.left, denBounds.right - denBounds.left) + (noBar ? 0 : size * 0.2);
         // SmRect's middle alignment is 121/422 em above a text baseline.
         const axis = size * (noBar ? 0.3 : 121 / 422);
         const gap = size * (noBar ? 0.025 : (0.05 + 2 * 0.05) / 2);
-        place(numerator, (width - numerator.width) / 2, axis + gap + numerator.descent);
-        place(denominator, (width - denominator.width) / 2, axis - gap - denominator.ascent);
+        place(numerator, (width - numBounds.left - numBounds.right) / 2, axis + gap + numerator.descent);
+        place(denominator, (width - denBounds.left - denBounds.right) / 2, axis - gap - denominator.ascent);
         box.width = width;
-        if (!noBar) box.bars.push({x: 0, y: axis, width});
+        if (!noBar) {
+          // SmDrawingVisitor removes the font border when painting the rule;
+          // nested fractions still reserve the rectangle's complete width.
+          const border = size / 20;
+          box.bars.push({x: border, y: axis, width: width - 2 * border, border});
+        }
       } else {
         const base = visit(children[0]!, size);
         place(base, 0, 0);

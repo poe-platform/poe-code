@@ -1,3 +1,4 @@
+import {docxFitSpacing} from "./docx-run-size.js";
 import {docxScript} from "./docx-font-height.js";
 import createBidi, {type Bidi} from "bidi-js";
 import fontkit, {type Font, type GlyphRun} from "@pdf-lib/fontkit";
@@ -51,7 +52,7 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "verticalAlign" | "fontFamily">>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
+export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "characterSpacing" | "verticalAlign" | "fontFamily">>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
   let needed = direction === "rtl";
   for (const char of text) if (arabic(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
   if (!needed) return undefined;
@@ -59,7 +60,7 @@ export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" |
   if (styles.length > 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
   const embedding = bidi.getEmbeddingLevels(text, direction);
   const byteOffsets = new Uint32Array(text.length + 1), indices = new Map<number, number>();
-  const selected: {font: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number}[] = [];
+  const selected: {font: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number; complexScript: boolean}[] = [];
   let byte = 0, styleIndex = 0;
   let previousArabic = false, previousStyle: T | undefined;
   for (let i = 0; i < text.length;) {
@@ -71,6 +72,7 @@ export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" |
     // selection, preserve the existing fallback-space metrics.
     const complex: boolean = arabic(cp) || char === " " && (style?.fontFamilyCs === "DejaVu Sans" || style?.sizeCs !== undefined && style.sizeCs !== (style.size ?? (heading ? 18 : 11))) && previousArabic && style === previousStyle;
     previousArabic = complex; previousStyle = style;
+    const complexScript: boolean = arabic(cp) || char === " " && !!selected[i - 1]?.complexScript && style === selected[i - 1]?.style;
     const bold = style?.bold ?? heading, italic = !!style?.italic;
     const simple = complex || control(cp) ? docxEmbeddedFont(style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily) : docxPdfFont(char, bold, italic, style?.fontFamily);
     const font = typeof simple !== "string" ? simple : simple === "standard"
@@ -80,7 +82,7 @@ export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" |
     // Writer synthesizes complex-script italic on the regular Arabic face.
     const skew = complex && style?.italicCs ? 0.3462535606 : 0;
     indices.set(byte, i);
-    for (let j = 0; j < char.length; j++) {byteOffsets[i + j] = byte; selected[i + j] = {font, style, size, skew};}
+    for (let j = 0; j < char.length; j++) {byteOffsets[i + j] = byte; selected[i + j] = {font, style, size, skew, complexScript};}
     byte += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4; i += char.length;
   }
   byteOffsets[text.length] = byte; indices.set(byte, text.length);
@@ -114,6 +116,25 @@ export function docxBidiText<T extends Pick<Style, "start" | "length" | "bold" |
         glyph.index = index;
         index += glyph.unicode.length;
       }
+      const tracking = docxFitSpacing(style?.characterSpacing, size);
+      // Apply fixed kerning to shaped glyphs, preserving ligatures and marks.
+      // Writer omits the final RTL gap and offsets contracted RTL text from
+      // its left edge. Negative gaps do not cross a script boundary.
+      let inset = level % 2 && glyphs.length ? -Math.min(0, tracking) : 0;
+      let shift = inset;
+      for (let i = 0; i < glyphs.length; i++) {
+        const glyph = glyphs[i]!;
+        glyph.x += shift;
+        if (!glyph.advance) continue;
+        const next = glyphs[i + 1];
+        const gap = next
+          ? tracking < 0 && selected[glyph.index]!.complexScript !== selected[next.index]!.complexScript ? 0 : tracking
+          : level % 2 ? 0 : Math.max(0, tracking);
+        glyph.advance += gap + inset;
+        inset = 0;
+        shift += gap;
+      }
+      x += shift;
       runs.push({first: start, end: stop, glyphs, width: x});
       start = stop;
     }

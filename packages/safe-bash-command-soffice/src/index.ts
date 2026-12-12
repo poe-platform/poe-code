@@ -1307,10 +1307,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? char.toUpperCase() : char;
           const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
           const tracking = measureSpacing(active?.characterSpacing, paintSize);
-          const trackingAdvance = Math.max(0, measureSpacing(previousSpacing, previousPaintSize))
+          const trackingAdvance = bidi ? 0 : Math.max(0, measureSpacing(previousSpacing, previousPaintSize))
             + (tracking < 0 && previousSpacing === active?.characterSpacing ? tracking : 0);
           const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
-          const trackingAdjustment = bodyFit && alignment ? (Math.max(0, docxCharacterSpacing(previousSpacing, previousPaintSize))
+          const trackingAdjustment = bodyFit && alignment && !bidi ? (Math.max(0, docxCharacterSpacing(previousSpacing, previousPaintSize))
             + (paintTracking < 0 && previousSpacing === active?.characterSpacing ? paintTracking : 0) - trackingAdvance) * unitScale : 0;
           const glyphAdjustment = bodyFit && alignment && !bidi && !active?.image && !math ? (docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
             - measureFit(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;

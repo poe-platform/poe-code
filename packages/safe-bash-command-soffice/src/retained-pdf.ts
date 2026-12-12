@@ -1049,11 +1049,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const tracking = measureSpacing(active?.characterSpacing, paintSize);
         // Spacing belongs between glyphs. A line's final positive tracking must
         // not force the last word to wrap; the next gap owns that advance.
-        const trackingAdvance = previousCharacter ? Math.max(0, measureSpacing(previousStyle?.characterSpacing, previousPaintSize))
+        const trackingAdvance = previousCharacter && !bidi ? Math.max(0, measureSpacing(previousStyle?.characterSpacing, previousPaintSize))
           + (tracking < 0 && previousStyle?.characterSpacing === active?.characterSpacing ? tracking : 0) : 0;
         const kernUnits = bodyFit ? (kern + trackingAdvance) * unitScale : Math.round((kern + trackingAdvance) * unitScale);
         const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
-        const trackingAdjustment = bodyFit && alignment && previousCharacter ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
+        const trackingAdjustment = bodyFit && alignment && previousCharacter && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
           + (paintTracking < 0 && previousStyle?.characterSpacing === active?.characterSpacing ? paintTracking : 0) - trackingAdvance) * unitScale : 0;
         const glyphAdjustment = bodyFit && alignment && !bidi && !active?.image && !active?.math ? (docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
           - measureFit(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;

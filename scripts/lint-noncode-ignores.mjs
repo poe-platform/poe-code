@@ -478,7 +478,6 @@ export const nonCodeDirectoryIgnores = [
   "packages/safe-bash/tests/integration/safejs-cleanup-regression/surface/evidence/**",
   "packages/safe-bash/tests/integration/safejs-current-20260827/evidence/**",
   "packages/safe-bash/tests/integration/safejs-current-20260827/public-evidence/**",
-  "packages/safe-bash/tests/integration/safejs-current-independent/evidence/**",
   "packages/safe-bash/tests/integration/safejs-owned-output-prototype-review/lifecycle/execution-v1/evidence/**",
   "packages/safe-bash/tests/integration/safejs-owned-output-prototype-review/lifecycle/execution-v2/evidence/**",
   "packages/safe-bash/tests/integration/safejs-owned-output-prototype-review/lifecycle/guests/**",

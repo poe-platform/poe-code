@@ -12,7 +12,7 @@ fn text(value: &Value) -> String {
 }
 
 #[test]
-fn json_trailer_preserves_binary_document_identifiers() {
+fn json_trailer_preserves_binary_and_decodes_unicode_document_identifiers() {
     let fs = MemoryVfs::new();
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
@@ -49,11 +49,9 @@ fn json_trailer_preserves_binary_document_identifiers() {
         .get("value")
         .unwrap()
         .get("/ID");
-    let expected = json::parse(
-        br#"["b:00112233deadbeef","b:fffe807f"]"#,
-        Default::default(),
-    )
-    .unwrap();
+    // Native qpdf preserves the binary ID and decodes <fffe807f> as UTF-16LE U+7F80.
+    let expected =
+        json::parse(br#"["b:00112233deadbeef","u:\u7f80"]"#, Default::default()).unwrap();
     assert_eq!(id, Some(&expected), "{}", out.stdout);
 }
 

@@ -214,6 +214,26 @@ export class DocxStoryLines<Image = never> {
     for (const char of text) {
       if (char === "\n") {
         if (!this.line && !this.runs.length) this.runs.push({...style, text: "", x: this.textX});
+        this.flushText();
+        // Explicit breaks leave authored blanks in place, but outside the underline.
+        // Walk across style scopes; automatic wraps retain their own decoration span.
+        for (let index = this.runs.length - 1; index >= 0; index--) {
+          const run = this.runs[index]!;
+          if (!("text" in run) || run.tabWidth !== undefined) break;
+          let end = run.text.length;
+          while (end && run.text[end - 1] === " ") end--;
+          if (run.underline && end < run.text.length) {
+            if (!end) run.underline = false;
+            else {
+              const size = run.size ?? 11;
+              const advance = docxRunWidth(run.text.slice(0, end + 1), size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning)
+                - docxRunWidth(" ", size, !!run.bold, !!run.italic, run.fontFamily);
+              this.runs.splice(index + 1, 0, {...run, text: run.text.slice(end), x: run.x + advance, underline: false});
+              run.text = run.text.slice(0, end);
+            }
+          }
+          if (end) break;
+        }
         this.endLine(undefined, !this.doNotExpandShiftReturn); continue;
       }
       if (char === "\t") {

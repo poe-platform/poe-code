@@ -1,0 +1,146 @@
+[
+  {
+    "id": "header-before-next-arial-12-0",
+    "family": "Arial",
+    "size": 12,
+    "before": 0.0,
+    "header": 47.25,
+    "body": 83.25
+  },
+  {
+    "id": "header-before-next-arial-12-200",
+    "family": "Arial",
+    "size": 12,
+    "before": 10.0,
+    "header": 57.25,
+    "body": 83.25
+  },
+  {
+    "id": "header-before-next-arial-12-400",
+    "family": "Arial",
+    "size": 12,
+    "before": 20.0,
+    "header": 67.25,
+    "body": 83.25
+  },
+  {
+    "id": "header-before-next-arial-24-0",
+    "family": "Arial",
+    "size": 24,
+    "before": 0.0,
+    "header": 58.54998779296875,
+    "body": 83.25
+  },
+  {
+    "id": "header-before-next-arial-24-200",
+    "family": "Arial",
+    "size": 24,
+    "before": 10.0,
+    "header": 68.54998779296875,
+    "body": 86.9000244140625
+  },
+  {
+    "id": "header-before-next-arial-24-400",
+    "family": "Arial",
+    "size": 24,
+    "before": 20.0,
+    "header": 78.54998779296875,
+    "body": 96.9000244140625
+  },
+  {
+    "id": "header-before-next-times-12-0",
+    "family": "Times New Roman",
+    "size": 12,
+    "before": 0.0,
+    "header": 47.20001220703125,
+    "body": 83.25
+  },
+  {
+    "id": "header-before-next-times-12-200",
+    "family": "Times New Roman",
+    "size": 12,
+    "before": 10.0,
+    "header": 57.20001220703125,
+    "body": 83.25
+  },
+  {
+    "id": "header-before-next-times-12-400",
+    "family": "Times New Roman",
+    "size": 12,
+    "before": 20.0,
+    "header": 67.20001220703125,
+    "body": 83.25
+  },
+  {
+    "id": "header-before-next-times-24-0",
+    "family": "Times New Roman",
+    "size": 24,
+    "before": 0.0,
+    "header": 58.4000244140625,
+    "body": 83.25
+  },
+  {
+    "id": "header-before-next-times-24-200",
+    "family": "Times New Roman",
+    "size": 24,
+    "before": 10.0,
+    "header": 68.4000244140625,
+    "body": 86.9000244140625
+  },
+  {
+    "id": "header-before-next-times-24-400",
+    "family": "Times New Roman",
+    "size": 24,
+    "before": 20.0,
+    "header": 78.4000244140625,
+    "body": 96.9000244140625
+  },
+  {
+    "id": "header-before-next-mono-12-0",
+    "family": "Courier New",
+    "size": 12,
+    "before": 0.0,
+    "header": 46.0,
+    "body": 83.25
+  },
+  {
+    "id": "header-before-next-mono-12-200",
+    "family": "Courier New",
+    "size": 12,
+    "before": 10.0,
+    "header": 56.0,
+    "body": 83.25
+  },
+  {
+    "id": "header-before-next-mono-12-400",
+    "family": "Courier New",
+    "size": 12,
+    "before": 20.0,
+    "header": 66.0,
+    "body": 83.25
+  },
+  {
+    "id": "header-before-next-mono-24-0",
+    "family": "Courier New",
+    "size": 24,
+    "before": 0.0,
+    "header": 56.0,
+    "body": 83.25
+  },
+  {
+    "id": "header-before-next-mono-24-200",
+    "family": "Courier New",
+    "size": 24,
+    "before": 10.0,
+    "header": 66.0,
+    "body": 86.5
+  },
+  {
+    "id": "header-before-next-mono-24-400",
+    "family": "Courier New",
+    "size": 24,
+    "before": 20.0,
+    "header": 76.0,
+    "body": 96.5
+  }
+]

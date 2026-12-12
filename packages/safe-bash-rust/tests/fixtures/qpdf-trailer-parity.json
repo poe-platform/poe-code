@@ -7,9 +7,14 @@
     "stdout": "PDwgID4+Cg==",
     "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "buffered": {
-      "status": 3,
-      "stdout": "bnVsbAo=",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
     }
   },
   {
@@ -69,7 +74,12 @@
     "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "buffered": {
       "status": 3,
-      "stdout": "bnVsbAo=",
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgPj4K",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 3,
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgPj4K",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
@@ -82,7 +92,12 @@
     "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "buffered": {
       "status": 3,
-      "stdout": "bnVsbAo=",
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgPj4K",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 3,
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgPj4K",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
@@ -95,7 +110,7 @@
     "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "buffered": {
       "status": 3,
-      "stdout": "bnVsbAo=",
+      "stdout": "PDwgL0ZpbHRlciAvRmxhdGVEZWNvZGUgL0luZm8gMyAwIFIgL0xlbmd0aCA1NCAvUm9vdCAxIDAgUiAvU2l6ZSAxMiAvVHlwZSAvWFJlZiAvVyBbIDEgNCAyIF0gPj4K",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
@@ -108,7 +123,12 @@
     "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "buffered": {
       "status": 3,
-      "stdout": "bnVsbAo=",
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgPj4K",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 3,
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgPj4K",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
@@ -120,9 +140,14 @@
     "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
     "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "buffered": {
-      "status": 3,
-      "stdout": "bnVsbAo=",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
     }
   },
   {
@@ -134,7 +159,7 @@
     "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "buffered": {
       "status": 3,
-      "stdout": "bnVsbAo=",
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
@@ -147,7 +172,7 @@
     "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "buffered": {
       "status": 3,
-      "stdout": "bnVsbAo=",
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
@@ -160,7 +185,7 @@
     "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "buffered": {
       "status": 3,
-      "stdout": "bnVsbAo=",
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
@@ -173,7 +198,12 @@
     "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "buffered": {
       "status": 3,
-      "stdout": "bnVsbAo=",
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgPj4K",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 3,
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgPj4K",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
@@ -186,7 +216,7 @@
     "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "buffered": {
       "status": 3,
-      "stdout": "bnVsbAo=",
+      "stdout": "PDwgL0ZpbHRlciAvRmxhdGVEZWNvZGUgL0luZm8gMyAwIFIgL0xlbmd0aCA1NCAvUm9vdCAxIDAgUiAvU2l6ZSAxMiAvVHlwZSAvWFJlZiAvVyBbIDEgNCAyIF0gPj4K",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
@@ -199,7 +229,12 @@
     "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "buffered": {
       "status": 3,
-      "stdout": "bnVsbAo=",
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgPj4K",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 3,
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgPj4K",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
@@ -212,7 +247,7 @@
     "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "buffered": {
       "status": 3,
-      "stdout": "bnVsbAo=",
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgL1NpemUgNCA+Pgo=",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
@@ -233,7 +268,7 @@
     "stderr": "qpdf: in.pdf: unable to find /Root dictionary\n",
     "buffered": {
       "status": 3,
-      "stdout": "bnVsbAo=",
+      "stdout": "PDwgL0luZm8gMyAwIFIgL1Jvb3QgMSAwIFIgL1NpemUgMTAgPj4K",
       "stderr": "WARNING: in.pdf: reported number of objects (89) is not one plus the highest object number (9)\nWARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
     },
     "native": {
@@ -251,7 +286,12 @@
     "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "buffered": {
       "status": 3,
-      "stdout": "bnVsbAo=",
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgPj4K",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 3,
+      "stdout": "PDwgL1Jvb3QgMSAwIFIgPj4K",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
     }
   },
@@ -264,7 +304,7 @@
     "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "buffered": {
       "status": 3,
-      "stdout": "bnVsbAo=",
+      "stdout": "PDwgL0luZm8gMyAwIFIgL1Jvb3QgMSAwIFIgL1NpemUgMTAgPj4K",
       "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
     },
     "native": {

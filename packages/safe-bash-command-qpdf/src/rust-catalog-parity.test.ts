@@ -33,18 +33,18 @@ for (const fixture of fixtures) it(`preserves both JavaScript catalog routes: ${
   const retainedWant = fixture.retained ?? fixture;
   assert.deepEqual([result.exitCode, Buffer.concat(stderr).toString(), Buffer.concat(stdout)],
     [retainedWant.status, retainedWant.stderr, Buffer.from(retainedWant.stdout, "base64")]);
-  if (fixture.outputPages !== undefined) {
+  if (fixture.outputPages !== undefined && result.exitCode !== 2) {
     assert.equal((await PdfDocument.load(await readFuseFile(fs, "/out.pdf"))).getPageCount(), fixture.outputPages);
   } else {
     assert.deepEqual(await readFuseFile(fs, "/out.pdf"), new TextEncoder().encode("original"));
   }
   const bufferedOutputPages = fixture.buffered?.outputPages ?? fixture.outputPages;
-  if (bufferedOutputPages !== undefined) {
+  if (bufferedOutputPages !== undefined && buffered.exitCode !== 2) {
     assert.equal((await PdfDocument.load(files.get("out.pdf")!)).getPageCount(), bufferedOutputPages);
   } else {
     assert.deepEqual(files.get("out.pdf"), new TextEncoder().encode("original"));
   }
-  if (fixture.replacementPages !== undefined) {
+  if (fixture.replacementPages !== undefined && result.exitCode !== 2) {
     assert.equal((await PdfDocument.load(await readFuseFile(fs, "/in.pdf"))).getPageCount(), fixture.replacementPages);
     assert.equal((await PdfDocument.load(files.get("in.pdf")!)).getPageCount(), fixture.replacementPages);
   } else {

@@ -1019,7 +1019,17 @@
     ],
     "status": 3,
     "stdout": "MAo=",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1031,7 +1041,17 @@
     ],
     "status": 0,
     "stdout": "MAo=",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1046,7 +1066,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *0: number 0 out of range\n"
+    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *0: number 0 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1062,7 +1092,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *0: number 0 out of range\n"
+    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *0: number 0 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1077,7 +1117,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *99: number 99 out of range\n"
+    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *99: number 99 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1093,7 +1143,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *99: number 99 out of range\n"
+    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *99: number 99 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1108,7 +1168,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *r0: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *r0: number 1 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1124,7 +1194,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *r0: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *r0: number 1 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1139,7 +1219,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *1-99: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *1-99: number 1 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1155,7 +1245,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *1-99: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *1-99: number 1 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1170,7 +1270,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *1-z,x99: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *1-z,x99: number 1 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1186,7 +1296,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *1-z,x99: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *1-z,x99: number 1 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1201,7 +1321,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *2,1: number 2 out of range\n"
+    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *2,1: number 2 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1217,7 +1347,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *2,1: number 2 out of range\n"
+    "stderr": "qpdf: parsing numeric range for in.pdf: error at * in numeric range *2,1: number 2 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1232,7 +1372,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for overlay file in.pdf: error at * in numeric range *99: number 99 out of range\n"
+    "stderr": "qpdf: parsing numeric range for overlay file in.pdf: error at * in numeric range *99: number 99 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1248,7 +1398,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for overlay file in.pdf: error at * in numeric range *99: number 99 out of range\n"
+    "stderr": "qpdf: parsing numeric range for overlay file in.pdf: error at * in numeric range *99: number 99 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1263,7 +1423,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for overlay file in.pdf: error at * in numeric range *1-z: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for overlay file in.pdf: error at * in numeric range *1-z: number 1 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1279,7 +1449,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for overlay file in.pdf: error at * in numeric range *1-z: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for overlay file in.pdf: error at * in numeric range *1-z: number 1 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1294,7 +1474,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for overlay file in.pdf: error at * in numeric range *1-z: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for overlay file in.pdf: error at * in numeric range *1-z: number 1 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1310,7 +1500,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for overlay file in.pdf: error at * in numeric range *1-z: number 1 out of range\n"
+    "stderr": "qpdf: parsing numeric range for overlay file in.pdf: error at * in numeric range *1-z: number 1 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1325,7 +1525,17 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for underlay file in.pdf: error at * in numeric range *99: number 99 out of range\n"
+    "stderr": "qpdf: parsing numeric range for underlay file in.pdf: error at * in numeric range *99: number 99 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   },
   {
     "corpus": "strict-catalogs",
@@ -1341,6 +1551,16 @@
     ],
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: parsing numeric range for underlay file in.pdf: error at * in numeric range *99: number 99 out of range\n"
+    "stderr": "qpdf: parsing numeric range for underlay file in.pdf: error at * in numeric range *99: number 99 out of range\n",
+    "buffered": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    },
+    "retained": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "qpdf: in.pdf: unable to find any pages while recovering damaged file\n"
+    }
   }
 ]

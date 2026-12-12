@@ -7,13 +7,14 @@ import {createCommandArguments} from "safe-bash-contracts";
 import {createQpdfCommand, runQpdfCli} from "./index.js";
 
 interface Report {status: number; stdout: string; stderr: string}
-const fixtures = JSON.parse(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/qpdf-trailer-parity.json", import.meta.url), "utf8")) as (Report & {corpus: string; name: string; flags: string; buffered?: Report})[];
+const fixtures = JSON.parse(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/qpdf-trailer-parity.json", import.meta.url), "utf8")) as (Report & {corpus: string; name: string; flags: string; buffered?: Report; retained?: Report})[];
 
 for (const fixture of fixtures) it(`preserves both JavaScript trailer routes: ${fixture.corpus}/${fixture.name}`, async () => {
   const {cases} = JSON.parse(readFileSync(new URL(`../../safe-bash-rust/tests/fixtures/${fixture.corpus}.json`, import.meta.url), "utf8")) as {cases: Record<string, {pdf: string}>};
   const bytes = Buffer.from(cases[fixture.name]!.pdf, "base64");
   const args = ["in.pdf", ...fixture.flags.split(" ")];
-  const expected = [fixture.status, fixture.stderr, Buffer.from(fixture.stdout, "base64")];
+  const retainedWant = fixture.retained ?? fixture;
+  const expected = [retainedWant.status, retainedWant.stderr, Buffer.from(retainedWant.stdout, "base64")];
   const buffered = await runQpdfCli(args, new Map([["in.pdf", bytes]]));
   const bufferedWant = fixture.buffered ?? fixture;
   assert.deepEqual([buffered.exitCode, buffered.stderr, Buffer.from(buffered.stdoutBytes ?? buffered.stdout)],

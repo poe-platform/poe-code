@@ -12,18 +12,21 @@ fn union(a: Rect, b: Rect) -> Rect {
     ]
 }
 
-fn continues_flow(previous: Rect, previous_size: f64, next: Rect, next_size: f64, transform: [f64; 4]) -> bool {
-    let bounds = |[x0, y0, x1, y1]: Rect| {
-        let [a, b, c, d] = transform;
-        [(d * x0 - c * y0).min(d * x1 - c * y1),
-         (a * y0 - b * x0).min(a * y1 - b * x1),
-         (d * x0 - c * y0).max(d * x1 - c * y1),
-         (a * y0 - b * x0).max(a * y1 - b * x1)]
-    };
-    let before = bounds(previous);
-    let after = bounds(next);
-    next_size <= previous_size && after[3] < before[3]
-        && before[1] - after[3] <= 2.5 * previous_size
+fn oriented_bounds([x0, y0, x1, y1]: Rect, [ux, uy]: [f64; 2]) -> Rect {
+    [
+        (ux * x0).min(ux * x1) + (uy * y0).min(uy * y1),
+        (-uy * x0).min(-uy * x1) + (ux * y0).min(ux * y1),
+        (ux * x0).max(ux * x1) + (uy * y0).max(uy * y1),
+        (-uy * x0).max(-uy * x1) + (ux * y0).max(ux * y1),
+    ]
+}
+
+fn continues_flow(previous: &Line, next: &Line, bounds: Rect) -> bool {
+    let before = oriented_bounds(previous.bounds, previous.axis);
+    let after = oriented_bounds(bounds, previous.axis);
+    previous.axis[0] * next.axis[0] + previous.axis[1] * next.axis[1] > 0.85
+        && next.size <= previous.size && after[3] < before[3]
+        && before[1] - after[3] <= 2.5 * previous.size
         && after[0] <= before[2] && after[2] >= before[0]
 }
 
@@ -58,6 +61,8 @@ struct Line {
     words: Vec<Word>,
     bounds: Rect,
     baseline: f64,
+    normal: f64,
+    axis: [f64; 2],
     size: f64,
 }
 struct Block {
@@ -69,7 +74,6 @@ pub(in crate::commands::archive) struct TextPage {
     pub height: f64,
     display_height: f64,
     logical: bool,
-    transform: [f64; 4],
     blocks: Vec<Block>,
 }
 
@@ -448,7 +452,7 @@ impl PageSource<'_> {
             }
             for piece in pieces {
                 let first = piece.first()?;
-                let (baseline, size) = (first.baseline, first.size);
+                let (baseline, normal, axis, size) = (first.baseline, first.normal, first.axis, first.size);
                 // Uniformly spaced single glyphs coalesce in logical/layout
                 // output; raw output retains the actual gaps.
                 let mut minimum_gap = f64::INFINITY;
@@ -509,6 +513,8 @@ impl PageSource<'_> {
                         words,
                         bounds,
                         baseline,
+                        normal,
+                        axis,
                         size,
                     });
                 }
@@ -566,16 +572,18 @@ impl PageSource<'_> {
         for line in lines {
             if let Some(block) = blocks.last_mut() {
                 let last = block.lines.last()?;
-                let gap = last.baseline - line.baseline;
+                // Paragraph distances follow the displayed text direction, which
+                // includes both the content matrix and the page rotation.
+                let gap = last.normal - line.normal;
                 let same_kind = kind(last) == kind(&line)
                     && (kind(&line) == 2
                         || (!options.raw && kind(&line) == 0 && last.size == line.size));
                 if same_kind
                     && gap > 0.
                     && gap <= last.size * 1.9
-                    && (line.bounds[0] - last.bounds[0]).abs() < last.size * 5.
-                    && (page_transform[0] == 1. || continues_flow(last.bounds, last.size, line.bounds, line.size,
-                        [page_transform[0], page_transform[1], page_transform[2], page_transform[3]]))
+                    && last.axis[0] * line.axis[0] + last.axis[1] * line.axis[1] > 0.85
+                    && (oriented_bounds(line.bounds, last.axis)[0] - oriented_bounds(last.bounds, last.axis)[0]).abs() < last.size * 5.
+                    && (last.axis == [1., 0.] || continues_flow(last, &line, line.bounds))
                 {
                     block.bounds = union(block.bounds, line.bounds);
                     block.lines.push(line);
@@ -618,7 +626,6 @@ impl PageSource<'_> {
             height: reported_height,
             display_height: height,
             logical: !options.spatial && !options.raw && !options.layout,
-            transform: [page_transform[0], page_transform[1], page_transform[2], page_transform[3]],
             blocks,
         })
     }
@@ -810,7 +817,7 @@ impl TextPage {
             if b > 0 {
                 let previous = self.blocks[b - 1].lines.last().unwrap();
                 let next = &block.lines[0];
-                let same_flow = self.logical && continues_flow(previous.bounds, previous.size, block.bounds, next.size, self.transform);
+                let same_flow = self.logical && continues_flow(previous, next, block.bounds);
                 out.push_str(if raw || layout || same_flow { "\n" } else { "\n\n" });
             }
             for (l, line) in block.lines.iter().enumerate() {
@@ -881,11 +888,10 @@ mod tests {
         let line = |text: String, x: f64, y: f64| Line {
             bounds: [x, y, x + text.len() as f64, y + 12.],
             words: vec![Word { text, bounds: [0.; 4] }],
-            baseline: y, size: 12.,
+            baseline: y, normal: y, axis: [1., 0.], size: 12.,
         };
         let page = TextPage {
             width: 200., height: 200., display_height: 200., logical: false,
-            transform: [1., 0., 0., 1.],
             blocks: vec![Block {
                 lines: vec![line("A".repeat(50), 0., 100.), line("x".into(), 0., 88.), line("y".into(), 60., 88.)],
                 bounds: [0.; 4],
@@ -904,10 +910,10 @@ mod tests {
                 let x = i as f64 * 20.;
                 let y = 100. + i as f64 * 3.;
                 Line { words: vec![Word { text: ["A", "B", "C"][i].into(), bounds: [x, y, x + 8., y + 10.] }],
-                    bounds: [x, y, x + 8., y + 10.], baseline: y, size: 12. }
+                    bounds: [x, y, x + 8., y + 10.], baseline: y, normal: y, axis: [1., 0.], size: 12. }
             }).collect();
             let page = TextPage { width: 100., height: 150., display_height: 150., logical: false,
-                transform: [1., 0., 0., 1.], blocks: vec![Block { lines, bounds: [0.; 4] }] };
+                blocks: vec![Block { lines, bounds: [0.; 4] }] };
             let text = page.plain(false, true, "none", 1 << 20).unwrap();
             let rows: Vec<_> = text.lines().map(|row| row.split_whitespace().collect::<Vec<_>>()).collect();
             assert_eq!(rows, [vec!["B", "C"], vec!["A"]], "{order:?}");
@@ -918,7 +924,7 @@ mod tests {
     fn logical_order_handles_long_prose_and_bounds_dense_geometry() {
         let line = |index: usize, x: f64, y: f64| Line {
             words: vec![Word { text: format!("line {index}"), bounds: [x, y, x + 20., y + 10.] }],
-            bounds: [x, y, x + 20., y + 10.], baseline: y, size: 12.,
+            bounds: [x, y, x + 20., y + 10.], baseline: y, normal: y, axis: [1., 0.], size: 12.,
         };
         let prose = (0..10_000).map(|index| line(index, 0., -(index as f64) * 15.)).collect();
         let ordered = super::logical_lines(prose, 10_000).unwrap();
@@ -957,6 +963,55 @@ mod tests {
         }
         options.raw = true;
         assert_eq!(extract(content, attributes, &options).plain(true, false, "none", 1 << 20).unwrap(), "column two\ncolumn two end\nparagraph\nword\nmulti-\nHeading\nother column\nseparate");
+    }
+
+    #[test]
+    fn combined_rotations_preserve_adjacent_lines_and_paragraph_gaps() {
+        // Recorded with Poppler 26.08.0 for Rotate90 and 24.02.0 for all page
+        // rotations: adjacent lines stay together, a 60pt gap stays separate.
+        for rotation in [0, 90, 180, 270] {
+            for matrix in ["1 0 0 1", "0 1 -1 0", "-1 0 0 -1", "0 -1 1 0"] {
+                for gap in [12, 60] {
+                    let content = format!("q {matrix} 0 0 cm BT /F1 10 Tf 0 0 Td (FIRST WORD) Tj 0 -{gap} Td (SECOND LINE) Tj 0 {} Td (OUTSIDE) Tj ET Q", gap + 120);
+                    let attributes = format!("/MediaBox [-100 -100 100 100] /Rotate {rotation}");
+                    for raw in [false, true] {
+                        let mut options = options();
+                        options.spatial = false;
+                        options.raw = raw;
+                        let page = extract(&content, &attributes, &options);
+                        let text = page.plain(raw, false, "none", 1 << 20).unwrap();
+                        if raw || gap == 12 {
+                            assert_eq!(text, "FIRST WORD\nSECOND LINE",
+                                "rotation {rotation}, matrix {matrix}, gap {gap}, raw {raw}");
+                        } else {
+                            // Check the paragraph boundary independently of the
+                            // reading order of separate rotated blocks.
+                            let mut paragraphs: Vec<_> = text.split("\n\n").collect();
+                            paragraphs.sort_unstable();
+                            assert_eq!(paragraphs, ["FIRST WORD", "SECOND LINE"],
+                                "rotation {rotation}, matrix {matrix}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn cancelling_rotations_keep_columns_independent_and_raw_order() {
+        // Poppler 24.02.0 normal output, with right-column text emitted first.
+        for (rotation, matrix) in [(0, "1 0 0 1"), (90, "0 1 -1 0"), (180, "-1 0 0 -1"), (270, "0 -1 1 0")] {
+            let content = format!("q {matrix} 0 0 cm BT /F1 10 Tf 10 20 Td (RIGHT ONE) Tj 0 -12 Td (RIGHT TWO) Tj -90 12 Td (LEFT ONE) Tj 0 -12 Td (LEFT TWO) Tj ET Q");
+            let attributes = format!("/MediaBox [-100 -100 100 100] /Rotate {rotation}");
+            for raw in [false, true] {
+                let mut options = options();
+                options.spatial = false;
+                options.raw = raw;
+                assert_eq!(extract(&content, &attributes, &options).plain(raw, false, "none", 1 << 20).unwrap(),
+                    if raw { "RIGHT ONE\nRIGHT TWO\nLEFT ONE\nLEFT TWO" }
+                    else { "LEFT ONE\nLEFT TWO\n\nRIGHT ONE\nRIGHT TWO" }, "rotation {rotation}, raw {raw}");
+            }
+        }
     }
 
     #[test]
@@ -1074,7 +1129,7 @@ mod tests {
                     for separate_blocks in [false, true] {
                         let line = |text: String| Line {
                             words: vec![Word { text, bounds: [0.; 4] }],
-                            bounds: [0.; 4], baseline: 0., size: 12.,
+                            bounds: [0.; 4], baseline: 0., normal: 0., axis: [1., 0.], size: 12.,
                         };
                         let mut first = Block { lines: vec![line(format!("hyphen{hyphen}"))], bounds: [0.; 4] };
                         let second = line(next.to_owned());
@@ -1084,7 +1139,7 @@ mod tests {
                             first.lines.push(second);
                             vec![first]
                         };
-                        let page = TextPage { width: 100., height: 100., display_height: 100., logical: false, transform: [1., 0., 0., 1.], blocks };
+                        let page = TextPage { width: 100., height: 100., display_height: 100., logical: false, blocks };
                         let joined = !separate_blocks && next == "ation" && (mode == "all" || (mode == "soft" && hyphen == "\u{ad}"));
                         let expected = if joined { "hyphenation".to_owned() }
                             else { format!("hyphen{hyphen}{}{next}", if separate_blocks { "\n\n" } else { "\n" }) };

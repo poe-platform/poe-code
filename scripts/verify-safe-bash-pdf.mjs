@@ -4,6 +4,40 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { build } from "esbuild";
 
+export function verifySafeBashPdfVisibility(consumer) {
+  execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import { readFileSync } from "node:fs";
+    import { Shell } from "@poe-platform/safe-bash";
+    import { pdftkCommands } from "@poe-platform/safe-bash/commands/pdftk";
+    import { PdfDocument, renderPdfPageToBitmap } from "@poe-platform/safe-bash/pdf-ast";
+    import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/core";
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs }).use(pdftkCommands());
+    try {
+      await writeFuseFile(fs, "/visibility.pdf", new Uint8Array(readFileSync(process.argv[1])));
+      const result = await shell.exec("pdftk /visibility.pdf output /result.pdf flatten", { signal: AbortSignal.timeout(20000) });
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      const actual = PdfDocument.load(await readFuseFile(fs, "/result.pdf"));
+      const expected = PdfDocument.load(new Uint8Array(readFileSync(process.argv[2])));
+      assert.deepEqual(actual.getFormFields(), []);
+      const options = { dpi: 72, hideAnnotations: false };
+      const bitmap = renderPdfPageToBitmap(actual.cos, 0, options);
+      const reference = renderPdfPageToBitmap(expected.cos, 0, options);
+      assert.equal(bitmap.width, reference.width);
+      assert.equal(bitmap.height, reference.height);
+      let changedPixels = 0;
+      for (let offset = 0; offset < bitmap.data.length; offset += 4) {
+        if (bitmap.data.subarray(offset, offset + 4).some((value, channel) => value !== reference.data[offset + channel])) changedPixels++;
+      }
+      assert.equal(changedPixels, 0, "Flattening must match the recorded native PDFtk output without exposing hidden widgets");
+    } finally { await shell.dispose(); await fs.destroy(); }
+  `, ...["visibility.pdf", "visibility-native.pdf"].map(name =>
+    fileURLToPath(new URL("./fixtures/pdf-flatten/" + name, import.meta.url)))],
+  { cwd: consumer, stdio: "inherit", timeout: 60000 });
+}
+
 export function verifySafeBashPdfInspection(consumer) {
   execFileSync(process.execPath, ["--input-type=module", "-e", `
     import assert from "node:assert/strict";
@@ -38,6 +72,7 @@ export function verifySafeBashPdfInspection(consumer) {
 // Run against the installed tarball, with its real exports and sideEffects.
 export async function verifySafeBashPdf(consumer) {
   consumer = path.resolve(consumer);
+  verifySafeBashPdfVisibility(consumer);
   verifySafeBashPdfInspection(consumer);
   // Bidirectional text support predates FUSE (76705d3c21): 16,412 installed
   // bytes, including 12,474 from bidi-js. Keep 2% headroom for this export.

@@ -1657,7 +1657,7 @@
           "dependencies": {}
         },
         "@poe-code/pdf-ast": {
-          "version": "0.0.19",
+          "version": "0.0.32",
           "dependencies": {
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.1",
             "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.2",
@@ -4229,7 +4229,7 @@
     "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.2",
     "safe-bash-command-jq": "npm:@poe-platform/safe-bash-command-jq@0.0.2",
     "safe-bash-command-pdftk": "npm:@poe-platform/safe-bash-command-pdftk@0.0.7",
-    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.19",
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.32",
     "safe-bash-command-xxd": "npm:@poe-platform/safe-bash-command-xxd@0.0.2",
     "safe-bash-command-which": "npm:@poe-platform/safe-bash-command-which@0.0.2",
     "safe-bash-command-sips": "npm:@poe-platform/safe-bash-command-sips@0.0.2",

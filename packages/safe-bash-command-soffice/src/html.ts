@@ -421,14 +421,15 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     if (!exit && (tag === "i" || tag === "em")) style = { ...style, italic: true };
     if (!exit && (tag === "s" || tag === "strike")) style = { ...style, strike: true };
     if (tag === "u" && !exit) style = { ...style, underline: 1 };
+    if (tag === "a" && !exit && "attrs" in node) {
+      const uri = node.attrs.find(attr => attr.name === "href")?.value;
+      // Writer's hyperlink style replaces ancestor color before author overrides.
+      if (uri) style = { ...style, uri, color: "000080", underline: 1 };
+    }
     if (!exit && "attrs" in node) {
       // Writer looks up the complete class attribute, rather than splitting class tokens.
       const color = classColors.get(node.attrs.find(attr => attr.name === "class")?.value ?? "");
       if (color !== undefined) style = {...style, color};
-    }
-    if (tag === "a" && !exit && "attrs" in node) {
-      const uri = node.attrs.find(attr => attr.name === "href")?.value;
-      if (uri) style = { ...style, uri, color: style.color ?? "000080", underline: 1 };
     }
     if (attribute !== undefined) style = inlineStyle(attribute, style, tag);
     if ((tag === "sup" || tag === "sub") && !exit) style = { ...style, verticalAlign: tag === "sup" ? "superscript" : "subscript" };

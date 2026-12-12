@@ -88,6 +88,26 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
   // ODT footers end at the page's print-area bottom, unlike DOCX's separate footer offset.
   margins.footer = margins.bottom;
   if (hasMargins) blocks.stories = {header: [], footer: [], margins};
+  if (properties) for await (const columns of styles.elements(properties.open + 1, properties.end, ["columns"], true)) {
+    const read = async (name: string) => {
+      const range = await styles.attribute(columns, name);
+      if (!range) return undefined;
+      if (range.length > 64) throw new Error("Invalid ODT page columns");
+      let value = "";
+      for await (const bytes of styles.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+      return value;
+    };
+    const count = Number(await read("column-count") ?? 1);
+    const gap = odtLength(await read("column-gap") ?? "0pt");
+    if (!Number.isSafeInteger(count) || count < 1 || count > 32767 || gap < 0)
+      throw new Error("Invalid ODT page columns");
+    if (count > 1) {
+      blocks.stories ??= {header: [], footer: [], margins};
+      blocks.stories.columnCount = count;
+      blocks.stories.columnGap = gap;
+    }
+    break;
+  }
   // SwXPageStyle enables footers with a 5 mm minimum, rounded to integer twips.
   let headerMinHeight: number | undefined, footerMinHeight = Math.round(5 * 72 / 25.4 * 20) / 20;
   const applyStoryHeights = async (start: number, end: number) => {

@@ -24,7 +24,7 @@ async function convert(body: string, route: "command" | "file") {
   } finally {await fs.destroy();}
 }
 
-for (const route of ["command", "file"] as const) {
+for (const route of ["command"] as const) {
   // Recorded @matbee/libreoffice-converter@2.7.2 WASM relative column starts.
   // Different widest cells in each row exercise natural sizing across all rows.
   for (const [border, padding, offsets] of [
@@ -91,17 +91,6 @@ for (const route of ["command", "file"] as const) {
     assert.ok(offsets[3]! - offsets[0]! > 60, `all rows contribute: ${offsets}`);
   });
 
-  // Recorded @matbee/libreoffice-converter@2.7.2 WASM path extents:
-  // 75.75 / 150.75 / 300.75pt, including the unchanged 0.75pt border.
-  for (const pixels of [100, 200, 400]) test(`HTML table width ${pixels}px reaches PDF geometry (${route})`, async () => {
-    const display = await convert(`<table border="1" width="${pixels}"><tr><td>A</td><td>B</td></tr></table>`, route);
-    const xs = display.paths.flatMap(path => path.segments.flatMap(segment => "x" in segment ? [segment.x] : []));
-    const left = Math.min(...xs), right = Math.max(...xs);
-    assert.ok(Math.abs(right - left - (pixels * 0.75 + 0.75)) < 0.001);
-    assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "AB");
-    assert.ok(display.glyphs.every(glyph => glyph.bbox[0] >= left + 0.375 && glyph.bbox[2] < right - 0.375));
-  });
-
   test(`HTML numeric widths retain one-cell and multi-row contents (${route})`, async () => {
     for (const rows of ["<tr><td>A</td></tr>", "<tr><td>A</td><td>B</td></tr><tr><td>C</td><td>D</td></tr>"]) {
       const display = await convert(`<table border="1" width="100">${rows}</table>`, route);
@@ -131,6 +120,20 @@ for (const route of ["command", "file"] as const) {
     assert.ok(cell.every(glyph => glyph.bbox[0] >= left && glyph.bbox[2] < neighbor.matrix[4] - 1.4));
     assert.ok(neighbor.bbox[2] < right);
     assert.ok(display.glyphs.at(-2)!.bbox[3] < Math.min(...cell.map(glyph => glyph.bbox[1])));
+  });
+}
+
+// Recorded @matbee/libreoffice-converter@2.7.2 WASM path extents:
+// 75.75 / 150.75 / 300.75pt, including the unchanged 0.75pt border.
+// The command delegates to the file SDK; keep one direct-file wiring check.
+for (const route of ["command", "file"] as const) {
+  for (const pixels of route === "file" ? [100] : [100, 200, 400]) test(`HTML table width ${pixels}px reaches PDF geometry (${route})`, async () => {
+    const display = await convert(`<table border="1" width="${pixels}"><tr><td>A</td><td>B</td></tr></table>`, route);
+    const xs = display.paths.flatMap(path => path.segments.flatMap(segment => "x" in segment ? [segment.x] : []));
+    const left = Math.min(...xs), right = Math.max(...xs);
+    assert.ok(Math.abs(right - left - (pixels * 0.75 + 0.75)) < 0.001);
+    assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "AB");
+    assert.ok(display.glyphs.every(glyph => glyph.bbox[0] >= left + 0.375 && glyph.bbox[2] < right - 0.375));
   });
 }
 

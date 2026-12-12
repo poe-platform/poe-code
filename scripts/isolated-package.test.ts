@@ -572,6 +572,47 @@ describe("Safe Bash bundled dependency materialization", () => {
     expect(JSON.parse(memoryFs.readFileSync(selected + "/node_modules/ordinary/package.json", "utf8") as string).version).toBe("2.0.0");
   });
 
+  it("skips source-map files during copying while keeping runtime data and map-named directories", () => {
+    const source = process.cwd() + "/node_modules/@scope/tool";
+    const omitted = ["index.js.map", "index.mjs.map", "index.cjs.map", "index.d.ts.map", "index.d.mts.map", "index.d.cts.map"];
+    vol.fromJSON(Object.fromEntries([
+      ...omitted.map(filename => [source + "/" + filename, "source map"]),
+      [source + "/data.js.map/runtime.js", "runtime"],
+      [source + "/world.map", "runtime data"],
+      [source + "/index.d.ts", "public declarations"],
+      [source + "/test/runtime.js", "unrelated test-named runtime"]
+    ]));
+    memoryFs.symlinkSync("world.map", source + "/linked.js.map");
+    materializeBundledDependencies("safe-bash");
+    const filter = vi.mocked(fs.cpSync).mock.calls.find(([filename]) => filename === source)![2]!.filter!;
+    for (const filename of omitted) expect(filter(source + "/" + filename, "unused")).toBe(false);
+    for (const filename of ["data.js.map", "data.js.map/runtime.js", "world.map", "index.d.ts", "test/runtime.js", "linked.js.map"])
+      expect(filter(source + "/" + filename, "unused")).toBe(true);
+  });
+
+  it("omits only the already-excluded development paths before copying", () => {
+    const owners = ["safe-bash-command-ssconvert", "safe-bash-command-ruby", "other"];
+    const nodes = owners.map(name => ({ name, version: "1.0.0", location: "node_modules/" + name,
+      path: process.cwd() + "/node_modules/" + name, to: [] }));
+    vi.mocked(execFileSync).mockReturnValue(JSON.stringify([
+      { location: selected, dependencies: Object.fromEntries(owners.map(name => [name, "1.0.0"])), to: nodes.map(node => node.location) },
+      ...nodes
+    ]));
+    const omitted = ["safe-bash-command-ssconvert/dist/testing", "safe-bash-command-ruby/dist/runtime/usr/local/lib/libruby-static.a"];
+    const retained = ["safe-bash-command-ssconvert/dist/index.d.ts", "safe-bash-command-ruby/dist/runtime/usr/local/lib/ruby/test/unit.rb", "other/dist/testing"];
+    vol.fromJSON(Object.fromEntries([
+      ...nodes.map(node => [node.path + "/package.json", JSON.stringify({ name: node.name, version: node.version })]),
+      ...[...omitted, ...retained].map(filename => [process.cwd() + "/node_modules/" + filename, "payload"])
+    ]));
+    materializeBundledDependencies("safe-bash");
+    for (const filename of [...omitted, ...retained]) {
+      const owner = filename.split("/")[0];
+      const source = process.cwd() + "/node_modules/" + owner;
+      const filter = vi.mocked(fs.cpSync).mock.calls.find(([filename]) => filename === source)![2]!.filter!;
+      expect(filter(process.cwd() + "/node_modules/" + filename, selected + "/node_modules/" + filename)).toBe(retained.includes(filename));
+    }
+  });
+
   it("rejects missing required runtime dependencies before copying", () => {
     const nodes = tree();
     nodes[2].to = [];

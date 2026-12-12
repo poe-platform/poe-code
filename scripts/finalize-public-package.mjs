@@ -5,6 +5,29 @@ import { fileURLToPath } from "node:url";
 import { stripCsvkitWasmDebug, stripWasmDebug } from "./strip-wasm-debug.mjs";
 import { shareBundledFontData } from "../packages/safe-bash/scripts/share-bundled-font-data.mjs";
 
+export const sourceMapSuffixes = [".js.map", ".mjs.map", ".cjs.map", ".d.ts.map", ".d.mts.map", ".d.cts.map"];
+
+// These specific development paths are unused by runtime and public exports.
+// Do not remove test-named directories generally: Ruby's lib/test is runtime.
+export const developmentArtifactPaths = [
+  "node_modules/safe-bash-command-ssconvert/dist/testing",
+  "node_modules/safe-bash-command-ruby/dist/runtime/usr/local/lib/libruby-static.a",
+  "node_modules/fengari/test",
+  "node_modules/zod/src/v3/tests",
+  "node_modules/zod/src/v3/benchmarks",
+  "node_modules/zod/src/v4/classic/tests",
+  "node_modules/zod/src/v4/core/tests",
+  "node_modules/zod/src/v4/mini/tests",
+  "node_modules/qs/test",
+  "node_modules/fast-uri/test",
+  "node_modules/fast-uri/benchmark",
+  "node_modules/@lezer/javascript/test",
+  "node_modules/@lezer/yaml/test",
+  "node_modules/@lezer/css/test",
+  "node_modules/@lezer/html/test",
+  "node_modules/@lezer/json/test",
+];
+
 export function publicBundledManifest(manifest) {
   const result = structuredClone(manifest);
   const bundled = result.bundleDependencies ?? result.bundledDependencies ?? [];
@@ -20,33 +43,14 @@ export function publicBundledManifest(manifest) {
 }
 
 export function removeDevelopmentArtifacts(directory) {
-  // These specific development paths are unused by runtime and public exports.
-  // Do not remove test-named directories generally: Ruby's lib/test is runtime.
-  for (const filename of [
-    "dist/node_modules/safe-bash-command-ssconvert/dist/testing",
-    "dist/node_modules/safe-bash-command-ruby/dist/runtime/usr/local/lib/libruby-static.a",
-    "dist/node_modules/fengari/test",
-    "dist/node_modules/zod/src/v3/tests",
-    "dist/node_modules/zod/src/v3/benchmarks",
-    "dist/node_modules/zod/src/v4/classic/tests",
-    "dist/node_modules/zod/src/v4/core/tests",
-    "dist/node_modules/zod/src/v4/mini/tests",
-    "dist/node_modules/qs/test",
-    "dist/node_modules/fast-uri/test",
-    "dist/node_modules/fast-uri/benchmark",
-    "dist/node_modules/@lezer/javascript/test",
-    "dist/node_modules/@lezer/yaml/test",
-    "dist/node_modules/@lezer/css/test",
-    "dist/node_modules/@lezer/html/test",
-    "dist/node_modules/@lezer/json/test",
-  ]) fs.rmSync(path.join(directory, filename), { recursive: true, force: true });
+  for (const filename of developmentArtifactPaths) fs.rmSync(path.join(directory, "dist", filename), { recursive: true, force: true });
   const pending = [path.join(directory, "dist")];
   while (pending.length) {
     const current = pending.pop();
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
       const filename = path.join(current, entry.name);
       if (entry.isDirectory()) pending.push(filename);
-      else if (entry.isFile() && [".js.map", ".mjs.map", ".cjs.map", ".d.ts.map", ".d.mts.map", ".d.cts.map"]
+      else if (entry.isFile() && sourceMapSuffixes
         .some(suffix => entry.name.endsWith(suffix))) fs.rmSync(filename);
     }
   }

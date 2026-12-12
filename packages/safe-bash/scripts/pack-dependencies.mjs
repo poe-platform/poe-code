@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { developmentArtifactPaths, sourceMapSuffixes } from "../../../scripts/finalize-public-package.mjs";
 
 export function normalizeSharedRuntimes(directory, packages) {
   if (!["safe-bash", "safe-js", "safe-bash-command-python"].includes(directory)) return;
@@ -156,8 +157,11 @@ export function materializeBundledDependencies(directory) {
     }
     copies.push({ source: node.path, destination });
   }
+  const omitted = new Set(developmentArtifactPaths.map(filename => path.resolve("packages", directory, filename)));
   for (const { source, destination } of copies) {
-    fs.cpSync(source, destination, { recursive: true, filter: filename => filename !== path.join(source, "node_modules") });
+    fs.cpSync(source, destination, { recursive: true, filter: (filename, target) =>
+      filename !== path.join(source, "node_modules") && !omitted.has(path.resolve(target))
+      && (!sourceMapSuffixes.some(suffix => filename.endsWith(suffix)) || !fs.lstatSync(filename).isFile()) });
   }
   return bundledDirectories;
 }

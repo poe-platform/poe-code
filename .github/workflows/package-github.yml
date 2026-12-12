@@ -60,11 +60,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh
-      - name: Install FFmpeg for media interoperability tests
-        if: inputs.package == 'mp4-ast'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
       - uses: ./.github/actions/setup-ffmpeg-oracle
         if: inputs.package == 'safe-bash-command-ffmpeg'
       - name: Install ImageMagick interoperability baseline

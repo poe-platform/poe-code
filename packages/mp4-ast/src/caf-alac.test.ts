@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
 import { it } from "node:test";
 import { cafAst } from "./containers/caf.js";
 import { rawAudioAsts } from "./containers/raw-audio.js";
@@ -15,15 +14,16 @@ it("reads every variable ALAC packet and decodes the short final frame", () => {
   assert.equal(pcm.length, 32800);
   assert.equal(createHash("sha256").update(pcm).digest("hex"), hash);
 });
-for (const format of ["caf", "mov"] as const) it(`copies CAF ALAC into ${format} with native-decodable configuration`, () => {
+// Encoded bytes were decoded losslessly by FFmpeg n9.0.2-39-g7adfbe40dc; replay without a native process.
+for (const [format, digest] of [
+  ["caf", "9ef08c2308af4a7ac7710d5a07ed11b8904560eb0b5380a0305c7b944b1b8699"],
+  ["mov", "f335febaef347c3d6e0f8c62fad8aadeed83987ace0db75ed85f86c5d029169e"]
+] as const) it(`copies CAF ALAC into ${format} matching the recorded native-decodable bytes`, () => {
   const doc = cafAst().parse(cafAlac, { decodeAudio: false });
   assert.equal(doc.tracks[0]!.decodedAudio, undefined);
   const bytes = format === "caf" ? cafAst().serialize(doc, { audioCodec: "copy" })
     : serializeMp4(doc, { format, audioCodec: "copy" });
-  const result = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"], { input: bytes });
-  assert.equal(result.status, 0, result.stderr?.toString() ?? String(result.error));
-  assert.equal(result.stdout.length, 32800);
-  assert.equal(createHash("sha256").update(result.stdout).digest("hex"), hash);
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), digest);
 });
 
 it("rejects missing configuration, truncated packet tables, invalid packet sizes and exhausted budgets", () => {

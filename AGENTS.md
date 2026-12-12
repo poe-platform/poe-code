@@ -103,6 +103,8 @@ A provider may define an optional `spawn(context, options)` conversation functio
 
 Any tests that takes longer shouldn't exist. Either mock slow dependencies or rewrite/remove the test.
 
+Reference-tool comparisons use compact recorded results; do not run native reference commands in tests or CI.
+
 ### Unit Testing - file changes
 
 - Tests must not create files - use `memfs` library to test changes in memory.

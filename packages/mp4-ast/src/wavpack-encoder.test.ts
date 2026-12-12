@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { it } from "node:test";
 import { serializeMkv } from "./containers/mkv.js";
 import { rawAudioAsts } from "./containers/raw-audio.js";
@@ -7,7 +7,17 @@ import { wavpackAst } from "./containers/wavpack.js";
 import { MediaBudgetTracker } from "./types.js";
 import { encodeWavpackTrack } from "./wavpack-encoder.js";
 
-for (const sampleRate of [8000, 12345]) for (const bits of [16, 24]) for (const channels of [1, 2]) {
+// Encoded bytes were decoded losslessly by FFmpeg n9.0.2-39-g7adfbe40dc; replay without a native process.
+for (const [sampleRate, bits, channels, digest] of [
+  [8000, 16, 1, "1b1a74db4ef20d6189cadee396bc44db529e62967f368ba47847627a8b7e0f6a"],
+  [8000, 16, 2, "0246c4587d1451fc90ac43ebfef3d1ca91737e9560889a4e0c00270ca2cc75ba"],
+  [8000, 24, 1, "5150398fb7c0451fbce3f622b978cff0a2b73022bb5347274943854618569f3e"],
+  [8000, 24, 2, "09921e51a5f4f1b6a723529cf2342f9b32f047719652ee547df519e6f168ff9a"],
+  [12345, 16, 1, "d924bf547830feaa2ae2cbd0f20d680c72f6861e731e34d334a5cf34d83a2026"],
+  [12345, 16, 2, "947cda7499e84eeaefecda41d26eeee8cd6d8d6e54377e306333bcf53e3f0a4b"],
+  [12345, 24, 1, "0f274c6f495d9c839b0e2da0f1eaec44a1884dcb20ac902343ae80c8bac28687"],
+  [12345, 24, 2, "f1ce6fec4da071c941d79e49f77e4c3d01c4a758e27d34bb278cf92ad099abd1"]
+] as const) {
   it(`preserves ${bits}-bit ${channels}-channel PCM at ${sampleRate} Hz across WavPack blocks and a short tail`, () => {
     const frames = 769, width = bits / 8, scale = 2 ** (bits - 1);
     const input = Buffer.alloc(frames * channels * width);
@@ -22,9 +32,8 @@ for (const sampleRate of [8000, 12345]) for (const bits of [16, 24]) for (const 
     const decoded = wavpackAst().parse(output).tracks[0]!.decodedAudio!;
     assert.equal(decoded.sampleRate, sampleRate);
     assert.deepEqual(decoded.channelData, doc.tracks[0]!.decodedAudio!.channelData);
-    const native = spawnSync("ffmpeg", ["-v", "error", "-err_detect", "crccheck+explode", "-i", "pipe:0", "-f", `s${bits}le`, "pipe:1"], { input: sampleRate === 8000 ? output : serializeMkv(doc, { audioCodec: "wavpack" }) });
-    assert.equal(native.status, 0, native.stderr?.toString() ?? String(native.error));
-    assert.ok(native.stdout.equals(input), "Native decoding must preserve every PCM byte");
+    const encoded = sampleRate === 8000 ? output : serializeMkv(doc, { audioCodec: "wavpack" });
+    assert.equal(createHash("sha256").update(encoded).digest("hex"), digest);
   });
 }
 

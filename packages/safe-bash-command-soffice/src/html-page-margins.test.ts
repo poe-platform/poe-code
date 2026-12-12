@@ -23,6 +23,29 @@ async function convert(input: Uint8Array, route: "command" | "file" | "async" | 
 }
 
 for (const route of ["command", "file", "async", "sync"] as const) {
+  // Recorded LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2:
+  // html-pagefit-45/46/47/48 and html-margin-stress-40 (60 lines).
+  for (const [count, distribution] of [[45, [45]], [46, [46]], [47, [46, 1]], [48, [46, 2]], [60, [46, 14]]] as const) {
+    test(`HTML fits the final printable line for ${count} lines (${route})`, async () => {
+      const line = "M".repeat(40);
+      const input = new TextEncoder().encode(`<p style="font-family:Arial;font-size:12pt">${Array(count).fill(line).join("<br>")}</p>`);
+      const pdf = await convert(input, route);
+      assert.equal(pdf.pageCount, distribution.length);
+      for (const [index, expected] of distribution.entries()) {
+        const page = pdf.getPage(index), glyphs = page.evaluateDisplayList().glyphs;
+        assert.deepEqual([page.width, page.height], [612, 792]);
+        assert.equal(glyphs.map(glyph => glyph.unicode).join(""), line.repeat(expected));
+        const baselines = [...new Set(glyphs.map(glyph => glyph.baselineY))];
+        assert.equal(baselines.length, expected);
+        for (const [row, baseline] of baselines.entries()) {
+          assert.ok(Math.abs(page.height - baseline - (39.6 + row * 15.85)) < 0.1);
+          assert.ok(baseline - 3 >= 28.35, "the line descent fits inside the bottom margin");
+        }
+        assert.ok(glyphs.every(glyph => glyph.fontSize === 12 && glyph.matrix[4] >= 56.69));
+      }
+    });
+  }
+
   for (const name of ["html-explicit-font", "html-default-font"]) test(`HTML uses Writer page margins for ${name} (${route})`, async () => {
     const input = await readFile(new URL(`./fixtures/html-page-margins/${name}.html`, import.meta.url));
     const reference = PdfDocument.load(await readFile(new URL(`./fixtures/html-page-margins/${name}.reference.pdf`, import.meta.url)));
@@ -72,8 +95,7 @@ for (const route of ["command", "file", "async", "sync"] as const) {
       if (index === 0) {
         const baselines = [...lines.keys()].sort((a, b) => b - a);
         const pitch = baselines[0]! - baselines[1]!;
-        // Pagination reserves a full line advance below the next baseline.
-        assert.ok(Math.min(...baselines) - 2 * pitch < 28.35, "the page fills to the HTML bottom margin within the line reservation");
+        assert.ok(Math.min(...baselines) - pitch < 28.35, "only a genuinely overflowing line moves to the next page");
       }
       count += glyphs.length;
     }

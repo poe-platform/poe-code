@@ -224,7 +224,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (stroke.opacity < 1) await pdf.strokeOpacity(stroke.opacity);
         }
         // Transform geometry only: the outline remains uniform in page units.
-        const path = points.map(({x, y}, index) => `${x} ${height - y}${index === 0 ? " m\n" : index % 3 === 0 ? " c\n" : " "}`).join("");
+        const sector = points.length % 3 === 2;
+        const path = points.map(({x, y}, index) => `${x} ${height - y}${index === 0 ? " m\n" : sector && index === 1 ? " l\n" : (index - (sector ? 1 : 0)) % 3 === 0 ? " c\n" : " "}`).join("");
         // Paint separately so a translucent outline composites over the fill.
         for (const paint of fill !== undefined && stroke && stroke.opacity < 1 ? ["f", "S"] : [stroke ? fill === undefined ? "S" : "B" : "f"])
           await pdf.append(`${path}${ellipse.open ? "" : "h "}${paint}\n`);

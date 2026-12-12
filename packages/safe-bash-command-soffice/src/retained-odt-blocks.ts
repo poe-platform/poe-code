@@ -815,9 +815,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             }
             if (tag === "line") { await line(element); continue; }
             if (tag === "ellipse" || tag === "circle") {
-              // Sectors and chord segments need their own closure geometry.
+              // Chord segments need their own closure geometry.
               const kind = await attribute(element, "kind");
-              if (kind !== undefined && kind !== "full" && kind !== "arc") continue;
+              if (kind !== undefined && kind !== "full" && kind !== "arc" && kind !== "section") continue;
               const open = kind === "arc";
               const paint = await graphicPaint(element), outline = stroke(paint);
               const strokeAlpha = paint.strokeOpacity;
@@ -844,7 +844,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
                   const rx = width / 2, ry = height / 2, k = 4 * (Math.sqrt(2) - 1) / 3;
                   const cx = x + rx, cy = y + ry;
                   // Start at the bottom and trace leftward to preserve ODF dash placement.
-                  const points = open
+                  const points = open || kind === "section"
                     ? ellipseArc(cx, cy, rx, ry, Number(await attribute(element, "start-angle") ?? 0), Number(await attribute(element, "end-angle") ?? 0))
                     : [
                     {x: cx, y: cy + ry},
@@ -854,6 +854,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
                     {x: cx + rx, y: cy + k * ry}, {x: cx + k * rx, y: cy + ry}, {x: cx, y: cy + ry}
                   ];
                   if (!points.length) continue;
+                  if (kind === "section") points.unshift({x: cx, y: cy});
                   const transform = await attribute(element, "transform", 4096);
                   if (transform) odfDrawTransform(points, transform);
                   await blocks.addEllipse({points, open, fill: fillColor, stroke: ellipseStroke, opacity});

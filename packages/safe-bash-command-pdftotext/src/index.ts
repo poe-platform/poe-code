@@ -3,7 +3,7 @@ import { htmlImageGeometry } from "./html-image-geometry.js";
 import { htmlTextRuns } from "./html-style-runs.js";
 import { htmlCreationDate } from "./html-metadata.js";
 import { textPageGeometry } from "./text-geometry.js";
-import { htmlNavigation } from "./complex-html.js";
+import { htmlNavigationBody } from "./complex-html.js";
 import { executeRetainedHtml } from "./retained-html.js";
 import { parseHtmlArguments, SUPPORTED_ENCODINGS } from "./html-arguments.js";
 import { escapeXml, textHtmlMetadata } from "./text-markup.js";
@@ -1204,7 +1204,9 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             const stem = outPath.slice(0, -5);
             for (const index of [false, true]) {
                 const name = index ? stem + "_ind.html" : outPath;
-                files.set(name, new TextEncoder().encode(applyPopplerOutputEncoding([...htmlNavigation(stem, firstPage, endPage, index, parsed.complex, outlineTree.length > 0)].join(""), encoding)));
+                const navigation = `<!DOCTYPE html>\n<html>\n<head><meta charset="utf-8"/><title>${index ? "" : title}</title></head>\n`
+                    + [...htmlNavigationBody(stem, firstPage, endPage, index, parsed.complex, outlineTree.length > 0)].join("");
+                files.set(name, new TextEncoder().encode(applyPopplerOutputEncoding(navigation, encoding)));
             }
         }
         if (outlineTree.length > 0) {

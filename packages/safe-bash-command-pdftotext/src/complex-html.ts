@@ -1,8 +1,7 @@
 import { escapeXml } from "./text-markup.js";
 
-export function* htmlNavigation(stem: string, firstPage: number, lastPage: number, index: boolean, complex: boolean, hasOutline = false): Generator<string> {
+export function* htmlNavigationBody(stem: string, firstPage: number, lastPage: number, index: boolean, complex: boolean, hasOutline = false): Generator<string> {
   const basename = escapeXml(stem.slice(stem.lastIndexOf("/") + 1));
-  yield '<!DOCTYPE html>\n<html>\n<head><meta charset="utf-8"/><title></title></head>\n';
   if (index) {
     yield "<body>\n";
     for (let page = firstPage; page <= lastPage; page++) {

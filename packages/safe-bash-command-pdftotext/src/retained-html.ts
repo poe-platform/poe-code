@@ -12,7 +12,7 @@ import { resolvePath } from "safe-bash-contracts/path";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { applyPopplerOutputEncoding } from "./output-encoding.js";
 import { publishPdfOutput } from "./retained-output.js";
-import { htmlNavigation } from "./complex-html.js";
+import { htmlNavigationBody } from "./complex-html.js";
 import { textPageGeometry } from "./text-geometry.js";
 import type { HtmlPlan } from "./html-arguments.js";
 
@@ -161,13 +161,22 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
       if (depth && !plan.xmlMode) yield "</li>\n";
       for (let at = depth; at > 0; at--) { if (plan.xmlMode) yield* indent(at); yield plan.xmlMode ? "</outline>\n" : at > 1 ? "</ul>\n</li>\n" : "</ul>\n"; }
     }
+    async function* title() {
+      let hasTitle = false;
+      for await (const part of doc.streamInfoValue("Title")) { hasTitle = true; yield escapeHtmlXml(part); }
+      if (!hasTitle) for (let at = 0; at < plan.inputPath.length; at += 2048) yield escapeHtmlXml(plan.inputPath.slice(at, at + 2048));
+    }
+    async function* navigation(index: boolean, hasOutline = false) {
+      yield '<!DOCTYPE html>\n<html>\n<head><meta charset="utf-8"/><title>';
+      if (!index) yield* title();
+      yield '</title></head>\n';
+      yield* htmlNavigationBody(plan.outPath.slice(0, -5), plan.firstPage, endPage, index, plan.complex, hasOutline);
+    }
     async function* markup(pages: AsyncIterable<PdfRetainedPage> | Iterable<PdfRetainedPage> = doc.pages()) {
       if (plan.xmlMode) yield '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE pdf2xml SYSTEM "pdf2xml.dtd">\n<pdf2xml producer="@poe-code/pdf-ast" version="24.08.0">\n';
       else {
         yield '<!DOCTYPE html>\n<html>\n<head><title>';
-        let hasTitle = false;
-        for await (const part of doc.streamInfoValue("Title")) { hasTitle = true; yield escapeHtmlXml(part); }
-        if (!hasTitle) for (let at = 0; at < plan.inputPath.length; at += 2048) yield escapeHtmlXml(plan.inputPath.slice(at, at + 2048));
+        yield* title();
         yield '</title>\n<meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>\n<meta name="generator" content="pdftohtml 0.36"/>\n';
         for (const key of ["Author", "Keywords", "CreationDate", "Subject"]) {
           if (key === "CreationDate") {
@@ -262,8 +271,8 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
           } finally { await parts.return(); }
         }
         if (stem + "_ind.html" === plan.inputPath) inputReplaced = true;
-        yield { name: plan.outPath, chunks: encoded(htmlNavigation(stem, plan.firstPage, endPage, false, plan.complex)) };
-        yield { name: stem + "_ind.html", chunks: encoded(htmlNavigation(stem, plan.firstPage, endPage, true, plan.complex, hasOutline)) };
+        yield { name: plan.outPath, chunks: encoded(navigation(false)) };
+        yield { name: stem + "_ind.html", chunks: encoded(navigation(true, hasOutline)) };
         if (!plan.complex) {
           const name = stem + "s.html";
           if (name === plan.inputPath) inputReplaced = true;
@@ -286,7 +295,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         const stem = plan.outPath.slice(0, -5);
         // Navigation was staged before publication; omit the optional link if its target failed.
         const contents = outlineFailed && output.name === stem + "_ind.html"
-          ? encoded(htmlNavigation(stem, plan.firstPage, endPage, true, plan.complex)) : output.contents();
+          ? encoded(navigation(true)) : output.contents();
         await publishPdfOutput(context, resolvePath(context.cwd, output.name), contents, signal);
       }
       catch (failure) {

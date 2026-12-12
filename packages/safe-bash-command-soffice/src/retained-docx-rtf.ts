@@ -61,11 +61,13 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   const palette = async (styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
     for await (const run of styles) {
       await yieldTurn(signal);
-      if (!run.color) continue;
-      const rgb = parseInt(run.color, 16);
-      if (await colors.get(BigInt(rgb)) !== undefined) continue;
-      await colors.set(BigInt(rgb), BigInt(++colorCount));
-      await append(`\\red${rgb >> 16}\\green${rgb >> 8 & 255}\\blue${rgb & 255};`);
+      for (const color of [run.color, run.highlight ? "FFFF00" : undefined]) {
+        if (!color) continue;
+        const rgb = parseInt(color, 16);
+        if (await colors.get(BigInt(rgb)) !== undefined) continue;
+        await colors.set(BigInt(rgb), BigInt(++colorCount));
+        await append(`\\red${rgb >> 16}\\green${rgb >> 8 & 255}\\blue${rgb & 255};`);
+      }
     }
   };
   await append("{\\colortbl;");
@@ -118,6 +120,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             await append(escape(target.decode(), true) + '"}{\\fldrslt ');
           }
           await append(`{\\cf${run.color ? await colors.get(BigInt(parseInt(run.color, 16))) : 0}`);
+          if (run.highlight) await append(`\\highlight${await colors.get(0xffff00n)}`);
           await append(`${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}${run.size === undefined ? "" : `\\fs${run.size * 2}`} `);
           if (run.pageField === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt }}");
           if (run.pageField === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt ");

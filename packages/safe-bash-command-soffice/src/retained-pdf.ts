@@ -114,9 +114,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
         if (!("text" in run)) continue;
         const style: DocxStoryStyle = run, scale = (style.horizontalScale ?? 100) / 100, size = style.size ?? 11, baseline = baselines[index]! + (style.baselineRise ?? 0);
+        const spacing = docxCharacterSpacing(style.characterSpacing, size);
+        const trackingWidth = spacing * Math.max(0, [...run.text].length - (spacing < 0 ? 1 : 0));
         if (style.highlight) {
           const {ascent, descent} = docxHighlightMetrics(size, !!style.bold, !!style.italic, style.fontFamily);
-          const width = docxRunWidth(run.text, size, !!style.bold, !!style.italic, style.fontFamily, false, style.characterSpacing) * scale;
+          const width = docxRunWidth(run.text, size, !!style.bold, !!style.italic, style.fontFamily) * scale + trackingWidth;
           const highlight = style.highlight;
           const color = typeof highlight === "string" ? [0, 2, 4].map(offset => parseInt(highlight.slice(offset, offset + 2), 16) / 255).join(" ") : "1 1 0";
           await pdf.append(`q\n${color} rg\n${left + run.x} ${baseline - descent} ${width} ${ascent + descent} re f\nQ\n`);
@@ -124,7 +126,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const color = style.color ?? "000000";
         const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
         await pdf.append(`q\n${rgb} rg\nBT\n${scale} 0 0 1 ${left + run.x} ${baseline} Tm\n`);
-        const advance = await pdf.text(run.text, !!style.bold, size, style.italic, style.fontFamily, style.characterSpacing) * scale;
+        // PDF character spacing uses text space; keep authored tracking in page points.
+        if (spacing) await pdf.append(`${spacing / scale} Tc\n`);
+        const advance = await pdf.text(run.text, !!style.bold, size, style.italic, style.fontFamily) * scale + trackingWidth;
         await pdf.append("ET\n");
         if (style.underline) {
           const metrics = docxSingleUnderline(size, !!style.bold, !!style.italic, style.fontFamily), bottom = baseline - metrics.offset;

@@ -1077,16 +1077,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const baseline = baselines[index]! + ("baselineRise" in run ? run.baselineRise ?? 0 : 0);
         const paint = "color" in run ? run.color : undefined;
         const color = paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : rgb(0, 0, 0);
+        const scale = ("horizontalScale" in run ? run.horizontalScale ?? 100 : 100) / 100;
+        const spacing = docxCharacterSpacing("characterSpacing" in run ? run.characterSpacing ?? 0 : 0, size);
+        const width = font.widthOfTextAtSize(run.text, size) * scale + spacing * Math.max(0, [...run.text].length - (spacing < 0 ? 1 : 0));
         if ("highlight" in run && run.highlight) {
           const {ascent, descent} = docxHighlightMetrics(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
-          page.drawRect({x, y: baseline - descent, width: docxRunWidth(run.text, size, "bold" in run && !!run.bold, "italic" in run && !!run.italic, family, false, "characterSpacing" in run ? run.characterSpacing : undefined), height: ascent + descent,
+          page.drawRect({x, y: baseline - descent, width, height: ascent + descent,
             fill: typeof run.highlight === "string" ? rgb(parseInt(run.highlight.slice(0, 2), 16) / 255, parseInt(run.highlight.slice(2, 4), 16) / 255, parseInt(run.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
         }
-        const spacing = docxCharacterSpacing("characterSpacing" in run ? run.characterSpacing ?? 0 : 0, size);
         let advance = 0;
         for (const text of spacing ? [...run.text] : [run.text]) {
           page.drawText(text, {x: x + advance, y: baseline, size, font, color});
-          const scale = ("horizontalScale" in run ? run.horizontalScale ?? 100 : 100) / 100;
           if (scale !== 1) {
             const content = page.getContentAst(), drawing = content.pop()!;
             content.push({kind: "graphics-group", ops: [
@@ -1094,15 +1095,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             ]});
             page.setContentAst(content);
           }
-          advance += (font.widthOfTextAtSize(text, size) + spacing) * scale;
+          advance += font.widthOfTextAtSize(text, size) * scale + spacing;
         }
         if ("strike" in run && run.strike) {
           const metrics = docxSingleStrike(size, "bold" in run && run.bold, "italic" in run && run.italic, family), y = baseline + metrics.offset;
-          page.drawLine({x1: x, x2: x + docxRunWidth(run.text, size, "bold" in run && !!run.bold, "italic" in run && !!run.italic, family, false, "characterSpacing" in run ? run.characterSpacing : undefined), y1: y, y2: y, stroke: color, strokeWidth: metrics.width});
+          page.drawLine({x1: x, x2: x + width, y1: y, y2: y, stroke: color, strokeWidth: metrics.width});
         }
         if ("underline" in run && run.underline) {
           const metrics = docxSingleUnderline(size, "bold" in run && run.bold, "italic" in run && run.italic, family), y = baseline - metrics.offset;
-          page.drawLine({x1: x, x2: x + ("tabWidth" in run ? run.tabWidth ?? 0 : docxRunWidth(run.text, size, "bold" in run && !!run.bold, "italic" in run && !!run.italic, family, false, "characterSpacing" in run ? run.characterSpacing : undefined)), y1: y, y2: y, stroke: color, strokeWidth: metrics.width});
+          page.drawLine({x1: x, x2: x + ("tabWidth" in run ? run.tabWidth ?? width : width), y1: y, y2: y, stroke: color, strokeWidth: metrics.width});
         }
       }
     pageNotes = [];

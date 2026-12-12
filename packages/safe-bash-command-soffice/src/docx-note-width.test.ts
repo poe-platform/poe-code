@@ -8,6 +8,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 
 
 import measurements from "./fixtures/docx-note-width/metrics.json" with {type: "json"};
+import trackingMeasurements from "./fixtures/docx-note-width/tracking.json" with {type: "json"};
 
 type Route = "command" | "file" | "async" | "sync";
 async function convert(input: Uint8Array, route: Route) {
@@ -26,16 +27,16 @@ async function convert(input: Uint8Array, route: Route) {
     assert.deepEqual(files.get("/input.docx"), original);
     const pdf = PdfDocument.load(route === "sync" || route === "async" ? files.get("/output/input.pdf")! : await readFuseFile(fs, "/output/input.pdf"));
     assert.equal(pdf.pageCount, 1);
-    return pdf.getPage(0).evaluateDisplayList().glyphs;
+    return pdf.getPage(0).evaluateDisplayList();
   } finally { await fs.destroy(); }
 }
 // Glyph outline bounds and relative origins recorded from LibreOffice WASM 24.8.8
 // (@matbee/libreoffice-converter 2.7.2, core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1).
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const {name, glyphs: expected} of measurements) {
+for (const {name, glyphs: expected} of [...measurements, ...trackingMeasurements]) {
   it(`${name} (${route})`, async () => {
     const fixture = (extension: string) => new URL(`./fixtures/docx-note-width/${name}.${extension}`, import.meta.url);
-    const glyphs = await convert(new Uint8Array(await readFile(fixture("docx"))), route);
+    const {glyphs} = await convert(new Uint8Array(await readFile(fixture("docx"))), route);
     const actual = glyphs.filter(g => g.unicode === "H");
     assert.equal(actual.length, expected.length);
     for (const [i, glyph] of actual.entries()) {
@@ -55,18 +56,18 @@ for (const {name, glyphs: expected} of measurements) {
 }
 
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-function note(kind: "footnote" | "endnote", scale: string) {
+function note(kind: "footnote" | "endnote", scale: string, spacing = 0, decoration = "") {
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Body</w:t><w:${kind}Reference w:id="1"/></w:r></w:p></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
-    [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="1"><w:p><w:r><w:${kind}Ref/><w:t>AA</w:t></w:r>${`<w:r><w:rPr><w:w w:val="${scale}"/></w:rPr><w:t>H</w:t></w:r>`.repeat(2)}<w:r><w:t>ZZ</w:t></w:r></w:p></w:${kind}></w:${kind}s>`,
+    [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="1"><w:p><w:r><w:${kind}Ref/><w:t>AA</w:t></w:r>${`<w:r><w:rPr><w:w w:val="${scale}"/><w:spacing w:val="${spacing}"/>${decoration}</w:rPr><w:t>H</w:t></w:r>`.repeat(2)}<w:r><w:t>ZZ</w:t></w:r></w:p></w:${kind}></w:${kind}s>`,
     "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
 }
 for (const kind of ["footnote", "endnote"] as const)
 for (const scale of [50, 150])
 it(`${kind} width preserves labels, neighboring runs and baselines (${scale})`, async () => {
-  const control = await convert(note(kind, "100"), "command"), scaled = await convert(note(kind, String(scale)), "command");
+  const {glyphs: control} = await convert(note(kind, "100"), "command"), {glyphs: scaled} = await convert(note(kind, String(scale)), "command");
   assert.equal(scaled.map(g => g.unicode).join(""), control.map(g => g.unicode).join(""));
   const start = scaled.findIndex(g => g.unicode === "H");
   for (const [index, glyph] of scaled.entries()) {
@@ -79,10 +80,46 @@ it(`${kind} width preserves labels, neighboring runs and baselines (${scale})`, 
     assert.ok(Math.abs(glyph.matrix[4] - original.matrix[4] - shift) < 0.001);
   }
 });
+for (const route of ["command", "sync"] as const)
+for (const scale of [50, 150])
+for (const spacing of [-20, 40])
+it(`footnote width keeps tracking, neighboring text and decoration extents (${route}, ${scale}, ${spacing})`, async () => {
+  const {glyphs: control} = await convert(note("footnote", String(scale)), route);
+  const {glyphs, paths} = await convert(note("footnote", String(scale), spacing,
+    '<w:highlight w:val="yellow"/><w:u w:val="single"/><w:strike/>'), route);
+  assert.equal(glyphs.map(g => g.unicode).join(""), control.map(g => g.unicode).join(""));
+  const start = glyphs.findIndex(g => g.unicode === "H");
+  for (const [index, glyph] of glyphs.entries()) {
+    const original = control[index]!;
+    assert.equal(glyph.fontSize, original.fontSize);
+    assert.equal(glyph.baselineY, original.baselineY);
+    assert.deepEqual(glyph.matrix.slice(0, 4), original.matrix.slice(0, 4));
+    const shift = index <= start ? 0 : spacing < 0 ? -0.996 : index === start + 1 ? 1.992 : 3.984;
+    assert.ok(Math.abs(glyph.matrix[4] - original.matrix[4] - shift) < 0.001, `neighbor origin ${index}`);
+  }
+  const first = glyphs[start]!, following = glyphs[start + 2]!;
+  const backgrounds = paths.filter(path => path.fillColor?.r === 1 && path.fillColor.g === 1 && path.fillColor.b === 0);
+  assert.equal(backgrounds.length, 1);
+  const background = backgrounds[0]!.segments[0]!;
+  assert.equal(background.kind, "rect");
+  if (background.kind === "rect") {
+    assert.ok(Math.abs(background.x - first.matrix[4]) < 0.001);
+    assert.ok(Math.abs(background.x + background.width - following.matrix[4]) < 0.001, "highlight extent");
+    assert.ok(Math.abs(background.height - 13.75) < 0.001, "highlight height");
+  }
+  const strokes = paths.filter(path => path.segments.length === 2 && path.segments[0]?.kind === "move" && path.segments[1]?.kind === "line");
+  assert.equal(strokes.length, 2);
+  for (const stroke of strokes) {
+    const left = stroke.segments[0]!, right = stroke.segments[1]!;
+    assert.ok(left.kind === "move" && right.kind === "line");
+    assert.ok(Math.abs(left.x - first.matrix[4]) < 0.001);
+    assert.ok(Math.abs(right.x - following.matrix[4]) < 0.001, "underline/strike extent");
+  }
+});
 for (const kind of ["footnote", "endnote"] as const)
 for (const failure of ["output limit", "cancellation"] as const)
 it(`${kind} scaling preserves source and previous output on ${failure}`, async () => {
-  const input = note(kind, "150");
+  const input = note(kind, "150", 40);
   const fs = createMemoryFuseFileSystem(), previous = Uint8Array.of(1, 2, 3), controller = new AbortController();
   try {
     await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);

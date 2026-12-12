@@ -61,18 +61,24 @@ function* literal(text: string, start: number, end: number, password: boolean, e
 
 function* operators(text: string, options: FormAppearanceOptions): Generator<string> {
   const password = options.password ?? false;
+  const advance = options.characterWidth ?? (character => (STANDARD_14_FONTS.Helvetica.widthsByCode[encodeFormWinAnsi(character)] ?? STANDARD_14_FONTS.Helvetica.defaultWidth) / 1000);
+  function measure(start: number, end: number) {
+    let width = 0;
+    for (let at = start; at < end;) {
+      options.signal?.throwIfAborted();
+      const point = password ? 42 : text.codePointAt(at)!;
+      width += advance(String.fromCodePoint(point));
+      at += point > 0xffff ? 2 : 1;
+    }
+    return width;
+  }
   const firstNewline = password ? -1 : text.indexOf("\n");
   let fontSize = options.fontSize ?? 11;
   let automaticWidth = 0;
   const automatic = fontSize === 0 && !options.multiline && !options.comb && firstNewline < 0;
   if (fontSize === 0) fontSize = Math.max(0, Math.min(18, Math.floor(options.height * 0.65), options.height - 4));
   if (automatic) {
-    for (let at = 0; at < text.length;) {
-      options.signal?.throwIfAborted();
-      const point = password ? 42 : text.codePointAt(at)!;
-      automaticWidth += options.characterWidth?.(String.fromCodePoint(point)) ?? (STANDARD_14_FONTS.Helvetica.widthsByCode[encodeFormWinAnsi(String.fromCodePoint(point))] ?? STANDARD_14_FONTS.Helvetica.defaultWidth) / 1000;
-      at += point > 0xffff ? 2 : 1;
-    }
+    automaticWidth = measure(0, text.length);
     if (automaticWidth > 0) fontSize = Math.min(fontSize, Math.max(0, options.width - 4) / automaticWidth);
   }
   const lineHeight = options.multiline ? fontSize + 2 : 13;
@@ -87,11 +93,10 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
       const code = password ? 42 : text.codePointAt(at)!;
       const end = at + (code > 0xffff ? 2 : 1);
       if (index) yield " ";
-      yield `1 0 0 1 ${Number((index * cell + Math.max(1, (cell - 6) / 2)).toFixed(2))} ${Math.round(startY)} Tm (`;
+      yield `1 0 0 1 ${Number((index * cell + Math.max(0, (cell - measure(at, end) * fontSize) / 2)).toFixed(2))} ${Math.round(startY)} Tm (`;
       yield* literal(text, at, end, password, options.encodeCharacter ?? encodeFormWinAnsi); yield ") Tj"; at = end;
     }
   } else if (options.multiline) {
-    const advance = options.characterWidth ?? (character => (STANDARD_14_FONTS.Helvetica.widthsByCode[encodeFormWinAnsi(character)] ?? STANDARD_14_FONTS.Helvetica.defaultWidth) / 1000);
     let previousX = 0, first = true;
     for (const line of formTextLines(text, Math.max(0, options.width - 4), character => advance(character) * fontSize, password, options.signal)) {
       const x = options.alignment === 1 ? Math.max(2, (options.width - line.width) / 2) : options.alignment === 2 ? Math.max(2, options.width - line.width - 2) : 2;
@@ -105,10 +110,10 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
     while (true) {
       let end = newline < 0 ? text.length : newline;
       if (newline >= 0 && end > start && text[end - 1] === "\r") end--;
-      const width = automatic ? automaticWidth * fontSize : (end - start) * 6;
-      const x = options.alignment === 1 ? Math.max(2, (automatic ? (options.width - width) / 2 : Math.round((options.width - width) / 2))) : options.alignment === 2 ? Math.max(2, (automatic ? options.width - width - 2 : Math.round(options.width - width - 2))) : 2;
+      const width = (automatic ? automaticWidth : options.alignment === 1 || options.alignment === 2 ? measure(start, end) : 0) * fontSize;
+      const x = options.alignment === 1 ? Math.max(0, Number(((options.width - width) / 2).toFixed(2))) : options.alignment === 2 ? Math.max(0, Number((options.width - width - 2).toFixed(2))) : 2;
       if (!first) yield " ";
-      yield `${first ? x : x - previousX} ${first ? Math.round(startY) : -lineHeight} Td (`;
+      yield `${first ? x : Number((x - previousX).toFixed(2))} ${first ? Math.round(startY) : -lineHeight} Td (`;
       yield* literal(text, start, end, password, options.encodeCharacter ?? encodeFormWinAnsi); yield ") Tj";
       if (newline < 0) break;
       previousX = x; first = false; start = newline + 1; newline = text.indexOf("\n", start);

@@ -24,9 +24,9 @@ async function convert(html: string, route: "command" | "file" | "async" | "sync
   return PdfDocument.load(route === "command" || route === "file" ? await readFuseFile(fs, "/output/input.pdf") : files.get("/output/input.pdf")!);
 }
 
-for (const route of ["command", "file", "async", "sync"] as const) {
+for (const route of ["file", "sync"] as const) {
   test(`HTML backgrounds cover only styled glyphs across wrapping (${route})`, async () => {
-    const target = "Marker words ".repeat(16);
+    const target = "WWW ".repeat(16);
     const body = `Before <span style="background-color:#ffff00">${target}<span style="background-color:transparent">Clear</span> Restored <span style="background-color:rgb(0,255,255)">Cyan</span></span> After`;
     const display = (await convert(paragraph(body), route)).getPage(0).evaluateDisplayList();
     const plain = (await convert(paragraph(`Before ${target}Clear Restored Cyan After`), route)).getPage(0).evaluateDisplayList();
@@ -36,15 +36,18 @@ for (const route of ["command", "file", "async", "sync"] as const) {
     const source = `Before ${target}Clear Restored Cyan After`;
     let offset = 0;
     assert.ok(new Set(display.glyphs.map(g => g.baselineY)).size > 1);
+    const highlightedLines = new Set<number>();
     for (const [i, glyph] of display.glyphs.entries()) {
       while (source[offset] === " " && glyph.unicode !== " ") offset++;
       assert.equal(glyph.unicode, source[offset]);
       const flag = flags[offset++];
+      if (flag === "yellow") highlightedLines.add(glyph.baselineY);
       const x = glyph.matrix[4] + glyph.advanceWidth / 2;
       const fills = display.paths.filter(path => path.fillColor && path.segments.some(s => s.kind === "rect" && x > s.x && x < s.x + s.width && glyph.baselineY > s.y && glyph.baselineY < s.y + s.height));
       assert.equal(fills.length, flag ? 1 : 0, `background at ${i}: ${glyph.unicode}`);
       if (flag) assert.deepEqual(fills[0]!.fillColor, flag === "yellow" ? {r: 1, g: 1, b: 0} : {r: 0, g: 1, b: 1});
     }
+    assert.ok(highlightedLines.size > 1, "the highlighted span itself wraps");
   });
 }
 

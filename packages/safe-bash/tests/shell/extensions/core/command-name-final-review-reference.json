@@ -1,25 +1,5 @@
 {
-  "oracle": {
-    "path": "/tmp/safe-bash-gnu-5.3-adjudication.0zMRKT/bash-5.3/bash",
-    "sha256": "a0cfc1af0ff50f6b6e67c638979e2604f1c276c90116937fbaafcabb62ee2b40",
-    "profile": "Bash 5.3.0 Darwin 25.4.0; previously admitted C, en_US.UTF-8, C.UTF-8"
-  },
-  "capture": {
-    "script": "/tmp/safe-bash-scripting-oracles-20260904/command-name-final-review.YWmMf2/native.mjs",
-    "sha256": "d820ddb6804cef4b6aae1fb3d4472f12eb90fed1f198c5446869c72aadb0cbc2",
-    "argv0": "shell",
-    "args": [
-      "--noprofile",
-      "--norc",
-      "-c",
-      "<source>"
-    ],
-    "environment": {
-      "PATH": "/usr/bin:/bin",
-      "HOME": "/tmp/safe-bash-scripting-oracles-20260904/command-name-final-review.YWmMf2/no-home",
-      "LC_ALL": "<record.locale>"
-    }
-  },
+  "reference": "GNU Bash 5.3.0",
   "records": [
     {
       "name": "nested command raw UTF8",

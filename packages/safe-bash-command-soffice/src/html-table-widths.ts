@@ -45,7 +45,7 @@ export function htmlTableWidths(value: string | undefined, rows: string[][], cel
       }
       // The 1pt text allowance belongs to measured text, never to images.
       const textPadding = padding + (maximum > 0 && Array.from(paragraph.text).some(character => !"\ufffc \t\r\n".includes(character)) ? 1 : 0);
-      const imageWidth = "image" in paragraph && paragraph.image ? paragraph.image.width + padding : 0;
+      const imageWidth = "image" in paragraph && paragraph.image ? paragraph.image.width + (paragraph.image.margins?.left ?? 0) + (paragraph.image.margins?.right ?? 0) + padding : 0;
       minimums[column] = Math.max(minimums[column] ?? 0, Math.ceil((minimum + textPadding) * 20) / 20, imageWidth);
       maximums[column] = Math.max(maximums[column] ?? 0, Math.ceil((maximum + textPadding) * 20) / 20, imageWidth);
     }

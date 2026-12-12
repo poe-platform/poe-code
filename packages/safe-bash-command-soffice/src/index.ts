@@ -1529,12 +1529,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let extraTop = 0, paragraphTop = 0, previousAfter = 0;
         return paragraphs.flatMap(paragraph => {
           if (paragraph.image) {
-            const scale = Math.min(1, Math.max(1, (columnWidths?.[column] ?? colWidth) - cellPadding * 2) / paragraph.image.width);
+            const margins = paragraph.image.margins;
+            const scale = Math.min(1, Math.max(1, (columnWidths?.[column] ?? colWidth) - cellPadding * 2 - (margins?.left ?? 0) - (margins?.right ?? 0)) / paragraph.image.width);
             const image = {...paragraph.image, width: paragraph.image.width * scale, height: paragraph.image.height * scale};
             // Adjacent images share their paragraph; apply its after-spacing to following text.
-            const top = paragraphTop + (paragraph.before ?? 0);
-            extraTop += image.height - paragraph.image.height;
-            paragraphTop = top + image.height;
+            const top = paragraphTop + (paragraph.before ?? 0) + (margins?.top ?? 0);
+            extraTop += image.height - paragraph.image.height + (margins?.top ?? 0) + (margins?.bottom ?? 0);
+            paragraphTop = top + image.height + (margins?.bottom ?? 0);
             previousAfter = paragraph.after ?? 0;
             return [{...paragraph, top, image}];
           }
@@ -1568,7 +1569,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const cellHeights = block.rows.map((row, rIdx) => row.map((text, cIdx) => {
         let height = cellParagraphs[rIdx]![cIdx]!.some(paragraph => paragraph.lineSpacing) ? 0 : 10;
         for (const paragraph of cellParagraphs[rIdx]![cIdx]!) {
-          if (paragraph.image) { height = Math.max(height, paragraph.top + paragraph.image.height); continue; }
+          if (paragraph.image) { height = Math.max(height, paragraph.top + paragraph.image.height + (paragraph.image.margins?.bottom ?? 0)); continue; }
           const size = paragraph.styles.reduce((size, style) => Math.max(size, style.size ?? 10), 10);
           height = Math.max(height, paragraph.top + (paragraph.height ?? 10 + (size - 10) * 0.5));
         }
@@ -1662,7 +1663,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const paragraphStart = tags ? page.getContentAst().length : 0;
           if (paragraph.image) {
             const image = paragraph.image;
-            page.drawImage(doc.embedPng(image.bytes), {x: cellX + cellPadding, y: rowTop - 6 - paragraph.top! - offsetY - image.height,
+            page.drawImage(doc.embedPng(image.bytes), {x: cellX + cellPadding + (image.margins?.left ?? 0), y: rowTop - 6 - paragraph.top! - offsetY - image.height,
               width: image.width, height: image.height});
             tags?.add(page, --cellBlock, "Figure", paragraphStart);
             continue;

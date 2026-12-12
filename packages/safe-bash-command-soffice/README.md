@@ -24,6 +24,8 @@ for TXT, PDF, DOCX, and `--cat` output. Scripts, styles, and document metadata a
 HTML PDF headings `h1` through `h6` default to 24, 18, 14, 12, 10, and 7pt;
 authored inherited and inline font sizes override these defaults.
 HTML PDF table cells preserve separate `<p>` paragraphs with a default gap between them.
+Cell images preserve CSS margins on all four sides, including natural table width and
+space before following content, without changing the image size or pixels.
 Inline CSS `margin-bottom`, including zero, controls paragraph separation and trailing
 row space. `margin-top` adds space before each paragraph, including after the preceding
 paragraph's bottom margin. `<br>` stays a line break within the paragraph. Rows grow to fit paragraphs,

@@ -61,12 +61,28 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
   if (maxPages !== Infinity && (!Number.isSafeInteger(maxPages) || maxPages < 0)) throw new RangeError("Invalid page limit");
   if (depthLimit !== Infinity && (!Number.isSafeInteger(depthLimit) || depthLimit < 1)) throw new RangeError("Invalid save depth");
   const objects = new PdfMutableObjectStore(storage, { ...options, signal }), pages = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
+  const parents = new PdfMutableObjectStore(storage, { ...options, signal });
   let infoRef = document.crossReference.infoRef;
   const pageBase = pages.allocate(0); let pageCount = 0, work = 0, failed = false, mayLinearize = options.linearize === true;
   const resolve = async (node: PdfCosNode | undefined) => {
     const found = await document.lookup(node);
     return found?.reference ? (await objects.get(found.reference.objectNumber))?.value : found?.value;
   };
+  // Keep only inheritance fields in caller backing. Re-reading a flat parent's
+  // Kids for each missing page attribute otherwise does quadratic parse work.
+  // Alias records point to the final identity so page edits can invalidate it.
+  async function resolveParent(node: PdfCosNode | undefined): Promise<PdfCosNode | undefined> {
+    if (node?.kind !== "ref") return resolve(node);
+    const cached = await parents.get(node.objectNumber);
+    if (cached?.generationNumber === node.generationNumber) return cached.value.kind === "ref" ? resolveParent(cached.value) : cached.value;
+    const found = await document.lookup(node);
+    const object = found?.reference ? await objects.get(found.reference.objectNumber) : undefined;
+    if (object?.value.kind !== "dict") return found?.reference ? object?.value : found?.value;
+    const value: PdfCosDict = { kind: "dict", entries: object.value.entries.filter(entry => ["Parent", "Resources", "MediaBox", "CropBox", "Rotate"].includes(entry.key.decoded)) };
+    await parents.set({ objectNumber: object.objectNumber, generationNumber: object.generationNumber, value });
+    if (object.objectNumber !== node.objectNumber) await parents.set({ objectNumber: node.objectNumber, generationNumber: node.generationNumber, value: cosRef(object.objectNumber, object.generationNumber) });
+    return value;
+  }
   async function checkpoint(depth = 0) {
     signal.throwIfAborted(); if (depth > depthLimit) throw new PdfError("E_LIMIT", "PDF save page inheritance depth limit exceeded");
     if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0)); signal.throwIfAborted();
@@ -78,7 +94,7 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
       while (current) {
         await checkpoint(++depth); const node = dictGet(current, key); if (node) return resolve(node);
         const parent = dictGet(current, "Parent"); if (parent?.kind === "ref" && !await seen.add(parent.objectNumber)) break;
-        const next = await resolve(parent); current = next?.kind === "dict" ? next : undefined;
+        const next = await resolveParent(parent); current = next?.kind === "dict" ? next : undefined;
       }
       return undefined;
     } catch (error) { failed = true; throw error; }
@@ -100,7 +116,7 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
       const original = await inherited(dict, cosRef(object.objectNumber, object.generationNumber), "Rotate"), normalized = original?.kind === "number" ? ((original.value % 360) + 360) % 360 : 0;
       const current = edit.relative && (normalized === 90 || normalized === 180 || normalized === 270) ? normalized : 0;
       const degrees = (current + ((edit.degrees % 360) + 360) % 360) % 360;
-      dictSet(dict, "Rotate", cosNumber(degrees)); await objects.set({ ...object, value: dict });
+      dictSet(dict, "Rotate", cosNumber(degrees)); await objects.set({ ...object, value: dict }); await parents.delete(object.objectNumber);
     }
   }
   const encoder = new TextEncoder();
@@ -185,7 +201,7 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
           dictSet(dict, "Resources", { kind: "dict", entries });
         }
         for (const key of ["MediaBox", "CropBox", "Rotate"]) if (!dictGet(dict, key)) { const value = await inherited(dict, ref, key); if (value) dictSet(dict, key, value); }
-        await objects.set({ ...(await objects.get(ref.objectNumber))!, value: dict });
+        await objects.set({ ...(await objects.get(ref.objectNumber))!, value: dict }); await parents.delete(ref.objectNumber);
       }
       if (!pagesRef) { pagesDict = cosDict({ Type: cosName("Pages"), Count: cosNumber(0), Kids: cosArray([]) }); pagesRef = await objects.allocate(pagesDict); dictSet(catalog, "Pages", pagesRef); }
       for await (const ref of references()) {
@@ -215,5 +231,5 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
     if (!options.qdf && options.objectStreams === "generate" && !options.normalizeContent && !mayLinearize) yield* serializeRetainedObjectStreams(objects, storage, configured, output, ordinary);
     else yield* ordinary();
   } catch (error) { failed = true; throw error; }
-  finally { const results = await Promise.allSettled([objects.close(), pages.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
+  finally { const results = await Promise.allSettled([objects.close(), parents.close(), pages.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
 }

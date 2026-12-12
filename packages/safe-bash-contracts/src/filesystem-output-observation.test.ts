@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem, type FuseFileSystem, type FsOptions } from "@poe-code/safe-fs";
-import type { InvocationCleanup } from "../../src/contracts/command.js";
-import { bindFileOutputBudget, openFileOutput, type FileOutput } from "../../src/contracts/filesystem-output.js";
+import type { InvocationCleanup } from "./command.js";
+import { bindFileOutputBudget, openFileOutput, type FileOutput } from "./filesystem-output.js";
 
 function deferred<Value = void>() {
   let resolve!: (value: Value) => void;

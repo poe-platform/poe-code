@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem, FsError, type FuseFileSystem, type FsOptions } from "@poe-code/safe-fs";
-import type { InvocationCleanup } from "../../src/contracts/command.js";
-import { openCommandFile, type CommandFileDescriptor } from "../../src/contracts/filesystem-descriptor.js";
-import { bindFileOutputBudget } from "../../src/contracts/filesystem-output.js";
+import type { InvocationCleanup } from "./command.js";
+import { openCommandFile, type CommandFileDescriptor } from "./filesystem-descriptor.js";
+import { bindFileOutputBudget } from "./filesystem-output.js";
 
 type Readiness = "ready" | "blocked" | "unknown";
 function deferred<Value = void>() {

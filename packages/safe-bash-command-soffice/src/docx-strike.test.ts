@@ -141,7 +141,9 @@ for (const mode of ["command", "sync"] as const) {
       const expected = [...cases, ["Heading", "", true], ["Plain", "", false], ["PageOnePageTwo", "", true], ["Reset", "", false]] as const;
       const actual = Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).evaluateDisplayList()).flatMap(page =>
         page.glyphs.filter(g => g.unicode.trim()).map(g => {
-          const middle = (g.bbox[0] + g.bbox[2]) / 2;
+          // Script glyphs can have a wider extraction box than their painted outline.
+          const ink = g.outline?.segments.flatMap(segment => "x" in segment ? [segment.x] : []);
+          const middle = ink?.length ? (Math.min(...ink) + Math.max(...ink)) / 2 : (g.bbox[0] + g.bbox[2]) / 2;
           const struck = page.paths.filter(path => {
             const points = path.segments.filter(s => s.kind === "move" || s.kind === "line");
             return points.length === 2 && points[0]!.x <= middle && points[1]!.x >= middle &&

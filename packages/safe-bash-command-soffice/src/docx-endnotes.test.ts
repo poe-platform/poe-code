@@ -18,7 +18,7 @@ function fixture(problem = "", pageBreak = false) {
   if (problem === "dangling") entries["word/notes/endnotes1.xml"] = `<w:endnotes xmlns:w="${w}"/>`;
   if (problem === "missing-part") delete entries["word/notes/endnotes1.xml"];
   if (problem === "missing-rels") delete entries["word/_rels/document.xml.rels"];
-  const content: Record<string, string> = {table: '<w:tbl/>', field: '<w:fldChar w:fldCharType="begin"/>', format: '<w:rPr><w:b/></w:rPr>', break: '<w:br w:type="page"/>', nested: '<w:endnoteReference w:id="99"/>'};
+  const content: Record<string, string> = {table: '<w:tbl/>', field: '<w:fldChar w:fldCharType="begin"/>', format: '<w:rPr><w:strike/></w:rPr>', break: '<w:br w:type="page"/>', nested: '<w:endnoteReference w:id="99"/>'};
   if (content[problem]) entries["word/notes/endnotes1.xml"] = entries["word/notes/endnotes1.xml"]!.replace("<w:endnoteRef/>", content[problem] + "<w:endnoteRef/>");
   if (problem === "no-marker") entries["word/notes/endnotes1.xml"] = entries["word/notes/endnotes1.xml"]!.replace("<w:endnoteRef/>", "");
   if (problem === "duplicate") entries["word/notes/endnotes1.xml"] = entries["word/notes/endnotes1.xml"]!.replace('w:id="12"', 'w:id="7"');

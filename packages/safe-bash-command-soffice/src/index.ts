@@ -360,7 +360,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
             const directPosition = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "position");
             const position = directPosition ? docxRunPosition(attribute(directPosition, "val") ?? "") : undefined;
-            const runMetrics = {shadow: inherited.shadow, emphasis: inherited.emphasis, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? {escapementSize: size ?? (lines ? 11 : 12), ...docxScript(size ?? (lines ? 11 : 12), inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily, inherited.emphasis)} : {})};
+            const runMetrics = {emboss: inherited.emboss, shadow: inherited.shadow, emphasis: inherited.emphasis, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? {escapementSize: size ?? (lines ? 11 : 12), ...docxScript(size ?? (lines ? 11 : 12), inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily, inherited.emphasis)} : {})};
             const underline = inherited.underline;
             const highlight = inherited.highlight || inherited.shading;
             for (const node of run.children) {
@@ -1090,15 +1090,29 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           page.drawRect({x, y: baseline - descent, width, height: ascent + descent,
             fill: typeof run.highlight === "string" ? rgb(parseInt(run.highlight.slice(0, 2), 16) / 255, parseInt(run.highlight.slice(2, 4), 16) / 255, parseInt(run.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
         }
-        if ("shadow" in run && run.shadow) {
+        const embossed = "emboss" in run && run.emboss;
+        if ("shadow" in run && run.shadow && !embossed) {
           const content = page.getContentAst();
           for (const shadow of docxTextShadow(run.text, x, baseline, size, "bold" in run && run.bold, "italic" in run && run.italic, family, paint, scale, spacing)) content.push(shadow);
           page.setContentAst(content);
         }
+        if (embossed) {
+          const content = page.getContentAst(), relief = !paint || ["000000", "FFFFFF"].includes(paint.toUpperCase()) ? 0 : 192 / 255;
+          let reliefX = x;
+          for (const character of run.text) {
+            for (const segments of docxEmbossPaths(character, reliefX, baseline, size, "bold" in run && !!run.bold, "italic" in run && !!run.italic, family, scale)) content.push({kind: "marked-content", tag: "Artifact", children: [{kind: "graphics-group", ops: [
+              {kind: "state-op", operator: "rg", operands: [relief, relief, relief].map(value => cosNumber(value))},
+              {kind: "path-op", segments, paint: "f"}
+            ]}]});
+            reliefX += font.widthOfTextAtSize(character, size) * scale + spacing;
+          }
+          page.setContentAst(content);
+        }
+        const foreground = embossed && (!paint || paint === "000000") ? rgb(1, 1, 1) : color;
         let advance = 0;
         for (const text of spacing || "emphasis" in run && run.emphasis ? [...run.text] : [run.text]) {
-          if ("outline" in run && run.outline) drawOutlinedText(page, text, {x: x + advance, y: baseline, size, font, color});
-          else page.drawText(text, {x: x + advance, y: baseline, size, font, color});
+          if ("outline" in run && run.outline && !embossed) drawOutlinedText(page, text, {x: x + advance, y: baseline, size, font, color: foreground});
+          else page.drawText(text, {x: x + advance, y: baseline, size, font, color: foreground});
           if (scale !== 1) {
             const content = page.getContentAst(), drawing = content.pop()!;
             content.push({kind: "graphics-group", ops: [

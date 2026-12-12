@@ -232,7 +232,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (!marker) continue;
             for (const [index, point] of marker.points.entries()) {
               if (point.move && index) await pdf.append("h\n");
-              await pdf.append(`${point.x} ${height - point.y} ${point.move ? "m" : "l"}\n`);
+              if (point.controls) {
+                const [first, second] = point.controls;
+                await pdf.append(`${first.x} ${height - first.y} ${second.x} ${height - second.y} ${point.x} ${height - point.y} c\n`);
+              } else await pdf.append(`${point.x} ${height - point.y} ${point.move ? "m" : "l"}\n`);
             }
             await pdf.append("h\nf*\n");
           }

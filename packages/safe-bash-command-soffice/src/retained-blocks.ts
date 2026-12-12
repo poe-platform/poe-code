@@ -19,7 +19,7 @@ export interface RetainedParagraphBox {
 }
 
 export interface RetainedLineMarker {
-  points: {x: number; y: number; move: boolean}[];
+  points: {x: number; y: number; move: boolean; controls?: [{x: number; y: number}, {x: number; y: number}]}[];
   inset: number;
 }
 

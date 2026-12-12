@@ -1,9 +1,10 @@
 import type { RetainedLineMarker } from "./retained-blocks.js";
 
-/** ODF polygon markers use their own bounds, not the viewBox, for width and docking. */
+/** ODF markers use their own bounds, not the viewBox, for width and docking. */
 export function odfLineMarker(path: string, width: number, centered: boolean, head: {x: number; y: number}, tail: {x: number; y: number}): RetainedLineMarker | undefined {
   if (path.length > 4096) throw new Error("ODF marker path limit exceeded");
-  const points: {x: number; y: number; move: boolean}[] = [];
+  const points: RetainedLineMarker["points"] = [];
+  let coordinates = 0, closed = false;
   let at = 0, command = "", x = 0, y = 0, startX = 0, startY = 0;
   const skip = () => { while (at < path.length && (path[at] === "," || !path[at]!.trim())) at++; };
   const number = () => {
@@ -31,26 +32,57 @@ export function odfLineMarker(path: string, width: number, centered: boolean, he
   while (at < path.length) {
     skip();
     if (at === path.length) break;
-    if ("MmLlHhVvZz".includes(path[at]!)) command = path[at++]!;
-    else if (!command || !"0123456789.+-".includes(path[at]!)) throw new Error("Unsupported ODF marker polygon path");
+    if ("MmLlHhVvCcZz".includes(path[at]!)) command = path[at++]!;
+    else if (!command || !"0123456789.+-".includes(path[at]!)) throw new Error("Unsupported ODF marker path");
     const kind = command.toUpperCase(), relative = kind !== command;
-    if (kind === "Z") { x = startX; y = startY; command = ""; continue; }
+    if (kind === "Z") { x = startX; y = startY; command = ""; closed = true; continue; }
     if (!points.length && kind !== "M") throw new Error("Invalid ODF marker polygon start");
+    if (closed && kind !== "M" && (points.at(-1)!.x !== x || points.at(-1)!.y !== y)) {
+      points.push({x, y, move: false}); coordinates++;
+    }
+    closed = false;
+    const controls: RetainedLineMarker["points"][number]["controls"] = kind === "C" ? [
+      {x: number() + (relative ? x : 0), y: number() + (relative ? y : 0)},
+      {x: number() + (relative ? x : 0), y: number() + (relative ? y : 0)}
+    ] : undefined;
+    if (controls?.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y))) throw new Error("Invalid ODF marker coordinate");
     if (kind !== "V") x = number() + (relative ? x : 0);
     if (kind !== "H") y = number() + (relative ? y : 0);
     if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("Invalid ODF marker coordinate");
     if (kind === "M") { startX = x; startY = y; command = relative ? "l" : "L"; }
-    if (points.length === 512) throw new Error("ODF marker point limit exceeded");
-    points.push({x, y, move: kind === "M"});
+    coordinates += controls ? 3 : 1;
+    if (coordinates > 512) throw new Error("ODF marker point limit exceeded");
+    points.push({x, y, move: kind === "M", ...(controls ? {controls} : {})});
   }
-  if (points.length < 3 || width <= 0 || head.x === tail.x && head.y === tail.y) return;
-  const minX = Math.min(...points.map(point => point.x)), maxX = Math.max(...points.map(point => point.x));
-  const minY = Math.min(...points.map(point => point.y)), maxY = Math.max(...points.map(point => point.y));
+  if (coordinates < 3 || width <= 0 || head.x === tail.x && head.y === tail.y) return;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const [index, point] of points.entries()) {
+    minX = Math.min(minX, point.x); maxX = Math.max(maxX, point.x);
+    minY = Math.min(minY, point.y); maxY = Math.max(maxY, point.y);
+    if (!point.controls) continue;
+    const previous = points[index - 1]!;
+    for (const axis of ["x", "y"] as const) {
+      const p0 = previous[axis], p1 = point.controls[0][axis], p2 = point.controls[1][axis], p3 = point[axis];
+      // Solve the cubic derivative, not the control polygon's bounds. Normalize
+      // coefficients to keep the quadratic discriminant finite for large paths.
+      const magnitude = Math.max(Math.abs(p0), Math.abs(p1), Math.abs(p2), Math.abs(p3)) || 1;
+      const d0 = p1 / magnitude - p0 / magnitude, d1 = p2 / magnitude - p1 / magnitude, d2 = p3 / magnitude - p2 / magnitude;
+      const a = d0 - 2 * d1 + d2, b = 2 * (d1 - d0), c = d0;
+      const discriminant = b * b - 4 * a * c;
+      const roots = a === 0 ? (b === 0 ? [] : [-c / b]) : discriminant < 0 ? []
+        : [(-b + Math.sqrt(discriminant)) / (2 * a), (-b - Math.sqrt(discriminant)) / (2 * a)];
+      for (const t of roots) if (t > 0 && t < 1) {
+        const u = 1 - t, value = u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+        if (axis === "x") { minX = Math.min(minX, value); maxX = Math.max(maxX, value); }
+        else { minY = Math.min(minY, value); maxY = Math.max(maxY, value); }
+      }
+    }
+  }
   if (maxX === minX || maxY === minY) return;
   const scale = width / (maxX - minX), length = (maxY - minY) * scale;
   const direction = Math.atan2(head.y - tail.y, head.x - tail.x) + Math.PI / 2;
   const cosine = Math.cos(direction), sine = Math.sin(direction);
-  for (const point of points) {
+  for (const endpoint of points) for (const point of [endpoint, ...endpoint.controls ?? []]) {
     const x = (point.x - (minX + maxX) / 2) * scale, y = (point.y - minY) * scale - (centered ? length / 2 : 0);
     point.x = head.x + x * cosine - y * sine;
     point.y = head.y + x * sine + y * cosine;

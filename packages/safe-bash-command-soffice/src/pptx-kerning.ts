@@ -3,14 +3,14 @@ import type { DocxFontFamily } from "./docx-run-font.js";
 import { docxEmbeddedFont } from "./docx-pdf-font.js";
 
 const fonts = new Map<string, Font>();
-/** Pair adjustment in ems, shared by retained slide measurement and PDF drawing.
+/** Pair adjustment in ems, shared by paragraph/slide measurement and PDF drawing.
  * Only two characters enter the shaping engine; document text stays backed. */
-export function slideKerning(left: string, right: string, bold: boolean, italic: boolean, family: DocxFontFamily = "Helvetica"): number {
-  if (!left || !right || family !== "Carlito" && family !== "Helvetica") return 0;
+export function runKerning(left: string, right: string, bold: boolean, italic: boolean, family: DocxFontFamily = "Helvetica"): number {
+  if (!left || !right) return 0;
   const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
   const key = family + style;
   let font = fonts.get(key);
-  if (!font) { font = fontkit.create(docxEmbeddedFont(style, family).bytes) as Font; fonts.set(key, font); }
+  if (!font) { font = fontkit.create(docxEmbeddedFont(style, family === "Times-Roman" ? "Times New Roman" : family).bytes) as Font; fonts.set(key, font); }
   return fontPairKerning(font, left, right);
 }
 

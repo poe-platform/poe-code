@@ -63,13 +63,13 @@ export class RetainedRtfText {
     let before = 0, after = 0;
     let lineSpacing: DocxLineSpacing | undefined;
     let alignment: "center" | "right" | undefined;
-    let runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike = false, runUnderline = false, runFont = 0, runColor = 0, runHighlight = 0;
+    let runAutoKerning = true, runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike = false, runUnderline = false, runFont = 0, runColor = 0, runHighlight = 0;
     let runField: "PAGE" | "NUMPAGES" | undefined;
     const finishRun = async () => {
       if (runStart === length) return;
       const row = BigInt(this.runCount++ * 13);
       await runs.set(row, BigInt(runStart)); await runs.set(row + 1n, BigInt(length));
-      await runs.set(row + 2n, BigInt(Math.round(runSize * 20))); await runs.set(row + 3n, runBold ? 1n : 0n);
+      await runs.set(row + 2n, BigInt(Math.round(runSize * 20))); await runs.set(row + 3n, (runBold ? 1n : 0n) | (runAutoKerning ? 2n : 0n));
       await runs.set(row + 4n, BigInt(runFont));
       await runs.set(row + 5n, runItalic ? 1n : 0n);
       await runs.set(row + 6n, BigInt(runColor));
@@ -249,8 +249,8 @@ export class RetainedRtfText {
             const uri = step.uri ? Number(await links.get(BigInt(step.uri)) ?? 0n) : 0;
             const font = Number(await fonts.get(BigInt(step.font)) ?? 0n);
             const {size, baselineRise} = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, docxFontFamilies[font]!) : {size: step.size, baselineRise: step.baselineRise};
-            if (runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== step.color || runHighlight !== step.highlight) {
-              await finishRun(); runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = step.color; runHighlight = step.highlight;
+            if (runAutoKerning !== step.autoKerning || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== step.color || runHighlight !== step.highlight) {
+              await finishRun(); runAutoKerning = step.autoKerning; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = step.color; runHighlight = step.highlight;
             }
             const bytes = encoder.encode(step.value);
             for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
@@ -371,7 +371,7 @@ export class RetainedRtfText {
         strike: !!(await this.runs.get(at + 7n)),
         underline: Number(await this.runs.get(at + 8n)), underlineOffset: -0.1,
         color: Number(await this.runs.get(at + 6n)).toString(16).padStart(6, "0"),
-        size: Number(await this.runs.get(at + 2n)) / 20, bold: !!(await this.runs.get(at + 3n)), italic: !!(await this.runs.get(at + 5n)), fontFamily: docxFontFamilies[Number(await this.runs.get(at + 4n))]};
+        size: Number(await this.runs.get(at + 2n)) / 20, autoKerning: !!(Number(await this.runs.get(at + 3n)) & 2), bold: !!(Number(await this.runs.get(at + 3n)) & 1), italic: !!(await this.runs.get(at + 5n)), fontFamily: docxFontFamilies[Number(await this.runs.get(at + 4n))]};
     }
   }
   async *stream(snapshot: RetainedTextSnapshot, separator = "\n"): AsyncGenerator<Uint8Array> {

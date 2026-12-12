@@ -1,3 +1,4 @@
+import { runKerning } from "./pptx-kerning.js";
 import { usePdfa } from "./pdfa.js";
 import { footnoteHeight, footnoteBaselines, type FootnoteLine } from "./docx-footnotes.js";
 import { OdpTableBorderLines } from "./odp-cell-borders.js";
@@ -689,6 +690,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       count++; wordBytes = 0; wordUnits = 0; wordDecimal = undefined; ascent = 0; descent = size * 0.25; natural = 0;
     };
+    let previousCharacter = "", previousStyle = paragraphStyle;
     const scan = async (value: string) => {
       for (const character of value) {
         const point = character.codePointAt(0)!;
@@ -703,6 +705,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           : docxFontHeight(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily);
         const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? character.toUpperCase() : character;
         const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
+        const kern = active?.autoKerning && active === previousStyle && !active.math && !active.image && !active.pageField && !bidi
+          ? runKerning(previousCharacter, display, heading || !!active.bold, !!active.italic, active.fontFamily) * paintSize : 0;
+        const kernUnits = Math.round(kern * unitScale);
+        previousStyle = active;
+        previousCharacter = character === "\n" || character === "\t" ? "" : display;
         if (!character.trim() && !active?.preserveSpace) {
           await finishWord();
           if (character === "\t" && tabStops.length) {
@@ -713,6 +720,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           if (!whitespace) { gapPosition = position; gapUnits = 0; }
           if (!whitespace || retainGaps) gapUnits += sized ? Math.ceil((bidi ? bidi.widthAt(position) : docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily)) * unitScale) : space;
+          gapUnits += kernUnits;
           whitespace = true;
           if (character === "\n") {
             await finishTab();
@@ -725,14 +733,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
         }
         else {
+          const afterSpace = whitespace;
+          if (afterSpace) gapUnits += kernUnits;
           whitespace = false;
           const math = active?.start === position ? active.math : undefined;
           const image = active?.start === position ? active.image : undefined;
           if (image && wordBytes) { await finishWord(); gapUnits = 0; gapPosition = position; }
-          const units = image ? Math.ceil((image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0)) * unitScale) : bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? Math.ceil(docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
+          let units = image ? Math.ceil((image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0)) * unitScale) : bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? Math.ceil(docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
+          if (!afterSpace) units += kernUnits;
           if (math && units > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
           if ((columns || sized) && wordBytes && wordUnits + units > maximum) {
             await finishWord(); gapUnits = 0; gapPosition = position;
+            if (!afterSpace) units -= kernUnits;
           }
           natural = Math.max(natural, runHeight, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) + descent : 0, math ? Math.max(textAscent + textDescent, (math.ascent + math.descent) * runSize) : 0);
           ascent = Math.max(ascent, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : frame ? docxFontAscent(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily)
@@ -949,8 +961,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await emitComments(comment.value.offset);
         }
       }
+      let paintedCharacter = "", paintedStyle: typeof paragraphStyle;
       for (let word = first; !shaped && word < end; word++) {
         if (await words.get(BigInt(word * 9 + 7))) {
+          paintedCharacter = "";
           await finishLink();
           const next = columnLeft() + await tabPosition(word, x - columnLeft());
           const offset = Number(await words.get(BigInt(word * 9)));
@@ -995,8 +1009,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const tag = await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0));
               if (tag) await pdf.append(`ET\n${tag}BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n1 0 0 1 ${x} ${y} Tm\n`);
             }
+            if (active !== paintedStyle) paintedCharacter = "";
+            paintedStyle = active;
             if (range.space) {
               const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
+              const kern = active?.autoKerning ? runKerning(paintedCharacter, " ", heading || !!active.bold, !!active.italic, active.fontFamily) : 0;
+              if (kern) { await pdf.append(`[${formatPdfNumber(-kern * 1000)}] TJ\n`); x += kern * paintSize; }
+              paintedCharacter = " ";
               if (!retainGaps) x += await pdf.text(" ", heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily);
               else {
                 const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
@@ -1052,10 +1071,27 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   signal.throwIfAborted();
                   if (active?.highlight) {
                     let width = 0;
-                    for (const character of part.text) width += docxRunWidth(character, part.size, heading || !!active.bold, !!active.italic, active.fontFamily);
+                    let previous = paintedCharacter;
+                    for (const character of part.text) {
+                      width += docxRunWidth(character, part.size, heading || !!active.bold, !!active.italic, active.fontFamily);
+                      if (active.autoKerning) width += runKerning(previous, character, heading || !!active.bold, !!active.italic, active.fontFamily) * part.size;
+                      previous = character;
+                    }
                     await highlight(width, part.size, heading || !!active.bold, !!active.italic, active.fontFamily, active.highlight, rise);
                   }
-                  x += await pdf.text(part.text, heading || !!active?.bold, part.size, active?.italic, active?.fontFamily);
+                  if (active?.autoKerning) {
+                    let run = "";
+                    for (const character of part.text) {
+                      const kern = runKerning(paintedCharacter, character, heading || !!active.bold, !!active.italic, active.fontFamily);
+                      if (kern) {
+                        if (run) x += await pdf.text(run, heading || !!active.bold, part.size, active.italic, active.fontFamily);
+                        await pdf.append(`[${formatPdfNumber(-kern * 1000)}] TJ\n`);
+                        x += kern * part.size; run = "";
+                      }
+                      run += character; paintedCharacter = character;
+                    }
+                    if (run) x += await pdf.text(run, heading || !!active.bold, part.size, active.italic, active.fontFamily);
+                  } else x += await pdf.text(part.text, heading || !!active?.bold, part.size, active?.italic, active?.fontFamily);
                 }
               };
               const decoder = new TextDecoder("utf-8", { ignoreBOM: true });

@@ -86,9 +86,9 @@ for (const mode of ["sync", "async", "command"] as const) {
     ["serif fixture", String.raw`\f0\fs24 Font marker`, [["Font marker", "LiberationSerif"]]],
     ["mono fixture", String.raw`\f1\fs24 Font marker`, [["Font marker", "LiberationMono"]]],
     ["scoped selections", String.raw`\f0 Wi{\f1 Wi{\f2 Wi}Wi}Wi\f2 Wi`, [["Wi", "LiberationSerif"], ["Wi", "LiberationMono"], ["Wi", "LiberationSans"], ["Wi", "LiberationMono"], ["Wi", "LiberationSerif"], ["Wi", "LiberationSans"]]],
-    ["default and plain reset", String.raw`Wi{\f1 Wi\plain Wi}Wi`, [["Wi", "LiberationSerif"], ["Wi", "LiberationMono"], ["WiWi", "LiberationSerif"]]]
+    ["default and plain reset", String.raw`Wi{\f1 Wi\plain\kerning0 Wi}Wi`, [["Wi", "LiberationSerif"], ["Wi", "LiberationMono"], ["WiWi", "LiberationSerif"]]]
   ] as const) it(`preserves RTF font families and advances: ${name} (${mode})`, async () => {
-    const input = new TextEncoder().encode(String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Times New Roman;}{\f1 Courier New;}{\f2 Arial;}}${body}\par}`);
+    const input = new TextEncoder().encode(String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Times New Roman;}{\f1 Courier New;}{\f2 Arial;}}\kerning0 ${body}\par}`);
     let output: Uint8Array;
     if (mode === "command") {
       const fs = createMemoryFuseFileSystem();
@@ -110,7 +110,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     }
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => [...text].map(char => [char, font])));
-    // Embedded fallback font widths: W/i distinguish proportional serif/sans and fixed pitch.
+    // Disable pair kerning to isolate embedded fallback widths: W/i distinguish proportional serif/sans and fixed pitch.
     for (let index = 0; index < glyphs.length - 1; index++) {
       const glyph = glyphs[index]!;
       if (glyph.unicode !== "W" && glyph.unicode !== "i") continue;

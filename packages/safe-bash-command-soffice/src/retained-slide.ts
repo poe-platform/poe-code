@@ -2,7 +2,7 @@ import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { formatPdfNumber } from "@poe-code/pdf-ast";
 import { renderSlideShadow } from "./retained-slide-shadow.js";
-import { slideKerning } from "./pptx-kerning.js";
+import { runKerning } from "./pptx-kerning.js";
 import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
 import { docxFontAscent, docxFontDescent, docxFontStrike, pptxFontLineHeight } from "./docx-font-height.js";
 import { docxRunWidth } from "./docx-run-size.js";
@@ -90,7 +90,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       if (family !== undefined && family !== "Carlito" && family !== "Helvetica") { await pdf.text(value, heading, size, italic, family); return; }
       let run = "";
       for (const character of value) {
-        const kern = slideKerning(previous, character, heading, italic, family);
+        const kern = runKerning(previous, character, heading, italic, family);
         if (kern) {
           if (run) await pdf.text(run, heading, size, italic, family);
           await pdf.append(`[${formatPdfNumber(-kern * 1000)}] TJ\n`);
@@ -167,7 +167,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
           bytes += length; offset += length;
           if (kind !== 2) {
             width += docxRunWidth(char, size, !!bold, !!italic, docxFontFamilies[family]);
-            width += slideKerning(previous, char, !!bold, !!italic, docxFontFamilies[family]) * size;
+            width += (family === 0 || docxFontFamilies[family] === "Carlito" ? runKerning(previous, char, !!bold, !!italic, docxFontFamilies[family]) : 0) * size;
             previous = char;
           }
         }

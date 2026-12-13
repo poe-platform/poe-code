@@ -1,0 +1,11 @@
+These six public synthetic DOCX inputs and reference PDFs isolate explicit
+Noto Sans regular selection: direct, inherited, 8pt, 12pt, 24pt, Arial control,
+and a direct Arial override of inherited Noto Sans.
+
+PDFs were recorded using actual LibreOffice WASM 24.8.8.0.0 through
+`@matbee/libreoffice-converter@2.7.2`, wrapper revision
+`b72a3d584bc28c5111afafcf25def7a24fb5fcb0`; reported LibreOffice source revision
+`d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1`.
+Tests compare glyph outlines, advances, positions, and font selection without
+running a reference converter. Separate in-memory controls test line fitting
+at adjacent twip widths and atomic publication failures.

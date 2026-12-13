@@ -1,3 +1,4 @@
+import { docxNotoSansFontData } from "./docx-noto-sans-font-data.js";
 import { calcSerifFontData } from "./calc-serif-font-data.js";
 import { decodeWinAnsiByte, measureStandard14TextWidth, cosArray, cosDict, cosName, cosNumber, parseTrueTypeFont, PdfDocument, PdfError, resolvePageFonts, encodeWinAnsiChar, type ParsedTrueTypeFont, type ResolvedPageFont } from "@poe-code/pdf-ast";
 import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
@@ -17,6 +18,16 @@ const layoutFonts = new WeakMap<ParsedTrueTypeFont, ParsedTrueTypeFont>();
 let japanese: ResolvedPageFont | undefined;
 
 export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold" | keyof typeof docxItalicUnicodeFontData, family?: DocxFontFamily): ParsedTrueTypeFont {
+  if (family === "Noto Sans") {
+    if (style !== "Regular") throw new Error("Unsupported DOCX Noto Sans face: only regular simple-script text is supported");
+    let font = fonts.get(family);
+    if (!font) {
+      const bytes = readZipArchiveEntries(Uint8Array.from(atob(docxNotoSansFontData.zip), char => char.charCodeAt(0))).get("font.ttf")!;
+      font = parseTrueTypeFont(bytes);
+      fonts.set(family, font);
+    }
+    return font;
+  }
   if (family === "DejaVu Sans") {
     if (style === "Italic" || style === "BoldItalic") throw new Error("Unsupported DOCX DejaVu Sans italic face");
     if (style === "Regular") style = "Unicode";
@@ -69,7 +80,7 @@ export function docxPdfFont(character: string, bold: boolean, italic: boolean, f
     cp >= 0x370 && cp <= 0x52f && !(cp >= 0x483 && cp <= 0x489) ||
     cp >= 0x1e00 && cp <= 0x1fff || cp >= 0x2010 && cp <= 0x2027 || cp >= 0x2030 && cp <= 0x2bff;
   if (simple) {
-    if (family !== "DejaVu Sans" && family !== "Times New Roman" && family !== "Arial" && family !== "NotoSerif" && family !== "Caladea" && family !== "Carlito" && (encodeWinAnsiChar(character) !== 63 || character === "?")) return "standard";
+    if (family !== "Noto Sans" && family !== "DejaVu Sans" && family !== "Times New Roman" && family !== "Arial" && family !== "NotoSerif" && family !== "Caladea" && family !== "Carlito" && (encodeWinAnsiChar(character) !== 63 || character === "?")) return "standard";
     const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
     let font = docxEmbeddedFont(style, family);
     if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) {

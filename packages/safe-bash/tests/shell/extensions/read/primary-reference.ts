@@ -23,9 +23,6 @@ interface ReferenceRecord {
 }
 
 interface Reference {
-  readonly oracle: { readonly name: string; readonly executableSHA256: string; readonly locale: string };
-  readonly historySHA256: string;
-  readonly historicalFixtures: readonly { readonly file: string; readonly sha256: string }[];
   readonly records: readonly ReferenceRecord[];
 }
 

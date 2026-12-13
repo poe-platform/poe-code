@@ -151,8 +151,10 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
       await objects.set(object.stream && object.value.kind === "dict"
         ? { ...object, value: pdfOutputStreamDictionary(object.value, object.stream.length) } : object);
     }
+    const trailerInfo = document.crossReference.trailer && dictGet(document.crossReference.trailer, "Info");
+    if (trailerInfo?.kind === "dict") infoRef = await objects.allocate(trailerInfo);
     if (options.removeInfo && infoRef) {
-      const found = await document.lookup(infoRef), object = found?.reference ? await objects.get(found.reference.objectNumber) : undefined;
+      const found = await document.lookup(infoRef), object = await objects.get(found?.reference?.objectNumber ?? infoRef.objectNumber);
       if (object?.value.kind === "dict" && !object.stream) {
         const date = dictGet(object.value, "ModDate"); object.value.entries.length = 0;
         if (date) dictSet(object.value, "ModDate", date); else infoRef = undefined;

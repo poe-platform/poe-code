@@ -61,6 +61,8 @@ export async function editRetainedDocument(source: PdfRetainedDocument, storage:
   async function* pageReferences() { for (let index = 0; index < count; index++) { signal.throwIfAborted(); yield await reference(index); } }
   try {
     for await (const object of retainedCosObjects(source, storage, { ...(options.maxObjects === undefined ? {} : { maxObjects: options.maxObjects }), signal })) await store.set(object);
+    const trailerInfo = dictGet(source.crossReference.trailer, "Info");
+    if (trailerInfo?.kind === "dict") infoRef = await store.allocate(trailerInfo);
     for await (const page of source.pages()) {
       signal.throwIfAborted(); if (count >= (options.maxPages ?? Infinity)) throw new PdfError("E_LIMIT", "PDF edited page limit exceeded");
       const ref = page.reference ?? await store.allocate(page.dict), bytes = new Uint8Array(16), view = new DataView(bytes.buffer);

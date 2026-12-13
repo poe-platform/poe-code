@@ -322,7 +322,8 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       }
       if (!copiedMetadata) {
         if (options.preserveInfo) {
-          const info = await sourceValue(document.crossReference.infoRef);
+          const trailerInfo = dictGet(document.crossReference.trailer, "Info");
+          const info = await sourceValue(trailerInfo?.kind === "dict" ? trailerInfo : document.crossReference.infoRef);
           hasInfo = info?.kind === "dict";
           if (hasInfo) await store.set({ objectNumber: 3, generationNumber: 0, value: await clone(info!) });
         } else await saveInformation(key => document.streamInfoValue(key));

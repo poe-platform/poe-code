@@ -706,6 +706,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
   const mergedXref = new Map<number, PdfXRefEntry>();
   let rootRef: PdfCosRef | undefined;
   let infoRef: PdfCosRef | undefined;
+  let directInfo: PdfCosDict | undefined;
   let encryptRef: PdfCosRef | undefined;
   let encryptNode: PdfCosRef | PdfCosDict | undefined;
   let idArray: PdfCosArray | undefined;
@@ -747,7 +748,10 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
           const r = dictGet(rev.trailer, "Root");
           if (!rootRef && r?.kind === "ref") rootRef = r;
           const inf = dictGet(rev.trailer, "Info");
-          if (!infoRef && inf?.kind === "ref") infoRef = inf;
+          if (!infoRef && !directInfo) {
+            if (inf?.kind === "ref") infoRef = inf;
+            else if (inf?.kind === "dict") directInfo = inf;
+          }
           const enc = dictGet(rev.trailer, "Encrypt");
           if (!encryptNode && (enc?.kind === "ref" || enc?.kind === "dict")) {
             encryptNode = enc;
@@ -844,6 +848,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
     const id = trailer && dictGet(trailer, "ID");
     rootRef = root?.kind === "ref" ? root : undefined;
     infoRef = info?.kind === "ref" ? info : undefined;
+    directInfo = info?.kind === "dict" ? info : undefined;
     encryptNode = encrypt?.kind === "ref" || encrypt?.kind === "dict" ? encrypt : undefined;
     encryptRef = encrypt?.kind === "ref" ? encrypt : undefined;
     idArray = id?.kind === "array" ? id : undefined;
@@ -926,6 +931,13 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
         if (objects.size > maxObjects) throw new PdfError("E_LIMIT", "PDF object count limit exceeded");
       }
     }
+  }
+
+  // Legacy writers may embed Info directly in a trailer. Normalize only after
+  // decryption and object-stream expansion, keeping every custom value intact.
+  if (directInfo) {
+    if (objects.size >= maxObjects) throw new PdfError("E_LIMIT", "PDF object count limit exceeded");
+    doc.infoRef = doc.allocateObject(directInfo);
   }
 
   return doc;

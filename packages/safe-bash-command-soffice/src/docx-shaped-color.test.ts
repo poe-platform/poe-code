@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 
@@ -67,7 +68,13 @@ test(`shaped body glyphs and emphasis retain authored colors: ${script}, ${route
 
 for (const route of ["command", "file"] as const)
 for (const failure of ["output limit", "cancel publication"] as const)
-test(`shaped default color preserves source and atomic output: ${route}, ${failure}`, async () => {
+test(`shaped default color preserves source and atomic output: ${route}, ${failure}`, async t => {
+  // Exercise backing-storage cleanup even when the fixture fits in the resident cache.
+  const append = PagedStorage.prototype.append;
+  t.mock.method(PagedStorage.prototype, "append", async function (this: PagedStorage, bytes: Uint8Array) {
+    await this.prepare();
+    return append.call(this, bytes);
+  });
   const fs = createMemoryFuseFileSystem(), input = document("ABC سلام DEF"), original = input.slice(), previous = encode("previous PDF");
   try {
     await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);

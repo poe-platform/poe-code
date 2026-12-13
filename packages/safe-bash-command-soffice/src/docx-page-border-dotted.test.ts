@@ -101,7 +101,7 @@ for (const route of ["command", "sync"] as const) for (const fixture of referenc
 it(`matches recorded page-border patterns and solid controls (${route}, ${fixture.input})`, async () => {
   checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture);
 });
-for (const style of ["dotted", "dashed"]) for (const route of ["file", "async"] as const) it(`exports ${style} page borders through ${route}`, async () => {
+for (const style of ["dotted", "dashed", "double"]) for (const route of ["file", "async"] as const) it(`exports ${style} page borders through ${route}`, async () => {
   const fixture = reference.cases.find(value => value.input === `${style}-sz24-sp12.docx`)!;
   checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture);
 });
@@ -142,7 +142,26 @@ for (const route of ["command", "sync"] as const) it(`keeps dashed, dotted and s
   }
 });
 
-for (const style of ["dotted", "dashed"])
+for (const route of ["command", "sync"] as const) it(`keeps double, dashed and solid page sides independent (${route})`, async () => {
+  const pdf = await convert(readFileSync(new URL("mixed-double.docx", fixtures)), route);
+  for (let index = 0; index < pdf.pageCount; index++) {
+    const page = pdf.getPage(index), lines: Line[] = [];
+    for (const path of page.evaluateDisplayList().paths) {
+      const [a, b] = path.segments;
+      assert.ok(a && b && "x" in a && "x" in b);
+      assert.equal(path.strokeWidth, 3);
+      assert.deepEqual(path.dashArray ?? [], a.y === b.y && a.y < 396 ? [8, 2.5] : []);
+      lines.push({start: [a.x, page.height - a.y], end: [b.x, page.height - b.y], width: path.strokeWidth!, dash: path.dashArray ?? [], phase: path.dashPhase ?? 0});
+    }
+    const paint = ink(lines);
+    const painted = (x: number, y: number) => paint[Math.floor(y * 4) * 612 * 4 + Math.floor(x * 4)];
+    // Both components join at the top-left; their gap stays empty even at the corner.
+    for (const [x, y] of [[13, 13], [19, 19], [100, 13], [100, 19], [13, 100], [19, 100], [598, 100]]) assert.equal(painted(x!, y!), 1);
+    for (const [x, y] of [[16, 16], [100, 16], [16, 100], [592, 100]]) assert.equal(painted(x!, y!), 0);
+  }
+});
+
+for (const style of ["dotted", "dashed", "double"])
 for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
 it(`retains bounded I/O and atomic ${style} page-border publication (${route}, ${failure})`, async () => {
   const source = readFileSync(new URL(`${style}-sz24-sp12.docx`, fixtures));

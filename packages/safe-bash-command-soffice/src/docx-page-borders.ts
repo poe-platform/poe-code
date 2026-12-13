@@ -34,6 +34,26 @@ export function* docxPageBorderLines(borders: DocxPageBorders | undefined, width
     const border = borders[edge];
     if (!border) continue;
     const horizontal = edge === "top" || edge === "bottom";
+    const stroke = {r: parseInt(border.color.slice(0, 2), 16) / 255, g: parseInt(border.color.slice(2, 4), 16) / 255, b: parseInt(border.color.slice(4, 6), 16) / 255};
+    if (border.style === "double") {
+      const strokeWidth = border.width / 3;
+      // Each component and the blank gap occupy one third of the allocated band.
+      // Inner components meet the adjacent inner frame, leaving its corner gap clear.
+      for (const inner of [false, true]) {
+        const inset = inner ? 2 * strokeWidth : 0;
+        const start = borders[horizontal ? "left" : "bottom"], end = borders[horizontal ? "right" : "top"];
+        const startInset = inner && start ? start.width * (start.style === "double" ? 2 / 3 : 1) : 0;
+        const endInset = inner && end ? end.width * (end.style === "double" ? 2 / 3 : 1) : 0;
+        const x = edge === "left" ? left + inset + strokeWidth / 2 : right - 0.05 - inset - strokeWidth / 2;
+        const y = edge === "top" ? top - inset - strokeWidth / 2 : bottom + 0.05 + inset + strokeWidth / 2;
+        yield {
+          x1: horizontal ? left + startInset : x, x2: horizontal ? right - 0.05 - endInset : x,
+          y1: horizontal ? y : bottom + 0.05 + startInset, y2: horizontal ? y : top - endInset,
+          strokeWidth, dashArray: [], stroke
+        };
+      }
+      continue;
+    }
     const x = edge === "left" ? left + border.width / 2 : right - border.width / 2;
     const y = edge === "top" ? top - border.width / 2 : bottom + border.width / 2;
     let x1 = horizontal ? left : x, x2 = horizontal ? right : x;
@@ -55,7 +75,7 @@ export function* docxPageBorderLines(borders: DocxPageBorders | undefined, width
     yield {
       x1, x2, y1, y2,
       strokeWidth: border.width, dashArray,
-      stroke: {r: parseInt(border.color.slice(0, 2), 16) / 255, g: parseInt(border.color.slice(2, 4), 16) / 255, b: parseInt(border.color.slice(4, 6), 16) / 255}
+      stroke
     };
   }
 }

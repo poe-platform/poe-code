@@ -1,0 +1,238 @@
+{
+  "direct-nospace": {
+    "firstBaseline": 708.75,
+    "secondBaseline": 692.55,
+    "followingBaseline": 666.35,
+    "afterX": 243.6,
+    "space": null,
+    "arabic": [
+      {
+        "text": "\u0645",
+        "x": 214.0,
+        "advance": 8.795,
+        "font": "DejaVuSans-Bold"
+      },
+      {
+        "text": "\u0644",
+        "x": 222.784,
+        "advance": 9.111,
+        "font": "DejaVuSans-Bold"
+      },
+      {
+        "text": "\u0633",
+        "x": 231.892,
+        "advance": 11.801,
+        "font": "DejaVuSans-Bold"
+      }
+    ]
+  },
+  "direct-removed": {
+    "firstBaseline": 708.75,
+    "secondBaseline": 692.55,
+    "followingBaseline": 666.35,
+    "afterX": null,
+    "space": null,
+    "arabic": [
+      {
+        "text": "\u0645",
+        "x": 214.0,
+        "advance": 8.795,
+        "font": "DejaVuSans-Bold"
+      },
+      {
+        "text": "\u0644",
+        "x": 222.784,
+        "advance": 9.111,
+        "font": "DejaVuSans-Bold"
+      },
+      {
+        "text": "\u0633",
+        "x": 231.892,
+        "advance": 11.801,
+        "font": "DejaVuSans-Bold"
+      }
+    ]
+  },
+  "direct-cs12": {
+    "firstBaseline": 708.75,
+    "secondBaseline": 692.55,
+    "followingBaseline": 666.35,
+    "afterX": 247.4,
+    "space": {
+      "x": 243.6,
+      "size": 12.0,
+      "advance": 3.814,
+      "font": "DejaVuSans"
+    },
+    "arabic": [
+      {
+        "text": "\u0645",
+        "x": 214.0,
+        "advance": 8.795,
+        "font": "DejaVuSans-Bold"
+      },
+      {
+        "text": "\u0644",
+        "x": 222.784,
+        "advance": 9.111,
+        "font": "DejaVuSans-Bold"
+      },
+      {
+        "text": "\u0633",
+        "x": 231.892,
+        "advance": 11.801,
+        "font": "DejaVuSans-Bold"
+      }
+    ]
+  },
+  "direct-cs24": {
+    "firstBaseline": 708.75,
+    "secondBaseline": 679.45,
+    "followingBaseline": 648.4,
+    "afterX": 251.25,
+    "space": {
+      "x": 243.6,
+      "size": 24.0,
+      "advance": 7.629,
+      "font": "DejaVuSans"
+    },
+    "arabic": [
+      {
+        "text": "\u0645",
+        "x": 214.0,
+        "advance": 8.795,
+        "font": "DejaVuSans-Bold"
+      },
+      {
+        "text": "\u0644",
+        "x": 222.784,
+        "advance": 9.111,
+        "font": "DejaVuSans-Bold"
+      },
+      {
+        "text": "\u0633",
+        "x": 231.892,
+        "advance": 11.801,
+        "font": "DejaVuSans-Bold"
+      }
+    ]
+  },
+  "reset-nospace": {
+    "firstBaseline": 708.75,
+    "secondBaseline": 692.55,
+    "followingBaseline": 666.35,
+    "afterX": 171.2,
+    "space": null,
+    "arabic": [
+      {
+        "text": "\u0645",
+        "x": 146.7,
+        "advance": 7.43,
+        "font": "DejaVuSans"
+      },
+      {
+        "text": "\u0644",
+        "x": 154.116,
+        "advance": 7.16,
+        "font": "DejaVuSans"
+      },
+      {
+        "text": "\u0633",
+        "x": 161.268,
+        "advance": 10.055,
+        "font": "DejaVuSans"
+      }
+    ]
+  },
+  "reset-removed": {
+    "firstBaseline": 708.75,
+    "secondBaseline": 692.55,
+    "followingBaseline": 666.35,
+    "afterX": null,
+    "space": null,
+    "arabic": [
+      {
+        "text": "\u0645",
+        "x": 146.7,
+        "advance": 7.43,
+        "font": "DejaVuSans"
+      },
+      {
+        "text": "\u0644",
+        "x": 154.116,
+        "advance": 7.16,
+        "font": "DejaVuSans"
+      },
+      {
+        "text": "\u0633",
+        "x": 161.268,
+        "advance": 10.055,
+        "font": "DejaVuSans"
+      }
+    ]
+  },
+  "reset-cs12": {
+    "firstBaseline": 708.75,
+    "secondBaseline": 692.55,
+    "followingBaseline": 666.35,
+    "afterX": 175.0,
+    "space": {
+      "x": 171.2,
+      "size": 12.0,
+      "advance": 3.814,
+      "font": "DejaVuSans"
+    },
+    "arabic": [
+      {
+        "text": "\u0645",
+        "x": 146.7,
+        "advance": 7.43,
+        "font": "DejaVuSans"
+      },
+      {
+        "text": "\u0644",
+        "x": 154.116,
+        "advance": 7.16,
+        "font": "DejaVuSans"
+      },
+      {
+        "text": "\u0633",
+        "x": 161.268,
+        "advance": 10.055,
+        "font": "DejaVuSans"
+      }
+    ]
+  },
+  "reset-cs24": {
+    "firstBaseline": 708.75,
+    "secondBaseline": 679.45,
+    "followingBaseline": 648.4,
+    "afterX": 178.85,
+    "space": {
+      "x": 171.2,
+      "size": 24.0,
+      "advance": 7.629,
+      "font": "DejaVuSans"
+    },
+    "arabic": [
+      {
+        "text": "\u0645",
+        "x": 146.7,
+        "advance": 7.43,
+        "font": "DejaVuSans"
+      },
+      {
+        "text": "\u0644",
+        "x": 154.116,
+        "advance": 7.16,
+        "font": "DejaVuSans"
+      },
+      {
+        "text": "\u0633",
+        "x": 161.268,
+        "advance": 10.055,
+        "font": "DejaVuSans"
+      }
+    ]
+  }
+}

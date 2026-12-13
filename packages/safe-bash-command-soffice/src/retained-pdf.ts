@@ -1247,6 +1247,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           break;
         }
         if (end > first && units + space + next > lineMaximum(firstLine)) break;
+        // Separators can select a different complex-script face or size from
+        // either word. Include their font boxes only when the gap fits this line.
+        if (bidi && end > first) {
+          const gapStart = Number(await words.get(BigInt(end * 9 + 6)));
+          const wordStart = Number(await words.get(BigInt(end * 9)));
+          for (let byte = gapStart; byte < wordStart; byte++) {
+            const selected = bidi.fontAt(byte);
+            if (!selected?.font) continue;
+            const {size, font, style} = selected;
+            const height = docxFontHeight(size, style?.bold ?? heading, !!style?.italic, style?.fontFamily, font);
+            const above = docxParagraphAscent(size, style?.bold ?? heading, !!style?.italic, style?.fontFamily, font);
+            ascent = Math.max(ascent, above + ascentOffset);
+            descent = Math.max(descent, Math.round(height * 20) / 20 - above);
+            natural = Math.max(natural, height);
+          }
+        }
         hasImage ||= kind === 2n;
         natural = Math.max(natural, Number(await words.get(BigInt(end * 9 + 8))) / 1_000_000);
         ascent = Math.max(ascent, Number(await words.get(BigInt(end * 9 + 3))) / 1000);

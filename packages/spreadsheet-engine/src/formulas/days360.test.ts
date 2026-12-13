@@ -58,7 +58,7 @@ describe.each(["1900", "1904"] as const)("DAYS360 logical methods (%s)", dateSys
     for (const [row, [source, expected]] of cases.entries()) {
       expect(saved.sheets[0]!.cells.find(cell => cell.row === row && cell.column === 0)?.value ?? { kind: "blank" }).toEqual(source);
       const cell = cells.find(node => node.attributes.some(attr => attr.localName === "r" && attr.value === `B${row + 1}`))!;
-      expect(cell.children.find(node => node.localName === "f")!.text.toUpperCase()).toBe("_XLFNGNUMERIC." + original.sheets[0]!.cells[row * 2 + 1]!.formula!.slice(1));
+      expect(cell.children.find(node => node.localName === "f")!.text.toUpperCase()).toBe(`_XLFNGNUMERIC.DAYS360(_XLFNGNUMERIC.DATE(2025,1,1),_XLFNGNUMERIC.DATE(2025,1,31),A${row + 1})`);
       expect(cell.children.find(node => node.localName === "v")!.text).toBe(String(expected));
       if (typeof expected === "string") expect(cell.attributes.find(attr => attr.localName === "t")!.value).toBe("e");
       const value = { kind: typeof expected === "number" ? "number" : "error", value: expected };

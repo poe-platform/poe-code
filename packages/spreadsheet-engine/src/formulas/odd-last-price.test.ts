@@ -73,12 +73,13 @@ it("recalculates the Excel fixture after clearing its cached price", async () =>
   expect(reference).toMatchObject({ t: "n", v: 99.56214263670627 });
   const book = await readXlsx(input, context);
   const cell = book.sheets[0]!.cells.find(cell => cell.row === 21 && cell.column === 1)!;
-  expect(cell.formula?.toUpperCase()).toBe(`=${reference.f}`);
   const result = recalculateWorkbook({ ...book, sheets: [{ ...book.sheets[0]!,
     cells: [{ ...cell, value: { kind: "blank" } }]
   }] }, context, true);
   expect(result.sheets[0]!.cells[0]!.value)
     .toEqual({ kind: "number", value: expect.closeTo(reference.v as number, 11) });
+  const bytes = await createXlsxWriter("2008")(result, [], context);
+  expect(read(bytes).Sheets.COUPON_MONTH_END!.B22!.f).toBe(reference.f);
 });
 
 it("retains live formulas, input types, and numeric/error caches across XLSX export and reimport", async () => {

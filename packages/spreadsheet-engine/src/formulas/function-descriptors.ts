@@ -14,6 +14,7 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
   "EXCEL.XIRR": dateFinanceFunctionDescriptors.XIRR,
   "EXCEL.AMORLINC": { ...dateFinanceFunctionDescriptors.AMORLINC, signature: "ffffff|f" },
   "EXCEL.DATEDIF": dateFinanceFunctionDescriptors.DATEDIF,
+  "EXCEL.DATE": dateFinanceFunctionDescriptors.DATE,
   ...Object.fromEntries(["T.DIST.RT", "T.DIST.2T", "EXCEL.T.INV", "EXCEL.T.INV.2T"].map(name => [name, {
     signature: "ff", flags: "GNM_FUNC_SIMPLE", group: "fn-stat"
   }])),
@@ -706,11 +707,9 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
   },
-  "TEXT": {
-    "signature": "Ss",
-    "flags": "GNM_FUNC_SIMPLE",
-    "group": "fn-string"
-  },
+  ...Object.fromEntries(["TEXT", "EXCEL.TEXT"].map(name => [name, {
+    signature: "Ss", flags: "GNM_FUNC_SIMPLE", group: "fn-string"
+  }])),
   ...Object.fromEntries(["TEXTAFTER", "TEXTBEFORE", "EXCEL.TEXTAFTER", "EXCEL.TEXTBEFORE"].map(name => [name, {
     "signature": "SA|fff?",
     "flags": "GNM_FUNC_SIMPLE",

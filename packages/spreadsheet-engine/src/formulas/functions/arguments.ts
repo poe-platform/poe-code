@@ -38,7 +38,7 @@ export function evaluateFunctionArguments(
         // scalarizing INDIRECT's result would discard the reference ROW needs.
         if (rows === 1 && columns === 1) {
           const converted = coerce(value, type, host, true);
-          if (converted.kind === "error" && type !== "E") return converted;
+          if (converted.kind === "error" && type !== "E" && (!excel || !iteration.size)) return converted;
           args.push(converted);
           continue;
         }
@@ -46,7 +46,7 @@ export function evaluateFunctionArguments(
         height = Math.max(height, rows); width = Math.max(width, columns); iteration.add(index);
       } else {
         const converted = coerce(value, type, host);
-        if (converted.kind === "error" && type !== "E") return converted;
+        if (converted.kind === "error" && type !== "E" && (!excel || !iteration.size)) return converted;
         value = converted;
       }
     }
@@ -57,7 +57,14 @@ export function evaluateFunctionArguments(
   const matrices = new Map([...iteration].map(index => [index, host.matrix(args[index]!)]));
   const rows = Array.from({ length: height }, (_, row) => Array.from({ length: width }, (_, column) => {
     host.tick(); const current = [...args];
-    for (const index of iteration) {
+    for (let index = 0; index < current.length; index++) {
+      const type = types[index] ?? (rest ?? "?");
+      if (!iteration.has(index)) {
+        // A later scalar error must not hide an earlier error at this position.
+        const value = current[index];
+        if (value?.kind === "error" && type !== "E" && type !== "?") return value;
+        continue;
+      }
       // Excel repeats singleton axes and pads shorter non-singleton axes.
       const matrix = matrices.get(index)!.rows;
       const value = matrix[excel && matrix.length === 1 ? 0 : row]?.[excel && matrix[0]?.length === 1 ? 0 : column] ?? error("#N/A");

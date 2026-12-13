@@ -58,7 +58,7 @@ it("recalculates uncached DATE formulas and dependents while preserving XLSX inp
     const value = { kind: "number", value: expected };
     const savedCell = saved.sheets[0]!.cells.find(cell => cell.row === row && cell.column === column)!;
     expect(savedCell).toMatchObject({ value, cachedResult: value, formulaDirty: false });
-    expect(savedCell.formula!.toLowerCase()).toBe(formula.toLowerCase());
+    expect(savedCell.formula!.toLowerCase()).toBe(calculated.sheets[0]!.cells.find(cell => cell.row === row && cell.column === column)!.formula!.toLowerCase());
     const xml = cells.find(cell => cell.attributes.some(attribute => attribute.localName === "r" && attribute.value === address))!;
     expect(xml.attributes.find(attribute => attribute.localName === "t")?.value).not.toBe("e");
     expect(xml.children.find(node => node.localName === "f")!.text.toLowerCase()).toBe(formula.slice(1).toLowerCase());

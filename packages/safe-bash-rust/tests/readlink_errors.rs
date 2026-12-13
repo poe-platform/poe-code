@@ -4,6 +4,68 @@ use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
+fn readlink_warns_about_multiple_no_newline_operands_even_when_quiet() {
+    let fs = MemoryVfs::new();
+    for path in [b"/link".as_slice(), b"/link2"] {
+        run_fuse_future(symlink_fuse_path(
+            &fs.fuse(),
+            b"file",
+            path,
+            &Default::default(),
+        ))
+        .unwrap();
+    }
+    let mut sh = Shell::new(
+        Arc::new(fs.fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    for quiet in [
+        "", "-v", "-q", "-s", "--quiet", "--silent", "-v -q", "-v -s",
+    ] {
+        for (zero, separator) in [("", "\n"), ("-z", "\0")] {
+            for (operands, stdout, status, warning) in [
+                (
+                    "/link /link2",
+                    format!("file{separator}file{separator}"),
+                    0,
+                    true,
+                ),
+                ("/link", "file".to_owned(), 0, false),
+            ] {
+                let script =
+                    format!("unset POSIXLY_CORRECT; readlink -n {quiet} {zero} {operands}");
+                let result = sh.exec(&script).unwrap();
+                assert_eq!(result.exit_code, status, "{script}");
+                assert_eq!(result.stdout, stdout, "{script}");
+                assert_eq!(
+                    result.stderr,
+                    if warning {
+                        "readlink: ignoring --no-newline with multiple arguments\n"
+                    } else {
+                        ""
+                    },
+                    "{script}"
+                );
+                assert!(!result.used_typescript_bridge, "{script}");
+            }
+        }
+    }
+    for quiet in ["-q", "-s", "--quiet", "--silent"] {
+        let script = format!("unset POSIXLY_CORRECT; readlink -n {quiet} /link /missing");
+        let result = sh.exec(&script).unwrap();
+        assert_eq!(result.exit_code, 1, "{script}");
+        assert_eq!(result.stdout, "file\n", "{script}");
+        assert_eq!(
+            result.stderr, "readlink: ignoring --no-newline with multiple arguments\n",
+            "{script}"
+        );
+    }
+}
+
+#[test]
 fn readlink_reports_operand_errors_for_posix_or_verbose_mode() {
     let fs = MemoryVfs::new();
     run_fuse_future(mkdir_fuse_path(

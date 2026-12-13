@@ -2243,7 +2243,7 @@ fn cmd_readlink(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: 
     }
     let mut out = String::new();
     let mut err_buf = String::new();
-    if no_newline && targets.len() > 1 && verbose_mode != "quiet" {
+    if no_newline && targets.len() > 1 {
         err_buf.push_str("readlink: ignoring --no-newline with multiple arguments\n");
     }
     let mut exit_code = 0;

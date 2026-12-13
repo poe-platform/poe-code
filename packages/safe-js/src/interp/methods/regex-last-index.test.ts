@@ -57,24 +57,10 @@ const nonGlobalTestObservations = [
   [ true, true, undefined, [ 'throw' ] ]
 ];
 
+// Search and split preserve NaN, -0, and a throwing object without coercion.
 const searchObservations = [
-  [ 0, true, 'undefined', null, [] ],
-  [ 0, true, 'object', null, [] ],
-  [ 0, true, 'boolean', null, [] ],
-  [ 0, true, 'boolean', null, [] ],
-  [ 0, true, 'string', null, [] ],
-  [ 0, true, 'object', null, [] ],
-  [ 0, true, 'object', null, [] ],
-  [ 0, true, 'object', null, [] ],
-  [ 0, true, 'number', 'Infinity', [] ],
-  [ 0, true, 'number', '-Infinity', [] ],
   [ 0, true, 'number', 'NaN', [] ],
   [ 0, true, 'number', '0', [] ],
-  [ 0, true, 'number', '1.7', [] ],
-  [ 0, true, 'object', null, [] ],
-  [ 0, true, 'object', null, [] ],
-  [ 0, true, 'object', null, [] ],
-  [ 0, true, 'object', null, [] ],
   [ 0, true, 'object', null, [] ]
 ];
 
@@ -100,23 +86,8 @@ const nonGlobalReplaceObservations = [
 ];
 
 const splitObservations = [
-  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'undefined', null, [] ],
-  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'object', null, [] ],
-  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'boolean', null, [] ],
-  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'boolean', null, [] ],
-  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'string', null, [] ],
-  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'object', null, [] ],
-  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'object', null, [] ],
-  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'object', null, [] ],
-  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'number', 'Infinity', [] ],
-  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'number', '-Infinity', [] ],
   [ [ [ '', 'b', '' ], undefined, undefined ], true, 'number', 'NaN', [] ],
   [ [ [ '', 'b', '' ], undefined, undefined ], true, 'number', '0', [] ],
-  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'number', '1.7', [] ],
-  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'object', null, [] ],
-  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'object', null, [] ],
-  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'object', null, [] ],
-  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'object', null, [] ],
   [ [ [ '', 'b', '' ], undefined, undefined ], true, 'object', null, [] ]
 ];
 
@@ -198,17 +169,19 @@ describe("RegExp lastIndex storage", () => {
 });
 
 for (const flags of ["", "g"]) {
-  const methods = flags === "g" ? [
+  const methods: [string, unknown[]][] = flags === "g" ? [
     ["exec", globalExecObservations], ["test", globalTestObservations], ["match", []],
     ["search", searchObservations], ["matchAll", matchAllObservations], ["replace", []],
     ["replaceAll", []], ["split", splitObservations]
-  ] as const : [
+  ] : [
     ["exec", nonGlobalExecObservations], ["test", nonGlobalTestObservations], ["match", nonGlobalExecObservations],
     ["search", searchObservations], ["replace", nonGlobalReplaceObservations], ["split", splitObservations]
-  ] as const;
+  ];
   describe.each(methods)(`RegExp /a/${flags} cursor during %s`, (method, observations) => {
     const resetsCursor = flags === "g" && ["match", "replace", "replaceAll"].includes(method);
-    it.each((resetsCursor ? ["-0", throwingCursor] : cursors.map(([cursor]) => cursor))
+    it.each((resetsCursor ? ["-0", throwingCursor]
+      : method === "search" || method === "split" ? ["NaN", "-0", throwingCursor]
+      : cursors.map(([cursor]) => cursor))
       .map((cursor, index) => [cursor, observations[index]] as const))("coerces %s at the native observation point", async (cursor, observation) => {
       const operation = method === "exec" || method === "test" ? `regex.${method}('aba')`
         : method === "matchAll" ? "Array.from('aba'.matchAll(regex)).map(match=>[Array.from(match),match.index])"

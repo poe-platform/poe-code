@@ -106,6 +106,14 @@ export function removeDevelopmentArtifacts(directory) {
     }
   }
   const { name } = JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8"));
+  const safeJs = name === "@poe-platform/safe-js" ? directory
+    : name === "@poe-platform/safe-bash" ? path.join(directory, "dist/node_modules/@poe-code/safe-js") : undefined;
+  if (safeJs) {
+    // SafeJS uses agent-spawn without the config schema compiler. Keep its declarations and licenses.
+    for (const filename of ["ts-morph/dist/ts-morph.js", "@ts-morph/common/dist/ts-morph-common.js", "@ts-morph/common/dist/typescript.js"]) {
+      fs.rmSync(path.join(safeJs, "dist/node_modules", filename), { force: true });
+    }
+  }
   if (name !== "@poe-platform/safe-bash") return;
   finalizeBundledRuntime(directory);
 }

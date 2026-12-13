@@ -5,6 +5,29 @@ import { finalizePublicPackage, publicBundledManifest, removeDevelopmentArtifact
 vi.mock("node:fs", async () => ({ default: (await import("memfs")).fs }));
 
 describe("standalone public npm artifacts", () => {
+  it.each(["@poe-platform/safe-js", "@poe-platform/safe-bash", "poe-code"])("omits only unreachable SafeJS compiler JavaScript from %s", name => {
+    const root = "/package", modules = root + "/dist/node_modules";
+    const nested = modules + "/@poe-code/safe-js/dist/node_modules";
+    const compilerFiles = ["ts-morph/dist/ts-morph.js", "@ts-morph/common/dist/ts-morph-common.js", "@ts-morph/common/dist/typescript.js"];
+    vol.reset();
+    vol.fromJSON({ [root + "/package.json"]: JSON.stringify({ name }) });
+    for (const parent of [modules, nested]) {
+      for (const filename of compilerFiles) vol.fromJSON({ [parent + "/" + filename]: "compiler JavaScript" });
+      for (const dependency of ["ts-morph", "@ts-morph/common"]) vol.fromJSON({
+        [parent + "/" + dependency + "/package.json"]: JSON.stringify({ name: dependency }),
+        [parent + "/" + dependency + "/lib/index.d.ts"]: "compiler declarations",
+        [parent + "/" + dependency + "/LICENSE"]: "compiler license",
+        [parent + "/" + dependency + "/dist/other.js"]: "other JavaScript"
+      });
+    }
+    const expected = vol.toJSON();
+    const selected = name === "@poe-platform/safe-js" ? modules : name === "@poe-platform/safe-bash" ? nested : undefined;
+    if (selected) for (const filename of compilerFiles) delete expected[selected + "/" + filename];
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(expected);
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(expected);
+  });
   it.each(["matching", "missing outer", "different version", "different runtime", "missing license", "different mode", "linked runtime", "shadowed package", "other package"])("shares only identical bundled calendar packages (%s)", condition => {
     const root = "/package", modules = root + "/dist/node_modules";
     const nested = modules + "/@poe-code/safe-js/dist/node_modules";

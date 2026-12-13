@@ -36,7 +36,7 @@ async function convert(input: Uint8Array, route: typeof routes[number]) {
   } finally { await fs.destroy(); }
 }
 
-for (const route of routes) it(`rotates DOCX cell glyphs in opposite directions without affecting adjacent horizontal text (${route})`, async () => {
+for (const route of routes.filter(route => route !== "libreoffice")) it(`rotates DOCX cell glyphs in opposite directions without affecting adjacent horizontal text (${route})`, async () => {
   const result = await convert(document(["tbRl", "btLr", "lrTb"]), route);
   assert.equal(result.exitCode, 0, result.stderr);
   const pdf = PdfDocument.load(result.output);
@@ -72,20 +72,53 @@ for (const route of routes) it(`rotates DOCX cell glyphs in opposite directions 
   assert.equal(glyphs[18]!.matrix[1], 0);
 });
 
+// LibreOffice WASM 2.7.2 imports tbRlV as TB_RL, with the same Latin
+// glyph rotation, advance and placement as tbRl (not upright stacking).
+for (const route of routes) it(`imports tbRlV as tbRl without changing text, font size or geometry (${route})`, async () => {
+  const content = run("Ab12", '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/>');
+  const actual = await convert(document(["tbRlV", "lrTb"], content, 1800), route);
+  const control = await convert(document(["tbRl", "lrTb"], content, 1800), route);
+  assert.equal(actual.exitCode, 0, actual.stderr);
+  assert.equal(control.exitCode, 0, control.stderr);
+  assert.equal(actual.stderr, "");
+  const display = PdfDocument.load(actual.output).getPage(0).evaluateDisplayList();
+  assert.equal(display.glyphs.map(g => g.unicode).join(""), "Ab12Ab12After");
+  for (const glyph of display.glyphs.slice(0, 4)) {
+    assert.deepEqual(glyph.matrix.slice(0, 4), [0, -1, 1, 0]);
+    assert.equal(glyph.fontSize, 12);
+  }
+  assert.equal(display.glyphs[4]!.matrix[1], 0);
+  assert.ok(display.glyphs[3]!.matrix[5] < display.glyphs[0]!.matrix[5]);
+  assert.deepEqual(display, PdfDocument.load(control.output).getPage(0).evaluateDisplayList());
+});
+
+for (const route of ["sync", "soffice"] as const)
+for (const scenario of ["selected", "default", "style reset", "cell reset"] as const)
+it(`resolves inherited tbRlV and horizontal resets (${route}, ${scenario})`, async () => {
+  const parts = readZipArchiveEntries(document([scenario === "cell reset" ? "lrTb" : undefined, "lrTb"]));
+  const styles = `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="table" w:styleId="Base"><w:tcPr><w:textDirection w:val="tbRlV"/></w:tcPr></w:style><w:style w:type="table" w:styleId="Child"${scenario === "default" ? ' w:default="1"' : ""}><w:basedOn w:val="Base"/>${scenario === "style reset" ? '<w:tcPr><w:textDirection w:val="lrTb"/></w:tcPr>' : ""}</w:style></w:styles>`;
+  const xml = new TextDecoder().decode(parts.get("word/document.xml")).replace("<w:tblPr>", `<w:tblPr>${scenario === "default" ? "" : '<w:tblStyle w:val="Child"/>'}`);
+  const result = await convert(createStoredZipArchive({"word/document.xml": new TextEncoder().encode(xml), "word/styles.xml": new TextEncoder().encode(styles)}), route);
+  const control = await convert(document([scenario.endsWith("reset") ? "lrTb" : "tbRl", "lrTb"]), route);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(control.exitCode, 0, control.stderr);
+  assert.deepEqual(PdfDocument.load(result.output).getPage(0).evaluateDisplayList(), PdfDocument.load(control.output).getPage(0).evaluateDisplayList());
+});
+
 for (const route of ["sync", "soffice"] as const) {
   it(`keeps explicit lrTb identical to the horizontal default (${route})`, async () => {
     const explicit = await convert(document(["lrTb"]), route), implicit = await convert(document([undefined]), route);
     assert.equal(explicit.exitCode, 0); assert.equal(implicit.exitCode, 0);
     assert.deepEqual(explicit.output, implicit.output);
   });
-  for (const direction of ["tbRl", "btLr"]) {
+  for (const direction of ["tbRl", "btLr", "tbRlV"]) {
     it(`preserves rotated glyph appearance, emphasis and cell clipping (${direction}, ${route})`, async () => {
       const result = await convert(document([direction], run("ABC", "<w:b/>") + run("DEF", "<w:i/>")), route);
       assert.equal(result.exitCode, 0, result.stderr);
       const page = PdfDocument.load(result.output).getPage(0), glyphs = page.evaluateDisplayList().glyphs;
       assert.deepEqual(glyphs.slice(0, 6).map(g => g.fontName), ["Helvetica-Bold", "Helvetica-Bold", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-Oblique", "Helvetica-Oblique"]);
       const control = PdfDocument.create(), reference = control.addPage();
-      for (const glyph of glyphs.slice(0, 6)) reference.drawText(glyph.unicode!, {x: glyph.matrix[4], y: glyph.matrix[5], size: 10, font: glyph.fontName as "Helvetica-Bold" | "Helvetica-Oblique", rotateRadians: direction === "tbRl" ? -Math.PI / 2 : Math.PI / 2});
+      for (const glyph of glyphs.slice(0, 6)) reference.drawText(glyph.unicode!, {x: glyph.matrix[4], y: glyph.matrix[5], size: 10, font: glyph.fontName as "Helvetica-Bold" | "Helvetica-Oblique", rotateRadians: direction === "btLr" ? Math.PI / 2 : -Math.PI / 2});
       const actual = decodePngImage(page.renderToPng({scale: 1})), expected = decodePngImage(reference.renderToPng({scale: 1}));
       for (let y = 74; y < 220; y++) for (let x = 56; x < 172; x++) {
         const offset = (y * actual.width + x) * 4;
@@ -105,18 +138,19 @@ for (const route of ["sync", "soffice"] as const) {
   }
 }
 
-for (const failure of ["output limit", "cancellation"] as const) it(`keeps vertical conversion atomic on ${failure}`, async () => {
-  const fs = createMemoryFuseFileSystem(), input = document(["tbRl", "btLr"]), previous = Uint8Array.of(1, 2, 3), controller = new AbortController();
+for (const failure of ["input limit", "output limit", "cancellation", "cancel publication"] as const) it(`keeps vertical conversion atomic on ${failure}`, async () => {
+  const fs = createMemoryFuseFileSystem(), input = document(["tbRlV", "btLr"]), previous = Uint8Array.of(1, 2, 3), controller = new AbortController();
   try {
     await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
     if (failure === "cancellation") controller.abort();
-    const command = createSofficeCommands(failure === "output limit" ? {limits: {maxOutputBytes: 1}} : {})[0]!;
-    await assert.rejects(async () => command.execute({command: command.name, cwd: "/", env: {}, fs,
+    const command = createSofficeCommands(failure === "output limit" ? {limits: {maxOutputBytes: 1}} : failure === "input limit" ? {limits: {maxInputBytes: 1}} : {})[0]!;
+    await assert.rejects(async () => command.execute({command: command.name, cwd: "/", env: {}, fs: failure === "cancel publication" ? {...fs, async publish(...args) {controller.abort(); return fs.publish!(...args);}} : fs,
       ...createCommandArguments(["--convert-to", "pdf", "/input.docx"]), signal: controller.signal,
       stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
-    }), failure === "output limit" ? {message: "Output byte limit exceeded"} : {name: "AbortError"});
+    }), failure === "output limit" ? {message: "Output byte limit exceeded"} : failure === "input limit" ? {message: "Input byte limit exceeded"} : {name: "AbortError"});
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally { await fs.destroy(); }
 });
 

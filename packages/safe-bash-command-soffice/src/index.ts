@@ -19,6 +19,7 @@ import { DocxStoryLines, type StoryBidiStyle } from "./docx-stories.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxEmphasisMetrics, docxEmphasisPath, docxFontDescent, docxHighlightMetrics, docxFontHeight, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
+import { docxCellDirection } from "./docx-cell-direction.js";
 import { docxTableProperties } from "./docx-table-properties.js";
 import { docxEmbeddedFont, docxPdfFont } from "./docx-pdf-font.js";
 import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertical.js";
@@ -491,18 +492,23 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       }));
       const cellStyles: NonNullable<DocBlock["styles"]>[][] = [];
       const cellParagraphs: NonNullable<DocBlock["cellParagraphs"]> = [];
-      const rows = tableRows.map(row => {
+      const cellDirections = tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
+        const property = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "textDirection");
+        const value = property ? attribute(property, "val") : resolvedTable?.direction;
+        return docxCellDirection(value);
+      }));
+      const rows = tableRows.map((row, rowIndex) => {
         const layouts: NonNullable<DocBlock["cellParagraphs"]>[number] = [];
         cellParagraphs.push(layouts);
         const styles: NonNullable<DocBlock["styles"]>[] = [];
         cellStyles.push(styles);
-        return row.children.filter(child => child.localName === "tc").map(cell => {
+        return row.children.filter(child => child.localName === "tc").map((cell, column) => {
           let text = "";
           const spans: NonNullable<DocBlock["styles"]> = [];
           const layout: NonNullable<DocBlock["cellParagraphs"]>[number][number] = [];
           layouts.push(layout);
           const nested = pdf && cell.children.some(child => child.localName === "tbl");
-          const horizontal = pdf && ![...pptxElements(cell, "drawing")].length &&
+          const horizontal = pdf && !cellDirections[rowIndex]![column] && ![...pptxElements(cell, "drawing")].length &&
             ![...pptxElements(cell, "textDirection")].some(direction => attribute(direction, "val") !== "lrTb");
           const margins: [number, number] = [resolvedTable?.left ?? 5.4, resolvedTable?.right ?? 5.4];
           for (const [owner, container, name] of [[element, "tblPr", "tblCellMar"], [cell, "tcPr", "tcMar"]] as const) {
@@ -567,11 +573,6 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         for (const edge of margins?.children ?? []) if (edge.localName === "top" || edge.localName === "bottom")
           vertical[edge.localName] = docxCellMargin(attribute(edge, "w"), vertical[edge.localName]);
         return vertical;
-      }));
-      const cellDirections = tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
-        const property = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "textDirection");
-        const value = property && attribute(property, "val");
-        return value === "tbRl" || value === "btLr" ? value : undefined;
       }));
       const cellFills = pdf ? tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
         const shading = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "shd");

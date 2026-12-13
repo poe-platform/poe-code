@@ -1,3 +1,4 @@
+import { docxCellDirection } from "./docx-cell-direction.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
@@ -7,6 +8,7 @@ import { docxTableBorder, docxTableEdges, type DocxTableBorders } from "./docx-t
 import { docxShading } from "./docx-shading.js";
 
 export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, settings?: OfficeXml) {
+  const directions = new IntegerTable(storage);
   const borders = new IntegerTable(storage);
   const alignments = new IntegerTable(storage);
   const cellMargins = new IntegerTable(storage);
@@ -91,7 +93,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
   for await (const table of xml.elements(0, xml.count, ["tbl"])) {
     let style = await lookup(xml, table, "tblStyle") ?? fallback;
     let {indent, alignment, margin, border, borders: tableBorders, top, bottom, right} = await properties(xml, table);
-    let resolved = false;
+    let resolved = false, resolvedDirection = false;
     for (let visited = 0; style && styles; visited++) {
       context.signal.throwIfAborted();
       if (visited >= count) throw new Error("Invalid DOCX style inheritance cycle");
@@ -106,6 +108,16 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
           resolved = true; break;
         }
         if (resolved) break;
+      }
+      if (!resolvedDirection) for await (const group of styles.elements(style.open + 1, style.end, ["tcPr", "tblStylePr"])) {
+        if (await styles.name(group.name) !== "tcPr") continue;
+        for await (const property of styles.elements(group.open + 1, group.end, ["textDirection"], true)) {
+          const direction = docxCellDirection(await value(styles, property, "val"));
+          if (direction) await directions.set(BigInt(table.first), direction === "tbRl" ? 1n : 2n);
+          resolvedDirection = true;
+          break;
+        }
+        if (resolvedDirection) break;
       }
       const inherited = await properties(styles, style);
       indent ??= inherited.indent; alignment ??= inherited.alignment;
@@ -146,5 +158,5 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       await indents.set(BigInt(table.first), BigInt(await storage.append(bytes)));
     }
   }
-  return {fills, indents, alignments, borders, cellMargins};
+  return {fills, indents, alignments, borders, cellMargins, directions};
 }

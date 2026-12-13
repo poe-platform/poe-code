@@ -52,6 +52,39 @@ afterEach(() => {
 });
 
 describe("bundled workspace packaging execution", () => {
+  it("ships private dependencies beside runtime files without registry requests and restores the source manifest", async () => {
+    const manifestPath = path.join(packageDir, "package.json");
+    const original = JSON.stringify({
+      name: "pack-fixture", version: "1.0.0", license: "MIT",
+      dependencies: { [dependency.name]: "npm:@private/dependency@1.0.0", public: "2.0.0" },
+      bundleDependencies: [dependency.name],
+      peerDependencies: { "@poe-platform/safe-fs": "^1.0.43" }
+    });
+    vol.writeFileSync(manifestPath, original);
+
+    await import("./manage-bundled-workspace-deps.mjs");
+
+    const packed = JSON.parse(vol.readFileSync(manifestPath, "utf8") as string);
+    expect(packed.dependencies).toEqual({ public: "2.0.0" });
+    expect(packed).not.toHaveProperty("bundleDependencies");
+    expect(packed.peerDependencies).toEqual({ "@poe-platform/safe-fs": "^1.0.43" });
+    const runtime = path.join(packageDir, "dist/node_modules", dependency.name, "package.json");
+    expect(vol.existsSync(runtime)).toBe(true);
+
+    vi.resetModules();
+    vi.stubEnv("npm_command", "publish");
+    process.argv = [process.execPath, scriptPath, "cleanup-after-pack", packageDir, dependency.name];
+    await import("./manage-bundled-workspace-deps.mjs");
+    expect(JSON.parse(vol.readFileSync(manifestPath, "utf8") as string)).toEqual(packed);
+    expect(vol.existsSync(runtime)).toBe(true);
+
+    vi.resetModules();
+    process.argv = [process.execPath, scriptPath, "cleanup", packageDir];
+    await import("./manage-bundled-workspace-deps.mjs");
+    expect(vol.readFileSync(manifestPath, "utf8")).toBe(original);
+    expect(vol.existsSync(runtime)).toBe(false);
+  });
+
   it("packs a dependency declared as an exact workspace", async () => {
     vol.writeFileSync(path.join(root, "package.json"), JSON.stringify({
       workspaces: ["packages/pack-fixture", "packages/pack-dependency"]
@@ -60,7 +93,7 @@ describe("bundled workspace packaging execution", () => {
     await import("./manage-bundled-workspace-deps.mjs");
 
     expect(execFileSync.mock.calls[0][1]).toContain(dependencyDir);
-    expect(JSON.parse(vol.readFileSync(path.join(packageDir, "node_modules", dependency.name, "package.json"), "utf8") as string).version)
+    expect(JSON.parse(vol.readFileSync(path.join(packageDir, "dist/node_modules", dependency.name, "package.json"), "utf8") as string).version)
       .toBe("1.0.0");
   });
 
@@ -77,7 +110,7 @@ describe("bundled workspace packaging execution", () => {
     await import("./manage-bundled-workspace-deps.mjs");
 
     expect(execFileSync).not.toHaveBeenCalled();
-    const bundledDir = path.join(packageDir, "node_modules", dependency.name);
+    const bundledDir = path.join(packageDir, "dist/node_modules", dependency.name);
     expect(vol.readFileSync(path.join(bundledDir, "dist", "index.js"), "utf8"))
       .toBe("export const published = true;");
     expect(JSON.parse(vol.readFileSync(path.join(bundledDir, "package.json"), "utf8") as string))
@@ -113,7 +146,7 @@ describe("bundled workspace packaging execution", () => {
 
     await import("./manage-bundled-workspace-deps.mjs");
 
-    const bundledDir = path.join(packageDir, "node_modules", dependency.name);
+    const bundledDir = path.join(packageDir, "dist/node_modules", dependency.name);
     const specifier = hasPeer ? "@poe-platform/safe-fs" : "@poe-code/safe-fs";
     expect(vol.readFileSync(path.join(bundledDir, "dist/index.js"), "utf8"))
       .toBe(`export { BytePath } from "${specifier}/core";`);
@@ -122,7 +155,7 @@ describe("bundled workspace packaging execution", () => {
     const manifest = JSON.parse(vol.readFileSync(path.join(bundledDir, "package.json"), "utf8") as string);
     expect(manifest.dependencies).toEqual({ [specifier]: hasPeer ? "1.0.43" : "1.0.1" });
     expect(manifest.bundleDependencies).toEqual(hasPeer ? undefined : ["@poe-code/safe-fs"]);
-    expect(vol.existsSync(path.join(packageDir, "node_modules/@poe-code/safe-fs"))).toBe(!hasPeer);
+    expect(vol.existsSync(path.join(packageDir, "dist/node_modules/@poe-code/safe-fs"))).toBe(!hasPeer);
     expect(vol.existsSync(path.join(bundledDir, "node_modules/@poe-platform/safe-fs"))).toBe(!hasPeer);
     const composition = JSON.parse(vol.readFileSync(path.join(packageDir, "composition.json"), "utf8") as string);
     expect(composition.packages.some(({ name }: { name: string }) => name.includes("safe-fs"))).toBe(!hasPeer);
@@ -152,9 +185,9 @@ describe("bundled workspace packaging execution", () => {
 
     await import("./manage-bundled-workspace-deps.mjs");
 
-    expect(JSON.parse(vol.readFileSync(path.join(packageDir, "node_modules", dependency.name, "package.json"), "utf8") as string))
+    expect(JSON.parse(vol.readFileSync(path.join(packageDir, "dist/node_modules", dependency.name, "package.json"), "utf8") as string))
       .toEqual({ ...dependency, dependencies: { external: "^2.0.0" } });
-    expect(JSON.parse(vol.readFileSync(path.join(packageDir, "node_modules/schema/package.json"), "utf8") as string).version)
+    expect(JSON.parse(vol.readFileSync(path.join(packageDir, "dist/node_modules/schema/package.json"), "utf8") as string).version)
       .toBe("1.0.0");
     expect(vol.readFileSync(installedManifest, "utf8")).toBe(JSON.stringify(installed));
   });
@@ -186,7 +219,7 @@ describe("bundled workspace packaging execution", () => {
 
     await import("./manage-bundled-workspace-deps.mjs");
 
-    const installedDir = path.join(packageDir, "node_modules", dependency.name);
+    const installedDir = path.join(packageDir, "dist/node_modules", dependency.name);
     expect(JSON.parse(vol.readFileSync(path.join(installedDir, "package.json"), "utf8") as string))
       .toEqual({
         ...dependency,

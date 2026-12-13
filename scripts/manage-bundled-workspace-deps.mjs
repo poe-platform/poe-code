@@ -492,9 +492,7 @@ function prepare(packageDir, dependencyNames, localSpecifiers = false) {
     path: generatedPath,
     originalContent: existsSync(generatedPath) ? readFileSync(generatedPath, "utf8") : null
   }));
-  if (localSpecifiers) {
-    generatedFiles.push({ path: manifestPath, originalContent: manifestContent });
-  }
+  generatedFiles.push({ path: manifestPath, originalContent: manifestContent });
   assertSafeBundledPath(packageDir, stampPath);
   const compositionContent = `${JSON.stringify(
     createBundledCompositionManifest(packageDir, bundledDirs),
@@ -507,6 +505,25 @@ function prepare(packageDir, dependencyNames, localSpecifiers = false) {
   }
   for (const bundledWorkspaceDir of bundledWorkspaceDirs) {
     anonymizeExtractedManifest(packageDir, bundledWorkspaceDir);
+  }
+  if (!localSpecifiers) {
+    // Keep the prepared closure inside the shipped runtime. Registry clients must
+    // not resolve its private aliases before extracting these bundled files.
+    const runtimeDirs = [];
+    for (const bundledDir of new Set(bundledDirs)) {
+      const destination = path.join(packageDir, "dist", path.relative(packageDir, bundledDir));
+      assertSafeBundledPath(packageDir, destination);
+      mkdirSync(path.dirname(destination), { recursive: true });
+      renameSync(bundledDir, destination);
+      runtimeDirs.push(destination);
+      const parent = path.dirname(bundledDir);
+      if (readdirSync(parent).length === 0) ensureRemoved(parent);
+    }
+    bundledDirs.splice(0, bundledDirs.length, ...runtimeDirs);
+    writeFileSync(manifestPath, `${JSON.stringify(
+      sanitizeBundledWorkspaceManifest(JSON.parse(manifestContent), bundledDependencyNames),
+      null, 2
+    )}\n`, "utf8");
   }
   writeFileSync(
     stampPath,
@@ -556,9 +573,11 @@ function cleanup(packageDir) {
     }
   }
 
-  const nodeModulesDir = path.join(packageDir, "node_modules");
-  if (existsSync(nodeModulesDir) && readdirSync(nodeModulesDir).length === 0) {
-    ensureRemoved(nodeModulesDir);
+  for (const relativeDir of ["node_modules", "dist/node_modules"]) {
+    const nodeModulesDir = path.join(packageDir, relativeDir);
+    if (existsSync(nodeModulesDir) && readdirSync(nodeModulesDir).length === 0) {
+      ensureRemoved(nodeModulesDir);
+    }
   }
 
   restoreGeneratedFiles(packageDir, generatedFiles);
@@ -582,8 +601,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (mode === "prepare" || mode === "prepare-local") {
     prepare(packageDir, dependencyNames, mode === "prepare-local");
   } else if (mode === "cleanup-after-pack" && process.env.npm_command === "publish") {
-    // npm rereads this manifest after postpack. The tarball already contains the
-    // local references and bundled files; registry resolution needs neither.
+    // npm rereads this manifest after postpack. Keep private bundle requests
+    // out of registry metadata; postpublish restores the source manifest.
     const manifestPath = path.join(packageDir, "package.json");
     assertSafeBundledPath(packageDir, manifestPath);
     writeFileSync(manifestPath, `${JSON.stringify(

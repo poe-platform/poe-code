@@ -24,6 +24,10 @@ beforeEach(() => {
   vol.mkdirSync(os.tmpdir(), { recursive: true });
   vol.fromJSON({
     [path.join(root, "package.json")]: JSON.stringify({ workspaces: ["packages/toolcraft"] }),
+    [path.join(root, "packages/toolcraft/package.json")]: JSON.stringify({
+      name: "toolcraft", bundleDependencies: ["toolcraft-schema"],
+      optionalDependencies: { "toolcraft-schema": `npm:${installedIdentity}@0.0.1` }
+    }),
     [path.join(root, "packages/toolcraft-schema/package.json")]: JSON.stringify({
       name: "toolcraft-schema", version: "1.0.0", license: "MIT"
     })
@@ -39,7 +43,7 @@ beforeEach(() => {
     if (args[0] === "-tzf") return [
       "dist/index.js", "dist/cli.js", "dist/design.js", "dist/file-change-renderer.js",
       "dist/http.js", "dist/bin/generate.js", "composition.json", "LICENSE",
-      "node_modules/toolcraft-schema/package.json", "node_modules/toolcraft-design/package.json"
+      "dist/node_modules/toolcraft-schema/package.json", "dist/node_modules/toolcraft-design/package.json"
     ].map(entry => `package/${entry}`).join("\n");
     if (args[2] === "package/composition.json") return JSON.stringify({
       schemaVersion: 1,
@@ -48,13 +52,12 @@ beforeEach(() => {
         ...compositionVersions.map(version => ({ name: compositionName, version, license: "MIT" }))
       ]
     });
-    if (args[2] === "package/node_modules/toolcraft-schema/package.json") return JSON.stringify({
+    if (args[2] === "package/dist/node_modules/toolcraft-schema/package.json") return JSON.stringify({
       name: bundledName, version: "0.0.1", license: "MIT"
     });
     return JSON.stringify({
       name: "toolcraft", version: "1.0.0", license: "MIT",
-      toolcraftComposition: "./composition.json", bundleDependencies: ["toolcraft-schema"],
-      optionalDependencies: { "toolcraft-schema": `npm:${installedIdentity}@0.0.1` }
+      toolcraftComposition: "./composition.json"
     });
   });
 });

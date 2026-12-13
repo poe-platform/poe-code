@@ -300,7 +300,10 @@ try {
     toolcraftSchemaPackageJson.license === "MIT",
     "Expected toolcraft-schema to declare the MIT license."
   );
-  const bundledRuntimeDependencies = toolcraftPackageJson.bundleDependencies ?? [];
+  const sourceManifest = JSON.parse(readFileSync(path.join(repoRoot, "packages/toolcraft/package.json"), "utf8"));
+  const bundledRuntimeDependencies = sourceManifest.bundleDependencies;
+  assert(!toolcraftPackageJson.bundleDependencies && !toolcraftPackageJson.bundledDependencies,
+    "Expected embedded runtime files without registry bundle metadata.");
   assert(
     toolcraftPackageJson.toolcraftComposition === "./composition.json",
     "Expected toolcraft to advertise its composition manifest."
@@ -322,7 +325,7 @@ try {
         "package/composition.json",
         "package/LICENSE",
         ...bundledRuntimeDependencies.map(
-          (dependencyName) => `package/node_modules/${dependencyName}/package.json`
+          (dependencyName) => `package/dist/node_modules/${dependencyName}/package.json`
         )
       ]
     },
@@ -335,7 +338,7 @@ try {
       requiredEntries: [
         "package/dist/index.js",
         "package/dist/bin/generate.js",
-        "package/node_modules/toolcraft-design/package.json"
+        "package/dist/node_modules/toolcraft-design/package.json"
       ]
     }
   ];
@@ -354,14 +357,17 @@ try {
   const privateWorkspaceVersions = privateVersionsOf(workspaceManifests);
 
   for (const dependencyName of bundledRuntimeDependencies) {
-    const bundledPackagePath = `package/node_modules/${dependencyName}`;
+    const bundledPackagePath = `package/dist/node_modules/${dependencyName}`;
     const bundledPackageJson = readTarJson(tarballs.agentKit, `${bundledPackagePath}/package.json`);
     assert(
       typeof bundledPackageJson.license === "string" && bundledPackageJson.license.length > 0,
       `Expected bundled ${dependencyName} to declare a license.`
     );
-    const dependencySpecifier = toolcraftPackageJson.optionalDependencies?.[dependencyName] ??
-      toolcraftPackageJson.dependencies?.[dependencyName];
+    assert(!toolcraftPackageJson.optionalDependencies?.[dependencyName] &&
+      !toolcraftPackageJson.dependencies?.[dependencyName],
+    `Expected bundled ${dependencyName} not to request a registry package.`);
+    const dependencySpecifier = sourceManifest.optionalDependencies?.[dependencyName] ??
+      sourceManifest.dependencies?.[dependencyName];
     assert(
       dependencySpecifier,
       `Expected bundled ${dependencyName} to be declared as a runtime dependency.`
@@ -391,7 +397,7 @@ try {
   for (const dependencyName of bundledRuntimeDependencies) {
     const bundledPackageJson = readTarJson(
       tarballs.agentKit,
-      `package/node_modules/${dependencyName}/package.json`
+      `package/dist/node_modules/${dependencyName}/package.json`
     );
     const expectedVersion =
       privateWorkspaceVersions.get(dependencyName) ?? bundledPackageJson.version;
@@ -409,7 +415,7 @@ try {
   if (expectedTinyHttpVersion !== undefined) {
     const bundledTinyHttpPackageJson = readTarJson(
       tarballs.agentKit,
-      "package/node_modules/tiny-http-mcp-server/package.json"
+      "package/dist/node_modules/tiny-http-mcp-server/package.json"
     );
     assert(
       bundledTinyHttpPackageJson.version === expectedTinyHttpVersion,

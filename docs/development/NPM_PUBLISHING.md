@@ -215,7 +215,9 @@ commit, ref and publishing workflow. This checks provenance consistency without
 cryptographic signature verification. Bun installs the same verified archive
 identities from its independently resolved lock. Every resolved transitive
 dependency in either lock must come from public npm without embedded credentials; linked dependencies are
-rejected. Bundled dependencies may omit a separate archive URL. Installed package
+rejected. Private Safe Bash command, engine and contracts dependencies are rejected
+even when installed under an alias; both manifests and locks identify the actual
+package behind the alias. Bundled dependencies may omit a separate archive URL. Installed package
 manifests are also checked for duplicate SafeFS runtimes and local-path runtime dependencies,
 including bundled packages absent from npm's lockfile. Development dependencies
 do not affect installed consumers. Both release checks require Node and Bun and

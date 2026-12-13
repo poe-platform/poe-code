@@ -1414,6 +1414,59 @@ describe("public safe-package verification", () => {
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
+  it.each(["npm", "bun"].flatMap(installer => [
+    "safe-bash-contracts", "@poe-platform/safe-bash-io-engine", "@poe-platform/safe-bash-command-example"
+  ].flatMap(name => ["requirement", "lock"].map(location => ({ installer, name, location })))))
+  ("rejects a private $name hidden by an alias in the $installer $location", async ({ installer, name, location }) => {
+    const context = fixture();
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      const output = await install(command, args, options);
+      if (command !== installer || args[0] !== "install") return output;
+      if (location === "requirement") {
+        const filename = join(options.cwd, "node_modules", names[1], "package.json");
+        await context.files.writeFile(filename, JSON.stringify({
+          name: names[1], version, dependencies: { helper: `npm:${name}@0.0.1` }
+        }));
+      } else {
+        const filename = join(options.cwd, installer === "npm" ? "package-lock.json" : "bun.lock");
+        const lock = JSON.parse(await context.files.readFile(filename, "utf8") as string);
+        if (installer === "npm") {
+          lock.packages["node_modules/public-helper/node_modules/helper"] = {
+            name, version: "0.0.1", resolved: `${registry}/${name}/-/helper-0.0.1.tgz`, integrity
+          };
+        } else {
+          lock.packages["public-helper/helper"] = [`${name}@0.0.1`, "", {}, integrity];
+        }
+        await context.files.writeFile(filename, JSON.stringify(lock));
+      }
+      return output;
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow(
+      location === "requirement" ? "Private safe-bash requirement" : "Private safe-bash installation"
+    );
+    expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it("rejects a private engine hidden by a Bun tarball alias", async () => {
+    const context = fixture();
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      const output = await install(command, args, options);
+      if (command !== "bun" || args[0] !== "install") return output;
+      const filename = join(options.cwd, "bun.lock");
+      const lock = JSON.parse(await context.files.readFile(filename, "utf8") as string);
+      lock.packages["helper"] = [
+        `@poe-platform/safe-bash-io-engine@${registry}/@poe-platform/safe-bash-io-engine/-/safe-bash-io-engine-0.0.1.tgz`, {}, integrity
+      ];
+      await context.files.writeFile(filename, JSON.stringify(lock));
+      return output;
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Private safe-bash installation");
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
   it("allows public helpers with similar names in the installed closure", async () => {
     const context = fixture();
     const install = context.run.getMockImplementation()!;

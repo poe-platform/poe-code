@@ -130,6 +130,13 @@ export async function verifyCloudflareArtifacts(files, root) {
   return path.resolve(root, guest);
 }
 
+function isPrivateSafeBashPackage(name) {
+  const version = name.indexOf("@", 1);
+  const leaf = (version === -1 ? name : name.slice(0, version)).split("/").at(-1);
+  return leaf === "safe-bash-contracts" || leaf.startsWith("safe-bash-command-") ||
+    (leaf.startsWith("safe-bash-") && leaf.endsWith("-engine"));
+}
+
 async function verifyInstalled(files, consumer, identities, installer) {
   let lock;
   if (installer === "npm") {
@@ -141,9 +148,9 @@ async function verifyInstalled(files, consumer, identities, installer) {
       throw new Error("Invalid Bun dependency lock");
     }
   }
-  for (const location of Object.keys(lock.packages ?? {})) {
-    const leaf = location.split("/").at(-1);
-    if (leaf === "safe-bash-contracts" || leaf.startsWith("safe-bash-command-") || (leaf.startsWith("safe-bash-") && leaf.endsWith("-engine"))) {
+  for (const [location, entry] of Object.entries(lock.packages ?? {})) {
+    const name = installer === "npm" ? entry.name : entry[0];
+    if (isPrivateSafeBashPackage(location.split("/").at(-1)) || typeof name === "string" && isPrivateSafeBashPackage(name)) {
       throw new Error(`Private safe-bash installation: ${location}`);
     }
   }
@@ -151,10 +158,11 @@ async function verifyInstalled(files, consumer, identities, installer) {
     const packagePath = path.join(consumer, "node_modules", identity.name);
     const entry = lock.packages?.[installer === "npm" ? `node_modules/${identity.name}` : identity.name];
     const manifest = await readInstalledJson(files, path.join(packagePath, "package.json"));
-    for (const requirement of Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies })) {
-      const leaf = requirement.split("/").at(-1);
-      if (leaf === "safe-bash-contracts" || leaf.startsWith("safe-bash-command-") || (leaf.startsWith("safe-bash-") && leaf.endsWith("-engine"))) {
-        throw new Error(`${identity.name}: Private safe-bash requirement: ${requirement}`);
+    for (const field of ["dependencies", "optionalDependencies", "peerDependencies"]) {
+      for (const [requirement, specifier] of Object.entries(manifest[field] ?? {})) {
+        if (isPrivateSafeBashPackage(requirement) || specifier.startsWith("npm:") && isPrivateSafeBashPackage(specifier.slice(4))) {
+          throw new Error(`${identity.name}: Private safe-bash requirement: ${requirement}`);
+        }
       }
     }
     const matchesLock = installer === "npm"

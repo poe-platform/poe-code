@@ -146,45 +146,47 @@ function document(suffix = "space", underline = "wave", tab = 1440, bodyUnderlin
 
 for (const route of ["command", "sync"] as const)
 for (const suffix of ["space", "tab", "nothing"])
-for (const underline of ["wave", "dotted", "dash"])
-it(`keeps ${underline} levels, resets, counters and wrapped body separate (${suffix}, ${route})`, async () => {
-  const pdf = await convert(document(suffix, underline), route), control = await convert(document(suffix, "single"), route);
-  assert.equal(pdf.pageCount, 1);
-  const {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
+it(`keeps numbering levels, resets, counters and wrapped body separate (${suffix}, ${route})`, async () => {
   const layout = (pdf: PdfDocument) => pdf.getPage(0).evaluateDisplayList().glyphs.map(g => [g.unicode, g.fontName, g.fontSize, g.matrix.map(n => Math.round(n * 1e6) / 1e6)]);
-  assert.deepEqual(layout(pdf), layout(control));
-  const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
-  const markers = lines.filter(line => line.some(g => g.unicode === ")"));
-  assert.equal(markers.length, 7);
-  const expected = ["A 9)", "A 9.1)", "A 9.2)", "A 10)", "A 10.1)", "A 1)", "A 1)"];
-  const waves = paths.filter(path => underline === "wave" ? path.segments[1]?.kind === "cubic" : path.dashArray?.length);
-  assert.equal(waves.length, suffix === "tab" ? 10 : 5);
-  for (const [index, line] of markers.entries()) {
-    const label = line.slice(0, line.findIndex(g => g.unicode === ")") + 1);
-    assert.equal(label.map(g => g.unicode).join(""), expected[index]);
-    assert.ok(label.every(g => g.fontSize === 14 && g.fontName === "LiberationMono"));
-    // Selected Courier face: 4.2pt half-waves at 14pt, 2.2pt below baseline.
-    const strokes = waves.filter(path => path.segments[0]?.kind === "move" && Math.abs(path.segments[0].y - label[0]!.baselineY + 2.2) < 0.001);
-    assert.equal(strokes.length, index < 5 ? suffix === "tab" ? 2 : 1 : 0);
-    for (const path of strokes) {
-      const start = path.segments[0]!, curve = path.segments[1]!;
-      assert.ok(start.kind === "move");
-      if (underline === "wave") {
-        assert.ok(curve.kind === "cubic");
-        assert.ok(Math.abs(curve.x - start.x - 4.2) < 0.001);
-        assert.equal(path.strokeWidth, 0.05);
-      } else {
-        assert.ok(curve.kind === "line");
-        assert.equal(path.strokeWidth, 1);
-        assert.deepEqual(path.dashArray, underline === "dotted" ? [1] : [4, 2]);
-        assert.equal(path.dashPhase ?? 0, 0);
-        assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+  const control = layout(await convert(document(suffix, "single"), route));
+  for (const underline of ["wave", "dotted", "dash"]) {
+    const pdf = await convert(document(suffix, underline), route);
+    assert.equal(pdf.pageCount, 1);
+    const {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
+    assert.deepEqual(layout(pdf), control);
+    const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
+    const markers = lines.filter(line => line.some(g => g.unicode === ")"));
+    assert.equal(markers.length, 7);
+    const expected = ["A 9)", "A 9.1)", "A 9.2)", "A 10)", "A 10.1)", "A 1)", "A 1)"];
+    const waves = paths.filter(path => underline === "wave" ? path.segments[1]?.kind === "cubic" : path.dashArray?.length);
+    assert.equal(waves.length, suffix === "tab" ? 10 : 5);
+    for (const [index, line] of markers.entries()) {
+      const label = line.slice(0, line.findIndex(g => g.unicode === ")") + 1);
+      assert.equal(label.map(g => g.unicode).join(""), expected[index]);
+      assert.ok(label.every(g => g.fontSize === 14 && g.fontName === "LiberationMono"));
+      // Selected Courier face: 4.2pt half-waves at 14pt, 2.2pt below baseline.
+      const strokes = waves.filter(path => path.segments[0]?.kind === "move" && Math.abs(path.segments[0].y - label[0]!.baselineY + 2.2) < 0.001);
+      assert.equal(strokes.length, index < 5 ? suffix === "tab" ? 2 : 1 : 0);
+      for (const path of strokes) {
+        const start = path.segments[0]!, curve = path.segments[1]!;
+        assert.ok(start.kind === "move");
+        if (underline === "wave") {
+          assert.ok(curve.kind === "cubic");
+          assert.ok(Math.abs(curve.x - start.x - 4.2) < 0.001);
+          assert.equal(path.strokeWidth, 0.05);
+        } else {
+          assert.ok(curve.kind === "line");
+          assert.equal(path.strokeWidth, 1);
+          assert.deepEqual(path.dashArray, underline === "dotted" ? [1] : [4, 2]);
+          assert.equal(path.dashPhase ?? 0, 0);
+          assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+        }
       }
     }
+    assert.ok(lines.length > markers.length);
+    for (const line of lines.filter(line => !markers.includes(line)))
+      assert.ok(!paths.some(path => path.segments.some(segment => "y" in segment && Math.abs(segment.y - line[0]!.baselineY) < 3)), "wrapped body stays undecorated");
   }
-  assert.ok(lines.length > markers.length);
-  for (const line of lines.filter(line => !markers.includes(line)))
-    assert.ok(!paths.some(path => path.segments.some(segment => "y" in segment && Math.abs(segment.y - line[0]!.baselineY) < 3)), "wrapped body stays undecorated");
 });
 
 for (const route of ["command", "sync"] as const)

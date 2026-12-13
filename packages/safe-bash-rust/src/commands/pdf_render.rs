@@ -83,29 +83,35 @@ fn html_blocks(html: &str) -> Option<Vec<Block>> {
         )
     }
     fn flush(current: &mut Block, blocks: &mut Vec<Block>) {
-        if !current.text.trim().is_empty() {
+        if !current.text.trim().is_empty()
+            || (!matches!(current.kind, BlockKind::Code) && current.text.contains('\n'))
+        {
             blocks.push(std::mem::take(current));
         } else {
             *current = Block::default();
         }
     }
-    fn block_text(nodes: &[HtmlNode], text: &mut String) {
+    fn block_text(nodes: &[HtmlNode], text: &mut String, flow: bool) {
         for node in nodes {
             match node {
-                HtmlNode::Text(value) => text.push_str(value),
+                HtmlNode::Text(value) => text.extend(
+                    value
+                        .chars()
+                        .map(|c| if flow && c.is_whitespace() { ' ' } else { c }),
+                ),
                 HtmlNode::Element(el) => match el.tag.as_str() {
                     "head" | "script" | "style" | "template" => {}
                     "br" => text.push('\n'),
                     "td" | "th" => {
-                        block_text(&el.children, text);
+                        block_text(&el.children, text, flow);
                         text.push('\t');
                     }
                     tag if block_tag(tag) => {
-                        text.push('\n');
-                        block_text(&el.children, text);
-                        text.push('\n');
+                        text.push(if flow { ' ' } else { '\n' });
+                        block_text(&el.children, text, flow);
+                        text.push(if flow { ' ' } else { '\n' });
                     }
-                    _ => block_text(&el.children, text),
+                    _ => block_text(&el.children, text, flow),
                 },
             }
         }
@@ -125,7 +131,10 @@ fn html_blocks(html: &str) -> Option<Vec<Block>> {
         for node in nodes {
             let HtmlNode::Element(el) = node else {
                 if let HtmlNode::Text(text) = node {
-                    current.text.push_str(text);
+                    current.text.extend(
+                        text.chars()
+                            .map(|c| if c.is_whitespace() { ' ' } else { c }),
+                    );
                 }
                 continue;
             };
@@ -175,7 +184,7 @@ fn html_blocks(html: &str) -> Option<Vec<Block>> {
                     } else {
                         BlockKind::Quote
                     };
-                    block_text(&el.children, &mut current.text);
+                    block_text(&el.children, &mut current.text, el.tag != "pre");
                     flush(current, blocks);
                 }
                 "ul" | "ol" => {
@@ -198,8 +207,8 @@ fn html_blocks(html: &str) -> Option<Vec<Block>> {
                                 continue;
                             }
                             let mut fragment = String::new();
-                            block_text(&li.children[start..end], &mut fragment);
-                            if !marked || !fragment.trim().is_empty() {
+                            block_text(&li.children[start..end], &mut fragment, true);
+                            if !marked || !fragment.trim_matches(' ').is_empty() {
                                 let mut text = if marked {
                                     String::new()
                                 } else if el.tag == "ol" {
@@ -207,7 +216,7 @@ fn html_blocks(html: &str) -> Option<Vec<Block>> {
                                 } else {
                                     "• ".into()
                                 };
-                                text.push_str(fragment.trim());
+                                text.push_str(fragment.trim_matches(' '));
                                 blocks.push(Block {
                                     kind: BlockKind::ListItem { depth, last: true },
                                     text,
@@ -232,15 +241,15 @@ fn html_blocks(html: &str) -> Option<Vec<Block>> {
                         match el.tag.as_str() {
                             "dt" => {
                                 term.clear();
-                                block_text(&el.children, &mut term);
+                                block_text(&el.children, &mut term, true);
                             }
                             "dd" => {
                                 let mut text = String::from("• ");
                                 if !term.trim().is_empty() {
-                                    text.push_str(term.trim());
+                                    text.push_str(term.trim_matches(' '));
                                     text.push_str(": ");
                                 }
-                                block_text(&el.children, &mut text);
+                                block_text(&el.children, &mut text, true);
                                 blocks.push(Block {
                                     kind: BlockKind::ListItem { depth, last: false },
                                     text,
@@ -285,16 +294,13 @@ fn html_blocks(html: &str) -> Option<Vec<Block>> {
                                 .map_or(1., |(_, v)| super::super::js_number(v, 0.))
                                 .max(1.);
                             let mut text = String::new();
-                            block_text(&cell.children, &mut text);
-                            let mut lines: Vec<_> = text
+                            block_text(&cell.children, &mut text, false);
+                            let lines: Vec<_> = text
                                 .split('\n')
                                 .map(str::trim)
                                 .filter(|l| !l.is_empty())
                                 .map(|l| l.replace('\t', "   "))
                                 .collect();
-                            if lines.is_empty() {
-                                lines.push(String::new());
-                            }
                             cells.push((span, lines));
                         }
                         rows.push(TableRow { header, cells });
@@ -323,7 +329,7 @@ fn html_blocks(html: &str) -> Option<Vec<Block>> {
                             ])),
                             "text" => {
                                 let mut text = String::new();
-                                block_text(&child.children, &mut text);
+                                block_text(&child.children, &mut text, false);
                                 if !text.trim().is_empty() {
                                     shapes.push(SvgShape::Text(
                                         [
@@ -836,22 +842,28 @@ pub(in super::super) fn render_html(
                 _ => (content_width / (11. * 0.52)).floor().max(1.),
             } as usize;
             let mut lines: Vec<String> = vec![];
-            let mut len = 0usize;
             if matches!(kind, BlockKind::Code) {
                 lines.extend(block.trim().split('\n').map(str::to_owned));
-            } else {
-                for word in block.split_whitespace() {
-                    let n = word.encode_utf16().count();
-                    if let Some(line) = lines.last_mut()
-                        && len + 1 + n <= max_chars
-                    {
-                        line.push(' ');
-                        line.push_str(word);
-                        len += 1 + n;
-                    } else {
-                        lines.push(word.into());
-                        len = n;
+            } else if !block.is_empty() {
+                // Only explicit br elements introduce newlines in flowing text.
+                // Keep empty hard lines so leading and consecutive breaks take space.
+                for hard_line in block.split('\n') {
+                    let mut words = hard_line.split_whitespace();
+                    let mut line = words.next().unwrap_or("").to_owned();
+                    let mut len = line.encode_utf16().count();
+                    for word in words {
+                        let n = word.encode_utf16().count();
+                        if len + 1 + n <= max_chars {
+                            line.push(' ');
+                            line.push_str(word);
+                            len += 1 + n;
+                        } else {
+                            lines.push(line);
+                            line = word.into();
+                            len = n;
+                        }
                     }
+                    lines.push(line);
                 }
             }
             let needed = pitch * lines.len() as f64 + padding;

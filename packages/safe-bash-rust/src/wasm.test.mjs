@@ -1,3 +1,4 @@
+import "./wkhtmltopdf-breaks.wasm.test.mjs";
 import "./pdftohtml-title.wasm.test.mjs";
 import "./device-reentry.wasm.test.mjs";
 import "./qpdf-duplicate-length.wasm.test.mjs";

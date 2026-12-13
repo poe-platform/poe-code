@@ -14,6 +14,11 @@ export class DocxCellLines {
   private end = 0;
   width = 0;
   private inkWidth = 0;
+  private decimal: number | undefined;
+  private number = false;
+  private wordDecimal: number | undefined;
+  private wordNumber = false;
+  private tabbed = false;
   private breakStart = 0;
   private breakEnd = 0;
   private breakWidth = 0;
@@ -44,7 +49,14 @@ export class DocxCellLines {
       size = this.emptyAscent || (this.spacing ? docxParagraphAscent(10) : 10);
       descent = this.emptyAscent ? this.emptyDescent : this.spacing ? Math.round(docxFontHeight(10) * 20) / 20 - size : 0;
     }
-    const left = this.firstLine;
+    let left = this.firstLine;
+    // DOCX cell layout supplies Word-compatible tabs; generic story/ODT lines
+    // do not. Writer inserts an unpainted decimal tab for a sole decimal stop.
+    // An authored tab keeps the explicit-tab path and its own measured anchor.
+    const stop = this.tabStops.length === 1 ? this.tabStops[0] : undefined;
+    if (this.defaultTabStop !== undefined && stop?.alignment === "decimal" && !this.tabbed && stop.position > left)
+      left += Math.max(0, Math.min(stop.position - left - Math.min(this.decimal ?? width, width), this.maximum - left - width));
+    this.decimal = undefined; this.number = this.tabbed = false;
     this.firstLine = 0;
     const advance = this.spacing ? docxLineAdvance(size + descent, this.spacing) : size * 1.5;
     // Writer's first paragraph line uses the paragraph style's proportional
@@ -91,6 +103,7 @@ export class DocxCellLines {
       this.previousTracking = this.wordTracking = 0;
       this.previousCharacter = "";
       this.border = undefined;
+      this.wordDecimal = undefined; this.wordNumber = false;
       this.width = this.inkWidth = this.size = this.wordSize = this.descent = this.wordDescent = 0;
       return;
     }
@@ -115,16 +128,29 @@ export class DocxCellLines {
         // A word moved from the previous line loses its leading contraction.
         if (this.position === this.breakEnd) advance -= leadingTracking;
         else this.width -= this.wordTracking;
+        this.decimal = this.wordDecimal === undefined ? undefined : this.wordDecimal - this.breakWidth - this.wordTracking;
+        this.number = this.wordNumber;
+        this.wordDecimal = this.decimal;
         this.size = this.wordSize; this.descent = this.wordDescent;
       } else {
         yield this.finish();
         this.size = this.wordSize = this.descent = this.wordDescent = 0;
         this.start = this.position;
         this.width = 0;
+        this.wordDecimal = undefined; this.wordNumber = false;
         advance -= leadingTracking;
       }
       this.wordTracking = 0;
       this.breakStart = this.start;
+    }
+    if (character === "\t") this.tabbed = true;
+    const digit = character >= "0" && character <= "9";
+    if (this.decimal === undefined && (character === "." || this.number && !digit && character !== "," && character !== "'")) this.decimal = this.width;
+    this.number ||= digit;
+    if (space) {this.wordDecimal = undefined; this.wordNumber = false;}
+    else {
+      if (this.wordDecimal === undefined && (character === "." || this.wordNumber && !digit && character !== "," && character !== "'")) this.wordDecimal = this.width;
+      this.wordNumber ||= digit;
     }
     this.position += length;
     this.size = Math.max(this.size, ascent);

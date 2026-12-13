@@ -67,7 +67,7 @@ for (const alignment of ["right", "center", "decimal"] as const) {
         assert.equal(glyphs[5]!.fontSize, 16);
         assert.ok(dots[2]!.baselineY < dots[0]!.baselineY);
       });
-      it(`uses body decimal numeric-token rules and leaves un-tabbed paragraphs left aligned (${route})`, async () => {
+      it(`uses body decimal numeric-token rules and leaves un-tabbed multi-stop paragraphs left aligned (${route})`, async () => {
         const stops = `${tab(0, "left")}${tab(2880)}`;
         const values = [["12.3", 2], ["1234", 4], ["1,234.5", 5], ["1'234.5", 5], ["EUR12.3", 5], ["12kg", 2], ["12 3.4", 2], [".5", 0], ["plain", 5]] as const;
         const glyphs = await convert(document(values.map(([value]) => `<w:p><w:pPr><w:tabs>${stops}</w:tabs></w:pPr>${run("A\t" + value)}</w:p>`).join("")), route);
@@ -79,10 +79,8 @@ for (const alignment of ["right", "center", "decimal"] as const) {
           assert.ok(Math.abs(anchor - origin - 144) < 0.02, value);
         }
         const control = await convert(document(`<w:p>${run("12.3")}</w:p>`), route);
-        for (const tabs of [tab(1440), `${tab(0, "left")}${tab(1440)}`]) {
-          const glyphs = await convert(document(`<w:p><w:pPr><w:tabs>${tabs}</w:tabs></w:pPr>${run("12.3")}</w:p>`), route);
-          assert.deepEqual(glyphs.map(g => [g.unicode, g.matrix]), control.map(g => [g.unicode, g.matrix]));
-        }
+        const unTabbed = await convert(document(`<w:p><w:pPr><w:tabs>${tab(0, "left")}${tab(1440)}</w:tabs></w:pPr>${run("12.3")}</w:p>`), route);
+        assert.deepEqual(unTabbed.map(g => [g.unicode, g.matrix]), control.map(g => [g.unicode, g.matrix]));
       });
     }
     it(`measures mixed runs through the next tab and resets after hard breaks (${alignment}, ${route})`, async () => {

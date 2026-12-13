@@ -3,7 +3,7 @@ import { docxFitSpacing } from "./docx-run-size.js";
 import { packRunBorder, unpackRunBorder, sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
 import type { DocxRunBorder } from "./docx-run-border.js";
 import { docxTextShadow, docxUnderlineShadow } from "./docx-shadow.js";
-import {docxEmbossPaths} from "./docx-emboss.js";
+import {docxEmbossPaths, docxEmbossUnderline} from "./docx-emboss.js";
 import { rectanglePdfPath } from "./rectangle-pdf-path.js";
 import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
 import {docxBidiText} from "./docx-bidi.js";
@@ -204,7 +204,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const single = style.underline === 2 ? undefined : docxSingleUnderline(size, !!style.bold, !!style.italic, style.fontFamily);
           const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!style.bold, !!style.italic, style.fontFamily);
           const ranges = style.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, style.layoutSize ?? size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning) * scale + value.length * spacing) : [[0, ("tabWidth" in run ? run.tabWidth : undefined) ?? advance + Math.min(0, spacing)]];
-          for (const [start, end] of ranges) for (const offset of metrics.offsets) await pdf.append(`${underlinePaint} RG\n${metrics.width} w\n${left + run.x + start!} ${baseline + offset} m ${left + run.x + end!} ${baseline + offset} l S\n`);
+          for (const [start, end] of ranges) for (const offset of metrics.offsets) {
+            if (style.emboss && !style.imprint && (style.underline === 1 || style.underline === true)) await pdf.append(serializeContentAst([docxEmbossUnderline(left + run.x + start!, left + run.x + end!, baseline + offset, metrics.width, style.color, style.underlineColor)]));
+            else await pdf.append(`${underlinePaint} RG\n${metrics.width} w\n${left + run.x + start!} ${baseline + offset} m ${left + run.x + end!} ${baseline + offset} l S\n`);
+          }
         }
         if (style.strike) {
           const single = style.strike === "double" ? undefined : (typeof line !== "string" && line.fontStrike === false ? docxSingleStrike : docxFontStrike)(size, !!style.bold, !!style.italic, style.fontFamily);
@@ -787,7 +790,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (underline === 1) {
                 const {offset, width} = docxSingleUnderline(size, bold, italic, family);
                 const linePaint = underlineColor ? [0, 2, 4].map(i => parseInt(underlineColor.slice(i, i + 2), 16) / 255).join(" ") : textPaint;
-                await pdf.append(`ET\nq\n${matrix} cm\n${linePaint} RG\n${width} w\n${startX} ${runY - offset} m\n${runX} ${runY - offset} l S\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
+                await pdf.append(`ET\nq\n${matrix} cm\n`);
+                if (emboss && !imprint) await pdf.append(serializeContentAst([docxEmbossUnderline(startX, runX, runY - offset, width, color, underlineColor)]));
+                else await pdf.append(`${linePaint} RG\n${width} w\n${startX} ${runY - offset} m\n${runX} ${runY - offset} l S\n`);
+                await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               }
               if (strike) {
                 const single = strike === "double" ? undefined : docxSingleStrike(size, bold, italic, family);
@@ -1629,7 +1635,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const thickness = offset < 0 && underline ? underline.width : offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : paintSize * 0.05;
           // Keep strike-through and layout widths independent of the underline kern.
           const lineRight = runRight + (offset < 0 ? Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize)) : 0);
-          await pdf.append(`ET\nq\n${linePaint} RG\n${thickness} w\n${runLeft} ${lineY} m\n${lineRight} ${lineY} l\nS\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+          await pdf.append("ET\nq\n");
+          if (offset < 0 && active.emboss && !active.imprint && active.underline === 1) await pdf.append(serializeContentAst([docxEmbossUnderline(runLeft, lineRight, lineY, thickness, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor)]));
+          else await pdf.append(`${linePaint} RG\n${thickness} w\n${runLeft} ${lineY} m\n${lineRight} ${lineY} l\nS\n`);
+          await pdf.append(`Q\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
         }
       };
       if (shaped) {
@@ -2253,7 +2262,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale) : [[0, underlineAdvance]];
               for (const [start, end] of ranges) for (const offset of metrics.offsets) {
                 const bottom = baseline + offset;
-                await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + start!} ${bottom} m ${left + end!} ${bottom} l S\n`);
+                if (run.emboss && !run.imprint && (run.underline === 1 || run.underline === true)) await pdf.append(serializeContentAst([docxEmbossUnderline(left + start!, left + end!, bottom, metrics.width, run.color, run.underlineColor)]));
+                else await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + start!} ${bottom} m ${left + end!} ${bottom} l S\n`);
               }
             }
             if (run.strike) {

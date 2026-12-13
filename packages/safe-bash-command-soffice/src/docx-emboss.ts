@@ -1,4 +1,4 @@
-import {cosDict, createStandard14FontDict, PdfDocument, resolvePageFonts, type ParsedTrueTypeFont, type PdfPathSegment, type ResolvedPageFont} from "@poe-code/pdf-ast";
+import {cosDict, cosNumber, createStandard14FontDict, PdfDocument, resolvePageFonts, type PdfContentNode, type ParsedTrueTypeFont, type PdfPathSegment, type ResolvedPageFont} from "@poe-code/pdf-ast";
 import {docxEmbeddedFont, docxPdfFont} from "./docx-pdf-font.js";
 import {docxFontName, type DocxFontFamily} from "./docx-run-font.js";
 import {docxRunWidth} from "./docx-run-size.js";
@@ -34,4 +34,18 @@ export function* docxEmbossPaths(text: string, x: number, y: number, size: numbe
     if (shaped) return;
     x += docxRunWidth(character, size, bold, italic, family) * scale;
   }
+}
+
+/** Writer drawRelief paints both passes of a single underline. Its relief color
+ * follows the text, while its foreground keeps the independently authored RGB. */
+export function docxEmbossUnderline(left: number, right: number, y: number, width: number, color = "000000", underlineColor = color): PdfContentNode {
+  const relief = color === "000000" || color.toUpperCase() === "FFFFFF" ? 0 : 192 / 255;
+  const foreground = underlineColor === "000000" ? [1, 1, 1] : [0, 2, 4].map(i => parseInt(underlineColor.slice(i, i + 2), 16) / 255);
+  return {kind: "marked-content", tag: "Artifact", children: [{kind: "graphics-group", ops: [
+    {kind: "state-op", operator: "w", operands: [cosNumber(width)]},
+    {kind: "state-op", operator: "RG", operands: [relief, relief, relief].map(value => cosNumber(value))},
+    {kind: "path-op", segments: [{kind: "move", x: left + 0.3, y: y - 0.3}, {kind: "line", x: right + 0.3, y: y - 0.3}], paint: "S"},
+    {kind: "state-op", operator: "RG", operands: foreground.map(value => cosNumber(value))},
+    {kind: "path-op", segments: [{kind: "move", x: left, y}, {kind: "line", x: right, y}], paint: "S"}
+  ]}]};
 }

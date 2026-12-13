@@ -143,3 +143,22 @@ it("appends resident path segments without scheduling I/O", async () => {
   const path = await writer.finish();
   expect(path.count).toBe(1);
 });
+
+it("reuses caller scratch for sequential paths without changing retained geometry", async () => {
+  const f = backing(), scratch = new Uint8Array(4096), paths = [];
+  const storage: PdfPixelStorage = { ...f.storage, async write(at, bytes) {
+    expect(bytes.buffer).toBe(scratch.buffer);
+    await f.storage.write(at, bytes);
+  } };
+  for (let run = 0; run < 3; run++) {
+    const writer = new StoredPathWriter(storage, undefined, scratch);
+    for (let i = 0; i < 100; i++) await writer.append({ kind: "line", x: run, y: i });
+    paths.push(await writer.finish());
+  }
+  scratch.fill(255);
+  for (const [run, path] of paths.entries()) {
+    const segments = [];
+    for await (const segment of readStoredPath(path)) segments.push(segment);
+    expect(segments).toEqual(Array.from({ length: 100 }, (_, y) => ({ kind: "line", x: run, y })));
+  }
+});

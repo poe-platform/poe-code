@@ -157,10 +157,13 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
   const fonts: { resources: PdfCosDict | undefined; name: string; font: ResolvedPageFont | undefined }[] = [];
   const resourceOptions = { onWarning: options.onWarning, chunkBytes, maxStagingBytes: options.maxStagingBytes ?? Infinity, onAllocation: charge, ...(signal ? { signal } : {}) };
   const memberships = new StoredReferenceMembership(shared, signal, charge);
-  // Reuse immutable, caller-backed outlines within a font run. Only descriptors
-  // stay resident; transformed placements and complex outlines retain backing.
-  const glyphs = new Map<number, PdfStoredPath>();
-  let glyphOwner: Extract<PdfEvaluationRequest, { kind: "truetype-path" }> | undefined;
+  // Share the same 128 descriptors across font runs. Weak font identities avoid
+  // keeping evicted font programs alive; outlines remain in caller backing.
+  const glyphs = new Map<string, PdfStoredPath>();
+  const glyphOwners = new WeakMap<Extract<PdfEvaluationRequest, { kind: "truetype-path" }>['font'], number>();
+  let nextGlyphOwner = 0;
+  // Each request finishes its writer before the next request borrows scratch.
+  const pathScratch = new Uint8Array(4096);
   let failed = false;
   try {
     let step = work.next(), requests = 0, yieldedAt = -Infinity, yieldedAfter = 0;
@@ -179,7 +182,7 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
         case "path-append": if(request.storedSegments)for await(const segment of readStoredPath(request.storedSegments,signal))await request.writer.append(segment); for (const segment of request.segments) { signal?.throwIfAborted(); await request.writer.append(segment); } break;
         case "path-finish": reply = await request.writer.finish(); break;
         case "transform-path": {
-          const writer = new StoredPathWriter(request.path.storage, signal);
+          const writer = new StoredPathWriter(request.path.storage, signal, pathScratch);
           let last: import("../ast.js").PdfPathSegment | undefined;
           for await (const block of readStoredPathBlocks(request.path, signal)) for (const segment of block) {
             for (const transformed of transformPathSegment(segment, request.matrix)) {
@@ -224,17 +227,17 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
         case "cmap-character": {const value=await request.map.readCharCode(request.bytes,request.offset);reply={kind:"resolved",node:cosArray([cosNumber(value.charcode),cosNumber(value.length)])};break;}
         case "truetype-number": reply={kind:"resolved",node:cosNumber(request.operation==="id"?await request.font.getGlyphId(request.code):await request.font.getAdvanceWidthUnits(request.code))};break;
         case "truetype-path": {
-          if (glyphOwner?.font !== request.font || glyphOwner.storage !== request.storage) {
-            glyphs.clear(); glyphOwner = request;
-          }
-          const cached = glyphs.get(request.glyphId);
-          if (cached) { reply = cached; break; }
+          let owner = glyphOwners.get(request.font);
+          if (owner === undefined) { owner = nextGlyphOwner++; glyphOwners.set(request.font, owner); }
+          const key = `${owner}:${request.glyphId}`;
+          const cached = glyphs.get(key);
+          if (cached?.storage === request.storage) { reply = cached; break; }
           charge(192);
-          const writer = new StoredPathWriter(request.storage, signal);
+          const writer = new StoredPathWriter(request.storage, signal, pathScratch);
           for await (const segment of (request.font.storedSegments?.(request.glyphId, request.storage, signal) ?? request.font.glyphSegments(request.glyphId))) await writer.append(segment);
           reply = await writer.finish();
           if (glyphs.size === 128) glyphs.delete(glyphs.keys().next().value!);
-          glyphs.set(request.glyphId, reply);
+          glyphs.set(key, reply);
           break;
         }
         case "cid-gid": reply={kind:"resolved",node:cosNumber(await readStoredCidGlyph(request.map,request.code,signal))};break;

@@ -7,15 +7,19 @@ const kinds = ["close", "move", "line", "cubic", "rect"] as const;
  * nested parsers interleave allocations in the caller's backing store.
  * Allocate on flush so short glyphs do not each reserve an entire block. */
 export class StoredPathWriter {
-  private readonly bytes = new Uint8Array(BLOCK_BYTES);
-  private readonly view = new DataView(this.bytes.buffer);
+  private readonly view: DataView;
   private first = -1;
   private position = -1;
   private used = 0;
   private count = 0;
   private finished = false;
   private readonly bounds: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
-  constructor(private readonly storage: PdfPixelStorage, private readonly signal?: AbortSignal) {}
+  /** Scratch may be reused only after this writer has finished. */
+  constructor(private readonly storage: PdfPixelStorage, private readonly signal?: AbortSignal,
+    private readonly bytes = new Uint8Array(BLOCK_BYTES)) {
+    if (bytes.length !== BLOCK_BYTES) throw new RangeError("Invalid PDF path scratch size");
+    this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  }
   private async flush(): Promise<void> {
     const length = 8 + this.used * RECORD_BYTES;
     const at = this.storage.allocate(length);

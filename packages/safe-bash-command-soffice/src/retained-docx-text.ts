@@ -1138,7 +1138,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             if (inline === 1 && blips === 1) continue;
           }
-          if (sectionCount === 1 && element.open === sectionBidi && !hasExplicitColumns) continue;
+          if (sectionCount === 1 && element.open === sectionBidi) continue;
           validateDocxColumnElement(name, await value(xml, element, name === "br" ? "type" : "val"));
         }
       }

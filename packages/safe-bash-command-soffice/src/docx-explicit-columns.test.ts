@@ -8,6 +8,7 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import reference from "./fixtures/docx-explicit-columns/reference.json" with {type: "json"};
 import childCountReference from "./fixtures/docx-column-child-count/reference.json" with {type: "json"};
+import rtlReference from "./fixtures/docx-rtl-explicit-columns/reference.json" with {type: "json"};
 
 const encoder = new TextEncoder();
 async function convert(input: Uint8Array, route: "sync" | "bytes" | "file" | "soffice" | "libreoffice") {
@@ -58,6 +59,28 @@ it(`preserves explicit columns through the ${route} API`, async () => {
   assert.deepEqual(await convert(input, route), await convert(input, "bytes"));
 });
 
+// Recorded @matbee/libreoffice-converter 2.7.2 WASM nonspace glyph origins.
+for (const route of ["sync", "bytes"] as const) for (const [name, pages] of Object.entries(rtlReference))
+it(`matches recorded RTL explicit column flow: ${name} (${route})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-rtl-explicit-columns/${name}.docx`, import.meta.url)));
+  const actual = await convert(input, route);
+  assert.equal(actual.length, pages.length);
+  for (const [index, expected] of pages.entries()) {
+    const glyphs = actual[index]!.glyphs.filter(g => g.unicode.trim());
+    assert.equal(actual[index]!.glyphs.map(g => g.unicode).join("").trimEnd(), expected.text.split("\n").map(line => line.trimEnd()).join(""));
+    assert.equal(glyphs.length, expected.xy.length);
+    assert.ok(glyphs.every(g => g.fontSize === 12 && g.fontName === "LiberationSans"));
+    for (const [index, [x, y]] of expected.xy.entries()) {
+      near(glyphs[index]!.matrix[4], x!); near(glyphs[index]!.baselineY, y!);
+    }
+  }
+});
+for (const route of ["file", "soffice", "libreoffice"] as const)
+it(`preserves RTL explicit columns through the ${route} API`, async () => {
+  const input = new Uint8Array(await readFile(new URL("./fixtures/docx-rtl-explicit-columns/rtl-explicit-compose-c3-breaks-widefirst-rtl1.docx", import.meta.url)));
+  assert.deepEqual(await convert(input, route), await convert(input, "bytes"));
+});
+
 // Recorded Matbee LibreOffice WASM 2.7.2 output: count variants are identical
 // to matching-num controls. Keep the full natural-flow matrix on the retained path.
 for (const route of ["sync", "bytes"] as const) for (const [name, pages] of Object.entries(childCountReference).filter(([name]) => route === "bytes" || name.includes("-breaks-")))
@@ -84,7 +107,7 @@ it(`derives explicit column count through the ${route} API`, async () => {
 });
 
 const paragraph = (text: string) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="exact"/><w:widowControl w:val="0"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
-const fixture = (body: string, height = 15840) => createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="${height}"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1800" w:right="1800"/><w:cols w:equalWidth="0" w:space="720" w:sep="1"><w:col w:w="5280" w:space="720"/><w:col w:w="2640"/></w:cols></w:sectPr></w:body></w:document>`)});
+const fixture = (body: string, height = 15840, rtl = false) => createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="${height}"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1800" w:right="1800"/><w:cols w:equalWidth="0" w:space="720" w:sep="1"><w:col w:w="5280" w:space="720"/><w:col w:w="2640"/></w:cols><w:bidi w:val="${Number(rtl)}"/></w:sectPr></w:body></w:document>`)});
 for (const route of ["sync", "bytes"] as const) {
   it(`rewraps a paragraph across unequal columns and restarts the next page (${route})`, async () => {
     const input = fixture(Array.from({length: 6}, (_, i) => paragraph(`Row 00${i + 1} alpha beta gamma delta epsilon.`)).join(""), 3960);
@@ -113,9 +136,31 @@ for (const route of ["sync", "bytes"] as const) {
   });
 }
 
-for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
-it(`keeps explicit column rendering bounded and atomic on ${failure}`, async t => {
-  const input = fixture(paragraph("Body")), backing = createMemoryFuseFileSystem(), controller = new AbortController();
+for (const route of ["sync", "bytes"] as const)
+it(`keeps unequal gaps physical and restarts RTL columns after a page break (${route})`, async () => {
+  const body = paragraph("First") + '<w:p><w:r><w:br w:type="column"/></w:r></w:p>' + paragraph("Second")
+    + '<w:p><w:r><w:br w:type="column"/></w:r></w:p>' + paragraph("Third")
+    + '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' + paragraph("Next");
+  const input = createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1800" w:right="1800"/><w:cols w:equalWidth="0" w:sep="1"><w:col w:w="3600" w:space="360"/><w:col w:w="1800" w:space="1080"/><w:col w:w="1800"/></w:cols><w:bidi/></w:sectPr></w:body></w:document>`)});
+  const pages = await convert(input, route);
+  assert.equal(pages.length, 2);
+  assert.equal(pages[0]!.glyphs.map(g => g.unicode).join(""), "FirstSecondThird");
+  for (const [offset, x] of [[0, 432], [5, 288], [11, 90]] as const) near(pages[0]!.glyphs[offset]!.matrix[4], x);
+  assert.equal(pages[1]!.glyphs.map(g => g.unicode).join(""), "Next");
+  near(pages[1]!.glyphs[0]!.matrix[4], 432);
+  for (const page of pages) {
+    const separators = page.paths.filter(path => path.fillColor);
+    assert.equal(separators.length, 2);
+    for (const [index, x] of [279, 405].entries()) {
+      const rect = separators[index]!.segments[0];
+      assert.ok(rect?.kind === "rect"); near(rect.x, x);
+    }
+  }
+});
+
+for (const rtl of [false, true]) for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
+it(`keeps explicit column rendering bounded and atomic on ${failure} (RTL ${rtl})`, async t => {
+  const input = fixture(paragraph("Body"), 15840, rtl), backing = createMemoryFuseFileSystem(), controller = new AbortController();
   const previous = encoder.encode("existing PDF"), scratch = new Set<unknown>();
   let painted = false, largestRead = 0, largestWrite = 0;
   const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;

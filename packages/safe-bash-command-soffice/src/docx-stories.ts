@@ -703,7 +703,7 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   const sideGutter = stories.gutterAtTop ? 0 : stories.gutter ?? 0;
   const left = (stories.mirrorMargins && page % 2 === 0 ? margins.right : margins.left) + (stories.rtlGutter ? 0 : sideGutter);
   const storyWidth = width - margins.left - margins.right - sideGutter;
-  const contentWidth = stories.columns?.[0]?.width ?? (stories.columnGap === undefined ? storyWidth : (storyWidth - stories.columnGap * ((stories.columnCount ?? 2) - 1)) / (stories.columnCount ?? 2));
+  const contentWidth = stories.columns?.[stories.columnRtl ? stories.columns.length - 1 : 0]?.width ?? (stories.columnGap === undefined ? storyWidth : (storyWidth - stories.columnGap * ((stories.columnCount ?? 2) - 1)) / (stories.columnCount ?? 2));
   if (stories.columns && (stories.columns.length !== stories.columnCount ||
       Math.abs(stories.columns.reduce((sum, column, index) => sum + column.width + (index + 1 < stories.columns!.length ? column.gap : 0), 0) - storyWidth) > 0.05))
     throw new Error("Invalid DOCX explicit columns: count or total width");
@@ -849,7 +849,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
   const sectionBidi = sections.length === 1 ? sections[0]?.children.find(child => child.localName === "bidi") : undefined;
   if (hasColumns) {
     for (const element of elements(root)) {
-      if (element === sectionBidi && !explicitColumns) continue;
+      if (element === sectionBidi) continue;
       if (explicitColumns && ["tbl", "drawing", "footnoteReference", "endnoteReference"].includes(element.localName))
         throw new Error(`Unsupported DOCX explicit columns: ${element.localName}`);
       if (element.localName === "drawing") {

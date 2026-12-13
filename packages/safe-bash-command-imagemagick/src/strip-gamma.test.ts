@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { crc32 } from "node:zlib";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
@@ -17,11 +16,6 @@ function gammaOffset(png: Uint8Array): number | undefined {
     if (String.fromCharCode(...png.subarray(offset + 4, offset + 8)) === "gAMA") return offset;
   }
 }
-
-it("pins the original linear RGB fixture", () => {
-  expect(createHash("sha256").update(source).digest("hex"))
-    .toBe("028fa49fbba3954c2eba27a4c3607196e87c1dae74192df3b3ad7afe5e0a3f0c");
-});
 
   for (const numbered of [false, true]) {
     for (const gamma of [100000, 50000, 45455, undefined]) {

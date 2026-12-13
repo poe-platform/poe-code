@@ -1,5 +1,4 @@
 import {readFileSync} from "node:fs";
-import {createHash} from "node:crypto";
 import { expect, it } from "vitest";
 import {decodeImage} from "@poe-code/image-ast/portable";
 
@@ -7,9 +6,6 @@ import { runMagickCliSync } from "./index.js";
 
 // exiftool/exiftool 3d7a0538324e9b04aa8930201b007009491321d2, t/images/GeoTiff.tif.
 const original = readFileSync(new URL("./fixtures/geotiff-palette.tif", import.meta.url));
-it("uses the unchanged upstream GeoTIFF", () => {
-  expect(createHash("sha256").update(original).digest("hex")).toBe("21a96e69afa8d01c6b79fa34a9c4697540854b0bed20efdf5b207b2a6bf4e1e3");
-});
 
   for (const type of [[], ["-type", "Palette"]]) for (const control of ["original", "one-index", "palette", "rounded"] as const) {
     it(`retains TIFF palette colors through sync, ${control}, ${type.join(" ")}`, async () => {

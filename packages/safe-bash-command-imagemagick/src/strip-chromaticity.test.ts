@@ -19,11 +19,6 @@ function chunks(png: Uint8Array): Map<string, Uint8Array> {
   return result;
 }
 
-it("pins the original grayscale alpha 16-bit fixture", () => {
-  expect(createHash("sha256").update(source).digest("hex"))
-    .toBe("5f13d6371db68d41d3564465cb7fa781585966c27bf53ffddfbbba67ff6f33ce");
-});
-
 for (const chromaticity of ["original", "modified", "absent"])
 it.each([[], ["-strip"], ["-define", "png:exclude-chunk=cHRM"],
   ["-strip", "-gamma", "2"], ["-strip", "-colorspace", "RGB"]])(

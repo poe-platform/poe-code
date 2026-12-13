@@ -1810,6 +1810,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   view.setFloat64(0, -prefix.length);
                   view.setFloat64(8, prefix.length);
                   const inherited = await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n;
+                  view.setFloat64(24, Number(list.italic ?? Boolean(inherited & 4n)));
                   view.setFloat64(16, Number(list.bold ?? Boolean(inherited & 2n)));
                   view.setFloat64(72, list.size ?? (Number((inherited >> 5n) & 2047n) / 2 || (paragraphHeading ? 18 : 11)));
                   const rgb = (inherited >> 17n) & 33554431n;

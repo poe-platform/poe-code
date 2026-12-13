@@ -137,7 +137,7 @@ export class DocxNumbering {
     if (!definition) return;
     return {key, instance, level, definitions, starts, definition, xml: this.xml};
   }
-  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined } | undefined> {
+  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined } | undefined> {
     const resolved = await this.resolve(owner, paragraph);
     if (!resolved) return;
     const {key, instance, level, definitions, starts, definition} = resolved;
@@ -168,13 +168,14 @@ export class DocxNumbering {
     if (format === "bullet" && [...marker].some(char => char.codePointAt(0)! >= 0xe000 && char.codePointAt(0)! <= 0xf8ff)) marker = "•";
     if (format === "none") marker = "";
     const properties = await this.child(this.xml, definition, "rPr");
+    const italic = properties && await this.child(this.xml, properties, "i");
     const size = properties && await this.property(this.xml, properties, "sz");
     const paint = properties && await this.child(this.xml, properties, "color");
     const color = paint ? docxRunColor(await this.value(this.xml, await this.xml.attribute(paint, "val")),
       !!(await this.xml.attribute(paint, "themeColor") || await this.xml.attribute(paint, "themeTint") || await this.xml.attribute(paint, "themeShade"))) : undefined;
     const bold = properties && await this.child(this.xml, properties, "b");
     const suffix = await this.value(this.xml, await this.property(this.xml, definition, "suff"));
-    return { id: instance.position, level, ordered, number: counts[level]!, marker, color, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t",
+    return { id: instance.position, level, ordered, number: counts[level]!, marker, italic: italic ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(italic, "val"))) : undefined, color, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t",
       size: size ? docxRunSize(await this.value(this.xml, size)) : undefined,
       bold: bold ? !["0", "false", "off"].includes(await this.value(this.xml, await this.xml.attribute(bold, "val"))) : undefined };
   }

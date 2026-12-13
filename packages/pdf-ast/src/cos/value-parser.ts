@@ -58,6 +58,9 @@ export function* parseValueSteps(lexer: { offset: number; setStringStorage?: (st
   const residentDepth = 32;
   const stack: ValueContainer[] = [];
   let current: ValueContainer | undefined, depth = 0;
+  // Reference recognition reads at most two numbers ahead. Reuse only numbers:
+  // strings must be decoded again under their eventual container's storage mode.
+  const pending: Extract<CosToken, { kind: "number" }>[] = [];
   const pathLength = [...(options.storedArrayPaths ?? []), ...(options.storedDictionaryPaths ?? [])].reduce((length,path)=>Math.max(length,path.length-1),0);
   function matchesStoredPath(parent: ValueContainer | undefined, paths: readonly (readonly string[])[] | undefined): boolean {
     const currentPath = parent ? [...parent.path, parent.kind === "dict" ? parent.key?.decoded : null] : options.arrayPathPrefix ?? [];
@@ -94,7 +97,9 @@ export function* parseValueSteps(lexer: { offset: number; setStringStorage?: (st
     const deferred = options.deferDictionaryValues && (parent?.deferred || parent?.kind === "dict" && parent.storedEntries || options.deferArrayValues && parent?.kind === "array" && parent.storedItems);
     const selectedString = (parent?.kind === "dict" && parent.key && options.storedStringKeys?.includes(parent.key.decoded)) || (!parent && options.storeRootString);
     lexer.setStringStorage?.(options.stringStorage && (selectedString || deferred) ? options.stringStorage : undefined);
-    const tok = (yield "token") as CosToken | undefined;
+    const buffered = pending.shift();
+    const tok = buffered ?? (yield "token") as CosToken | undefined;
+    if (buffered) lexer.offset = buffered.span.end;
     if (!tok) {
       if (!parent) return undefined;
       throw new PdfError("E_PARSE", parent.kind === "array" ? "Unterminated PDF array" : "Unterminated PDF dictionary");
@@ -143,7 +148,50 @@ export function* parseValueSteps(lexer: { offset: number; setStringStorage?: (st
           ...(backed || deferred ? {storedEntries: {storage: options.dictionaryStorage!, position: -1, length: 0}} : {}) });
         continue;
       }
-      node = yield* parseLeafFromToken(tok, lexer);
+      switch (tok.kind) {
+        case "null":
+          node = { kind: "null", span: tok.span }; break;
+        case "boolean":
+          node = { kind: "boolean", value: tok.value, span: tok.span }; break;
+        case "number": {
+          const savedOffset = lexer.offset;
+          const second = pending.shift();
+          const t2 = second ?? (yield "token") as CosToken | undefined;
+          if (second) lexer.offset = second.span.end;
+          let t3: CosToken | undefined;
+          if (t2?.kind === "number" && Number.isInteger(tok.value) && Number.isInteger(t2.value)) {
+            const third = pending.shift();
+            t3 = third ?? (yield "token") as CosToken | undefined;
+            if (third) lexer.offset = third.span.end;
+            if (t3?.kind === "keyword" && t3.value === "R") {
+              node = {
+                kind: "ref",
+                objectNumber: tok.value,
+                generationNumber: t2.value,
+                span: { start: tok.span.start, end: t3.span.end },
+              }; break;
+            }
+          }
+          if (t3?.kind === "number") pending.unshift(t3);
+          if (t2?.kind === "number") pending.unshift(t2);
+          lexer.offset = savedOffset;
+          node = {
+            kind: "number",
+            value: tok.value,
+            isInteger: Number.isInteger(tok.value) && !tok.raw.includes("."),
+            raw: tok.raw,
+            span: tok.span,
+          }; break;
+        }
+        case "name":
+          node = { kind: "name", rawBytes: tok.rawBytes, decoded: tok.decoded, span: tok.span }; break;
+        case "string":
+          node = { kind: "string", encoding: "literal", bytes: tok.bytes, ...(tok.storedBytes ? { storedBytes: tok.storedBytes } : {}), span: tok.span }; break;
+        case "hex-string":
+          node = { kind: "string", encoding: "hex", bytes: tok.bytes, ...(tok.storedBytes ? { storedBytes: tok.storedBytes } : {}), span: tok.span }; break;
+        default:
+          throw new PdfError("E_PARSE", `Unexpected PDF token: ${tok.kind}`);
+      }
       if (deferred && !selectedString && node.kind === "string") node = {...node, deferred:true};
     }
     const container = current;
@@ -166,45 +214,3 @@ export function* parseValueSteps(lexer: { offset: number; setStringStorage?: (st
     }
   }
 }
-
-
-function* parseLeafFromToken(tok: CosToken, lexer: { offset: number }): ValueWork<PdfCosNode> {
-  switch (tok.kind) {
-    case "null":
-      return { kind: "null", span: tok.span };
-    case "boolean":
-      return { kind: "boolean", value: tok.value, span: tok.span };
-    case "number": {
-      const savedOffset = lexer.offset;
-      const t2 = (yield "token") as CosToken | undefined;
-      if (t2?.kind === "number" && Number.isInteger(tok.value) && Number.isInteger(t2.value)) {
-        const t3 = (yield "token") as CosToken | undefined;
-        if (t3?.kind === "keyword" && t3.value === "R") {
-          return {
-            kind: "ref",
-            objectNumber: tok.value,
-            generationNumber: t2.value,
-            span: { start: tok.span.start, end: t3.span.end },
-          };
-        }
-      }
-      lexer.offset = savedOffset;
-      return {
-        kind: "number",
-        value: tok.value,
-        isInteger: Number.isInteger(tok.value) && !tok.raw.includes("."),
-        raw: tok.raw,
-        span: tok.span,
-      };
-    }
-    case "name":
-      return { kind: "name", rawBytes: tok.rawBytes, decoded: tok.decoded, span: tok.span };
-    case "string":
-      return { kind: "string", encoding: "literal", bytes: tok.bytes, ...(tok.storedBytes ? { storedBytes: tok.storedBytes } : {}), span: tok.span };
-    case "hex-string":
-      return { kind: "string", encoding: "hex", bytes: tok.bytes, ...(tok.storedBytes ? { storedBytes: tok.storedBytes } : {}), span: tok.span };
-    default:
-      throw new PdfError("E_PARSE", `Unexpected PDF token: ${tok.kind}`);
-  }
-}
-

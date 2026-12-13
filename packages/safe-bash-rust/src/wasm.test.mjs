@@ -10636,71 +10636,74 @@ test("qpdf inspects embedded name trees, associated files and attachment annotat
 
 
 test("qpdf adds, replaces and removes attachments without losing the PDF object graph", async () => {
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const { qpdfCommands } = await import("@poe-platform/safe-bash/commands/qpdf");
   const { PdfDocument, encodePng, cosString, dictSet } = await import("@poe-code/pdf-ast");
   const doc = PdfDocument.create(), page = doc.addPage([30,40]);
   doc.setTitle("attachment fixture");
   page.drawImage(doc.embedPng(encodePng({width:1,height:1,data:Uint8Array.of(24,39,88,127)})), {x:3,y:8,width:20,height:10});
   dictSet(doc.cos.resolveDict(doc.cos.rootRef), "Unrelated", cosString("preserve me"));
   const files = {"/base.pdf":doc.save(), "/a":Uint8Array.of(0,255,10), "/b":Uint8Array.of(9,8,7)};
-  const fs = createMemoryFuseFileSystem(), wasm = new RustWasmBash({cwd:"/",files});
-  for (const [p,b] of Object.entries(files)) await writeFuseFile(fs, p,b);
-  const shell = new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const wasm = new RustWasmBash({cwd:"/",forceNative:true,files});
+  const base = await qpdfDocumentGraph(files["/base.pdf"]);
+  const one = ["one","thing.bin","first file",[0,255,10]], two = ["two","thing.bin",null,[9,8,7]];
+  const unicode = ["€Œ","雪.bin","résumé 🧪",[0,255,10]];
+  const inspect = async (path, attachments) => {
+    const graph = await qpdfDocumentGraph(await readFuseFile(wasm.fs,path));
+    assert.deepEqual(graph.root.Pages,base.root.Pages,path);
+    assert.deepEqual(graph.info,base.info,path);
+    assert.equal(graph.root.Unrelated,"preserve me",path);
+    const names = graph.root.Names?.EmbeddedFiles?.Names ?? [];
+    const actual = [];
+    for(let i=0;i<names.length;i+=2) {
+      const spec=names[i+1];
+      assert.equal(spec.Type,"/Filespec");
+      actual.push([names[i],spec.UF??spec.F,spec.Desc??null,[...Buffer.from((spec.EF.UF??spec.EF.F).data,"base64")]]);
+    }
+    assert.deepEqual(actual,attachments,path);
+  };
   try {
-    for (const [args, path] of [
-      ["base.pdf --add-attachment a --key=one --filename=thing.bin --description='first file' -- first.pdf","/first.pdf"],
-      ["first.pdf --add-attachment=b --key=two --filename=thing.bin -- second.pdf","/second.pdf"],
-      ["second.pdf --add-attachment a --key=two -- bad.pdf",null],
-      ["second.pdf --add-attachment a --key=two --replace -- replacement.pdf","/replacement.pdf"],
-      ["replacement.pdf --remove-attachment=two kept.pdf","/kept.pdf"],
-      ["kept.pdf --remove-attachment=one --replace-input","/kept.pdf"],
-      ["base.pdf --copy-attachments-from=second.pdf --prefix=imported_ -- copied.pdf","/copied.pdf"],
-      ["copied.pdf --show-attachment=imported_two",null],
-      ["copied.pdf --copy-attachments-from second.pdf --prefix=imported_ -- bad.pdf",null],
-      ["base.pdf --copy-attachments-from second.pdf -- --remove-attachment=one --add-attachment b --key=two --replace -- mixed.pdf","/mixed.pdf"],
+    for (const [args,path,attachments,error,payload] of [
+      ["base.pdf --add-attachment a --key=one --filename=thing.bin --description='first file' -- first.pdf","/first.pdf",[one]],
+      ["first.pdf --add-attachment=b --key=two --filename=thing.bin -- second.pdf","/second.pdf",[one,two]],
+      ["second.pdf --add-attachment a --key=two -- bad.pdf",null,null,"qpdf: duplicate attachment key two\n"],
+      ["second.pdf --add-attachment a --key=two --replace -- replacement.pdf","/replacement.pdf",[one,["two","a",null,[0,255,10]]]],
+      ["replacement.pdf --remove-attachment=two kept.pdf","/kept.pdf",[one]],
+      ["kept.pdf --remove-attachment=one --replace-input","/kept.pdf",[]],
+      ["base.pdf --copy-attachments-from=second.pdf --prefix=imported_ -- copied.pdf","/copied.pdf",[["imported_one","thing.bin",null,[0,255,10]],["imported_two",...two.slice(1)]]],
+      ["copied.pdf --show-attachment=imported_two",null,null,null,[9,8,7]],
+      ["copied.pdf --copy-attachments-from second.pdf --prefix=imported_ -- bad.pdf",null,null,"qpdf: duplicate attachment key imported_one\n"],
+      ["base.pdf --copy-attachments-from second.pdf -- --remove-attachment=one --add-attachment b --key=two --replace -- mixed.pdf","/mixed.pdf",[["two","b",null,[9,8,7]]]],
+      // Native QPDF's retained empty EmbeddedFiles tree lists no entries or diagnostic.
       ["kept.pdf --list-attachments",null],
-      ["first.pdf --show-attachment=thing.bin",null],
-      ["base.pdf --add-attachment a --key=€Œ --filename=雪.bin --description='résumé 🧪' -- unicode.pdf","/unicode.pdf"],
-      ["unicode.pdf --list-attachments",null], ["unicode.pdf --show-attachment=€Œ",null],
-      ["base.pdf --copy-attachments-from unicode.pdf --prefix=雪 -- copied-unicode.pdf","/copied-unicode.pdf"],
-      ["copied-unicode.pdf --remove-attachment=雪€Œ removed.pdf","/removed.pdf"],
-      ["base.pdf --add-attachment missing -- bad.pdf",null],
+      ["first.pdf --show-attachment=thing.bin",null,null,"qpdf: attachment thing.bin not found\n"],
+      ["base.pdf --add-attachment a --key=€Œ --filename=雪.bin --description='résumé 🧪' -- unicode.pdf","/unicode.pdf",[unicode]],
+      ["unicode.pdf --list-attachments",null], ["unicode.pdf --show-attachment=€Œ",null,null,null,[0,255,10]],
+      ["base.pdf --copy-attachments-from unicode.pdf --prefix=雪 -- copied-unicode.pdf","/copied-unicode.pdf",[["雪€Œ","雪.bin",null,[0,255,10]]]],
+      ["copied-unicode.pdf --remove-attachment=雪€Œ removed.pdf","/removed.pdf",[]],
+      ["base.pdf --add-attachment missing -- bad.pdf",null,null,"qpdf: cannot open attachment missing\n"],
     ]) {
-      const script = "qpdf "+args, a = await shell.exec(script), b = await wasm.exec(script);
-      assert.deepEqual([b.exitCode,b.stdoutBytes,b.stderr],[a.exitCode,a.stdoutBytes,a.stderr],script);
-      if (path) {
-        assert.equal(a.exitCode,0,a.stderr);
-        const got = Buffer.from(await readFuseFile(wasm.fs, path)), want = Buffer.from(await readFuseFile(fs, path));
-        assert.deepEqual(await qpdfDocumentGraph(got),await qpdfDocumentGraph(want),script);
-      }
+      const result=await wasm.exec("qpdf "+args);
+      assert.deepEqual([result.exitCode,result.stderr],[error?2:0,error??""],args);
+      if(args==="unicode.pdf --list-attachments")assert.match(result.stdout,/^€Œ -> \d+,0\n$/);
+      else assert.deepEqual([...result.stdoutBytes],payload??[],args);
+      if(path)await inspect(path,attachments);
+      for(const [name,bytes] of Object.entries(files))assert.deepEqual(await readFuseFile(wasm.fs,name),bytes,args);
+      await assert.rejects(readFuseFile(wasm.fs,"/bad.pdf"));
     }
-    const kept = await Promise.all([fs,wasm.fs].map(backend=>readFuseFile(backend, "/kept.pdf")));
-    for (const runtime of [shell,wasm]) {
-      const result = await runtime.exec("qpdf replacement.pdf --remove-attachment=thing.bin kept.pdf");
-      assert.deepEqual([result.exitCode,result.stdout,result.stderr],[2,"","qpdf: attachment thing.bin not found\n"]);
+    const kept=await readFuseFile(wasm.fs,"/kept.pdf");
+    const result=await wasm.exec("qpdf replacement.pdf --remove-attachment=thing.bin kept.pdf");
+    assert.deepEqual([result.exitCode,result.stdout,result.stderr],[2,"","qpdf: attachment thing.bin not found\n"]);
+    assert.deepEqual(await readFuseFile(wasm.fs,"/kept.pdf"),kept);
+    const copied=PdfDocument.load(await readFuseFile(wasm.fs,"/first.pdf"));
+    for(const [source,pw] of [["/locked-a","reader"],["/locked-b","second"]])await writeFuseFile(wasm.fs,source,copied.save({encrypt:{userPassword:pw,ownerPassword:"owner"}}));
+    const priorCopied=await readFuseFile(wasm.fs,"/copied.pdf");
+    for(const pw of ["wrong","second"]) {
+      const cmd="qpdf base.pdf --copy-attachments-from=locked-a --password=reader --prefix=a- -- --copy-attachments-from locked-b --prefix=b- --password="+pw+" -- copied.pdf";
+      const got=await wasm.exec(cmd);
+      assert.deepEqual([got.exitCode,got.stdout,got.stderr],pw==="wrong"?[2,"","qpdf: locked-b: invalid password\n"]:[0,"",""],cmd);
+      if(pw==="wrong")assert.deepEqual(await readFuseFile(wasm.fs,"/copied.pdf"),priorCopied);
+      else await inspect("/copied.pdf",[["a-one","thing.bin",null,[0,255,10]],["b-one","thing.bin",null,[0,255,10]]]);
     }
-    for (const [i,backend] of [fs,wasm.fs].entries()) assert.deepEqual(await readFuseFile(backend, "/kept.pdf"),kept[i]);
-    const copied = PdfDocument.load(await readFuseFile(fs, "/first.pdf"));
-    for (const [source,pw] of [["/locked-a","reader"],["/locked-b","second"]]) {
-      const bytes = copied.save({encrypt:{userPassword:pw,ownerPassword:"owner"}});
-      for (const backend of [fs,wasm.fs]) await writeFuseFile(backend, source,bytes);
-    }
-    const priorCopied = await Promise.all([fs,wasm.fs].map(backend=>readFuseFile(backend, "/copied.pdf")));
-    for (const pw of ["wrong","second"]) {
-      const cmd = "qpdf base.pdf --copy-attachments-from=locked-a --password=reader --prefix=a- -- "+
-        "--copy-attachments-from locked-b --prefix=b- --password="+pw+" -- copied.pdf";
-      const want = await shell.exec(cmd), got = await wasm.exec(cmd);
-      assert.equal(want.exitCode === 0,pw === "second",want.stderr);
-      assert.deepEqual([got.exitCode,got.stderr,got.stdoutBytes],[want.exitCode,want.stderr,want.stdoutBytes],cmd);
-      if (pw === "wrong") {
-        assert.deepEqual([got.exitCode,got.stdout,got.stderr],[2,"","qpdf: locked-b: invalid password\n"]);
-        for (const [i,backend] of [fs,wasm.fs].entries()) assert.deepEqual(await readFuseFile(backend, "/copied.pdf"),priorCopied[i]);
-      } else {
-        assert.deepEqual(await qpdfDocumentGraph(await readFuseFile(wasm.fs, "/copied.pdf")),await qpdfDocumentGraph(await readFuseFile(fs, "/copied.pdf")),cmd);
-      }
-    }
-    for (const backend of [fs,wasm.fs]) await assert.rejects(readFuseFile(backend, "/bad.pdf"));
+    assert.equal(wasm._companion,null);
   } finally {await wasm.dispose();}
 });
 

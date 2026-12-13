@@ -475,6 +475,9 @@ pub fn write_fuse_file_stream<'a>(
         let result: Result<(), String> = async {
             loop {
                 let chunk = std::future::poll_fn(|cx| {
+                    if let Err(error) = options.resolution.operation.check() {
+                        return std::task::Poll::Ready(Err(error));
+                    }
                     if cancel
                         .as_mut()
                         .is_some_and(|future| future.as_mut().poll(cx).is_ready())
@@ -494,6 +497,9 @@ pub fn write_fuse_file_stream<'a>(
         .await;
         let cleanup = std::future::poll_fn(|cx| {
             let closing = source.poll_close(cx);
+            if let Err(error) = options.resolution.operation.check() {
+                return std::task::Poll::Ready(Err(error));
+            }
             if cancel
                 .as_mut()
                 .is_some_and(|future| future.as_mut().poll(cx).is_ready())

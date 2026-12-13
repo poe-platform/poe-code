@@ -1129,6 +1129,127 @@ fn stream_output_consumes_incrementally_and_cancels_a_pending_source() {
 }
 
 #[test]
+fn streaming_output_rechecks_admission_before_empty_and_pending_pulls() {
+    use std::sync::{Arc, atomic::{AtomicBool, AtomicUsize, Ordering}};
+    use std::task::{Context, Poll, Waker};
+
+    struct Source {
+        pending: bool,
+        denied: Arc<AtomicBool>,
+        pulls: Arc<AtomicUsize>,
+        closes: Arc<AtomicUsize>,
+    }
+    impl FuseByteSource for Source {
+        fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> {
+            match self.pulls.fetch_add(1, Ordering::Relaxed) {
+                0 => Poll::Ready(Some(Ok(b"prefix".to_vec()))),
+                _ if self.pending => Poll::Pending,
+                1 => {
+                    self.denied.store(true, Ordering::Relaxed);
+                    Poll::Ready(Some(Ok(Vec::new())))
+                }
+                _ => Poll::Ready(None),
+            }
+        }
+        fn poll_close(&mut self, _: &mut Context<'_>) -> Poll<Result<(), String>> {
+            self.closes.fetch_add(1, Ordering::Relaxed);
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    for pending in [false, true] {
+        for owned in [false, true] {
+            let storage = MemoryVfs::new();
+            let fs = PartialFs::new(&storage);
+            let denied = Arc::new(AtomicBool::new(false));
+            let pulls = Arc::new(AtomicUsize::new(0));
+            let closes = Arc::new(AtomicUsize::new(0));
+            let check = || if denied.load(Ordering::Relaxed) {
+                Err("EFBIG: caller budget exhausted".into())
+            } else { Ok(()) };
+            let options = OpenFuseOutputOptions {
+                flag: FuseCreateFlag::WriteExclusive,
+                own_cleanup: owned,
+                resolution: ResolveFusePathOptions {
+                    operation: FuseOptions { check: Some(&check), ..Default::default() },
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let mut writing = write_fuse_file_stream(&fs, b"/file", Box::new(Source {
+                pending, denied: denied.clone(), pulls: pulls.clone(), closes: closes.clone(),
+            }), &options);
+            let mut cx = Context::from_waker(Waker::noop());
+            if pending {
+                assert!(writing.as_mut().poll(&mut cx).is_pending());
+                denied.store(true, Ordering::Relaxed);
+            }
+            let Poll::Ready(result) = writing.as_mut().poll(&mut cx) else {
+                panic!("pending producer ignored revoked admission");
+            };
+            assert_eq!(result.unwrap_err(), "EFBIG: caller budget exhausted");
+            assert_eq!(pulls.load(Ordering::Relaxed), 2, "producer polled after admission was revoked");
+            assert_eq!(closes.load(Ordering::Relaxed), 1);
+            assert_eq!(fs.flushes.load(Ordering::Relaxed), 0);
+            assert_eq!(fs.releases.load(Ordering::Relaxed), 1);
+            if owned {
+                assert!(stat_fuse_path(&storage.fuse(), b"/file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+            } else {
+                assert_eq!(run_fuse_future(read_fuse_file(&storage.fuse(), b"/file", &Default::default())).unwrap(), b"prefix");
+            }
+        }
+    }
+}
+
+#[test]
+fn streaming_output_rechecks_admission_while_closing_a_pending_source() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::task::{Context, Poll, Waker};
+
+    struct Source(Option<Vec<u8>>);
+    impl FuseByteSource for Source {
+        fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> {
+            Poll::Ready(self.0.take().map(Ok))
+        }
+        fn poll_close(&mut self, _: &mut Context<'_>) -> Poll<Result<(), String>> {
+            Poll::Pending
+        }
+    }
+    for owned in [false, true] {
+        let storage = MemoryVfs::new();
+        let fs = PartialFs::new(&storage);
+        let denied = AtomicBool::new(false);
+        let check = || if denied.load(Ordering::Relaxed) {
+            Err("EFBIG: caller budget exhausted".into())
+        } else { Ok(()) };
+        let options = OpenFuseOutputOptions {
+            flag: FuseCreateFlag::WriteExclusive,
+            own_cleanup: owned,
+            resolution: ResolveFusePathOptions {
+                operation: FuseOptions { check: Some(&check), ..Default::default() },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut writing = write_fuse_file_stream(&fs, b"/file", Box::new(Source(Some(b"prefix".to_vec()))), &options);
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(writing.as_mut().poll(&mut cx).is_pending());
+        denied.store(true, Ordering::Relaxed);
+        let Poll::Ready(result) = writing.as_mut().poll(&mut cx) else {
+            panic!("pending source close ignored revoked admission");
+        };
+        assert_eq!(result.unwrap_err(), "EFBIG: caller budget exhausted");
+        assert_eq!(fs.flushes.load(Ordering::Relaxed), 0);
+        assert_eq!(fs.releases.load(Ordering::Relaxed), 1);
+        if owned {
+            assert!(stat_fuse_path(&storage.fuse(), b"/file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        } else {
+            assert_eq!(run_fuse_future(read_fuse_file(&storage.fuse(), b"/file", &Default::default())).unwrap(), b"prefix");
+        }
+    }
+}
+
+#[test]
 fn cancellation_during_output_flush_skips_synchronization() {
     struct Source(Option<Vec<u8>>);
     impl FuseByteSource for Source {

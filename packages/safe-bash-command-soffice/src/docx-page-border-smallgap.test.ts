@@ -93,7 +93,7 @@ function checkPdf(pdf: PdfDocument, fixture: Reference["cases"][number], glyphs:
     assert.ok(Buffer.from(actual).equals(Buffer.from(expected)), `page ${index + 1}: resolved border ink must match the recorded WASM frame, including corners`);
   }
 }
-for (const style of ["thinThickSmallGap", "thickThinSmallGap", "thinThickMediumGap"]) {
+for (const style of ["thinThickSmallGap", "thickThinSmallGap", "thinThickMediumGap", "thickThinMediumGap"]) {
   const fixtures = new URL(`./fixtures/docx-page-border-${style.toLowerCase()}/`, import.meta.url);
   const reference: Reference = JSON.parse(readFileSync(new URL("reference.json", fixtures), "utf8"));
   for (const route of ["command", "sync"] as const) for (const fixture of reference.cases)
@@ -156,7 +156,7 @@ for (const style of ["thinThickSmallGap", "thickThinSmallGap", "thinThickMediumG
 
   it(`keeps ${style} page borders separate from table styles and validates their attributes`, () => {
     assert.throws(() => docxTableBorder(style, "24", "D02030"), {message: "Unsupported DOCX table border style"});
-    for (const unsupported of ["thickThinMediumGap", "triple", "wave"])
+    for (const unsupported of ["thinThickLargeGap", "triple", "wave"])
       assert.throws(() => docxPageBorder(unsupported, "24", "D02030", "12"));
     for (const size of ["", "1", "97", "8.5", "-8"])
       assert.throws(() => docxPageBorder(style, size, "D02030", "12"));

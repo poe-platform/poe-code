@@ -1,7 +1,7 @@
 import { docxTableBorder } from "./docx-table-borders.js";
 
 export const docxPageEdges = ["top", "left", "bottom", "right"] as const;
-export type DocxPageBorders = Partial<Record<typeof docxPageEdges[number], {width: number; color: string; space: number; shadow?: boolean; style?: NonNullable<ReturnType<typeof docxTableBorder>>["style"] | "thinThickSmallGap" | "thickThinSmallGap" | "thinThickMediumGap"}>> & {offsetFrom?: "page" | "text"; bounds?: Record<typeof docxPageEdges[number], number>};
+export type DocxPageBorders = Partial<Record<typeof docxPageEdges[number], {width: number; color: string; space: number; shadow?: boolean; style?: NonNullable<ReturnType<typeof docxTableBorder>>["style"] | "thinThickSmallGap" | "thickThinSmallGap" | "thinThickMediumGap" | "thickThinMediumGap"}>> & {offsetFrom?: "page" | "text"; bounds?: Record<typeof docxPageEdges[number], number>};
 
 export function validateDocxPageBorders(offset: string | undefined, display: string | undefined): "page" | "text" {
   if ((offset !== undefined && offset !== "page" && offset !== "text") || (display !== undefined && display !== "allPages"))
@@ -10,13 +10,13 @@ export function validateDocxPageBorders(offset: string | undefined, display: str
 }
 
 export function docxPageBorder(style: string | undefined, size: string | undefined, color: string | undefined, space: string | undefined, shadow?: string): DocxPageBorders["top"] {
-  const border = docxTableBorder(style === "thinThickSmallGap" || style === "thickThinSmallGap" || style === "thinThickMediumGap" ? "single" : style, size, color);
+  const border = docxTableBorder(style === "thinThickSmallGap" || style === "thickThinSmallGap" || style === "thinThickMediumGap" || style === "thickThinMediumGap" ? "single" : style, size, color);
   if (!border) return undefined;
   if (space !== undefined && (!space || space.length > 2 || [...space].some(char => char < "0" || char > "9") || Number(space) > 31))
     throw new Error("Invalid DOCX page border space");
   // Word's sz measures the thick component. The thin line and gap are each
   // half that width for medium gaps, or a fixed 15 twips for small gaps.
-  if (style === "thinThickSmallGap" || style === "thickThinSmallGap" || style === "thinThickMediumGap") return {...border, style, width: style === "thinThickMediumGap" ? border.width * 2 : border.width + 1.5, space: Number(space ?? 0), shadow: shadow === "1" || shadow === "true" || shadow === "on"};
+  if (style === "thinThickSmallGap" || style === "thickThinSmallGap" || style === "thinThickMediumGap" || style === "thickThinMediumGap") return {...border, style, width: style === "thinThickMediumGap" || style === "thickThinMediumGap" ? border.width * 2 : border.width + 1.5, space: Number(space ?? 0), shadow: shadow === "1" || shadow === "true" || shadow === "on"};
   return {...border, space: Number(space ?? 0), shadow: shadow === "1" || shadow === "true" || shadow === "on"};
 }
 
@@ -47,12 +47,12 @@ export function* docxPageBorderPaint(borders: DocxPageBorders | undefined, width
     if (!border) continue;
     const horizontal = edge === "top" || edge === "bottom";
     const stroke = {r: parseInt(border.color.slice(0, 2), 16) / 255, g: parseInt(border.color.slice(2, 4), 16) / 255, b: parseInt(border.color.slice(4, 6), 16) / 255};
-    if (border.style === "thinThickSmallGap" || border.style === "thickThinSmallGap" || border.style === "thinThickMediumGap") {
+    if (border.style === "thinThickSmallGap" || border.style === "thickThinSmallGap" || border.style === "thinThickMediumGap" || border.style === "thickThinMediumGap") {
       // Writer reverses the two components on the bottom/right edges. Centers
       // round to twips, with inclusive bounds on those two edges.
       const leading = edge === "top" || edge === "left";
-      const thickOutside = (border.style !== "thickThinSmallGap") === leading;
-      const gap = border.style === "thinThickMediumGap" ? border.width / 4 : 0.75;
+      const thickOutside = (border.style === "thinThickSmallGap" || border.style === "thinThickMediumGap") === leading;
+      const gap = border.style === "thinThickMediumGap" || border.style === "thickThinMediumGap" ? border.width / 4 : 0.75;
       const outer = thickOutside ? border.width - 2 * gap : gap;
       const inner = thickOutside ? gap : border.width - 2 * gap;
       for (const inside of [false, true]) {
@@ -62,7 +62,7 @@ export function* docxPageBorderPaint(borders: DocxPageBorders | undefined, width
         // Inner joins extend into the adjoining component, retaining Writer's
         // asymmetric corner coverage instead of cutting a uniform inner frame.
         const trim = (adjacent: DocxPageBorders["top"]) => !inside || !adjacent ? 0
-          : adjacent.style === "thinThickMediumGap" ? adjacent.width * (edge === "top" || edge === "right" ? 0.5 : 0.75)
+          : adjacent.style === "thinThickMediumGap" || adjacent.style === "thickThinMediumGap" ? adjacent.width * ((adjacent.style === "thinThickMediumGap") === (edge === "top" || edge === "right") ? 0.5 : 0.75)
           : adjacent.style === "thinThickSmallGap" || adjacent.style === "thickThinSmallGap"
             ? (adjacent.style === "thinThickSmallGap") === (edge === "top" || edge === "right") ? 1.5 : adjacent.width - 0.75
           : adjacent.style === "double" ? adjacent.width * 2 / 3 : adjacent.width;

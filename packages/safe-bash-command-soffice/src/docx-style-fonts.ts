@@ -53,7 +53,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     }
     return size;
   };
-  return (paragraph: XmlElement, run: XmlElement, tableBold?: boolean, tableColor?: XmlElement, tableSize?: string, tableItalic?: boolean, tableStrike?: boolean, tableUnderline?: XmlElement, automaticColor = "000000", tableDoubleStrike?: XmlElement, tableShadow?: boolean, tableSmallCaps?: boolean) => {
+  return (paragraph: XmlElement, run: XmlElement, tableBold?: boolean, tableColor?: XmlElement, tableSize?: string, tableItalic?: boolean, tableStrike?: boolean, tableUnderline?: XmlElement, automaticColor = "000000", tableDoubleStrike?: XmlElement, tableShadow?: boolean, tableSmallCaps?: boolean, tableOutline?: boolean) => {
     const paragraphStyle = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
     const properties = child(run, "rPr");
     const characterStyle = definitions.get(attribute(child(properties, "rStyle"), "val") ?? "");
@@ -65,6 +65,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
       if (name === "smallCaps" && tableSmallCaps !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableSmallCaps;
       if (name === "shadow" && tableShadow !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableShadow;
       if (name === "strike" && tableStrike !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableStrike;
+      if (name === "outline" && tableOutline !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableOutline;
       return direct ? enabled(direct) : inherited;
     };
     const fallbackSize = child(defaults, "sz");

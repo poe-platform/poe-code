@@ -1863,13 +1863,8 @@ export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "wi
   options: PdfRasterWindowOptions & { readonly signal?: AbortSignal } = {}, samplerCache: RetainedImageSamplerCache = {}): Promise<RgbaBitmap> {
   const scale = rasterWindowScale(page, window, options);
   const { signal } = options; signal?.throwIfAborted();
-  async function* cursor(): AsyncGenerator<PdfPaintOperation, void, void> {
-    const source = (typeof operations === "function" ? operations() : readStoredOperations(operations, signal, [
-      (page.origin?.[0] ?? 0) + window.x / scale,
-      (page.origin?.[1] ?? 0) + page.height - (window.y + window.height) / scale,
-      (page.origin?.[0] ?? 0) + (window.x + window.width) / scale,
-      (page.origin?.[1] ?? 0) + page.height - window.y / scale
-    ]))[Symbol.asyncIterator](); let failed = false, pulls = 0;
+  async function* cursor(operations: () => AsyncIterable<PdfPaintOperation>): AsyncGenerator<PdfPaintOperation, void, void> {
+    const source = operations()[Symbol.asyncIterator](); let failed = false, pulls = 0;
     try {
       while (true) {
         signal?.throwIfAborted();
@@ -1882,12 +1877,20 @@ export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "wi
     finally { try { await source.return?.(); } catch (error) { if (!failed) await Promise.reject(error); } }
   }
   const input: RasterOperationInput = { requested: false, next: undefined, compositing: typeof operations !== "function" && !!(operations.effects & 1) };
-  if (!options.transparent && typeof operations === "function") for await (const operation of cursor()) {
+  if (!options.transparent && typeof operations === "function") for await (const operation of cursor(operations)) {
     if (hasCompositingEffects([operation])) { input.compositing = true; break; }
   }
   const list: PdfDisplayList = { ...page, pageIndex: 0, rotation: 0, glyphs: [], paths: [], images: [], annotations: [], operations: [] };
   const images: RasterImageInput = {signal};
-  const source = cursor(), work = renderDisplayListLayerSteps(list, options, scale, undefined, window, input, images);
+  // Stored replay already checks cancellation and owns its borrowed buffers.
+  // Pull it directly; the raster driver below checks again before painting.
+  const source = typeof operations === "function" ? cursor(operations) : readStoredOperations(operations, signal, [
+    (page.origin?.[0] ?? 0) + window.x / scale,
+    (page.origin?.[1] ?? 0) + page.height - (window.y + window.height) / scale,
+    (page.origin?.[0] ?? 0) + (window.x + window.width) / scale,
+    (page.origin?.[1] ?? 0) + page.height - window.y / scale
+  ]);
+  const work = renderDisplayListLayerSteps(list, options, scale, undefined, window, input, images);
   let failed = false, ticks = 0, samples = 0, yieldedAt = -Infinity, sinceYield = 0;
   try {
     let step = work.next();
@@ -1922,7 +1925,7 @@ export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "wi
     }
     return step.value;
   } catch (error) { failed = true; throw error; }
-  finally { work.return(undefined as never); await source.return().catch(error => { if (!failed) throw error; }); }
+  finally { work.return(undefined as never); await source.return(undefined).catch(error => { if (!failed) throw error; }); }
 }
 
 export function *renderDisplayListToBitmapSteps(

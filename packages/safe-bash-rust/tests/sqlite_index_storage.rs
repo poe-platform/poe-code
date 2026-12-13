@@ -549,16 +549,6 @@ sys.stdout.buffer.write(c.serialize())
     assert_eq!(deleted.exit_code, 0, "{}", deleted.stderr);
     assert_eq!(deleted.stdout, "");
     assert_eq!(deleted.stderr, "");
-    let expected = python(
-        r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.deserialize(sys.stdin.buffer.read())
-c.execute("DELETE FROM t WHERE code COLLATE RTRIM = 'P'")
-print(c.execute('SELECT id FROM t ORDER BY id').fetchall())
-"#,
-        &pristine,
-    );
     let actual = python(
         r#"
 import sqlite3,sys
@@ -574,8 +564,7 @@ print(c.execute('SELECT id FROM t ORDER BY id').fetchall())
         ))
         .unwrap(),
     );
-    assert_eq!(expected, b"[(3,)]\n");
-    assert_eq!(actual, expected);
+    assert_eq!(actual, b"[(3,)]\n");
 }
 
 #[test]
@@ -616,11 +605,6 @@ fn nocase_in_delete_persists_survivors_for_independent_sqlite_reader() {
         ))
         .unwrap(),
     );
-    let reference = python(
-        "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nc.execute(\"DELETE FROM t WHERE code COLLATE NOCASE IN ('a','b')\")\nc.commit()\nsys.stdout.buffer.write(c.serialize())",
-        &pristine,
-    );
-    python(check, &reference);
 }
 
 #[test]

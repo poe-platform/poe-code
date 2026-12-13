@@ -87,14 +87,14 @@ export function docxBidiText<T extends Pick<Style, "math" | "citationSize" | "fo
     }
     // Neutral spaces retain the preceding script across character-property
     // boundaries, even when bidi resolves them LTR. Use the current run's
-    // authored complex face/size, preserving omitted-font fallback metrics.
+    // resolved complex face/size, including language-specific defaults.
     const complexScript: boolean = isComplexScript(cp) || char === " " && !!selected[rendered.length - 1]?.complexScript;
-    const complex = isComplexScript(cp) || char === " " && complexScript && (style?.fontFamilyCs === "DejaVu Sans" || style === selected[rendered.length - 1]?.style && style?.sizeCs !== undefined && style.sizeCs !== (style.size ?? (heading ? 18 : 11)));
+    const complex = isComplexScript(cp) || char === " " && complexScript && (style?.fontFamilyCs === "DejaVu Sans" || style?.fontFamilyCs === "Noto Sans" || style === selected[rendered.length - 1]?.style && style?.sizeCs !== undefined && style.sizeCs !== (style.size ?? (heading ? 18 : 11)));
     const hebrew: boolean = cp >= 0x590 && cp <= 0x5ff || char === " " && complex && previousHebrew && style === previousStyle;
     previousHebrew = hebrew; previousStyle = style;
     const display = style?.smallCaps ? docxDisplayUppercase(char, style.turkishCase) : char;
     const bold = style?.bold ?? heading, italic = !!style?.italic;
-    const simple = complex || control(cp) ? docxEmbeddedFont(hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily) : docxPdfFont(display, bold, italic, style?.fontFamily);
+    const simple = complex && char === " " && style?.fontFamilyCs === "Noto Sans" ? docxEmbeddedFont("Regular", "Noto Sans") : complex || control(cp) ? docxEmbeddedFont(hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily) : docxPdfFont(display, bold, italic, style?.fontFamily);
     const font = typeof simple !== "string" ? simple : simple === "standard"
       ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : docxEmbeddedFont("Unicode", style?.fontFamily);
     for (const character of display) {
@@ -159,10 +159,10 @@ export function docxBidiText<T extends Pick<Style, "math" | "citationSize" | "fo
         && (style?.fontFamilyCs === "DejaVu Sans" || style?.sizeCs !== undefined && style.sizeCs !== (style.size ?? (heading ? 18 : 11)));
       // Neutral spaces inside a resolved RTL segment use its authored CTL face,
       // including the logical space before Hebrew/Arabic. Keep omitted-font fallback.
-      const rtlSpace = char === " " && level % 2 === 1 && style?.fontFamilyCs === "DejaVu Sans";
+      const rtlSpace = char === " " && level % 2 === 1 && (style?.fontFamilyCs === "DejaVu Sans" || style?.fontFamilyCs === "Noto Sans");
       if (!item.font || item.complexScript || control(char.codePointAt(0)!)
         || !(rtlSpace || trailing || char !== " " && level > 0 && arabic && !latin)) continue;
-      item.font = docxEmbeddedFont(rtlSpace && hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily);
+      item.font = char === " " && style?.fontFamilyCs === "Noto Sans" ? docxEmbeddedFont("Regular", "Noto Sans") : docxEmbeddedFont(rtlSpace && hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily);
       item.size = docxScript(style?.sizeCs ?? style?.size ?? (heading ? 18 : 11), style?.verticalAlign,
         style?.bold ?? heading, !!style?.italic, style?.fontFamily).size;
       item.skew = !(rtlSpace && hebrew) && style?.italicCs ? 0.3462535606 : 0;

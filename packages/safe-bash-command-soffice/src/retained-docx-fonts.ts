@@ -4,13 +4,13 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { RetainedSofficeContext } from "./retained-input.js";
 
 /** Retain the rendering family and source-name span per run in caller storage. */
-export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, theme?: OfficeXml): Promise<{runs: IntegerTable; paragraphStyles: IntegerTable} | undefined> {
+export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, theme?: OfficeXml): Promise<{runs: IntegerTable; runsCs: IntegerTable; paragraphStyles: IntegerTable} | undefined> {
   let found = false;
   for (const source of [xml, styles]) if (source) {
-    for await (const ignored of source.elements(0, source.count, ["rFonts"], true, true)) { found = true; break; }
+    for await (const ignored of source.elements(0, source.count, ["rFonts", "lang"], true, true)) { found = true; break; }
   }
   if (!found) return undefined;
-  const fonts = new IntegerTable(storage), paragraphStyles = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
+  const fonts = new IntegerTable(storage), runsCs = new IntegerTable(storage), paragraphStyles = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const value = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     const range = await owner.attribute(element, name);
     if (!range) return undefined;
@@ -29,17 +29,26 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     return {position, size: bytes.length};
   };
   type Font = {family: DocxFontFamily; source: {position: number; size: number}};
-  const properties = async (owner: OfficeXml, element: OfficeElement): Promise<Font | undefined> => {
-    for await (const property of owner.elements(element.open + 1, element.end, ["rPr"]))
+  type Properties = {western?: Font; complex?: {position: number; size: number}; language?: string};
+  const properties = async (owner: OfficeXml, element: OfficeElement): Promise<Properties> => {
+    const result: Properties = {};
+    for await (const property of owner.elements(element.open + 1, element.end, ["rPr"])) {
       for await (const font of owner.elements(property.open + 1, property.end, ["rFonts"], true)) {
         const ascii = docxThemeFont(await value(owner, font, "asciiTheme"), await value(owner, font, "ascii"), themeFonts);
         const hAnsi = docxThemeFont(await value(owner, font, "hAnsiTheme"), await value(owner, font, "hAnsi"), themeFonts);
         const family = docxRunFont(ascii, hAnsi);
-        return family ? {family, source: await key((ascii ?? hAnsi)!.trim())} : undefined;
+        if (family) result.western = {family, source: await key((ascii ?? hAnsi)!.trim())};
+        const complex = await value(owner, font, "cs");
+        if (complex !== undefined) result.complex = await key(complex);
       }
-    return undefined;
+      for await (const language of owner.elements(property.open + 1, property.end, ["lang"], true)) {
+        const complex = await value(owner, language, "bidi");
+        if (complex !== undefined) result.language = complex;
+      }
+    }
+    return result;
   };
-  let defaults: Font | undefined, paragraphStyle: OfficeElement | undefined, characterStyle: OfficeElement | undefined, count = 0;
+  let defaults: Properties = {}, paragraphStyle: OfficeElement | undefined, characterStyle: OfficeElement | undefined, count = 0;
   if (styles) {
     for await (const fallback of styles.elements(0, styles.count, ["rPrDefault"])) defaults = await properties(styles, fallback);
     for await (const style of styles.elements(0, styles.count, ["style"])) {
@@ -60,34 +69,43 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     return undefined;
   };
   const inherit = async (style: OfficeElement | undefined) => {
-    let family: Font | undefined;
+    let resolved: Properties = {};
     for (let visited = 0; style && styles; visited++) {
       context.signal.throwIfAborted();
       if (visited >= count) throw new Error("Invalid DOCX style inheritance cycle");
-      family ??= await properties(styles, style);
+      resolved = {...await properties(styles, style), ...resolved};
       style = await lookup(styles, style, "basedOn");
     }
-    return family;
+    return resolved;
   };
-  const defaultFont = await inherit(paragraphStyle) ?? defaults;
+  const defaultFont = (await inherit(paragraphStyle)).western ?? defaults.western;
+  let fallbackCs: {position: number; size: number} | undefined;
   if (defaultFont) await fonts.set(0n, BigInt(docxFontFamilies.indexOf(defaultFont.family) + 1));
   for await (const paragraph of xml.elements(0, xml.count, ["p"], true)) {
-    const paragraphFont = await inherit(await lookup(xml, paragraph, "pStyle") ?? paragraphStyle) ?? defaults;
+    const paragraphProperties = {...defaults, ...await inherit(await lookup(xml, paragraph, "pStyle") ?? paragraphStyle)};
+    const paragraphFont = paragraphProperties.western;
     if (paragraphFont) {
       await paragraphStyles.set(BigInt(paragraph.first * 3 + 1), BigInt(paragraphFont.source.position));
       await paragraphStyles.set(BigInt(paragraph.first * 3 + 2), BigInt(paragraphFont.source.size));
     }
     let markFont = paragraphFont;
     for await (const propertiesElement of xml.elements(paragraph.open + 1, paragraph.end, ["pPr"]))
-      markFont = await properties(xml, propertiesElement) ?? paragraphFont;
+      markFont = (await properties(xml, propertiesElement)).western ?? paragraphFont;
     if (markFont) {
       await fonts.set(BigInt(paragraph.first * 3), BigInt(docxFontFamilies.indexOf(markFont.family) + 1));
       await fonts.set(BigInt(paragraph.first * 3 + 1), BigInt(markFont.source.position));
       await fonts.set(BigInt(paragraph.first * 3 + 2), BigInt(markFont.source.size));
     }
     for await (const run of xml.elements(paragraph.open + 1, paragraph.end, ["r", "oMath", "oMathPara"])) {
-      const inherited = await inherit(await lookup(xml, run, "rStyle") ?? characterStyle) ?? paragraphFont;
-      const font = await properties(xml, run) ?? inherited;
+      const resolved = {...paragraphProperties, ...await inherit(await lookup(xml, run, "rStyle") ?? characterStyle), ...await properties(xml, run)};
+      const font = resolved.western;
+      // Keep CTL family independent of Western rFonts attributes. Only the
+      // qualified ar-SA default resolves to the bundled Noto Sans regular face.
+      const complex = resolved.complex ?? (resolved.language?.toLowerCase() === "ar-sa" ? fallbackCs ??= await key("Noto Sans") : undefined);
+      if (complex) {
+        await runsCs.set(BigInt(run.first * 2), BigInt(complex.position));
+        await runsCs.set(BigInt(run.first * 2 + 1), BigInt(complex.size));
+      }
       if (font) {
         await fonts.set(BigInt(run.first * 3), BigInt(docxFontFamilies.indexOf(font.family) + 1));
         await fonts.set(BigInt(run.first * 3 + 1), BigInt(font.source.position));
@@ -95,5 +113,5 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
       }
     }
   }
-  return {runs: fonts, paragraphStyles};
+  return {runs: fonts, runsCs, paragraphStyles};
 }

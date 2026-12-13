@@ -1,0 +1,314 @@
+{
+  "original": {
+    "firstBaseline": 708.75,
+    "lastBaseline": 691.9,
+    "followingBaseline": 665.15,
+    "arabic": [
+      {
+        "text": "م",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 345,
+        "advance": 7.428,
+        "bounds": [
+          -0.177871593,
+          7.571928611,
+          -2.8828125,
+          4.423828125
+        ]
+      },
+      {
+        "text": "لا",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 352.344,
+        "advance": 7.152,
+        "bounds": [
+          0.868095953,
+          8.77599926,
+          -0.1171875,
+          9.1171875
+        ]
+      },
+      {
+        "text": "س",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 359.496,
+        "advance": 10.044,
+        "bounds": [
+          -0.1171875,
+          10.580215842,
+          -0.169921875,
+          4.39453125
+        ]
+      }
+    ],
+    "afterX": 376.1,
+    "space": {
+      "text": " ",
+      "font": "NotoSans-Regular",
+      "size": 11,
+      "x": 373.25,
+      "advance": 2.86
+    }
+  },
+  "no-leading-space": {
+    "firstBaseline": 708.75,
+    "lastBaseline": 692.55,
+    "followingBaseline": 666.35,
+    "arabic": [
+      {
+        "text": "م",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 345,
+        "advance": 7.428,
+        "bounds": [
+          -0.177871593,
+          7.571928611,
+          -2.8828125,
+          4.423828125
+        ]
+      },
+      {
+        "text": "لا",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 352.344,
+        "advance": 7.152,
+        "bounds": [
+          0.868095953,
+          8.77599926,
+          -0.1171875,
+          9.1171875
+        ]
+      },
+      {
+        "text": "س",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 359.496,
+        "advance": 10.044,
+        "bounds": [
+          -0.1171875,
+          10.580215842,
+          -0.169921875,
+          4.39453125
+        ]
+      }
+    ],
+    "afterX": 373.25,
+    "space": null
+  },
+  "no-after": {
+    "firstBaseline": 708.75,
+    "lastBaseline": 692.55,
+    "followingBaseline": 666.35,
+    "arabic": [
+      {
+        "text": "م",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 345,
+        "advance": 7.428,
+        "bounds": [
+          -0.177871593,
+          7.571928611,
+          -2.8828125,
+          4.423828125
+        ]
+      },
+      {
+        "text": "لا",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 352.344,
+        "advance": 7.152,
+        "bounds": [
+          0.868095953,
+          8.77599926,
+          -0.1171875,
+          9.1171875
+        ]
+      },
+      {
+        "text": "س",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 359.496,
+        "advance": 10.044,
+        "bounds": [
+          -0.1171875,
+          10.580215842,
+          -0.169921875,
+          4.39453125
+        ]
+      }
+    ],
+    "afterX": null,
+    "space": null
+  },
+  "explicit-dejavu": {
+    "firstBaseline": 708.75,
+    "lastBaseline": 692.55,
+    "followingBaseline": 666.35,
+    "arabic": [
+      {
+        "text": "م",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 345,
+        "advance": 7.428,
+        "bounds": [
+          -0.177871593,
+          7.571928611,
+          -2.8828125,
+          4.423828125
+        ]
+      },
+      {
+        "text": "لا",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 352.344,
+        "advance": 7.152,
+        "bounds": [
+          0.868095953,
+          8.77599926,
+          -0.1171875,
+          9.1171875
+        ]
+      },
+      {
+        "text": "س",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 359.496,
+        "advance": 10.044,
+        "bounds": [
+          -0.1171875,
+          10.580215842,
+          -0.169921875,
+          4.39453125
+        ]
+      }
+    ],
+    "afterX": 376.75,
+    "space": {
+      "text": " ",
+      "font": "DejaVuSans",
+      "size": 11,
+      "x": 373.25,
+      "advance": 3.487
+    }
+  },
+  "explicit-noto": {
+    "firstBaseline": 708.75,
+    "lastBaseline": 691.9,
+    "followingBaseline": 665.15,
+    "arabic": [
+      {
+        "text": "م",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 345,
+        "advance": 7.428,
+        "bounds": [
+          -0.177871593,
+          7.571928611,
+          -2.8828125,
+          4.423828125
+        ]
+      },
+      {
+        "text": "لا",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 352.344,
+        "advance": 7.152,
+        "bounds": [
+          0.868095953,
+          8.77599926,
+          -0.1171875,
+          9.1171875
+        ]
+      },
+      {
+        "text": "س",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 359.496,
+        "advance": 10.044,
+        "bounds": [
+          -0.1171875,
+          10.580215842,
+          -0.169921875,
+          4.39453125
+        ]
+      }
+    ],
+    "afterX": 376.1,
+    "space": {
+      "text": " ",
+      "font": "NotoSans-Regular",
+      "size": 11,
+      "x": 373.25,
+      "advance": 2.86
+    }
+  },
+  "default-cs12": {
+    "firstBaseline": 708.75,
+    "lastBaseline": 690.6,
+    "followingBaseline": 663.4,
+    "arabic": [
+      {
+        "text": "م",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 345,
+        "advance": 7.428,
+        "bounds": [
+          -0.177871593,
+          7.571928611,
+          -2.8828125,
+          4.423828125
+        ]
+      },
+      {
+        "text": "لا",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 352.344,
+        "advance": 7.152,
+        "bounds": [
+          0.868095953,
+          8.77599926,
+          -0.1171875,
+          9.1171875
+        ]
+      },
+      {
+        "text": "س",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 359.496,
+        "advance": 10.044,
+        "bounds": [
+          -0.1171875,
+          10.580215842,
+          -0.169921875,
+          4.39453125
+        ]
+      }
+    ],
+    "afterX": 376.35,
+    "space": {
+      "text": " ",
+      "font": "NotoSans-Regular",
+      "size": 12,
+      "x": 373.25,
+      "advance": 3.12
+    }
+  }
+}

@@ -1248,8 +1248,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         if (end > first && units + space + next > lineMaximum(firstLine)) break;
         // Separators can select a different complex-script face or size from
-        // either word. Include their font boxes only when the gap fits this line.
-        if (bidi && end > first) {
+        // either word. Writer ignores blank portions on the first paragraph
+        // line (SwLineLayout::CalcLine), but includes them on wrapped lines.
+        if (bidi && !firstLine && end > first) {
           const gapStart = Number(await words.get(BigInt(end * 9 + 6)));
           const wordStart = Number(await words.get(BigInt(end * 9)));
           for (let byte = gapStart; byte < wordStart; byte++) {

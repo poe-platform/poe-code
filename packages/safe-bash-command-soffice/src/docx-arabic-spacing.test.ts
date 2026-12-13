@@ -80,7 +80,7 @@ for (const route of ["command", "file", "async", "sync"] as const) test(`mixed A
             else assert.equal(value, before);
           }
         }
-        assert.equal(g.advanceWidth, original.advanceWidth, "tracking does not stretch glyph geometry");
+        assert.ok(Math.abs(g.advanceWidth - original.advanceWidth) < 1e-9, "tracking does not stretch glyph geometry");
         assert.equal(g.matrix[5], original.matrix[5], "neighboring baselines stay fixed");
       }
     }

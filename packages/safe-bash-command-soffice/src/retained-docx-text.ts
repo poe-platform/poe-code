@@ -222,22 +222,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   };
   const runStyle = async (run: OfficeElement) => {
     let bold = false, italic = false, strike: boolean | "double" = false, underline = 0, size: number | undefined;
-    let fontFamilyCs: string | undefined;
     let color: string | undefined, underlineColor: string | undefined;
     let highlight = false;
     let verticalAlign: "superscript" | "subscript" | undefined;
     let position: number | undefined;
     for await (const properties of xml.elements(run.open + 1, run.end, ["rPr"])) {
-      for await (const property of xml.elements(properties.open + 1, properties.end, ["b", "i", "vertAlign", "sz", ...(documentBlocks ? ["rFonts", "highlight", "color", "u", "strike", "dstrike", "position"] : [])], true)) {
-        if (await xml.name(property.name) === "rFonts") {
-          const family = await xml.attribute(property, "cs");
-          if (family) {
-            if (family.length > 128) throw new Error("Unsupported DOCX run font attribute");
-            fontFamilyCs = "";
-            for await (const bytes of xml.xml.value(family, true)) fontFamilyCs += new TextDecoder().decode(bytes);
-          }
-          continue;
-        }
+      for await (const property of xml.elements(properties.open + 1, properties.end, ["b", "i", "vertAlign", "sz", ...(documentBlocks ? ["highlight", "color", "u", "strike", "dstrike", "position"] : [])], true)) {
         const value = await xml.attribute(property, "val");
         if (await xml.name(property.name) === "u") {
           let setting: string | undefined;
@@ -306,7 +296,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         else verticalAlign = setting === "superscript" || setting === "subscript" ? setting : undefined;
       }
     }
-    return {fontFamilyCs, bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size, position};
+    return {bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size, position};
   };
   let outlineLevels: Awaited<ReturnType<typeof retainDocxOutline>> | undefined;
   let tableProperties: Awaited<ReturnType<typeof retainDocxTableProperties>> | undefined;
@@ -475,7 +465,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           fontFamily = (math || current) && fonts ? docxFontFamilies[Number(await fonts.runs.get(BigInt((math ? run : current!).first * 3))) - 1] : undefined;
           sourceFontPosition = current && fonts ? Number(await fonts.runs.get(BigInt(current.first * 3 + 1)) ?? 0n) : 0;
           sourceFontSize = current && fonts ? Number(await fonts.runs.get(BigInt(current.first * 3 + 2)) ?? 0n) : 0;
-          if (current) ({fontFamilyCs, bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size, position} = await runStyle(current));
+          if (current) ({bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size, position} = await runStyle(current));
+          if (current && fonts) {
+            const position = Number(await fonts.runsCs.get(BigInt(current.first * 2)) ?? 0n);
+            const size = Number(await fonts.runsCs.get(BigInt(current.first * 2 + 1)) ?? 0n);
+            if (size) fontFamilyCs = new TextDecoder().decode(await storage.read(position, size));
+          }
         }
         if (inherited & 8n) {
           bold = Boolean(inherited & 2n); italic = Boolean(inherited & 4n);

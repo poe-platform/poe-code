@@ -64,16 +64,20 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false) {
     };
     const fallbackSize = child(defaults, "sz");
     const size = inheritSize(characterStyle) ?? inheritSize(paragraphStyle) ?? (fallbackSize ? docxRunSize(attribute(fallbackSize, "val") ?? "") : undefined);
-    const inheritedProperty = (style: XmlElement | undefined, name: string): XmlElement | undefined => {
+    const inheritedProperty = (style: XmlElement | undefined, name: string, field?: string): XmlElement | undefined => {
       for (let count = 0; style; count++) {
         if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
         const property = child(child(style, "rPr"), name);
-        if (property && (name !== "lang" || attribute(property, "val") !== undefined) && (name !== "highlight" || attribute(style, "type") === "paragraph")) return property;
+        if (property && (!field || attribute(property, field) !== undefined) && (name !== "highlight" || attribute(style, "type") === "paragraph")) return property;
         style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
       }
       return undefined;
     };
-    const language = attribute(child(properties, "lang"), "val") ?? attribute(inheritedProperty(characterStyle, "lang"), "val") ?? attribute(inheritedProperty(paragraphStyle, "lang"), "val") ?? attribute(child(defaults, "lang"), "val");
+    const language = attribute(child(properties, "lang"), "val") ?? attribute(inheritedProperty(characterStyle, "lang", "val"), "val") ?? attribute(inheritedProperty(paragraphStyle, "lang", "val"), "val") ?? attribute(child(defaults, "lang"), "val");
+    const complexLanguage = attribute(child(properties, "lang"), "bidi") ?? attribute(inheritedProperty(characterStyle, "lang", "bidi"), "bidi") ?? attribute(inheritedProperty(paragraphStyle, "lang", "bidi"), "bidi") ?? attribute(child(defaults, "lang"), "bidi");
+    // Qualified for the pinned Writer WASM's ar-SA defaults; Western fonts
+    // and unsupported/unspecified CTL locales keep their existing selection.
+    const fontFamilyCs = pdf ? attribute(child(properties, "rFonts"), "cs") ?? attribute(inheritedProperty(characterStyle, "rFonts", "cs"), "cs") ?? attribute(inheritedProperty(paragraphStyle, "rFonts", "cs"), "cs") ?? attribute(child(defaults, "rFonts"), "cs") ?? (complexLanguage?.toLowerCase() === "ar-sa" ? "Noto Sans" : undefined) : undefined;
     const complexSize = pdf ? child(properties, "szCs") ?? inheritedProperty(characterStyle, "szCs") ?? inheritedProperty(paragraphStyle, "szCs") ?? child(defaults, "szCs") : undefined;
     const sizeCs = complexSize ? docxRunSize(attribute(complexSize, "val") ?? "") : undefined;
     const color = pdf ? child(properties, "color") ?? inheritedProperty(characterStyle, "color") ?? inheritedProperty(paragraphStyle, "color") ?? child(defaults, "color") : undefined;
@@ -91,6 +95,6 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false) {
     const alignment = child(properties, "vertAlign") ?? inheritedProperty(characterStyle, "vertAlign") ?? inheritedProperty(paragraphStyle, "vertAlign") ?? child(defaults, "vertAlign");
     const value = attribute(alignment, "val");
     const verticalAlign: "superscript" | "subscript" | undefined = value === "superscript" || value === "subscript" ? value : undefined;
-    return {hidden: pdf && resolve("vanish"), turkishCase: language?.toLowerCase().split("-")[0] === "tr", fontFamilyCs: pdf ? attribute(child(properties, "rFonts"), "cs") : undefined, italicCs: pdf && resolve("iCs"), sizeCs, boldCs: pdf && resolve("bCs"), border: docxRunBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"), attribute(border, "space")), shadow: pdf && resolve("shadow"), imprint: pdf && resolve("imprint"), emboss: pdf && resolve("emboss"), shading: background, emphasis: emphasis ? Math.max(0, ["none", "dot", "circle", "comma", "underDot"].indexOf(attribute(emphasis, "val") ?? "")) : undefined, size, outline: pdf && resolve("outline"), horizontalScale: scale ? docxRunScale(attribute(scale, "val") ?? "") : undefined, characterSpacing: spacing ? docxRunSpacing(attribute(spacing, "val") ?? "") : undefined, verticalAlign, underline: underline ? docxRunUnderline(attribute(underline, "val")) : 0, highlight: highlight ? docxNoteHighlight(attribute(highlight, "val")) : undefined, color: color ? docxRunColor(attribute(color, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(color, name) !== undefined)) : undefined, strike: doubleStrike && docxRunStrike("dstrike", attribute(doubleStrike, "val")) ? "double" as const : resolve("strike"), bold: resolve("b"), italic: resolve("i"), caps: resolve("caps"), smallCaps: resolve("smallCaps") && !resolve("caps")};
+    return {hidden: pdf && resolve("vanish"), turkishCase: language?.toLowerCase().split("-")[0] === "tr", fontFamilyCs, italicCs: pdf && resolve("iCs"), sizeCs, boldCs: pdf && resolve("bCs"), border: docxRunBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"), attribute(border, "space")), shadow: pdf && resolve("shadow"), imprint: pdf && resolve("imprint"), emboss: pdf && resolve("emboss"), shading: background, emphasis: emphasis ? Math.max(0, ["none", "dot", "circle", "comma", "underDot"].indexOf(attribute(emphasis, "val") ?? "")) : undefined, size, outline: pdf && resolve("outline"), horizontalScale: scale ? docxRunScale(attribute(scale, "val") ?? "") : undefined, characterSpacing: spacing ? docxRunSpacing(attribute(spacing, "val") ?? "") : undefined, verticalAlign, underline: underline ? docxRunUnderline(attribute(underline, "val")) : 0, highlight: highlight ? docxNoteHighlight(attribute(highlight, "val")) : undefined, color: color ? docxRunColor(attribute(color, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(color, name) !== undefined)) : undefined, strike: doubleStrike && docxRunStrike("dstrike", attribute(doubleStrike, "val")) ? "double" as const : resolve("strike"), bold: resolve("b"), italic: resolve("i"), caps: resolve("caps"), smallCaps: resolve("smallCaps") && !resolve("caps")};
   };
 }

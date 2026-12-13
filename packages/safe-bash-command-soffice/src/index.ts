@@ -1488,6 +1488,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             natural = Math.max(natural, textAscent + textDescent, (math.ascent + math.descent) * docxMathSize);
           }
           for (const glyph of shaped.glyphs) {
+            // Writer ignores blank-only portions for the first paragraph line.
+            // Their selected CTL metrics still affect subsequent wrapped lines.
+            if (lineIndex === 0 && glyph.unicode === " ") continue;
             const lineSize = glyph.citationSize ?? glyph.size;
             const emphasis = glyph.style?.emphasis ? docxEmphasisMetrics(glyph.style.emphasis, glyph.size, false, false, undefined, glyph.font) : undefined;
             const a = emphasis?.ascent ?? docxParagraphAscent(lineSize, false, false, undefined, glyph.font);

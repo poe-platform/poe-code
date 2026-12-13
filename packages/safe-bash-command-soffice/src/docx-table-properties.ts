@@ -200,15 +200,9 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     if (wholeHangingIndent !== undefined) hangingIndents[0] ??= wholeHangingIndent;
     if (italic) italicRegions[0] ??= [undefined, "1", "true", "on"].includes(attribute(italic, "val"));
     if (wholeJustification !== undefined) justifications[0] ??= wholeJustification;
-    const flag = attribute(look, "firstRow");
-    const firstRow = flag === undefined ? (Number.parseInt(attribute(look, "val") ?? "0", 16) & 0x20) !== 0 : ["1", "true", "on"].includes(flag);
-    const lastFlag = attribute(look, "lastRow");
-    const lastRow = lastFlag === undefined ? (Number.parseInt(attribute(look, "val") ?? "0", 16) & 0x40) !== 0 : ["1", "true", "on"].includes(lastFlag);
-    const columnFlag = attribute(look, "firstColumn");
-    const firstColumn = columnFlag === undefined ? (Number.parseInt(attribute(look, "val") ?? "0", 16) & 0x80) !== 0 : ["1", "true", "on"].includes(columnFlag);
-    const lastColumnFlag = attribute(look, "lastColumn");
-    const lastColumn = lastColumnFlag === undefined ? (Number.parseInt(attribute(look, "val") ?? "0", 16) & 0x100) !== 0 : ["1", "true", "on"].includes(lastColumnFlag);
     const mask = docxTableLook(attribute(look, "val"), attribute(look, "firstRow"), attribute(look, "lastRow"), attribute(look, "noHBand"), attribute(look, "firstColumn"), attribute(look, "lastColumn"), attribute(look, "noVBand"));
+    const firstRow = (mask & 0x20) !== 0, lastRow = (mask & 0x40) !== 0;
+    const firstColumn = (mask & 0x80) !== 0, lastColumn = (mask & 0x100) !== 0;
     const rows = table.children.filter(child => child.localName === "tr");
     if (size !== undefined) regionalSizes[0] ??= size;
     if (bold !== undefined) regionalBolds[0] ??= bold;

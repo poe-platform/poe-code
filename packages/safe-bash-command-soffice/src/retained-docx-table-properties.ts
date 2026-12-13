@@ -173,22 +173,12 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
   const properties = async (owner: OfficeXml, element: OfficeElement) => {
     const borders: DocxTableBorders = {};
     let indent: number | undefined, alignment: string | undefined, margin: number | undefined, border: number | undefined;
-    let bidiVisual: boolean | undefined, look: number | undefined, firstColumn: boolean | undefined, lastColumn: boolean | undefined;
-    let top: number | undefined, bottom: number | undefined, right: number | undefined, firstRow: boolean | undefined, lastRow: boolean | undefined;
+    let bidiVisual: boolean | undefined, look: number | undefined;
+    let top: number | undefined, bottom: number | undefined, right: number | undefined;
     for await (const group of owner.elements(element.open + 1, element.end, ["tblPr", "tr", "tblStylePr"], true)) {
       if (await owner.name(group.name) !== "tblPr") break;
       for await (const property of owner.elements(group.open + 1, group.end, ["tblInd", "jc", "tblCellMar", "tblBorders", "tblPrChange", "tblLook", "bidiVisual"], true)) {
         const name = await owner.name(property.name);
-        if (name === "tblLook") {
-          const flag = await value(owner, property, "firstRow"), mask = await value(owner, property, "val");
-          const columnFlag = await value(owner, property, "firstColumn");
-          firstColumn = columnFlag === undefined ? (Number.parseInt(mask ?? "0", 16) & 0x80) !== 0 : ["1", "true", "on"].includes(columnFlag);
-          firstRow = flag === undefined ? (Number.parseInt(mask ?? "0", 16) & 0x20) !== 0 : ["1", "true", "on"].includes(flag);
-          const lastFlag = await value(owner, property, "lastRow");
-          lastRow = lastFlag === undefined ? (Number.parseInt(mask ?? "0", 16) & 0x40) !== 0 : ["1", "true", "on"].includes(lastFlag);
-          const lastColumnFlag = await value(owner, property, "lastColumn");
-          lastColumn = lastColumnFlag === undefined ? (Number.parseInt(mask ?? "0", 16) & 0x100) !== 0 : ["1", "true", "on"].includes(lastColumnFlag);
-        }
         if (name === "tblLook") look = docxTableLook(await value(owner, property, "val"), await value(owner, property, "firstRow"), await value(owner, property, "lastRow"), await value(owner, property, "noHBand"), await value(owner, property, "firstColumn"), await value(owner, property, "lastColumn"), await value(owner, property, "noVBand"));
         if (name === "bidiVisual") bidiVisual = [undefined, "1", "true", "on"].includes(await value(owner, property, "val"));
         if (name === "tblInd") indent = docxTableIndent(await value(owner, property, "w"), await value(owner, property, "type"));
@@ -221,11 +211,11 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       }
       break;
     }
-    return {indent, alignment, margin, border, borders, top, bottom, right, firstRow, lastRow, bidiVisual, look, firstColumn, lastColumn};
+    return {indent, alignment, margin, border, borders, top, bottom, right, bidiVisual, look};
   };
   for await (const table of xml.elements(0, xml.count, ["tbl"])) {
     let style = await lookup(xml, table, "tblStyle") ?? fallback;
-    let {indent, alignment, margin, border, borders: tableBorders, top, bottom, right, firstRow, lastRow, bidiVisual, look, firstColumn, lastColumn} = await properties(xml, table);
+    let {indent, alignment, margin, border, borders: tableBorders, top, bottom, right, bidiVisual, look} = await properties(xml, table);
     const corners: (OfficeElement | undefined)[] = [];
     const bands: (OfficeElement | undefined)[] = [], columnBands: (OfficeElement | undefined)[] = [];
     const rightIndents: (string | undefined)[] = [], hangingIndents: (string | undefined)[] = [];
@@ -367,13 +357,12 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       margin ??= inherited.margin; border ??= inherited.border;
       top ??= inherited.top; bottom ??= inherited.bottom;
       right ??= inherited.right; bidiVisual ??= inherited.bidiVisual; look ??= inherited.look;
-      firstRow ??= inherited.firstRow;
-      lastRow ??= inherited.lastRow;
-      firstColumn ??= inherited.firstColumn;
-      lastColumn ??= inherited.lastColumn;
       tableBorders = {...inherited.borders, ...tableBorders};
       style = await lookup(styles, style, "basedOn");
     }
+    look ??= 0x4a0;
+    const firstRow = (look & 0x20) !== 0, lastRow = (look & 0x40) !== 0;
+    const firstColumn = (look & 0x80) !== 0, lastColumn = (look & 0x100) !== 0;
     if (wholeLeftMargin !== undefined) leftMargins[0] ??= wholeLeftMargin;
     if (wholeRightMargin !== undefined) rightMargins[0] ??= wholeRightMargin;
     if (wholeLeftIndent !== undefined) leftIndents[0] ??= wholeLeftIndent;
@@ -413,30 +402,30 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
           let column = 0;
           for (let current = await cells.next(); !current.done; column++) {
             const cell = current.value, following = await cells.next();
-            const selectedStrike = docxTableParagraphProperty(regionalStrikes, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
-            const selectedItalic = docxTableParagraphProperty(italicRegions, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
-            const topMargin = docxTableParagraphProperty(topMargins, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
-            const bottomMargin = docxTableParagraphProperty(bottomMargins, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
+            const selectedStrike = docxTableParagraphProperty(regionalStrikes, look, index, !!next.done, header, column, !!following.done);
+            const selectedItalic = docxTableParagraphProperty(italicRegions, look, index, !!next.done, header, column, !!following.done);
+            const topMargin = docxTableParagraphProperty(topMargins, look, index, !!next.done, header, column, !!following.done);
+            const bottomMargin = docxTableParagraphProperty(bottomMargins, look, index, !!next.done, header, column, !!following.done);
             if (topMargin !== undefined) await cellTopMargins.set(BigInt(cell.first), BigInt(Math.round(docxCellMargin(topMargin, top ?? 0) * 20)));
             if (bottomMargin !== undefined) await cellBottomMargins.set(BigInt(cell.first), BigInt(Math.round(docxCellMargin(bottomMargin, bottom ?? 0) * 20)));
-            const direction = docxTableParagraphProperty(regionalDirections, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
+            const direction = docxTableParagraphProperty(regionalDirections, look, index, !!next.done, header, column, !!following.done);
             if (direction !== undefined) {
               const normalized = docxCellDirection(direction);
               await directions.set(BigInt(cell.first), normalized === "tbRl" ? 1n : normalized === "btLr" ? 2n : 0n);
             }
-            const vertical = docxTableParagraphProperty(verticals, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
+            const vertical = docxTableParagraphProperty(verticals, look, index, !!next.done, header, column, !!following.done);
             if (vertical !== undefined) await cellAlignments.set(BigInt(cell.first), vertical === "center" ? 1n : vertical === "bottom" ? 2n : 0n);
-            const leftMargin = docxTableParagraphProperty(leftMargins, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
+            const leftMargin = docxTableParagraphProperty(leftMargins, look, index, !!next.done, header, column, !!following.done);
             if (leftMargin !== undefined) {
               docxCellMargin(leftMargin, 5.4);
               await cellLeftMargins.set(BigInt(cell.first), BigInt(leftMargin));
             }
-            const rightMargin = docxTableParagraphProperty(rightMargins, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
+            const rightMargin = docxTableParagraphProperty(rightMargins, look, index, !!next.done, header, column, !!following.done);
             if (rightMargin !== undefined) {
               docxCellMargin(rightMargin, 5.4);
               await cellRightMargins.set(BigInt(cell.first), BigInt(rightMargin));
             }
-            const selectedColor = docxTableParagraphProperty(regionalColors, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
+            const selectedColor = docxTableParagraphProperty(regionalColors, look, index, !!next.done, header, column, !!following.done);
             let paint: bigint | undefined;
             if (selectedColor) {
               let themed = false;
@@ -444,8 +433,8 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
                 if (await styles.attribute(selectedColor, name)) themed = true;
               paint = BigInt(parseInt(docxRunColor(await value(styles, selectedColor, "val"), themed)!, 16) + 1);
             }
-            const selectedFont = docxTableParagraphProperty(regionalFonts, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
-            const selectedUnderline = docxTableParagraphProperty(regionalUnderlines, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
+            const selectedFont = docxTableParagraphProperty(regionalFonts, look, index, !!next.done, header, column, !!following.done);
+            const selectedUnderline = docxTableParagraphProperty(regionalUnderlines, look, index, !!next.done, header, column, !!following.done);
             let underlinePaint: bigint | undefined;
             if (selectedUnderline) {
               const kind = docxRunUnderline(await value(styles, selectedUnderline, "val"));
@@ -455,12 +444,12 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
               const color = kind ? docxRunUnderlineColor(await value(styles, selectedUnderline, "color"), themed) : undefined;
               underlinePaint = BigInt(kind) << 25n | (color === undefined ? 0n : BigInt(parseInt(color, 16) + 1));
             }
-            const selectedBold = docxTableParagraphProperty(regionalBolds, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
-            const selectedSize = docxTableParagraphProperty(regionalSizes, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
+            const selectedBold = docxTableParagraphProperty(regionalBolds, look, index, !!next.done, header, column, !!following.done);
+            const selectedSize = docxTableParagraphProperty(regionalSizes, look, index, !!next.done, header, column, !!following.done);
             const halfPoints = selectedSize === undefined ? undefined : BigInt(docxRunSize(selectedSize) * 2);
-            const firstLineIndent = docxTableParagraphProperty(firstLineIndents, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
+            const firstLineIndent = docxTableParagraphProperty(firstLineIndents, look, index, !!next.done, header, column, !!following.done);
             if (firstLineIndent !== undefined) docxIndent(undefined, firstLineIndent);
-            const leftIndent = docxTableParagraphProperty(leftIndents, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
+            const leftIndent = docxTableParagraphProperty(leftIndents, look, index, !!next.done, header, column, !!following.done);
             let indentPosition: number | undefined;
             if (leftIndent !== undefined) {
               docxIndent(leftIndent);
@@ -468,13 +457,13 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
               new DataView(bytes.buffer).setFloat64(0, Number(leftIndent));
               indentPosition = await storage.append(bytes);
             }
-            const hangingIndent = docxTableParagraphProperty(hangingIndents, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
-            const rightIndent = docxTableParagraphProperty(rightIndents, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
-            const alignment = docxTableParagraphProperty(justifications, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
-            const before = docxParagraphSpacing(docxTableParagraphProperty(beforeSpacing, look ?? 0x4a0, index, !!next.done, header, column, !!following.done));
-            const after = docxParagraphSpacing(docxTableParagraphProperty(afterSpacings, look ?? 0x4a0, index, !!next.done, header, column, !!following.done));
-            const line = docxTableParagraphProperty(lines, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
-            const rule = docxTableParagraphProperty(lineRules, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
+            const hangingIndent = docxTableParagraphProperty(hangingIndents, look, index, !!next.done, header, column, !!following.done);
+            const rightIndent = docxTableParagraphProperty(rightIndents, look, index, !!next.done, header, column, !!following.done);
+            const alignment = docxTableParagraphProperty(justifications, look, index, !!next.done, header, column, !!following.done);
+            const before = docxParagraphSpacing(docxTableParagraphProperty(beforeSpacing, look, index, !!next.done, header, column, !!following.done));
+            const after = docxParagraphSpacing(docxTableParagraphProperty(afterSpacings, look, index, !!next.done, header, column, !!following.done));
+            const line = docxTableParagraphProperty(lines, look, index, !!next.done, header, column, !!following.done);
+            const rule = docxTableParagraphProperty(lineRules, look, index, !!next.done, header, column, !!following.done);
             const resolvedLine = line !== undefined || rule !== undefined ? docxLineSpacing(line ?? "240", rule) : undefined;
             if (selectedStrike !== undefined || underlinePaint !== undefined || selectedFont || selectedItalic !== undefined || halfPoints !== undefined || paint !== undefined || selectedBold !== undefined || firstLineIndent !== undefined || indentPosition !== undefined || hangingIndent !== undefined || rightIndent !== undefined || alignment !== undefined || before !== undefined || after !== undefined || resolvedLine) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p", "tbl"])) {
               if (await xml.name(paragraph.name) !== "p") continue;
@@ -498,7 +487,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
             current = following;
           }
         }
-        const band = docxHorizontalBand(look ?? 0x4a0, index, !!next.done, header);
+        const band = docxHorizontalBand(look, index, !!next.done, header);
         if (index > 0 && next.done && lastRow && lastRowShading) {
           await fills.set(BigInt(row.first), await shadingFill(styles, lastRowShading));
         } else if ((index === 0 ? firstRow : header) && firstRowShading) {
@@ -514,7 +503,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
             let column = 0;
             for (let current = await cells.next(); !current.done; column++) {
               const cell = current.value, next = await cells.next();
-              const band = docxVerticalBand(look ?? 0x4a0, column, !!next.done);
+              const band = docxVerticalBand(look, column, !!next.done);
               // Writer treats a one-cell row as the first column, even with a grid span.
               if (column === 0 && firstColumn && firstColumnShading) {
                 firstColumnFill ??= await shadingFill(styles, firstColumnShading);

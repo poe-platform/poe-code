@@ -13746,7 +13746,7 @@ fn cmd_magick(
                 has_pseudo_input = true;
                 i += 1;
             }
-            a if !a.starts_with('-') && !a.starts_with('+') => {
+            a if a == "-" || !a.starts_with('-') && !a.starts_with('+') => {
                 if !is_mogrify && pos_files.is_empty() && !has_pseudo_input {
                     ops.clear();
                     stack_steps.clear();
@@ -14003,6 +14003,15 @@ fn cmd_magick(
             }
             Ok(matches!(channels, 2 | 4))
         };
+    let read_input = |path: &str| {
+        if path == "-" {
+            Ok(crate::vfs::stream_string_to_bytes(stdin))
+        } else {
+            crate::commands::collect_operand(
+                fs, budget, &crate::vfs::path::absolute_operand(cwd, path),
+            )
+        }
+    };
     let raster_output = |input: &str, bytes: Vec<u8>, dest: &str| -> Option<BuiltinOutcome> {
         let info = dest.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("info:"));
         let dest = if info { Some(("info", &dest[5..])) } else { png_pixels::destination(dest) }
@@ -14074,14 +14083,11 @@ fn cmd_magick(
                 ops.len(),
                 transform,
                 limit,
-                |path| crate::commands::collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, path)),
+                read_input,
                 &mut snapshots,
             ) {
                 Ok(Some(images)) => images,
                 Ok(None) => {
-                    if !discard_output {
-                        return None;
-                    }
                     let saved = snapshots.publish(cwd, fs, budget);
                     return Some(if saved.exit_code == 0 {
                         fail("unable to decode image")
@@ -14187,7 +14193,8 @@ fn cmd_magick(
             }
         } else {
             match png_pixels::Raster::input(input, &bytes, budget.limits.max_input_bytes) {
-                Ok(im) => im?,
+                Ok(Some(im)) => im,
+                Ok(None) => return Some(fail("unable to decode image")),
                 Err(e) => return Some(err_out(&format!("magick: {e}\n"), 1)),
             }
         };
@@ -14319,17 +14326,17 @@ fn cmd_magick(
     if let Some(out_rel) = pos_files.last() {
         let out_full = crate::vfs::path::absolute_operand(cwd, out_rel);
         if use_stack || canvas.is_some() && pos_files.len() == 1 {
-            if let Some(out) = raster_output("", Vec::new(), out_rel) {
-                return out;
-            }
+            return raster_output("", Vec::new(), out_rel)
+                .unwrap_or_else(|| err_out("magick: unsupported image output format\n", 1));
         } else if !has_pseudo_input && pos_files.len() == 2 {
             let path = png_pixels::destination(&pos_files[0])
                 .map_or(pos_files[0].as_str(), |(_, path)| path);
-            if let Ok(bytes) = crate::commands::collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, path))
-                && let Some(out) = raster_output(&pos_files[0], bytes, out_rel)
-            {
-                return out;
-            }
+            let bytes = match read_input(path) {
+                Ok(bytes) => bytes,
+                Err(error) => return err_out(&format!("magick: {error}\n"), 1),
+            };
+            return raster_output(&pos_files[0], bytes, out_rel)
+                .unwrap_or_else(|| err_out("magick: unsupported image output format\n", 1));
         }
         if ops.iter().any(|op| matches!(op, PixelOp::Clahe(..) | PixelOp::Cycle(..))) {
             return err_out("magick: unsupported input or output for quantum processing\n", 1);

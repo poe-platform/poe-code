@@ -62,13 +62,13 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "math" | "citationSize" | "footnoteReference" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
-  let needed = direction === "rtl";
+export function docxBidiText<T extends Pick<Style, "autoKerning" | "math" | "citationSize" | "footnoteReference" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
+  // Buffered body output also uses this shaper for authored pair kerning.
+  let needed = direction === "rtl" || styles.some(style => style.autoKerning);
   for (const char of text) if (char.codePointAt(0)! > 0x3000 && docxCircleFont(char.codePointAt(0)!) || isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
   if (!needed) return undefined;
   if (text.length > 65536) throw new RangeError("Word PDF bidi paragraph working limit exceeded");
   if (styles.length > 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
-  const latinParagraph = [...text].some(char => isLatinMark(char.codePointAt(0)!));
   const byteOffsets: number[] = [], indices = new Map<number, number>();
   let rendered = "";
   const selected: {font?: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number; complexScript: boolean; baselineRise?: number; citationSize?: number}[] = [];
@@ -202,7 +202,7 @@ export function docxBidiText<T extends Pick<Style, "math" | "citationSize" | "fo
       if (!engine) {engine = fontkit.create(font.bytes) as Font; metrics.set(font, engine);}
       // fontkit 1.1.1 implements these arguments but omits them from its declarations.
       const latinMarks = [...value].some(char => isLatinMark(char.codePointAt(0)!));
-      const shaped = (engine.layout as (text: string, features: {kern: false} | undefined, script: undefined, language: undefined, direction: "ltr" | "rtl") => GlyphRun)(latinMarks ? value.normalize("NFC") : value, latinParagraph && !selected[start]!.complexScript && direction === "ltr" ? {kern: false} : undefined, undefined, undefined, level % 2 ? "rtl" : "ltr");
+      const shaped = (engine.layout as (text: string, features: {kern: false} | undefined, script: undefined, language: undefined, direction: "ltr" | "rtl") => GlyphRun)(latinMarks ? value.normalize("NFC") : value, style?.autoKerning ? undefined : {kern: false}, undefined, undefined, level % 2 ? "rtl" : "ltr");
       const scale = size / engine.unitsPerEm, widthScale = scale * (style?.horizontalScale ?? 100) / 100;
       let x = 0;
       const glyphs = shaped.glyphs.map((glyph, index): DocxShapedGlyph<T> => {

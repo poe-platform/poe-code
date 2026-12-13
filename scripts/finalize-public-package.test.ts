@@ -5,6 +5,46 @@ import { finalizePublicPackage, publicBundledManifest, removeDevelopmentArtifact
 vi.mock("node:fs", async () => ({ default: (await import("memfs")).fs }));
 
 describe("standalone public npm artifacts", () => {
+  it.each(["matching", "missing outer", "different version", "different runtime", "missing license", "different mode", "linked runtime", "shadowed package", "other package"])("shares only identical bundled calendar packages (%s)", condition => {
+    const root = "/package", modules = root + "/dist/node_modules";
+    const nested = modules + "/@poe-code/safe-js/dist/node_modules";
+    vol.reset();
+    vol.fromJSON({
+      [root + "/package.json"]: JSON.stringify({ name: condition === "other package" ? "@poe-platform/safe-js" : "@poe-platform/safe-bash" }),
+      [nested + "/unrelated/index.js"]: "unrelated runtime"
+    });
+    for (const [name, version] of [["moment", "2.31.0"], ["moment-timezone", "0.6.6"]]) {
+      for (const parent of [modules, nested]) {
+        vol.fromJSON({
+          [parent + "/" + name + "/package.json"]: JSON.stringify({ name, version }),
+          [parent + "/" + name + "/index.js"]: 'module.exports = require("./data/zones.json");',
+          [parent + "/" + name + "/index.d.ts"]: "export declare const zones: string[];",
+          [parent + "/" + name + "/data/zones.json"]: '["America/New_York", "Europe/Warsaw"]',
+          [parent + "/" + name + "/LICENSE"]: name + " license"
+        });
+      }
+    }
+    if (condition === "missing outer") fs.rmSync(modules + "/moment", { recursive: true });
+    if (condition === "different version") fs.writeFileSync(modules + "/moment-timezone/package.json", JSON.stringify({ name: "moment-timezone", version: "0.6.7" }));
+    if (condition === "different runtime") fs.writeFileSync(nested + "/moment/index.js", "different runtime");
+    if (condition === "missing license") fs.unlinkSync(modules + "/moment/LICENSE");
+    if (condition === "different mode") fs.chmodSync(nested + "/moment/index.js", 0o755);
+    if (condition === "shadowed package") vol.fromJSON({ [modules + "/@poe-code/safe-js/node_modules/moment/package.json"]: JSON.stringify({ name: "moment", version: "2.30.0" }) });
+    if (condition === "linked runtime") {
+      fs.unlinkSync(nested + "/moment/index.js");
+      fs.symlinkSync(modules + "/moment/index.js", nested + "/moment/index.js");
+    }
+    const before = vol.toJSON();
+    removeDevelopmentArtifacts(root);
+    removeDevelopmentArtifacts(root);
+    const expected = { ...before };
+    if (condition === "matching") for (const filename of Object.keys(expected)) {
+      if (["moment", "moment-timezone"].some(name => filename.startsWith(nested + "/" + name + "/"))) delete expected[filename];
+    }
+    expect(vol.toJSON()).toEqual(expected);
+    expect(fs.existsSync(nested + "/moment")).toBe(condition !== "matching");
+    expect(fs.existsSync(nested + "/moment-timezone")).toBe(condition !== "matching");
+  });
   it.each([
     ["@poe-platform/safe-js", "dist"],
     ["@poe-platform/safe-bash", "dist/node_modules/@poe-code/safe-js/dist"]

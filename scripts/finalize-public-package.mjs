@@ -104,6 +104,29 @@ export function removeDevelopmentArtifacts(directory) {
   }
   const { name } = JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8"));
   if (name !== "@poe-platform/safe-bash") return;
+  // SafeJS's calendar copies are unused after its shared runtimes are normalized.
+  // Drop both nested copies only when the retained packages match exactly.
+  const modules = path.join(directory, "dist/node_modules");
+  const calendars = [["moment", "2.31.0"], ["moment-timezone", "0.6.6"]].map(([name, version]) => ({
+    name, version, outer: path.join(modules, name), nested: path.join(modules, "@poe-code/safe-js/dist/node_modules", name)
+  }));
+  if (calendars.every(({ name, version, outer, nested }) => {
+    if (["@poe-code/safe-js/node_modules", "@poe-code/node_modules"].some(parent => fs.existsSync(path.join(modules, parent, name)))) return false;
+    for (const root of [outer, nested]) {
+      if (!fs.lstatSync(root, { throwIfNoEntry: false })?.isDirectory()
+        || !fs.existsSync(path.join(root, "package.json"))) return false;
+      const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+      if (manifest.name !== name || manifest.version !== version) return false;
+    }
+    const files = fs.readdirSync(nested, { recursive: true }).sort();
+    if (JSON.stringify(files) !== JSON.stringify(fs.readdirSync(outer, { recursive: true }).sort())) return false;
+    return files.every(filename => {
+      const left = path.join(nested, filename), right = path.join(outer, filename);
+      const original = fs.lstatSync(left), canonical = fs.lstatSync(right);
+      return original.mode === canonical.mode && (original.isDirectory() && canonical.isDirectory()
+        || original.isFile() && canonical.isFile() && fs.readFileSync(left).equals(fs.readFileSync(right)));
+    });
+  })) for (const { nested } of calendars) fs.rmSync(nested, { recursive: true });
   shareBundledFontData(directory);
   const python = path.join(directory, "dist/node_modules/@antonz/python-wasi/dist/python.wasm");
   if (fs.existsSync(python)) {

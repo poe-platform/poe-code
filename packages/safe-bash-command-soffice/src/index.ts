@@ -290,6 +290,19 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       if (kind === "footnote" && previous || attribute(reference, "customMarkFollows")) throw new Error(`Unsupported DOCX ${kind} reference`);
       remainingNotes--;
       if (previous) return previous;
+      // The buffered parser uses the same style toggles and direct overrides as
+      // the retained visibility filter. Prune hidden runs before validation.
+      const visible = (element: XmlElement, paragraph?: XmlElement): boolean => {
+        if (element.localName === "p") paragraph = element;
+        if (element.localName === "r" && paragraph && styleFonts(paragraph, element).hidden) return false;
+        let removed = false;
+        for (let index = element.children.length - 1; index >= 0; index--) {
+          if (!visible(element.children[index]!, paragraph)) {element.children.splice(index, 1); removed = true;}
+        }
+        return !(element.localName === "p" && removed && ![...pptxElements(element, "r")].some(run =>
+          run.children.some(child => child.localName !== "rPr" && child.localName !== "delText" && (child.localName !== "t" || child.text.length))));
+      };
+      visible(note);
       let markers = 0;
       const visit = (element: XmlElement, parent?: XmlElement) => {
         validateNoteElement(element.localName, kind, attribute(element, element.localName === "br" ? "type" : "val"));

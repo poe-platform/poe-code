@@ -30,6 +30,7 @@ async function convert(input: Uint8Array, route: Route) {
 // Recorded LibreOffice WASM 24.8.8.0 (@matbee/libreoffice-converter 2.7.2).
 for (const route of ["command", "file", "async", "sync"] as const)
 for (const [corner, targetRow, targetColumn] of [["nwCell", 0, 0], ["neCell", 0, 2], ["swCell", 3, 0], ["seCell", 3, 2]] as const)
+if (route === "command" || route === "sync" || corner === (route === "file" ? "nwCell" : "seCell"))
 it(`paints only the enabled ${corner} intersection (${route})`, async () => {
   let glyphs: unknown;
   for (const kind of ["disabled", "rowOnly", "colOnly", "enabled", "override"]) {

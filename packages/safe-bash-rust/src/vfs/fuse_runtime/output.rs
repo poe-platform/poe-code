@@ -51,6 +51,9 @@ pub async fn open_fuse_output_checked<'a>(
     }
     let controls = &options.resolution.operation;
     controls.check()?;
+    if options.mode.is_some_and(|mode| mode > 0o7777) {
+        return Err("EINVAL: invalid output mode".into());
+    }
     let exclusive = matches!(
         options.flag,
         FuseCreateFlag::WriteExclusive | FuseCreateFlag::AppendExclusive

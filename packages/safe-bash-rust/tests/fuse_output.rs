@@ -6,6 +6,34 @@ use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
+fn invalid_output_modes_preserve_contents_and_do_not_create() {
+    for mode in [0o10000, 0o100644, u32::MAX] {
+        for flag in [FuseCreateFlag::Write, FuseCreateFlag::Append, FuseCreateFlag::WriteExclusive, FuseCreateFlag::AppendExclusive] {
+            for path in [b"/file".as_slice(), b"/missing"] {
+                let storage = MemoryVfs::new();
+                let fs = PartialFs::new(&storage);
+                run_fuse_future(write_fuse_file(&storage.fuse(), b"/file", b"original", &Default::default())).unwrap();
+                let result = fuse_async::block_on(open_fuse_output(&fs, path, &OpenFuseOutputOptions {
+                    mode: Some(mode), flag, ..Default::default()
+                }));
+                let error = match result {
+                    Ok(mut file) => {
+                        file.release(&Default::default()).unwrap();
+                        panic!("invalid mode {mode:o} opened {path:?} with {flag:?}");
+                    }
+                    Err(error) => error,
+                };
+                assert!(error.starts_with("EINVAL:"), "{mode:o}/{flag:?}/{path:?}: {error}");
+                assert_eq!(run_fuse_future(read_fuse_file(&storage.fuse(), b"/file", &Default::default())).unwrap(), b"original");
+                assert!(stat_fuse_path(&storage.fuse(), b"/missing", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+                assert!(fs.creation_modes.lock().unwrap().is_empty());
+                assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 0);
+            }
+        }
+    }
+}
+
+#[test]
 fn output_flags_create_truncate_append_and_refuse_exclusive_replacement() {
     let storage = MemoryVfs::new();
     let fs = storage.fuse();

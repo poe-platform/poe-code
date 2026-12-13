@@ -18,6 +18,29 @@ for (const row of readFileSync(new URL("./fixtures/fuse-output.tsv", import.meta
   } finally { await fs.destroy(); }
 });
 
+test("invalid output modes preserve contents and do not create", async () => {
+  for (const mode of [0o10000, 0o100644, 0xffffffff]) {
+    for (const flag of ["w", "a", "wx", "ax"] as const) {
+      for (const path of ["/file", "/missing"]) {
+        const raw = createMemoryFuseFileSystem();
+        await writeFuseFile(raw, "/file", bytes("original"));
+        let creates = 0, releases = 0;
+        const fs = { ...raw,
+          async create(...args: Parameters<NonNullable<typeof raw.create>>) { creates++; return raw.create!(...args); },
+          async release(...args: Parameters<typeof raw.release>) { releases++; return raw.release(...args); },
+        };
+        try {
+          await assert.rejects(openFuseFile(fs, path, { mode, flag }), { code: "EINVAL" });
+          assert.deepEqual(await readFuseFile(raw, "/file"), bytes("original"));
+          await assert.rejects(raw.lookup(raw.root, bytes("missing")), { code: "ENOENT" });
+          assert.equal(creates, 0);
+          assert.equal(releases, 0);
+        } finally { await raw.destroy(); }
+      }
+    }
+  }
+});
+
 test("output follows missing link targets and retains the acquired inode", async () => {
   const fs = createMemoryFuseFileSystem();
   const dir = await fs.mkdir!(fs.root, bytes("dir"), 0o755); await fs.symlink!(fs.root, bytes("link"), bytes("dir/file"));

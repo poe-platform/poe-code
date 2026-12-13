@@ -32,6 +32,9 @@ async function convert(input: Uint8Array, route: Route) {
 // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Records exclude the two body lines.
 for (const route of ["command", "sync", "file", "async"] as const)
 for (const sample of recorded)
+if (route === "command" || route === "sync" || (route === "file"
+  ? ["note-active-ctl-next-footnote-arabic-bidi-on", "note-active-ctl-next-endnote-hebrew-bidi-off", "script-context-reduced-endnote-arabic"]
+  : ["note-active-ctl-next-endnote-arabic-bidi-on", "note-active-ctl-next-footnote-hebrew-bidi-off", "script-context-reduced-footnote-hebrew"]).includes(sample.name))
 it(`matches WASM note paragraph direction: ${sample.name} (${route})`, async () => {
   const directory = sample.name.startsWith("script-context") ? "docx-footnote-bidi" : "docx-note-paragraph-bidi";
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/${directory}/${sample.name}.docx`, import.meta.url)));

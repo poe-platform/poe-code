@@ -65,6 +65,9 @@ jobs:
         env:
           # Native replay tests also need the full CPU budget within each stage.
           VITEST_MAX_WORKERS: "1"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
       - run: npm run smoke -- --prebuilt
     env:
       GH_PACKAGES_TOKEN: ${{ github.token }}
@@ -107,7 +110,15 @@ jobs:
           mkdir -p out
           artifact="$(mktemp -d "$PWD/out/packed-imports-XXXXXX")"
           trap 'rm -rf "$artifact"' EXIT
-          npm pack --ignore-scripts --pack-destination "$artifact"
+          node --input-type=module - "$artifact" <<'JS'
+          import { execFileSync } from 'node:child_process';
+          import { stageRootPackage } from './scripts/stage-root-package.mjs';
+          const dependencies = JSON.parse(execFileSync('npm', ['query', '.bundled', '--workspaces=false'], {
+            encoding: 'utf8', maxBuffer: 32 * 1024 * 1024
+          }));
+          await stageRootPackage(process.cwd(), process.argv[2] + '/package', dependencies);
+          JS
+          npm pack "$artifact/package" --ignore-scripts --pack-destination "$artifact"
           mkdir "$artifact/consumer"
           cp packages/safe-fs/tests/packed-runtime-smoke.mjs "$artifact/consumer/smoke.mjs"
           cd "$artifact/consumer"

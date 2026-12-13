@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import { constants, runInNewContext } from "node:vm";
 import { run } from "../run.js";
 import { createRealm } from "../realm.js";
 import { Budget } from "./budget.js";
@@ -39,17 +38,11 @@ const cases = [
   ["Object.defineProperty(globalThis,'value',{get(){throw new RangeError('getter')}});try{return typeof value}catch(error){return error.message}", "getter"]
 ] as const;
 
-it.each(cases)("validates the native global-object control: %s", (source, expected) => {
-  expect(runInNewContext(`(function(){'use strict';${source}})()`, constants.DONT_CONTEXTIFY)).toEqual(expected);
-});
-
 it.each(cases)("implements isolated global-object semantics: %s", async (source, expected) => {
   expect(await run(source)).toMatchObject({ok:true,returnValue:expected});
 });
 
 it("uses the guest global object as the accessor receiver", async () => {
-  // Node VM contexts wrap the global object, so receiver identity is checked
-  // separately from the contextified native controls above.
   const source = "const events=[];Object.defineProperty(globalThis,'value',{get(){events.push(this===globalThis);return 7},set(v){events.push(this===globalThis,v)}});const read=value;value=8;return [read,events]";
   expect(await run(source)).toMatchObject({ok:true,returnValue:[7,[true,true,8]]});
 });

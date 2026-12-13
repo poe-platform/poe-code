@@ -199,9 +199,10 @@ it("preserves basic paragraph, run and table controls with the writer8 filter", 
   assert.ok(content.some(node => attr(node, "background-color")?.toUpperCase() === "#FFFF00"));
 });
 
-for (const mode of ["cancel", "budget", "input-budget", "storage", "cancel-storage"] as const) it(`preserves source and destination on ODT ${mode}`, async t => {
+for (const fixturePath of ["docx-odt/two-paragraphs", "docx-odt-vertical-merge/merged"])
+for (const mode of ["cancel", "budget", "input-budget", "storage", "cancel-storage"] as const) it(`preserves source and destination on ODT ${mode} (${fixturePath})`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("cancelled"), previous = encode("previous");
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt/two-paragraphs.docx", import.meta.url)));
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${fixturePath}.docx`, import.meta.url)));
   await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", previous);
   const write = PagedStorage.prototype.write, scratch = new Set<unknown>();
   let written = 0, opened = 0;
@@ -381,4 +382,81 @@ it("keeps independent cell paragraph alignment, including empty paragraphs and t
     assert.ok(style, "cell paragraph has its own style");
     return attr(style.children.find(node => node.localName === "paragraph-properties")!, "text-align");
   }), ["center", "end", "justify", "start", "start"]);
+});
+
+// Recorded LibreOffice WASM 2.7.2 output has a two-row span at A1 and
+// an empty covered cell at A2. The plain control has eight ordinary cells.
+for (const [mode, name] of [["async", "merged"], ["async", "plain"], ["file", "merged"], ["command", "merged"]] as const) it(`preserves supplied vertical table merges in ODT (${mode}, ${name})`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(name === "plain" ? "./fixtures/docx-odt-table-alignment/plain.docx" : "./fixtures/docx-odt-vertical-merge/merged.docx", import.meta.url)));
+  const result = await convert(mode, input);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {content} = inspect(result.output), merged = name === "merged";
+  const rows = content.filter(node => node.localName === "table-row");
+  assert.deepEqual(rows.map(row => row.children.map(cell => cell.localName)), [
+    ["table-cell", "table-cell"], [merged ? "covered-table-cell" : "table-cell", "table-cell"],
+    ["table-cell", "table-cell"], ["table-cell", "table-cell"]
+  ]);
+  assert.deepEqual(rows.map(row => row.children.map(cell => attr(cell, "number-rows-spanned"))), [
+    [merged ? "2" : undefined, undefined], [undefined, undefined], [undefined, undefined], [undefined, undefined]
+  ]);
+  assert.deepEqual(rows.map(row => row.children.map(paragraphText)), [
+    ["R1C1", "R1C2"], [merged ? "" : "R2C1", "R2C2"], ["R3C1", "R3C2"], ["R4C1", "R4C2"]
+  ]);
+  if (merged) assert.equal(rows[1]!.children[0]!.children.length, 0);
+  assert.ok(content.some(node => node.localName === "table-properties" && attr(node, "width") === "240pt" && attr(node, "align") === "left"));
+  assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["120pt", "120pt"]);
+  for (const properties of content.filter(node => node.localName === "table-cell-properties")) {
+    for (const side of ["top", "right", "bottom", "left"]) assert.equal(attr(properties, `padding-${side}`), "0pt");
+  }
+  for (const properties of content.filter(node => node.localName === "text-properties")) {
+    assert.equal(attr(properties, "font-family"), "Times New Roman");
+    assert.equal(attr(properties, "font-size"), "12pt");
+  }
+});
+
+it("keeps horizontal coverage and following cells positioned across a three-row vertical merge", async () => {
+  const cell = (label: string, merge = "", span = 1) => `<w:tc><w:tcPr><w:gridSpan w:val="${span}"/>${merge}</w:tcPr><w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>${label}</w:t></w:r></w:p></w:tc>`;
+  const source = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblBorders><w:insideV w:val="single" w:sz="8" w:color="123456"/><w:right w:val="double" w:sz="16" w:color="654321"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="1440"/><w:gridCol w:w="1440"/><w:gridCol w:w="1440"/></w:tblGrid>
+    <w:tr>${cell("MERGED", '<w:vMerge w:val="restart"/>', 2)}${cell("TOP")}</w:tr>
+    <w:tr>${cell("", '<w:vMerge/>', 2)}${cell("MIDDLE")}</w:tr>
+    <w:tr>${cell("", '<w:vMerge w:val="continue"/>', 2)}${cell("BOTTOM")}</w:tr>
+    <w:tr>${cell("LEFT")}${cell("CENTER")}${cell("RIGHT")}</w:tr>
+    </w:tbl></w:body></w:document>`)});
+  const result = await convert("async", source);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {content} = inspect(result.output), rows = content.filter(node => node.localName === "table-row");
+  assert.deepEqual(rows.map(row => row.children.map(cell => cell.localName)), [
+    ["table-cell", "covered-table-cell", "table-cell"],
+    ["covered-table-cell", "covered-table-cell", "table-cell"],
+    ["covered-table-cell", "covered-table-cell", "table-cell"],
+    ["table-cell", "table-cell", "table-cell"]
+  ]);
+  assert.equal(attr(rows[0]!.children[0]!, "number-rows-spanned"), "3");
+  assert.equal(attr(rows[0]!.children[0]!, "number-columns-spanned"), "2");
+  assert.deepEqual(rows.map(row => row.children.map(paragraphText)), [
+    ["MERGED", "", "TOP"], ["", "", "MIDDLE"], ["", "", "BOTTOM"], ["LEFT", "CENTER", "RIGHT"]
+  ]);
+  for (const cell of content.filter(node => node.localName === "covered-table-cell")) assert.equal(cell.children.length, 0);
+  for (const row of rows) {
+    const cell = row.children[2]!;
+    const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(cell, "style-name"))!;
+    assert.equal(attr(style.children[0]!, "border-left"), "1pt solid #123456");
+    assert.equal(attr(style.children[0]!, "border-right"), "6pt double #654321");
+  }
+  assert.equal(content.filter(node => attr(node, "font-weight") === "bold").length, 7);
+  assert.equal(content.filter(node => attr(node, "text-align") === "end").length, 7);
+});
+
+it("does not join orphaned, interrupted or differently sized vertical merge continuations", async () => {
+  const cells = [
+    ['<w:vMerge/>', ""], ['<w:vMerge w:val="restart"/>', ""], ["", ""], ['<w:vMerge/>', ""],
+    ['<w:gridSpan w:val="2"/><w:vMerge w:val="restart"/>'], ['<w:vMerge/>', ""], ['<w:vMerge/>', ""]
+  ];
+  const source = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblGrid><w:gridCol w:w="1440"/><w:gridCol w:w="1440"/></w:tblGrid>${cells.map((row, r) => `<w:tr>${row.map((properties, c) => `<w:tc><w:tcPr>${properties}</w:tcPr><w:p><w:r><w:t>R${r}C${c}</w:t></w:r></w:p></w:tc>`).join("")}</w:tr>`).join("")}</w:tbl></w:body></w:document>`)});
+  const result = await convert("async", source);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {content} = inspect(result.output), rows = content.filter(node => node.localName === "table-row");
+  assert.equal(content.filter(node => attr(node, "number-rows-spanned")).length, 0);
+  assert.equal(content.filter(node => node.localName === "covered-table-cell").length, 1, "only the horizontal span is covered");
+  assert.deepEqual(rows.map(row => row.children.filter(cell => cell.localName === "table-cell").map(paragraphText)), cells.map((row, r) => row.map((_, c) => `R${r}C${c}`)));
 });

@@ -1779,14 +1779,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const emptyMergeParagraphs = new IntegerTable(storage);
         // Keep just one group descriptor; all text remains in bounded caller storage.
         async function* horizontalCells(row: OfficeElement, widths = false) {
-          let group: {cell: OfficeElement; content: OfficeElement; colSpan: number; restart: boolean} | undefined;
+          let group: {cell: OfficeElement; content: OfficeElement; colSpan: number; restart: boolean; verticalMerge: string | undefined} | undefined;
           for await (const cell of xml.elements(row.open + 1, row.end, ["tc"])) {
-            let colSpan = 1, merge: string | undefined;
+            let colSpan = 1, merge: string | undefined, verticalMerge: string | undefined;
             for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
               if (await xml.name(properties.name) !== "tcPr") break;
-              for await (const property of xml.elements(properties.open + 1, properties.end, ["gridSpan", "hMerge"], true)) {
+              for await (const property of xml.elements(properties.open + 1, properties.end, ["gridSpan", "hMerge", "vMerge"], true)) {
                 const value = await tableAttribute(property, "val");
                 if (await xml.name(property.name) === "hMerge") merge = value ?? "continue";
+                else if (await xml.name(property.name) === "vMerge") verticalMerge = value ?? "continue";
                 else if (Number.isSafeInteger(Number(value)) && Number(value) > 1) colSpan = Number(value);
               }
               if (widths && geometry) for await (const width of xml.elements(properties.open + 1, properties.end, ["tcW"], true))
@@ -1807,10 +1808,34 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
             } else {
               if (group) yield group;
-              group = {cell, content: cell, colSpan, restart: merge === "restart"};
+              group = {cell, content: cell, colSpan, restart: merge === "restart", verticalMerge};
             }
           }
           if (group) yield group;
+        }
+        // Resolve vertical spans before emitting cells; indexes stay in caller storage.
+        const rowSpans = new IntegerTable(storage);
+        if (documentBlocks) {
+          const active = new IntegerTable(storage);
+          let rowIndex = 0;
+          for await (const row of xml.elements(block.open + 1, block.end, ["tr"])) {
+            let gridColumn = 0;
+            for await (const {cell, colSpan, verticalMerge} of horizontalCells(row)) {
+              const key = BigInt(gridColumn) * 3n, first = BigInt(cell.first);
+              if (verticalMerge === "restart") {
+                await active.set(key, first);
+                await active.set(key + 1n, BigInt(rowIndex));
+                await active.set(key + 2n, BigInt(colSpan));
+              } else if (verticalMerge === "continue" && await active.get(key + 1n) === BigInt(rowIndex - 1) && await active.get(key + 2n) === BigInt(colSpan)) {
+                const anchor = (await active.get(key))!;
+                await rowSpans.set(anchor, (await rowSpans.get(anchor) ?? 1n) + 1n);
+                await rowSpans.set(first, 0n);
+                await active.set(key + 1n, BigInt(rowIndex));
+              }
+              gridColumn += colSpan;
+            }
+            rowIndex++;
+          }
         }
         // Read only one edge at a time from each adjoining row, including grid spans.
         async function* rowBorders(row: OfficeElement | undefined, side: "top" | "bottom") {
@@ -1853,7 +1878,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             await above.return();
           }
           let cells = 0, bottomMargin = 0, hideEmptyRowMarks = true;
-          for await (const {cell, content, colSpan} of horizontalCells(row, true)) {
+          for await (const {cell, content, colSpan, verticalMerge} of horizontalCells(row, true)) {
             if (documentBlocks) {
               const vertical = {...tableVertical};
               const inheritedTop = await tableProperties?.cellTopMargins.get(BigInt(cell.first));
@@ -1892,19 +1917,16 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
               const inheritedAlignment = await tableProperties?.cellAlignments.get(BigInt(cell.first));
               if (inheritedAlignment === 1n || inheritedAlignment === 2n) vertical.alignment = inheritedAlignment === 1n ? "center" : "bottom";
-              let hideMark = false, verticallyMerged = false;
+              let hideMark = false;
               const inheritedFill = await tableProperties?.fills.get(BigInt(cell.first)) ?? await tableProperties?.fills.get(BigInt(row.first)) ?? tableFill;
               let fill = inheritedFill ? (Number(inheritedFill) - 1).toString(16).padStart(6, "0") : undefined;
               const inheritedDirection = await tableProperties?.directions.get(BigInt(cell.first));
               let direction: "tbRl" | "btLr" | undefined = inheritedDirection === 1n ? "tbRl" : inheritedDirection === 2n ? "btLr" : undefined;
               for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
                 if (await xml.name(properties.name) !== "tcPr") break;
-                for await (const property of xml.elements(properties.open + 1, properties.end, ["hideMark", "vMerge"], true)) {
-                  if (await xml.name(property.name) === "vMerge") verticallyMerged = true;
-                  else {
-                    const value = await tableAttribute(property, "val");
-                    hideMark = value === undefined || ["1", "true", "on"].includes(value);
-                  }
+                for await (const property of xml.elements(properties.open + 1, properties.end, ["hideMark"], true)) {
+                  const value = await tableAttribute(property, "val");
+                  hideMark = value === undefined || ["1", "true", "on"].includes(value);
                 }
                 for await (const property of xml.elements(properties.open + 1, properties.end, ["vAlign"], true)) {
                   const value = await tableAttribute(property, "val");
@@ -1964,10 +1986,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (!layout) for await (const paragraph of xml.elements(content.open + 1, content.end, ["p"], true)) await retainParagraph(paragraph);
               await documentBlocks.setCellParagraphs(await paragraphs.finish());
               const cellText = await text(content, true, content, false, true, docxCellTextColor(fill));
-              hideEmptyRowMarks &&= hideMark && !verticallyMerged && paragraphs.count <= 1 && cellText.size === 0;
+              hideEmptyRowMarks &&= hideMark && verticalMerge === undefined && paragraphs.count <= 1 && cellText.size === 0;
               await addImages(content, true);
               bottomMargin = Math.max(bottomMargin, vertical.bottom);
-              await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical, colSpan, cellBorders); cells += colSpan;
+              await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical, colSpan, cellBorders, Number(await rowSpans.get(BigInt(cell.first)) ?? 1n)); cells += colSpan;
             } else if (markup) {
               if (!cells) {
                 if (!rows) await table.add(await literal(html ? "<table>\n" : "<w:tbl>"));

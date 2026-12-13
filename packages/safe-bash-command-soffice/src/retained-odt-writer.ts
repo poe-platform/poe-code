@@ -266,6 +266,12 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await append(body, `<table:table-row${rowStyle ? ` table:style-name="${rowStyle}"` : ""}>`);
         for (let column = 0, gridColumn = 0; column < await table.cells(row); column++) {
           const colSpan = await table.colSpan?.(row, column) ?? 1;
+          const rowSpan = await table.rowSpan?.(row, column) ?? 1;
+          if (rowSpan === 0) {
+            for (let covered = 0; covered < colSpan; covered++) await append(body, "<table:covered-table-cell/>");
+            gridColumn += colSpan;
+            continue;
+          }
           const cells = await table.cellBorders?.(row, column);
           let borders = "";
           for (const side of ["top", "right", "bottom", "left"] as const) {
@@ -282,7 +288,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           const margins = await table.vertical?.(row, column);
           const padding = margins ? `fo:padding-top="${margins.paddingTop ?? margins.top}pt" fo:padding-right="${margins.right ?? 0}pt" fo:padding-bottom="${margins.bottom}pt" fo:padding-left="${margins.left ?? 0}pt"` : 'fo:padding="0pt"';
           const fill = await table.fill?.(row, column), name = await style("table-cell", `<style:table-cell-properties ${padding}${borders}${fill ? ` fo:background-color="#${fill}"` : ""}/>`);
-          await append(body, `<table:table-cell table:style-name="${name}" office:value-type="string"${colSpan > 1 ? ` table:number-columns-spanned="${colSpan}"` : ""}>`);
+          await append(body, `<table:table-cell table:style-name="${name}" office:value-type="string"${colSpan > 1 ? ` table:number-columns-spanned="${colSpan}"` : ""}${rowSpan > 1 ? ` table:number-rows-spanned="${rowSpan}"` : ""}>`);
           let firstParagraph = true;
           for await (const paragraph of table.sourceParagraphs!(row, column)) {
             if (!firstParagraph) await append(body, "</text:p>");

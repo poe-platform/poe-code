@@ -27,7 +27,7 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 // Recorded LibreOffice WASM 24.8.8.0 (@matbee/libreoffice-converter 2.7.2).
-for (const route of ["command", "sync"] as const)
+for (const route of ["command", "file", "async", "sync"] as const)
 for (const [name, expected] of Object.entries(cases))
 it(`resolves table font size and layout: ${name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-font-size/${name}.docx`, import.meta.url)));

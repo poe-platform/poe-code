@@ -47,6 +47,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const justifications: (string | undefined)[] = [];
     let direction: XmlElement | undefined;
     let style = definitions.get(attribute(child(child(table, "tblPr"), "tblStyle"), "val") ?? "") ?? fallback;
+    const styled = style !== undefined;
     for (let visited = 0; style; visited++) {
       if (visited >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
       for (const conditional of style.children.filter(entry => entry.localName === "tblStylePr")) {
@@ -95,6 +96,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       bottom ??= child(child(inherited, "tblCellMar"), "bottom");
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
     }
+    // Named table styles include document defaults below authored/inherited sizes.
+    if (styled) size ??= child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "sz");
     const flag = attribute(look, "firstRow");
     const firstRow = flag === undefined ? (Number.parseInt(attribute(look, "val") ?? "0", 16) & 0x20) !== 0 : ["1", "true", "on"].includes(flag);
     const lastFlag = attribute(look, "lastRow");

@@ -88,6 +88,10 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     }
     return undefined;
   };
+  let defaultSize: OfficeElement | undefined;
+  if (styles) for await (const defaults of styles.elements(0, styles.count, ["docDefaults"]))
+    for await (const properties of styles.elements(defaults.open + 1, defaults.end, ["rPrDefault"]))
+      defaultSize = await runProperty(styles, properties, "sz");
   const justification = async (element: OfficeElement) => {
     if (styles) for await (const group of styles.elements(element.open + 1, element.end, ["pPr", "tblStylePr"])) {
       if (await styles.name(group.name) !== "pPr") continue;
@@ -150,6 +154,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
   };
   for await (const table of xml.elements(0, xml.count, ["tbl"])) {
     let style = await lookup(xml, table, "tblStyle") ?? fallback;
+    const styled = style !== undefined;
     let {indent, alignment, margin, border, borders: tableBorders, top, bottom, right, firstRow, lastRow, bidiVisual, look, firstColumn, lastColumn} = await properties(xml, table);
     const bands: (OfficeElement | undefined)[] = [], columnBands: (OfficeElement | undefined)[] = [];
     const justifications: (string | undefined)[] = [];
@@ -223,6 +228,8 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       tableBorders = {...inherited.borders, ...tableBorders};
       style = await lookup(styles, style, "basedOn");
     }
+    // Apply defaults only after the complete table-style inheritance chain.
+    if (styled) size ??= defaultSize;
     if (fill && styles) await fills.set(BigInt(table.first), await shadingFill(styles, fill));
     if ((strike !== undefined || firstRowStrike !== undefined || italic !== undefined || firstRowItalic !== undefined || justifications.length || underline || firstRowUnderline || font || firstRowFont || size || firstRowSize || color || firstRowColor || bold !== undefined || firstRowBold !== undefined || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length) && styles) {
       const rows = xml.elements(table.open + 1, table.end, ["tr"]);

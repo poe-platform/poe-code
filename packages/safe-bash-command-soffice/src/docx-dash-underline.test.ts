@@ -48,6 +48,7 @@ for (const {underline, pattern, prefix} of [
   {underline: "dotDotDash", pattern: [4, 2, 1, 2, 1, 2], prefix: "underline-pattern-next"},
   {underline: "dashLong", pattern: [8, 2], prefix: "underline-more-next"},
   {underline: "dashLongHeavy", pattern: [8, 2], prefix: "underline-heavy-next"},
+  {underline: "dashDotDotHeavy", pattern: [4, 2, 1, 2, 1, 2], prefix: "underline-heavy-next"},
   {underline: "dashedHeavy", pattern: [4, 2], prefix: "underline-heavy-next"}
 ]) {
 for (const route of ["command", "sync", "file", "async"] as const)
@@ -58,11 +59,11 @@ it(`renders recorded ${kind} ${underline} (${route})`, async () => {
   assert.deepEqual(layout(actual), layout(single));
   assert.equal(dashes(actual).length, 1);
   const path = dashes(actual)[0]!;
-  assert.deepEqual(path.dashArray, pattern.map(n => n * ((underline === "dashedHeavy" || underline === "dashLongHeavy") ? 1.3 : 0.6)));
+  assert.deepEqual(path.dashArray, pattern.map(n => n * (underline.endsWith("Heavy") ? 1.3 : 0.6)));
   assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
   assert.equal(path.dashPhase ?? 0, 0);
   assert.equal(path.lineCap ?? 0, 0);
-  assert.equal(path.strokeWidth, (underline === "dashedHeavy" || underline === "dashLongHeavy") ? 1.3 : 0.6);
+  assert.equal(path.strokeWidth, underline.endsWith("Heavy") ? 1.3 : 0.6);
   const start = path.segments[0]!, end = path.segments[1]!;
   assert.ok(start.kind === "move" && end.kind === "line");
   const expected = kind === "body" ? [128.8, 163.4, 84.55] : kind === "footnote" ? [135.45, 173.45, 718.75] : [131.45, 169.45, 138];
@@ -100,8 +101,8 @@ it(`paints ${family} ${size}pt ${kind} ${underline} portions (${route})`, async 
       : family === "Times New Roman" ? (size === 12 ? [1.3, 0] : [2.6, 0])
       : family === "Courier New" ? (size === 12 ? [1.7, 0] : [3.3, 0])
       : size === 12 ? [1.1, -0.1] : [2.2, 0.1];
-    const width = (underline === "dashedHeavy" || underline === "dashLongHeavy") ? heavy[0]! : solid.strokeWidth!;
-    assert.ok(Math.abs(start.y - solid.segments[0]!.y + ((underline === "dashedHeavy" || underline === "dashLongHeavy") ? heavy[1]! : 0)) < 0.001);
+    const width = underline.endsWith("Heavy") ? heavy[0]! : solid.strokeWidth!;
+    assert.ok(Math.abs(start.y - solid.segments[0]!.y + (underline.endsWith("Heavy") ? heavy[1]! : 0)) < 0.001);
     assert.deepEqual(path.dashArray, pattern.map(n => n * width));
     assert.equal(path.strokeWidth, width);
     assert.deepEqual(path.strokeColor, solid.strokeColor);
@@ -199,7 +200,7 @@ it("continues rejecting unsupported DOCX underline kinds", () => {
     assert.equal(runSofficeCliSync(["--convert-to", "pdf", "/input.docx"], new Map([["/input.docx", fixture("body", run("HH", `<w:u w:val="${value}"/>`))]])).exitCode, 1);
 });
 
-for (const underline of ["dashLong", "dashedHeavy"]) {
+for (const underline of ["dashLong", "dashedHeavy", "dashDotDotHeavy"]) {
 for (const route of ["command", "file", "async"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage"] as const) {
   if (route === "async" && (failure === "input limit" || failure === "output limit")) continue;
@@ -216,7 +217,7 @@ for (const failure of ["none", "input limit", "output limit", "cancellation", "s
     });
     t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
       used.add(this); assert.ok(bytes.length <= 16384);
-      if (new TextDecoder().decode(bytes).includes((underline === "dashedHeavy" || underline === "dashLongHeavy") ? "[5.2 2.6] 0 d" : "[4.8 1.2] 0 d")) {
+      if (new TextDecoder().decode(bytes).includes(underline === "dashDotDotHeavy" ? "[5.2 2.6 1.3 2.6 1.3 2.6] 0 d" : underline.endsWith("Heavy") ? "[5.2 2.6] 0 d" : "[4.8 1.2] 0 d")) {
         await this.prepare();
         painted = true;
         if (failure === "cancellation") controller.abort();
@@ -268,7 +269,7 @@ it(`preserves ${underline} source and existing output when sync PDF storage fail
   const original = input.slice(), previous = Uint8Array.of(1, 2, 3), files = new Map([["/input.docx", input], ["/input.pdf", previous]]);
   let painted = false;
   t.mock.method(PdfDocument.prototype, "save", function(this: PdfDocument) {
-    painted = this.getPage(0).evaluateDisplayList().paths.some(path => path.dashArray?.[0] === ((underline === "dashedHeavy" || underline === "dashLongHeavy") ? 5.2 : 4.8));
+    painted = this.getPage(0).evaluateDisplayList().paths.some(path => path.dashArray?.[0] === (underline.endsWith("Heavy") ? 5.2 : 4.8));
     throw new Error("PDF storage failure");
   });
   assert.equal(runSofficeCliSync(["--convert-to", "pdf", "/input.docx"], files).exitCode, 1);
@@ -288,4 +289,17 @@ it(`keeps adjacent ordinary and heavy dash identities in ${kind} (${route})`, as
   assert.deepEqual(paths.map(path => path.dashArray), [[2.4, 1.2], [5.2, 2.6]]);
   assert.deepEqual(paths.map(path => path.strokeWidth), [0.6, 1.3]);
   assert.deepEqual(paths.map(path => Object.values(path.strokeColor!).map(value => Math.round(value * 255))), [[255, 0, 0], [0, 128, 255]]);
+});
+
+for (const route of ["command", "sync"] as const)
+for (const kind of ["body", "footnote", "endnote"] as const)
+it(`keeps adjacent dash-dot-dot and heavy dash identities in ${kind} (${route})`, async () => {
+  const content = run("HH", font("Arial", 12) + '<w:u w:val="dotDotDash" w:color="FF0000"/>')
+    + run("HH", font("Arial", 12) + '<w:u w:val="dashDotDotHeavy" w:color="0080FF"/>')
+    + run("HH", font("Arial", 12) + '<w:u w:val="dashedHeavy"/>')
+    + run("plain", font("Arial", 12) + '<w:u w:val="none"/>');
+  const paths = dashes(await convert(fixture(kind, content), route));
+  assert.deepEqual(paths.map(path => path.dashArray), [[2.4, 1.2, 0.6, 1.2, 0.6, 1.2], [5.2, 2.6, 1.3, 2.6, 1.3, 2.6], [5.2, 2.6]]);
+  assert.deepEqual(paths.map(path => path.strokeWidth), [0.6, 1.3, 1.3]);
+  assert.deepEqual(paths.map(path => Object.values(path.strokeColor!).map(value => Math.round(value * 255))), [[255, 0, 0], [0, 128, 255], [0, 0, 0]]);
 });

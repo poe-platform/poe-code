@@ -32,7 +32,10 @@ function close(actual: number, expected: number, label: string, tolerance = 0.00
 }
 
 // Recorded LibreOffice WASM 24.8.8.0, core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
-for (const route of ["command", "file", "async", "sync"] as const) for (const sample of measurements)
+// Command and sync cover both renderers; wrappers retain every mark shape and raised/lowered text.
+for (const route of ["command", "file", "async", "sync"] as const)
+for (const sample of measurements.filter(sample => route === "command" || route === "sync"
+  || ["dot-direct", "circle-direct", "comma-direct", "underDot-direct", "superscript-dot", "subscript-underDot"].includes(sample.name)))
 it(`retains DOCX character emphasis ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-emphasis/${sample.name}.docx`, import.meta.url)));
   const {glyphs, paths} = await convert(input, route);

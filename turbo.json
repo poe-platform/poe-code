@@ -1465,6 +1465,12 @@
         "!$TURBO_ROOT$/packages/safe-bash-command-truncate/{dist,target,node_modules}/**",
         "$TURBO_ROOT$/packages/safe-bash-command-printf/**",
         "!$TURBO_ROOT$/packages/safe-bash-command-printf/{dist,target,node_modules}/**"
+      ],
+      "passThroughEnv": [
+        "RUSTC_WRAPPER",
+        "SCCACHE_DIR",
+        "SCCACHE_SERVER_UDS",
+        "SCCACHE_IDLE_TIMEOUT"
       ]
     },
     "safe-bash-checksum-engine#test:unit": {

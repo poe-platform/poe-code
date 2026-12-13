@@ -4,7 +4,7 @@ import { Budget } from "./budget.js";
 import fixture from "./fixtures/float32-camera.json" with { type: "json" };
 
 describe("Float32Array camera workflows", () => {
-  it.each(fixture.cases.map(entry => [entry.caseId, entry] as const))("matches the recorded camera trace for %s", async (_caseId, entry) => {
+  it.each(fixture.cases.map(entry => [entry.caseId, entry] as const))("matches the recorded Float32 camera output for %s", async (_caseId, entry) => {
     const result = await run(fixture.source, {
       entryPointArgs: [entry.fixture],
       randomSeed: 827,

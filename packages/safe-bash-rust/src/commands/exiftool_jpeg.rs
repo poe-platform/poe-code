@@ -213,8 +213,19 @@ impl<'a> Tiff<'a> {
     fn text(&self, e: usize) -> Result<String> {
         let (start, raw) = self.value(e)?;
         Ok(match self.short(e + 2)? {
-            2 => String::from_utf8_lossy(raw.split(|&c| c == 0).next().unwrap_or_default())
-                .into_owned(),
+            2 => {
+                let value =
+                    String::from_utf8_lossy(raw.split(|&c| c == 0).next().unwrap_or_default());
+                // ExifTool strips trailing ASCII whitespace from Make, Model and Artist,
+                // including binary/numeric reads. ImageDescription preserves it.
+                if matches!(self.short(e)?, 0x010f | 0x0110 | 0x013b) {
+                    value
+                        .trim_end_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c'])
+                        .to_owned()
+                } else {
+                    value.into_owned()
+                }
+            }
             3 if raw.len() >= 2 => self.short(start)?.to_string(),
             4 if raw.len() >= 4 => self.long(start)?.to_string(),
             5 if raw.len() >= 8 && self.long(start + 4)? != 0 => {

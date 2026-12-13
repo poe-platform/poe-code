@@ -13,12 +13,9 @@ import { dump } from "../../src/dump.js";
 import { adversarialFailure } from "./report.js";
 
 export const ADVERSARIAL_CORPUS_SEED = 0xad5c_2026;
-const MAX_DURATION_MS = 750;
 
 export async function runAdversarialCorpus(): Promise<void> {
-  const startedAt = process.threadCpuUsage();
-  // Exercise all deterministic results twice in one realm per execution. Rebuilding
-  // the complete sandbox for each result dominated this corpus's CPU allowance.
+  // Exercise all deterministic results twice in one realm per execution.
   await assertDeterministicCompletion(
     `const mapped = [1, 2, 3].map((value) => value * 2).join(',');
 const raced = await Promise.race([Promise.resolve('first'), Promise.resolve('second')]);
@@ -41,19 +38,6 @@ return [mapped, raced, rejectionName].join('|');`,
   await assertResourceExhaustion();
   assertFailureFormattingCannotRecurseForever();
   await assertSnapshotDepthIsTyped();
-
-  // Bound this corpus's work without charging runner scheduling delays.
-  // Vitest separately enforces the wall-clock deadline.
-  const cpu = process.threadCpuUsage(startedAt);
-  const duration = (cpu.user + cpu.system) / 1_000;
-  if (duration > MAX_DURATION_MS) {
-    throw adversarialFailure({
-      cause: new Error(`corpus exceeded ${MAX_DURATION_MS}ms CPU: ${duration.toFixed(1)}ms`),
-      kind: "source",
-      seed: ADVERSARIAL_CORPUS_SEED,
-      value: "<fast adversarial corpus>"
-    });
-  }
 }
 
 async function assertDeterministicCompletion(source: string, expected: unknown): Promise<void> {

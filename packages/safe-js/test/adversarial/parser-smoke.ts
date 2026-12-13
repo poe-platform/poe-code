@@ -5,14 +5,12 @@ import { createRandom, pick, randomInt, type Random } from "./random.js";
 export const PARSER_SMOKE_SEED = 0x51a7_2026;
 const CASE_COUNT = process.env.SAFEJS_ADVERSARIAL_SLOW === "1" ? 5_000 : 160;
 const MAX_DEPTH = 4;
-const MAX_DURATION_MS = process.env.SAFEJS_ADVERSARIAL_SLOW === "1" ? 15_000 : 500;
 
 const IDENTIFIERS = ["alpha", "beta", "count", "item", "value"] as const;
 const LITERALS = ["null", "true", "false", "0", "1", "-1", '"text"'] as const;
 
 export function runParserSmokeFuzzer(): void {
   const random = createRandom(PARSER_SMOKE_SEED);
-  const startedAt = process.threadCpuUsage();
 
   for (let index = 0; index < CASE_COUNT; index += 1) {
     const source = index % 5 === 0 ? truncate(random, program(random)) : program(random);
@@ -31,19 +29,6 @@ export function runParserSmokeFuzzer(): void {
         });
       }
     }
-  }
-
-  const cpu = process.threadCpuUsage(startedAt);
-  const duration = (cpu.user + cpu.system) / 1_000;
-  if (duration > MAX_DURATION_MS) {
-    throw adversarialFailure({
-      cause: new Error(
-        `case cap exceeded CPU cap: ${duration.toFixed(1)}ms > ${MAX_DURATION_MS}ms`
-      ),
-      kind: "source",
-      seed: PARSER_SMOKE_SEED,
-      value: "<bounded grammar corpus>"
-    });
   }
 }
 

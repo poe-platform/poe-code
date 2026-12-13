@@ -1613,7 +1613,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (patternUnderline) patternUnderline.right = right;
         else patternUnderline = {active, left, right, rise, paint};
       };
-      const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false) => {
+      const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false, underlineLeft = runLeft) => {
         const runSize = active.size ?? size;
         const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
         if ((typeof active.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) && space) {
@@ -1622,7 +1622,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         if (active.shadow && active.underline === 1) {
           await pdf.append("ET\n");
-          await pdf.append(serializeContentAst(docxUnderlineShadow(active, runLeft, runRight + Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize)), y + rise, paintSize, heading ? "1A2647" : "000000")));
+          await pdf.append(serializeContentAst(docxUnderlineShadow(active, underlineLeft, runRight + Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize)), y + rise, paintSize, heading ? "1A2647" : "000000")));
           await pdf.append(`BT\n1 0 0 1 ${x} ${y} Tm\n`);
         }
         const doubleStrike = active.strike === "double" ? docxDoubleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
@@ -1635,9 +1635,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const thickness = offset < 0 && underline ? underline.width : offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : paintSize * 0.05;
           // Keep strike-through and layout widths independent of the underline kern.
           const lineRight = runRight + (offset < 0 ? Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize)) : 0);
+          const lineLeft = offset < 0 ? underlineLeft : runLeft;
           await pdf.append("ET\nq\n");
-          if (offset < 0 && (active.emboss || active.imprint) && active.underline === 1) await pdf.append(serializeContentAst([docxReliefUnderline(runLeft, lineRight, lineY, thickness, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]));
-          else await pdf.append(`${linePaint} RG\n${thickness} w\n${runLeft} ${lineY} m\n${lineRight} ${lineY} l\nS\n`);
+          if (offset < 0 && (active.emboss || active.imprint) && active.underline === 1) await pdf.append(serializeContentAst([docxReliefUnderline(lineLeft, lineRight, lineY, thickness, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]));
+          else await pdf.append(`${linePaint} RG\n${thickness} w\n${lineLeft} ${lineY} m\n${lineRight} ${lineY} l\nS\n`);
           await pdf.append(`Q\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
         }
       };
@@ -1993,8 +1994,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (active?.outline && !active.emboss && !active.imprint) await pdf.append(`0 Tr\n${paint} rg\n`);
             if (scale !== 1) await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
             if ((active?.underline || active?.strike) && !active.math && !active.image) {
-              const rise = active.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
-              await decorate(active, runLeft, x, rise, paint, range.space || active.underline === 3);
+              const script = docxScript(runSize, active.verticalAlign, active.bold ?? heading, !!active.italic, active.fontFamily, active.emphasis);
+              // Join continued underline fragments at their contracted endpoint;
+              // strike-through retains the original uncontracted origin.
+              const underlineLeft = runLeft + (previousPaintedStyle === active && (active.underline === 1 && !active.outline || active.underline === 2)
+                ? Math.min(0, docxCharacterSpacing(active.characterSpacing, script.size)) : 0);
+              await decorate(active, runLeft, x, active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft);
             }
             if (active?.markerAdvance && end === active.start + active.length) {
               x += active.markerAdvance;
@@ -2036,7 +2041,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             hasRevision ||= !!active.revision;
             const color = active.color ? [0, 2, 4].map(i => parseInt(active.color!.slice(i, i + 2), 16) / 255).join(" ") : defaultPaint;
             const rise = active.baselineRise ?? docxScript(active.size ?? size, active.verticalAlign, active.bold ?? heading, !!active.italic, active.fontFamily, active.emphasis).baselineRise;
-            await decorate(active, left + ((typeof active.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) ? Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize)) : 0), left + width, rise, color, true);
+            const tracking = Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize));
+            const patternLeft = left + ((typeof active.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) ? tracking : 0);
+            const underlineLeft = left + (paintedStyle === active && (active.underline === 1 || active.underline === 2) ? tracking : 0);
+            await decorate(active, patternLeft, left + width, rise, color, true, underlineLeft);
           }
           if (runBox && sameRunBorder(runBox.border, active?.border) && physicalWidth > 0) {
             const spaceWidth = physicalWidth / (next - offset);

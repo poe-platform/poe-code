@@ -43,6 +43,7 @@ async function convert(input: Uint8Array, route: Route) {
 const layout = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color, matrix: g.matrix.map(n => Math.round(n * 1e6) / 1e6)}));
 const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>`;
 import measurements from "./fixtures/docx-straight-tracking/metrics.json" with {type: "json"};
+import compositions from "./fixtures/docx-straight-tracking/compositions.json" with {type: "json"};
 
 async function referenceInput(story: string, style: string, spacing: number) {
   const entries = readZipArchiveEntries(await readFile(new URL(`./fixtures/docx-straight-tracking/${story}.docx`, import.meta.url)));
@@ -51,6 +52,42 @@ async function referenceInput(story: string, style: string, spacing: number) {
   entries.set(part, new TextEncoder().encode(xml));
   return createStoredZipArchive(Object.fromEntries(entries));
 }
+
+// Recorded visible intervals from the same WASM reference as the terminal cases.
+// NBSP already has different glyph advances; preserve its existing endpoint.
+for (const route of ["command", "file", "async", "sync"] as const)
+for (const sample of compositions)
+it(`joins tracked fragments in ${sample.story} ${sample.style} ${sample.variant} (${route})`, async () => {
+  const entries = readZipArchiveEntries(await referenceInput(sample.story, sample.style, -20));
+  const part = sample.story === "body" ? "word/document.xml" : `word/${sample.story}s.xml`;
+  const properties = font(sample.family, sample.size);
+  const xml = new TextDecoder().decode(entries.get(part)).replace('<w:spacing w:val="-20"/>', `<w:spacing w:val="-20"/>${properties}`).replace("HHHH", sample.variant === "nbsp" ? "HH\u00a0HH" : "HH HH");
+  entries.set(part, new TextEncoder().encode(xml));
+  const actual = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+  entries.set(part, new TextEncoder().encode(xml.replace(`<w:u w:val="${sample.style}"/>`, '<w:u w:val="none"/>')));
+  const plain = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+  assert.deepEqual(layout(actual), layout(plain));
+  const strokes = actual.paths.filter(p => sample.lines.some(line => Math.abs(p.strokeWidth! - line.width) < 0.001));
+  assert.deepEqual(actual.paths.filter(p => !strokes.includes(p)), plain.paths, "note separators preserved");
+  for (const expected of sample.lines) {
+    const intervals = strokes.flatMap(path => {
+      const start = path.segments[0], end = path.segments.at(-1);
+      if (start?.kind !== "move" || end?.kind !== "line" || Math.abs(792 - start.y - expected.y) > 0.001) return [];
+      assert.equal(start.y, end.y);
+      assert.equal(path.lineCap ?? 0, 0);
+      assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+      return [[start.x, end.x]];
+    }).sort((a, b) => a[0]! - b[0]!);
+    assert.ok(intervals.length);
+    assert.ok(Math.abs(intervals[0]![0]! - expected.start) < 0.15);
+    let right = intervals[0]![1]!;
+    for (const [start, end] of intervals.slice(1)) {
+      assert.ok(start! <= right + 0.001, `underline gap ${right}..${start}`);
+      right = Math.max(right, end!);
+    }
+    assert.ok(Math.abs(right - expected.end) < 0.15, `endpoint ${right}, expected ${expected.end}`);
+  }
+});
 // LibreOffice WASM 24.8.8 / converter 2.7.2, core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
 // Endpoints include effective clipping: positive-tracking hidden tails are excluded.
 for (const sample of measurements) it(`matches visible ${sample.story} ${sample.style} tracking ${sample.spacing}`, async () => {
@@ -115,9 +152,22 @@ it(`preserves ${family} ${size}pt layout, spaces and resets in ${story} (${route
       // Wrapped lines may retain their trailing blank decoration; the final line has no trailing blank.
       if (baseline === [...lines.keys()].at(-1)) assert.ok(Math.abs(Math.max(...ends) - (last.matrix[4] + last.advanceWidth - 2)) < 0.03, `terminal underline in ${style}: ${Math.max(...ends)} vs ${last.matrix[4] + last.advanceWidth - 2}`);
     }
+    const intervals = new Map<number, number[][]>();
     for (const path of strokes) {
       assert.equal(path.lineCap ?? 0, 0);
       assert.deepEqual(Object.values(path.strokeColor!).map(n => Math.round(n * 255)), [18, 171, 205]);
+      const start = path.segments[0], end = path.segments.at(-1);
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      const key = Math.round(start.y * 1000);
+      intervals.set(key, [...intervals.get(key) ?? [], [start.x, end.x]]);
+    }
+    for (const spans of intervals.values()) {
+      spans.sort((a, b) => a[0]! - b[0]!);
+      let right = spans[0]![1]!;
+      for (const [start, end] of spans.slice(1)) {
+        assert.ok(start! <= right + 0.001, `wrapped underline gap ${right}..${start}`);
+        right = Math.max(right, end!);
+      }
     }
   }
 });

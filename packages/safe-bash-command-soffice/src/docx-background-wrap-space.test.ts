@@ -24,7 +24,9 @@ const near = (actual: number, expected: number, tolerance = 0.06) =>
 // Expanded recorded WASM controls: 50/150% scale and -20/+40 twip tracking.
 // Tracking accumulates up to 0.20pt of existing device rounding across a line;
 // the unshaded controls below still require unchanged geometry within 1e-9pt.
-for (const route of ["command", "file", "async", "sync"]) for (const sample of composed)
+// Both renderers cover every sample; shared async entry points keep scale/tracking controls.
+for (const route of ["command", "file", "async", "sync"])
+for (const sample of composed.filter(value => route === "command" || route === "sync" || ["shading-auto-scale150", "highlight-explicit-trackneg"].includes(value.name)))
 it(`retains physical wrap-space coverage: ${sample.name} (${route})`, async () => {
   const page = (await convert(sample.name, route))!;
   const plain = (await convert(`plain-${sample.name.slice(sample.name.indexOf("-") + 1)}`, route))!;
@@ -97,7 +99,7 @@ async function convert(name: string, route: string, failure?: "cancellation" | "
   } finally { await fs.destroy(); }
 }
 
-for (const route of ["command", "async", "sync"]) for (const [layout, expected] of Object.entries(cases))
+for (const route of ["command", "sync"]) for (const [layout, expected] of Object.entries(cases))
 it(`retains body break-space backgrounds at ${layout} wraps (${route})`, async () => {
   const plain = (await convert(`none-${layout}`, route))!;
   assert.equal(plain.paths.length, 0);

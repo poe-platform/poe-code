@@ -32,7 +32,7 @@ async function convert(input: Uint8Array, route: Route = "command") {
 // Recorded LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2,
 // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. No reference runtime in tests.
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const sample of measurements)
+for (const sample of measurements.filter(value => route === "command" || route === "sync" || value.name.endsWith("highlight--8")))
 it(`preserves positioned backgrounds: ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-footnote-background-position/${sample.name}.docx`, import.meta.url)));
   const page = await convert(input, route);

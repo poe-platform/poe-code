@@ -505,7 +505,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (!span) continue;
       if (plainText && name === "br" && await fieldValue(await xml.attribute(run, "type")) === "page") pageBreaks++;
       const inherited = (name === "t" || table && (name === "br" || name === "cr") || math || resolveNotes.has(name)) ? await runProperties?.runs.get(BigInt(run.name.start)) ?? 0n : 0n;
-      if (inherited & 1n && !resolveNotes.has(name)) {
+      const caps = Boolean(inherited & 1n) && !resolveNotes.has(name) && !!documentBlocks?.preserveTextCase;
+      if (inherited & 1n && !resolveNotes.has(name) && !caps) {
         const turkishCase = Boolean(await runProperties?.turkishCase.get(BigInt(run.name.start)));
         const source = span, decoder = new TextDecoder("utf-8", {ignoreBOM: true});
         span = await retain((async function* () {
@@ -570,7 +571,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const boldCs = (!reference || name === "footnoteReference") && !math && !image && !pageField && Boolean(await runProperties?.boldsCs.get(BigInt(run.name.start)));
         const italicCs = (!reference || name === "footnoteReference") && !math && !image && Boolean(await runProperties?.italicsCs.get(BigInt(run.name.start)));
         const sizeCs = (!reference || name === "footnoteReference") && !math && !image && !pageField ? Number(await runProperties?.sizesCs.get(BigInt(run.name.start)) ?? 0n) / 2 : 0;
-        if (ruby || combine || rotation || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || imprint || shadow || shading || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
+        if (caps || ruby || combine || rotation || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || imprint || shadow || shading || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const endnote = name === "endnoteReference" ? await endnoteReferences.get(await literal(String(span.position))) : undefined;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
@@ -578,7 +579,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           view.setInt32(112, characterSpacing);
           view.setUint16(116, horizontalScale);
           // Preserve resolved normal weight separately from the legacy heading paint fallback.
-          bytes[119] = (heading && !bold ? 64 : 0) | (combine ? 32 : 0) | (rotation ? 16 : 0) | Number(emboss) | (name === "footnoteReference" ? 2 : 0);
+          // Editable exports keep authored letters and the resolved uppercase display setting.
+          bytes[119] = (caps ? 128 : 0) | (heading && !bold ? 64 : 0) | (combine ? 32 : 0) | (rotation ? 16 : 0) | Number(emboss) | (name === "footnoteReference" ? 2 : 0);
           bytes[118] = Number(outline);
           if (imprint) bytes[118] |= 8;
           if (shadow) bytes[118] |= 4;

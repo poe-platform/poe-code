@@ -140,6 +140,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         }
       } else if (pptxConversion(input) || isWordPackage(input) || openDocumentConversion(input) || spreadsheetTextConversion(input)) {
         const document = (format === "pdf" || format === "odt") && !pptxConversion(input) ? new RetainedOfficeBlocks(storage, signal) : undefined;
+        if (document) document.preserveTextCase = format === "odt";
         const docx = format === "docx" && openDocumentConversion(input) ? new OdtDocxParts(storage, signal) : undefined;
         let text: SofficeSnapshot;
         try { text = pptxConversion(input) ? await retainPptxText(storage, source, context, { format, title: stem, filterOptions: nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1) }) : isWordPackage(input) ? await retainDocxText(storage, source, context, format === "txt" ? "\n" : "\n\n", format === "html" || format === "docx" ? { format, title: stem } : undefined, document, format === "pdf") : spreadsheetTextConversion(input) ? await retainXlsxText(storage, source, context) : await retainOdtText(storage, source, context, document ? { blocks: document, filterOptions: format === "pdf" && nextColon >= 0 ? convertSpec.slice(nextColon + 1) : undefined } : docx ? { docx } : format === "html" ? { htmlTitle: stem } : { paragraphSeparator: format === "txt" ? "\n" : "\n\n", plainText: format === "txt" }); }

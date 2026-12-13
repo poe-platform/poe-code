@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem, linkFusePath, mkdirFusePath, readFuseDirect
 
 import { CancellationError, DocumentBudget, createDocument, createDocumentArchive, publishDocumentArchive, publishDocumentFiles, type ArchiveContext } from "./index.js";
 import { readPackage, assertPackageLinks } from "../tests/assertions.js";
-import { assertDocumentEditable, comparePublicationIdentity } from "./publication.js";
+import { assertDocumentEditable } from "./publication.js";
 import { archiveSettings, readArchive } from "./archive.js";
 import { textContext, textFixture, w } from "../tests/fixtures/text.js";
 
@@ -108,7 +108,7 @@ describe("document publication", () => {
     await linkFusePath(env.memory, input.path,"/work/alias");
     input.stat=await env.stat(input.path);
     await expect(run({ input, output: "/work/alias", force: true }, env)).rejects.toMatchObject({ code: "conflict" });
-    const {identityDomain:ignored,...unknown}=await env.stat(input.path);input.stat=unknown;
+    vi.spyOn(env.fs, "sameInode").mockResolvedValue(undefined);
     await expect(run({ input, output: "/work/old", force: true }, env)).rejects.toMatchObject({ code: "unsupported-publication" });
   });
   it("uses the admitted input snapshot for in-place replacement", async () => {

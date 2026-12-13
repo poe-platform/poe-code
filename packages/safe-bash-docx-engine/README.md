@@ -116,7 +116,9 @@ default to `Infinity` and accept `--limit` overrides.
 
 Filesystem and publication authority must be explicitly supplied as a native
 `FuseFileSystem`. File publication uses retained directory entries and atomic
-revision checks; unsupported providers refuse publication. Linked content
+revision checks; unsupported providers refuse publication. Forced overwrite uses
+native inode identity to reject input aliases, even when optional display identity
+fields are absent; destinations without identity proof remain unsupported. Linked content
 is inert; no ambient filesystem, network or native Office process is acquired.
 Test-only `DOCX_SCHEMA_ROOT` and pinned `/usr/bin/xmllint` are required by the
 optional schema research checks, not by runtime operations.

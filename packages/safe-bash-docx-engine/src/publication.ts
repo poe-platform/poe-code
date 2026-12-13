@@ -1,6 +1,6 @@
 import { parseMediaType } from "./media-type.js";
 import { documentPartRole, signatureContentTypes, signatureRelationshipTypes } from "./document-part-roles.js";
-import { resolveFusePublicationTarget, resolveFusePath, statFusePath, toByteSource, type FusePublicationTarget, type FuseStat, type FuseFileSystem } from "@poe-code/safe-fs/core";
+import { compareFuseInodes, resolveFusePublicationTarget, resolveFusePath, toByteSource, type FusePublicationTarget, type FuseStat, type FuseFileSystem } from "@poe-code/safe-fs/core";
 import { documentSession, archiveSettings, CancellationError, InputTypeError, ResourceLimitError, type ArchiveContext, type DocumentArchive } from "./archive.js";
 import type { ArchiveSink, ArchiveWriteOptions } from "./archive-write.js";
 import { DocumentPackage } from "./package.js";
@@ -109,12 +109,6 @@ function pathValue(path: string): void {
     || path.slice(1).split("/").some(part => !part || part === "." || part === ".."))
     throw new InputTypeError("Publication requires a normalized absolute VFS path.");
 }
-/** Display identity is used only to refuse aliases; native revisions and retained
- * entry bindings authorize every publication. Missing display data fails closed. */
-export function comparePublicationIdentity(left: FuseStat, right: FuseStat): 'same' | 'distinct' | 'unknown' {
-  if (!left.identityDomain || !right.identityDomain || left.dev === undefined || right.dev === undefined || left.ino === undefined || right.ino === undefined) return 'unknown';
-  return left.identityDomain === right.identityDomain && left.dev === right.dev && left.ino === right.ino ? 'same' : 'distinct';
-}
 function cancelled(signal: AbortSignal): void {
   if (signal.aborted) throw new CancellationError("Document publication cancelled.", { cause: signal.reason });
 }
@@ -157,14 +151,19 @@ async function destination(fs: FuseFileSystem, path: string, options: Publicatio
         const admitted=options.input.stat,current=await resolveFusePath(fs,options.input.path,{signal,followFinal:false});
         try{
           if(admitted.type!=='file'||!admitted.revision){
-            if(current.attr.type==='symlink'&&comparePublicationIdentity(expected,await statFusePath(fs,options.input.path,{signal}))==='same')
-              throw new PublicationError('conflict','Input replacement requires in-place intent.');
+            if(current.attr.type==='symlink'){
+              const followed=await resolveFusePath(fs,options.input.path,{signal});
+              try{
+                if(await compareFuseInodes(fs,target.entry!.ino,fs,followed.ino,{signal})===true)
+                  throw new PublicationError('conflict','Input replacement requires in-place intent.');
+              }finally{await followed.forget();}
+            }
             throw new PublicationError('unsupported-publication','Input requires an admitted regular-file revision.');
           }
           await fs.getattr(current.ino,undefined,{signal,expected:admitted.revision});
-          const comparison=comparePublicationIdentity(expected,admitted);
-          if(comparison==='same')throw new PublicationError('conflict','Input replacement requires in-place intent.');
-          if(comparison!=='distinct')throw new PublicationError('unsupported-publication','Input alias identity is unknown.');
+          const comparison=await compareFuseInodes(fs,target.entry!.ino,fs,current.ino,{signal});
+          if(comparison===true)throw new PublicationError('conflict','Input replacement requires in-place intent.');
+          if(comparison!==false)throw new PublicationError('unsupported-publication','Input alias identity is unknown.');
         }finally{await current.forget();}
       }
     }
@@ -447,8 +446,8 @@ export async function publishDocumentFiles(files: readonly PublicationFile[], op
       for (const other of targets.slice(0, -1)) {
         const current = targets[targets.length - 1]!;
         if (current.expected && other.expected) {
-          const comparison = comparePublicationIdentity(current.expected, other.expected);
-          if (comparison !== "distinct") throw new PublicationError("unsupported-publication", "Extraction destination identities must be distinct.");
+          const comparison = await compareFuseInodes(context.filesystem, current.entry!.ino, context.filesystem, other.entry!.ino, { signal });
+          if (comparison !== false) throw new PublicationError("unsupported-publication", "Extraction destination identities must be distinct.");
         }
       }
     }

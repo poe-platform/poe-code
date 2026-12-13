@@ -1,4 +1,4 @@
-import {statFusePath, realpathFusePath} from "@poe-code/safe-fs/core";
+import {compareFuseInodes, resolveFusePath, statFusePath, realpathFusePath} from "@poe-code/safe-fs/core";
 import { admitPackingFiles } from "./packing-vfs-admission.js";
 import { asPermissionError } from "./io-errors.js";
 import { validateArchiveNamespace } from "./archive-namespace.js";
@@ -8,7 +8,7 @@ import { admitDocumentArchive } from "./admission.js";
 import { InvalidPackageError } from "./package-xml.js";
 import { validateDocxInvocation, SourceError } from "./invocation.js";
 import { admitPackageInventory, inventoryPath } from "./pack-inventory.js";
-import { publishDocumentArchive, comparePublicationIdentity, PublicationError, type PublicationContext } from "./publication.js";
+import { publishDocumentArchive, PublicationError, type PublicationContext } from "./publication.js";
 import type { CreateMutationData } from "./create.js";
 import type { DocxOperationArguments } from "./operation-types.js";
 
@@ -108,14 +108,19 @@ export async function packDocumentArchive(input: unknown, options: DocxOperation
   }
   if (output !== undefined && output !== "-" && admitted.force === true) {
     try {
-    let existing = false;
-    try { await statFusePath(fs, output, { signal, followFinal: false }); existing = true; }
-    catch (error) { if (!error || typeof error !== "object" || !("code" in error) || error.code !== "ENOENT") throw asPermissionError(error) ?? new SourceError(error); }
-    if (existing) for (const { path } of files) {
-      const comparison = comparePublicationIdentity(await statFusePath(fs,output,{signal}),await statFusePath(fs,path,{signal}));
-      if (comparison === "same") throw new PublicationError("conflict", "Packed output aliases an input payload.");
-      if (comparison !== "distinct") throw new PublicationError("unsupported-publication", "Packed output alias identity is unknown.");
-    }
+    let target: Awaited<ReturnType<typeof resolveFusePath>> | undefined;
+    try {
+      try { target = await resolveFusePath(fs, output, { signal, followFinal: false }); }
+      catch (error) { if (!error || typeof error !== "object" || !("code" in error) || error.code !== "ENOENT") throw asPermissionError(error) ?? new SourceError(error); }
+      if (target) for (const { path } of files) {
+        const source = await resolveFusePath(fs, path, { signal });
+        try {
+          const comparison = await compareFuseInodes(fs, target.ino, fs, source.ino, { signal });
+          if (comparison === true) throw new PublicationError("conflict", "Packed output aliases an input payload.");
+          if (comparison !== false) throw new PublicationError("unsupported-publication", "Packed output alias identity is unknown.");
+        } finally { await source.forget(); }
+      }
+    } finally { await target?.forget(); }
     } catch (error) {
       if (signal.aborted) throw new CancellationError("Archive packing cancelled.", { cause: signal.reason });
       throw asPermissionError(error) ?? error;

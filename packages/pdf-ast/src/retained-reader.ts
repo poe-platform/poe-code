@@ -597,7 +597,7 @@ export async function openRetainedSource(source: PdfFileSource, storage: PdfInde
   const maxTraversalStagingBytes = limit(options.maxTraversalStagingBytes, "maxTraversalStagingBytes", Infinity);
   const controller = new AbortController();
   const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
-  const configured = { ...options, signal, maxPages, maxPageTreeDepth, maxTraversalStagingBytes };
+  const configured = { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), ...options, signal, maxPages, maxPageTreeDepth, maxTraversalStagingBytes };
   const opened = await openPdfObjectReader(source, storage, configured);
   return { opened, storage, options: configured, controller };
 }
@@ -608,7 +608,7 @@ export async function openRetainedStore(store: PdfMutableObjectStore, storage: P
   const maxTraversalStagingBytes = limit(options.maxTraversalStagingBytes, "maxTraversalStagingBytes", Infinity);
   const controller = new AbortController();
   const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
-  const configured = { ...options, signal, maxPages, maxPageTreeDepth, maxTraversalStagingBytes };
+  const configured = { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), ...options, signal, maxPages, maxPageTreeDepth, maxTraversalStagingBytes };
   const opened = await openStoredPdfObjectReader(store, storage, configured);
   return { opened, storage, options: configured, controller, pageReferences: options.pageReferences };
 }

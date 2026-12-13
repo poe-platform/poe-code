@@ -7,12 +7,14 @@ import { PdfError } from "./errors.js";
 export class PdfStagingStorage implements PdfIndexStorage {
   readonly fs: FuseFileSystem;
   readonly directory: string;
+  readonly memoryBudget: PdfIndexStorage["memoryBudget"];
   private live = 0;
   get liveBytes(): number { return this.live; }
 
   constructor(storage: PdfIndexStorage, readonly maxBytes = Infinity) {
     if (maxBytes !== Infinity && (!Number.isSafeInteger(maxBytes) || maxBytes < 0)) throw new RangeError("Invalid PDF staging byte limit");
     this.directory = storage.directory;
+    this.memoryBudget = storage.memoryBudget;
     const fs = storage.fs;
     const files = new Map<FuseInode, { size: number; handles: number; references: number }>();
     const retire = (ino: FuseInode) => {

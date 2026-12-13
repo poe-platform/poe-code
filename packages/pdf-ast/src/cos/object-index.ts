@@ -4,12 +4,14 @@ import { listenForAbort } from "@poe-code/safe-fs/contracts";
 import type { PdfXRefEntry } from "../ast.js";
 import { PdfError } from "../errors.js";
 import { PdfFileSource } from "../source.js";
+import type { PdfMemoryBudget } from "../memory-budget.js";
 
 const recordBytes = 32;
 
 export interface PdfIndexStorage {
   readonly fs: FuseFileSystem;
   readonly directory: string;
+  readonly memoryBudget?: PdfMemoryBudget | undefined;
 }
 export interface PdfObjectIndexOptions {
   /** Across revisions first wins; within one revision last wins. */
@@ -101,9 +103,9 @@ export class PdfObjectIndex {
   private closing: Promise<void> | undefined;
   // Batch lookups in owned immutable index pages. Keep terminal search blocks
   // resident: compressed members alternate with their distant container entry.
-  private readonly ranges = new Map<number, { first: number; last: number; count: number; bytes: Uint8Array }>();
+  private readonly ranges = new Map<number, { first: number; last: number; count: number; bytes: Uint8Array; release?: (() => void) | undefined }>();
   private constructor(private readonly source: PdfFileSource, private readonly signal: AbortSignal | undefined,
-    private readonly cachePages: number) {}
+    private readonly cachePages: number, private readonly memoryBudget?: PdfMemoryBudget) {}
   get size(): number { return this.source.size / recordBytes; }
 
   static async build(input: Iterable<PdfXRefEntry> | AsyncIterable<PdfXRefEntry>, storage: PdfIndexStorage,
@@ -120,6 +122,8 @@ export class PdfObjectIndex {
     const maxStagingBytes = budget(options.maxStagingBytes, "maxStagingBytes");
     const { signal } = options;
     signal?.throwIfAborted();
+    // Scalar sort records, sort scratch, encoder and two suspended merge windows.
+    const releaseWorking = storage.memoryBudget?.reserve(runEntries * 128 + chunkBytes * 3);
     const owned = new Set<PdfFileSource>();
     const levels: (PdfFileSource | undefined)[] = [];
     let stagedBytes = 0;
@@ -143,7 +147,7 @@ export class PdfObjectIndex {
       try {
         // A small immutable run fits the existing input window. Larger runs
         // spill to caller backing with the same limits and sealed receipts.
-        const source = await PdfFileSource.fromDecodedStream(storage.fs, storage.directory, chunks(), { chunkBytes, cacheBytes, ...(signal ? { signal } : {}) });
+        const source = await PdfFileSource.fromDecodedStream(storage.fs, storage.directory, chunks(), { chunkBytes, cacheBytes, ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), ...(signal ? { signal } : {}) });
         owned.add(source);
         return source;
       } catch (error) { stagedBytes -= reserved; throw error; }
@@ -226,11 +230,12 @@ export class PdfObjectIndex {
       result ??= await stage([]);
       signal?.throwIfAborted();
       owned.delete(result);
-      return new PdfObjectIndex(result, signal, Math.floor(cacheBytes / chunkBytes));
+      return new PdfObjectIndex(result, signal, Math.floor(cacheBytes / chunkBytes), storage.memoryBudget);
     } catch (error) {
       for (const source of owned) { try { await source.close(); } catch { /* Preserve the primary failure. */ } }
       throw error;
     } finally {
+      releaseWorking?.();
       if (!ended) {
         // An asynchronous generator may queue return behind a pending next.
         // Observe its rejection without making cancellation wait on upstream.
@@ -259,14 +264,21 @@ export class PdfObjectIndex {
       const middle = low + Math.floor((high - low) / 2);
       const perBlock = this.source.chunkBytes / recordBytes;
       const start = Math.floor(middle / perBlock) * perBlock;
-      const bytes = this.ranges.get(start)?.bytes ?? await this.source.read(start * recordBytes, this.source.chunkBytes, signal);
+      const cached = this.ranges.get(start);
+      if (!cached && this.ranges.size >= this.cachePages) {
+        const oldest = this.ranges.keys().next().value!;
+        this.ranges.get(oldest)!.release?.(); this.ranges.delete(oldest);
+      }
+      let release = cached ? undefined : this.memoryBudget?.reserve(Math.min(this.source.chunkBytes, this.source.size - start * recordBytes));
+      try {
+      const bytes = cached?.bytes ?? await this.source.read(start * recordBytes, this.source.chunkBytes, signal);
       this.assertOpen(signal);
       const count = bytes.length / recordBytes;
       const first = decode(bytes).objectNumber, last = decode(bytes, bytes.length - recordBytes).objectNumber;
       if (objectNumber >= first && objectNumber <= last) {
         this.ranges.delete(start);
-        if (this.ranges.size >= this.cachePages) this.ranges.delete(this.ranges.keys().next().value!);
-        this.ranges.set(start, { first, last, count, bytes });
+        this.ranges.set(start, { first, last, count, bytes, release: cached?.release ?? release });
+        release = undefined;
       }
       // Check the sealed source when fetching a block, then search its owned bytes.
       // Per-record reads turn an in-memory cache hit into a remote stat call.
@@ -281,6 +293,7 @@ export class PdfObjectIndex {
       if (left === 0) high = start;
       else if (left === bytes.length / recordBytes) low = start + left;
       else return undefined;
+      } finally { release?.(); }
     }
     return undefined;
   }
@@ -299,6 +312,7 @@ export class PdfObjectIndex {
     }
   }
   close(): Promise<void> {
+    for (const range of this.ranges.values()) range.release?.();
     this.ranges.clear();
     this.closing ??= this.source.close();
     return this.closing;

@@ -82,7 +82,7 @@ export class PdfObjectReader {
     this.stagingLimit = maximum(options.maxStagingBytes, "maxStagingBytes");
     maximum(options.maxObjectStreamMembers, "maxObjectStreamMembers");
     maximum(options.maxTraversalStagingBytes, "maxTraversalStagingBytes");
-    this.options = { ...options };
+    this.options = { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), ...options };
   }
 
   get(objectNumber: number, generationNumber = 0, arrays: ValueArrayStorage = this.options.valueArrays ?? {}): Promise<PdfRangeObject | undefined> {
@@ -441,7 +441,7 @@ export async function openPdfObjectReader(source: PdfFileSource, storage: PdfInd
     backingFailure = { error };
     callerBackingError?.(error);
   };
-  options = { ...options, onBackingError };
+  options = { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), ...options, onBackingError };
   const canRepair = (error: unknown): boolean =>
     !(backingFailure && Object.is(backingFailure.error, error)) && error instanceof PdfError && error.code === "E_PARSE";
   const xrefOptions = { ...options, ...options.xref,

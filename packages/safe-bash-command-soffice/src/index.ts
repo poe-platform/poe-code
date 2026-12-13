@@ -596,10 +596,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         if (pdf && !cellDirections?.[rowIndex]?.[cellIndex]) vertical.top += rowTopBorders?.[rowIndex] ?? 0;
         return vertical;
       }));
-      const cellFills = pdf ? tableRows.map((row, rowIndex) => row.children.filter(child => child.localName === "tc").map(cell => {
+      const cellFills = pdf ? tableRows.map((row, rowIndex) => row.children.filter(child => child.localName === "tc").map((cell, cellIndex) => {
         const shading = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "shd");
         return shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
-          ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "cell") : resolvedTable?.fills[rowIndex];
+          ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "cell") : resolvedTable?.fills[rowIndex]?.[cellIndex];
       })) : undefined;
       let headerRows = 0;
       for (const row of tableRows) {

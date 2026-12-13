@@ -34,7 +34,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     };
     resolveBorders(properties);
     let fill: string | undefined, resolvedFill = false;
-    let firstRowShading: XmlElement | undefined, lastRowShading: XmlElement | undefined, look = child(properties, "tblLook");
+    let firstRowShading: XmlElement | undefined, lastRowShading: XmlElement | undefined, firstColumnShading: XmlElement | undefined, look = child(properties, "tblLook");
     const bands: (XmlElement | undefined)[] = [];
     let direction: XmlElement | undefined;
     let style = definitions.get(attribute(child(child(table, "tblPr"), "tblStyle"), "val") ?? "") ?? fallback;
@@ -50,6 +50,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
         ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "cell"); resolvedFill = true; }
       firstRowShading ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "tcPr"), "shd");
       lastRowShading ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "lastRow"), "tcPr"), "shd");
+      firstColumnShading ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstCol"), "tcPr"), "shd");
       indentation ??= child(child(style, "tblPr"), "tblInd");
       alignment ??= attribute(child(child(style, "tblPr"), "jc"), "val");
       const inherited = child(style, "tblPr");
@@ -67,16 +68,19 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const firstRow = flag === undefined ? (Number.parseInt(attribute(look, "val") ?? "0", 16) & 0x20) !== 0 : ["1", "true", "on"].includes(flag);
     const lastFlag = attribute(look, "lastRow");
     const lastRow = lastFlag === undefined ? (Number.parseInt(attribute(look, "val") ?? "0", 16) & 0x40) !== 0 : ["1", "true", "on"].includes(lastFlag);
+    const columnFlag = attribute(look, "firstColumn");
+    const firstColumn = columnFlag === undefined ? (Number.parseInt(attribute(look, "val") ?? "0", 16) & 0x80) !== 0 : ["1", "true", "on"].includes(columnFlag);
     const mask = docxTableLook(attribute(look, "val"), attribute(look, "firstRow"), attribute(look, "lastRow"), attribute(look, "noHBand"));
     const rows = table.children.filter(child => child.localName === "tr");
     const fills = rows.map((row, index) => {
       const header = child(child(row, "trPr"), "tblHeader");
-      const isHeader = !!header && [undefined, "1", "true", "on"].includes(attribute(header, "val"));
-      const selected = index === 0 ? firstRow : index < rows.length - 1 && isHeader;
-      const band = docxHorizontalBand(mask, index, index === rows.length - 1, isHeader);
-      const shading = index > 0 && index === rows.length - 1 && lastRow && lastRowShading ? lastRowShading : selected && firstRowShading ? firstRowShading : bands[band];
-      return shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
-        ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "cell") : fill;
+      const band = docxHorizontalBand(mask, index, index === rows.length - 1, !!header && [undefined, "1", "true", "on"].includes(attribute(header, "val")));
+      const selected = index === 0 ? firstRow : index < rows.length - 1 && header && [undefined, "1", "true", "on"].includes(attribute(header, "val"));
+      return row.children.filter(child => child.localName === "tc").map((_, column) => {
+        const shading = index > 0 && index === rows.length - 1 && lastRow && lastRowShading ? lastRowShading : selected && firstRowShading ? firstRowShading : column === 0 && firstColumn && firstColumnShading ? firstColumnShading : bands[band];
+        return shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
+          ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "cell") : fill;
+      });
     });
     const cell = child(child(table, "tr"), "tc");
     const cellBorders = child(child(cell, "tcPr"), "tcBorders");

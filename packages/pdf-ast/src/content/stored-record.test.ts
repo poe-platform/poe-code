@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { PdfPixelStorage } from "../ast.js";
 import { readStoredItems, readStoredRecord, storedRecordMatches, writeStoredRecord } from "./stored-record.js";
 
@@ -269,4 +269,39 @@ it("packs integer metadata without rounding fractional or special numbers", asyn
   const position = await writeStoredRecord(storage, values);
   expect((await readStoredRecord(storage, position)).value).toEqual(values);
   expect((await storedRecordMatches(storage, position, ["absent"], "glyph")).matched).toBe(false);
+});
+
+
+it("decodes ordinary capture objects without changing their prototype after construction", async () => {
+  const storage = backing(65536), input = Array.from({ length: 64 }, (_, x) => ({ x, fill: { r: 1, g: 0, b: 0 } }));
+  const at = await writeStoredRecord(storage, input);
+  const change = vi.spyOn(Object, "setPrototypeOf");
+  try {
+    expect((await readStoredRecord(storage, at)).value).toEqual(input);
+    expect(change).not.toHaveBeenCalled();
+  } finally { change.mockRestore(); }
+});
+
+it("encodes small paint records in one scratch page", async () => {
+  const storage = backing(65536), native = Uint8Array; let allocated = 0;
+  vi.stubGlobal("Uint8Array", new Proxy(native, { construct(target, args) {
+    if (typeof args[0] === "number") allocated += args[0];
+    return Reflect.construct(target, args);
+  } }));
+  try {
+    await writeStoredRecord(storage, { kind: "glyph", value: { unicode: "A", matrix: [1, 0, 0, 1, 20, 30] } });
+    expect(allocated).toBeLessThanOrEqual(4096);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("does not resume a child iterator twice for every object field", async () => {
+  const storage = backing(65536), value = Object.fromEntries(Array.from({ length: 128 }, (_, i) => ["field" + i, i]));
+  const prototype = Object.getPrototypeOf(Object.getPrototypeOf((function* () {})())) as Generator;
+  const next = prototype.next; let calls = 0;
+  prototype.next = function (...args) { calls++; return next.apply(this, args); };
+  let at: number;
+  try { at = await writeStoredRecord(storage, value); }
+  finally { prototype.next = next; }
+  expect((await readStoredRecord(storage, at)).value).toEqual(value);
+  expect(calls).toBeLessThan(150);
 });

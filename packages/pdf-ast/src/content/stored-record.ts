@@ -38,8 +38,8 @@ const stringTags = new Map(strings.map((value, index) => [value, index + Tag.Kno
 
 /** Walk containers iteratively and encode directly into one reusable page.
  * Small records are captured once; larger records replay after sizing. */
-function* encode(value: unknown, storage: PdfPixelStorage): Generator<Uint8Array> {
-  const bytes = new Uint8Array(4096), view = new DataView(bytes.buffer);
+function* encode(value: unknown, storage: PdfPixelStorage, bytes = new Uint8Array(4096)): Generator<Uint8Array> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let used = 0, key = "";
   const ancestors = new WeakSet<object>();
   function* children(value: object): Generator<{ value: unknown; key: string }> {
@@ -49,14 +49,14 @@ function* encode(value: unknown, storage: PdfPixelStorage): Generator<Uint8Array
       if (!Object.hasOwn(value, name)) continue;
       const item = (value as Record<string, unknown>)[name];
       if (name !== "storage" && (item === undefined || typeof item === "function" || typeof item === "symbol")) continue;
-      yield { value: name, key: "" };
       yield { value: item, key: name };
     }
   }
-  const frames: { value: object; children: Generator<{ value: unknown; key: string }> }[] = [];
+  const frames: { value: object; children: Generator<{ value: unknown; key: string }>; pending?: { value: unknown; key: string } | undefined }[] = [];
   try {
     for (;;) {
       if (used + 9 > bytes.length) { yield bytes.subarray(0, used); used = 0; }
+      const stringTag = typeof value === "string" ? stringTags.get(value) : undefined;
       if (key === "storage") {
         if (value !== storage) throw new TypeError("Captured resources must share caller backing");
         bytes[used++] = Tag.Storage;
@@ -72,8 +72,8 @@ function* encode(value: unknown, storage: PdfPixelStorage): Generator<Uint8Array
           bytes[used++] = Tag.Number;
           view.setFloat64(used, value, true); used += 8;
         }
-      } else if (typeof value === "string" && stringTags.has(value)) {
-        bytes[used++] = stringTags.get(value)!;
+      } else if (stringTag !== undefined) {
+        bytes[used++] = stringTag;
       } else if (typeof value === "string" || value instanceof Uint8Array) {
         bytes[used++] = typeof value === "string" ? Tag.String : Tag.Bytes;
         view.setFloat64(used, value.length, true); used += 8;
@@ -97,8 +97,15 @@ function* encode(value: unknown, storage: PdfPixelStorage): Generator<Uint8Array
       for (;;) {
         const frame = frames[frames.length - 1];
         if (!frame) { if (used) yield bytes.subarray(0, used); return; }
+        if (frame.pending) {
+          value = frame.pending.value; key = frame.pending.key; frame.pending = undefined; break;
+        }
         const step = frame.children.next();
-        if (!step.done) { value = step.value.value; key = step.value.key; break; }
+        if (!step.done) {
+          if (Array.isArray(frame.value)) { value = step.value.value; key = ""; }
+          else { frame.pending = step.value; value = step.value.key; key = ""; }
+          break;
+        }
         if (!Array.isArray(frame.value)) {
           if (used === bytes.length) { yield bytes; used = 0; }
           bytes[used++] = Tag.End;
@@ -122,7 +129,7 @@ export async function writeStoredRecord(
   signal?.throwIfAborted();
   const first = new Uint8Array(4096);
   let length = 0, work = 0;
-  for (const bytes of encode(value, storage)) {
+  for (const bytes of encode(value, storage, first.subarray(16))) {
     // Resolved capability promises alone do not let abort timers run.
     work += bytes.length;
     if (work >= 65536) { await new Promise<void>(resolve => setTimeout(resolve, 0)); work = 0; }
@@ -344,11 +351,11 @@ class RecordReader {
       const tag = typeof tagField === "number" ? tagField : await tagField;
       let field: Uint8Array | Promise<Uint8Array>;
       if (tag === Tag.End && parent && parent.remaining === -1 && parent.key === undefined) {
-        value = Object.setPrototypeOf(frames.pop()!.value, Object.prototype);
+        value = frames.pop()!.value;
       } else {
         if (parent?.remaining === -1 && parent.key === undefined && tag !== Tag.String && strings[tag - Tag.KnownString] === undefined)
           throw new Error("Invalid capture key");
-        if (strings[tag - Tag.KnownString] !== undefined) value = strings[tag - Tag.KnownString];
+        if (tag >= Tag.KnownString && tag < Tag.KnownString + strings.length) value = strings[tag - Tag.KnownString];
         else if (tag === Tag.Null) value = null;
         else if (tag === Tag.False) value = false;
         else if (tag === Tag.True) value = true;
@@ -356,11 +363,14 @@ class RecordReader {
         else if (tag === Tag.Zero) value = 0;
         else if (tag === Tag.One) value = 1;
         else if (tag === Tag.Integer) {
-          field = this.take(4);
-          const bytes = field instanceof Uint8Array ? field : await field;
-          value = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getInt32(0, true);
+          if (this.work < 65536 && this.offset + 4 <= this.bytes.length) {
+            value = this.view.getInt32(this.offset, true); this.offset += 4; this.work += 4;
+          } else {
+            const bytes = await this.refill(4);
+            value = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getInt32(0, true);
+          }
         } else if (tag === Tag.Object) {
-          frames.push({ value: Object.create(null) as Record<string, unknown>, remaining: -1, key: undefined });
+          frames.push({ value: {}, remaining: -1, key: undefined });
           continue;
         } else {
           if (tag !== Tag.Number && tag !== Tag.String && tag !== Tag.Bytes && tag !== Tag.Array)
@@ -404,7 +414,8 @@ class RecordReader {
         if (parent.remaining === -1) {
           if (parent.key === undefined) parent.key = value as string;
           else {
-            (parent.value as Record<string, unknown>)[parent.key] = value;
+            if (parent.key in Object.prototype) Object.defineProperty(parent.value, parent.key, { value, enumerable: true, writable: true, configurable: true });
+            else (parent.value as Record<string, unknown>)[parent.key] = value;
             parent.key = undefined;
           }
           break;

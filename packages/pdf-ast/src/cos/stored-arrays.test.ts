@@ -159,7 +159,9 @@ it.each(["push","pop"] as const)("preserves caller parser-frame %s failures thro
 });
 
 it("cancels deep parser-frame writes without taking backing ownership", async () => {
-  const input=new TextEncoder().encode("[".repeat(512)+"1"+"]".repeat(512));
+  // Reach the parser's deterministic work checkpoint even when capture writes
+  // finish faster than its elapsed-time checkpoint.
+  const input=new TextEncoder().encode("[".repeat(4096)+"1"+"]".repeat(4096));
   const source={size:input.length,chunkBytes:64,async read(at:number,n:number){return input.subarray(at,at+n);}};
   const bytes=new Uint8Array(1_000_000);let end=0,writes=0;
   const storage={allocate(n:number){const at=end;end+=n;return at;},async read(at:number,n:number){return bytes.subarray(at,at+n);},async write(at:number,data:Uint8Array){writes++;bytes.set(data,at);}};

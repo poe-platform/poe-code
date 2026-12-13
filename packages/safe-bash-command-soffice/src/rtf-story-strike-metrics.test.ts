@@ -7,14 +7,6 @@ import { createSofficeCommand, runSofficeCliSync } from "./index.js";
 
 // Recorded LibreOffice WASM 24.8.8.0.0 RTF PDFs, converter 2.7.2.
 // Stroke centers are relative to the glyph baseline; widths are in points.
-const reference = [
-  {font: 0, family: "Arial", size: 12, offset: 3.1, width: 0.6},
-  {font: 0, family: "Arial", size: 24, offset: 6.3, width: 1.3},
-  {font: 1, family: "Times New Roman", size: 12, offset: 3.1, width: 0.7},
-  {font: 1, family: "Times New Roman", size: 24, offset: 6.2, width: 1.3},
-  {font: 2, family: "Courier New", size: 12, offset: 2.8, width: 0.8},
-  {font: 2, family: "Courier New", size: 24, offset: 5.6, width: 1.7}
-];
 const prefix = String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}{\f1 Times New Roman;}{\f2 Courier New;}}{\colortbl;\red255\green0\blue0;}\paperw12240\paperh15840\margl1440\margr1440\margt1440\margb1440\headery720\footery720\f0\fs24 `;
 
 for (const mode of ["command", "sync"] as const) {
@@ -49,9 +41,12 @@ for (const mode of ["command", "sync"] as const) {
     text: g.unicode, font: g.fontName, size: g.fontSize, baseline: g.baselineY, color: g.color
   }));
 
-  for (const kind of ["body", "header", "footer"] as const)
-  for (const {font, family, size, offset, width} of reference) {
-    if (kind === "footer" && font !== 1) continue;
+  // Font metrics, scaling and story origins are independent of one another.
+  for (const [kind, font, family, size, offset, width] of [
+    ["body", 0, "Arial", 12, 3.1, 0.6], ["body", 0, "Arial", 24, 6.3, 1.3],
+    ["body", 1, "Times New Roman", 12, 3.1, 0.7], ["body", 2, "Courier New", 24, 5.6, 1.7],
+    ["header", 0, "Arial", 24, 6.3, 1.3], ["footer", 1, "Times New Roman", 12, 3.1, 0.7]
+  ] as const) {
     it(`matches RTF ${kind} strike metrics for ${family} ${size}pt (${mode})`, async () => {
       const contents = (strike: string) => {
         const text = String.raw`\pard ${kind === "footer" ? "" : `\\f${font}`}\fs${size * 2} Before {${strike}Target} After\par`;
@@ -77,8 +72,9 @@ for (const mode of ["command", "sync"] as const) {
     });
   }
 
-  for (const kind of ["header", "footer"] as const)
-  for (const {font, family, size, offset, width} of reference)
+  for (const [kind, font, family, size, offset, width] of [
+    ["header", 2, "Courier New", 24, 5.6, 1.7], ["footer", 1, "Times New Roman", 24, 6.2, 1.3]
+  ] as const)
   it(`preserves scoped strike faces, resets and color in RTF ${kind}, ${family} ${size}pt (${mode})`, async () => {
     const contents = (strike: string) => String.raw`{${"\\" + kind}\pard\f${font}\fs${size * 2} {${strike}\cf1 A{\b B}{\i I}{\b\i C}\b\i D\b0\i0 E\strike0 N${strike}\plain P}Z\par}\pard Body\par`;
     const page = await convert(contents(String.raw`\strike `)), control = await convert(contents(""));

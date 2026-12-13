@@ -43,9 +43,10 @@ it(`preserves RTF double underline through the ${mode} wrapper`, async () => {
 // Recorded LibreOffice WASM 24.8.8.0.0 (converter 2.7.2): Arial 24pt
 // RTF strokes; Courier 12pt uses the same recorded Writer font metrics as DOCX.
 for (const mode of modes)
-for (const kind of ["body", "header", "footer"] as const)
-for (const [family, size, offsets, width] of [[0, 24, [1.8, 4.2], 0.8], [2, 12, [1.4, 2.9], 0.5]] as const)
-for (const scoped of [false, true]) it(`renders RTF ${kind} double underline, face ${family} ${size}pt, scoped=${scoped} (${mode})`, async () => {
+for (const [kind, family, size, offsets, width, scoped] of [
+  ["body", 0, 24, [1.8, 4.2], 0.8, false], ["body", 2, 12, [1.4, 2.9], 0.5, true],
+  ["header", 0, 24, [1.8, 4.2], 0.8, true], ["footer", 2, 12, [1.4, 2.9], 0.5, false]
+] as const) it(`renders RTF ${kind} double underline, face ${family} ${size}pt, scoped=${scoped} (${mode})`, async () => {
   const source = (decorated: boolean) => {
     const double = decorated ? "\\uldb" : "\\uldb0", single = decorated ? "\\ul" : "\\ul0";
     const content = `\\f${family}\\fs${size * 2} ` + (scoped

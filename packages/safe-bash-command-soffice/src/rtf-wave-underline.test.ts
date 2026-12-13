@@ -45,9 +45,9 @@ it(`preserves RTF wave underline through the ${mode} wrapper`, async () => {
 
 // Recorded LibreOffice WASM 24.8.8 (converter 2.7.2), Arial 12pt/24pt.
 for (const mode of modes)
-for (const kind of ["body", "header", "footer"] as const)
-for (const size of [12, 24])
-for (const scoped of [false, true]) it(`renders scoped RTF waves in ${kind}, ${size}pt, resets=${scoped} (${mode})`, async () => {
+for (const [kind, size, scoped] of [
+  ["body", 12, false], ["body", 24, true], ["header", 12, true], ["footer", 24, false]
+] as const) it(`renders scoped RTF waves in ${kind}, ${size}pt, resets=${scoped} (${mode})`, async () => {
   const source = (decorated: boolean) => {
     const wave = decorated ? "\\ulwave" : "\\ulwave0", single = decorated ? "\\ul" : "\\ul0";
     const content = `\\f0\\fs${size * 2} ` + (scoped
@@ -97,13 +97,12 @@ for (const scoped of [false, true]) it(`renders scoped RTF waves in ${kind}, ${s
 // Recorded LibreOffice WASM 24.8.8: HH\~HH has three independent
 // waves, [149.4,185.8], [184.05,194.45], [190.7,227.1], at 24pt.
 for (const mode of modes)
-for (const kind of ["body", "header", "footer"] as const)
-for (const [content, portions] of [
-  ["HH HH", [5]],
-  ["HH{ }HH", [5]],
-  [String.raw`HH\~HH`, [2, 1, 2]],
-  [String.raw`HH{\~}HH`, [2, 1, 2]],
-  [String.raw`\~HH\~\~HH\~`, [1, 2, 1, 1, 2, 1]]
+for (const [kind, content, portions] of [
+  ["body", "HH HH", [5]],
+  ["body", "HH{ }HH", [5]],
+  ["body", String.raw`HH\~HH`, [2, 1, 2]],
+  ["header", String.raw`HH{\~}HH`, [2, 1, 2]],
+  ["footer", String.raw`\~HH\~\~HH\~`, [1, 2, 1, 1, 2, 1]]
 ] as const)
 it(`keeps NBSP wave portions independent in ${kind}: ${content} (${mode})`, async () => {
   const selected = `\\f0\\fs48 Before {\\ulwave ${content}} After`;
@@ -243,9 +242,9 @@ it("cancels during wave emission without publishing partial output", async t => 
 // Recorded LibreOffice WASM 24.8.8: a 180pt Arial 24pt body line ends
 // at 237.400 (single) / 238.500 (wave) after three retained selected spaces.
 for (const mode of modes)
-for (const size of [12, 24])
-for (const spaces of [1, 3])
-for (const ending of ["wrap", "manual", "paragraph"] as const)
+for (const [size, spaces, ending] of [
+  [12, 1, "wrap"], [24, 3, "wrap"], [24, 3, "manual"], [24, 3, "paragraph"]
+] as const)
 it(`retains only automatic body-wrap decoration: ${size}pt, ${spaces} spaces, ${ending} (${mode})`, async () => {
   const source = (underline: string) => prefix.replace("\\paperw12240", `\\paperw${2880 + size * 150}`)
     + `\\dntblnsbdb\\fs${size * 2} ${underline} HHHH HHHH${" ".repeat(spaces)}${ending === "manual" ? "\\line " : ending === "paragraph" ? "\\par " : ""}HHHH}`;

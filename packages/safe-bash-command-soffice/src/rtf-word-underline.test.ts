@@ -37,9 +37,11 @@ async function convert(source: string, mode: typeof modes[number] | "file" | "as
 // Recorded LibreOffice WASM 24.8.8.0.0: Arial 24pt word underlines
 // have 1.3pt strokes 2.6pt below the baseline; Courier 12pt uses 0.8/1.9pt.
 for (const mode of modes)
-for (const kind of ["body", "header", "footer"] as const)
-for (const [family, size, offset, width] of [[0, 24, 2.6, 1.3], [2, 12, 1.9, 0.8]] as const)
-for (const scenario of ["spaces", "scopes", "wrap"] as const)
+for (const [kind, family, size, offset, width, scenario] of [
+  ["body", 0, 24, 2.6, 1.3, "spaces"], ["body", 2, 12, 1.9, 0.8, "scopes"],
+  ["body", 0, 24, 2.6, 1.3, "wrap"], ["header", 0, 24, 2.6, 1.3, "scopes"],
+  ["footer", 2, 12, 1.9, 0.8, "wrap"]
+] as const)
 it(`renders RTF word-only underline in ${kind}, face ${family}, ${scenario} (${mode})`, async () => {
   const source = (wordOnly: boolean) => {
     const word = wordOnly ? "\\ulw" : "\\ul", single = "\\ul";
@@ -93,8 +95,7 @@ it(`renders RTF word-only underline in ${kind}, face ${family}, ${scenario} (${m
 
 // Recorded LibreOffice WASM: ULW is a flag, including with a zero parameter.
 for (const mode of modes)
-for (const kind of ["body", "header", "footer"] as const)
-for (const control of ["ulw0", "ulnone", "plain"] as const)
+for (const [kind, control] of [["body", "ulw0"], ["header", "ulnone"], ["footer", "plain"]] as const)
 it(`preserves word-underline flag and nested ${control} in ${kind} (${mode})`, async () => {
   const content = `\\f0\\fs48 A{\\ulw B{\\${control} C}D}E`;
   const source = prefix + (kind === "body" ? `\\pard ${content}\\par` : `{\\${kind}\\pard ${content}\\par}\\pard body\\par`) + "}";

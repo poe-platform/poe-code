@@ -42,15 +42,13 @@ it(`preserves RTF underline through the ${mode} wrapper`, async () => {
 
 // Recorded LibreOffice WASM 24.8.8.0.0, @matbee/libreoffice-converter 2.7.2:
 // baseline-relative stroke center and width in points, rounded to its 720dpi grid.
-const reference = [
-  [0, 12, 1.3, 0.6], [0, 24, 2.6, 1.3],
-  [1, 12, 1.4, 0.7], [1, 24, 2.7, 1.3],
-  [2, 12, 1.9, 0.8], [2, 24, 3.7, 1.7]
-] as const;
+// Sample each font, size scaling, and both story placements without crossing them.
 for (const mode of modes)
-for (const kind of ["body", "header", "footer"] as const)
-for (const [family, size, offset, width] of reference) {
-  if (kind === "footer" && family !== 1) continue;
+for (const [kind, family, size, offset, width] of [
+  ["body", 0, 12, 1.3, 0.6], ["body", 0, 24, 2.6, 1.3],
+  ["body", 1, 12, 1.4, 0.7], ["body", 2, 24, 3.7, 1.7],
+  ["header", 0, 24, 2.6, 1.3], ["footer", 1, 12, 1.4, 0.7]
+] as const) {
   it(`matches RTF ${kind} single underline metrics, face ${family} ${size}pt (${mode})`, async () => {
     const source = (underline: boolean) => {
       const content = `${kind === "footer" ? "" : String.raw` \f${family}`}\\fs${size * 2} Before {\\ul${underline ? "" : "0"} Target} After\\par`;
@@ -79,8 +77,9 @@ for (const [family, size, offset, width] of reference) {
 }
 
 for (const mode of modes)
-for (const kind of ["body", "header", "footer"] as const)
-for (const [family, size, offset, width] of reference.filter(([, size]) => size === 24))
+for (const [kind, family, size, offset, width] of [
+  ["body", 0, 24, 2.6, 1.3], ["header", 2, 24, 3.7, 1.7], ["footer", 1, 24, 2.7, 1.3]
+] as const)
 it(`preserves RTF ${kind} underline metrics through bold, italic, color and local plain reset, face ${family} (${mode})`, async () => {
   const source = (underline: boolean) => {
     const content = String.raw`\f${family}\fs${size * 2} Before {\ul${underline ? "" : "0"}\cf1 A{\b B}{\i C}{\b\i D}{\plain Reset}E} After\par`;

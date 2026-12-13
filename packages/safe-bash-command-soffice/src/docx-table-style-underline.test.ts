@@ -7,6 +7,7 @@ import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import reference from "./fixtures/docx-table-style-underline/reference.json" with {type: "json"};
+import layerReference from "./fixtures/docx-underline-layer-color/reference.json" with {type: "json"};
 
 const encode = (text: string) => new TextEncoder().encode(text);
 type Route = "command" | "file" | "async" | "sync";
@@ -261,11 +262,11 @@ it(`inherits underline RGB independently of conditional kind (${route})`, async 
   }
 });
 for (const route of ["command", "sync"] as const)
-it(`inherits underline color through nested styles and direct kind overrides (${route})`, async () => {
+it(`inherits table underline color through nested styles and resets direct kind overrides (${route})`, async () => {
   const input = authored({conditional: '<w:u w:val="single"/>',
     derived: '<w:rPr><w:u w:val="single"/></w:rPr><w:tblStylePr w:type="firstRow"><w:rPr><w:u w:val="single"/></w:rPr></w:tblStylePr>',
     content: run("Inherited", '<w:u w:val="single"/>') + run("Auto", underline("single", "auto")) + run("Off", '<w:u w:val="none"/>')});
-  assert.deepEqual(paints(await convert(input, route)), expected([["Outside", null], ["Inherited", [0,102,153]], ["Auto", [0,0,0]], ["Off", null], ["BodyBodyBody", [0,102,153]], ["After", null]]));
+  assert.deepEqual(paints(await convert(input, route)), expected([["Outside", null], ["Inherited", [0,0,0]], ["Auto", [0,0,0]], ["Off", null], ["BodyBodyBody", [0,102,153]], ["After", null]]));
 });
 
 for (const route of ["file", "async"] as const)
@@ -278,3 +279,38 @@ it(`uses text color when no underline layer specifies RGB (${route})`, async () 
   const input = authored({base: '<w:u w:val="single"/>', conditional: '<w:u w:val="single"/>'});
   assert.deepEqual(paints(await convert(input, route)), expected([["Outside", null], ["TableBodyBodyBody", [0,0,0]], ["After", null]]));
 });
+
+// Independent recorded conversions distinguish paragraph/table property merging
+// from a character style or direct formatting replacing the underline item.
+for (const route of ["command", "sync", "file", "async"] as const)
+for (const [name, strokes] of Object.entries(layerReference.paths)) {
+  if ((route === "file" || route === "async") && !["paragraph-single-single", "conditional-single-single", "direct-single-single", "character-single-double-explicit"].includes(name)) continue;
+  it(`matches recorded underline layer color and geometry (${route}, ${name})`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-underline-layer-color/${name}.docx`, import.meta.url)));
+    const pdf = await convert(input, route), page = pdf.getPage(0).evaluateDisplayList();
+    assert.equal(pdf.pageCount, 1);
+    assert.equal(page.glyphs.length, reference.glyphs.length);
+    page.glyphs.forEach((glyph, index) => {
+      const [text, x, y] = reference.glyphs[index]!;
+      assert.equal(glyph.unicode, text);
+      assert.equal(glyph.fontName, "LiberationSans");
+      assert.equal(glyph.fontSize, 12);
+      assert.deepEqual(rgb(glyph.color), [0, 0, 0]);
+      assert.ok(Math.abs(glyph.matrix[4] - Number(x)) < 0.11);
+      assert.ok(Math.abs(792 - glyph.baselineY - Number(y)) < 0.11);
+    });
+    const paths = page.paths.map(path => {
+      const [start, end] = path.segments;
+      assert.equal(path.segments.length, 2);
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      assert.deepEqual(path.dashArray ?? [], []);
+      return [start.x, 792 - start.y, end.x, path.strokeWidth!, ...rgb(path.strokeColor!)];
+    }).sort((a, b) => a[1]! - b[1]! || a[0]! - b[0]!);
+    assert.equal(paths.length, strokes.length);
+    paths.forEach((path, index) => {
+      const stroke = strokes[index]!;
+      path.slice(0, 4).forEach((value, coordinate) => assert.ok(Math.abs(value - stroke[coordinate]!) < 0.11, `${name}: ${value} vs ${stroke[coordinate]}`));
+      assert.deepEqual(path.slice(4), stroke.slice(4).map(value => Math.round(value * 255)), name);
+    });
+  });
+}

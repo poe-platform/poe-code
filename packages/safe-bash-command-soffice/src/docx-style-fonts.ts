@@ -113,8 +113,9 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
       }
       return result;
     };
-    const underline = pdf ? inheritDocxUnderline(child(properties, "u"), inheritDocxUnderline(inheritedUnderline(characterStyle),
-      inheritDocxUnderline(inheritedUnderline(paragraphStyle), inheritDocxUnderline(tableUnderline, child(defaults, "u"))))) : undefined;
+    // Character styles and direct formatting replace the whole underline item.
+    const underline = pdf ? child(properties, "u") ?? inheritedProperty(characterStyle, "u") ??
+      inheritDocxUnderline(inheritedUnderline(paragraphStyle), inheritDocxUnderline(tableUnderline, child(defaults, "u"))) : undefined;
     const spacing = pdf ? child(properties, "spacing") ?? inheritedProperty(characterStyle, "spacing") ?? inheritedProperty(paragraphStyle, "spacing") ?? tableSpacing ?? child(defaults, "spacing") : undefined;
     const kern = pdf ? child(properties, "kern") ?? inheritedProperty(characterStyle, "kern") ?? inheritedProperty(paragraphStyle, "kern") ?? child(defaults, "kern") : undefined;
     const threshold = kern ? Number(attribute(kern, "val") ?? "") : 0;

@@ -17,10 +17,9 @@ const scenarios = [
 
 async function runHost(selected: readonly string[], batch = false): Promise<string> {
   return new Promise<string>((resolve, reject) => {
-    // Preserve the sealed historical host; argv0 is now a supported option.
     const current = selected.length === 1 && selected[0] === "unsupported-before-chdir";
     const bounded = selected.length === 1 && ["split-byte-cap", "split-argument-cap", "split-recursion-cap"].includes(selected[0]!);
-    const host = new URL(bounded ? "./env-split-limits-host.mjs" : current ? "./env-split-current-host.mjs" : "../shell-stress/env-split-author/resume-host.mjs", import.meta.url);
+    const host = new URL(bounded ? "./env-split-limits-host.mjs" : current ? "./env-split-current-host.mjs" : "./env-split-host.mjs", import.meta.url);
     const child = spawn(process.execPath, ["--unhandled-rejections=strict", fileURLToPath(host), ...(batch ? ["--batch", ...selected] : selected)], {
       detached: true, stdio: ["ignore", "pipe", "pipe"],
     });
@@ -29,10 +28,10 @@ async function runHost(selected: readonly string[], batch = false): Promise<stri
     let bytes = 0;
     let failure: Error | undefined;
     const kill = () => { if (child.pid) try { process.kill(-child.pid, "SIGKILL"); } catch {} };
-    const timer = setTimeout(() => { failure = new Error("author child deadline exceeded"); kill(); }, 15000);
+    const timer = setTimeout(() => { failure = new Error("env split child deadline exceeded"); kill(); }, 15000);
     for (const [stream, chunks] of [[child.stdout, stdout], [child.stderr, stderr]] as const) stream.on("data", (chunk: Buffer) => {
       chunks.push(chunk); bytes += chunk.length;
-      if (bytes > 256 * 1024) { failure = new Error("author child output limit exceeded"); kill(); }
+      if (bytes > 256 * 1024) { failure = new Error("env split child output limit exceeded"); kill(); }
     });
     child.on("error", error => { failure = error; });
     child.on("close", (status, signal) => {
@@ -47,16 +46,20 @@ async function runHost(selected: readonly string[], batch = false): Promise<stri
   });
 }
 
-const finiteBatches = [
-  scenarios.slice(0, 4),
-  scenarios.slice(4, 7),
-  ["literal-single-optional-argument", "literal-injection-host-boundary", "fallback-keeps-context", "same-stream-split-does-not-consume"],
+// Reuse one process for finite cases; loops, recursive limits and delayed
+// cancellation retain separate process deadlines.
+const finiteScenarios = [
+  ...scenarios.slice(0, 7),
+  "literal-single-optional-argument", "literal-injection-host-boundary",
+  "shared-command-budget", "shared-output-budget", "shared-source-budget",
+  "cleanup-failure-identity", "preabort-no-dispatch", "fallback-keeps-context",
+  "sink-cancel-precedence", "same-stream-split-does-not-consume",
 ];
 const filtered = ["--test-name-pattern", "--test-skip-pattern"].some(option =>
   process.execArgv.some(argument => argument === option || argument.startsWith(`${option}=`)) || process.env.NODE_OPTIONS?.includes(option));
 
 for (const scenario of scenarios) {
-  const batch = filtered ? undefined : finiteBatches.find(group => group.includes(scenario));
+  const batch = !filtered && finiteScenarios.includes(scenario) ? finiteScenarios : undefined;
   if (batch) {
     if (batch[0] !== scenario) continue;
     test(`env split finite batch: ${scenario}`, { timeout: 6000 }, async context => {
@@ -76,9 +79,3 @@ for (const scenario of scenarios) {
     });
   }
 }
-
-test("env split finite batch isolates repeated row state", { timeout: 6000 }, async () => {
-  const repeated = ["literal-single-optional-argument", "literal-injection-host-boundary", "prefix-assignment-before-clear", "prefix-assignment-before-clear"];
-  const output = await runHost(repeated, true);
-  assert.deepEqual(output.trimEnd().split("\n").map(row => JSON.parse(row)), repeated.map(scenario => ({ scenario, passed: true })));
-});

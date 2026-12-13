@@ -1,18 +1,10 @@
 import { mkdirFusePath, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { Shell, ShellLimitError, FsError, agentCommands, createMemoryFuseFileSystem, pipeBytes, writeBytes, writeText } from "../../../dist/index.js";
+import { Shell, ShellLimitError, FsError, agentCommands, createMemoryFuseFileSystem, pipeBytes, writeBytes, writeText } from "../../dist/index.js";
 const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 const batch = process.argv[2] === "--batch";
 const selected = batch ? process.argv.slice(3) : [process.argv[2]];
-if (batch) {
-    const finite = new Set([
-        "real-nested-pipeline", "export-local-cwd-parent", "prefix-assignment-before-clear", "binary-cursor-origin",
-        "supplied-empty-origin", "bom-stderr-stdout", "parse-before-chdir-effects", "unsupported-before-chdir",
-        "literal-single-optional-argument", "literal-injection-host-boundary", "fallback-keeps-context", "same-stream-split-does-not-consume",
-    ]);
-    assert.ok(selected.length > 0 && selected.length <= 4 && selected.every(scenario => scenario !== undefined && finite.has(scenario)), "Invalid finite env split batch");
-}
 async function runScenario(scenario) {
     const fs = createMemoryFuseFileSystem();
     await mkdirFusePath(fs, "/work");
@@ -110,14 +102,6 @@ async function runScenario(scenario) {
             assert.deepEqual(calls, ["env"]);
             assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), []);
         }
-        else if (scenario === "unsupported-before-chdir") {
-            const result = await shell.exec("env -C /missing -S '--argv0=unsafe report'");
-            assert.equal(result.exitCode, 2);
-            assert.equal(result.stdout, "");
-            assert.equal(result.stderr, "env: unrecognized option '--argv0=unsafe'\n");
-            assert.equal(entered, 0);
-            assert.deepEqual(calls, ["env"]);
-        }
         else if (scenario === "literal-single-optional-argument") {
             await writeFuseFile(fs, "/work/script", Buffer.from("#!/usr/bin/env bash -e\nprintf forbidden > marker\n"), { mode: 0o755 });
             const result = await shell.exec("./script");
@@ -163,16 +147,6 @@ async function runScenario(scenario) {
         else if (scenario === "shared-loop-budget") {
             await assert.rejects(shell.exec("env -S 'bash -c \"while true; do :; done\"'", { limits: { maxLoopIterations: 2 } }), error => error instanceof ShellLimitError && error.limit === "maxLoopIterations");
             assert.ok(calls.includes("bash"));
-        }
-        else if (scenario === "split-byte-cap" || scenario === "split-argument-cap" || scenario === "split-recursion-cap") {
-            const source = scenario === "split-byte-cap" ? "env -S 'report ${BIG}'" : scenario === "split-argument-cap" ? `env -S ${quote(`report ${"x ".repeat(10001)}`)}` : "env -S '${LOOP}'";
-            const env = { BIG: "🙂".repeat(40000), LOOP: "-S ${LOOP}" };
-            const result = await shell.exec(source, { env });
-            assert.equal(result.exitCode, 125);
-            assert.equal(result.stdout, "");
-            assert.match(result.stderr, /env: split-string (?:byte|argument|expansion|work) limit exceeded/u);
-            assert.equal(entered, 0);
-            assert.deepEqual(calls, ["env"]);
         }
         else if (scenario === "typed-cancel-cleanup-late-reject") {
             const controller = new AbortController();

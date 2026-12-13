@@ -485,7 +485,12 @@ export const lookupSpecialForms: Readonly<Record<string, SpecialForm>> = {
       if (keep === undefined) return error("#VALUE!");
       if (keep) selected.push(index);
     }
-    if (!selected.length) return !args[2] ? error("#CALC!") : args[2].kind === "omitted" ? numericResult(0) : host.evaluate(args[2], true, true);
+    if (!selected.length) {
+      if (!args[2]) return error("#CALC!");
+      if (args[2].kind === "omitted") return numericResult(0);
+      const fallback = host.evaluate(args[2], true, true);
+      return fallback.kind === "range" ? host.matrix(fallback) : fallback;
+    }
     const height = vertical ? selected.length : dims.height, width = vertical ? dims.width : selected.length;
     if (height * width > host.context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
     return admitMatrix(Array.from({ length: height }, (_, row) => Array.from({ length: width }, (_, column) => {

@@ -80,6 +80,28 @@ it("bounds FILTER input traversal", () => {
   ] }] }, context, true)).toThrow("limit exceeded");
 });
 
+it("materializes range fallbacks with their dimensions and cell types", () => {
+  const book: Workbook = { sheets: [{ id: "s", name: "Sheet1", cells: [
+    { row: 0, column: 0, value: { kind: "number", value: 10 } },
+    { row: 1, column: 0, value: { kind: "number", value: 20 } },
+    { row: 0, column: 1, value: { kind: "boolean", value: false } },
+    { row: 1, column: 1, value: { kind: "boolean", value: true } }
+  ], formulaGroups: [{ id: "fallback", kind: "array", expression: "=EXCEL.FILTER(A1:A2,{0;0},A1:B2)",
+    range: { startRow: 0, endRow: 1, startColumn: 3, endColumn: 4 } }] }] };
+  const result = recalculateWorkbook(book, context, true).sheets[0]!;
+  for (const cell of book.sheets[0]!.cells) {
+    expect(result.cells.find(value => value.row === cell.row && value.column === cell.column + 3)!.value).toEqual(cell.value);
+  }
+});
+
+it("bounds fallback traversal only when the fallback is used", () => {
+  const book = (mask: number): Workbook => ({ sheets: [{ id: "s", name: "Sheet1", cells: [
+    { row: 0, column: 2, value: { kind: "blank" }, formula: `=ISREF(EXCEL.FILTER({1},${mask},A1:A101))` }
+  ] }] });
+  expect(() => recalculateWorkbook(book(0), context, true)).toThrow("limit exceeded");
+  expect(recalculateWorkbook(book(1), context, true).sheets[0]!.cells[0]!.value).toEqual({ kind: "boolean", value: false });
+});
+
 it("recalculates existing array members and their total after an input changes", () => {
   const book: Workbook = { sheets: [{ id: "s", name: "Payments", cells: [
     ...[60, 8000, 25].map((value, row) => ({ row: row + 1, column: 1, value: { kind: "number" as const, value } })),

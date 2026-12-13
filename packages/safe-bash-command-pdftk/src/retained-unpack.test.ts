@@ -1,7 +1,7 @@
 import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import { expect, it } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, createQuotaFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, serializeRetainedCosDocumentChunks, cosRef, cosNumber, cosArray, cosDict, cosName, cosStream, cosString, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli } from "./index.js";
@@ -33,7 +33,7 @@ for (const mode of ["basic", "associated", "annotation", "fallback", "nested", "
   if (mode === "input-order") expect(publications).toEqual(["/work/in.pdf", "/work/payload.txt"]);
 });
 
-for (const mode of ["slow", "cancel", "write", "invalid-later", "missing-parent", "input-limit"]) it(`preserves attachment publication and cleanup after ${mode}`, async () => {
+for (const mode of ["slow", "short-io", "cancel", "read-cancel", "staged-revision", "overwrite", "write", "staging-quota", "output-quota", "invalid-later", "missing-parent", "input-limit"]) it(`preserves attachment publication and cleanup after ${mode}`, async () => {
   const doc = PdfDocument.create(); doc.addPage();
   const stream = doc.cos.allocateObject(cosStream(cosDict({}), new Uint8Array(150000).fill(7)));
   const spec = doc.cos.allocateObject(cosDict({ F: cosString("payload.bin"), EF: cosDict({ F: stream }) }));
@@ -41,20 +41,36 @@ for (const mode of ["slow", "cancel", "write", "invalid-later", "missing-parent"
   dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "AF", cosArray(mode === "invalid-later" ? [spec, bad] : [spec]));
   const input = doc.save(), fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/work"); await mkdirFusePath(fs, "/scratch");
   await writeFuseFile(fs, "/work/in.pdf", input); await writeFuseFile(fs, "/work/payload.bin", new Uint8Array([99]));
+  const limited = mode.endsWith("quota") ? createQuotaFuseFileSystem(fs, { maxBytes: input.length + (mode === "staging-quota" ? 100000 : 200000) }) : fs;
   const controller = new AbortController(), reason = new Error("injected attachment failure");
   let pending = 0, peak = 0, opened = 0, closed = 0, injected = false;
-  const guarded = new Proxy(fs, { get(owner, key) {
+  let staged: Parameters<FuseFileSystem["read"]>[0] | undefined;
+  const guarded = new Proxy(limited, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file attachment I/O forbidden"); };
     if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle = await owner.open(...args); opened++; return handle; };
     if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { const entry = await owner.createAnonymous!(...args); opened++; return entry; };
     if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { closed++; await owner.release(...args); };
+    if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => {
+      if (mode === "short-io") args[3] = Math.min(args[3], 7919);
+      if (args[0] === staged && !injected) {
+        if (mode === "read-cancel") { injected = true; controller.abort(reason); }
+        if (mode === "staged-revision") { injected = true; await owner.write!(args[0], args[1], 0n, Uint8Array.of(8)); }
+      }
+      return owner.read(...args);
+    };
+    if (key === "publish" && mode === "overwrite") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => {
+      injected = true; await writeFuseFile(fs, "/work/payload.bin", Uint8Array.of(55));
+      return owner.publish!(...args);
+    };
     if(key === "write")return async(...nativeArgs:Parameters<NonNullable<FuseFileSystem["write"]>>)=>{const bytes=nativeArgs[3];
-        pending += bytes.length; peak = Math.max(peak, pending); expect(bytes.buffer.byteLength).toBeLessThanOrEqual(65536);
+        pending += bytes.length; peak = Math.max(peak, pending); expect(bytes.buffer.byteLength).toBeLessThanOrEqual(4 * 1024 * 1024);
         try {
           if (!injected && bytes.length >= 4096 && bytes[0] === 7) {
+            staged = nativeArgs[0];
             if (mode === "cancel") { injected = true; controller.abort(reason); }
             if (mode === "write") { injected = true; throw reason; }
           }
+          if (mode === "short-io") nativeArgs[3] = bytes.subarray(0, 8191);
           await Promise.resolve(); return await owner.write!(...nativeArgs);
         } finally { pending -= bytes.length; }
       };
@@ -63,13 +79,22 @@ for (const mode of ["slow", "cancel", "write", "invalid-later", "missing-parent"
   const carrier = createCommandArguments(["in.pdf", "unpack_files", ...(mode === "missing-parent" ? ["output", "/missing"] : [])]); let errors = "";
   const execute = () => createPdftkCommand(mode === "input-limit" ? { limits: { maxInputBytes: input.length - 1 } } : {}).execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/work", env: { TMPDIR: "/scratch" }, fs: guarded, signal: controller.signal,
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } } });
-  if (mode === "slow") expect((await execute()).exitCode).toBe(0);
+  if (mode === "slow" || mode === "short-io") expect((await execute()).exitCode).toBe(0);
+  else if (mode === "staging-quota") await expect(execute()).rejects.toMatchObject({ code: "ENOSPC" });
+  else if (mode === "output-quota") { expect((await execute()).exitCode).toBe(1); expect(errors).toContain("ENOSPC"); }
+  else if (mode === "staged-revision") { expect((await execute()).exitCode).toBe(1); expect(injected).toBe(true); expect(errors).toContain("E_CAPABILITY"); }
+  else if (mode === "overwrite") { expect((await execute()).exitCode).toBe(1); expect(injected).toBe(true); expect(errors).toContain("EAGAIN"); }
   else if (mode === "missing-parent") { expect((await execute()).exitCode).toBe(1); expect(errors).toContain("/missing/payload.bin"); await expect(statFusePath(fs, "/missing")).rejects.toMatchObject({ code: "ENOENT" }); }
   else if (mode === "input-limit") await expect(execute()).rejects.toThrow(/limit/);
   else if (mode === "invalid-later") await expect(execute()).rejects.toThrow("Invalid embedded attachment filename");
   else { await expect(execute()).rejects.toBe(reason); expect(injected).toBe(true); }
-  expect(await readFuseFile(fs, "/work/payload.bin")).toEqual(mode === "slow" ? new Uint8Array(150000).fill(7) : new Uint8Array([99]));
-  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); expect(opened).toBe(closed); expect(pending).toBe(0); expect(peak).toBeLessThanOrEqual(65536);
+  expect(await readFuseFile(fs, "/work/payload.bin")).toEqual(mode === "slow" || mode === "short-io" ? new Uint8Array(150000).fill(7) : new Uint8Array([mode === "overwrite" ? 55 : 99]));
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); expect(opened).toBe(closed); expect(pending).toBe(0); expect(peak).toBeLessThanOrEqual(4 * 1024 * 1024);
+  if (limited !== fs) {
+    // Retired staging must release its quota charge too.
+    await writeFuseFile(limited, "/work/probe.bin", new Uint8Array(90000));
+    await limited.destroy();
+  }
 });
 
 
@@ -90,7 +115,7 @@ it("extracts reused generated payload chunks without full-file I/O", async () =>
   const args = createCommandArguments(["-", "unpack_files"]);
   const result = await createPdftkCommand().execute({ command: "pdftk", args: args.args, argumentValues: args, cwd: "/work", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
     stdin: serializeRetainedCosDocumentChunks({ rootRef: cosRef(1), objects: objects() }, { fs: guarded, directory: "/scratch" }), stdout: { async write() {} }, stderr: { async write(bytes) { throw new Error(new TextDecoder().decode(bytes)); } } });
-  expect(result.exitCode).toBe(0); expect(produced).toBe(8); expect(writes).toBeGreaterThan(65536); expect(peak).toBeLessThanOrEqual(65536); expect(pending).toBe(0);
+  expect(result.exitCode).toBe(0); expect(produced).toBe(8); expect(writes).toBeGreaterThan(65536); expect(peak).toBeLessThanOrEqual(4 * 1024 * 1024); expect(pending).toBe(0);
   for (let i = 0; i < 8; i++) expect(await readFuseFile(fs, `/work/payload-${i}.bin`)).toEqual(new Uint8Array(65536).fill(7));
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

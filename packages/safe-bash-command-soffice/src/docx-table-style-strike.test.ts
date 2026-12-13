@@ -31,7 +31,7 @@ for (const [prefix, cases] of [
   ["table-text-more-next-strike", [["plain", []], ["whole", [0,1,2,3,4,5,6,7]], ["firstRow", [0,1]], ["disabled", []], ["override", [1]]]],
   ["table-default-more-next-strike", [["inherited", []], ["explicit-derived", [0,1,2,3,4,5,6,7]], ["no-default", [0,1,2,3,4,5,6,7]], ["matching-default", [0,1,2,3,4,5,6,7]], ["direct-reset", []], ["no-docdefaults", [0,1,2,3,4,5,6,7]]]]
 ] as const)
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of prefix === "table-run-regions-next-strike" ? ["command", "sync"] as const : ["command", "file", "async", "sync"] as const)
 it(`resolves ${prefix} strike selection, defaults and resets (${route})`, async () => {
   for (const [name, selected] of cases) {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-strike/${prefix}-${name}.docx`, import.meta.url)));

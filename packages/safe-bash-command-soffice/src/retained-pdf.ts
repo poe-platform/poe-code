@@ -110,8 +110,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   const columnLeft = () => left + column * (contentWidth + (stories?.columnGap ?? 0));
   const storyImages = new Map<string, NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>>();
   const bodyBottom = () => layout.bottom + (pageNotes.length ? footnoteHeight(pageNotes) + 10 : 0);
-  const finishPage = async () => {
-    if (pdf.tags) await pdf.append(pdf.tags.end());
+  const finishColumnNotes = async () => {
+    const left = columnLeft();
     const first = pageNotes[0], last = pageNotes.at(-1);
     const trailingLeading = last && typeof last !== "string" ? last.leading ?? 0 : 0;
     if (first && typeof first !== "string" && first.separatorHeight) {
@@ -237,6 +237,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
     }
     pageNotes = [];
+  };
+  const finishPage = async () => {
+    if (pdf.tags) await pdf.append(pdf.tags.end());
+    await finishColumnNotes();
     for (const line of docxPageBorderLines(text.pageBorders, width, height)) {
       signal.throwIfAborted();
       await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
@@ -250,7 +254,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     y = layout.top; column = 0; previousAfter = 0; previousLeading = 0; pageFootnoteCount = 0;
   };
   const nextColumn = async () => {
-    if (column + 1 < (stories?.columnCount ?? 1)) { column++; y = layout.top; previousAfter = 0; previousLeading = 0; }
+    if (column + 1 < (stories?.columnCount ?? 1)) { await finishColumnNotes(); column++; y = layout.top; previousAfter = 0; previousLeading = 0; }
     else await finishPage();
   };
   // Reverse measurement accumulates each chain once in caller storage. Oversized
@@ -1360,7 +1364,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       const needed = lines * docxLineAdvance(docxFontHeight(size, heading), spacingRule) + (spacingRule?.rule === "exact" ? 0 : mathHeight * lineSpacing) + 11 + footnoteHeight(notes) + 10;
       if (layout.top - needed < layout.bottom) throw new Error("Unsupported DOCX footnote paragraph: does not fit on page");
-      if (y - needed < bodyBottom()) await finishPage();
+      if (y - needed < bodyBottom()) await nextColumn();
       for (const note of notes) if (typeof note !== "string" && note.numbering && footnoteNumbers) {
         const number = note.numbering.start + pageFootnoteCount++;
         await footnoteNumbers.set(BigInt(note.numbering.source), BigInt(number));

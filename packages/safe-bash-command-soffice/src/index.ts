@@ -307,7 +307,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
     noteSeparatorHeight = docxLineAdvance(docxFontHeight(defaultNoteFont.size ?? 11, defaultNoteFont.bold, defaultNoteFont.italic, fonts?.resolve(root, root)), undefined);
     remainingNotes += references.length;
     const notes = new Map<string, XmlElement>(), usedNotes = new Map<string, string>();
-    if (kind === "footnote" && sections.length > 1 || [...pptxElements(root, "cols")].some(cols => ![undefined, "1"].includes(attribute(cols, "num"))))
+    if (kind === "footnote" && sections.length > 1 || kind === "endnote" && [...pptxElements(root, "cols")].some(cols => ![undefined, "1"].includes(attribute(cols, "num"))))
       throw new Error(`Unsupported DOCX ${kind}s in multiple sections or columns`);
     for (const table of pptxElements(root, "tbl"))
       if ([...pptxElements(table, `${kind}Reference`)].length) throw new Error(`Unsupported DOCX ${kind} in table`);
@@ -1338,19 +1338,19 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const first = pageNotes[0], last = pageNotes.at(-1);
     const trailingLeading = last && typeof last !== "string" ? last.leading ?? 0 : 0;
     if (first && typeof first !== "string" && first.separatorHeight)
-      page.drawRect(docxNoteSeparator(layout.left, layout.contentWidth, layout.bottom + footnoteHeight(pageNotes) - trailingLeading, first.separatorHeight));
+      page.drawRect(docxNoteSeparator(left(), layout.contentWidth, layout.bottom + footnoteHeight(pageNotes) - trailingLeading, first.separatorHeight));
     const baselines = footnoteBaselines(pageNotes, layout.bottom);
     let noteBidi: ReturnType<typeof docxBidiText<StoryBidiStyle>>;
     for (const [index, line] of pageNotes.entries()) {
       if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, new AbortController().signal, line.bidi.direction, line.bidi.paragraphFont);
       if (typeof line !== "string" && line.bidiSpan && noteBidi) {
         const span = line.bidiSpan;
-        drawDocxBidiLine(doc, page, noteBidi.line(span.start, span.end, span.width), layout.left + span.x, baselines[index]!, 11);
+        drawDocxBidiLine(doc, page, noteBidi.line(span.start, span.end, span.width), left() + span.x, baselines[index]!, 11);
       }
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
         if (!("text" in run)) continue;
         const size = "size" in run ? run.size ?? 11 : 11, family = "fontFamily" in run ? run.fontFamily : undefined;
-        const font = runFont(family, "bold" in run && run.bold, "italic" in run && run.italic, run.text), x = layout.left + run.x;
+        const font = runFont(family, "bold" in run && run.bold, "italic" in run && run.italic, run.text), x = left() + run.x;
         const rotation = "rotation" in run && run.rotation ? docxRotationMetrics(docxRotationAdvance(run.text, run), run) : undefined;
         const rotationContent = rotation ? page.getContentAst().length : 0;
         const baseline = baselines[index]! + ("baselineRise" in run ? run.baselineRise ?? 0 : 0);
@@ -1439,7 +1439,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       }
     }
     for (const [index, line] of pageNotes.entries()) if (typeof line !== "string")
-      for (const border of docxStoryBorderLines(line, layout.left, baselines[index]!)) {
+      for (const border of docxStoryBorderLines(line, left(), baselines[index]!)) {
         const content = page.getContentAst();
         content.push({kind: "graphics-group", ops: [
           {kind: "state-op", operator: "RG", operands: [border.stroke.r, border.stroke.g, border.stroke.b].map(value => cosNumber(value))},
@@ -1450,13 +1450,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         ]});
         page.setContentAst(content);
       }
-    pageNotes = []; pageFootnoteCount = 0;
+    pageNotes = [];
   };
 
   const ensureSpace = (needed: number) => {
     if (y - needed < layout.bottom + (pageNotes.length ? footnoteHeight(pageNotes) + 10 : 0)) {
-      if (column + 1 < (stories?.columnCount ?? 1)) column++;
-      else { finishNotes(); page = addPage(); column = 0; }
+      if (column + 1 < (stories?.columnCount ?? 1)) { finishNotes(); column++; }
+      else { finishNotes(); pageFootnoteCount = 0; page = addPage(); column = 0; }
       y = layout.top; previousAfter = 0; previousLeading = 0;
     }
   };
@@ -1478,7 +1478,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const size = block.pageSize;
     if (size && !sameDocxPageSize(size, currentSize)) {
       if (!measuring) {
-        finishNotes();
+        finishNotes(); pageFootnoteCount = 0;
         if (y === layout.top && !column) doc.removePage(doc.pageCount - 1);
       }
       currentSize = size;
@@ -1489,14 +1489,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
 
     if (block.kind === "columnBreak") {
       if (!measuring) {
-        if (column + 1 < (stories?.columnCount ?? 1)) column++;
-        else { finishNotes(); page = addPage(); column = 0; }
+        if (column + 1 < (stories?.columnCount ?? 1)) { finishNotes(); column++; }
+        else { finishNotes(); pageFootnoteCount = 0; page = addPage(); column = 0; }
         y = layout.top; previousAfter = 0; previousLeading = 0;
       }
       continue;
     }
     if (block.kind === "pageBreak" || block.kind === "pageBreakBefore") {
-      if (!measuring && (block.kind === "pageBreak" || y !== layout.top || column)) { finishNotes(); page = addPage(); y = layout.top; column = 0; previousAfter = 0; previousLeading = 0; }
+      if (!measuring && (block.kind === "pageBreak" || y !== layout.top || column)) { finishNotes(); pageFootnoteCount = 0; page = addPage(); y = layout.top; column = 0; previousAfter = 0; previousLeading = 0; }
     }
     if (size && (size.sectionIndex ?? 0) !== sectionIndex) {
       const atTop = y === layout.top;

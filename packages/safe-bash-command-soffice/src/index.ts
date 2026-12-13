@@ -654,7 +654,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           if (side === "top" || side === "bottom" || side === "left" || side === "right")
             vertical[side] = docxCellMargin(attribute(edge, "w"), 0);
         }
-        if (pdf && !cellDirections?.[rowIndex]?.[cellIndex]) vertical.top += rowTopBorders?.[rowIndex] ?? 0;
+        if (pdf && cellDirections?.[rowIndex]?.[cellIndex] !== "btLr") vertical.top += rowTopBorders?.[rowIndex] ?? 0;
         return vertical;
       }));
       if (pdf) for (const [index, row] of cellVerticals.entries()) {

@@ -1874,7 +1874,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 return span;
               };
-              if (!direction) vertical.top += rowTopBorder;
+              if (direction !== "btLr") vertical.top += rowTopBorder;
               rowTopMargin = Math.max(rowTopMargin, vertical.top);
               const layout = direction ? undefined : await retainDocxCell(xml, content, storage, signal, vertical, paragraphProperties?.alignments, retainParagraph, paragraphProperties?.indents, emptyMergeParagraphs);
               if (!layout) for await (const paragraph of xml.elements(content.open + 1, content.end, ["p"], true)) await retainParagraph(paragraph);

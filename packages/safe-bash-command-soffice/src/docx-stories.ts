@@ -1,3 +1,4 @@
+import type { DocxRuby } from "./docx-ruby.js";
 import { docxRotationAdvance, docxRotationMetrics, sameRotatedRun } from "./docx-character-rotation.js";
 import {docxBidiText} from "./docx-bidi.js";
 import {DocxCellLines} from "./docx-cell-lines.js";
@@ -24,7 +25,7 @@ import { docxEmphasisMetrics, docxFontDescent, docxFontHeight, docxParagraphAsce
 import { docxTabLeader, nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
 import { PdfError } from "@poe-code/pdf-ast";
 
-export interface DocxStoryStyle { rotation?: boolean | undefined; noteLabel?: boolean; fontFamilyCs?: string | undefined; sizeCs?: number | undefined; boldCs?: boolean | undefined; italicCs?: boolean | undefined; turkishCase?: boolean; caps?: boolean; smallCaps?: boolean; border?: DocxRunBorder | undefined; emphasis?: number | undefined; imprint?: boolean; emboss?: boolean; shadow?: boolean; outline?: boolean; combine?: boolean | undefined; horizontalScale?: number | undefined; characterSpacing?: number | undefined; position?: number | undefined; escapementSize?: number | undefined; spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; layoutSize?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; underlineColor?: string | undefined; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
+export interface DocxStoryStyle { ruby?: DocxRuby | undefined; rotation?: boolean | undefined; noteLabel?: boolean; fontFamilyCs?: string | undefined; sizeCs?: number | undefined; boldCs?: boolean | undefined; italicCs?: boolean | undefined; turkishCase?: boolean; caps?: boolean; smallCaps?: boolean; border?: DocxRunBorder | undefined; emphasis?: number | undefined; imprint?: boolean; emboss?: boolean; shadow?: boolean; outline?: boolean; combine?: boolean | undefined; horizontalScale?: number | undefined; characterSpacing?: number | undefined; position?: number | undefined; escapementSize?: number | undefined; spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; layoutSize?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; underlineColor?: string | undefined; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
 
 export type StoryBidiStyle = Omit<DocxStoryStyle, "underline" | "bold" | "italic"> & {image?: never; math?: never; start: number; length: number; end: number; bold: boolean; italic: boolean; underline: number};
 export interface DocxStoryLine<Image> {
@@ -355,7 +356,7 @@ export class DocxStoryLines<Image = never> {
       const width = this.maximum - this.right - x, shaped = bidi.line(span.start, span.end, width);
       let ascent = 0, descent = 0, natural = 0;
       for (const glyph of shaped.glyphs) {
-        const portion = glyph.rotationMetrics ?? glyph.combineMetrics;
+        const portion = glyph.rubyMetrics ?? glyph.rotationMetrics ?? glyph.combineMetrics;
         if (portion) {
           ascent = Math.max(ascent, portion.ascent);
           descent = Math.max(descent, portion.descent);
@@ -379,7 +380,9 @@ export class DocxStoryLines<Image = never> {
     for (const character of text) {
       signal.throwIfAborted();
       const length = new TextEncoder().encode(character).length;
-      for (const span of breaker.add(character === " " && bidi.fontAt(offset)?.style?.combine ? "\u00a0" : character, length, bidi.widthAt(offset))) append(span);
+      const style = bidi.fontAt(offset)?.style, advance = bidi.widthAt(offset);
+      if (style?.ruby && advance > breaker.maximum) throw new Error("Unsupported DOCX ruby: wider than the text column");
+      for (const span of breaker.add(character === " " && (style?.ruby || style?.combine) ? "\u00a0" : character, length, advance)) append(span);
       offset += length;
     }
     append(breaker.finish());

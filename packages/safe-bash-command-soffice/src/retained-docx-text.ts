@@ -1131,7 +1131,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             let markers = 0, length = 0, family = 0, labelRun = 0n, labelFamily = 0, labelDoubleStrike = false;
             let labelComplex: Pick<DocxStoryStyle, "fontFamilyCs" | "sizeCs" | "boldCs" | "italicCs"> = {};
             let runPropertiesEnd = -1;
+            let ruby: DocxRuby | undefined, annotationSize: number | undefined, baseSize: number | undefined;
             let generatedMarker = -1, runPosition: number | undefined, fontFamilyCs: string | undefined;
+            let rubyRun: {family: number; runPosition: number | undefined; fontFamilyCs: string | undefined} | undefined;
             if ((await noteXml.elements(note.open + 1, note.end, [`${kind}Ref`], true).next()).done) {
               const paragraph = (await noteXml.elements(note.open + 1, note.end, ["p"], true).next()).value;
               if (!paragraph) throw new Error(`Invalid DOCX ${kind} marker`);
@@ -1153,6 +1155,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             for (let index = note.open + 1; index < note.end; index++) {
               if (kind === "endnote" && index === generatedMarker) { await content.add(await literal("\0")); length++; }
               const token = await noteXml.token(index);
+              if (token.kind === "end-name" && await noteXml.name(token.range) === "ruby") {
+                ruby = undefined;
+                if (rubyRun) ({family, runPosition, fontFamilyCs} = rubyRun);
+                rubyRun = undefined;
+              }
               if (token.kind === "end-name" && await noteXml.name(token.range) === "p") { await content.add(await literal("\x1e")); length++; }
               if (token.kind !== "start-name") continue;
               const name = await noteXml.name(token.range);
@@ -1160,6 +1167,18 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               for await (const element of noteXml.elements(index, note.end, [name], true, name !== "t" && name !== "tabs")) {
                 const setting = await value(noteXml, element, name === "br" ? "type" : "val");
                 validateNoteElement(name, kind, setting);
+                if (name === "ruby") {
+                  if (ruby) throw new Error("Unsupported nested DOCX ruby");
+                  ruby = {id: element.first, annotation: false, alignment: "center"};
+                  rubyRun = {family, runPosition, fontFamilyCs};
+                  annotationSize = baseSize = undefined;
+                }
+                if (ruby) {
+                  if (name === "rubyAlign") ruby.alignment = docxRubyAlignment(setting);
+                  if (name === "hps") annotationSize = docxRunSize(setting ?? "");
+                  if (name === "hpsBaseText") baseSize = docxRunSize(setting ?? "");
+                  if (name === "rt" || name === "rubyBase") ruby = {...ruby, annotation: name === "rt", size: name === "rt" ? annotationSize : baseSize};
+                }
                 if (name === "tabs") { index = element.end; break; }
                 if (name === "p" && (await noteXml.token(element.open)).empty) { await content.add(await literal("\x1e")); length++; }
                 if (kind === "footnote" && name === "spacing") for (let attribute = element.first + 1; attribute < element.open; attribute++) {
@@ -1227,7 +1246,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
                   const underline = await noteRuns?.underlines.get(BigInt(element.name.start)) ?? 0n;
                   view.setUint32(92, Number(underline & 33554431n));
-                  view.setFloat64(0, length); view.setFloat64(8, span.size); view.setFloat64(16, Number(Boolean(properties & 2n))); view.setFloat64(24, Number(Boolean(properties & 4n))); view.setFloat64(72, halfPoints / 2); bytes[89] = family; bytes[87] = Number(underline >> 25n);
+                  view.setFloat64(0, length); view.setFloat64(8, span.size); view.setFloat64(16, Number(Boolean(properties & 2n))); view.setFloat64(24, Number(Boolean(properties & 4n))); view.setFloat64(72, ruby?.size ?? halfPoints / 2); bytes[89] = family; bytes[87] = Number(underline >> 25n);
                   bytes[86] = await noteRuns?.doubleStrikes.get(BigInt(element.name.start)) ? 2 : Number(Boolean(properties & (1n << 42n)));
                   bytes[86]! |= Number(Boolean(properties & 65536n)) << 7;
                   bytes[90] = Number(Boolean(properties & 16n) && !(properties & 1n));
@@ -1262,9 +1281,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     italicCs: Boolean(await noteRuns?.italicsCs.get(BigInt(element.name.start)))
                   };
                   const supportedBorder = border && border.style !== "thick" && border.style !== "dotDotDash" && border.style !== "dotDash" ? border : undefined;
-                  if (supportedBorder || complex.fontFamilyCs || complex.sizeCs || complex.boldCs || complex.italicCs) {
+                  if (ruby || supportedBorder || complex.fontFamilyCs || complex.sizeCs || complex.boldCs || complex.italicCs) {
                     bytes[118]! |= 2; bytes[88]! &= ~2;
-                    const payload = await literal(JSON.stringify({border: supportedBorder, shading: highlight, ...complex}));
+                    const payload = await literal(JSON.stringify({ruby, border: supportedBorder, shading: highlight, ...complex}));
                     view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
                   }
                   if (name === "tab" && bytes[87]) bytes[88]! |= 8;
@@ -1386,7 +1405,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               firstLine = lines.lines.length;
               if (footnoteHeight(segmentNotes) > documentBlocks.pageSize.height) throw new Error("DOCX footnotes do not fit on page");
             };
-            const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0, underline = 0, bold = false, italic = false, color?: string, strike: boolean | "double" = false, highlight?: string, baselineRise = 0, escapementSize?: number, position?: number, characterSpacing = 0, horizontalScale?: number, outline = false, emphasis = 0, shadow = false, emboss = false, imprint = false, smallCaps = false, border?: import("./docx-run-border.js").DocxRunBorder, turkishCase = false, complex?: Pick<DocxStoryStyle, "sizeCs" | "fontFamilyCs" | "boldCs" | "italicCs">, autoKerning = false, underlineColor?: string, rotation = false, combine = false) => {
+            const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0, underline = 0, bold = false, italic = false, color?: string, strike: boolean | "double" = false, highlight?: string, baselineRise = 0, escapementSize?: number, position?: number, characterSpacing = 0, horizontalScale?: number, outline = false, emphasis = 0, shadow = false, emboss = false, imprint = false, smallCaps = false, border?: import("./docx-run-border.js").DocxRunBorder, turkishCase = false, complex?: Pick<DocxStoryStyle, "ruby" | "sizeCs" | "fontFamilyCs" | "boldCs" | "italicCs">, autoKerning = false, underlineColor?: string, rotation = false, combine = false) => {
               const decoder = new TextDecoder(), style = {...complex, combine, rotation, underlineColor, autoKerning, smallCaps, turkishCase, border, imprint, emboss, shadow, emphasis, outline, horizontalScale, characterSpacing, position, escapementSize, ...(escapementSize === undefined ? {} : {layoutSize: docxScript(escapementSize, "superscript", bold, italic, fontFamily).layoutSize}), baselineRise: position === undefined ? baselineRise : docxPosition(position, fontSize || 11, bold, italic, fontFamily).baselineRise, bold, italic, strike, fontFamily, underline, underlineTab: underline === 1 || underline === 2, color, highlight, ...(fontSize ? {size: fontSize} : {})};
               for await (const bytes of read({position: note.position + start, size})) {
                 const parts = decoder.decode(bytes, {stream: true}).split("\x1e");

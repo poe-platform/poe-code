@@ -1,4 +1,4 @@
-import { docxRubyAlignment, type DocxRuby } from "./docx-ruby.js";
+import { docxRubyAlignment, docxRubyNoteRuns, type DocxRuby } from "./docx-ruby.js";
 import { docxRotationAdvance, docxRotationMetrics, sameRotatedRun } from "./docx-character-rotation.js";
 import {docxBidiText} from "./docx-bidi.js";
 import {drawDocxBidiLine} from "./docx-bidi-pdf.js";
@@ -398,15 +398,15 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             flush(); destination.push({kind: "pageBreakBefore"});
           }
           const first = destination.length;
-          for (const run of pptxElements(paragraph, "r")) {
+          for (const {run, ruby} of docxRubyNoteRuns(paragraph)) {
             const fontFamily = fonts?.resolve(paragraph, run);
             const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
             const inherited = styleFonts(paragraph, run);
-            const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
+            const size = ruby?.size ?? (direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size);
             const directPosition = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "position");
             const position = directPosition ? docxRunPosition(attribute(directPosition, "val") ?? "") : undefined;
             // Endnotes enter body layout: preserve the source size and alignment until measurement.
-            const runMetrics = {combine: inherited.combine, rotation: inherited.rotation, underlineColor: inherited.underlineColor, autoKerning: inherited.autoKerning, sizeCs: inherited.sizeCs, fontFamilyCs: inherited.fontFamilyCs, boldCs: inherited.boldCs, italicCs: inherited.italicCs, border: inherited.border?.style === "thick" || inherited.border?.style === "dotDotDash" || inherited.border?.style === "dotDash" ? undefined : inherited.border, imprint: inherited.imprint, emboss: inherited.emboss, shadow: inherited.shadow, emphasis: inherited.emphasis, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? lines ? {escapementSize: size ?? 11, ...docxScript(size ?? 11, inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily, inherited.emphasis)} : {size: size ?? 12, verticalAlign: inherited.verticalAlign} : {})};
+            const runMetrics = {ruby,combine: inherited.combine, rotation: inherited.rotation, underlineColor: inherited.underlineColor, autoKerning: inherited.autoKerning, sizeCs: inherited.sizeCs, fontFamilyCs: inherited.fontFamilyCs, boldCs: inherited.boldCs, italicCs: inherited.italicCs, border: inherited.border?.style === "thick" || inherited.border?.style === "dotDotDash" || inherited.border?.style === "dotDash" ? undefined : inherited.border, imprint: inherited.imprint, emboss: inherited.emboss, shadow: inherited.shadow, emphasis: inherited.emphasis, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? lines ? {escapementSize: size ?? 11, ...docxScript(size ?? 11, inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily, inherited.emphasis)} : {size: size ?? 12, verticalAlign: inherited.verticalAlign} : {})};
             const underline = inherited.underline;
             const highlight = inherited.highlight || inherited.shading;
             for (const node of run.children) {

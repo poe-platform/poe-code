@@ -5,7 +5,7 @@ use safe_bash_rust::vfs::fuse_runtime::*;
 #[test]
 fn zgrep_preserves_pattern_source_order_before_information() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-zgrep/src/pattern-information-cases.json"),
+        include_bytes!("../../../safe-bash-command-zgrep/src/pattern-information-cases.json"),
         Default::default(),
     )
     .unwrap() else {

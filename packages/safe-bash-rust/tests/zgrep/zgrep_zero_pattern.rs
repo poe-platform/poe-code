@@ -3,22 +3,14 @@ use safe_bash_rust::Shell;
 use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
-fn zgrep_zero_count_reports_source_errors() {
-    let Value::Array(mut cases) = json::parse(
-        include_bytes!("../../safe-bash-command-zgrep/src/zero-count-cases.json"),
+fn zero_count_skips_unused_regex_validation() {
+    let Value::Array(cases) = json::parse(
+        include_bytes!("../../../safe-bash-command-zgrep/src/zero-pattern-cases.json"),
         Default::default(),
     )
     .unwrap() else {
         panic!("array")
     };
-    let Value::Array(empty_cases) = json::parse(
-        include_bytes!("../../safe-bash-command-zgrep/src/inverted-empty-cases.json"),
-        Default::default(),
-    )
-    .unwrap() else {
-        panic!("array")
-    };
-    cases.extend(empty_cases);
     let string = |value: &Value| {
         let Value::String(value) = value else {
             panic!("string")
@@ -58,13 +50,9 @@ fn zgrep_zero_count_reports_source_errors() {
         };
         let expected_code = code.to_string().parse::<i32>().unwrap();
         let error = string(item.get("error").unwrap());
-        let stderr_matches = if args.last().is_some_and(|arg| arg == "/") {
-            !result.stderr.is_empty()
-        } else if error.is_empty() {
-            result.stderr.is_empty()
-        } else {
-            result.stderr.to_lowercase().contains(&error)
-        };
+        let has_error = item.get("hasError") == Some(&Value::Bool(true));
+        let stderr_matches = result.stderr.is_empty() != has_error
+            && (error.is_empty() || result.stderr.to_lowercase().contains(&error));
         if result.exit_code != expected_code
             || result.stdout != string(item.get("stdout").unwrap())
             || !stderr_matches

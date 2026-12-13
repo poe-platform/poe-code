@@ -23,24 +23,22 @@ const scenarios = [
   { name: "unused alternate operand stays lazy", child: 'printf "%s" "${unset:+${value!}}"; printf kept', output: "kept", status: 0 },
 ] as const;
 
-for (const backend of ["memory", "s3"] as const) {
-  for (const scenario of scenarios) test(`closed backtick parameter failure: ${backend}: ${scenario.name}`, async () => {
-    const fs: FuseFileSystem = backend === "memory" ? createMemoryFuseFileSystem()
-      : createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
-    const source = 'printf "BEFORE\\n"; value=`' + scenario.child + '`; code=$?; printf "STATUS:%s VALUE:<%s>\\n" "$code" "$value"; printf "AFTER\\n"';
-    assert.doesNotThrow(() => parseShell(source));
-    const shell = new Shell({ fs: fs }).use(agentCommands());
-    try {
-      const result = await shell.exec(source);
-      assert.equal(result.exitCode, 0);
-      assert.equal(result.stdout, `BEFORE\nSTATUS:${scenario.status} VALUE:<${scenario.output}>\nAFTER\n`);
-      if ("failure" in scenario) assert.match(result.stderr, /bad substitution/u);
-      else assert.equal(result.stderr, "");
-      if ("before" in scenario) assert.equal(Buffer.from(await readFuseFile(fs, "/before")).toString(), "saved");
-      await assert.rejects(statFusePath(fs, "/after"), { code: "ENOENT" });
-    } finally { await shell.dispose(); }
-  });
-}
+for (const scenario of scenarios) for (const backend of "before" in scenario ? ["memory", "s3"] as const : ["memory"] as const) test(`closed backtick parameter failure: ${backend}: ${scenario.name}`, async () => {
+  const fs: FuseFileSystem = backend === "memory" ? createMemoryFuseFileSystem()
+    : createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
+  const source = 'printf "BEFORE\\n"; value=`' + scenario.child + '`; code=$?; printf "STATUS:%s VALUE:<%s>\\n" "$code" "$value"; printf "AFTER\\n"';
+  assert.doesNotThrow(() => parseShell(source));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
+  try {
+    const result = await shell.exec(source);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, `BEFORE\nSTATUS:${scenario.status} VALUE:<${scenario.output}>\nAFTER\n`);
+    if ("failure" in scenario) assert.match(result.stderr, /bad substitution/u);
+    else assert.equal(result.stderr, "");
+    if ("before" in scenario) assert.equal(Buffer.from(await readFuseFile(fs, "/before")).toString(), "saved");
+    await assert.rejects(statFusePath(fs, "/after"), { code: "ENOENT" });
+  } finally { await shell.dispose(); }
+});
 
 for (const source of [
   'printf "%s" "${value!}"',

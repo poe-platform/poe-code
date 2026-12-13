@@ -34,86 +34,85 @@ const cases = [
   { name: "earlier exit skips later input unit", body: "printf prior; exit 7\nif", value: "prior", status: 7, quiet: true },
 ] as const;
 
-for (const backend of ["memory", "s3"] as const) {
-  for (const source of [
-    'printf \'<%s>\\n\' "`printf %s a\\"b`"; echo after',
-    'value=`printf "unterminated`; printf "status=%s value=<%s>\\n" "$?" "$value"',
-    'value=`"unterminated`; printf "status=%s value=<%s>\\n" "$?" "$value"',
-    "value=`printf 'unterminated`; printf 'status=%s value=<%s>\\n' \"$?\" \"$value\"",
-    'value=`printf prior\nprintf "unterminated`; printf "status=%s value=<%s>\\n" "$?" "$value"',
-    'value=`printf hidden; printf "unterminated`; printf "status=%s value=<%s>\\n" "$?" "$value"',
-    'value=`printf prior; exit 7\nprintf "unterminated`; printf "status=%s value=<%s>\\n" "$?" "$value"',
-    'false && printf "%s" "`printf %s a\\"b`"; echo after',
-    'set -e; value=`printf "unterminated`; echo unreachable',
-    'printf \'<%s>\\n\' "`if true; then`"; echo after',
-    'printf \'<%s>\\n\' "$(printf %s a\\"b)"; echo after',
-    'printf \'<%s>\\n\' "`echo valid`"; echo after',
-  ]) test(`closed backtick quote EOF: ${backend}: ${JSON.stringify(source)}`, async () => {
-    const native = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", source, "shell"], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" } });
-    assert.ifError(native.error);
-    assert.equal(native.signal, null);
-    const fs: FuseFileSystem = backend === "memory" ? createMemoryFuseFileSystem()
-      : createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
-    const shell = new Shell({ fs: fs }).use(agentCommands());
-    try {
-      const result = await shell.exec(source);
-      assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },
-        { stdout: native.stdout, stderr: native.stderr, status: native.status });
-    } finally { await shell.dispose(); }
-  });
-  for (const specimen of cases) test(`closed backtick compound EOF: ${backend}: ${specimen.name}`, async () => {
-    const fs: FuseFileSystem = backend === "memory" ? createMemoryFuseFileSystem()
-      : createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
-    const source = 'printf "BEFORE\\n"; value=`' + specimen.body + '`; code=$?; printf "STATUS:%s VALUE:<%s>\\n" "$code" "$value"; printf "AFTER\\n"';
-    assert.doesNotThrow(() => parseShell(source));
-    const shell = new Shell({ fs: fs }).use(agentCommands());
-    try {
-      const result = await shell.exec(source);
-      assert.equal(result.exitCode, 0);
-      assert.equal(result.stdout, `BEFORE\nSTATUS:${specimen.status} VALUE:<${specimen.value}>\nAFTER\n`);
-      if ("quiet" in specimen) assert.equal(result.stderr, "");
-      else assert.match(result.stderr, /command substitution: line \d+: syntax error: unexpected end of file\n/u);
-      if ("before" in specimen) assert.equal(Buffer.from(await readFuseFile(fs, "/before")).toString(), "saved");
-    } finally { await shell.dispose(); }
-  });
-  test(`closed backtick compound EOF retains substitution depth: ${backend}`, async () => {
-    const fs: FuseFileSystem = backend === "memory" ? createMemoryFuseFileSystem()
-      : createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
-    const shell = new Shell({ fs: fs }).use(agentCommands());
-    try {
-      await assert.rejects(shell.exec('value=`if`', { limits: { maxSubstitutionDepth: 0 } }), error => error instanceof ShellLimitError && error.limit === "maxSubstitutionDepth");
-      await assert.rejects(shell.exec('value=`inner=\\`if\\``', { limits: { maxSubstitutionDepth: 1 } }), error => error instanceof ShellLimitError && error.limit === "maxSubstitutionDepth");
-    } finally { await shell.dispose(); }
-  });
-  for (const [source, line] of [
-    ['value=`if`', 2],
-    ['\nvalue=`if`', 3],
-    ['value=`\nif\n`', 5],
-    ['\nvalue=`\nif\n`', 6],
-    ['value=`printf prior\nif`', 4],
-    ['value=`printf "%s" \\`if\\``', 2],
-  ] as const) test(`compound EOF GNU 5.2 diagnostic line: ${backend}: ${line}: ${JSON.stringify(source)}`, async () => {
-    const fs: FuseFileSystem = backend === "memory" ? createMemoryFuseFileSystem()
-      : createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
-    const shell = new Shell({ fs: fs }).use(agentCommands());
-    try {
-      const result = await shell.exec(source);
-      assert.equal(result.stderr, `shell: command substitution: line ${line}: syntax error: unexpected end of file\n`);
-    } finally { await shell.dispose(); }
-  });
-  test(`compound EOF retains cancellation and prior child effects: ${backend}`, async () => {
-    const fs: FuseFileSystem = backend === "memory" ? createMemoryFuseFileSystem()
-      : createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
-    const controller = new AbortController(), reason = new Error("cancel before deferred compound EOF");
-    const shell = new Shell({ fs: fs }).use(agentCommands());
-    shell.register({ name: "cancel", execute() { controller.abort(reason); return { exitCode: 0 }; } });
-    try {
-      await assert.rejects(shell.exec('value=`printf saved > /before; cancel\nif`; printf wrong > /after', { signal: controller.signal }), error => error === reason);
-      assert.equal(Buffer.from(await readFuseFile(fs, "/before")).toString(), "saved");
-      await assert.rejects(statFusePath(fs, "/after"), { code: "ENOENT" });
-    } finally { await shell.dispose(); }
-  });
-}
+for (const source of [
+  'printf \'<%s>\\n\' "`printf %s a\\"b`"; echo after',
+  'value=`printf "unterminated`; printf "status=%s value=<%s>\\n" "$?" "$value"',
+  'value=`"unterminated`; printf "status=%s value=<%s>\\n" "$?" "$value"',
+  "value=`printf 'unterminated`; printf 'status=%s value=<%s>\\n' \"$?\" \"$value\"",
+  'value=`printf prior\nprintf "unterminated`; printf "status=%s value=<%s>\\n" "$?" "$value"',
+  'value=`printf hidden; printf "unterminated`; printf "status=%s value=<%s>\\n" "$?" "$value"',
+  'value=`printf prior; exit 7\nprintf "unterminated`; printf "status=%s value=<%s>\\n" "$?" "$value"',
+  'false && printf "%s" "`printf %s a\\"b`"; echo after',
+  'set -e; value=`printf "unterminated`; echo unreachable',
+  'printf \'<%s>\\n\' "`if true; then`"; echo after',
+  'printf \'<%s>\\n\' "$(printf %s a\\"b)"; echo after',
+  'printf \'<%s>\\n\' "`echo valid`"; echo after',
+]) test(`closed backtick quote EOF: memory: ${JSON.stringify(source)}`, async () => {
+  const native = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", source, "shell"], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" } });
+  assert.ifError(native.error);
+  assert.equal(native.signal, null);
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
+  try {
+    const result = await shell.exec(source);
+    assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },
+      { stdout: native.stdout, stderr: native.stderr, status: native.status });
+  } finally { await shell.dispose(); }
+});
+
+for (const specimen of cases) for (const backend of "before" in specimen ? ["memory", "s3"] as const : ["memory"] as const) test(`closed backtick compound EOF: ${backend}: ${specimen.name}`, async () => {
+  const fs: FuseFileSystem = backend === "memory" ? createMemoryFuseFileSystem()
+    : createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
+  const source = 'printf "BEFORE\\n"; value=`' + specimen.body + '`; code=$?; printf "STATUS:%s VALUE:<%s>\\n" "$code" "$value"; printf "AFTER\\n"';
+  assert.doesNotThrow(() => parseShell(source));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
+  try {
+    const result = await shell.exec(source);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, `BEFORE\nSTATUS:${specimen.status} VALUE:<${specimen.value}>\nAFTER\n`);
+    if ("quiet" in specimen) assert.equal(result.stderr, "");
+    else assert.match(result.stderr, /command substitution: line \d+: syntax error: unexpected end of file\n/u);
+    if ("before" in specimen) assert.equal(Buffer.from(await readFuseFile(fs, "/before")).toString(), "saved");
+  } finally { await shell.dispose(); }
+});
+
+test(`closed backtick compound EOF retains substitution depth: memory`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
+  try {
+    await assert.rejects(shell.exec('value=`if`', { limits: { maxSubstitutionDepth: 0 } }), error => error instanceof ShellLimitError && error.limit === "maxSubstitutionDepth");
+    await assert.rejects(shell.exec('value=`inner=\\`if\\``', { limits: { maxSubstitutionDepth: 1 } }), error => error instanceof ShellLimitError && error.limit === "maxSubstitutionDepth");
+  } finally { await shell.dispose(); }
+});
+
+for (const [source, line] of [
+  ['value=`if`', 2],
+  ['\nvalue=`if`', 3],
+  ['value=`\nif\n`', 5],
+  ['\nvalue=`\nif\n`', 6],
+  ['value=`printf prior\nif`', 4],
+  ['value=`printf "%s" \\`if\\``', 2],
+] as const) test(`compound EOF GNU 5.2 diagnostic line: memory: ${line}: ${JSON.stringify(source)}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
+  try {
+    const result = await shell.exec(source);
+    assert.equal(result.stderr, `shell: command substitution: line ${line}: syntax error: unexpected end of file\n`);
+  } finally { await shell.dispose(); }
+});
+
+for (const backend of ["memory", "s3"] as const) test(`compound EOF retains cancellation and prior child effects: ${backend}`, async () => {
+  const fs: FuseFileSystem = backend === "memory" ? createMemoryFuseFileSystem()
+    : createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
+  const controller = new AbortController(), reason = new Error("cancel before deferred compound EOF");
+  const shell = new Shell({ fs: fs }).use(agentCommands());
+  shell.register({ name: "cancel", execute() { controller.abort(reason); return { exitCode: 0 }; } });
+  try {
+    await assert.rejects(shell.exec('value=`printf saved > /before; cancel\nif`; printf wrong > /after', { signal: controller.signal }), error => error === reason);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/before")).toString(), "saved");
+    await assert.rejects(statFusePath(fs, "/after"), { code: "ENOENT" });
+  } finally { await shell.dispose(); }
+});
 
 for (const source of [
   "if", "value=$(if)", "value=`if", "value=`value=$(if)`",

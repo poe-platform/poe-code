@@ -303,6 +303,22 @@ try {
           assert.equal(new TextDecoder().decode(await publicRead(publicFs, "/backup")), "replacement",
             "Failed FUSE publication changed history");
 
+          const producerError = new Error("installed publication producer failed");
+          await assert.rejects(fs.publish(fs.root, new TextEncoder().encode("after"), (async function* () {
+            yield new TextEncoder().encode("partial");
+            throw producerError;
+          })(), {
+            expected: published.attr.revision,
+            backup: { parent: fs.root, name: new TextEncoder().encode("failed-backup"), expected: null }
+          }), error => error === producerError, "FUSE producer failure must preserve error identity");
+          assert.equal(new TextDecoder().decode(await publicRead(publicFs, "/after")), "published contents",
+            "FUSE producer failure changed committed contents");
+          assert.equal(new TextDecoder().decode(await publicRead(publicFs, "/backup")), "replacement",
+            "FUSE producer failure changed existing history");
+          await assert.rejects(publicRead(publicFs, "/failed-backup"),
+            error => error instanceof PublicFsError && error.code === "ENOENT",
+            "FUSE producer failure created history");
+
           await assert.rejects(fs.publish(fs.root, new TextEncoder().encode("after"),
             toByteSource(new TextEncoder().encode("must not replace history")), {
               expected: published.attr.revision,

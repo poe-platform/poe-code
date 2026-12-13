@@ -167,6 +167,34 @@ it.each(["overwrite history", "change primary", "change history"])(
   }
 );
 
+it.each(["accept partial input", "replace error", "change primary", "create history"])(
+  "rejects failed publication streams that %s", async failure => {
+    vi.doMock("poe-code/safe-fs/core", async importOriginal => {
+      const original = await importOriginal<typeof import("poe-code/safe-fs/core")>();
+      return {
+        ...original,
+        createMemoryFuseFileSystem() {
+          const fs = original.createMemoryFuseFileSystem();
+          const publish = fs.publish!.bind(fs);
+          fs.publish = (parent, name, source, options) => publish(parent, name, (async function* () {
+            try {
+              yield* source;
+            } catch (error) {
+              if (failure === "accept partial input") return;
+              if (failure === "replace error") throw new Error("lost producer error");
+              await original.writeFuseFile(fs, failure === "change primary" ? "/after" : "/failed-backup",
+                new TextEncoder().encode("partial"));
+              throw error;
+            }
+          })(), options);
+          return fs;
+        }
+      };
+    });
+    await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("FUSE producer failure");
+  }
+);
+
 it("rejects snapshots that expose later writes to the retained inode", async () => {
   vi.doMock("poe-code/safe-fs/core", async importOriginal => {
     const original = await importOriginal<typeof import("poe-code/safe-fs/core")>();

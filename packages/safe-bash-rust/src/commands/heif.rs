@@ -445,6 +445,7 @@ pub(super) fn decode(bytes: &[u8], limit: usize) -> Result<Raster, &'static str>
         return Err("Unsupported or invalid HEIF primary image");
     };
     Ok(Raster {
+        page: Default::default(),
         quantum: None,
         resolution: h.resolution,
         width,

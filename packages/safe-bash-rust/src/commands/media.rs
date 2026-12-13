@@ -175,6 +175,7 @@ mod netpbm;
 mod png_pixels;
 #[path = "magick_density.rs"]
 mod magick_density;
+mod magick_page;
 pub use png_pixels::{crop_png, orient_png, resize_png};
 #[path = "spreadsheet/drawing_image_data.rs"]
 pub(in crate::commands) mod drawing_image_data;
@@ -12983,6 +12984,8 @@ fn cmd_magick(
     let (mut delay, mut repeat) = (None, None);
     let mut resolution_settings = magick_density::Settings::default();
     enum PixelOp<'a> {
+        ResetPage,
+        Transpose(bool),
         Resolution(magick_density::Settings),
         Draw(Vec<magick_draw::Primitive>, [u8; 4]),
         Modulate([f64; 3]),
@@ -13220,13 +13223,12 @@ fn cmd_magick(
                 rot_deg = (rot_deg + (angle % 360.) as i32) % 360;
                 i += 2;
             }
+            "+repage" => {
+                ops.push(PixelOp::ResetPage);
+                i += 1;
+            }
             "-transpose" | "-transverse" => {
-                ops.push(if arg == "-transpose" {
-                    PixelOp::Flip
-                } else {
-                    PixelOp::Flop
-                });
-                ops.push(PixelOp::Rotate(90., background));
+                ops.push(PixelOp::Transpose(arg == "-transverse"));
                 transpose_swaps += 1;
                 i += 1;
             }
@@ -13847,6 +13849,8 @@ fn cmd_magick(
                     return Err("operator does not support retained quantum samples");
                 }
                 match op {
+                    PixelOp::ResetPage => image.page = Default::default(),
+                    PixelOp::Transpose(transverse) => image.orient(if *transverse { 7 } else { 5 }),
                     PixelOp::Resolution(settings) => settings.apply(image),
                     PixelOp::Clahe(g) => magick_clahe::apply(image, g, budget.limits.max_input_bytes)?,
                     PixelOp::Cycle(n) => magick_clahe::cycle(image, *n, budget.limits.max_input_bytes)?,
@@ -14688,6 +14692,7 @@ fn cmd_montage(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSy
         && let Some(dest) = destination
     {
         let mut sheet = png_pixels::Raster {
+            page: Default::default(),
             quantum: None,
             resolution: Default::default(),
             width: canvas_w,
@@ -22440,6 +22445,7 @@ mod media_unit_tests {
     #[test]
     fn reads_image_ast_heif_by_content() {
         let im = png_pixels::Raster {
+            page: Default::default(),
             quantum: None,
             resolution: Default::default(),
             width: 4,
@@ -22536,6 +22542,7 @@ mod media_unit_tests {
     fn convert_gamma_corrects_samples_without_changing_alpha() {
         let fs = MemoryVfs::new().fuse();
         let im = png_pixels::Raster {
+            page: Default::default(),
             quantum: None,
             resolution: Default::default(),
             width: 2,
@@ -22578,6 +22585,7 @@ mod media_unit_tests {
     fn convert_trims_using_filtered_pixels_and_fuzz() {
         let fs = MemoryVfs::new().fuse();
         let im = png_pixels::Raster {
+            page: Default::default(),
             quantum: None,
             resolution: Default::default(),
             width: 9,
@@ -22626,6 +22634,7 @@ mod media_unit_tests {
             ),
         ] {
             let im = png_pixels::Raster {
+                page: Default::default(),
                 quantum: None,
                 resolution: Default::default(),
                 width: 9,
@@ -22658,6 +22667,7 @@ mod media_unit_tests {
     fn convert_replaces_only_pixels_inside_the_color_tolerance() {
         let fs = MemoryVfs::new().fuse();
         let im = png_pixels::Raster {
+            page: Default::default(),
             quantum: None,
             resolution: Default::default(),
             width: 3,
@@ -22717,6 +22727,7 @@ mod media_unit_tests {
     fn convert_applies_tone_curves_to_translucent_pixels() {
         let fs = MemoryVfs::new().fuse();
         let im = png_pixels::Raster {
+            page: Default::default(),
             quantum: None,
             resolution: Default::default(),
             width: 9,
@@ -22845,6 +22856,7 @@ mod media_unit_tests {
     fn convert_filters_translucent_pixels_with_clamped_edges() {
         let fs = MemoryVfs::new().fuse();
         let im = png_pixels::Raster {
+            page: Default::default(),
             quantum: None,
             resolution: Default::default(),
             width: 9,
@@ -23893,7 +23905,7 @@ mod media_unit_tests {
                 for pixel in &mut pixels { pixel[3] = 255; }
             }
             let input = png_pixels::Raster {
-                quantum: None, resolution: Default::default(),
+                page: Default::default(), quantum: None, resolution: Default::default(),
                 width: 3, height: 1, alpha, gray: false,
                 density: 72, orientation: None, pixels: pixels.clone(),
             }.png();
@@ -28997,6 +29009,7 @@ mod media_unit_tests {
         }) {
             let fs = MemoryVfs::new().fuse();
             let red = png_pixels::Raster {
+                page: Default::default(),
                 quantum: None,
                 resolution: Default::default(),
                 width: 1,
@@ -29174,6 +29187,7 @@ mod media_unit_tests {
     #[test]
     fn soffice_docx_table_pictures_preserve_content_and_atomic_failure() {
         let raster = png_pixels::Raster {
+            page: Default::default(),
             quantum: None,
             resolution: Default::default(),
             width: 1,
@@ -29275,6 +29289,7 @@ mod media_unit_tests {
     #[test]
     fn soffice_docx_picture_dimensions() {
         let raster = png_pixels::Raster {
+            page: Default::default(),
             quantum: None,
             resolution: Default::default(),
             width: 1,
@@ -29427,6 +29442,7 @@ mod media_unit_tests {
         for format in ["png", "jpeg"] {
             let fs = MemoryVfs::new().fuse();
             let blue = png_pixels::Raster {
+                page: Default::default(),
                 quantum: None,
                 resolution: Default::default(),
                 width: 1,
@@ -38752,6 +38768,7 @@ mod media_unit_tests {
         let fs = MemoryVfs::new().fuse();
         let pixels = vec![[230, 40, 80, 120], [10, 20, 30, 0]];
         let image = png_pixels::Raster {
+            page: Default::default(),
             quantum: None,
             resolution: Default::default(),
             width: 2, height: 1, alpha: true, gray: false,

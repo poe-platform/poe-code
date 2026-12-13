@@ -758,6 +758,7 @@ pub(super) fn evaluate(
                     return Err("image exceeds memory budget".into());
                 }
                 let mut out = Raster {
+                    page: Default::default(),
                     quantum: None,
                     resolution: stack[0].0.image.resolution,
                     width: w,

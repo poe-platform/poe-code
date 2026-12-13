@@ -178,6 +178,7 @@ fn dib(data: &[u8], width: usize, height: usize) -> Result<Raster, &'static str>
         }
     }
     Ok(Raster {
+        page: Default::default(),
         quantum: None,
         resolution: Default::default(),
         width,

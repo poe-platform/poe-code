@@ -179,6 +179,7 @@ impl Document {
                             source: frame_start..p,
                             packet: std::mem::take(&mut packet),
                             image: Raster {
+                                page: Default::default(),
                                 quantum: None,
                                 resolution: Default::default(),
                                 width: doc.width,

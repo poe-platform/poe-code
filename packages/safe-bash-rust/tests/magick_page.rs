@@ -1,0 +1,193 @@
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use terminal_png_rust::png;
+
+fn page(bytes: &[u8]) -> [i64; 4] {
+    let mut result = [0; 4];
+    let mut at = 8;
+    while at + 12 <= bytes.len() {
+        let len = u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+        let data = &bytes[at + 8..at + 8 + len];
+        let kind = &bytes[at + 4..at + 8];
+        assert_eq!(
+            png::crc32(&bytes[at + 4..at + 8 + len]),
+            u32::from_be_bytes(bytes[at + 8 + len..at + 12 + len].try_into().unwrap())
+        );
+        if kind == b"IHDR" || kind == b"vpAg" {
+            result[0] = u32::from_be_bytes(data[..4].try_into().unwrap()).into();
+            result[1] = u32::from_be_bytes(data[4..8].try_into().unwrap()).into();
+        } else if kind == b"oFFs" {
+            result[2] = i32::from_be_bytes(data[..4].try_into().unwrap()).into();
+            result[3] = i32::from_be_bytes(data[4..8].try_into().unwrap()).into();
+        }
+        at += len + 12;
+    }
+    result
+}
+
+fn tagged(input: &[u8], canvas: [i32; 4]) -> Vec<u8> {
+    let mut out = input[..33].to_vec();
+    for (kind, values) in [(b"vpAg", &canvas[..2]), (b"oFFs", &canvas[2..])] {
+        out.extend(9u32.to_be_bytes());
+        let start = out.len();
+        out.extend(kind);
+        for value in values {
+            out.extend(value.to_be_bytes());
+        }
+        out.push(0);
+        out.extend(png::crc32(&out[start..]).to_be_bytes());
+    }
+    out.extend(&input[33..]);
+    out
+}
+
+#[test]
+fn saved_png_preserves_virtual_canvas_and_explicit_resets() {
+    use safe_bash_rust::vfs::fuse::FuseFileSystem;
+    use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
+    use safe_bash_rust::vfs::overlay::OverlayFuse;
+    use safe_bash_rust::{BackendMode, MemoryVfs, ShellOptions};
+    use std::sync::Arc;
+    let colors = [
+        [255, 0, 0, 255],
+        [0, 255, 0, 255],
+        [0, 0, 255, 255],
+        [255, 255, 0, 255],
+        [0, 255, 255, 255],
+        [255, 0, 255, 255],
+    ];
+    let plain = png::encode(2, 3, colors.as_flattened()).unwrap();
+    let offset = tagged(&plain, [6, 5, 2, 1]);
+    // Recorded ImageMagick results: raster dimensions, page, and source pixel indices.
+    let cases = &[
+        ("-crop 1x1+0+0", false, [1, 1], [2, 3, 0, 0], &[0usize][..]),
+        ("-crop 1x1+1+1", false, [1, 1], [2, 3, 1, 1], &[3]),
+        ("-crop 2x1+0+2", false, [2, 1], [2, 3, 0, 2], &[4, 5]),
+        ("-crop 1x1+1+1 +repage", false, [1, 1], [1, 1, 0, 0], &[3]),
+        (
+            "-transpose",
+            false,
+            [3, 2],
+            [2, 3, 0, 0],
+            &[0, 2, 4, 1, 3, 5],
+        ),
+        (
+            "-transpose +repage",
+            false,
+            [3, 2],
+            [3, 2, 0, 0],
+            &[0, 2, 4, 1, 3, 5],
+        ),
+        ("", true, [2, 3], [6, 5, 2, 1], &[0, 1, 2, 3, 4, 5]),
+        ("+repage", true, [2, 3], [2, 3, 0, 0], &[0, 1, 2, 3, 4, 5]),
+        ("", false, [2, 3], [2, 3, 0, 0], &[0, 1, 2, 3, 4, 5]),
+        (
+            "-rotate 90",
+            false,
+            [3, 2],
+            [3, 2, 0, 0],
+            &[4, 2, 0, 5, 3, 1],
+        ),
+    ];
+    for profile in ["memory", "mount", "overlay"] {
+        for mask in ["022", "077"] {
+            for &(op, has_offset, dimensions, expected, indices) in cases {
+                let memory: Arc<dyn FuseFileSystem> = Arc::new(MemoryVfs::new().fuse());
+                let fs: Arc<dyn FuseFileSystem> = match profile {
+                    "mount" => Arc::new(
+                        MountFuse::new(vec![FuseMount {
+                            path: "/".into(),
+                            core: memory,
+                            read_only: false,
+                        }])
+                        .unwrap(),
+                    ),
+                    "overlay" => Arc::new(
+                        OverlayFuse::new(memory, Arc::new(MemoryVfs::new().fuse())).unwrap(),
+                    ),
+                    _ => memory,
+                };
+                let input = if has_offset { &offset } else { &plain };
+                run_fuse_future(write_fuse_file(
+                    fs.as_ref(),
+                    b"/input.png",
+                    input,
+                    &Default::default(),
+                ))
+                .unwrap();
+                let mut shell = Shell::new(
+                    fs.clone(),
+                    ShellOptions {
+                        mode: BackendMode::NativeOnly,
+                        ..Default::default()
+                    },
+                );
+                let result = shell
+                    .exec(&format!("umask {mask}; magick /input.png {op} /output.png"))
+                    .unwrap();
+                assert_eq!(result.exit_code, 0, "{profile} {mask} {op}: {result:?}");
+                assert!(result.stderr.is_empty(), "{result:?}");
+                assert!(!result.used_typescript_bridge);
+                let output = run_fuse_future(read_fuse_file(
+                    fs.as_ref(),
+                    b"/output.png",
+                    &Default::default(),
+                ))
+                .unwrap();
+                assert_eq!(page(&output), expected, "{profile} {mask} {op}");
+                let raster = png::decode(&output, 4096).unwrap();
+                assert_eq!([raster.width, raster.height], dimensions);
+                assert_eq!(
+                    raster.pixels,
+                    indices.iter().map(|&i| colors[i]).collect::<Vec<_>>()
+                );
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        fs.as_ref(),
+                        b"/input.png",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    *input
+                );
+                let check = shell.exec("stat -c %a /output.png; ls -A /").unwrap();
+                assert_eq!(
+                    check.stdout,
+                    format!(
+                        "{}\ndev\ninput.png\noutput.png\n",
+                        if mask == "022" { "644" } else { "600" }
+                    )
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn offset_png_roundtrips_signed_offsets_in_all_png_coders() {
+    let plain = png::encode(2, 3, &[255; 24]).unwrap();
+    for canvas in [[9, 7, -2, 3], [6, 5, 2, -1]] {
+        let (mut shell, fs) = Shell::with_memory_fs();
+        let input = tagged(&plain, canvas);
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.png",
+            &input,
+            &Default::default(),
+        ))
+        .unwrap();
+        for format in ["png", "png24", "png32"] {
+            let result = shell
+                .exec(&format!("magick /input.png {format}:/output.png"))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{result:?}");
+            let output = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/output.png",
+                &Default::default(),
+            ))
+            .unwrap();
+            assert_eq!(page(&output), canvas.map(i64::from));
+        }
+    }
+}

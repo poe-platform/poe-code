@@ -535,6 +535,7 @@ impl Pcm {
             ));
         }
         Ok(Raster {
+            page: Default::default(),
             quantum: None,
             resolution: Default::default(),
             width: w,

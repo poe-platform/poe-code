@@ -25,6 +25,7 @@ impl Canvas {
             .map(|i| self.pixel(i % width, i / width, width, height))
             .collect();
         Ok(super::png_pixels::Raster {
+            page: Default::default(),
             quantum: None,
             resolution: Default::default(),
             width,

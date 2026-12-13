@@ -318,6 +318,10 @@ impl Raster {
     }
 
     pub(super) fn crop_region(&mut self, left: usize, top: usize, w: usize, h: usize) {
+        if self.page.width == 0 { self.page.width = self.width as u32; }
+        if self.page.height == 0 { self.page.height = self.height as u32; }
+        self.page.x += left as i64;
+        self.page.y += top as i64;
         // Each retained row starts at or after its destination. Moving rows
         // forwards therefore cannot overwrite pixels needed by a later row.
         for y in 0..h {
@@ -394,6 +398,10 @@ impl Raster {
         Ok(())
     }
     pub fn orient(&mut self, code: u8) {
+        if matches!(code, 5 | 7) {
+            if self.page.width == 0 { self.page.width = self.width as u32; }
+            if self.page.height == 0 { self.page.height = self.height as u32; }
+        }
         (self.width, self.height) = mcp_protocol_rust::cooperate::block_on(
             terminal_png_rust::image::orient_async(
                 self.width, self.height, &mut self.pixels, code, usize::MAX,
@@ -479,6 +487,7 @@ mod shadow_tests {
     #[test]
     fn fractional_shadow_reads_only_source_bytes() {
         let mut image = Raster {
+            page: Default::default(),
             quantum: None,
             resolution: Default::default(),
             width: 1,
@@ -506,6 +515,7 @@ mod crop_tests {
         Raster {
             width,
             height,
+            page: Default::default(),
             quantum: None,
             resolution: Default::default(),
             pixels: (0..width * height)

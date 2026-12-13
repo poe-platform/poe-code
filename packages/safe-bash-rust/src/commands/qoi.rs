@@ -57,6 +57,7 @@ impl<'a> Image<'a> {
         decoder.push(&self.data[14..], &mut pixels).expect("validated QOI pixels");
         decoder.finish().expect("validated QOI end marker");
         Raster {
+            page: Default::default(),
             quantum: None,
             resolution: Default::default(),
             width: self.width,

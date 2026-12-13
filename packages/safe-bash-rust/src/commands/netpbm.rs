@@ -153,6 +153,7 @@ impl<'a> Netpbm<'a> {
             })
             .collect();
         Raster {
+            page: Default::default(),
             quantum: None,
             resolution: Default::default(),
             width: self.width,

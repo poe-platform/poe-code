@@ -1,6 +1,6 @@
 impl From<terminal_png_rust::image::DecodedImage> for Raster {
     fn from(image: terminal_png_rust::image::DecodedImage) -> Self {
-        Self { quantum: None, resolution: Default::default(), width: image.width, height: image.height, alpha: image.alpha, gray: image.gray,
+        Self { page: Default::default(), quantum: None, resolution: Default::default(), width: image.width, height: image.height, alpha: image.alpha, gray: image.gray,
             density: image.density, orientation: image.orientation, pixels: image.pixels }
     }
 }
@@ -30,6 +30,7 @@ pub fn crop_png(
         return Err("invalid crop bounds");
     }
     image.crop_region(left, top, width, height);
+    image.page = Default::default();
     let output = image.png();
     if output.len() > max_output_bytes {
         return Err("output byte limit exceeded");
@@ -109,6 +110,7 @@ pub fn orient_png(
 
 #[derive(Clone)]
 pub(super) struct Raster {
+    pub page: super::magick_page::Page,
     pub width: usize,
     pub height: usize,
     pub alpha: bool,
@@ -180,6 +182,7 @@ impl Raster {
         }
         if let Some(canvas) = super::Canvas::parse(spec) {
             return Ok(Some(Self {
+                page: Default::default(),
                 quantum: None,
                 resolution: Default::default(),
                 width: 1,
@@ -235,6 +238,7 @@ impl Raster {
         };
         let encoding = super::PngEncoding::Raster(self.density, self.orientation);
         let resolution = self.resolution;
+        let page = self.page;
         let mut raw = std::mem::take(&mut self.pixels).into_flattened();
         drop(self);
         // Compact gray/RGB channels before adding the scanline filter bytes.
@@ -261,10 +265,12 @@ impl Raster {
         }
         let mut output = super::pixel_png_scanlines(width, height, channels, encoding, raw);
         resolution.write(&mut output);
+        page.write(&mut output);
         output
     }
     pub fn decode(bytes: &[u8], limit: usize) -> Result<Self, &'static str> {
         let mut image = Self::decode_pixels(bytes, limit)?;
+        image.page = super::magick_page::Page::read(bytes);
         let resolution = super::magick_density::Resolution::read(bytes, image.density);
         if resolution.present || !image.resolution.present {image.resolution = resolution;}
         Ok(image)
@@ -312,7 +318,7 @@ mod tests {
                     (false, false) => super::super::pixel_png(width, height, encoding, |x,y| {let p=pixel(x,y);[p[0],p[1],p[2]]}),
                     (false, true) => super::super::pixel_png(width, height, encoding, pixel),
                 };
-                let actual = Raster {width, height, gray, alpha, density:300, orientation:Some(6), pixels, quantum:None, resolution:Default::default()}.png();
+                let actual = Raster {width, height, gray, alpha, density:300, orientation:Some(6), pixels, page:Default::default(), quantum:None, resolution:Default::default()}.png();
                 assert_eq!(actual, expected, "{width}x{height} gray={gray} alpha={alpha} translucent={translucent}");
             }
         }

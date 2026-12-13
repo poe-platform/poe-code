@@ -326,7 +326,11 @@ fn stitched_multi_stop_and_nested_functions() {
         for (name, function) in stitched_functions() {
             let pixels = raster(command, &pdf("/Blend sh", "/Coords [0 0 100 0]", &function));
             assert!(
-                pixels.chunks_exact(3).any(|p| p != [255, 255, 255]),
+                pixels
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .any(|p| p != &[255, 255, 255]),
                 "{name}"
             );
             if name == "three colors" {
@@ -633,7 +637,11 @@ fn radial_geometry_extensions_and_clipping() {
                 &pdf(content, &format!("/ShadingType 3 {settings}"), EXPONENTIAL),
             );
             assert!(
-                pixels.chunks_exact(3).any(|p| p != [255, 255, 255]),
+                pixels
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .any(|p| p != &[255, 255, 255]),
                 "{name}"
             );
             for (x, expected) in match name {
@@ -935,7 +943,13 @@ fn radial_extensions_stop_at_zero_radius() {
             assert_eq!(&pixels[i..i + 3], &[255, 255, 255], "x={x}, y={y}");
         }
     }
-    assert!(pixels.chunks_exact(3).any(|p| p != [255, 255, 255]));
+    assert!(
+        pixels
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .any(|p| p != &[255, 255, 255])
+    );
 }
 
 #[test]

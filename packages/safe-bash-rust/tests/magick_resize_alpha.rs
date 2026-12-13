@@ -91,8 +91,11 @@ fn filtered_resize_does_not_mix_hidden_color_into_visible_pixels() {
             assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
             let output =
                 run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap();
-            assert!(output.chunks_exact(4).any(|p| p[3] > 0), "{command}");
-            for p in output.chunks_exact(4).filter(|p| p[3] > 0) {
+            assert!(
+                output.as_chunks::<4>().0.iter().any(|p| p[3] > 0),
+                "{command}"
+            );
+            for p in output.as_chunks::<4>().0.iter().filter(|p| p[3] > 0) {
                 assert_eq!(&p[..3], &[199, 101, 53], "{command}: {p:?}");
             }
         }

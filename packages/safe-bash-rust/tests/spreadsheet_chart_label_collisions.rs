@@ -358,7 +358,7 @@ fn automatic_labels_avoid_large_visible_markers() {
             f64::NEG_INFINITY,
             f64::NEG_INFINITY,
         );
-        for p in points.chunks_exact(2) {
+        for p in points.as_chunks::<2>().0.iter() {
             x0 = x0.min(p[0]);
             y0 = y0.min(p[1]);
             x1 = x1.max(p[0]);

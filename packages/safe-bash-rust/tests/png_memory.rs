@@ -136,7 +136,7 @@ fn magick_reuses_pixels_for_png_scanlines() {
         output.len()
     );
     let decoded = terminal_png_rust::png::decode(&output, pixels * 2).unwrap();
-    for (y, row) in decoded.pixels.chunks_exact(1023).enumerate() {
+    for (y, row) in decoded.pixels.as_chunks::<1023>().0.iter().enumerate() {
         let start = ((y + 1) * 1024 + 1) * 4;
         assert_eq!(row.as_flattened(), &noise[start..start + 1023 * 4]);
     }

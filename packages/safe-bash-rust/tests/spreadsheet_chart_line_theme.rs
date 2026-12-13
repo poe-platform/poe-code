@@ -357,19 +357,27 @@ fn gradient_marker_borders_span_each_data_point_and_legend_key() {
             .map(|s| s.parse().unwrap())
             .collect();
         let left = coordinates
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|p| p[0])
             .fold(f64::INFINITY, f64::min);
         let right = coordinates
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|p| p[0])
             .fold(f64::NEG_INFINITY, f64::max);
         let top = coordinates
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|p| p[1])
             .fold(f64::INFINITY, f64::min);
         let bottom = coordinates
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|p| p[1])
             .fold(f64::NEG_INFINITY, f64::max);
         for (key, expected) in [

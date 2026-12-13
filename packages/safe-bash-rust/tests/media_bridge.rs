@@ -125,7 +125,7 @@ fn native_qoi_encoding_matches_independent_color_index_and_run_vectors() {
         assert!(!result.used_typescript_bridge);
         let mut expected = pixels;
         if fields[0] == "0" {
-            for pixel in expected.chunks_exact_mut(4) {
+            for pixel in expected.as_chunks_mut::<4>().0 {
                 pixel[3] = 255;
             }
         }

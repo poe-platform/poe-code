@@ -124,7 +124,12 @@ fn linear_enlargement_samples_pixel_centers_on_both_axes() {
             let expected: Vec<_> = if width == 2 {
                 expected.repeat(2)
             } else {
-                expected.chunks_exact(4).flat_map(|p| p.repeat(2)).collect()
+                expected
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .flat_map(|p| p.repeat(2))
+                    .collect()
             };
             assert_eq!(output, expected, "alpha {alpha}, {command}");
         }

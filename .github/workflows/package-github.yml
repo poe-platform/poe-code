@@ -41,14 +41,46 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-npm-downloads/safe-fs/
             ${{ runner.os }}-${{ runner.arch }}-npm-downloads-safe-fs-${{ hashFiles('package-lock.json', 'packages/safe-fs/package.json') }}
+      - uses: oven-sh/setup-bun@v2
+        if: inputs.package == 'safe-bash' || inputs.package == 'safe-bash-command-ruby'
+        with:
+          bun-version: 1.4.2
+      - name: Restore Bun download cache
+        if: inputs.package == 'safe-bash'
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-bun-dependencies/safe-bash/1.4.2/${{ hashFiles('package-lock.json', 'packages/safe-bash/package.json') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-bun-dependencies/safe-bash/1.4.2/
       - name: Select package and published dependencies
         run: node scripts/isolated-package.mjs prepare "$PACKAGE"
       - name: Install published dependencies and build tools
-        run: npm install --ignore-scripts --no-audit --no-fund
-      - uses: oven-sh/setup-bun@v2
-        if: inputs.package == 'safe-bash-command-ruby'
-        with:
-          bun-version: 1.4.2
+        run: |-
+          if [ "$PACKAGE" != safe-bash ]; then
+            npm install --ignore-scripts --no-audit --no-fund
+          else
+            node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          const args=['install','--omit=peer','--ignore-scripts','--no-audit','--no-fund','--package-lock-only'];
+          try {execFileSync('npm',[...args,'--prefer-offline'],{stdio:'inherit'});}
+          catch {execFileSync('npm',args,{stdio:'inherit'});}
+          const originalRoot=readFileSync('package.json','utf8');
+          const originalNpmrc=readFileSync('.npmrc','utf8');
+          try {
+           const root=JSON.parse(originalRoot);
+           // Keep npm's resolved versions; expose SafeJS's exact registry pin to Bun.
+           Object.assign(root.overrides,root.overrides['@poe-code/safe-js']);
+           writeFileSync('package.json',JSON.stringify(root,null,2)+'\n');
+           writeFileSync('.npmrc',originalNpmrc+'\n//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n');
+           execFileSync('bun',['install','--ignore-scripts','--omit=peer','--backend=copyfile'],{stdio:'inherit'});
+          }
+          finally {
+           writeFileSync('package.json',originalRoot);
+           writeFileSync('.npmrc',originalNpmrc);
+          }
+          NODE
+          fi
       - name: Use the published shared command runtime
         if: inputs.package == 'safe-bash' || inputs.package == 'safe-bash-command-python'
         run: node scripts/isolated-package.mjs shared-runtime "$PACKAGE"

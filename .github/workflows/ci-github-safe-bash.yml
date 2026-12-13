@@ -62,6 +62,7 @@ on:
       - packages/mp4-ast/src/fixtures/**
       - scripts/isolated-package.mjs
       - .nvmrc
+      - .github/workflows/package-github.yml
   pull_request:
     paths:
       - packages/safe-bash/tests/**

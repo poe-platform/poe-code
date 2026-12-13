@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { buildForTypecheck, verifyTypecheckInputs, requireBuiltPackage, parseTypecheckArguments } from "./typecheck-inputs.mjs";
-import { checkCurrentConsumerTypes, checkSourceConsumerTypes, createBuiltPackageBinding, stageStandaloneConsumerPackage } from "./typecheck-consumers.mjs";
+import { checkCurrentConsumerTypes, checkSourceConsumerTypes, stageStandaloneConsumerPackage } from "./typecheck-consumers.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const { build, consumersOnly, compilerTimeout, reportPath } = parseTypecheckArguments(process.argv.slice(2));
@@ -54,15 +54,10 @@ try {
     await buildForTypecheck(root, compile);
   }
   requireBuiltPackage(root);
-  const binding = createBuiltPackageBinding(root);
-  report.candidateBinding = { metadataSha256: binding.metadataSha256, declarations: [...binding.declarations].map(([path, sha256]) => ({ path, sha256 })) };
   const standalone = await stageStandaloneConsumerPackage(root, temporary);
   const sourceConfig = join(temporary, "source-and-tests.json");
   writeFileSync(sourceConfig, JSON.stringify({ extends: join(root, "tsconfig.json"), compilerOptions: { paths: standalone.paths } }));
   const global = consumersOnly ? null : compile("source-and-tests", ["--noEmit", "-p", sourceConfig]);
-  report.standaloneBinding = { qualification: standalone.qualification, metadataSha256: standalone.binding.metadataSha256,
-    declarations: [...standalone.binding.declarations], filesystem: { metadataSha256: standalone.binding.filesystem.metadataSha256,
-      declarations: [...standalone.binding.filesystem.declarations] } };
   report.sourceConsumers = checkSourceConsumerTypes(root, temporary, compile, standalone.binding, standalone);
   report.consumers = checkCurrentConsumerTypes(root, temporary, compile, standalone.binding, standalone);
   const passed = (!global || global.status === 0) && report.sourceConsumers.passed && report.consumers.passed;

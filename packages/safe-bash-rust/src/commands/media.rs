@@ -13150,6 +13150,9 @@ fn cmd_magick(
                         _ => kernel,
                     },
                 ));
+                if arg == "-thumbnail" {
+                    ops.push(PixelOp::ResetPage);
+                }
                 resize_spec = Some(args[i + 1].clone());
                 i += 2;
             }

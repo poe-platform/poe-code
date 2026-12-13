@@ -3,6 +3,7 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { docxWaveUnderline } from "./docx-font-height.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
@@ -129,4 +130,42 @@ it(`keeps ${kind} wave output atomic on ${failure}`, async t => {
   if (failure === "cancellation") assert.equal(curves, 1);
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
   assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+});
+
+// Recorded LibreOffice WASM 24.8.8: Courier 24pt HH HH spans exactly
+// ten 7.2pt half-waves; HHHH spans eight. Times 24pt completes fifteen.
+for (const route of ["command", "sync", "file", "async"] as const)
+for (const kind of ["body", "footnote", "endnote"] as const)
+it(`ends integral DOCX ${kind} waves at the selected span (${route})`, async () => {
+  for (const [family, text, count, span] of [
+    ["Courier New", "HH HH", 10, 72],
+    ["Courier New", "HHHH", 8, 57.6],
+    ["Times New Roman", "HH HH", 15, 78]
+  ] as const) {
+    const content = (underline: string) => run("Before ", font("Arial", 12))
+      + run(text, font(family, 24) + `<w:u w:val="${underline}"/>`) + run(" after", font("Arial", 12));
+    const actual = await convert(fixture(kind, content("wave")), route);
+    const single = await convert(fixture(kind, content("single")), route);
+    assert.deepEqual(layout(actual), layout(single));
+    assert.equal(waves(actual).length, 1);
+    const path = waves(actual)[0]!, start = path.segments[0]!, end = path.segments.at(-1)!;
+    assert.equal(path.segments.length - 1, count, `${family} ${text}`);
+    assert.ok(start.kind === "move" && end.kind === "cubic");
+    assert.ok(Math.abs(end.x - start.x - span) < 0.001);
+  }
+});
+
+for (const [family, size, halfWave] of [
+  ["Courier", 24, 7.2], ["Courier", 12, 3.6],
+  ["Times-Roman", 24, 5.2], ["Helvetica", 12, 2.6]
+] as const) it(`quantizes ${family} ${size}pt wave spans independently of the origin`, () => {
+  // Writer passes integer twips to appendWaveLine. One twip beyond a
+  // completed half-wave is a real partial wave; arithmetic noise is not.
+  for (const left of [0, 128.688, 131.352, 135.36, -128.688]) {
+    for (const [extra, count] of [[-0.05, 10], [-1e-12, 10], [0, 10], [1e-12, 10], [0.05, 11], [halfWave / 2, 11]] as const) {
+      const segments = [...docxWaveUnderline(left, left + 10 * halfWave + extra, 100, size, false, false, family)];
+      assert.equal(segments.length - 1, count, `origin=${left}, extra=${extra}`);
+      assert.ok(Math.abs(segments.at(-1)!.x - left - count * halfWave) < 1e-10);
+    }
+  }
 });

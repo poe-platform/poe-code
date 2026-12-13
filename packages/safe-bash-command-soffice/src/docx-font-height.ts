@@ -304,7 +304,10 @@ export function* docxWaveUnderline(left: number, right: number, baseline: number
   delta = Math.max(0.05, delta / 10);
   const y = baseline - offset / 10;
   yield {kind: "move", x: left, y};
-  const count = Math.ceil((right - left) / (2 * delta));
+  // Writer passes integer logical lengths (twips) to appendWaveLine.
+  // Quantize the span, not its endpoints, so translation and accumulated
+  // glyph arithmetic cannot turn an exact boundary into another half-wave.
+  const count = Math.ceil(Math.round((right - left) * 20) / Math.round(2 * delta * 20));
   for (let index = 0; index < count; index++) {
     const x = left + index * 2 * delta;
     yield {kind: "cubic", x1: x, y1: y, x2: x + delta, y2: y + (index % 2 ? -delta : delta), x: x + 2 * delta, y};

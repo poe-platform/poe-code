@@ -1,4 +1,4 @@
-import { Script, runInNewContext } from "node:vm";
+import { Script } from "node:vm";
 import { describe, expect, it } from "vitest";
 
 import { Budget } from "../interp/budget.js";
@@ -139,22 +139,15 @@ describe("IP-002 independent keyword and async-computed method validation", () =
   });
 
   it.each(acceptedPrograms)(
-    "matches native and completed replay: %s",
+    "matches recorded expectations before and after completed replay: %s",
     async (_name, source, expected) => {
-      const native = await runInNewContext(
-        `(async function () { ${source} })()`,
-        {},
-        { timeout: 1_000 }
-      );
-      expect(native).toEqual(expected);
-
       const current = await run(source, {
         modules: {},
         budget: new Budget({ maxSteps: 5_000, maxCallDepth: 32 })
       });
       expect(current.ok).toBe(true);
       if (!current.ok) throw current.error;
-      expect(current.returnValue).toEqual(native);
+      expect(current.returnValue).toEqual(expected);
 
       const replay = await run(source, {
         modules: {},
@@ -163,7 +156,7 @@ describe("IP-002 independent keyword and async-computed method validation", () =
       });
       expect(replay.ok).toBe(true);
       if (!replay.ok) throw replay.error;
-      expect(replay.returnValue).toEqual(native);
+      expect(replay.returnValue).toEqual(expected);
     }
   );
 

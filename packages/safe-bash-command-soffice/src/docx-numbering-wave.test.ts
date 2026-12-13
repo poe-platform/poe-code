@@ -38,7 +38,9 @@ async function convert(input: Uint8Array, route: typeof routes[number]) {
 
 // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2, core
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. No reference runtime in tests.
+// Sync and file cover both renderers; async and command retain wrapper controls.
 for (const route of routes) for (const sample of reference)
+if (route === "sync" || route === "file" || sample.name === "label-decoration-next-wave-tab")
 it(`preserves recorded numbering decorations: ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-numbering-wave/${sample.name}.docx`, import.meta.url)));
   const pdf = await convert(input, route);
@@ -89,6 +91,7 @@ it(`preserves recorded numbering decorations: ${sample.name} (${route})`, async 
 });
 
 for (const route of routes) for (const sample of patternedReference)
+if (route === "sync" || route === "file" || sample.name === "label-dotted-next-dash-tab")
 it(`preserves recorded patterned numbering: ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-numbering-patterned-underline/${sample.name}.docx`, import.meta.url)));
   const pdf = await convert(input, route);

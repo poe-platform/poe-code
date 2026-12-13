@@ -90,13 +90,13 @@ for (const route of ["command", "sync"] as const) {
   });
 
   it(`joins matching dash-dot runs and preserves other border styles (${route})`, async () => {
-    const controls = ["single", "double", "dotted", "dashed"];
+    const controls = ["single", "double", "dotted", "dashed", "dotDotDash"];
     const pdf = await convert(document(run("A", blue) + run("B", blue + '<w:color w:val="FF0000"/>') + controls.map((style, index) =>
       run(String.fromCharCode(67 + index), `<w:bdr w:val="${style}" w:sz="4" w:space="3" w:color="0000FF"/>`)).join("")), route);
     const display = pdf.getPage(0).evaluateDisplayList();
-    assert.equal(display.glyphs.map(g => g.unicode).join(""), "ABCDEF");
-    assert.equal(display.paths.length, 24, "split paint runs share one exterior border");
-    const patterns = [[8, 2.5, 2.5, 2.5], [], [], [], [0.5, 1], [8, 2.5]];
+    assert.equal(display.glyphs.map(g => g.unicode).join(""), "ABCDEFG");
+    assert.equal(display.paths.length, 28, "split paint runs share one exterior border");
+    const patterns = [[8, 2.5, 2.5, 2.5], [], [], [], [0.5, 1], [8, 2.5], [8, 2.5, 2.5, 2.5, 2.5, 2.5]];
     display.paths.forEach((path, index) => {
       assert.deepEqual(path.dashArray ?? [], patterns[Math.floor(index / 4)]);
       assert.equal(path.strokeWidth, 0.5);

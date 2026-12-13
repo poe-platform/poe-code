@@ -72,7 +72,7 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
       } else {
         const component = border.width / 3;
         const inset = (side: OdpCellBorders["left"], outside: boolean) => side?.style === "double"
-          ? side.width * (edge === "insideH" && outside ? 7 : 1) / 6 : (side?.width ?? 0) / 2;
+          ? side.width * (edge === "insideH" && outside ? 7 : 1) / 6 : -(side?.width ?? 0) / 2;
         for (const band of [0, 1]) {
           const ordinate = y - component * (0.5 + band * 2);
           const outer = edge === "top" && band === 0 || edge === "bottom" && band === 1;
@@ -98,8 +98,13 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
       for (const side of [-1, 1]) {
         const outer = column === 0 && side === -1 || column === columns && side === 1;
         const x = xs[column]! + side * border.width / 3;
-        const start = above?.style === "double" ? above.width * (outer ? 0 : first && edge === "insideV" ? 5 : 2) / 3 : (above?.width ?? 0) / 2;
-        const end = below?.style === "double" ? below.width * (outer ? 1 : edge === "insideV" ? -2 / 3 : 1 / 3) : -(below?.width ?? 0) / 2;
+        const adjacent = column + (side === -1 ? -1 : 0);
+        // Each band meets the horizontal edge on its own side of a shared boundary.
+        const asymmetric = edge === "insideV" && upper[adjacent]?.style !== "double";
+        const start = above?.style === "double" ? above.width * (outer ? 0 : first && edge === "insideV" ? asymmetric ? 3 : 5 : 2) / 3 : column === 0 || column === columns ? 0 : above?.width ?? 0;
+        const end = below?.style === "double" ? edge === "insideV" && lower[adjacent]?.style !== "double"
+          ? lower[adjacent] ? lower[adjacent]!.width - below.width : 0
+          : below.width * (outer ? 1 : edge === "insideV" ? -2 / 3 : 1 / 3) : column === 0 || column === columns ? below?.width ?? 0 : 0;
         if (!first && !outer && above?.style === "double")
           yield line(edge, x, top - above.width / 3, x, top, 0, border)!;
         const y1 = last ? bottom - end : bottom, y2 = top - start;

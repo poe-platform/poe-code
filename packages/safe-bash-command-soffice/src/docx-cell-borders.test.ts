@@ -11,6 +11,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 import {docxTableBorderLines} from "./docx-table-borders.js";
 import dottedReference from "./fixtures/docx-cell-dotted/reference.json" with {type: "json"};
 import dashedReference from "./fixtures/docx-cell-dashed/reference.json" with {type: "json"};
+import doubleReference from "./fixtures/docx-cell-double/reference.json" with {type: "json"};
 
 const sides = ["top", "right", "bottom", "left"];
 
@@ -82,9 +83,9 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
     }
   });
   // Recorded Matbee LibreOffice WASM 2.7.2 vectors, including the blue shared-edge winners.
-  for (const style of ["dotted", "dashed"] as const)
+  for (const style of ["dotted", "dashed", "double"] as const)
   it(`matches all ten recorded ${style} cell borders (${mode})`, async () => {
-    for (const [name, expected] of Object.entries(style === "dotted" ? dottedReference : dashedReference)) {
+    for (const [name, expected] of Object.entries(style === "double" ? doubleReference : style === "dotted" ? dottedReference : dashedReference)) {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-cell-${style}/${name}.docx`, import.meta.url)));
       const result = await convert(input);
       assert.equal(result.exitCode, 0, `${name}: ${result.stderr}`);
@@ -95,14 +96,19 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
         assert.ok(Math.abs(glyph.matrix[4] - expected.textX[index]!) < 0.15, `${name}: cell text clearance`);
       const paths = display.paths.filter(path => path.strokeColor);
       assert.equal(paths.length, expected.paths.length, name);
+      assert.equal(new Set(paths.map(path => JSON.stringify(path.segments))).size, paths.length, "no duplicate shared bands");
       paths.forEach((path, index) => {
-        const want = expected.paths[index]!;
+        const want = style === "double" ? expected.paths.find(w => {
+          const points = path.segments.flatMap(s => "x" in s && "y" in s ? [[s.x, 792 - s.y]] : []);
+          return Math.abs(Math.min(...points.map(p => p[0]!)) - w.bounds[0]!) < 0.051 && Math.abs(Math.min(...points.map(p => p[1]!)) - w.bounds[1]!) < 0.051;
+        })! : expected.paths[index]!;
+        assert.ok(want, `${name}: unmatched ${JSON.stringify(path.segments)}`);
         const points = path.segments.flatMap(segment => "x" in segment && "y" in segment ? [[segment.x, 792 - segment.y]] : []);
         const bounds = [Math.min(...points.map(p => p[0]!)), Math.min(...points.map(p => p[1]!)), Math.max(...points.map(p => p[0]!)), Math.max(...points.map(p => p[1]!))];
         bounds.forEach((value, coordinate) => assert.ok(Math.abs(value - want.bounds[coordinate]!) <= 0.051, `${name} path ${index}: ${bounds}`));
         assert.equal(path.strokeWidth, want.width);
         assert.deepEqual([path.strokeColor!.r, path.strokeColor!.g, path.strokeColor!.b].map(c => Math.round(c * 255)), want.color);
-        assert.deepEqual(path.dashArray ?? [], ("dotted" in want ? want.dotted : want.dashed) ? style === "dotted" ? [0.5, 1] : [8, 2.5] : []);
+        assert.deepEqual(path.dashArray ?? [], ("dotted" in want ? want.dotted : "dashed" in want ? want.dashed : false) ? style === "dotted" ? [0.5, 1] : [8, 2.5] : []);
       });
     }
   });
@@ -204,7 +210,7 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
     }
   });
 
-  for (const style of ["dotted", "dashed"] as const)
+  for (const style of ["dotted", "dashed", "double"] as const)
   it(`keeps ${style} multirow phases, fills, clipping and explicit resets (${mode})`, async () => {
     const cell = (row: number, column: number) => `<w:tc><w:tcPr><w:tcBorders><w:left w:val="${column ? "nil" : style}" w:sz="24" w:color="CC3300"/><w:right w:val="${column ? "none" : style}" w:sz="24" w:color="CC3300"/>${row === 1 ? `<w:top w:val="${style}" w:sz="4" w:color="008000"/>` : ""}</w:tcBorders><w:shd w:fill="FFFF00"/></w:tcPr><w:p><w:r><w:t>Row${row}</w:t><w:br/><w:t>Clipped</w:t><w:br/><w:t>Outside</w:t></w:r></w:p></w:tc>`;
     const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblBorders><w:right w:val="single" w:sz="4" w:color="006699"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>${[0, 1, 2].map(row => `<w:tr><w:trPr><w:trHeight w:val="500" w:hRule="exact"/></w:trPr>${cell(row, 0)}${cell(row, 1)}</w:tr>`).join("")}</w:tbl><w:p><w:r><w:t>After</w:t></w:r></w:p></w:body></w:document>`)});
@@ -212,15 +218,15 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
     assert.equal(result.exitCode, 0, result.stderr);
     const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
     const strokes = page.paths.filter(path => path.strokeColor);
-    assert.equal(strokes.length, 7, "six vertical segments and one shared horizontal");
+    assert.equal(strokes.length, style === "double" ? 19 : 7, "row segments and shared horizontal bands");
     const red = strokes.filter(path => path.strokeColor?.r === 0.8);
-    assert.equal(red.length, 6);
+    assert.equal(red.length, style === "double" ? 15 : 6);
     for (const path of red) {
       assert.equal(path.strokeWidth, 3);
-      assert.deepEqual(path.dashArray, (style === "dotted" ? [0.5, 1] : [8, 2.5]));
+      assert.deepEqual(path.dashArray ?? [], style === "double" ? [] : style === "dotted" ? [0.5, 1] : [8, 2.5]);
     }
     // 25pt rows; the shared vertical starts another 0.5pt below the horizontal junction.
-    assert.deepEqual(red.map(path => path.dashPhase ?? 0), style === "dotted" ? [0, 0, 1, 0, 0.5, 0.5] : [0, 0, 4, 4.5, 8, 8]);
+    if (style !== "double") assert.deepEqual(red.map(path => path.dashPhase ?? 0), style === "dotted" ? [0, 0, 1, 0, 0.5, 0.5] : [0, 0, 4, 4.5, 8, 8]);
     const horizontal = strokes.find(path => path.strokeWidth === 0.5)!;
     assert.equal(page.paths.slice(0, page.paths.indexOf(horizontal)).filter(path => path.fillColor?.r === 1).length, 4, "lower-row fills precede the shared border");
     assert.equal(page.paths.filter(path => path.fillColor?.r === 1).length, 6);
@@ -229,8 +235,22 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
     assert.equal(page.glyphs.slice(-5).map(g => g.unicode).join(""), "After");
   });
 
+  it(`resolves smaller double borders against solid, dashed and nil neighbors (${mode})`, async () => {
+    for (const orientation of ["horizontal", "vertical"] as const)
+    for (const neighbor of [["006699", 4, "single"], ["006699", 24, "dashed"], ["006699", 0]] as const) {
+      const result = await convert(sharedBorderDocument(orientation, ["CC3300", 8, "double"], neighbor));
+      assert.equal(result.exitCode, 0, result.stderr);
+      const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+      const paths = page.paths.filter(path => path.strokeColor);
+      assert.equal(paths.length, 4);
+      assert.ok(paths.every(path => path.strokeWidth === 1 && path.strokeColor?.r === 0.8 && !path.dashArray?.length));
+      assert.equal(new Set(paths.map(path => JSON.stringify(path.segments))).size, paths.length);
+      assert.ok(page.glyphs.slice(11).every(g => Math.abs(792 - g.baselineY - (orientation === "horizontal" ? 181.25 : 178.25)) < 0.002));
+    }
+  });
+
   it(`rejects malformed and unsupported cell borders atomically (${mode})`, async () => {
-    for (const attributes of ['w:val="single" w:sz="0"', 'w:val="single" w:color="GG0000"', 'w:val="double"', 'w:val="dotDash"']) {
+    for (const attributes of ['w:val="single" w:sz="0"', 'w:val="single" w:color="GG0000"', 'w:val="dotDash"']) {
       const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tr><w:tc><w:tcPr><w:tcBorders><w:top ${attributes}/></w:tcBorders></w:tcPr><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>`)});
       const result = await convert(input);
       assert.equal(result.exitCode, 1);
@@ -273,7 +293,7 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
 
 for (const route of ["file", "command"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
-for (const style of ["single", "dotted", "dashed"] as const)
+for (const style of ["single", "dotted", "dashed", "double"] as const)
 it(`keeps ${style} cell borders bounded and atomic on ${failure} (${route})`, async t => {
   const input = style === "single" ? sharedBorderDocument("horizontal", ["CC3300", 16], ["006699", 0])
     : new Uint8Array(await readFile(new URL(`./fixtures/docx-cell-${style}/nil-all.docx`, import.meta.url)));

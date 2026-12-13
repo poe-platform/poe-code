@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import repertoire from "./fixtures/docx-symbol-repertoire/reference.json" with {type: "json"};
 import { docxPdfFont } from "./docx-pdf-font.js";
+import fallback from "./fixtures/docx-wingdings-fallback/reference.json" with {type: "json"};
 import wingdingsMapping from "./fixtures/docx-symbol-bullets/wingdings-mapping.json" with {type: "json"};
 import outlines from "./fixtures/docx-symbol-bullets/outlines.json" with {type: "json"};
 import { PagedStorage } from "@poe-code/safe-fs/storage";
@@ -111,7 +112,7 @@ for (const mode of modes) it(`inherits symbol marker fonts and sizes with level 
   }
 });
 
-for (const [family, code, width] of [["Wingdings", "\uf06f", 1851], ["Wingdings", "\uf0fd", 1884], ["Symbol", "\uf041", 1572]] as const)
+for (const [family, code, width] of [["Wingdings", "\uf044", 1836], ["Wingdings", "\uf06f", 1851], ["Wingdings", "\uf0fd", 1884], ["Symbol", "\uf041", 1572]] as const)
 for (const mode of modes) it(`uses actual ${family} advances for suffixes, alignment and wrapping (${mode})`, async () => {
   for (const [suffix, alignment, markerX, bodyX] of [
     ["space", "left", 50, 50 + 11 * (width / 2048 + 0.5)], ["nothing", "right", 50 - 11 * width / 2048, 50], ["space", "center", 50 - 11 * (width / 2048 + 0.5) / 2, 50 + 11 * (width / 2048 + 0.5) / 2], ["tab", "left", 50, 86]
@@ -131,7 +132,7 @@ for (const mode of modes) it(`uses actual ${family} advances for suffixes, align
   }
 });
 
-for (const fixture of ["docx-symbol-repertoire/f0f2", "docx-symbol-bullets/symbol-repertoire-next-wingdings-f0e0"])
+for (const fixture of ["docx-symbol-repertoire/f0f2", "docx-symbol-bullets/symbol-repertoire-next-wingdings-f0e0", "docx-wingdings-fallback/f044"])
 for (const failure of ["none", "storage", "cancel publication", "output limit"] as const)
 it(`symbol labels retain bounded storage and atomic output (${failure}, ${fixture})`, async t => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/${fixture}.docx`, import.meta.url))), fs = createMemoryFuseFileSystem(), previous = encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
@@ -166,7 +167,7 @@ it(`symbol labels retain bounded storage and atomic output (${failure}, ${fixtur
 });
 
 for (const mode of modes) it(`does not guess unknown symbol fonts or borrow another font's cmap (${mode})`, async () => {
-  for (const [family, marker] of [[undefined, "\uf0b7"], ["UnknownSymbol", "\uf0a7"], ["Arial", "\ue000"], ["Symbol", "\uf080"], ["Symbol", "\uf0f0"], ["Symbol", "\uf100"], ["Wingdings", "\uf07f"], ["Wingdings", "\uf023"], ["Wingdings", "\uf100"]]) {
+  for (const [family, marker] of [[undefined, "\uf044"], ["UnknownSymbol", "\uf044"], ["Arial", "\uf044"], [undefined, "\uf0b7"], ["UnknownSymbol", "\uf0a7"], ["Arial", "\ue000"], ["Symbol", "\uf080"], ["Symbol", "\uf0f0"], ["Symbol", "\uf100"], ["Wingdings", "\uf07f"], ["Wingdings", "\uf023"], ["Wingdings", "\uf100"]]) {
     const input = document(paragraph("Body"), level(marker!, family ? face(family) : ""));
     const previous = encode("previous PDF"), files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]), fs = createMemoryFuseFileSystem();
     const args = ["--convert-to", "pdf", "/doc.docx"], io = {stdout: {async write() {}}, stderr: {async write() {}}};
@@ -247,7 +248,8 @@ it("renders unlisted Symbol mappings alongside the same Wingdings code", async (
 // Mapping recorded from LibreOffice fontcvt.cxx aWingDingsTab at
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1; advances from OpenSymbol
 // SHA-256 f543e6e2d7275557a839a164941c0a86e5f2c3f2a0042bfc434c88c6dde9e140.
-// null means the mapped glyph is absent from that font, not a fallback request.
+// null means the mapped glyph is absent from OpenSymbol; only the recorded
+// DejaVu fallback repertoire is supported in that case.
 it("retains every available Wingdings mapping and rejects absent glyphs", () => {
   const font = docxListSymbolFont("Wingdings");
   assert.equal(wingdingsMapping.length, 224);
@@ -257,7 +259,15 @@ it("retains every available Wingdings mapping and rejects absent glyphs", () => 
     const cp = 0xf020 + index, character = String.fromCodePoint(cp);
     if (advance === null) {
       assert.equal(font.getGlyphId(cp), 0, character);
-      assert.throws(() => docxPdfFont(character, false, false, "Wingdings"), {code: "E_CAPABILITY"});
+      const reference = fallback.find(record => record.code === cp);
+      if (!reference) assert.throws(() => docxPdfFont(character, false, false, "Wingdings"), {code: "E_CAPABILITY"});
+      else {
+        const selected = docxPdfFont(character, false, false, "Wingdings");
+        assert.ok(typeof selected !== "string");
+        assert.equal(selected.unitsPerEm, reference.units);
+        assert.equal(selected.getAdvanceWidthUnits(selected.getGlyphId(cp)), reference.advance);
+        assert.equal(createHash("sha256").update(JSON.stringify(selected.getGlyphOutline(cp))).digest("hex"), reference.outline);
+      }
     } else {
       assert.notEqual(font.getGlyphId(cp), 0, character);
       assert.equal(font.getAdvanceWidthUnits(font.getGlyphId(cp)), advance, character);
@@ -296,4 +306,63 @@ it("renders additional mapped Wingdings entries through the command", async () =
     const advance = wingdingsMapping[cp - 0xf020]!.advance!;
     assert.ok(Math.abs(glyphs[2]!.matrix[4] - first.matrix[4] - 11 * (advance / 2048 + 0.5)) < 0.06);
   }
+});
+
+// Recorded LibreOffice WASM 24.8.8 / converter 2.7.2 PDFs, source
+// d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Outline and hmtx records
+// retain DejaVu Sans 2.37's mapped Unicode glyphs, including the PDF's
+// simplification of degenerate curves.
+for (const mode of modes) for (const reference of fallback)
+it(`retains DejaVu Wingdings fallback ${reference.code.toString(16)} (${mode})`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-wingdings-fallback/${reference.code.toString(16)}.docx`, import.meta.url)));
+  const pdf = await convert(input, mode), glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(pdf.pageCount, 1);
+  const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
+  assert.equal(lines.length, 3);
+  for (const [index, line] of lines.entries()) {
+    const marker = line[0]!, expected = reference.lines[index]!;
+    assert.equal(line.map(g => g.unicode).join(""), expected.text);
+    assert.equal(marker.fontName, "DejaVuSans");
+    assert.ok(line.every(g => g.fontSize === 11));
+    assert.ok(line.slice(2).every(g => g.fontName === "LiberationSans"));
+    assert.ok(marker.outline?.segments.length);
+    const relative = marker.outline.segments.map(segment => Object.fromEntries(Object.entries(segment).map(([key, value]) =>
+      [key, typeof value === "number" ? Math.round((value - (key.startsWith("x") ? marker.matrix[4] : marker.baselineY)) * 100000) / 100000 : value])));
+    assert.equal(createHash("sha256").update(JSON.stringify(relative)).digest("hex"), reference.renderedOutline);
+    assert.ok(Math.abs(marker.baselineY - expected.baselineY) < 0.06);
+    // Existing list origins differ by 0.1pt; compare the body advance separately.
+    assert.ok(Math.abs(marker.matrix[4] - (expected.markerX - 0.1)) < 0.01);
+    assert.ok(Math.abs(line[2]!.matrix[4] - marker.matrix[4] - (expected.bodyX - expected.markerX)) < 0.06);
+  }
+});
+
+for (const mode of modes) it(`keeps fallback labels distinct with inherited fonts and mixed sizes (${mode})`, async () => {
+  const styles = `<w:style w:type="paragraph" w:styleId="Base"><w:rPr>${face("Wingdings")}<w:sz w:val="32"/></w:rPr></w:style>` +
+    '<w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>';
+  const input = document(paragraph("Inherited", '<w:pStyle w:val="Child"/>') +
+    paragraph("Direct", `<w:rPr>${face("Wingdings")}<w:sz w:val="40"/></w:rPr>`) + paragraph("Symbol", "", 2),
+    level("\uf044"), styles, level("\uf044", face("Symbol")));
+  const glyphs = (await convert(input, mode)).getPage(0).evaluateDisplayList().glyphs;
+  const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
+  assert.equal(lines.length, 3);
+  const fallbackFont = docxPdfFont("\uf044", false, false, "Wingdings");
+  assert.ok(typeof fallbackFont !== "string");
+  for (const [index, size] of [16, 20, 11].entries()) {
+    const marker = lines[index]![0]!;
+    assert.equal(marker.unicode, "\uf044");
+    assert.equal(marker.fontSize, size);
+    assert.equal(marker.fontName, index === 2 ? "OpenSymbol" : "DejaVuSans");
+    const selected = index === 2 ? docxListSymbolFont("Symbol") : fallbackFont;
+    assert.ok(Math.abs(lines[index]![2]!.matrix[4] - marker.matrix[4] -
+      size * (selected.getAdvanceWidth1000(0xf044) / 1000 + 0.5)) < 0.03);
+    assert.ok(lines[index]!.slice(2).every(g => g.fontName === "LiberationSans" && g.fontSize === 11));
+  }
+  assert.notDeepEqual(docxListSymbolFont("Symbol").getGlyphOutline(0xf044), fallbackFont.getGlyphOutline(0xf044));
+});
+
+it("preserves distinct authored labels when two Wingdings codes share a fallback outline", async () => {
+  const input = document(paragraph("First") + paragraph("Second", "", 2),
+    level("\uf047", face("Wingdings")), "", level("\uf048", face("Wingdings")));
+  const glyphs = (await convert(input, "command")).getPage(0).evaluateDisplayList().glyphs;
+  assert.deepEqual(glyphs.filter(g => g.fontName === "DejaVuSans").map(g => g.unicode), ["\uf047", "\uf048"]);
 });

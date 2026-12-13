@@ -93,7 +93,8 @@ export function docxPdfFont(character: string, bold: boolean, italic: boolean, f
   if (character === "\n" || character === "\r" || character === "\t") return "standard";
   const unsupported = (): never => { throw new PdfError("E_CAPABILITY", `E_CAPABILITY: Word PDF has no supported font/shaping path for U+${cp.toString(16).toUpperCase().padStart(4, "0")}; use a converter with a font and shaping support for this character, or export to DOCX/text`); };
   if (family === "Symbol" || family === "Wingdings") {
-    const font = docxListSymbolFont(family);
+    let font = docxListSymbolFont(family);
+    if (!font.getGlyphId(cp) && family === "Wingdings") font = docxListSymbolFont("WingdingsFallback");
     return font.getGlyphId(cp) ? font : unsupported();
   }
   if (isDocxSimpleScript(cp)) {

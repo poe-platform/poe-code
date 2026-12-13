@@ -393,7 +393,7 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
         const [open, close] = [...brackets].map(unicode => {
           const id = font.getGlyphId(unicode.codePointAt(0)!);
           return {font, id, unicode, size, style: outer.style, skew: outer.skew, index: first.first,
-            x: 0, y: 0, actualText: "", advance: font.getAdvanceWidthUnits(id) * scale, combineMetrics};
+            x: 0, y: 0, actualText: unicode, advance: font.getAdvanceWidthUnits(id) * scale, combineMetrics};
         });
         const ascent = docxParagraphAscent(size, false, false, undefined, font);
         const height = docxFontHeight(size, false, false, undefined, font);

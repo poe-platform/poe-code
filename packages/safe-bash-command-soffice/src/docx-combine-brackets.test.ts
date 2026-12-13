@@ -27,7 +27,11 @@ async function convert(input: Uint8Array, route: Route) {
     assert.deepEqual(files.get("/input.docx"), original);
     const pdf = PdfDocument.load(route === "sync" || route === "async" ? files.get("/output/input.pdf")! : await readFuseFile(fs, "/output/input.pdf"));
     assert.equal(pdf.pageCount, 1);
-    return pdf.getPage(0).evaluateDisplayList().glyphs;
+    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    const brackets = (text: string) => [...text].filter(character => "()[]<>{}".includes(character)).join("");
+    assert.equal(brackets(pdf.extractText("raw")), brackets(glyphs.map(glyph => glyph.unicode).join("")),
+      "generated brackets remain extractable exactly once");
+    return glyphs;
   } finally { await fs.destroy(); }
 }
 // Glyph vectors recorded from LibreOffice WASM 24.8.8; no reference runtime in tests.
@@ -179,7 +183,7 @@ it(`adjacent combined portions keep independent brackets and searchable source t
   assert.ok(a.matrix[4] < e.matrix[4]);
   const files = new Map([["/input.docx", input]]);
   assert.equal(runSofficeCliSync(["--convert-to", "pdf", "/input.docx"], files).exitCode, 0);
-  assert.ok(PdfDocument.load(files.get("/input.pdf")!).extractText("raw").replaceAll("\n", "").includes("Ab CDEF GH"));
+  assert.ok(PdfDocument.load(files.get("/input.pdf")!).extractText("raw").replaceAll("\n", "").includes("(Ab CD)[EF GH]"));
 });
 
 for (const scope of ["defaults", "paragraph"] as const)

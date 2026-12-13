@@ -614,11 +614,18 @@ fn cmd_sed(
                     Err(e) => return err_out(&format!("sed: {e}\n"), 1),
                 };
                 let backup = if in_place_suffix.is_empty() { None } else {
-                    let path = format!("{full}{in_place_suffix}");
+                    let path = if in_place_suffix.contains('*') {
+                        resolve_posix_path(cwd, &in_place_suffix.replace('*', f))
+                    } else {
+                        format!("{full}{in_place_suffix}")
+                    };
                     let backup = match sed_target(fs, budget, &path) {
                         Ok(target) => target,
                         Err(e) => return err_out(&format!("sed: {e}\n"), 1),
                     };
+                    if backup.parent != target.parent {
+                        return err_out("sed: in-place backups require the same directory as the input\n", 1);
+                    }
                     if let Some(entry) = &backup.entry {
                         if entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory {
                             return err_out(&format!("sed: cannot rename {f}: Is a directory\n"), 4);

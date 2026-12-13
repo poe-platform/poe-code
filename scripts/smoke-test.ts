@@ -88,6 +88,7 @@ async function install(): Promise<InstallContext> {
         private: true,
         type: "module",
         dependencies: {
+          ...rootManifest.peerDependencies,
           "poe-code": "file:" + tarball,
           typescript: rootManifest.devDependencies.typescript,
           "@types/node": `https://registry.npmjs.org/@types/node/-/node-${nodeTypes.version}.tgz`

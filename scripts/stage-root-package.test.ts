@@ -52,6 +52,21 @@ beforeEach(() => {
   });
 });
 
+it("resolves canonical peers once instead of installing an additional tarball dependency", async () => {
+  fs.writeFileSync("/repo/package.json", JSON.stringify({
+    ...manifest,
+    dependencies: { ...manifest.dependencies, public: "https://registry.npmjs.org/public/-/public-2.0.0.tgz" },
+    peerDependencies: { public: "2.0.0" }
+  }));
+  await stageRootPackage("/repo", "/stage", dependencies);
+  for (const filename of ["/stage/package.json", "/stage/dist/package.json"]) {
+    const published = JSON.parse(fs.readFileSync(filename, "utf8").toString());
+    expect(published.dependencies).not.toHaveProperty("public");
+    expect(published.peerDependencies).toEqual({ public: "2.0.0" });
+  }
+  expect(fs.existsSync("/stage/dist/node_modules/public")).toBe(false);
+});
+
 it("stages a public root with one dependency tree shared by dist and workspace outputs", async () => {
   const original = vol.toJSON();
   await stageRootPackage("/repo", "/stage", dependencies);

@@ -17,7 +17,12 @@ export async function stageRootPackage(root, destination, dependencies) {
   // The inner manifest also preserves self imports, private imports and CLI version reads.
   const runtime = publicBundledManifest(manifest);
   delete runtime.workspaces;
-  const external = new Set(Object.keys(runtime.dependencies ?? {}).map(name => "node_modules/" + name));
+  // A tarball dependency alongside a canonical peer gives Bun two runtime
+  // instances even at the same version. Consumers resolve these through peers.
+  for (const name of Object.keys(runtime.peerDependencies ?? {})) delete runtime.dependencies?.[name];
+  const external = new Set([
+    ...Object.keys(runtime.dependencies ?? {}), ...Object.keys(runtime.peerDependencies ?? {})
+  ].map(name => "node_modules/" + name));
   dependencies = dependencies.filter(node => !external.has(node.location)).map(node => {
     const bundled = structuredClone(node);
     for (const field of ["dependencies", "optionalDependencies"]) {

@@ -62,7 +62,7 @@ describe("packed smoke build selection", () => {
     expect(rmSync).not.toHaveBeenCalledWith(path.resolve(tarball), expect.anything());
   });
 
-  it("checks anonymous npm and Bun lockfile installs and runs both installed consumers", async () => {
+  it("checks anonymous npm and Bun consumers with directly installed canonical peers", async () => {
     await import("./smoke-test.js");
     expect(stageRootPackage).toHaveBeenCalledWith(expect.any(String), "/smoke-owned/pack/package", []);
     expect(execSync.mock.calls.map(([command]) => command)).toEqual([
@@ -77,6 +77,7 @@ describe("packed smoke build selection", () => {
       const directory = "/smoke-owned/sdk/" + installer;
       const manifest = JSON.parse(String(volume.readFileSync(directory + "/package.json", "utf8")));
       expect(manifest.dependencies).toEqual({
+        ...rootManifest.peerDependencies,
         "poe-code": "file:/smoke-owned/pack/poe-code.tgz",
         typescript: rootManifest.devDependencies.typescript,
         "@types/node": expect.stringContaining("https://registry.npmjs.org/@types/node/-/node-")

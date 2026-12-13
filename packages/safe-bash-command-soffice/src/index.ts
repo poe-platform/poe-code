@@ -638,6 +638,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const labelUnderline = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "u");
       // A paragraph underline belongs to the body, not its generated label.
       if (pdf && marker) styles[0]!.underline = labelUnderline && [undefined, "single"].includes(attribute(labelUnderline, "val")) ? 1 : 0;
+      const labelStrike = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "strike");
+      if (pdf && marker && labelStrike) styles[0]!.strike = docxRunStrike("strike", attribute(labelStrike, "val"));
       const labelBold = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "b");
       if (marker && labelBold) styles[0]!.bold = !["0", "false", "off"].includes(attribute(labelBold, "val") ?? "");
       const labelAlignment = list?.definition.children.find(entry => entry.localName === "lvlJc");

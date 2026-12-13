@@ -302,12 +302,13 @@ function runFuseConsumerSmoke(sdkProjectDir: string): boolean {
     files: ["root-fuse-consumer.mts"]
   }));
   // The JavaScript compiler obeys Node's filesystem permissions; the native compiler does not.
-  for (const [label, args] of [
-    ["FUSE consumer types", ["--permission", "--allow-fs-read=" + sdkProjectDir, "--allow-fs-write=" + sdkProjectDir,
+  for (const [label, binary, args] of [
+    ["FUSE consumer types", process.execPath, ["--permission", "--allow-fs-read=" + sdkProjectDir, "--allow-fs-write=" + sdkProjectDir,
       path.join(sdkProjectDir, "node_modules/typescript/bin/tsc6"), "-p", "tsconfig.json"]],
-    ["FUSE consumer runtime", ["--permission", "--allow-fs-read=" + sdkProjectDir, path.join(sdkProjectDir, "root-fuse-consumer.mjs")]]
+    ["FUSE consumer Node runtime", process.execPath, ["--permission", "--allow-fs-read=" + sdkProjectDir, path.join(sdkProjectDir, "root-fuse-consumer.mjs")]],
+    ["FUSE consumer Bun runtime", "bun", [path.join(sdkProjectDir, "root-fuse-consumer.mjs")]]
   ] as const) {
-    const result = spawnSync(process.execPath, args, {
+    const result = spawnSync(binary, args, {
       cwd: sdkProjectDir, encoding: "utf8", timeout: 30_000
     });
     const passed = result.status === 0;

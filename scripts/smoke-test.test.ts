@@ -166,6 +166,27 @@ describe("packed smoke build selection", () => {
     }
   });
 
+  it("runs the FUSE consumer with Bun for both installation layouts", async () => {
+    await import("./smoke-test.js");
+    for (const installer of ["npm", "bun"]) {
+      const directory = `/smoke-owned/sdk/${installer}`;
+      expect(spawnSync).toHaveBeenCalledWith("bun", [directory + "/root-fuse-consumer.mjs"],
+        expect.objectContaining({ cwd: directory, timeout: 30000 }));
+    }
+  });
+
+  it.each([1, null])("rejects a failed Bun FUSE runtime with status %s and cleans up", async status => {
+    spawnSync.mockImplementation((binary: string) => ({
+      status: binary === "bun" ? status : 0, stdout: "", stderr: ""
+    }));
+    await import("./smoke-test.js");
+    expect(process.exitCode).toBe(1);
+    const { rmSync } = await import("node:fs");
+    for (const directory of ["pack", "sdk"]) {
+      expect(rmSync).toHaveBeenCalledWith("/smoke-owned/" + directory, { recursive: true, force: true });
+    }
+  });
+
   it("confines FUSE compilation reads and emitted files to each installed consumer", async () => {
     await import("./smoke-test.js");
     for (const installer of ["npm", "bun"]) {

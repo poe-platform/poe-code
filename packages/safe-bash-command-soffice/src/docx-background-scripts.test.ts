@@ -38,8 +38,9 @@ for (const script of ["baseline", "superscript", "subscript"] as const)
     const plain = await convert(`${context}-none-${script}`, route);
     const backgrounds = (page: typeof plain) => page.paths.filter(path => path.fillColor?.r === 1 && path.fillColor.g === 1 && path.fillColor.b === 0);
     assert.equal(backgrounds(plain).length, 0);
+    // Background paint restarts PDF text matrices; compare at micro-point precision.
     const geometry = (page: typeof plain) => page.glyphs.map(g => ({text: g.unicode, size: g.fontSize, font: g.fontName, color: g.color,
-      matrix: g.matrix.map(v => Math.round(v * 1e8) / 1e8), width: g.advanceWidth}));
+      matrix: g.matrix.map(v => Math.round(v * 1e6) / 1e6), width: g.advanceWidth}));
     for (const kind of ["shading", "highlight"]) {
       const page = await convert(`${context}-${kind}-${script}`, route);
       assert.deepEqual(geometry(page), geometry(plain), `${kind} preserves every glyph and its layout`);
@@ -66,7 +67,7 @@ for (const script of ["baseline", "superscript", "subscript"] as const)
       assert.ok(Math.abs(left - target[0]!.matrix[4]) < 0.001);
       const following = page.glyphs[page.glyphs.indexOf(target.at(-1)!) + 1]!;
       assert.ok(Math.abs(right - following.matrix[4]) < 0.001, "background ends at the following unshaded run");
-      assert.ok(Math.abs(right - left - (script === "baseline" ? 37.992 : 22.162)) < 0.001, "retains the original measured run width");
+      assert.ok(Math.abs(right - left - (script === "baseline" ? 37.992 : 22.0072)) < 0.001, "background follows the script layout width");
       for (let i = 1; i < rectangles.length; i++)
         assert.ok(Math.abs(rectangles[i]!.x - rectangles[i - 1]!.x - rectangles[i - 1]!.width) < 0.001, "spaces keep a continuous background");
       const covered = page.glyphs.filter(g => g.matrix[4] + g.advanceWidth / 2 > left && g.matrix[4] + g.advanceWidth / 2 < right && g.baselineY > rectangles[0]!.y && g.baselineY < rectangles[0]!.y + rectangles[0]!.height);

@@ -388,7 +388,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
             const directPosition = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "position");
             const position = directPosition ? docxRunPosition(attribute(directPosition, "val") ?? "") : undefined;
-            const runMetrics = {border: inherited.border?.style === "thick" || inherited.border?.style === "dotDotDash" || inherited.border?.style === "dotDash" ? undefined : inherited.border, imprint: inherited.imprint, emboss: inherited.emboss, shadow: inherited.shadow, emphasis: inherited.emphasis, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? {escapementSize: size ?? (lines ? 11 : 12), ...docxScript(size ?? (lines ? 11 : 12), inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily, inherited.emphasis)} : {})};
+            // Endnotes enter body layout: preserve the source size and alignment until measurement.
+            const runMetrics = {border: inherited.border?.style === "thick" || inherited.border?.style === "dotDotDash" || inherited.border?.style === "dotDash" ? undefined : inherited.border, imprint: inherited.imprint, emboss: inherited.emboss, shadow: inherited.shadow, emphasis: inherited.emphasis, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? lines ? {escapementSize: size ?? 11, ...docxScript(size ?? 11, inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily, inherited.emphasis)} : {size: size ?? 12, verticalAlign: inherited.verticalAlign} : {})};
             const underline = inherited.underline;
             const highlight = inherited.highlight || inherited.shading;
             for (const node of run.children) {
@@ -1784,7 +1785,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                       : docxPosition(active.position, portionSize, active.bold, !!active.italic, active.fontFamily);
                     const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
                     const tracking = docxCharacterSpacing(active.characterSpacing, segment.size);
-                    let width = font.widthOfTextAtSize(segment.text, segment.size) * (active.horizontalScale ?? 100) / 100
+                    let width = (!block.pagePosition && active.verticalAlign ? docxFitWidth(segment.text, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(segment.text, segment.size)) * (active.horizontalScale ?? 100) / 100
                       + Math.max(0, tracking) + (tracking < 0 && previousSpacing === active.characterSpacing ? tracking : 0);
                     if (lineIndex < lines.length - 1 && index === words.length - 1 && end === limit && tracking > 0
                       && (manualBreaks.has(lineIndex) || x + width + docxRunWidth(" ", segment.size, bold, !!italic, active.fontFamily) * (active.horizontalScale ?? 100) / 100 > left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0))) width -= tracking;

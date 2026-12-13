@@ -32,7 +32,7 @@ async function convert(input: Uint8Array, route: Route) {
 // Recorded LibreOffice WASM 24.8.8, converter 2.7.2, core
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Keep paint size and layout distinct.
 for (const [index, sample] of measurements.entries()) {
-  const routes: Route[] = index % 3 === 0 ? ["command", "file", "async", "sync"] : ["command"];
+  const routes: Route[] = index % 3 === 0 ? ["command", "file", "async", "sync"] : ["command", "sync"];
   for (const route of routes) it(`fits automatic note scripts before PDF rounding: ${sample.name} (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-script-fit/${sample.name}.docx`, import.meta.url)));
     const glyphs = (await convert(input, route)).filter(g => g.unicode.trim());
@@ -90,9 +90,10 @@ it("keeps the asynchronous note-script map unchanged on cancellation", async () 
 });
 
 for (const kind of ["footnote", "endnote"] as const)
-it(`retains script advances over a longer ${kind}`, async () => {
+for (const route of ["command", "sync"] as const)
+it(`retains script advances over a longer ${kind} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-script-fit/${kind}-superscript-long.docx`, import.meta.url)));
-  const glyphs = await convert(input, "command"), script = glyphs.filter(g => g.unicode === "H");
+  const glyphs = await convert(input, route), script = glyphs.filter(g => g.unicode === "H");
   const rows = [...new Set(script.map(g => g.baselineY))].map(y => script.filter(g => g.baselineY === y));
   assert.deepEqual(rows.map(row => row.length / 2), [11, 14, 14, 14, 7]);
   assert.ok(script.every(g => g.fontSize === 7));

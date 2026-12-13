@@ -1658,7 +1658,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const drawSpaces = async (value: string) => {
                   for (const character of value) {
                     const before = tracking < 0 && previous?.characterSpacing === active?.characterSpacing ? tracking : 0;
-                    if (active?.highlight) await highlight(docxRunWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) * scale + before + Math.max(0, tracking), active, paintSize, rise);
+                    if (active?.highlight) await highlight((!frame && active.verticalAlign ? docxFitWidth(character, layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily)) * scale + before + Math.max(0, tracking), active, paintSize, rise);
                     x += before;
                     await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
                     x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined)) * scale;
@@ -1680,7 +1680,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 let spaceOffset = offset;
                 for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
                   const value = decoder.decode(bytes, {stream: true});
-                  if (active?.highlight && !(endnoteSeparator !== undefined && wordSpacing)) await highlight(docxRunWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) * scale, active, paintSize, rise);
+                  if (active?.highlight && !(endnoteSeparator !== undefined && wordSpacing)) await highlight((!frame && active.verticalAlign ? docxFitWidth(value, layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily)) * scale, active, paintSize, rise);
                   if (endnoteSeparator !== undefined && wordSpacing) {
                     for (const character of value) {
                       const point = character.codePointAt(0)!;
@@ -1690,7 +1690,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                         ? !active || active.start + active.length > spaceOffset + length ? Math.floor(twips / 2) : twips : 0;
                       const beforeSpace = -Math.trunc(-before / 20 / paintSize * 1000 + 0.5) * paintSize / 1000;
                       const afterSpace = -Math.trunc(-(twips - before) / 20 / paintSize * 1000 + 0.5) * paintSize / 1000;
-                      if (active?.highlight) await highlight(docxRunWidth(character, paintSize, active.bold, !!active.italic, active.fontFamily) + beforeSpace + afterSpace, active, paintSize, rise);
+                      if (active?.highlight) await highlight((!frame && active.verticalAlign ? docxFitWidth(character, layoutSize, active.bold, !!active.italic, active.fontFamily) : docxRunWidth(character, paintSize, active.bold, !!active.italic, active.fontFamily)) * scale + beforeSpace + afterSpace, active, paintSize, rise);
                       x += beforeSpace;
                       await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
                       x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined)) * scale;
@@ -1777,7 +1777,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     let enabled = kernEnabled;
                     let previousStyle = firstCharacter ? previousPaintedStyle : active, previousSize = paintedSize;
                     for (const character of part.text) {
-                      width += docxRunWidth(character, part.size, active.bold ?? heading, !!active.italic, active.fontFamily) * scale;
+                      width += (!frame && active.verticalAlign ? docxFitWidth(character, layoutSize * part.size / paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(character, part.size, active.bold ?? heading, !!active.italic, active.fontFamily)) * scale;
                       if (enabled) width += runKerning(previous, character, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * previousSize * (previousStyle?.horizontalScale ?? 100) / 100;
                       // Match the painted advance: contraction precedes a continued glyph;
                       // expansion follows every glyph, including the run's final one.

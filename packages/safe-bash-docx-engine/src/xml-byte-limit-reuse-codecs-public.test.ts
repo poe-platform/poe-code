@@ -8,7 +8,7 @@ for (const codec of ["UTF-16LE", "UTF-16BE"] as const)
 for (const staged of [false, true]) for (const asynchronous of [false, true])
 it(`owned whole-package XML codecs retain byte-ceiling admission and complete replay reservations; codec=${codec}; strict=${strict}; kind=${kind}; staged=${staged}; asynchronous=${asynchronous}`, async () => {
   const word = strict ? "http://purl.oclc.org/ooxml/wordprocessingml/main" : "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-  const fixture = await textFixture("<w:p/>", { styles: { kind: "styles", xml: `<w:styles xmlns:w="${word}" xmlns:f="urn:original:byte-limit-reuse" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="f"><f:opaque>${"<f:leaf/>".repeat(1024)}</f:opaque></w:styles>` } }, strict, { kind });
+  const fixture = await textFixture("<w:p/>", { styles: { kind: "styles", xml: `<w:styles xmlns:w="${word}" xmlns:f="urn:original:byte-limit-reuse" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="f"><f:opaque>${"<f:leaf/>".repeat(256)}</f:opaque></w:styles>` } }, strict, { kind });
   const encodeXml = (text: string): Uint8Array => {
     const bytes = Buffer.from("\ufeff" + text, "utf16le");
     if (codec === "UTF-16BE") bytes.swap16();
@@ -23,7 +23,7 @@ it(`owned whole-package XML codecs retain byte-ceiling admission and complete re
   memory.writeFileSync("/source", document.styles.part.blob);
   const source = new Uint8Array(memory.readFileSync("/source") as Buffer), original = source.slice();
   expect([...source.subarray(0, 2)]).toEqual(codec === "UTF-16LE" ? [255, 254] : [254, 255]);
-  const first = api.parseDocumentXml(source, {}, budget), count = staged ? 1027 : 1026, before = budget.usage;
+  const first = api.parseDocumentXml(source, {}, budget), count = staged ? 259 : 258, before = budget.usage;
   const second = asynchronous ? await api.parseDocumentXmlAsync(source.slice(), { maxBytes: source.length }, budget) : api.parseDocumentXml(source.slice(), { maxBytes: source.length }, budget);
   expect(second.root).toBe(first.root);
   expect(budget.usage.xmlNodes - before.xmlNodes).toBeGreaterThanOrEqual(count);

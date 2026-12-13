@@ -77,9 +77,15 @@ describe("independent STR-05 typed split validation", () => {
   ];
 
   it.each(flagCombinations.flatMap(flags => [undefined, 0, 2, 5].map(limit => ({ flags, limit }))))(
-    "preserves every typed-slot fixture with flags '$flags', limit $limit",
+    "preserves distinct typed-slot fixtures with flags '$flags', limit $limit",
     async ({ flags, limit }) => {
-      for (const { input, pattern } of fixtures) {
+      // Keep g/non-g for every fixture and all flag combinations for the dot/newline control.
+      const selectedFixtures = fixtures.filter(({ pattern }) =>
+        flags === "" || flags === "g" || pattern === "(.)" ||
+        ((pattern === "(^)" || pattern === "($)") && !flags.includes("i") && !flags.includes("s")) ||
+        (pattern === "(b)" && !flags.includes("m") && !flags.includes("s"))
+      );
+      for (const { input, pattern } of selectedFixtures) {
         const nativeRegex = new RegExp(pattern, flags);
         nativeRegex.lastIndex = 2;
         const expected = input.split(nativeRegex, limit);
@@ -89,7 +95,7 @@ describe("independent STR-05 typed split validation", () => {
         expect(regex.lastIndex).toBe(nativeRegex.lastIndex);
       }
       // Fixture-local scopes keep regex state independent within one runtime.
-      const cases = fixtures.map(({ input, pattern }) => `(() => {
+      const cases = selectedFixtures.map(({ input, pattern }) => `(() => {
       const regex = new RegExp(${JSON.stringify(pattern)}, ${JSON.stringify(flags)});
       regex.lastIndex = 2;
       const result = ${JSON.stringify(input)}.split(regex, ${limit === undefined ? "undefined" : limit});

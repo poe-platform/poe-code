@@ -244,3 +244,38 @@ it(`preserves struck DOCX source and existing PDF on ${failure} (${strike})`, as
   assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
   assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
 });
+
+for (const mode of ["command", "file", "async", "sync"] as const)
+it(`inherits body single strike with style precedence and resets (${mode})`, async () => {
+  const style = (id: string, type: string, properties: string, base = "") =>
+    `<w:style w:type="${type}" w:styleId="${id}"${id === "Normal" ? ' w:default="1"' : ""}><w:name w:val="${id}"/>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${properties}</w:rPr></w:style>`;
+  const cases = [
+    ["", "", true],
+    ['<w:pStyle w:val="Child"/>', "", true],
+    ['<w:pStyle w:val="Selected"/>', "", true],
+    ["", '<w:rStyle w:val="Off"/>', false],
+    ["", '<w:rStyle w:val="On"/>', true],
+    ["", '<w:strike w:val="0"/>', false],
+    ["", '<w:strike w:val="false"/>', false],
+    ["", '<w:strike w:val="off"/>', false],
+    ["", '<w:rStyle w:val="Off"/><w:strike w:val="1"/>', true],
+    ['<w:pStyle w:val="Plain"/>', "", false]
+  ] as const;
+  const input = (inherited: boolean) => createStoredZipArchive({
+    "word/styles.xml": encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${
+      style("Normal", "paragraph", inherited ? "<w:strike/>" : "") + style("Child", "paragraph", "", "Normal") +
+      style("Selected", "paragraph", inherited ? "<w:strike/>" : "", "Plain") + style("Plain", "paragraph", '<w:strike w:val="0"/>') +
+      style("Off", "character", "<w:strike/>") + style("On", "character", "<w:strike/>", "Off")}</w:styles>`),
+    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${cases.map(([paragraph, properties, expected]) =>
+      `<w:p><w:pPr>${paragraph}</w:pPr>${run("Body words", '<w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>' + properties + (inherited ? "" : `<w:strike w:val="${Number(expected)}"/>`))}</w:p>`).join("")}</w:body></w:document>`)
+  });
+  const actual = await convert(input(true), mode), direct = await convert(input(false), mode);
+  assert.equal(actual.exitCode, 0, actual.stderr);
+  assert.equal(direct.exitCode, 0, direct.stderr);
+  const pdf = PdfDocument.load(actual.output), control = PdfDocument.load(direct.output);
+  assert.equal(pdf.pageCount, control.pageCount);
+  const page = pdf.getPage(0).evaluateDisplayList(), expected = control.getPage(0).evaluateDisplayList();
+  assert.deepEqual(page.glyphs, expected.glyphs, "inheritance preserves text and layout");
+  assert.equal(expected.paths.length, cases.filter(entry => entry[2]).length * 3);
+  assert.deepEqual(page.paths, expected.paths, "inherited stroke coverage and font metrics match direct formatting");
+});

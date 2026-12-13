@@ -10052,27 +10052,49 @@ test("pdfdetach consumes option values in order and extracts only the selected a
 
 
 test("pdftohtml selects stdin, page ranges and zoom like production", async () => {
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const { pdftotextCommands } = await import("@poe-platform/safe-bash/commands/pdftotext");
   const { PdfDocument } = await import("@poe-code/pdf-ast");
   const doc = PdfDocument.create();
   for (const width of [10, 20, 30]) doc.addPage([width, 10]);
-  const bytes = doc.save(), fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, "/in.pdf", bytes);
-  const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(pdftotextCommands({ replace: true }));
-  const wasm = new RustWasmBash({ cwd: "/", files: { "/in.pdf": bytes } });
+  const bytes = doc.save();
+  const wasm = new RustWasmBash({ cwd: "/", forceNative: true, files: { "/in.pdf": bytes } });
+  const usage = "Usage: pdftohtml [options] <PDF-file> [<html-file>]\n";
+  // The command accepts JS numeric page operands and parseFloat zoom suffixes.
+  // The title fallback is covered against native Poppler in pdftohtml-title.wasm.test.mjs.
+  const frames = '<!DOCTYPE html>\n<html>\n<head><meta charset="utf-8"/><title>in</title></head>\n<frameset cols="100,*">\n<frame name="links" src="in_ind.html"/>\n<frame name="contents" src="ins.html"/>\n</frameset>\n</html>\n';
+  let published = false;
   try {
-    for (const args of ["", "--bogus", "''", "'' -", "-stdout -f 0x2 in.pdf", "-stdout -l 0b10 in.pdf",
-      "-stdout -f 1.5 -l 2.5 in.pdf", "-f 3.25 in.pdf", "-l .5 in.pdf", "-f Infinity in.pdf",
-      "-stdout -zoom 2.5pt in.pdf", "-stdout -zoom 1e+2xx in.pdf", "in.pdf ''", "- '' <in.pdf"]) {
-      const script = "pdftohtml " + args;
-      const expected = await shell.exec(script), actual = await wasm.exec(script);
-      assert.deepEqual([actual.exitCode, actual.stdoutBytes, actual.stderrBytes],
-        [expected.exitCode, expected.stdoutBytes, expected.stderrBytes], script);
-      for (const path of ["/in.html", "/.html"]) {
-        assert.deepEqual(await readFuseFile(wasm.fs, path).catch(() => undefined), await readFuseFile(fs, path).catch(() => undefined), script + ": " + path);
-      }
+    for (const [args, code, error, pages] of [
+      ["", 1, "I/O Error: Couldn't open file '-'\n"],
+      ["--bogus", 1, "Command Line Error: Unknown option '--bogus'\n"],
+      ["''", 99, usage], ["'' -", 99, usage],
+      ["-stdout -f 0x2 in.pdf", 0, "", [2, 3]],
+      ["-stdout -l 0b10 in.pdf", 0, "", [1, 2]],
+      ["-stdout -f 1.5 -l 2.5 in.pdf", 0, "", [2]],
+      ["-f 3.25 in.pdf", 99, "Command Line Error: Wrong page range given: the first page (3.25) can not be after the last page (3).\n"],
+      ["-l .5 in.pdf", 99, "Command Line Error: Wrong page range given: the first page (1) can not be after the last page (0.5).\n"],
+      ["-f Infinity in.pdf", 99, "Command Line Error: Wrong page range given: the first page (Infinity) can not be after the last page (3).\n"],
+      ["-stdout -zoom 2.5pt in.pdf", 0, "", [1, 2, 3]],
+      ["-stdout -zoom 1e+2xx in.pdf", 0, "", [1, 2, 3]],
+      ["in.pdf ''", 0, ""], ["- '' <in.pdf", 0, "", [1, 2, 3]],
+    ]) {
+      const script = "pdftohtml " + args, actual = await wasm.exec(script);
+      assert.deepEqual([actual.exitCode, actual.stderr], [code, error], script);
+      if (pages) {
+        const title = args.startsWith("- ''") ? "-" : "in.pdf";
+        assert.equal(actual.stdout, '<!DOCTYPE html>\n<html>\n<head><title>' + title + '</title>\n<meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>\n<meta name="generator" content="pdftohtml 0.36"/>\n</head>\n<body>\n' +
+          pages.map(page => `<a name=${page}></a><a id="page${page}"></a>\n<hr/>\n`).join("") + '</body>\n</html>\n', script);
+      } else assert.equal(actual.stdout, "", script);
+      if (args === "in.pdf ''") published = true;
+      assert.equal(await readFuseFile(wasm.fs, "/in.html").then(b => Buffer.from(b).toString()).catch(() => undefined), published ? frames : undefined, script);
+      await assert.rejects(readFuseFile(wasm.fs, "/.html"), undefined, script);
+      assert.deepEqual(await readFuseFile(wasm.fs, "/in.pdf"), bytes, script);
     }
+    for (const [zoom, widths, height] of [["2.5pt", [25, 50, 75], 25], ["1e+2xx", [1000, 2000, 3000], 1000]]) {
+      const result = await wasm.exec("pdftohtml -xml -stdout -zoom " + zoom + " in.pdf");
+      assert.deepEqual([result.exitCode, result.stderr], [0, ""]);
+      assert.deepEqual([...result.stdout.matchAll(/<page number="(\d+)"[^>]*height="(\d+)" width="(\d+)"/g)].map(m => m.slice(1).map(Number)), widths.map((width, i) => [i + 1, height, width]));
+    }
+    assert.equal(wasm._companion, null);
   } finally { await wasm.dispose(); }
 });
 
@@ -12910,28 +12932,56 @@ test("wkhtmltopdf embeds opaque and transparent PNG pixels with per-page image r
 });
 
 
-test("pdftohtml publishes painted PDF images and inlines the same pixels in HTML and XML",async()=>{
-  const {PdfDocument,encodePng,decodeJpegToRgba}=await import("@poe-code/pdf-ast");
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {pdftotextCommands}=await import("@poe-platform/safe-bash/commands/pdftotext");
-  const doc=PdfDocument.create(),p=doc.addPage(),q=doc.addPage(),image=doc.embedPng(encodePng({width:13,height:10,data:Uint8Array.from({length:520},(_,i)=> i%4===3?(i<200?128:255):i*71)}));
-  for(const page of [p,q,p])page.drawImage(image,{x:10,y:15,width:28,height:20});
-  const bytes=doc.save(),fs=createMemoryFuseFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftotextCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":bytes}});
-  try{
-    await mkdirFusePath(fs, "/tmp",{recursive:true});await writeFuseFile(fs, "/in",bytes);
-    for(const args of ["-i -stdout","-stdout","-dataurls -stdout","-xml -f 2 -dataurls -stdout","-fmt png","-fmt jpg","-fmt jpg -dataurls -stdout"]){
-      const files=!args.includes("-stdout"),cmd="pdftohtml "+args+" in"+(files?" doc.html":""),e=await js.exec(cmd),r=await rs.exec(cmd);
-      assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);assert.equal(r.stdout,e.stdout,cmd);
-      if(files)for(const path of ["/doc.html",...["doc-1_1","doc-1_2","doc-2_1"].map(f=>"/"+f+"."+args.slice(-3))])assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, path)),Buffer.from(await readFuseFile(fs, path)),path);
-      if(args==="-fmt jpg") {
-        const decoded=decodeJpegToRgba(await readFuseFile(rs.fs,"/doc-1_1.jpg"));
-        assert.deepEqual([decoded.width,decoded.height],[13,10]);
-        let error=0;
-        for(let i=0;i<decoded.data.length;i++)if(i%4!==3)error+=(decoded.data[i]-(i*71%256))**2;
-        assert.ok(error/(13*10*3)<100,"JPEG coefficient order must preserve the image pixels");
+test("pdftohtml publishes painted PDF images and inlines the same pixels in HTML and XML", async () => {
+  const { PdfDocument, encodePng, decodePng, decodeJpegToRgba } = await import("@poe-code/pdf-ast");
+  const pixels = Uint8Array.from({ length: 520 }, (_, i) => i % 4 === 3 ? (i < 200 ? 128 : 255) : i * 71);
+  const doc = PdfDocument.create(), p = doc.addPage(), q = doc.addPage();
+  const image = doc.embedPng(encodePng({ width: 13, height: 10, data: pixels.slice() }));
+  for (const page of [p, q, p]) page.drawImage(image, { x: 10, y: 15, width: 28, height: 20 });
+  const bytes = doc.save(), rs = new RustWasmBash({ cwd: "/", forceNative: true, files: { "/in": bytes } });
+  try {
+    for (const args of ["-i -stdout", "-stdout", "-dataurls -stdout", "-xml -f 2 -dataurls -stdout", "-fmt png", "-fmt jpg", "-fmt jpg -dataurls -stdout"]) {
+      const files = !args.includes("-stdout"), jpeg = args.includes("jpg");
+      const cmd = "pdftohtml " + args + " in" + (files ? " doc.html" : ""), result = await rs.exec(cmd);
+      assert.deepEqual([result.exitCode, result.stderr], [0, ""], cmd);
+      if (files) {
+        assert.equal(result.stdout, "", cmd);
+        const frames = Buffer.from(await readFuseFile(rs.fs, "/doc.html")).toString();
+        assert.ok(frames.includes('<title>doc</title>'));
+        assert.ok(frames.includes('<frame name="contents" src="docs.html"/>'));
+        const index = Buffer.from(await readFuseFile(rs.fs, "/doc_ind.html")).toString();
+        for (const page of [1, 2]) assert.ok(index.includes(`href="docs.html#${page}"`));
       }
+      const html = files ? Buffer.from(await readFuseFile(rs.fs, "/docs.html")).toString() : result.stdout;
+      const sources = [...html.matchAll(/<(?:img|image) [^>]*src="([^"]+)"/g)].map(m => m[1]);
+      assert.equal(sources.length, args === "-i -stdout" ? 0 : args.includes("-f 2") ? 1 : 3, cmd);
+      if (args.includes("-xml")) {
+        assert.ok(html.includes('<page number="2"'));
+        assert.ok(!html.includes('<page number="1"'));
+        assert.ok(html.includes('<image top="1136" left="15" width="42" height="30"'));
+      }
+      for (const [i, source] of sources.entries()) {
+        let encoded;
+        if (args.includes("-dataurls")) {
+          const prefix = `data:image/${jpeg ? "jpeg" : "png"};base64,`;
+          assert.ok(source.startsWith(prefix), cmd);
+          encoded = Buffer.from(source.slice(prefix.length), "base64");
+        } else {
+          assert.equal(source, `${files ? "doc" : "in"}-${["1_1", "1_2", "2_1"][i]}.${jpeg ? "jpg" : "png"}`, cmd);
+          encoded = await readFuseFile(rs.fs, "/" + source);
+        }
+        const decoded = jpeg ? decodeJpegToRgba(encoded) : decodePng(encoded);
+        assert.deepEqual([decoded.width, decoded.height], [13, 10], cmd);
+        if (jpeg) {
+          let error = 0;
+          for (let j = 0; j < decoded.data.length; j++) if (j % 4 !== 3) error += (decoded.data[j] - pixels[j]) ** 2;
+          assert.ok(error / (13 * 10 * 3) < 100, "JPEG coefficient order must preserve the image pixels");
+        } else assert.deepEqual(decoded.data, pixels, cmd);
+      }
+      assert.deepEqual(await readFuseFile(rs.fs, "/in"), bytes, cmd);
     }
-  }finally{await rs.dispose();}
+    assert.equal(rs._companion, null);
+  } finally { await rs.dispose(); }
 });
 
 

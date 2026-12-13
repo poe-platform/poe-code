@@ -1487,7 +1487,8 @@ function *renderDisplayListLayerSteps(
       try { (globalThis as { gc?: () => void }).gc?.(); } catch { /* Optional host GC hints must not interrupt rendering. */ }
     }
     if (++work % 16384 === 0) yield;
-    if (options.hideText && original.textSource) continue;
+    const glyphOutline = original.kind === "glyph" || (original.kind === "path" && original.glyphOutline);
+    if (options.hideText && (original.textSource || glyphOutline)) continue;
     if (original.kind === "glyph" && (options.hideText || original.value.renderMode === 3 || (!original.value.outline && !original.value.unicode.trim()))) continue;
     if (knockout && !shapeOnly) {
       // Shape removes prior siblings independently of opacity. Render each
@@ -1610,8 +1611,8 @@ function *renderDisplayListLayerSteps(
       if (path.fillColor) {
         const edges = fillEdges!;
         const clipScreen: [number, number, number, number] | undefined = path.clipRect ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scale - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scale - offsetY] : undefined;
-        (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, transferColor(options.cairoSolidColors ? cairoColor(path.fillColor) : path.fillColor, path.transferMaps), shapeOnly ? 1 : path.fillAlpha ?? 1, path.fillRule ?? "nonzero", clipScreen, (original.kind === "glyph" ? aaTxt : aaVec), path.blendMode, clipMask, groupAlpha, undefined, undefined,
-          Array.isArray(edges) && collapsed.length <= 128 ? collapsed : screenFillEdges(path.segments, toScreen, path.storedSegments, images, true), original.kind === "glyph" && !aaTxt));
+        (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, transferColor(options.cairoSolidColors ? cairoColor(path.fillColor) : path.fillColor, path.transferMaps), shapeOnly ? 1 : path.fillAlpha ?? 1, path.fillRule ?? "nonzero", clipScreen, (glyphOutline ? aaTxt : aaVec), path.blendMode, clipMask, groupAlpha, undefined, undefined,
+          Array.isArray(edges) && collapsed.length <= 128 ? collapsed : screenFillEdges(path.segments, toScreen, path.storedSegments, images, true), glyphOutline && !aaTxt));
       }
       if (path.strokeColor) {
         const strokeAlpha = shapeOnly ? 1 : path.strokeAlpha ?? 1;
@@ -1619,8 +1620,8 @@ function *renderDisplayListLayerSteps(
         const clipScreen: [number, number, number, number] | undefined = path.clipRect
           ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scale - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scale - offsetY] : undefined;
         (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, transferColor(options.cairoSolidColors ? cairoColor(path.strokeColor) : path.strokeColor, path.transferMaps), strokeAlpha, "nonzero", clipScreen,
-          original.kind === "glyph" ? aaTxt : aaVec, path.blendMode, clipMask, groupAlpha,
-          original.kind === "path" && path.strokeWidth > 0 && strokeMode === "none"
+          glyphOutline ? aaTxt : aaVec, path.blendMode, clipMask, groupAlpha,
+          !glyphOutline && path.strokeWidth > 0 && strokeMode === "none"
             ? [path.strokeWidth * scale * (path.strokeMatrix ? Math.hypot(path.strokeMatrix[0], path.strokeMatrix[2]) : 1),
               path.strokeWidth * scale * (path.strokeMatrix ? Math.hypot(path.strokeMatrix[1], path.strokeMatrix[3]) : 1)]
             : undefined,

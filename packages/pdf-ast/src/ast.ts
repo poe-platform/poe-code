@@ -371,7 +371,9 @@ export type PdfPaintOperation = {
   /** Paint produced by a Type3 glyph program, including nested forms and images. */
   readonly textSource?: boolean | undefined;
 } & (
-  | { readonly kind: "path"; readonly value: PdfEvaluatedPath }
+  | { readonly kind: "path"; readonly value: PdfEvaluatedPath;
+      /** Raster capture of a glyph: retain text antialiasing and stroke rules. */
+      readonly glyphOutline?: true }
   | { readonly kind: "image"; readonly value: PdfEvaluatedImage }
   | { readonly kind: "glyph"; readonly value: PdfPlacedGlyph }
   | { readonly kind: "group"; readonly value: PdfPaintGroup });

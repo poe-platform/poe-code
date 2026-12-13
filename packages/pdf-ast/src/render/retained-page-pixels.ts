@@ -68,7 +68,17 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
       const paints = options.imageStorage ? new StoredOperationsWriter(options.imageStorage, signal) : undefined;
       if (paints) for await (const event of page.evaluateSteps(shared, { ...options, chunkBytes, ...(options.splashImageSampling ? { imageRasterScale: scaleX } : {}) })) {
         const operation = event.operation;
-        if (!event.captured && !(options.hideText && (operation.kind === "glyph" || operation.textSource))) await paints.append(operation);
+        if (!event.captured && !(options.hideText && (operation.kind === "glyph" || operation.textSource))) {
+          // Raster replay needs the painted outline, not the glyph's extraction
+          // labels, metrics or duplicate placement. Leave fallback glyphs intact.
+          const glyph = operation.kind === "glyph" ? operation.value : undefined;
+          if (glyph?.outline && glyph.renderMode !== 3 && glyph.blendMode === glyph.outline.blendMode) {
+            await paints.append({ kind: "path", glyphOutline: true, textSource: operation.textSource, value: {
+              ...glyph.outline, transferMaps: glyph.transferMaps, clipPaths: glyph.clipPaths,
+              storedClipPaths: glyph.storedClipPaths, clipImages: glyph.clipImages, softMask: glyph.softMask
+            } });
+          } else await paints.append(operation);
+        }
         if (++work % 256 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
         signal?.throwIfAborted();
       }

@@ -32,7 +32,7 @@ const strings = [
   "fillColorSpaceName", "strokeColorSpaceName", "key", "rawBytes", "decoded", "span",
   "start", "end", "objectNumber", "generationNumber", "isInteger", "raw", "items",
   "storedItems", "deferred", "resourceScope", "glyph", "path", "stored-path",
-  "stored-clips", "nonzero"
+  "stored-clips", "nonzero", "glyphOutline"
 ];
 const stringTags = new Map(strings.map((value, index) => [value, index + Tag.KnownString]));
 

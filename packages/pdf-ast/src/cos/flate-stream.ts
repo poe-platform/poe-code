@@ -160,7 +160,6 @@ function* zlibBody(input: Input, output?: Output, rejectInvalidDistances = false
           const ready = output?.byte(byte < 0 ? 0 : byte);
           if (ready) yield ready;
         }
-        if (input.eof) break;
         continue;
       }
       let literals = fixedLiteral;

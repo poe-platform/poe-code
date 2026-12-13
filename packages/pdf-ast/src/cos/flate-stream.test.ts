@@ -3,7 +3,7 @@ import { deflate, deflateRaw, gzip } from "pako";
 import { describe, expect, it, vi } from "vitest";
 import { PdfDocument } from "../document.js";
 import { decodeFlate } from "./filters.js";
-import { inflatePdfChunks } from "./flate-stream.js";
+import { inflatePdfChunks, validateFlateDistances } from "./flate-stream.js";
 
 async function* chunks(bytes: Uint8Array, size = 13) {
   const scratch = new Uint8Array(size);
@@ -77,6 +77,35 @@ describe("bounded PDF Flate inflation", () => {
     expect(decodeFlate(bytes)).toEqual(new Uint8Array(3));
     await expect(collect(inflatePdfChunks(chunks(bytes, 1), { rejectInvalidDistances: true }))).rejects.toThrow("invalid distance too far back");
     expect(() => decodeFlate(bytes, undefined, Infinity, true)).toThrow("invalid distance too far back");
+  });
+
+  it.each([1, 3])("validates invalid distances after %i empty stored blocks", async count => {
+    const bytes = Uint8Array.of(120, 156, ...Array.from({ length: count }, () => [0, 0, 0, 255, 255]).flat(), 3, 2, 0, 0, 0, 0, 1);
+    const original = bytes.slice();
+    expect(decodeFlate(bytes)).toEqual(new Uint8Array(3));
+    expect(() => decodeFlate(bytes, undefined, Infinity, true)).toThrow("invalid distance too far back");
+    for (const size of [1, bytes.length]) {
+      await expect(collect(inflatePdfChunks(chunks(bytes, size), { rejectInvalidDistances: true }))).rejects.toThrow("invalid distance too far back");
+    }
+    expect(bytes).toEqual(original);
+  });
+
+  it.each([false, true])("validates every block and its budget after a stored block, compressed=%s", async compressed => {
+    const tail = compressed ? deflate(Uint8Array.of(81, 10)).subarray(2, -4) : [1, 2, 0, 253, 255, 81, 10];
+    // Stored q\n followed by Q\n; the Adler checksum is deliberately incorrect.
+    const bytes = Uint8Array.of(120, 156, 0, 2, 0, 253, 255, 113, 10, ...tail, 0, 0, 0, 0);
+    const plain = Uint8Array.of(113, 10, 81, 10);
+    expect(decodeFlate(bytes, undefined, 4, true)).toEqual(plain);
+    expect(() => validateFlateDistances(bytes, 4)).not.toThrow();
+    for (const maximum of [2, 3]) expect(() => validateFlateDistances(bytes, maximum)).toThrow("maximum decoded byte budget");
+    expect(await collect(inflatePdfChunks(chunks(bytes, 1), { rejectInvalidDistances: true, maxDecodedBytes: 4 }))).toEqual(plain);
+  });
+
+  it.each([[], [0, 0, 0, 255, 255], [0, 5, 0, 250, 255, 7, 9]].map(body => ({ body })))("terminates and preserves recovery on exhausted nonfinal stored input $body", async ({ body }) => {
+    const bytes = Uint8Array.of(120, 1, ...body);
+    const expected = body.length > 5 ? Uint8Array.of(7, 9, 0, 0, 0) : new Uint8Array();
+    expect(() => validateFlateDistances(bytes, expected.length)).not.toThrow();
+    expect(await collect(inflatePdfChunks(chunks(bytes, 1), { rejectInvalidDistances: true, maxDecodedBytes: expected.length }))).toEqual(expected);
   });
 
   it("does not reject checksum-only corruption during distance validation", async () => {

@@ -10,4 +10,4 @@ pub use quote::{QuoteStyle, quote};
 #[cfg(all(target_arch = "wasm32", feature = "wasm"))]
 mod wasm;
 
-pub use numeric::{Formatted, format_float};
+pub use numeric::{Float, Formatted, format_float, format_float_value, parse_float};

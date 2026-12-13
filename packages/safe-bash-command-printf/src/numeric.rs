@@ -8,18 +8,18 @@ pub struct Formatted {
     pub error: Option<&'static str>,
 }
 
-enum Value {
+pub enum Float {
     Number(Binary),
     Special(&'static str, bool),
 }
 
-fn parse(operand: &str) -> (Value, Option<&'static str>) {
+pub fn parse_float(operand: &str) -> (Float, Option<&'static str>) {
     let invalid = Some("invalid number");
     let range = Some("Numerical result out of range");
     let zero = |negative| {
         let mut value = binary(0.into(), 1.into(), 0);
         value.negative_zero = negative;
-        Value::Number(value)
+        Float::Number(value)
     };
     let trimmed = operand.trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
     let token = trimmed.trim_end_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
@@ -37,7 +37,7 @@ fn parse(operand: &str) -> (Value, Option<&'static str>) {
             3
         };
         return (
-            Value::Special("inf", negative),
+            Float::Special("inf", negative),
             suffix_error(end).then_some("invalid number"),
         );
     }
@@ -53,7 +53,7 @@ fn parse(operand: &str) -> (Value, Option<&'static str>) {
             }
         }
         return (
-            Value::Special("nan", negative),
+            Float::Special("nan", negative),
             suffix_error(end).then_some("invalid number"),
         );
     }
@@ -123,7 +123,7 @@ fn parse(operand: &str) -> (Value, Option<&'static str>) {
     .saturating_add(exponent);
     if order > if hex { 16383 } else { 4932 } {
         return (
-            Value::Special("inf", negative),
+            Float::Special("inf", negative),
             if invalid_suffix { invalid } else { range },
         );
     }
@@ -135,7 +135,7 @@ fn parse(operand: &str) -> (Value, Option<&'static str>) {
     let mut value = binary(numerator.clone(), denominator.clone(), 0);
     if value.exponent > 16320 {
         return (
-            Value::Special("inf", negative),
+            Float::Special("inf", negative),
             if invalid_suffix { invalid } else { range },
         );
     }
@@ -159,7 +159,7 @@ fn parse(operand: &str) -> (Value, Option<&'static str>) {
     if negative {
         value.coefficient = -value.coefficient;
     }
-    (Value::Number(value), error)
+    (Float::Number(value), error)
 }
 
 fn decimal(value: &Binary, conversion: char, precision: Option<usize>, alternate: bool) -> String {
@@ -284,9 +284,22 @@ pub fn format_float(
     if precision.is_some_and(|p| p > 100) {
         return Err("floating-point precision is too large");
     }
-    let (value, error) = parse(operand);
+    let (value, error) = parse_float(operand);
+    Ok(Formatted {
+        text: format_float_value(&value, conversion, precision, flags, width),
+        error,
+    })
+}
+
+pub fn format_float_value(
+    value: &Float,
+    conversion: char,
+    precision: Option<usize>,
+    flags: &str,
+    width: usize,
+) -> String {
     let (mut text, negative, special) = match value {
-        Value::Number(value) => {
+        Float::Number(value) => {
             let magnitude = value.absolute();
             let text = if conversion.eq_ignore_ascii_case(&'a') {
                 hexadecimal(&magnitude, precision, flags.contains('#'))
@@ -295,7 +308,7 @@ pub fn format_float(
             };
             (text, value.negative(), false)
         }
-        Value::Special(text, negative) => (text.into(), negative, true),
+        Float::Special(text, negative) => ((*text).into(), *negative, true),
     };
     if conversion.is_ascii_uppercase() {
         text.make_ascii_uppercase();
@@ -326,5 +339,5 @@ pub fn format_float(
             text.insert_str(0, &" ".repeat(padding));
         }
     }
-    Ok(Formatted { text, error })
+    text
 }

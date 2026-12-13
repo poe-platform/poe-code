@@ -5467,99 +5467,6 @@ fn parse_seq_format(text: &str) -> Result<SeqFormat, String> {
     }
 }
 
-fn format_seq_with_spec(val: f64, fmt: &SeqFormat) -> String {
-    let kind_lower = fmt.kind.to_ascii_lowercase();
-    let prec = fmt.precision.unwrap_or(6);
-    let abs_val = val.abs();
-    let neg = val.is_sign_negative();
-    let mut text = match kind_lower {
-        'f' => format!("{abs_val:.prec$}"),
-        'e' => {
-            let s = format!("{abs_val:.prec$e}");
-            if let Some((m, e)) = s.split_once('e') {
-                let (esign, edigits) = if let Some(r) = e.strip_prefix('-') {
-                    ('-', r)
-                } else if let Some(r) = e.strip_prefix('+') {
-                    ('+', r)
-                } else {
-                    ('+', e)
-                };
-                format!("{m}e{esign}{edigits:0>2}")
-            } else {
-                s
-            }
-        }
-        'g' => {
-            let g_prec = prec.max(1);
-            let exp = if abs_val == 0.0 {
-                0i32
-            } else {
-                abs_val.log10().floor() as i32
-            };
-            if exp < -4 || exp >= g_prec as i32 {
-                let e_prec = g_prec.saturating_sub(1);
-                let s = format!("{abs_val:.e_prec$e}");
-                let (mut m, e) = s.split_once('e').unwrap_or((&s, "0"));
-                let mut m_owned = m.to_string();
-                if !fmt.flags.contains('#') && m_owned.contains('.') {
-                    m_owned = m_owned
-                        .trim_end_matches('0')
-                        .trim_end_matches('.')
-                        .to_string();
-                } else if fmt.flags.contains('#') && !m_owned.contains('.') {
-                    m_owned.push('.');
-                }
-                let _ = &mut m;
-                let (esign, edigits) = if let Some(r) = e.strip_prefix('-') {
-                    ('-', r)
-                } else if let Some(r) = e.strip_prefix('+') {
-                    ('+', r)
-                } else {
-                    ('+', e)
-                };
-                format!("{m_owned}e{esign}{edigits:0>2}")
-            } else {
-                let f_prec = (g_prec as i32 - 1 - exp).max(0) as usize;
-                let mut s = format!("{abs_val:.f_prec$}");
-                if !fmt.flags.contains('#') && s.contains('.') {
-                    s = s.trim_end_matches('0').trim_end_matches('.').to_string();
-                } else if fmt.flags.contains('#') && !s.contains('.') {
-                    s.push('.');
-                }
-                s
-            }
-        }
-        _ => format!("{abs_val:.prec$}"),
-    };
-    if fmt.flags.contains('#') && !text.contains('.') && !text.contains('e') {
-        text.push('.');
-    }
-    if neg {
-        text = format!("-{text}");
-    } else if fmt.flags.contains('+') {
-        text = format!("+{text}");
-    } else if fmt.flags.contains(' ') {
-        text = format!(" {text}");
-    }
-    if fmt.kind.is_ascii_uppercase() {
-        text = text.to_ascii_uppercase();
-    }
-    if fmt.flags.contains('-') {
-        if text.len() < fmt.width {
-            text.push_str(&" ".repeat(fmt.width - text.len()));
-        }
-    } else if fmt.flags.contains('0') {
-        if text.len() < fmt.width {
-            let sign_len = usize::from(text.starts_with(['+', '-', ' ']));
-            let pad = "0".repeat(fmt.width - text.len());
-            text = format!("{}{pad}{}", &text[..sign_len], &text[sign_len..]);
-        }
-    } else if text.len() < fmt.width {
-        text = format!("{}{text}", " ".repeat(fmt.width - text.len()));
-    }
-    format!("{}{text}{}", fmt.prefix, fmt.suffix)
-}
-
 fn cmd_seq(args: &[String]) -> BuiltinOutcome {
     let mut sep = "\n".to_string();
     let mut fmt_str: Option<String> = None;
@@ -5677,27 +5584,81 @@ fn cmd_seq(args: &[String]) -> BuiltinOutcome {
         return err_out("seq: invalid Zero increment value\n", 1);
     }
 
-    let scale = first.scale.max(increment.scale).max(last.scale);
-    let align = |d: &SeqDecimal| -> i128 { d.coefficient * 10i128.pow((scale - d.scale) as u32) };
-    let mut current = align(&first);
-    let step = align(&increment);
-    let finish = align(&last);
-    let precision = first.precision.max(increment.precision);
-
     if let Some(ref f_raw) = fmt_str {
+        use safe_bash_command_numfmt::{add, binary, compare, multiply};
+        use safe_bash_command_printf::{Float, format_float_value, parse_float};
+        use std::cmp::Ordering;
+
         let fmt = match parse_seq_format(f_raw) {
             Ok(f) => f,
             Err(msg) => return err_out(&msg, 1),
         };
+        let [
+            Float::Number(first),
+            Float::Number(increment),
+            Float::Number(last),
+        ] = [
+            parse_float(if operands.len() == 1 {
+                "1"
+            } else {
+                &operands[0]
+            })
+            .0,
+            parse_float(if operands.len() == 3 {
+                &operands[1]
+            } else {
+                "1"
+            })
+            .0,
+            parse_float(operands.last().unwrap()).0,
+        ]
+        else {
+            return err_out("seq: invalid floating point argument\n", 1);
+        };
+        let direction = if increment.negative() {
+            Ordering::Less
+        } else {
+            Ordering::Greater
+        };
+        if compare(&first, &last) == direction {
+            return ok_out("");
+        }
         let mut items = Vec::new();
-        let mut idx = 0usize;
-        while (step > 0 && current <= finish) || (step < 0 && current >= finish) {
-            let val_str = seq_fixed(current, scale, scale);
-            let val_f64 = val_str.parse::<f64>().unwrap_or(0.0);
-            items.push(format_seq_with_spec(val_f64, &fmt));
-            current += step;
-            idx += 1;
-            if idx > 100_000 {
+        // Match GNU's x86 long-double arithmetic, including rounding the
+        // multiplication before addition. Exact decimal stepping differs here.
+        for index in 0..=100_000 {
+            let current = if index == 0 {
+                first.clone()
+            } else {
+                add(
+                    &first,
+                    &multiply(&binary(index.into(), 1.into(), 0), &increment),
+                )
+            };
+            let outside = compare(&current, &last) == direction;
+            let text = format_float_value(
+                &Float::Number(current),
+                fmt.kind,
+                fmt.precision,
+                &fmt.flags,
+                fmt.width,
+            );
+            let rendered = format!("{}{text}{}", fmt.prefix, fmt.suffix);
+            if outside {
+                if items.last() == Some(&rendered) {
+                    break;
+                }
+                // Include an overshooting endpoint only if its printed value
+                // parses back to LAST; never emit a duplicate final record.
+                let (Float::Number(endpoint), None) = parse_float(text.trim()) else {
+                    break;
+                };
+                if compare(&endpoint, &last) != Ordering::Equal {
+                    break;
+                }
+            }
+            items.push(rendered);
+            if outside {
                 break;
             }
         }
@@ -5707,6 +5668,13 @@ fn cmd_seq(args: &[String]) -> BuiltinOutcome {
             ok_out(&format!("{}\n", items.join(&sep)))
         };
     }
+
+    let scale = first.scale.max(increment.scale).max(last.scale);
+    let align = |d: &SeqDecimal| -> i128 { d.coefficient * 10i128.pow((scale - d.scale) as u32) };
+    let mut current = align(&first);
+    let step = align(&increment);
+    let finish = align(&last);
+    let precision = first.precision.max(increment.precision);
 
     let first_text = format!(
         "{}{}",

@@ -20199,8 +20199,9 @@ test("ssconvert imported calculations match production through public Wasm", asy
       for (const [name, hex] of Object.entries(fixture.inputHex)) await writeFuseFile(bash.fs, "/work/" + name, Buffer.from(hex, "hex"));
       await writeFuseFile(bash.fs, "/work/out.csv", Buffer.from("existing output"));
       const result = await bash.exec("ssconvert " + fixture.args.map(quote).join(" "));
+      const files = {...fixture.inputHex, ...fixture.production.files};
       for (const key of ["exitCode", "stdout", "stderr"]) assert.equal(result[key], fixture.production[key], fixture.name + ": " + key);
-      for (const [name, hex] of Object.entries(fixture.production.files)) assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/work/" + name)), Buffer.from(hex, "hex"), fixture.name + ": " + name);
+      for (const [name, hex] of Object.entries(files)) assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/work/" + name)), Buffer.from(hex, "hex"), fixture.name + ": " + name);
     }
   } finally { await bash.dispose(); }
 });
@@ -20217,8 +20218,9 @@ test("ssconvert targets the imported active sheet through public Wasm", async ()
       for (const [name, hex] of Object.entries(fixture.inputHex)) await writeFuseFile(bash.fs, "/work/" + name, Buffer.from(hex, "hex"));
       await writeFuseFile(bash.fs, "/work/out.csv", Buffer.from("existing output"));
       const result = await bash.exec("ssconvert " + fixture.args.map(quote).join(" "));
+      const files = {...fixture.inputHex, ...fixture.production.files};
       for (const key of ["exitCode", "stdout", "stderr"]) assert.equal(result[key], fixture.production[key], fixture.name + ": " + key);
-      for (const [name, hex] of Object.entries(fixture.production.files)) assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/work/" + name)), Buffer.from(hex, "hex"), fixture.name + ": " + name);
+      for (const [name, hex] of Object.entries(files)) assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/work/" + name)), Buffer.from(hex, "hex"), fixture.name + ": " + name);
     }
   } finally { await bash.dispose(); }
 });
@@ -20235,10 +20237,11 @@ test("ssconvert selects and splits exported sheets through public Wasm", async (
       for (const [name, hex] of Object.entries(fixture.inputHex)) await writeFuseFile(bash.fs, "/work/" + name, Buffer.from(hex, "hex"));
       for (const name of fixture.outputs) await writeFuseFile(bash.fs, "/work/" + name, Buffer.from("existing output"));
       const result = await bash.exec("ssconvert " + fixture.args.map(quote).join(" "));
+      const files = {...fixture.inputHex, ...fixture.production.files};
       for (const key of ["exitCode", "stdout", "stderr"]) assert.equal(result[key], fixture.production[key], fixture.name + ": " + key);
       const names = (await readFuseDirectory(bash.fs, "/work")).map(entry => Buffer.from(entry.name).toString()).sort();
-      assert.deepEqual(names, Object.keys(fixture.production.files).sort(), fixture.name + ": files");
-      for (const [name, hex] of Object.entries(fixture.production.files)) assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/work/" + name)), Buffer.from(hex, "hex"), fixture.name + ": " + name);
+      assert.deepEqual(names, Object.keys(files).sort(), fixture.name + ": files");
+      for (const [name, hex] of Object.entries(files)) assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/work/" + name)), Buffer.from(hex, "hex"), fixture.name + ": " + name);
     }
   } finally { await bash.dispose(); }
 });
@@ -20255,10 +20258,11 @@ test("ssconvert text export options match production through public Wasm", async
       for (const [name, hex] of Object.entries(fixture.inputHex)) await writeFuseFile(bash.fs, "/work/" + name, Buffer.from(hex, "hex"));
       for (const name of fixture.outputs) await writeFuseFile(bash.fs, "/work/" + name, Buffer.from("existing output"));
       const result = await bash.exec("ssconvert " + fixture.args.map(quote).join(" "));
+      const files = {...fixture.inputHex, ...fixture.production.files};
       for (const key of ["exitCode", "stdout", "stderr"]) assert.equal(result[key], fixture.production[key], fixture.name + ": " + key);
       const names = (await readFuseDirectory(bash.fs, "/work")).map(entry => Buffer.from(entry.name).toString()).sort();
-      assert.deepEqual(names, Object.keys(fixture.production.files).sort(), fixture.name + ": files");
-      for (const [name, hex] of Object.entries(fixture.production.files)) assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/work/" + name)), Buffer.from(hex, "hex"), fixture.name + ": " + name);
+      assert.deepEqual(names, Object.keys(files).sort(), fixture.name + ": files");
+      for (const [name, hex] of Object.entries(files)) assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/work/" + name)), Buffer.from(hex, "hex"), fixture.name + ": " + name);
     }
   } finally { await bash.dispose(); }
 });
@@ -20275,10 +20279,11 @@ test("ssconvert text export encoding match production through public Wasm", asyn
       for (const [name, hex] of Object.entries(fixture.inputHex)) await writeFuseFile(bash.fs, "/work/" + name, Buffer.from(hex, "hex"));
       for (const name of fixture.outputs) await writeFuseFile(bash.fs, "/work/" + name, Buffer.from("existing output"));
       const result = await bash.exec("ssconvert " + fixture.args.map(quote).join(" "), {env: fixture.env});
+      const files = {...fixture.inputHex, ...fixture.production.files};
       for (const key of ["exitCode", "stdout", "stderr"]) assert.equal(result[key], fixture.production[key], fixture.name + ": " + key);
       const names = (await readFuseDirectory(bash.fs, "/work")).map(entry => Buffer.from(entry.name).toString()).sort();
-      assert.deepEqual(names, Object.keys(fixture.production.files).sort(), fixture.name + ": files");
-      for (const [name, hex] of Object.entries(fixture.production.files)) assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/work/" + name)), Buffer.from(hex, "hex"), fixture.name + ": " + name);
+      assert.deepEqual(names, Object.keys(files).sort(), fixture.name + ": files");
+      for (const [name, hex] of Object.entries(files)) assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/work/" + name)), Buffer.from(hex, "hex"), fixture.name + ": " + name);
     }
   } finally { await bash.dispose(); }
 });

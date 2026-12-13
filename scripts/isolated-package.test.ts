@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fs as memoryFs, vol } from "memfs";
+import { compare } from "semver";
 import { isolatedLockfile, isolatedPackage, publicationManifest } from "./isolated-package.mjs";
 import { canonicalizeBundledFilesystem, materializeBundledDependencies, normalizeSharedRuntimes } from "../packages/safe-bash/scripts/pack-dependencies.mjs";
+import { pruneSharedRuntimeLock } from "../packages/safe-bash/scripts/shared-runtime-lock.mjs";
 import * as moduleSpecifiers from "./module-specifiers.mjs";
 
 vi.mock("node:fs", async () => ({ default: { ...(await import("memfs")).fs, cpSync: vi.fn() } }));
@@ -265,6 +267,153 @@ describe("GitHub publication manifests", () => {
   it("ignores relative, built-in, and private imports", () => {
     expect(publicationManifest(packages.get("safe-bash-byte-engine")!, packages,
       ["./local.js", "node:fs", "cloudflare:workers", "#byte-codec-wasm"]).dependencies).toEqual({});
+  });
+});
+
+describe("ordinary shared runtime lock pruning", () => {
+  const contracts = "safe-bash-contracts", io = "safe-bash-io-engine";
+  const canonical = "node_modules/" + contracts;
+  const nested = "node_modules/command/node_modules/" + contracts;
+  const catalogue = new Map<string, { directory: string; manifest: Record<string, unknown> }>([
+    ["safe-bash", { directory: "safe-bash", manifest: { name: "@poe-platform/safe-bash", devDependencies: {
+      [contracts]: "npm:@poe-platform/" + contracts + "@0.0.3",
+      [io]: "npm:@poe-platform/" + io + "@0.0.2"
+    } } }],
+    [contracts, { directory: contracts, manifest: { name: contracts } }],
+    [io, { directory: io, manifest: { name: io } }]
+  ]);
+  const record = (name: string, version: string) => ({ name: "@poe-platform/" + name, version,
+    resolved: `https://npm.pkg.github.com/download/@poe-platform/${name}/${version}/archive`, integrity: "sha512-receipt" });
+  const fixture = () => ({ lockfileVersion: 3, packages: {
+    "": { workspaces: ["packages/safe-bash"] },
+    "packages/safe-bash": catalogue.get("safe-bash")!.manifest,
+    [canonical]: record(contracts, "0.0.3"),
+    ["node_modules/" + io]: record(io, "0.0.2"),
+    "node_modules/command": { dependencies: { [contracts]: "npm:@poe-platform/" + contracts + "@0.0.2" } },
+    [nested]: record(contracts, "0.0.2"),
+    [nested + "/node_modules/ordinary"]: { version: "1.0.0" },
+    "node_modules/ordinary": { version: "2.0.0" }
+  } as Record<string, Record<string, unknown>> });
+
+  it("removes ordinary duplicate trees without rewriting retained requirements or records", () => {
+    const lock = fixture(), before = structuredClone(lock);
+    pruneSharedRuntimeLock(lock, catalogue, compare);
+    delete before.packages[nested];
+    delete before.packages[nested + "/node_modules/ordinary"];
+    expect(lock).toEqual(before);
+  });
+
+  it.each(["newer", "identity", "registry identity"])("rejects a retained parent's %s boundary without changing the lock", failure => {
+    const lock = fixture();
+    lock.packages[nested] = record(contracts, "0.0.4");
+    if (failure === "identity") lock.packages[nested] = record(io, "0.0.1");
+    if (failure === "registry identity") lock.packages[nested] = { ...record(contracts, "0.0.2"), resolved: record(io, "0.0.1").resolved };
+    const before = structuredClone(lock);
+    expect(() => pruneSharedRuntimeLock(lock, catalogue, compare)).toThrow(failure === "newer" ? "newer" : "identity");
+    expect(lock).toEqual(before);
+  });
+
+  it("rejects a newer hoisted root requirement when the selected pin is workspace-local", () => {
+    const lock = fixture();
+    lock.packages["packages/safe-bash/" + canonical] = record(contracts, "0.0.3");
+    lock.packages[canonical] = record(contracts, "0.0.4");
+    lock.packages[""].dependencies = { [contracts]: "npm:@poe-platform/" + contracts + "@0.0.4" };
+    const before = structuredClone(lock);
+    expect(() => pruneSharedRuntimeLock(lock, catalogue, compare)).toThrow("newer");
+    expect(lock).toEqual(before);
+  });
+
+  it("discards hidden newer records only inside an independently approved removal root", () => {
+    const lock = fixture(), discarded = "node_modules/command/node_modules/" + io;
+    lock.packages[discarded] = record(io, "0.0.1");
+    lock.packages[discarded + "/node_modules/" + contracts] = record(contracts, "0.0.99");
+    pruneSharedRuntimeLock(lock, catalogue, compare);
+    expect(lock.packages[discarded]).toBeUndefined();
+    expect(lock.packages[discarded + "/node_modules/" + contracts]).toBeUndefined();
+    expect(lock.packages[canonical]).toEqual(record(contracts, "0.0.3"));
+  });
+
+  it.each([{ inBundle: true }, { link: true }, { integrity: undefined }, { resolved: undefined }])(
+    "leaves ambiguous and bundled trees for installed validation: %j", metadata => {
+      const lock = fixture();
+      Object.assign(lock.packages[nested], metadata);
+      lock.packages[nested + "/node_modules/" + io] = record(io, "0.0.99");
+      const before = structuredClone(lock);
+      pruneSharedRuntimeLock(lock, catalogue, compare);
+      expect(lock).toEqual(before);
+    });
+
+  it("defers a complete duplicate subtree when its selected canonical record is incomplete", () => {
+    const lock = fixture(), discarded = "node_modules/command/node_modules/" + io;
+    delete lock.packages["node_modules/" + io].integrity;
+    lock.packages[discarded] = record(io, "0.0.1");
+    lock.packages[discarded + "/node_modules/" + contracts] = record(contracts, "0.0.99");
+    pruneSharedRuntimeLock(lock, catalogue, compare);
+    expect(lock.packages[discarded]).toEqual(record(io, "0.0.1"));
+    expect(lock.packages[discarded + "/node_modules/" + contracts]).toEqual(record(contracts, "0.0.99"));
+  });
+
+  it.each(["0.0.2", "0.0.4"])("validates a duplicate %s beneath a retained canonical parent", version => {
+    const lock = fixture(), child = "node_modules/" + io + "/node_modules/" + contracts;
+    lock.packages[child] = record(contracts, version);
+    const before = structuredClone(lock);
+    if (version === "0.0.4") {
+      expect(() => pruneSharedRuntimeLock(lock, catalogue, compare)).toThrow("newer");
+      expect(lock).toEqual(before);
+    } else {
+      pruneSharedRuntimeLock(lock, catalogue, compare);
+      expect(lock.packages[child]).toBeUndefined();
+      expect(lock.packages["node_modules/" + io]).toEqual(before.packages["node_modules/" + io]);
+    }
+  });
+
+  it.each(["registry", "local artifact"])("preserves canonical records, promotion trees and %s filesystem identities", source => {
+    const lock = fixture(), selected = structuredClone(catalogue);
+    const local = "packages/safe-bash/" + canonical;
+    lock.packages[local] = record(contracts, "0.0.3");
+    lock.packages[local + "/node_modules/" + io] = record(io, "0.0.1");
+    selected.set("fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } });
+    Object.assign(selected.get("safe-bash")!.manifest, { dependencies: {
+      "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.1.tgz",
+      "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
+    } });
+    const filesystem = { version: "1.0.1", resolved: "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.1.tgz", integrity: "sha512-filesystem" };
+    lock.packages["node_modules/@poe-platform/safe-fs"] = filesystem;
+    lock.packages["node_modules/@poe-code/safe-fs"] = { ...filesystem, name: "@poe-platform/safe-fs" };
+    lock.packages["node_modules/@poe-platform/safe-fs/node_modules/" + contracts] = record(contracts, "0.0.2");
+    if (source === "local artifact") {
+      selected.get("safe-bash")!.manifest.dependencies = {
+        "@poe-platform/safe-fs": "file:out/safe-fs.tgz", "@poe-code/safe-fs": "file:out/safe-fs.tgz"
+      };
+      lock.packages["node_modules/@poe-platform/safe-fs"].resolved = "file:out/safe-fs.tgz";
+      lock.packages["node_modules/@poe-code/safe-fs"].resolved = "file:out/safe-fs.tgz";
+    }
+    const before = structuredClone(lock);
+    pruneSharedRuntimeLock(lock, selected, compare);
+    for (const location of [local, local + "/node_modules/" + io,
+      "node_modules/@poe-platform/safe-fs", "node_modules/@poe-code/safe-fs",
+      "node_modules/@poe-platform/safe-fs/node_modules/" + contracts]) {
+      expect(lock.packages[location]).toEqual(before.packages[location]);
+    }
+  });
+
+  it("produces the same normalized files and lock with a promotion source", async () => {
+    const lock = fixture(), local = "packages/safe-bash/" + canonical;
+    lock.packages[local] = record(contracts, "0.0.3");
+    lock.packages[local + "/node_modules/" + io] = record(io, "0.0.1");
+    const normalize = async (input: typeof lock) => {
+      vol.reset();
+      vol.fromJSON({ "package.json": JSON.stringify({ workspaces: ["packages/safe-bash"] }),
+        "package-lock.json": JSON.stringify(input),
+        ...Object.fromEntries(Object.entries(input.packages).filter(([location]) => location.includes("node_modules/"))
+          .flatMap(([location, entry]) => [[location + "/package.json", JSON.stringify(entry)], [location + "/dist/index.js", location]]))
+      }, process.cwd());
+      await normalizeSharedRuntimes("safe-bash", catalogue);
+      return Object.fromEntries(Object.entries(vol.toJSON()).filter(([, contents]) => contents !== null));
+    };
+    const baseline = await normalize(structuredClone(lock));
+    pruneSharedRuntimeLock(lock, catalogue, compare);
+    expect(await normalize(lock)).toEqual(baseline);
   });
 });
 

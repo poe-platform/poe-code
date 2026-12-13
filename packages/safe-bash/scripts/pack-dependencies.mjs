@@ -5,6 +5,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { developmentArtifactPaths, sourceMapSuffixes } from "../../../scripts/finalize-public-package.mjs";
 
+import { sharedRuntimePackages } from "./shared-runtime-lock.mjs";
+
 export async function normalizeSharedRuntimes(directory, packages) {
   if (!["safe-bash", "safe-js", "safe-bash-command-python"].includes(directory)) return;
   const semver = createRequire(import.meta.url)("semver");
@@ -35,19 +37,13 @@ export async function normalizeSharedRuntimes(directory, packages) {
     }
   }
   const selected = [...packages.values()].find(pkg => pkg.directory === directory).manifest;
-  const pins = { ...selected.devDependencies, ...selected.dependencies };
   const removals = [];
   const nestedRuntimes = new Map();
   const aliases = [];
   const promotions = [];
-  for (const { directory: owner, manifest } of packages.values()) {
-    const published = manifest.name.startsWith("@poe-platform/") ? manifest.name : "@poe-platform/" + owner;
-    const filesystem = owner === "safe-fs" && selected.dependencies?.[published] !== undefined;
-    const names = Object.entries(pins).filter(([, pin]) => typeof pin === "string" && (pin.startsWith(`npm:${published}@`) || pin.startsWith(`https://registry.npmjs.org/${published}/-/`)))
-      .map(([name]) => name);
-    if (filesystem) names.push(published, manifest.name);
+  for (const { published, filesystem, names } of sharedRuntimePackages(selected, packages)) {
     let version;
-    for (const name of new Set(names)) {
+    for (const name of names) {
       const hoisted = path.resolve("node_modules", name);
       const local = path.resolve("packages", directory, "node_modules", name);
       const canonical = fs.existsSync(local) ? local : hoisted;

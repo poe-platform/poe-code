@@ -61,7 +61,6 @@ class Lab {
   readonly controller = new AbortController();
   readonly mock = new MockDav();
   readonly operations: Operation[] = [];
-  readonly events: string[] = [];
   readonly disposals: Promise<unknown>[] = [];
   readonly cleanups: (() => Promise<unknown>)[] = [];
   cancellationObserved = false;
@@ -83,20 +82,17 @@ class Lab {
       this.operations.push({ method, url, signal: init.signal,
         afterCancellation: this.cancellationObserved || this.controller.signal.aborted,
         token: new Headers(init.headers).get("Lock-Token") });
-      this.events.push(`request:${method}:${url}`);
       return intercept(url, init);
     } });
   }
 
   abort(): void {
     this.cancellationObserved = true;
-    this.events.push("caller.abort");
     this.controller.abort(new Error("independent caller abort"));
   }
 
-  markSettled(code: string): void {
+  markSettled(): void {
     this.cancellationObserved = true;
-    this.events.push(`outward.settled:${code}:host-still-pending`);
   }
 
   assertPolicy(allowedUnlocks = 0): void {
@@ -117,27 +113,21 @@ class Lab {
 function check(name: string, run: (lab: Lab, context: TestContext) => Promise<void>): void {
   test(name, { timeout: 8000 }, async context => {
     const lab = new Lab();
-    const started = performance.now();
     const failures: unknown[] = [];
     try { await run(lab, context); }
     catch (error) {
       failures.push(error);
-      lab.events.push(`failure:${String(error)}`);
-      console.error(`VERIFIER_ASSERTION ${name}: ${String(error)}`);
     }
     finally {
       lab.controller.abort();
       for (const cleanup of lab.cleanups.reverse()) {
         try { await bounded(cleanup()); }
-        catch (error) { failures.push(error); lab.events.push(`cleanup.failure:${String(error)}`); }
+        catch (error) { failures.push(error); }
       }
       await Promise.all(lab.disposals);
-      lab.events.push(`fixture.remaining-locks:${lab.mock.locks.size}`);
       lab.mock.locks.clear();
       await turn();
       await turn();
-      console.log(JSON.stringify({ name, verdict: failures.length ? "FAIL" : "PASS", durationMs: performance.now() - started,
-        events: lab.events, operations: lab.operations.map(({ signal, ...operation }) => ({ ...operation, signalAbortedAtEnd: signal.aborted })) }));
     }
     if (failures.length) throw new AggregateError(failures, "independent verification failure");
   });
@@ -152,11 +142,10 @@ check("V01 caller abort settles ignored metadata and observes unguarded late rej
   const signal = await bounded(entered.promise);
   lab.abort();
   await failure(operation, "ECANCELED", signal);
-  lab.markSettled("ECANCELED");
+  lab.markSettled();
   await assert.rejects(statFusePath(fs, "/input", { signal: lab.controller.signal }), error => error === lab.controller.signal.reason);
   host.reject(new Error("late metadata host rejection"));
   await turn();
-  lab.events.push("unguarded-host-promise:late-rejection-observed-by-adapter");
   assert.equal(lab.operations.length, 1);
   lab.assertPolicy();
 });
@@ -183,12 +172,11 @@ check("V02 deadline settles ignored accepted PUT without rolling back published 
   });
   const signal = await bounded(accepted.promise);
   await failure(operation, "ETIMEDOUT", signal);
-  lab.markSettled("ETIMEDOUT");
+  lab.markSettled();
   assert.equal(lab.controller.signal.aborted, false);
   assert.deepEqual(lab.mock.files.get("/published"), bytes("accepted before deadline"));
   host.reject(new Error("late accepted PUT rejection"));
   await turn();
-  lab.events.push("published-bytes:retained:outward-timeout-is-not-rollback");
   assert.deepEqual(lab.operations.map(operation => operation.method), ["PUT"]);
   lab.assertPolicy();
 });
@@ -224,7 +212,7 @@ check("V03 late GET cancels unlocked body without waiting for rejecting host cle
   const signal = await bounded(entered.promise);
   lab.abort();
   await failure(operation, "ECANCELED", signal);
-  lab.markSettled("ECANCELED");
+  lab.markSettled();
   host.resolve(response);
   assert.equal(await bounded(canceled.promise), signal.reason);
   assert.equal(body.locked, false);
@@ -232,7 +220,6 @@ check("V03 late GET cancels unlocked body without waiting for rejecting host cle
   assert.equal(pulls, 0);
   cleanup.reject(new Error("late body cleanup rejection"));
   await turn();
-  lab.events.push("late-body:cancel=1:pull=0:unlocked:cleanup-rejection-observed");
   assert.deepEqual(lab.mock.files.get("/input"), bytes("input unchanged"));
   assert.deepEqual(lab.operations.map(operation => operation.method), ["PROPFIND", "PROPFIND", "GET"]);
   lab.assertPolicy();
@@ -302,7 +289,7 @@ async function lateLock(lab: Lab, variant: LockVariant): Promise<void> {
   assert.equal(lab.mock.locks.has(destination), true, "remote lock accepted before caller settlement");
   if (!deadline) lab.abort();
   await failure(operation, deadline ? "ETIMEDOUT" : "ECANCELED", granted.signal);
-  lab.markSettled(deadline ? "ETIMEDOUT" : "ECANCELED");
+  lab.markSettled();
   assert.equal(lab.mock.locks.has(destination), true, "outward cancellation is not remote lock rollback");
   assert.equal(lab.operations.filter(operation => operation.method === "UNLOCK").length, 0);
   host.resolve(granted.response);
@@ -311,7 +298,6 @@ async function lateLock(lab: Lab, variant: LockVariant): Promise<void> {
   if (deadline) {
     await bounded(unlockAborted.promise);
     unlockHost.reject(new Error("late UNLOCK host rejection"));
-    lab.events.push("best-effort-UNLOCK:own-deadline:host-late-rejection:remote-lock-retained");
   }
   await turn();
   await turn();
@@ -328,7 +314,6 @@ async function lateLock(lab: Lab, variant: LockVariant): Promise<void> {
   assert.deepEqual([...lab.mock.files.keys()].sort(), ["/", "/input", "/source", "/source/child", destination].sort());
   assert.deepEqual(lab.mock.files.get("/source/child"), bytes("preserve"));
   assert.equal(lab.mock.files.get(destination), null);
-  lab.events.push(`late-lock:${variant}:body-cancel=1:body-pull=0:unlocks=${unlocks.length}:namespace-unchanged`);
 }
 
 check("V04 valid late LOCK unlocks exact encoded collection URL with granted token", lab => lateLock(lab, "valid"));

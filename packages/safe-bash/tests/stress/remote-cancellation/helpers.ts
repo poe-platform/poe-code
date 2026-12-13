@@ -45,7 +45,6 @@ export class Trace {
   readonly cleanups: (() => unknown | Promise<unknown>)[] = [];
   readonly controller = new AbortController();
   readonly signals = new WeakSet<AbortSignal>();
-  pipelineCount = 0;
   event(value: string): void { this.events.push(value); }
   abort(): void { this.event("caller.abort"); this.controller.abort(new Error("audit cancellation")); }
   operation(name: string, signal?: AbortSignal | null): void {
@@ -66,18 +65,15 @@ export class Trace {
 export function audit(name: string, run: (trace: Trace) => Promise<void>): void {
   test(name, { timeout: 8000 }, async () => {
     const trace = new Trace();
-    const started = performance.now();
-    let verdict = "PASS";
     const failures: unknown[] = [];
     try { await run(trace); }
-    catch (error) { verdict = "FAIL"; trace.event(`failure:${String(error)}`); trace.controller.abort(); failures.push(error); }
+    catch (error) { trace.event(`failure:${String(error)}`); trace.controller.abort(); failures.push(error); }
     finally {
       for (const cleanup of trace.cleanups.reverse()) {
         try { await bounded(Promise.resolve().then(cleanup), "fixture cleanup", 2000); }
-        catch (error) { verdict = "FAIL"; trace.event(`cleanup.failure:${String(error)}`); failures.push(error); }
+        catch (error) { trace.event(`cleanup.failure:${String(error)}`); failures.push(error); }
       }
       await turn();
-      console.log(JSON.stringify({ name, verdict, durationMs: Math.round(performance.now() - started), pipelines: trace.pipelineCount, events: trace.events }));
     }
     if (failures.length === 1) throw failures[0];
     if (failures.length > 1) throw new AggregateError(failures, "audit assertion and cleanup failures");
@@ -92,18 +88,16 @@ export function shell(fs: FuseFileSystem, trace: Trace) {
   });
   trace.cleanups.push(() => instance.dispose());
   return (script: string, options: Parameters<Shell["exec"]>[1] = {}) => {
-    trace.pipelineCount++;
     trace.event(`pipeline:${script}`);
     return observe(instance.exec(script, { signal: trace.controller.signal, ...options }));
   };
 }
 
 export async function canceled(pending: ReturnType<typeof observe>, trace: Trace, label: string, shape: "reason" | "wrapped" = "reason"): Promise<void> {
-  const started = performance.now();
   const result = await bounded(pending, label);
   assert.equal(result.kind, "error", "filesystem cancellation rejects");
   if (result.kind === "error") {
-    trace.event(`settled:error:${(result.error as { code?: string }).code}:waitMs=${Math.round(performance.now() - started)}`);
+    trace.event(`settled:error:${(result.error as { code?: string }).code}`);
     let reason = result.error;
     if (shape === "wrapped") {
       assert.ok(reason instanceof FsError);

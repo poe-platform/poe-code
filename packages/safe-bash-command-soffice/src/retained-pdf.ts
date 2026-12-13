@@ -1750,9 +1750,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // four-fifths ascent. Restore this displacement after painting so the
       // next line/paragraph still starts at the line-box advance.
       y -= extraAbove + baselineOffset;
-      if (!frame && dimensions?.lineNumberDistance !== undefined) {
-        const label = String(++lineNumber);
-        const x = columnLeft() - dimensions.lineNumberDistance - Math.round(docxRunWidth(label, 12, false, false, "Arial") * 20) / 20;
+      if (!frame && dimensions?.lineNumbering && ++lineNumber % dimensions.lineNumbering.interval === 0) {
+        const label = String(lineNumber);
+        const x = columnLeft() - dimensions.lineNumbering.distance - Math.round(docxRunWidth(label, 12, false, false, "Arial") * 20) / 20;
         await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
         await pdf.text(label, false, 12, false, "Arial");
         await pdf.append("ET\nQ\n");

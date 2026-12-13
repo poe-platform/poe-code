@@ -45,7 +45,7 @@ import { docxImageCrop } from "./docx-image-crop.js";
 import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation } from "./docx-image-rotation.js";
 import { docxPageBackground } from "./docx-page-background.js";
-import { docxLineNumberDistance, docxMarginNames, type DocxPageSize, docxPageDimension, docxPageNumberStart } from "./docx-page-size.js";
+import { docxLineNumbering, docxMarginNames, type DocxPageSize, docxPageDimension, docxPageNumberStart } from "./docx-page-size.js";
 import { DocxNumbering } from "./retained-docx-numbering.js";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
@@ -743,7 +743,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
         attributes[name] = value;
       }
-      dimensions.lineNumberDistance = docxLineNumberDistance(attributes);
+      dimensions.lineNumbering = docxLineNumbering(attributes);
     }
     dimensions.sectionIndex = sectionIndex;
     return dimensions;

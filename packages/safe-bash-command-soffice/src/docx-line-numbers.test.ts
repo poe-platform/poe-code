@@ -9,7 +9,8 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 
 const fixtures = new URL("./fixtures/docx-line-numbers/", import.meta.url);
 type Glyph = [string, number, number, string, number, number[]];
-const reference: {cases: {input: string; pages: {body: Glyph[]; wasmBody: Glyph[]; numbers: Glyph[]}[]}[]} = JSON.parse(readFileSync(new URL("reference.json", fixtures), "utf8"));
+const reference: {cases: {input: string; pages: {wasmBody: Glyph[]; numbers: Glyph[]}[]}[]} = JSON.parse(readFileSync(new URL("reference.json", fixtures), "utf8"));
+const geometry = (glyph: PdfPlacedGlyph) => [glyph.unicode, glyph.matrix, glyph.bbox, glyph.advanceWidth, glyph.fontName, glyph.fontSize, glyph.color];
 type Route = "command" | "file" | "async" | "sync";
 async function convert(input: Uint8Array, route: Route) {
   const fs = createMemoryFuseFileSystem(), original = new Uint8Array(input), files = new Map([["/input.docx", input]]);
@@ -45,39 +46,45 @@ function checkGlyphs(actual: readonly PdfPlacedGlyph[], expected: Glyph[], heigh
 // The command and synchronous SDK own separate renderers; wrappers get smoke coverage below.
 for (const route of ["command", "sync"] as const) for (const fixture of reference.cases)
 it(`preserves body geometry and matches recorded WASM line numbers (${route}, ${fixture.input})`, async () => {
-  const pdf = await convert(readFileSync(new URL(fixture.input, fixtures)), route);
+  const input = readFileSync(new URL(fixture.input, fixtures)), pdf = await convert(input, route);
+  const entries = Object.fromEntries(readZipArchiveEntries(input)), xml = new TextDecoder().decode(entries["word/document.xml"]);
+  // These fixtures use one self-closing section declaration. Remove only its line numbering.
+  const start = xml.indexOf("<w:lnNumType ");
+  if (start >= 0) entries["word/document.xml"] = new TextEncoder().encode(xml.slice(0, start) + xml.slice(xml.indexOf("/>", start) + 2));
+  const plain = start < 0 ? pdf : await convert(createStoredZipArchive(entries), route);
   assert.equal(pdf.pageCount, fixture.pages.length);
+  assert.equal(pdf.pageCount, plain.pageCount);
   for (const [index, expected] of fixture.pages.entries()) {
     const page = pdf.getPage(index), glyphs = page.evaluateDisplayList().glyphs.filter(glyph => glyph.unicode.trim());
     const numbers = glyphs.filter(glyph => glyph.matrix[4] < 89), body = glyphs.filter(glyph => glyph.matrix[4] >= 89);
     checkGlyphs(numbers, expected.numbers, page.height, 0.11);
-    checkGlyphs(body, expected.body, page.height, 0.001);
+    assert.deepEqual(body.map(geometry), plain.getPage(index).evaluateDisplayList().glyphs.filter(glyph => glyph.unicode.trim()).map(geometry), "numbering preserves exact body geometry");
     checkGlyphs(body, expected.wasmBody, page.height, 0.11);
     for (const number of numbers) assert.ok(Math.abs(90 - number.matrix[4] - number.advanceWidth - 9) < 0.05);
   }
 });
 
-function repeatedLines(count: number, numbered = true) {
+function repeatedLines(count: number, interval = 1) {
   const entries = Object.fromEntries(readZipArchiveEntries(readFileSync(new URL("line-number-next-paragraphs-count1.docx", fixtures))));
   const properties = '<w:pPr><w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="exact"/></w:pPr>';
   const run = '<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>Alpha</w:t></w:r>';
-  entries["word/document.xml"] = new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${`<w:p>${properties}${run}</w:p>`.repeat(count)}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/>${numbered ? '<w:lnNumType w:countBy="1" w:start="0" w:restart="newPage" w:distance="180"/>' : ""}</w:sectPr></w:body></w:document>`);
+  entries["word/document.xml"] = new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${`<w:p>${properties}${run}</w:p>`.repeat(count)}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/><w:lnNumType w:countBy="${interval}" w:start="0" w:restart="newPage" w:distance="180"/></w:sectPr></w:body></w:document>`);
   return createStoredZipArchive(entries);
 }
-for (const route of ["command", "sync"] as const) for (const count of [12, 40])
-it(`right-aligns two-digit labels and restarts on natural overflow (${route}, ${count} lines)`, async () => {
-  const pdf = await convert(repeatedLines(count), route), plain = await convert(repeatedLines(count, false), route);
+for (const route of ["command", "sync"] as const) for (const [count, interval] of [[12, 1], [40, 1], [12, 2], [40, 5], [12, 0]] as const)
+it(`right-aligns two-digit labels and restarts on natural overflow (${route}, ${count} lines, interval ${interval})`, async () => {
+  const pdf = await convert(repeatedLines(count, interval), route), plain = await convert(repeatedLines(count, 0), route);
   assert.equal(pdf.pageCount, count === 12 ? 1 : 2);
   assert.equal(pdf.pageCount, plain.pageCount);
   let total = 0;
   for (let index = 0; index < pdf.pageCount; index++) {
     const glyphs = pdf.getPage(index).evaluateDisplayList().glyphs, body = glyphs.filter(glyph => glyph.matrix[4] >= 89), numbers = glyphs.filter(glyph => glyph.matrix[4] < 89);
-    const geometry = (glyph: PdfPlacedGlyph) => [glyph.unicode, glyph.matrix, glyph.bbox, glyph.advanceWidth, glyph.fontName, glyph.fontSize, glyph.color];
     assert.deepEqual(body.map(geometry), plain.getPage(index).evaluateDisplayList().glyphs.map(geometry));
     const baselines = [...new Set(body.map(glyph => glyph.baselineY))];
-    assert.equal(numbers.map(glyph => glyph.unicode).join(""), baselines.map((_, line) => String(line + 1)).join(""));
+    assert.equal(numbers.map(glyph => glyph.unicode).join(""), baselines.flatMap((_, line) => interval && (line + 1) % interval === 0 ? [String(line + 1)] : []).join(""));
     for (const [line, baseline] of baselines.entries()) {
       const label = numbers.filter(glyph => glyph.baselineY === baseline);
+      if (!interval || (line + 1) % interval) { assert.equal(label.length, 0); continue; }
       assert.equal(label.map(glyph => glyph.unicode).join(""), String(line + 1));
       const last = label.at(-1)!;
       assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - 81) < 0.05);
@@ -87,14 +94,14 @@ it(`right-aligns two-digit labels and restarts on natural overflow (${route}, ${
   }
   assert.equal(total, count);
 });
-for (const route of ["file", "async"] as const) it(`paints physical hard-break lines through ${route}`, async () => {
-  const pdf = await convert(readFileSync(new URL("line-number-next-hardbreaks-count1.docx", fixtures)), route);
-  checkGlyphs(pdf.getPage(0).evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-next-hardbreaks-count1.docx")!.pages[0]!.numbers, pdf.getPage(0).height, 0.11);
+for (const route of ["file", "async"] as const) it(`paints interval labels through ${route}`, async () => {
+  const pdf = await convert(readFileSync(new URL("line-number-options-next-count2-start0-newPage.docx", fixtures)), route);
+  checkGlyphs(pdf.getPage(0).evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-options-next-count2-start0-newPage.docx")!.pages[0]!.numbers, pdf.getPage(0).height, 0.11);
 });
 
 for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
 it(`retains bounded I/O and atomic line-number publication (${route}, ${failure})`, async () => {
-  const source = readFileSync(new URL("line-number-next-hardbreaks-count1.docx", fixtures));
+  const source = readFileSync(new URL("line-number-options-next-count2-start0-newPage.docx", fixtures));
   // Spill enough pages to reach the injected eighth-write failure; reject small inputs before spilling.
   const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(failure === "input limit" ? 0 : defaultStorageCacheBytes + 256 * 1024)});
   const fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
@@ -136,7 +143,7 @@ it(`retains bounded I/O and atomic line-number publication (${route}, ${failure}
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/output/input.pdf"), saved);
     else {
       const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf")), page = pdf.getPage(0);
-      checkGlyphs(page.evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-next-hardbreaks-count1.docx")!.pages[0]!.numbers, page.height, 0.11);
+      checkGlyphs(page.evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-options-next-count2-start0-newPage.docx")!.pages[0]!.numbers, page.height, 0.11);
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "output"]);

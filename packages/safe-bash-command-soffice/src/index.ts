@@ -1999,9 +1999,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // Match retained layout: minimum leading is above the natural line,
         // while exact line boxes use a four-fifths ascent.
         y -= extraAbove + baselineOffset;
-        if (!block.pagePosition && block.pageSize?.lineNumberDistance !== undefined) {
-          const label = String(++lineNumber), font = runFont("Arial");
-          page.drawText(label, {x: left() - block.pageSize.lineNumberDistance - Math.round(font.widthOfTextAtSize(label, 12) * 20) / 20, y, size: 12, font, color: rgb(0, 0, 0)});
+        if (!block.pagePosition && block.pageSize?.lineNumbering && ++lineNumber % block.pageSize.lineNumbering.interval === 0) {
+          const label = String(lineNumber), font = runFont("Arial");
+          page.drawText(label, {x: left() - block.pageSize.lineNumbering.distance - Math.round(font.widthOfTextAtSize(label, 12) * 20) / 20, y, size: 12, font, color: rgb(0, 0, 0)});
         }
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
         const lineLeft = left() + (block.direction === "rtl" ? block.indent?.right ?? 0 : lineIndent(lineIndex === 0)) + (alignment === "center" || alignment === "right" ? (lineWidth(lineIndex === 0) - (shaped?.width ?? lineWidths[lineIndex]!)) / (alignment === "center" ? 2 : 1) : 0);

@@ -62,7 +62,7 @@ async function check(input: Uint8Array, route: Route, height: number) {
   let right = target[0]!.matrix[4];
   for (const rect of rects) {
     close(rect.x, right, "continuous background");
-    close(792 - rect.y - rect.height, route === "sync" ? 83 : 72, "background top");
+    close(792 - rect.y - rect.height, 72, "background top");
     close(rect.height, height, "full portion height");
     right = rect.x + rect.width;
   }
@@ -79,9 +79,8 @@ for (const kind of ["shading", "highlight"]) it(`paints the full positioned tabl
     assert.equal(glyph.fontSize, 12);
     assert.equal(glyph.fontName, "LiberationSans");
     close(glyph.matrix[4], sample.origins[index]![0]!, `glyph ${index} reference x`, 0.15);
-    // Preserve the buffered route’s existing 11pt table / 14pt body offsets;
-    // background painting must not change either paragraph’s placement.
-    close(792 - glyph.baselineY, sample.origins[index]![1]! + (route === "sync" ? index < 18 ? 11 : 14 : 0), `glyph ${index} reference baseline`);
+    // The buffered route retains its separate following-paragraph gap.
+    close(792 - glyph.baselineY, sample.origins[index]![1]! + (route === "sync" && index >= 18 ? 14 : 0), `glyph ${index} reference baseline`);
   });
 });
 

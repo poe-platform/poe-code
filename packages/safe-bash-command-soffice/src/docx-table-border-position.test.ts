@@ -44,8 +44,8 @@ it(`retains positioned table border bounds: ${sample.name} (${route})`, async ()
   page.glyphs.forEach((glyph, index) => {
     const expected = sample.glyphs[index]!;
     close(glyph.matrix[4], expected.origin[0]!, `glyph ${index} x`, 0.15);
-    // Preserve the buffered renderer's existing table/body placement offsets.
-    close(792 - glyph.baselineY, expected.origin[1]! + (route === "sync" ? index < 18 ? 11 : 14 : 0), `glyph ${index} baseline`, 0.001);
+    // The buffered renderer's following-paragraph gap is independent of table placement.
+    close(792 - glyph.baselineY, expected.origin[1]! + (route === "sync" && index >= 18 ? 14 : 0), `glyph ${index} baseline`, 0.001);
     assert.equal(glyph.fontSize, expected.size);
     assert.equal(glyph.fontName, "LiberationSans");
   });
@@ -56,7 +56,7 @@ it(`retains positioned table border bounds: ${sample.name} (${route})`, async ()
     assert.deepEqual(path.dashArray ?? [], sample.name.includes("dotted") ? [0.5, 1] : []);
     assert.equal(path.dashPhase ?? 0, 0);
     assert.equal(path.lineCap ?? 0, 0);
-    const points = path.segments.flatMap(s => "x" in s ? [[s.x, 792 - s.y - (route === "sync" ? 11 : 0)]] : []);
+    const points = path.segments.flatMap(s => "x" in s ? [[s.x, 792 - s.y]] : []);
     const bounds = [Math.min(...points.map(p => p[0]!)), Math.min(...points.map(p => p[1]!)), Math.max(...points.map(p => p[0]!)), Math.max(...points.map(p => p[1]!))];
     bounds.forEach((value, edge) => close(value, sample.paths[index]!.rect[edge]!, `border ${index} edge ${edge}`));
   });

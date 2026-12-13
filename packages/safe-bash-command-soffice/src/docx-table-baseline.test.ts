@@ -4,9 +4,17 @@ import {it} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, createStoredZipArchive} from "./index.js";
+import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
 
-async function convert(input: Uint8Array) {
+async function convert(input: Uint8Array, route: "command" | "sync") {
+  if (route === "sync") {
+    const original = input.slice(), files = new Map([["/input.docx", input]]);
+    const result = runSofficeCliSync(["--headless", "--convert-to", "pdf", "/input.docx"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(files.get("/input.docx"), original);
+    const pdf = PdfDocument.load(files.get("/input.pdf")!);
+    return Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).evaluateDisplayList());
+  }
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/input.docx", input);
@@ -21,10 +29,11 @@ async function convert(input: Uint8Array) {
   } finally {await fs.destroy();}
 }
 
-it("preserves zero-margin cell geometry when paragraph baselines follow font ascent", async () => {
+for (const route of ["command", "sync"] as const)
+it(`preserves zero-margin cell geometry when paragraph baselines follow font ascent (${route})`, async () => {
   const pages = [];
   for (const name of ["paragraph-baseline-control", "table-first-baseline", "table-after-baseline"]) {
-    const result = await convert(new Uint8Array(await readFile(new URL(`./fixtures/${name}.docx`, import.meta.url))));
+    const result = await convert(new Uint8Array(await readFile(new URL(`./fixtures/${name}.docx`, import.meta.url))), route);
     assert.equal(result.length, 1);
     pages.push(result[0]!);
   }
@@ -41,10 +50,11 @@ it("preserves zero-margin cell geometry when paragraph baselines follow font asc
   assert.ok(Math.abs(first.glyphs[0]!.baselineY - after.glyphs[11]!.baselineY - 12.65) < 0.001);
 });
 
-for (const rule of ["exact", "atLeast"]) it(`preserves cell padding, alignment and multiline layout with ${rule} row height`, async () => {
+for (const route of ["command", "sync"] as const)
+for (const rule of ["exact", "atLeast"]) it(`preserves cell padding, alignment and multiline layout with ${rule} row height (${route})`, async () => {
   const row = `<w:tr><w:trPr><w:trHeight w:val="${rule === "exact" ? 1200 : 200}" w:hRule="${rule}"/></w:trPr>${["top", "center", "bottom"].map(alignment => `<w:tc><w:tcPr><w:shd w:fill="FFFFFF"/><w:tcMar><w:top w:w="80"/><w:bottom w:w="120"/></w:tcMar><w:vAlign w:val="${alignment}"/></w:tcPr><w:p><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>A</w:t><w:br/><w:t>B</w:t></w:r></w:p></w:tc>`).join("")}</w:tr>`;
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>${row.repeat(12)}</w:tbl><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`)});
-  const pages = await convert(input);
+  const pages = await convert(input, route);
   assert.equal(pages.length, rule === "exact" ? 2 : 1);
   assert.equal(pages.flatMap(page => page.glyphs).map(g => g.unicode).join(""), "ABABAB".repeat(12));
   for (const page of pages) {

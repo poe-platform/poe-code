@@ -16,7 +16,7 @@ function document(borders: string | undefined, rows = 2, header = false, styleBo
 }
 
 for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const) {
-  const top = mode === "sync" ? 720 : 731;
+  const top = 731;
   async function convert(input: Uint8Array) {
     const previous = new TextEncoder().encode("existing PDF"), files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]), fs = createMemoryFuseFileSystem();
     for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);

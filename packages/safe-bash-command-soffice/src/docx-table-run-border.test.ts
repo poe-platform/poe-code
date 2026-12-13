@@ -48,9 +48,8 @@ for (const reference of references.filter(value => route === "command" || route 
     assert.equal(glyphs.map(g => g.unicode).join(""), expected.map(g => g.text).join(""));
     for (const [index, glyph] of glyphs.entries()) {
       const target = expected[index]!;
-      // The sync renderer already places this table 11pt lower and retains
-      // its separate 3pt after-table gap. Keep those unrelated origins intact.
-      const originOffset = route === "sync" ? (index >= expected.findIndex(g => g.text === "S") ? 14 : 11) : 0;
+      // The buffered renderer retains its separate following-paragraph gap.
+      const originOffset = route === "sync" && index >= expected.findIndex(g => g.text === "S") ? 14 : 0;
       assert.ok(Math.abs(glyph.matrix[4] - target.x) < 0.3, `${index} ${target.text} x: ${glyph.matrix[4]} vs ${target.x}`);
       assert.ok(Math.abs(792 - glyph.baselineY - originOffset - target.y) < 0.06, `${index} ${target.text} y: ${792 - glyph.baselineY} vs ${target.y}`);
       assert.ok(Math.abs(glyph.fontSize / glyph.matrix[0] - target.size) < 0.01, "unscaled font size");
@@ -64,7 +63,7 @@ for (const reference of references.filter(value => route === "command" || route 
         assert.equal(path.lineCap ?? 0, 0);
         assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 1});
         assert.equal(path.strokeWidth, reference.paths[0]!.width);
-        const points = path.segments.flatMap(segment => "x" in segment ? [[segment.x, 792 - segment.y - (route === "sync" ? 11 : 0)]] : []);
+        const points = path.segments.flatMap(segment => "x" in segment ? [[segment.x, 792 - segment.y]] : []);
         if (reference.paths[0]!.dash) {
           const rect = [Math.min(...points.map(p => p[0]!)), Math.min(...points.map(p => p[1]!)), Math.max(...points.map(p => p[0]!)), Math.max(...points.map(p => p[1]!))];
           rect.forEach((value, edge) => assert.ok(Math.abs(value - reference.paths[index]!.rect[edge]!) < 0.3, `border side ${index} edge ${edge}`));

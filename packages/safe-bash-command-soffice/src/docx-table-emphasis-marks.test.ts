@@ -52,10 +52,9 @@ it(`retains DOCX table character emphasis ${sample.name} (${route})`, async () =
   const {glyphs, paths} = await convert(input, route);
   assert.equal(glyphs.map(g => g.unicode).join(""), "Before HH HH AfterSecond body paragraph.");
   const marked = glyphs.filter(g => g.unicode === "H"), next = glyphs.find(g => g.unicode === "S")!;
-  // The buffered renderer already places the plain table 11pt lower and the
-  // following paragraph 14pt lower. Preserve those unrelated controls.
-  const tableOffset = route === "sync" ? 11 : 0, nextOffset = route === "sync" ? 14 : 0;
-  close(792 - marked[0]!.baselineY - tableOffset, sample.bodyY, "first baseline", 0.051);
+  // The buffered renderer retains its separate following-paragraph gap.
+  const nextOffset = route === "sync" ? 14 : 0;
+  close(792 - marked[0]!.baselineY, sample.bodyY, "first baseline", 0.051);
   close(792 - next.baselineY - nextOffset, sample.nextY, "next paragraph baseline", 0.051);
   for (const [index, glyph] of marked.entries()) {
     assert.equal(glyph.fontSize, sample.size);
@@ -64,7 +63,7 @@ it(`retains DOCX table character emphasis ${sample.name} (${route})`, async () =
   const marks = paths.filter(p => p.fillColor?.r === 0 && p.fillColor.g === 0 && p.fillColor.b === 0);
   assert.equal(marks.length, sample.marks.length, "one mark per visible glyph, none over spaces or resets");
   for (const [index, mark] of marks.entries()) {
-    const points = mark.segments.flatMap(segment => "x" in segment ? [[segment.x, 792 - segment.y - tableOffset]] : []);
+    const points = mark.segments.flatMap(segment => "x" in segment ? [[segment.x, 792 - segment.y]] : []);
     const bounds = [Math.min(...points.map(p => p[0]!)), Math.min(...points.map(p => p[1]!)), Math.max(...points.map(p => p[0]!)), Math.max(...points.map(p => p[1]!))];
     for (let edge = 0; edge < 4; edge++) close(bounds[edge]!, sample.marks[index]![edge]!, "mark ink bounds", 0.2);
     assert.equal(mark.segments.filter(s => s.kind === "close").length, sample.name === "circle" ? 2 : 1, "circle has an open center");

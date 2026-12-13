@@ -59,7 +59,7 @@ for (const variant of ["plain", "direct", "off", "inherited", "reset", "small"])
     assert.equal(page.extractText().split("HH HH").length, 2, "authored text occurs once");
     assert.ok(Math.abs(glyphs[7]!.matrix[4] - 128.8) < 0.11);
     // Preserve the buffered renderer's separately tracked plain table pitch.
-    assert.equal(glyphs[7]!.baselineY, (variant === "small" ? 708.75 : 697.45) - (route === "sync" ? 11 : 0));
+    assert.equal(glyphs[7]!.baselineY, (variant === "small" ? 708.75 : 697.45));
     assert.ok(Math.abs(glyphs[18]!.baselineY - ((variant === "small" ? 682.9 : 669.1) - (route === "sync" ? 14 : 0))) < 0.002);
     const bytes = page.getRawContentStream(), lexer = new CosByteLexer(bytes), operators: string[] = [];
     for (let token = lexer.nextToken(); token; token = lexer.nextToken()) if (token.kind === "keyword") operators.push(token.value);

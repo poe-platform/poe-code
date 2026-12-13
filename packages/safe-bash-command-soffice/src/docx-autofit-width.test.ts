@@ -2,21 +2,22 @@ import assert from "node:assert/strict";
 import {it} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 
 // Reduced from recorded Matbee LibreOffice WASM 2.7.2 inputs. The reference
 // scales complete grid ratios to tblW for omitted, autofit and fixed layouts.
-function fixture(layout: string, widths: number[] | undefined, total?: number, type = "dxa", cells: (number | undefined)[] = widths?.length ? widths : [80, 160]) {
+function fixture(layout: string, widths: number[] | undefined, total?: number, type = "dxa", cells: (number | undefined)[] = widths?.length ? widths : [80, 160], page = [612, 90, 90]) {
   return createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
     `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr>` +
-    `${total === undefined ? "" : `<w:tblW w:type="${type}" w:w="${total * 20}"/>`}${layout ? `<w:tblLayout w:type="${layout}"/>` : ""}` +
+    `${total === undefined ? "" : `<w:tblW w:type="${type}" w:w="${type === "pct" ? total : total * 20}"/>`}${layout ? `<w:tblLayout w:type="${layout}"/>` : ""}` +
     `<w:tblCellMar>${["top", "left", "bottom", "right"].map(side => `<w:${side} w:type="dxa" w:w="0"/>`).join("")}</w:tblCellMar></w:tblPr>` +
     (widths ? `<w:tblGrid>${widths.map(width => `<w:gridCol w:w="${width * 20}"/>`).join("")}</w:tblGrid>` : "") +
     [1, 2].map(row => `<w:tr><w:trPr><w:trHeight w:val="2000" w:hRule="exact"/></w:trPr>` +
       ["CCFFFF", "FFDDCC"].map((fill, col) => `<w:tc><w:tcPr>${row === 1 && cells[col] !== undefined ? `<w:tcW w:type="dxa" w:w="${cells[col]! * 20}"/>` : row === 2 ? `<w:tcW w:type="dxa" w:w="0"/>` : ""}<w:shd w:val="clear" w:fill="${fill}"/></w:tcPr>` +
         `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>Row ${row} cell ${col + 1}</w:t></w:r></w:p></w:tc>`).join("") + `</w:tr>`).join("") +
-    `</w:tbl><w:p/><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800"/></w:sectPr></w:body></w:document>`
+    `</w:tbl><w:p/><w:sectPr><w:pgSz w:w="${page[0]! * 20}" w:h="15840"/><w:pgMar w:top="1440" w:right="${page[2]! * 20}" w:bottom="1440" w:left="${page[1]! * 20}"/></w:sectPr></w:body></w:document>`
   )});
 }
 
@@ -44,13 +45,13 @@ async function convert(input: Uint8Array, route = "command", valid = true) {
   } finally {await fs.destroy();}
 }
 
-function check(display: NonNullable<Awaited<ReturnType<typeof convert>>>, widths: readonly number[]) {
+function check(display: NonNullable<Awaited<ReturnType<typeof convert>>>, widths: readonly number[], left = 90) {
   assert.equal(display.glyphs.map(glyph => glyph.unicode).join("").split(" ").join(""), "Row1cell1Row1cell2Row2cell1Row2cell2");
   assert.ok(display.glyphs.every(glyph => glyph.fontSize === 12));
   const rectangles = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
   assert.deepEqual(rectangles, [620, 520].flatMap(y => [
-    {kind: "rect", x: 90, y, width: widths[0], height: 100},
-    {kind: "rect", x: 90 + widths[0]!, y, width: widths[1], height: 100}
+    {kind: "rect", x: left, y, width: widths[0], height: 100},
+    {kind: "rect", x: left + widths[0]!, y, width: widths[1], height: 100}
   ]));
   assert.deepEqual(display.paths.map(path => path.fillColor && [path.fillColor.r, path.fillColor.g, path.fillColor.b].map(value => Number(value.toFixed(6)))), [
     [0.8, 1, 1], [1, 0.866667, 0.8],
@@ -75,7 +76,7 @@ it("rejects incomplete automatic grids without replacing an existing PDF", async
   await convert(fixture("autofit", [120], 360), "command", false);
 });
 
-for (const type of ["auto", "pct", "nil"]) it(`does not interpret ${type} table widths as dxa`, async () => {
+for (const type of ["auto", "nil"]) it(`does not interpret ${type} table widths as dxa`, async () => {
   check((await convert(fixture("autofit", [80, 160], 360, type)))!, [80, 160]);
 });
 
@@ -101,10 +102,10 @@ it(`rejects incomplete cell ratios without inventing equal columns (${route}, ${
   await convert(fixture("autofit", undefined, 360, "dxa", cells), route, false);
 });
 
-for (const failure of ["input limit", "output limit", "cancel"] as const)
-it(`preserves gridless source and existing output on ${failure}`, async () => {
+for (const type of ["dxa", "pct"]) for (const failure of ["input limit", "output limit", "cancel"] as const)
+it(`preserves ${type} gridless source and existing output on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = fixture("fixed", undefined), previous = new TextEncoder().encode("Existing PDF"), reason = new Error("cancel gridless table PDF");
+  const input = fixture("fixed", undefined, type === "pct" ? 2500 : undefined, type), previous = new TextEncoder().encode("Existing PDF"), reason = new Error("cancel gridless table PDF");
   try {
     await writeFuseFile(fs, "/input.docx", input);
     await writeFuseFile(fs, "/input.pdf", previous);
@@ -116,6 +117,59 @@ it(`preserves gridless source and existing output on ${failure}`, async () => {
       error => failure === "cancel" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
+  } finally {await fs.destroy();}
+});
+
+// Recorded Matbee LibreOffice WASM 2.7.2 totals: 108, 216, 324, 432, 432pt.
+// OOXML stores percentages in fiftieths of a percent; values above 100% clamp.
+for (const route of ["command", "sync"]) for (const layout of ["", "autofit", "fixed"])
+for (const [percent, widths] of [[1250, [36, 72]], [2500, [72, 144]], [3750, [108, 216]], [5000, [144, 288]], [6000, [144, 288]]] as const)
+it(`resolves percentage table width (${route}, ${layout || "omitted"}, ${percent})`, async () => {
+  const display = (await convert(fixture(layout, [80, 160], percent, "pct"), route))!;
+  check(display, widths);
+  const firstCell = display.glyphs.filter(glyph => glyph.matrix[4] < 90 + widths[0] && glyph.baselineY > 620);
+  assert.equal(new Set(firstCell.map(glyph => glyph.baselineY)).size, percent === 1250 ? 2 : 1);
+});
+
+for (const route of ["command", "sync", "async", "file"])
+it(`uses the actual page and margins for percentage tables (${route})`, async () => {
+  const page = [720, 72, 48]; // 600pt text area, rather than the recorded 432pt.
+  check((await convert(fixture("fixed", [80, 160], 2500, "pct", undefined, page), route))!, [100, 200], 72);
+  await convert(fixture("fixed", [80, 160], NaN, "pct", undefined, page), route, false);
+});
+
+for (const cells of [[80, 160], [undefined, undefined]])
+it(`applies a percentage total without a grid (${cells})`, async () => {
+  check((await convert(fixture("autofit", undefined, 2500, "pct", cells)))!, cells[0] ? [72, 144] : [108, 108]);
+});
+
+for (const cancel of [false, true]) it(`keeps percentage table storage bounded and releases retained pages (cancel=${cancel})`, async t => {
+  const input = fixture("fixed", [80, 160], 1250, "pct"), previous = new TextEncoder().encode("Existing PDF");
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancel percentage table");
+  const stores = new Set<PagedStorage>(); let writes = 0;
+  const {read, write, close} = PagedStorage.prototype;
+  t.mock.method(PagedStorage.prototype, "read", async function(this: PagedStorage, position: number, length: number) {
+    assert.ok(length <= 16384); return read.call(this, position, length);
+  });
+  t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
+    stores.add(this); writes++; assert.ok(bytes.length <= 16384);
+    if (cancel) controller.abort(reason);
+    return write.call(this, position, bytes);
+  });
+  t.mock.method(PagedStorage.prototype, "close", async function(this: PagedStorage) {
+    await close.call(this); stores.delete(this);
+  });
+  try {
+    await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
+    const operation = runSofficeFileCli(["--convert-to", "pdf", "/input.docx"], {filesystem: fs, signal: controller.signal,
+      stdout: {async write() {}}, stderr: {async write() {}}});
+    if (cancel) await assert.rejects(operation, error => error === reason);
+    else assert.equal((await operation).exitCode, 0);
+    assert.ok(writes > 0); assert.equal(stores.size, 0);
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+    if (cancel) assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    else check(PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList(), [36, 72]);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally {await fs.destroy();}
 });

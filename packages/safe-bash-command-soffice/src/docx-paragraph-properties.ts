@@ -102,6 +102,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     // Only the default paragraph style's left alignment has the compatibility exception.
     if (tableAlignment !== undefined && (alignment === undefined || isDefaultStyle && alignment === "left" && !overrideTableStyleJustification)) alignment = tableAlignment;
     alignment = directAlignment ?? alignment ?? defaultAlignment;
+    alignment = alignment === "start" ? "left" : alignment === "end" ? "right" : alignment;
     rtl ??= defaultRtl;
     if (rtl) alignment = alignment === "right" ? "left" : alignment === undefined || alignment === "left" ? "right" : alignment;
     const levelIndent = indentation(numberingLevel);

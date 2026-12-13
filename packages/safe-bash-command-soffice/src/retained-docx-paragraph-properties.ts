@@ -172,6 +172,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     if (tableAlignment !== undefined && (alignment === undefined || isDefaultStyle && alignment === "left" && !overrideTableStyleJustification))
       alignment = tableAlignment === 1n ? "center" : tableAlignment === 2n ? "right" : tableAlignment === 3n ? "both" : "left";
     alignment = directAlignment ?? alignment ?? defaultAlignment;
+    alignment = alignment === "start" ? "left" : alignment === "end" ? "right" : alignment;
     if (rtl ?? defaultRtl) {
       await directions.set(BigInt(paragraph.first), 1n);
       // Writer reverses paragraph justification in an RTL context.

@@ -10,6 +10,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 
 import {docxTableBorderLines} from "./docx-table-borders.js";
 import dottedReference from "./fixtures/docx-cell-dotted/reference.json" with {type: "json"};
+import dashedReference from "./fixtures/docx-cell-dashed/reference.json" with {type: "json"};
 
 const sides = ["top", "right", "bottom", "left"];
 
@@ -81,9 +82,10 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
     }
   });
   // Recorded Matbee LibreOffice WASM 2.7.2 vectors, including the blue shared-edge winners.
-  it(`matches all ten recorded dotted cell borders (${mode})`, async () => {
-    for (const [name, expected] of Object.entries(dottedReference)) {
-      const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-cell-dotted/${name}.docx`, import.meta.url)));
+  for (const style of ["dotted", "dashed"] as const)
+  it(`matches all ten recorded ${style} cell borders (${mode})`, async () => {
+    for (const [name, expected] of Object.entries(style === "dotted" ? dottedReference : dashedReference)) {
+      const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-cell-${style}/${name}.docx`, import.meta.url)));
       const result = await convert(input);
       assert.equal(result.exitCode, 0, `${name}: ${result.stderr}`);
       const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
@@ -100,7 +102,7 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
         bounds.forEach((value, coordinate) => assert.ok(Math.abs(value - want.bounds[coordinate]!) <= 0.051, `${name} path ${index}: ${bounds}`));
         assert.equal(path.strokeWidth, want.width);
         assert.deepEqual([path.strokeColor!.r, path.strokeColor!.g, path.strokeColor!.b].map(c => Math.round(c * 255)), want.color);
-        assert.deepEqual(path.dashArray ?? [], want.dotted ? [0.5, 1] : []);
+        assert.deepEqual(path.dashArray ?? [], ("dotted" in want ? want.dotted : want.dashed) ? style === "dotted" ? [0.5, 1] : [8, 2.5] : []);
       });
     }
   });
@@ -155,9 +157,10 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
     }
   });
 
-  it(`keeps double table components around a dotted cell override (${mode})`, async () => {
+  for (const style of ["dotted", "dashed"] as const)
+  it(`keeps double table components around a ${style} cell override (${mode})`, async () => {
     const edges = ["top", "bottom", "left", "right", "insideH", "insideV"].map(edge => `<w:${edge} w:val="double" w:sz="16" w:color="006699"/>`).join("");
-    const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblBorders>${edges}</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="1800" w:hRule="exact"/></w:trPr>${["A", "B"].map((text, column) => `<w:tc><w:tcPr>${column ? "" : '<w:tcBorders><w:top w:val="dotted" w:sz="24" w:color="CC3300"/></w:tcBorders>'}</w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`).join("")}</w:tr></w:tbl></w:body></w:document>`)});
+    const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblBorders>${edges}</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="1800" w:hRule="exact"/></w:trPr>${["A", "B"].map((text, column) => `<w:tc><w:tcPr>${column ? "" : `<w:tcBorders><w:top w:val="${style}" w:sz="24" w:color="CC3300"/></w:tcBorders>`}</w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`).join("")}</w:tr></w:tbl></w:body></w:document>`)});
     const result = await convert(input);
     assert.equal(result.exitCode, 0, result.stderr);
     const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
@@ -167,7 +170,7 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
     const red = paths.filter(path => path.strokeColor?.r === 0.8);
     assert.equal(red.length, 1);
     assert.equal(red[0]!.strokeWidth, 3);
-    assert.deepEqual(red[0]!.dashArray, [0.5, 1]);
+    assert.deepEqual(red[0]!.dashArray, (style === "dotted" ? [0.5, 1] : [8, 2.5]));
     const blue = paths.filter(path => path.strokeColor?.b === 0.6);
     assert.equal(blue.length, 11);
     assert.ok(blue.every(path => path.strokeWidth === 2 && !(path.dashArray?.length)));
@@ -183,10 +186,11 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
     }
   });
 
-  it(`uses dotted conflict weights for shared-row clearance (${mode})`, async () => {
+  for (const style of ["dotted", "dashed"] as const)
+  it(`uses ${style} conflict weights for shared-row clearance (${mode})`, async () => {
     for (const [first, second, width, color] of [
-      [["CC3300", 24, "dotted"], ["006699", 4, "single"], 0.5, {r: 0, g: 0.4, b: 0.6}],
-      [["CC3300", 24, "dotted"], ["006699", 4, "dotted"], 3, {r: 0.8, g: 0.2, b: 0}]
+      [["CC3300", 24, style], ["006699", 4, "single"], 0.5, {r: 0, g: 0.4, b: 0.6}],
+      [["CC3300", 24, style], ["006699", 4, style], 3, {r: 0.8, g: 0.2, b: 0}]
     ] as const) {
       const result = await convert(sharedBorderDocument("horizontal", first, second));
       assert.equal(result.exitCode, 0, result.stderr);
@@ -195,13 +199,14 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
       assert.equal(paths.length, 1);
       assert.equal(paths[0]!.strokeWidth, width);
       assert.deepEqual(paths[0]!.strokeColor, color);
-      assert.deepEqual(paths[0]!.dashArray ?? [], width === 3 ? [0.5, 1] : []);
+      assert.deepEqual(paths[0]!.dashArray ?? [], width === 3 ? (style === "dotted" ? [0.5, 1] : [8, 2.5]) : []);
       assert.ok(display.glyphs.slice(11).every(g => Math.abs(792 - g.baselineY - 178.25 - width) < 0.002));
     }
   });
 
-  it(`keeps dotted multirow phases, fills, clipping and explicit resets (${mode})`, async () => {
-    const cell = (row: number, column: number) => `<w:tc><w:tcPr><w:tcBorders><w:left w:val="${column ? "nil" : "dotted"}" w:sz="24" w:color="CC3300"/><w:right w:val="${column ? "none" : "dotted"}" w:sz="24" w:color="CC3300"/>${row === 1 ? '<w:top w:val="dotted" w:sz="4" w:color="008000"/>' : ""}</w:tcBorders><w:shd w:fill="FFFF00"/></w:tcPr><w:p><w:r><w:t>Row${row}</w:t><w:br/><w:t>Clipped</w:t><w:br/><w:t>Outside</w:t></w:r></w:p></w:tc>`;
+  for (const style of ["dotted", "dashed"] as const)
+  it(`keeps ${style} multirow phases, fills, clipping and explicit resets (${mode})`, async () => {
+    const cell = (row: number, column: number) => `<w:tc><w:tcPr><w:tcBorders><w:left w:val="${column ? "nil" : style}" w:sz="24" w:color="CC3300"/><w:right w:val="${column ? "none" : style}" w:sz="24" w:color="CC3300"/>${row === 1 ? `<w:top w:val="${style}" w:sz="4" w:color="008000"/>` : ""}</w:tcBorders><w:shd w:fill="FFFF00"/></w:tcPr><w:p><w:r><w:t>Row${row}</w:t><w:br/><w:t>Clipped</w:t><w:br/><w:t>Outside</w:t></w:r></w:p></w:tc>`;
     const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblBorders><w:right w:val="single" w:sz="4" w:color="006699"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>${[0, 1, 2].map(row => `<w:tr><w:trPr><w:trHeight w:val="500" w:hRule="exact"/></w:trPr>${cell(row, 0)}${cell(row, 1)}</w:tr>`).join("")}</w:tbl><w:p><w:r><w:t>After</w:t></w:r></w:p></w:body></w:document>`)});
     const result = await convert(input);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -212,9 +217,10 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
     assert.equal(red.length, 6);
     for (const path of red) {
       assert.equal(path.strokeWidth, 3);
-      assert.deepEqual(path.dashArray, [0.5, 1]);
+      assert.deepEqual(path.dashArray, (style === "dotted" ? [0.5, 1] : [8, 2.5]));
     }
-    assert.deepEqual(red.map(path => path.dashPhase ?? 0), [0, 0, 1, 0, 0.5, 0.5]);
+    // 25pt rows; the shared vertical starts another 0.5pt below the horizontal junction.
+    assert.deepEqual(red.map(path => path.dashPhase ?? 0), style === "dotted" ? [0, 0, 1, 0, 0.5, 0.5] : [0, 0, 4, 4.5, 8, 8]);
     const horizontal = strokes.find(path => path.strokeWidth === 0.5)!;
     assert.equal(page.paths.slice(0, page.paths.indexOf(horizontal)).filter(path => path.fillColor?.r === 1).length, 4, "lower-row fills precede the shared border");
     assert.equal(page.paths.filter(path => path.fillColor?.r === 1).length, 6);
@@ -224,7 +230,7 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
   });
 
   it(`rejects malformed and unsupported cell borders atomically (${mode})`, async () => {
-    for (const attributes of ['w:val="single" w:sz="0"', 'w:val="single" w:color="GG0000"', 'w:val="double"', 'w:val="dashed"']) {
+    for (const attributes of ['w:val="single" w:sz="0"', 'w:val="single" w:color="GG0000"', 'w:val="double"', 'w:val="dotDash"']) {
       const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tr><w:tc><w:tcPr><w:tcBorders><w:top ${attributes}/></w:tcBorders></w:tcPr><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>`)});
       const result = await convert(input);
       assert.equal(result.exitCode, 1);
@@ -267,10 +273,10 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
 
 for (const route of ["file", "command"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
-for (const style of ["single", "dotted"] as const)
+for (const style of ["single", "dotted", "dashed"] as const)
 it(`keeps ${style} cell borders bounded and atomic on ${failure} (${route})`, async t => {
   const input = style === "single" ? sharedBorderDocument("horizontal", ["CC3300", 16], ["006699", 0])
-    : new Uint8Array(await readFile(new URL("./fixtures/docx-cell-dotted/nil-all.docx", import.meta.url)));
+    : new Uint8Array(await readFile(new URL(`./fixtures/docx-cell-${style}/nil-all.docx`, import.meta.url)));
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = new TextEncoder().encode("existing PDF");
   let painted = false, largestRead = 0, largestWrite = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;

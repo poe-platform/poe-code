@@ -505,7 +505,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             ?? group?.children.find(child => child.localName === side);
           if (edge) {
             const style = attribute(edge, "val");
-            if (style !== "single" && style !== "dotted" && style !== "nil" && style !== "none") throw new Error("Unsupported DOCX cell border style");
+            if (style !== "single" && style !== "dotted" && style !== "dashed" && style !== "nil" && style !== "none") throw new Error("Unsupported DOCX cell border style");
             borders[side] = docxTableBorder(style, attribute(edge, "sz"), attribute(edge, "color")) ?? null;
           }
         }

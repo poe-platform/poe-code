@@ -13978,7 +13978,8 @@ fn cmd_magick(
                         image.resize(size, *kernel, budget.limits.max_input_bytes)?
                     }
                     PixelOp::Negate(ch, only_gray) => {
-                        let ch = ch.unwrap_or([true, true, true, image.alpha]);
+                        let mut ch = ch.unwrap_or([true, true, true, image.alpha]);
+                        ch[3] &= image.alpha;
                         for p in &mut image.pixels {
                             magick_color::negate(p, ch, *only_gray);
                         }
@@ -23906,10 +23907,6 @@ mod media_unit_tests {
                 ("-channel RGBA -negate", true, true, false),
                 ("-channel Alpha -negate", false, true, false),
             ] {
-                // Explicit alpha activation on RGB inputs is a separate behavior.
-                if !alpha && options.contains("-channel") && !options.contains("+channel") && negate_alpha {
-                    continue;
-                }
                 let mut args = vec!["input.png"];
                 args.extend(options.split_whitespace());
                 args.push("out.png");
@@ -23940,7 +23937,8 @@ mod media_unit_tests {
             ),
             (
                 &["-channel", "Alpha", "-negate"][..],
-                "0ce8bf629b193029fe1e796ec7278d8050ed9f0ae85cafa616b40b0351031816",
+                // This GIF does not declare alpha, so selecting it preserves opacity.
+                "2f98121fd9a324456349c49c7ee38d6be1883e9a78aa344057bcbd4c8a8b70ce",
             ),
             (
                 &["-channel", "R", "-negate", "+channel", "-negate"][..],

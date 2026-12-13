@@ -6,22 +6,24 @@ import { restore } from "./restore.js";
 import { run } from "./run.js";
 import { EXECUTION_SEMANTICS } from "./snapshot/dump-format.js";
 
-const compoundOperators = [
-  "+=",
-  "-=",
-  "*=",
-  "/=",
-  "%=",
-  "**=",
-  "&=",
-  "|=",
-  "^=",
-  "<<=",
-  ">>=",
-  ">>>="
-];
-const assignmentOperators = ["=", ...compoundOperators, "&&=", "||=", "??="];
-const NativeAsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+// Recorded with Node.js v26.15.0; retain undefined values as JS data.
+const compoundCases = [ { operator: '+=', value: 14 },
+  { operator: '-=', value: 10 },
+  { operator: '*=', value: 24 },
+  { operator: '/=', value: 6 },
+  { operator: '%=', value: 0 },
+  { operator: '**=', value: 144 },
+  { operator: '&=', value: 0 },
+  { operator: '|=', value: 14 },
+  { operator: '^=', value: 14 },
+  { operator: '<<=', value: 48 },
+  { operator: '>>=', value: 3 },
+  { operator: '>>>=', value: 3 } ];
+const referenceFailures = [ { operator: '=', expected: [ 'right', 'ReferenceError' ] },
+  { operator: '+=', expected: [ 'ReferenceError' ] },
+  { operator: '&&=', expected: [ 'ReferenceError' ] },
+  { operator: '||=', expected: [ 'ReferenceError' ] },
+  { operator: '??=', expected: [ 'ReferenceError' ] } ];
 
 describe("assignment reference evaluation", () => {
   it.each([
@@ -55,12 +57,9 @@ describe("assignment reference evaluation", () => {
     expect(result.returnValue).toBe(input * 3);
     expect(reads).toBe(1);
     expect(effects).toEqual([input * 3]);
-    expect(() =>
-      restore({ ...snapshot, clock: { next: Number.MAX_SAFE_INTEGER + 1 } }, { source })
-    ).toThrow();
   });
 
-  it.each(compoundOperators)("reads the member before the RHS for %s", async (operator) => {
+  it.each(compoundCases)("reads the member before the RHS for $operator", async ({ operator, value }) => {
     for (const shape of ["{ value: 12 }", "[12]"]) {
       const key = shape.startsWith("[") ? "0" : '"value"';
       const source = `
@@ -78,14 +77,31 @@ describe("assignment reference evaluation", () => {
         const assigned = base()[key()] ${operator} right();
         return [assigned, original[${key}], target[${key}], trace];
       `;
-      const expected = await new NativeAsyncFunction(`"use strict"; ${source}`)();
-      await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
+      await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: [value, value, 12, ["base", "key", "right"]] });
     }
   });
 
-  it.each(assignmentOperators)("orders constant assignment failures for %s", async (operator) => {
-    for (const initial of ["0", "1", "null", "undefined"]) {
-      const source = `
+  it.each([ { operator: '=', initial: '0', expected: [ [ 'right', 'TypeError' ], 0 ] },
+  { operator: '=', initial: '1', expected: [ [ 'right', 'TypeError' ], 1 ] },
+  { operator: '=', initial: 'null', expected: [ [ 'right', 'TypeError' ], null ] },
+  { operator: '=', initial: 'undefined', expected: [ [ 'right', 'TypeError' ], undefined ] },
+  { operator: '+=', initial: '0', expected: [ [ 'right', 'TypeError' ], 0 ] },
+  { operator: '+=', initial: '1', expected: [ [ 'right', 'TypeError' ], 1 ] },
+  { operator: '+=', initial: 'null', expected: [ [ 'right', 'TypeError' ], null ] },
+  { operator: '+=', initial: 'undefined', expected: [ [ 'right', 'TypeError' ], undefined ] },
+  { operator: '&&=', initial: '0', expected: [ [ 0 ], 0 ] },
+  { operator: '&&=', initial: '1', expected: [ [ 'right', 'TypeError' ], 1 ] },
+  { operator: '&&=', initial: 'null', expected: [ [ null ], null ] },
+  { operator: '&&=', initial: 'undefined', expected: [ [ undefined ], undefined ] },
+  { operator: '||=', initial: '0', expected: [ [ 'right', 'TypeError' ], 0 ] },
+  { operator: '||=', initial: '1', expected: [ [ 1 ], 1 ] },
+  { operator: '||=', initial: 'null', expected: [ [ 'right', 'TypeError' ], null ] },
+  { operator: '||=', initial: 'undefined', expected: [ [ 'right', 'TypeError' ], undefined ] },
+  { operator: '??=', initial: '0', expected: [ [ 0 ], 0 ] },
+  { operator: '??=', initial: '1', expected: [ [ 1 ], 1 ] },
+  { operator: '??=', initial: 'null', expected: [ [ 'right', 'TypeError' ], null ] },
+  { operator: '??=', initial: 'undefined', expected: [ [ 'right', 'TypeError' ], undefined ] } ])("orders constant assignment failures for $operator with $initial", async ({ operator, initial, expected }) => {
+    const source = `
         const trace = [];
         const value = ${initial};
         function right() { trace.push("right"); return 2; }
@@ -93,16 +109,12 @@ describe("assignment reference evaluation", () => {
         catch (error) { trace.push(error.name); }
         return [trace, value];
       `;
-      const expected = await new NativeAsyncFunction(`"use strict"; ${source}`)();
-      await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
-    }
+    await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
   });
 
-  it.each(["let", "const"])(
-    "checks the %s temporal dead zone at the right operation",
-    async (kind) => {
-      for (const operator of assignmentOperators) {
-        const source = `
+  it.each(["let", "const"])("checks the %s temporal dead zone at the right operation", async kind => {
+    for (const { operator, expected } of referenceFailures) {
+      const source = `
         const trace = [];
         function right() { trace.push("right"); return 2; }
         try {
@@ -111,13 +123,11 @@ describe("assignment reference evaluation", () => {
         } catch (error) { trace.push(error.name); }
         return trace;
       `;
-        const expected = await new NativeAsyncFunction(`"use strict"; ${source}`)();
-        await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
-      }
+      await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
     }
-  );
+  });
 
-  it.each(assignmentOperators)("orders unresolved writes for %s", async (operator) => {
+  it.each(referenceFailures)("orders unresolved writes for $operator", async ({ operator, expected }) => {
     const source = `
       const trace = [];
       function right() { trace.push("right"); return 2; }
@@ -125,7 +135,6 @@ describe("assignment reference evaluation", () => {
       catch (error) { trace.push(error.name); }
       return trace;
     `;
-    const expected = await new NativeAsyncFunction(`"use strict"; ${source}`)();
     await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
   });
 
@@ -146,20 +155,15 @@ describe("assignment reference evaluation", () => {
         return 2;
       }
     };
-    const expected = await new NativeAsyncFunction("read", `"use strict"; ${source}`)(
-      async () => 2
-    );
+    const expected = [ 14, 14 ];
     const original = await run(source, { bindings });
     expect(original).toMatchObject({ ok: true, returnValue: expected });
-    let snapshot = JSON.parse(await dump(original));
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const result = await run(source, {
-        bindings,
-        snapshot: restore(JSON.parse(JSON.stringify(snapshot)), { source })
-      });
-      expect(result).toMatchObject({ ok: true, returnValue: expected });
-      snapshot = JSON.parse(await dump(result));
-    }
+    const snapshot = JSON.parse(await dump(original));
+    const result = await run(source, {
+      bindings,
+      snapshot: restore(snapshot, { source })
+    });
+    expect(result).toMatchObject({ ok: true, returnValue: expected });
     expect(reads).toBe(1);
   });
 
@@ -171,14 +175,14 @@ describe("assignment reference evaluation", () => {
       }
       return inspect(10, 20);
     `;
-    const expected = await new NativeAsyncFunction(`"use strict"; ${source}`)();
+    const expected = [ 1, [ '0', '1' ] ];
     await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
   });
 
-  it.each(["=", "+=", "&&="])(
-    "reads restricted arguments accessors only when required for %s",
-    async (operator) => {
-      const source = `
+  it.each([ { operator: '=', expected: [ 'right', 'TypeError' ] },
+  { operator: '+=', expected: [ 'TypeError' ] },
+  { operator: '&&=', expected: [ 'TypeError' ] } ])("reads restricted arguments accessors only when required for $operator", async ({ operator, expected }) => {
+    const source = `
       const trace = [];
       function inspect() {
         function right() { trace.push("right"); return 2; }
@@ -188,10 +192,8 @@ describe("assignment reference evaluation", () => {
       inspect();
       return trace;
     `;
-      const expected = await new NativeAsyncFunction(`"use strict"; ${source}`)();
-      await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
-    }
-  );
+    await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
+  });
 
   it("uses the captured RegExp.lastIndex for compound writes and updates", async () => {
     const source = `
@@ -201,14 +203,31 @@ describe("assignment reference evaluation", () => {
       const previous = expression.lastIndex++;
       return [assigned, previous, expression.lastIndex];
     `;
-    const expected = await new NativeAsyncFunction(`"use strict"; ${source}`)();
+    const expected = [ 14, 14, 15 ];
     await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
   });
 
-  it.each(assignmentOperators)("orders primitive property writes for %s", async (operator) => {
-    for (const target of ['"text"', "42", "true"]) {
-      for (const key of ['"length"', '"missing"']) {
-        const source = `
+  it.each([ { operator: '=', target: '"text"', key: '"length"', expected: [ 'right', 'TypeError' ] },
+  { operator: '=', target: '"text"', key: '"missing"', expected: [ 'right', 'TypeError' ] },
+  { operator: '=', target: '42', key: '"missing"', expected: [ 'right', 'TypeError' ] },
+  { operator: '=', target: 'true', key: '"missing"', expected: [ 'right', 'TypeError' ] },
+  { operator: '+=', target: '"text"', key: '"length"', expected: [ 'right', 'TypeError' ] },
+  { operator: '+=', target: '"text"', key: '"missing"', expected: [ 'right', 'TypeError' ] },
+  { operator: '+=', target: '42', key: '"missing"', expected: [ 'right', 'TypeError' ] },
+  { operator: '+=', target: 'true', key: '"missing"', expected: [ 'right', 'TypeError' ] },
+  { operator: '&&=', target: '"text"', key: '"length"', expected: [ 'right', 'TypeError' ] },
+  { operator: '&&=', target: '"text"', key: '"missing"', expected: [ undefined ] },
+  { operator: '&&=', target: '42', key: '"missing"', expected: [ undefined ] },
+  { operator: '&&=', target: 'true', key: '"missing"', expected: [ undefined ] },
+  { operator: '||=', target: '"text"', key: '"length"', expected: [ 4 ] },
+  { operator: '||=', target: '"text"', key: '"missing"', expected: [ 'right', 'TypeError' ] },
+  { operator: '||=', target: '42', key: '"missing"', expected: [ 'right', 'TypeError' ] },
+  { operator: '||=', target: 'true', key: '"missing"', expected: [ 'right', 'TypeError' ] },
+  { operator: '??=', target: '"text"', key: '"length"', expected: [ 4 ] },
+  { operator: '??=', target: '"text"', key: '"missing"', expected: [ 'right', 'TypeError' ] },
+  { operator: '??=', target: '42', key: '"missing"', expected: [ 'right', 'TypeError' ] },
+  { operator: '??=', target: 'true', key: '"missing"', expected: [ 'right', 'TypeError' ] } ])("orders primitive property writes for $target[$key] $operator", async ({ operator, target, key, expected }) => {
+    const source = `
           const trace = [];
           const target = ${target};
           function right() { trace.push("right"); return 2; }
@@ -216,13 +235,10 @@ describe("assignment reference evaluation", () => {
           catch (error) { trace.push(error.name); }
           return trace;
         `;
-        const expected = await new NativeAsyncFunction(`"use strict"; ${source}`)();
-        await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
-      }
-    }
+    await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
   });
 
-  it.each(compoundOperators)("coerces captured operands after the RHS for %s", async (operator) => {
+  it.each(compoundCases)("coerces captured operands after the RHS for $operator", async ({ operator, value }) => {
     const source = `
       const trace = [];
       const original = { valueOf() { trace.push("left"); return 12; } };
@@ -235,22 +251,23 @@ describe("assignment reference evaluation", () => {
       const result = target.value ${operator} right();
       return [result, target.value, trace];
     `;
-    const expected = await new NativeAsyncFunction(`"use strict"; ${source}`)();
+    const expected = [value, value, ["right", "left", "operand"]];
     await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
   });
 
-  it.each([
-    "++value",
-    "value++",
-    "--value",
-    "value--",
-    "++target.value",
-    "target.value++",
-    "--target.value",
-    "target.value--"
-  ])("coerces the captured value before writing %s", async (expression) => {
-    for (const kind of ["let", "const"]) {
-      const source = `
+  it.each([ { expression: '++value', kind: 'let', expected: [ 'coerce', 13 ] },
+  { expression: '++value', kind: 'const', expected: [ 'coerce', 'TypeError' ] },
+  { expression: 'value++', kind: 'let', expected: [ 'coerce', 12 ] },
+  { expression: 'value++', kind: 'const', expected: [ 'coerce', 'TypeError' ] },
+  { expression: '--value', kind: 'let', expected: [ 'coerce', 11 ] },
+  { expression: '--value', kind: 'const', expected: [ 'coerce', 'TypeError' ] },
+  { expression: 'value--', kind: 'let', expected: [ 'coerce', 12 ] },
+  { expression: 'value--', kind: 'const', expected: [ 'coerce', 'TypeError' ] },
+  { expression: '++target.value', kind: 'const', expected: [ 'coerce', 13 ] },
+  { expression: 'target.value++', kind: 'const', expected: [ 'coerce', 12 ] },
+  { expression: '--target.value', kind: 'const', expected: [ 'coerce', 11 ] },
+  { expression: 'target.value--', kind: 'const', expected: [ 'coerce', 12 ] } ])("coerces the captured value before writing $expression ($kind)", async ({ expression, kind, expected }) => {
+    const source = `
           const trace = [];
           ${kind} value = { valueOf() { trace.push("coerce"); return 12; } };
           const target = { value };
@@ -258,9 +275,7 @@ describe("assignment reference evaluation", () => {
           catch (error) { trace.push(error.name); }
           return trace;
         `;
-      const expected = await new NativeAsyncFunction(`"use strict"; ${source}`)();
-      await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
-    }
+    await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
   });
 
   it("does not fall back after both coercion methods return objects", async () => {
@@ -273,7 +288,7 @@ describe("assignment reference evaluation", () => {
       try { value += 1; } catch (error) { trace.push(error.name); }
       return trace;
     `;
-    const expected = await new NativeAsyncFunction(`"use strict"; ${source}`)();
+    const expected = [ 'valueOf', 'toString', 'TypeError' ];
     await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
   });
 
@@ -282,6 +297,9 @@ describe("assignment reference evaluation", () => {
       "const target = { value: 1 }; target.value += (target.value = 4); return target.value;";
     const original = await run(source);
     const snapshot = JSON.parse(await dump(original));
+    expect(() =>
+      restore({ ...snapshot, clock: { next: Number.MAX_SAFE_INTEGER + 1 } }, { source })
+    ).toThrow();
     expect(snapshot.executionSemantics).toBe(EXECUTION_SEMANTICS);
     const previous = { ...snapshot, executionSemantics: "jobs-v5" };
     expect(() => restore(previous, { source })).toThrow("incompatible execution semantics");

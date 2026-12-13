@@ -1,3 +1,4 @@
+import { docxCombineBrackets } from "./docx-combine-brackets.js";
 import { docxRotationMetrics } from "./docx-character-rotation.js";
 import {continuesRunKerning, fontPairKerning} from "./pptx-kerning.js";
 import { docxCircleFont } from "./docx-circle-font.js";
@@ -69,7 +70,7 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combine" | "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>) {
+export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combineBrackets" | "combine" | "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>) {
   // Buffered body output also uses this shaper for authored pair kerning.
   let needed = direction === "rtl" || styles.some(style => style.ruby || style.autoKerning || style.combine);
   for (const char of text) if (char.codePointAt(0)! > 0x3000 && docxCircleFont(char.codePointAt(0)!) || isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
@@ -109,7 +110,7 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
     // needs its base's shaping context and reduced small-caps size.
     const attached = isLatinMark(cp) && previous &&
       (["bold", "italic", "fontFamily", "size", "smallCaps", "turkishCase", "verticalAlign",
-        "rotation", "combine", "horizontalScale", "characterSpacing", "autoKerning"] as const).every(key => previous.style?.[key] === style?.[key])
+        "rotation", "combineBrackets", "combine", "horizontalScale", "characterSpacing", "autoKerning"] as const).every(key => previous.style?.[key] === style?.[key])
       && sameRunBorder(previous.style?.border, style?.border) ? previous : undefined;
     const simple = attached?.font ?? (isLatinMark(cp) ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : complex && char === " " && style?.fontFamilyCs === "Noto Sans" ? docxEmbeddedFont("Regular", "Noto Sans") : complex || control(cp) ? docxEmbeddedFont(hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily) : docxPdfFont(display, bold, italic, style?.fontFamily));
     const font = typeof simple !== "string" ? simple : simple === "standard"
@@ -333,9 +334,10 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
     for (let i = 0; i < runs.length; i++) {
       const first = runs[i]!;
       if (!selected[first.first]?.style?.combine || !first.glyphs.length || "\n\r\t".includes(text[first.first]!)) continue;
+      const bracketKind = selected[first.first]!.style?.combineBrackets ?? "none";
       let end = i + 1, width = first.width;
       const glyphs = [...first.glyphs];
-      while (end < runs.length && selected[runs[end]!.first]?.style?.combine && runs[end]!.glyphs.length && !"\n\r\t".includes(text[runs[end]!.first]!)) {
+      while (end < runs.length && (selected[runs[end]!.first]?.style?.combineBrackets ?? "none") === bracketKind && selected[runs[end]!.first]?.style?.combine && runs[end]!.glyphs.length && !"\n\r\t".includes(text[runs[end]!.first]!)) {
         const next = runs[end++]!;
         for (const glyph of next.glyphs) glyphs.push({...glyph, x: glyph.x + width});
         width += next.width;
@@ -379,6 +381,28 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
       }
       // Break blanks remain in ActualText, without a visible glyph on either row.
       for (let j = split - 1; j >= 0 && glyphs[j]!.x >= rowEnd && glyphs[j]!.unicode === " "; j--) glyphs.splice(j, 1);
+      const brackets = docxCombineBrackets[bracketKind];
+      if (brackets) {
+        const outer = selected[first.first]!, font = outer.font!, style = outer.style;
+        // Generated punctuation uses the outer font size even when the first
+        // source letter was reduced for small caps.
+        const size = docxScript((outer.complexScript ? style?.sizeCs : undefined) ?? style?.size ?? (heading ? 18 : 11),
+          style?.verticalAlign, style?.bold ?? heading, !!style?.italic, style?.fontFamily).size;
+        const scale = size * (outer.style?.horizontalScale ?? 100) / 100 / font.unitsPerEm;
+        const [open, close] = [...brackets].map(unicode => {
+          const id = font.getGlyphId(unicode.codePointAt(0)!);
+          return {font, id, unicode, size, style: outer.style, skew: outer.skew, index: first.first,
+            x: 0, y: 0, actualText: "", advance: font.getAdvanceWidthUnits(id) * scale, combineMetrics};
+        });
+        for (const glyph of glyphs) glyph.x += open!.advance;
+        close!.x = open!.advance + width;
+        close!.index = runs[end - 1]!.end - 1;
+        width += open!.advance + close!.advance;
+        glyphs.unshift(open!); glyphs.push(close!);
+        const ascent = docxParagraphAscent(size, false, false, undefined, font);
+        combineMetrics.ascent = Math.max(combineMetrics.ascent, ascent);
+        combineMetrics.descent = Math.max(combineMetrics.descent, docxFontHeight(size, false, false, undefined, font) - ascent);
+      }
       const last = runs[end - 1]!;
       for (let j = first.first; j < last.end; j++) selected[j]!.combineMetrics = combineMetrics;
       runs.splice(i, end - i, {...first, end: last.end, glyphs, width});
@@ -532,9 +556,10 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
       glyphs.sort((a, b) => a.index - b.index);
       // Keep omitted direction controls and mirrored punctuation local to their
       // glyph. Whole-line ActualText makes PDFium reorder logical Arabic again.
-      for (let i = 0; i < glyphs.length; i++) {
-        const glyph = glyphs[i]!;
-        const source = text.slice(i ? glyph.index : first, glyphs[i + 1]?.index ?? logicalEnd).replaceAll("\ufffc", "");
+      const sourceGlyphs = glyphs.filter(glyph => glyph.actualText === undefined);
+      for (let i = 0; i < sourceGlyphs.length; i++) {
+        const glyph = sourceGlyphs[i]!;
+        const source = text.slice(i ? glyph.index : first, sourceGlyphs[i + 1]?.index ?? logicalEnd).replaceAll("\ufffc", "");
         const logical = tabs ? source.replaceAll("\t", "") : source;
         if (logical !== glyph.unicode) glyph.actualText = logical;
       }

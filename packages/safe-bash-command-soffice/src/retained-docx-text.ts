@@ -1,3 +1,4 @@
+import { docxCombineBrackets } from "./docx-combine-brackets.js";
 import { docxCellDirection } from "./docx-cell-direction.js";
 import { docxRubyAlignment, docxRubyRuns, type DocxRuby } from "./docx-ruby.js";
 import { runKerning } from "./pptx-kerning.js";
@@ -555,6 +556,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const imprint = !reference && !math && !image && Boolean(await runProperties?.imprints.get(BigInt(run.name.start)));
         const shadow = !reference && !math && !image && Boolean(await runProperties?.shadows.get(BigInt(run.name.start)));
         const emphasis = !reference && !math && !image ? Number(await runProperties?.emphasis.get(BigInt(run.name.start)) ?? 0n) : 0;
+        const combineBrackets = Object.keys(docxCombineBrackets)[Number(await runProperties?.combineBrackets.get(BigInt(run.name.start)) ?? 0n)];
         const combine = !reference && !math && !image && Boolean(inherited & (1n << 51n));
         const rotation = !reference && !math && !image && Boolean(inherited & (1n << 50n));
         const horizontalScale = !reference && !math && !image ? Number((inherited >> 52n) & 1023n) : 0;
@@ -580,12 +582,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[86] = strike === "double" ? 2 : Number(strike);
           bytes[87] = underline;
           bytes[88] = image ? 3 : Number(highlight);
-          if (!image && !math && (ruby || runBorder || sizeCs || italicCs || boldCs || fontFamilyCs)) {
+          if (!image && !math && (ruby || combine && combineBrackets !== "none" || runBorder || sizeCs || italicCs || boldCs || fontFamilyCs)) {
             bytes[118] |= 2;
-            const payload = await literal(JSON.stringify({ruby, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, shading: shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
+            const payload = await literal(JSON.stringify({ruby, combineBrackets, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, shading: shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
             view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
           }
-          if (shading && !ruby && !highlight && !runBorder && !sizeCs && !italicCs && !boldCs && !fontFamilyCs) {
+          if (shading && !ruby && !(combine && combineBrackets !== "none") && !highlight && !runBorder && !sizeCs && !italicCs && !boldCs && !fontFamilyCs) {
             bytes[88] = 2;
             view.setUint32(48, Number(shading - 1n));
           }
@@ -1010,6 +1012,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                         const size = Number(((inherited ?? 0n) >> 5n) & 2047n) / 2;
                         if (size) style.size = size;
                         style.autoKerning = Boolean((inherited ?? 0n) & 65536n);
+                        style.combineBrackets = Object.keys(docxCombineBrackets)[Number(await storyRuns?.combineBrackets.get(BigInt(element.name.start)) ?? 0n)];
                         style.combine = Boolean((inherited ?? 0n) & (1n << 51n));
                         style.horizontalScale = Number(((inherited ?? 0n) >> 52n) & 1023n) || undefined;
                         style.characterSpacing = Number(await storyRuns?.spacing.get(BigInt(element.name.start)) ?? 2147483648n) - 2147483648;
@@ -1280,10 +1283,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     boldCs: Boolean(await noteRuns?.boldsCs.get(BigInt(element.name.start))),
                     italicCs: Boolean(await noteRuns?.italicsCs.get(BigInt(element.name.start)))
                   };
+                  const combineBrackets = Object.keys(docxCombineBrackets)[Number(await noteRuns?.combineBrackets.get(BigInt(element.name.start)) ?? 0n)];
                   const supportedBorder = border && border.style !== "thick" && border.style !== "dotDotDash" && border.style !== "dotDash" ? border : undefined;
-                  if (ruby || supportedBorder || complex.fontFamilyCs || complex.sizeCs || complex.boldCs || complex.italicCs) {
+                  if (ruby || combineBrackets !== "none" || supportedBorder || complex.fontFamilyCs || complex.sizeCs || complex.boldCs || complex.italicCs) {
                     bytes[118]! |= 2; bytes[88]! &= ~2;
-                    const payload = await literal(JSON.stringify({ruby, border: supportedBorder, shading: highlight, ...complex}));
+                    const payload = await literal(JSON.stringify({ruby, combineBrackets, border: supportedBorder, shading: highlight, ...complex}));
                     view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
                   }
                   if (name === "tab" && bytes[87]) bytes[88]! |= 8;
@@ -1406,7 +1410,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               firstLine = lines.lines.length;
               if (footnoteHeight(segmentNotes) > documentBlocks.pageSize.height) throw new Error("DOCX footnotes do not fit on page");
             };
-            const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0, underline = 0, bold = false, italic = false, color?: string, strike: boolean | "double" = false, highlight?: string, baselineRise = 0, escapementSize?: number, position?: number, characterSpacing = 0, horizontalScale?: number, outline = false, emphasis = 0, shadow = false, emboss = false, imprint = false, smallCaps = false, border?: import("./docx-run-border.js").DocxRunBorder, turkishCase = false, complex?: Pick<DocxStoryStyle, "ruby" | "sizeCs" | "fontFamilyCs" | "boldCs" | "italicCs">, autoKerning = false, underlineColor?: string, rotation = false, combine = false) => {
+            const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0, underline = 0, bold = false, italic = false, color?: string, strike: boolean | "double" = false, highlight?: string, baselineRise = 0, escapementSize?: number, position?: number, characterSpacing = 0, horizontalScale?: number, outline = false, emphasis = 0, shadow = false, emboss = false, imprint = false, smallCaps = false, border?: import("./docx-run-border.js").DocxRunBorder, turkishCase = false, complex?: Pick<DocxStoryStyle, "ruby" | "combineBrackets" | "sizeCs" | "fontFamilyCs" | "boldCs" | "italicCs">, autoKerning = false, underlineColor?: string, rotation = false, combine = false) => {
               const decoder = new TextDecoder(), style = {...complex, combine, rotation, underlineColor, autoKerning, smallCaps, turkishCase, border, imprint, emboss, shadow, emphasis, outline, horizontalScale, characterSpacing, position, escapementSize, ...(escapementSize === undefined ? {} : {layoutSize: docxScript(escapementSize, "superscript", bold, italic, fontFamily).layoutSize}), baselineRise: position === undefined ? baselineRise : docxPosition(position, fontSize || 11, bold, italic, fontFamily).baselineRise, bold, italic, strike, fontFamily, underline, underlineTab: underline === 1 || underline === 2, color, highlight, ...(fontSize ? {size: fontSize} : {})};
               for await (const bytes of read({position: note.position + start, size})) {
                 const parts = decoder.decode(bytes, {stream: true}).split("\x1e");

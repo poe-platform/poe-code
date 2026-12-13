@@ -13061,7 +13061,7 @@ fn cmd_magick(
     }
     let mut ops = Vec::new();
     let mut stack_steps = Vec::new();
-    let mut kernel = Kernel::Lanczos3;
+    let mut kernel = Kernel::Default;
     let mut virtual_pixel = magick_perspective::VirtualPixel::Edge;
     let mut interpolate_nearest = false;
     let mut perspective_point_filter = false;

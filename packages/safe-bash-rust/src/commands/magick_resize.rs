@@ -2,6 +2,7 @@ use super::png_pixels::Raster;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Kernel {
+    Default,
     Sample,
     Scale,
     Nearest,
@@ -118,6 +119,15 @@ impl Raster {
         if w.saturating_mul(h) > limit / 4 || w == 0 || h == 0 {
             return Err("image exceeds memory budget");
         }
+        let kernel = if kernel == Kernel::Default {
+            if self.alpha || w as u64 * h as u64 > self.width as u64 * self.height as u64 {
+                Kernel::Mitchell
+            } else {
+                Kernel::Lanczos3
+            }
+        } else {
+            kernel
+        };
         let mut scale_x = w as f64 / self.width as f64;
         let mut scale_y = h as f64 / self.height as f64;
         if kernel == Kernel::Sample {

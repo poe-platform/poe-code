@@ -38,7 +38,8 @@ pub fn crop_png(
     Ok(output)
 }
 
-/// Resize a PNG to exact dimensions using the command's default Lanczos filter.
+/// Resize a PNG to exact dimensions using the command's default filter:
+/// Mitchell for alpha or enlargement, Lanczos for RGB reduction.
 /// Owned input is released after decoding, before resampling and encoding.
 pub fn resize_png(
     source: impl AsRef<[u8]>,
@@ -60,7 +61,7 @@ pub fn resize_png(
     drop(source);
     image.resize(
         &format!("{width}x{height}!"),
-        super::magick_resize::Kernel::Lanczos3,
+        super::magick_resize::Kernel::Default,
         max_input_bytes,
     )?;
     let output = image.png();

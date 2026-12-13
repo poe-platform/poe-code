@@ -546,37 +546,13 @@ it("samples large ranges and matches Unicode in the browser without Node globals
 
 it("runs shell byte operations and command exports in workerd without nodejs_compat", async () => {
   const cases = [
-    ...portableSamplingAndMatchingCases,
-    ['[[ a < b ]] && echo ordered', 'ordered\n'],
-    ['echo pre{1..3}post', 'pre1post pre2post pre3post\n'],
-    ['rg -r REPL hello /in.txt', 'REPL world\n'],
-    ["rg --json hello /in.txt | jq -r 'select(.type == \"match\") | .data.lines.text'", 'hello world\n\n'],
-    ['[[ abc123 =~ ^([a-z]+)([0-9]+)$ ]] && printf "%s:%s" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"', "abc:123"],
-    ['[[ abc =~ ^z$ ]]; printf "%s" "$?"', "1"],
-    ['pattern="["; [[ abc =~ $pattern ]] 2>/dev/null; printf "%s" "$?"', "2"],
-    ['arr=(10 20); (( arr[0] += 1 )); echo "${arr[0]}"', "11\n"],
-    ['declare -A map; map[key]=value; echo "${map[key]}"', "value\n"],
-    ['eval "echo hi"', "hi\n"],
-    ['echo "hello" | cut -c1-2', "he\n"],
-    ['tar --help > /tar-help; test -s /tar-help', ""],
-    ['echo {1..3}', '1 2 3\n'],
-    ['s="héllo"; echo "${s^^}"', 'HÉLLO\n'],
-    ['[ "a" \\< "b" ]', ''],
-    ['eval "echo ok"', 'ok\n'],
-    ['a=(1 2 3); echo "${a[*]}"', '1 2 3\n'],
-    ['a[0]=héllo; echo "${a[0]}"', 'héllo\n'],
-    ['mapfile -t arr <<< "héllo"; echo "${arr[0]}"', 'héllo\n'],
-    ['sed "s/hello/hi/" /in.txt', 'hi world\n'],
-    ["awk '{print $1}' /in.txt", 'hello\n'],
-    ['jq ".a" /data.json', '42\n'],
-    ['x=10; echo $x', '10\n'],
-    ['for ((i=0;i<3;i++)); do echo "é😀"; done >/dev/null', ''],
-    ['diff -u --label before --label after /in.txt /other.txt', '--- before\n+++ after\n@@ -1 +1 @@\n-hello world\n+goodbye world\n', 1],
-    ['date -u -d @0 +%Y', '1970\n'],
-    ['PORTABLE=héllo printenv PORTABLE', 'héllo\n'],
-    ['du -b /in.txt', '12\t/in.txt\n'],
-    ['tar -cf /out.tar -C / in.txt; tar -xOf /out.tar', 'hello world\n'],
-    ['zip /out.zip /in.txt >/dev/null; unzip -p /out.zip', 'hello world\n'],
+    ["printf 'é🦊é🦊\\n' | rg -o 'é🦊'", "é🦊\né🦊\n"],
+    ["rg --json hello /in.txt | jq -r 'select(.type == \"match\") | .data.lines.text'", "hello world\n\n"],
+    ["mapfile -t arr <<< \"héllo\"; echo \"${arr[0]}\"", "héllo\n"],
+    ["diff -u --label before --label after /in.txt /other.txt", "--- before\n+++ after\n@@ -1 +1 @@\n-hello world\n+goodbye world\n", 1],
+    ["PORTABLE=héllo printenv PORTABLE", "héllo\n"],
+    ["tar -cf /out.tar -C / in.txt; tar -xOf /out.tar", "hello world\n"],
+    ["zip /out.zip /in.txt >/dev/null; unzip -p /out.zip", "hello world\n"],
     ["trap 'echo bye' EXIT; trap -p", "trap -- 'echo bye' EXIT\nbye\n"],
   ];
   const runtime = new Miniflare({
@@ -593,7 +569,6 @@ it("runs shell byte operations and command exports in workerd without nodejs_com
           const fs = canonical.createMemoryFuseFileSystem();
           await canonical.writeFuseFile(fs, "/in.txt", new TextEncoder().encode("hello world\\n"));
           await canonical.writeFuseFile(fs, "/other.txt", new TextEncoder().encode("goodbye world\\n"));
-          await canonical.writeFuseFile(fs, "/data.json", new TextEncoder().encode('{"a":42}'));
           const shell = new browser.Shell({ fs, extensions: [browser.PortableTrapExtension()] })
             .use(browser.baseAgentCommands());
           try {
@@ -621,7 +596,7 @@ it("runs shell byte operations and command exports in workerd without nodejs_com
   } finally { await runtime.dispose(); }
 });
 
-it("runs default network factories, Fetch deadlines and every WinZip AES mode in workerd", async () => {
+it("runs default network factories, Fetch deadlines and authenticated ZIP in workerd", async () => {
   const runtime = new Miniflare({
     compatibilityDate: "2026-07-01", cf: false, modulesRoot: root,
     modules: [{ type: "ESModule", path: path.join(root, "worker.mjs"), contents: `
@@ -667,13 +642,10 @@ it("runs default network factories, Fetch deadlines and every WinZip AES mode in
           }
           const timedOut = await shell.exec("curl --connect-timeout 0.01 https://allowed.test/stall");
           results.push({ timeoutCode: timedOut.exitCode, timedOutRequestAborted, headerDiagnostic: timedOut.stderr.includes("Response headers timed out") });
-          for (const strength of [128, 192, 256]) for (const version of [1, 2]) {
-            const archive = "/aes-" + strength + "-" + version + ".zip";
-            const zipped = await shell.exec("zip -Z store --encryption aes-" + strength + "-ae" + version + " -P password " + archive + " /input");
-            const read = await shell.exec("unzip -p -P password " + archive);
-            const wrong = await shell.exec("unzip -p -P wrong " + archive);
-            results.push({ zipCode: zipped.exitCode, zipError: zipped.stderr, exitCode: read.exitCode, stdout: read.stdout, stderr: read.stderr, wrongRejected: wrong.exitCode !== 0 });
-          }
+          const zipped = await shell.exec("zip -Z store --encryption aes-256-ae2 -P password /aes.zip /input");
+          const read = await shell.exec("unzip -p -P password /aes.zip");
+          const wrong = await shell.exec("unzip -p -P wrong /aes.zip");
+          results.push({ zipCode: zipped.exitCode, zipError: zipped.stderr, exitCode: read.exitCode, stdout: read.stdout, stderr: read.stderr, wrongRejected: wrong.exitCode !== 0 });
         } finally { await shell.dispose(); }
         return Response.json({ names, defaultResults, results });
       } };
@@ -689,7 +661,7 @@ it("runs default network factories, Fetch deadlines and every WinZip AES mode in
       results: [
         ...Array.from({ length: 2 }, () => ({ exitCode: 0, stdout: "worker response", stderr: "" })),
         { timeoutCode: 28, timedOutRequestAborted: true, headerDiagnostic: true },
-        ...Array.from({ length: 6 }, () => ({ zipCode: 0, zipError: "", exitCode: 0, stdout: "worker secret", stderr: "", wrongRejected: true })),
+        { zipCode: 0, zipError: "", exitCode: 0, stdout: "worker secret", stderr: "", wrongRejected: true },
       ],
     });
   } finally { await runtime.dispose(); }

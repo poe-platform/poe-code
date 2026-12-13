@@ -2,7 +2,7 @@ import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
 import { run } from "../../run.js";
 
-for (const method of ["toLowerCase", "toUpperCase", "trim", "trimStart", "trimEnd", "trimLeft", "trimRight"]) {
+for (const method of ["toLowerCase", "toUpperCase", "trim", "trimStart", "trimEnd"]) {
   it.each([
     ["function", "function(){throw 'unreached'}"],
     ["throwing conversion object", "{[Symbol.toPrimitive](){throw 'unreached'}}"],

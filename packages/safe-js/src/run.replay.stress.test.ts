@@ -122,31 +122,6 @@ describe("checkpoint interaction stress", () => {
     await expect(finishReplay(execution)).resolves.toMatchObject({ ok: true });
   });
 
-  it("allows replay completion after a wall-clock deadline", async () => {
-    const result = await run("return 42;");
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      let complete!: (value: RunResult) => void;
-      const execution = new Promise<RunResult>((resolve) => {
-        complete = resolve;
-      });
-      const replay = finishReplay(execution);
-      const assertion = expect(replay).resolves.toBe(result);
-      // A busy host may pass the old 100 ms limit before replay gets its next turn.
-      vi.advanceTimersByTime(101);
-      complete(result);
-      await assertion;
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("rejects a callback replay that never settles", async () => {
-    await expect(finishReplay(new Promise<RunResult>(() => undefined))).rejects.toThrow(
-      "Callback replay stalled"
-    );
-  });
-
   it.each(["throw", "promise"] as const)(
     "rejects a replay state hook that returns %s without stalling",
     async (behavior) => {

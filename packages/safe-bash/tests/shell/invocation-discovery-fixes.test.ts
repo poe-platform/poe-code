@@ -2,15 +2,22 @@ import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs
 
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { CommandRegistry, FsError, pipeBytes } from "../../src/contracts/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 import { discoveryFixCases, discoveryFixFiles, discoveryFixFileText } from "./invocation-discovery-fixes-cases.js";
-import { discoveryProfile } from "../shell-stress/canonical-profile-migration/discovery-profile.js";
 
 const quote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
-const profile = discoveryProfile("GNU-5.3");
+interface NativeRow {
+  name: string;
+  mode: "bash" | "sh";
+  cwd: string;
+  source: string;
+  result: { stdoutHex: string; stderrHex: string; status: number };
+}
+const profile = JSON.parse(readFileSync(new URL("./invocation-discovery-fixes-native.json", import.meta.url), "utf8")) as { name: string; observations: NativeRow[] };
 for (const row of profile.observations) test(`${profile.name}/${row.mode}/${row.name}`, async () => {
   assert.equal(row.source, discoveryFixCases.find(fixture => fixture.name === row.name)?.source);
   const fs = createMemoryFuseFileSystem();

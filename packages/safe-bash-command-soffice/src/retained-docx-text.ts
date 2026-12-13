@@ -1912,6 +1912,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     ? 2 : Number(list.strike ?? Boolean(inherited & (1n << 42n)));
                   if (list.autoKerning ?? Boolean(inherited & 65536n)) label[86]! |= 128;
                   label[118] = Number(list.outline ?? Boolean(inherited & (1n << 62n)));
+                  if (list.shadow ?? Boolean(await runProperties?.shadows.get(BigInt(block.name.start)))) label[118] |= 4;
                   label[89] = Number(await fonts?.markers.get(BigInt(block.first)) ?? 0n);
                   const smallCaps = (list.smallCaps ?? Boolean(inherited & 16n)) && !(list.caps ?? Boolean(inherited & 1n));
                   const turkishCase = list.turkishCase ?? Boolean(await runProperties?.turkishCase.get(BigInt(block.name.start)));

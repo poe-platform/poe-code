@@ -30,8 +30,13 @@ for (const route of ['command', 'sync']) {
     const display = await convert(new Uint8Array(await readFile(new URL('./fixtures/cell-bottom-only.docx', import.meta.url))), route);
     const text = display.glyphs.map(g => g.unicode).join('');
     const top = display.glyphs[text.indexOf('TOP')]!, bottom = display.glyphs[text.indexOf('BOTTOM')]!;
-    const borderY = display.paths.flatMap(path => path.segments.flatMap(segment =>
-      segment.kind === 'move' || segment.kind === 'line' ? [segment.y] : []));
+    // Horizontal strokes sit half their width inside the row boundary;
+    // vertical corner extensions must not contribute to the row height.
+    const borderY = display.paths.flatMap(path => {
+      const [start, end] = path.segments;
+      return start?.kind === 'move' && end?.kind === 'line' && start.y === end.y
+        ? [start.y + path.strokeWidth / 2] : [];
+    });
     const frame = {y: Math.min(...borderY), height: Math.max(...borderY) - Math.min(...borderY)};
     assert.equal(frame.height, 72);
     assert.equal(top.fontSize, 11);

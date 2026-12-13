@@ -54,49 +54,53 @@ const contexts = ["body", "footnote", "endnote", "label-space", "label-tab", "la
 const orange = {r: 0.8, g: 0.2, b: 0}, gray = {r: 192 / 255, g: 192 / 255, b: 192 / 255};
 const rounded = (value: unknown) => JSON.parse(JSON.stringify(value, (_, item) => typeof item === "number" ? +item.toFixed(5) : item));
 const geometry = (g: PdfPlacedGlyph) => [g.unicode, g.matrix.map(value => +value.toFixed(6)), g.fontSize, g.fontName, +g.advanceWidth.toFixed(6), g.color];
-for (const effect of ["emboss", "imprint"] as const)
 for (const route of routes) for (const context of contexts)
-it(`applies ${effect} to single underlines in ${context} (${route})`, async () => {
-  const results = [];
-  for (const variant of [`${effect}-1`, `${effect}-0`, "none-omitted"]) {
-    const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-single-underline-${effect}/${context}-${variant}.docx`, import.meta.url)));
-    const pdf = await convert(input, route);
-    assert.equal(pdf.pageCount, 1);
-    results.push(pdf.getPage(0).evaluateDisplayList());
-  }
-  const [enabled, disabled, omitted] = results;
-  assert.deepEqual(disabled, omitted, "explicit false equals omitted");
-  assert.deepEqual(enabled!.glyphs.map(geometry), disabled!.glyphs.map(geometry), "effect preserves glyphs and layout");
-  const foreground = enabled!.paths.filter(path => path.strokeColor?.r === orange.r);
-  assert.ok(foreground.length);
-  for (const [left, top, right] of reference[context]) {
-    const portions = foreground.filter(path => path.segments.some(point => "y" in point && Math.abs(792 - point.y - top!) < 0.001));
-    assert.ok(portions.length, "recorded underline baseline");
-    const points = portions.flatMap(path => path.segments.flatMap(point => "x" in point ? [point.x] : []));
-    assert.ok(Math.abs(Math.min(...points) - left!) < 0.15, "recorded left edge within PDF device rounding");
-    assert.ok(Math.abs(Math.max(...points) - right!) < 0.15, "recorded right edge including the suffix");
-  }
-  assert.deepEqual(rounded(foreground), rounded(disabled!.paths.filter(path => path.strokeColor?.r === orange.r)));
-  const reliefs = enabled!.paths.filter(path => Math.abs((path.strokeColor?.r ?? -1) - gray.r) < 0.000001 && path.strokeWidth === (context.startsWith("label") ? 1 : 0.6));
-  assert.equal(reliefs.length, foreground.length, "every underline portion has a relief, including suffixes");
-  const offset = effect === "imprint" ? -0.3 : 0.3;
-  for (const [index, relief] of reliefs.entries()) {
-    const line = foreground[index]!;
-    assert.deepEqual(rounded(relief.strokeColor), rounded(gray));
-    assert.equal(relief.fillColor, undefined);
-    assert.equal(relief.strokeWidth, line.strokeWidth);
-    assert.equal(relief.segments.length, line.segments.length);
-    for (const [i, segment] of relief.segments.entries()) {
-      const plain = line.segments[i]!;
-      assert.ok(segment.kind === "move" || segment.kind === "line");
-      assert.ok(plain.kind === "move" || plain.kind === "line");
-      assert.ok(Math.abs(segment.x - plain.x - offset) < 0.00001);
-      assert.ok(Math.abs(segment.y - plain.y + offset) < 0.00001);
+it(`applies emboss and imprint to single underlines in ${context} (${route})`, async () => {
+  const omittedPdf = await convert(new Uint8Array(readFileSync(new URL(`./fixtures/docx-single-underline-emboss/${context}-none-omitted.docx`, import.meta.url))), route);
+  assert.equal(omittedPdf.pageCount, 1);
+  const omitted = omittedPdf.getPage(0).evaluateDisplayList();
+  for (const effect of ["emboss", "imprint"] as const) {
+    const results = [];
+    for (const variant of [`${effect}-1`, `${effect}-0`]) {
+      const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-single-underline-${effect}/${context}-${variant}.docx`, import.meta.url)));
+      const pdf = await convert(input, route);
+      assert.equal(pdf.pageCount, 1);
+      results.push(pdf.getPage(0).evaluateDisplayList());
     }
-    assert.ok(enabled!.operations!.findIndex(op => op.value === relief) < enabled!.operations!.findIndex(op => op.value === line), "relief paints before foreground");
+    const [enabled, disabled] = results;
+    assert.deepEqual(disabled, omitted, "explicit false equals omitted");
+    assert.deepEqual(enabled!.glyphs.map(geometry), disabled!.glyphs.map(geometry), "effect preserves glyphs and layout");
+    const foreground = enabled!.paths.filter(path => path.strokeColor?.r === orange.r);
+    assert.ok(foreground.length);
+    for (const [left, top, right] of reference[context]) {
+      const portions = foreground.filter(path => path.segments.some(point => "y" in point && Math.abs(792 - point.y - top!) < 0.001));
+      assert.ok(portions.length, "recorded underline baseline");
+      const points = portions.flatMap(path => path.segments.flatMap(point => "x" in point ? [point.x] : []));
+      assert.ok(Math.abs(Math.min(...points) - left!) < 0.15, "recorded left edge within PDF device rounding");
+      assert.ok(Math.abs(Math.max(...points) - right!) < 0.15, "recorded right edge including the suffix");
+    }
+    assert.deepEqual(rounded(foreground), rounded(disabled!.paths.filter(path => path.strokeColor?.r === orange.r)));
+    const reliefs = enabled!.paths.filter(path => Math.abs((path.strokeColor?.r ?? -1) - gray.r) < 0.000001 && path.strokeWidth === (context.startsWith("label") ? 1 : 0.6));
+    assert.equal(reliefs.length, foreground.length, "every underline portion has a relief, including suffixes");
+    const offset = effect === "imprint" ? -0.3 : 0.3;
+    for (const [index, relief] of reliefs.entries()) {
+      const line = foreground[index]!;
+      assert.deepEqual(rounded(relief.strokeColor), rounded(gray));
+      assert.equal(relief.fillColor, undefined);
+      assert.equal(relief.strokeWidth, line.strokeWidth);
+      assert.equal(relief.segments.length, line.segments.length);
+      for (const [i, segment] of relief.segments.entries()) {
+        const plain = line.segments[i]!;
+        assert.ok(segment.kind === "move" || segment.kind === "line");
+        assert.ok(plain.kind === "move" || plain.kind === "line");
+        assert.ok(Math.abs(segment.x - plain.x - offset) < 0.00001);
+        assert.ok(Math.abs(segment.y - plain.y + offset) < 0.00001);
+      }
+      assert.ok(enabled!.operations!.findIndex(op => op.value === relief) < enabled!.operations!.findIndex(op => op.value === line), "relief paints before foreground");
+    }
+    assert.ok(enabled!.paths.some(path => path.fillColor), "glyph reliefs remain present");
+    assert.deepEqual(enabled!.paths.filter(path => path.strokeColor && !foreground.includes(path) && !reliefs.includes(path)), disabled!.paths.filter(path => path.strokeColor?.r !== orange.r), "ordinary note separators stay unchanged");
   }
-  assert.ok(enabled!.paths.some(path => path.fillColor), "glyph reliefs remain present");
-  assert.deepEqual(enabled!.paths.filter(path => path.strokeColor && !foreground.includes(path) && !reliefs.includes(path)), disabled!.paths.filter(path => path.strokeColor?.r !== orange.r), "ordinary note separators stay unchanged");
 });
 
 for (const effect of ["emboss", "imprint"] as const)

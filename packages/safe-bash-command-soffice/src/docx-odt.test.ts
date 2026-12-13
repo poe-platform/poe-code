@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {it} from "node:test";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile, readFuseDirectory} from "@poe-code/safe-fs/core";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli, createStoredZipArchive, readZipArchiveEntries} from "./index.js";
 
@@ -13,6 +14,11 @@ const fixture = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt/source.
 const oracle = readZipArchiveEntries(new Uint8Array(readFileSync(new URL("./fixtures/docx-odt/wasm.odt", import.meta.url))));
 function* elements(root: XmlElement): Generator<XmlElement> { yield root; for (const child of root.children) yield* elements(child); }
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
+function paragraphText(node: XmlElement): string {
+  if (node.localName === "s") return " ";
+  if (node.localName === "line-break") return "\n";
+  return node.content.map(child => child.kind === "element" ? paragraphText(child) : child.text).join("");
+}
 function inspect(bytes: Uint8Array) {
   const parts = readZipArchiveEntries(bytes);
   assert.equal(decode(parts.get("mimetype")), "application/vnd.oasis.opendocument.text");
@@ -40,6 +46,49 @@ function inspect(bytes: Uint8Array) {
   return {parts, content, styles};
 }
 const modes = ["async", "file", "command"] as const;
+
+// Recorded LibreOffice WASM 2.7.2 output retains two paragraphs in each
+// of the eight cells, with no manual line breaks (17 paragraphs in total).
+for (const mode of modes) it(`preserves authored table-cell paragraphs in ODT (${mode})`, async () => {
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt/two-paragraphs.docx", import.meta.url)));
+  const result = await convert(mode, input);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {content} = inspect(result.output);
+  const cells = content.filter(node => node.localName === "table-cell");
+  assert.equal(cells.length, 8);
+  assert.equal(content.filter(node => node.localName === "p").length, 17);
+  assert.equal(content.filter(node => node.localName === "line-break").length, 0);
+  for (const [index, cell] of cells.entries()) {
+    const label = `R${Math.floor(index / 2) + 1}C${index % 2 + 1}`;
+    assert.deepEqual(cell.children.map(node => node.localName), ["p", "p"]);
+    assert.deepEqual(cell.children.map(paragraphText), [label, `${label} SECOND`]);
+  }
+  assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["120pt", "120pt"]);
+  assert.ok(content.some(node => node.localName === "table-properties" && attr(node, "width") === "240pt" && attr(node, "align") === "left"));
+  for (const properties of content.filter(node => node.localName === "text-properties")) {
+    assert.equal(attr(properties, "font-family"), "Times New Roman");
+    assert.equal(attr(properties, "font-size"), "12pt");
+  }
+});
+
+it("keeps empty cell paragraphs and styled manual breaks distinct from paragraph boundaries", async () => {
+  const input = createStoredZipArchive({"word/document.xml": encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc><w:p/><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>café</w:t><w:br/><w:t>second</w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>tail</w:t><w:cr/></w:r></w:p><w:p/><w:p><w:r><w:rPr><w:color w:val="123456"/></w:rPr><w:t>next</w:t></w:r></w:p><w:p/></w:tc></w:tr><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl></w:body></w:document>')});
+  const result = await convert("file", input);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {content} = inspect(result.output);
+  const cells = content.filter(node => node.localName === "table-cell");
+  const paragraphs = cells[0]!.children;
+  assert.deepEqual(paragraphs.map(node => node.localName), ["p", "p", "p", "p", "p"]);
+  assert.deepEqual(paragraphs.map(paragraphText), ["", "café\nsecondtail\n", "", "next", ""]);
+  assert.equal([...elements(paragraphs[1]!)].filter(node => node.localName === "line-break").length, 2);
+  const spans = content.filter(node => node.localName === "span");
+  for (const [label, property, value] of [["café", "font-weight", "bold"], ["second", "font-weight", "bold"], ["tail", "font-style", "italic"], ["next", "color", "#123456"]]) {
+    const span = spans.find(node => node.text === label)!;
+    const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
+    assert.equal(attr(style.children[0]!, property!), value);
+  }
+  assert.deepEqual(cells[1]!.children.map(node => node.localName), ["p"]);
+});
 
 it("preserves an all-merged table's grid, styled text and trailing picture", async () => {
   const image = readZipArchiveEntries(fixture).get("word/media/image1.png")!;
@@ -150,15 +199,32 @@ it("preserves basic paragraph, run and table controls with the writer8 filter", 
   assert.ok(content.some(node => attr(node, "background-color")?.toUpperCase() === "#FFFF00"));
 });
 
-for (const mode of ["cancel", "budget", "input-budget"] as const) it(`preserves source and destination on ODT ${mode}`, async () => {
+for (const mode of ["cancel", "budget", "input-budget", "storage", "cancel-storage"] as const) it(`preserves source and destination on ODT ${mode}`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("cancelled"), previous = encode("previous");
-  await writeFuseFile(fs, "/source.docx", fixture); await writeFuseFile(fs, "/source.odt", previous);
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt/two-paragraphs.docx", import.meta.url)));
+  await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", previous);
+  const write = PagedStorage.prototype.write, scratch = new Set<unknown>();
+  let written = 0, opened = 0;
+  t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
+    assert.ok(bytes.length <= 16384);
+    written += bytes.length;
+    if (written > 2048) {
+      await this.prepare();
+      if (mode === "storage") throw failure;
+      if (mode === "cancel-storage") controller.abort(failure);
+    }
+    return write.call(this, position, bytes);
+  });
   const filesystem = new Proxy(fs, {get(target, key) {
     if (key === "publish" && mode === "cancel") return async (...args: Parameters<NonNullable<typeof fs.publish>>) => {controller.abort(failure); return target.publish!(...args);};
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<typeof fs.createAnonymous>>) => {const entry = await target.createAnonymous!(...args); scratch.add(entry.fh); opened++; return entry;};
+    if (key === "release") return async (...args: Parameters<typeof fs.release>) => {scratch.delete(args[1]); return target.release(...args);};
     const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
   }});
-  await assert.rejects(runSofficeFileCli(["--convert-to", "odt", "/source.docx"], {filesystem, signal: controller.signal, limits: mode === "budget" ? {maxOutputBytes: 10} : mode === "input-budget" ? {maxInputBytes: 10} : {}, stdout: {async write() {}}, stderr: {async write() {}}}), error => mode === "cancel" ? error === failure : error instanceof RangeError);
-  assert.deepEqual(await readFuseFile(fs, "/source.docx"), fixture);
+  await assert.rejects(runSofficeFileCli(["--convert-to", "odt", "/source.docx"], {filesystem, signal: controller.signal, limits: mode === "budget" ? {maxOutputBytes: 10} : mode === "input-budget" ? {maxInputBytes: 10} : {}, stdout: {async write() {}}, stderr: {async write() {}}}), error => mode === "budget" || mode === "input-budget" ? error instanceof RangeError : error === failure);
+  if (mode !== "input-budget") assert.ok(opened > 0, "caller storage exercised");
+  assert.equal(scratch.size, 0, "caller storage released");
+  assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
   assert.deepEqual(await readFuseFile(fs, "/source.odt"), previous);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
 });
@@ -185,7 +251,7 @@ it("keeps unsupported ODT routes, filters and the synchronous API explicit", asy
 });
 
 it("streams large ODT output in bounded chunks and cancels before publication", async () => {
-  const input = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>${"café &amp; ".repeat(5000)}</w:t></w:r></w:p></w:body></w:document>`)});
+  const input = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>${"café &amp; ".repeat(5000)}</w:t></w:r></w:p><w:p><w:r><w:t>next</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>`)});
   for (const cancel of [false, true]) {
     const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("cancelled during read");
     await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", encode("previous"));

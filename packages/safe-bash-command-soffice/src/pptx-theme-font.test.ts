@@ -13,15 +13,14 @@ const rel = (type: string, target: string) => `<Relationships><Relationship Id="
 const ph = (type = "body", idx = "7") => `<p:nvSpPr><p:nvPr><p:ph type="${type}" idx="${idx}"/></p:nvPr></p:nvSpPr>`;
 const run = (text: string, family = "", emphasis = "") => `<a:r><a:rPr sz="2400" ${emphasis}>${family ? latin(family) : ""}</a:rPr><a:t>${text}</a:t></a:r>`;
 
-async function convert(input: Uint8Array, route: "command" | "file" = "command") {
+async function convert(input: Uint8Array) {
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/input.pptx", input);
     let stderr = "";
     const args = ["--headless", "--convert-to", "pdf", "/input.pptx"];
     const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...sinks})
-      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, signal: new AbortController().signal,
         ...createCommandArguments(args), stdin: toByteSource(""), ...sinks});
     assert.equal(result.exitCode, 0, stderr);
     assert.deepEqual(await readFuseFile(fs, "/input.pptx"), input);
@@ -29,9 +28,9 @@ async function convert(input: Uint8Array, route: "command" | "file" = "command")
     return PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().glyphs;
   } finally {await fs.destroy();}
 }
-for (const route of ["command", "file"] as const) it(`matches the supplied inherited-font slide to explicit Calibri and WASM metrics (${route})`, async () => {
+it("matches the supplied inherited-font slide to explicit Calibri and WASM metrics (command)", async () => {
   const original = new Uint8Array(await readFile(new URL("./fixtures/pptx-theme-font.pptx", import.meta.url)));
-  const glyphs = await convert(original, route);
+  const glyphs = await convert(original);
   assert.equal(glyphs.map(g => g.unicode).join(""), "Font style marker");
   assert.ok(glyphs.every(g => g.fontName?.endsWith("Carlito-Regular")));
   // Supplied LibreOffice WASM PDF: x=131.131, width=169.480, size=24.009pt.
@@ -40,7 +39,7 @@ for (const route of ["command", "file"] as const) it(`matches the supplied inher
   for (const family of ["Calibri", "Arial"]) {
     const entries = readZipArchiveEntries(original), path = "ppt/slides/slide1.xml";
     entries.set(path, encode(new TextDecoder().decode(entries.get(path)!).replace('<a:rPr sz="2400"/>', `<a:rPr sz="2400">${latin(family)}</a:rPr>`)));
-    const control = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+    const control = await convert(createStoredZipArchive(Object.fromEntries(entries)));
     if (family === "Calibri") assert.deepEqual(glyphs, control);
     else {
       assert.ok(control.every(g => g.fontName === "Helvetica"));

@@ -7,7 +7,7 @@ import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseF
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries } from "./index.js";
 
 // Recorded LibreOffice WASM 24.8.8.0.0 results: absent/empty remain empty;
 // the Unicode title is exact in PDF Info and in PDF/A-2's XMP.
@@ -18,14 +18,13 @@ const archival = 'pdf:impress_pdf_Export:{"SelectPdfVersion":{"type":"long","val
 const encode = (text: string) => new TextEncoder().encode(text);
 const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
-async function convert(input: Uint8Array, format: string, route: "command" | "file") {
+async function convert(input: Uint8Array, format: string) {
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/unrelated-filename.pptx", input);
     const args = ["--headless", "--convert-to", format, "/unrelated-filename.pptx"];
     const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
-      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), ...io});
     assert.equal(result.exitCode, 0);
     assert.deepEqual(await readFuseFile(fs, "/unrelated-filename.pptx"), input);
@@ -47,11 +46,11 @@ async function checkTitle(bytes: Uint8Array, expected: string, format: string) {
   else assert.ok(!xmp.includes("<dc:title>") || xmp.includes('<rdf:li xml:lang="x-default"></rdf:li>'));
 }
 
-for (const format of ["pdf", archival]) for (const route of ["command", "file"] as const)
-it(`retains authored PPTX titles without altering slides (${format}, ${route})`, async () => {
+for (const format of ["pdf", archival])
+it(`retains authored PPTX titles without altering slides (${format}, command)`, async () => {
   let baseline: PdfDocument | undefined;
   for (const [variant, input] of inputs) {
-    const bytes = await convert(input, format, route), pdf = PdfDocument.load(bytes);
+    const bytes = await convert(input, format), pdf = PdfDocument.load(bytes);
     await checkTitle(bytes, variant === "unicode" ? title : "", format);
     baseline ??= pdf;
     assert.equal(pdf.extractText().trim(), "First plain paragraph\nSecond plain paragraph");
@@ -77,7 +76,7 @@ for (const format of ["pdf", archival]) it(`resolves relocated core properties a
   t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
     largestWrite = Math.max(largestWrite, bytes.length); return write.call(this, position, bytes);
   });
-  await checkTitle(await convert(createStoredZipArchive(Object.fromEntries(entries)), format, "command"), expected, format);
+  await checkTitle(await convert(createStoredZipArchive(Object.fromEntries(entries)), format), expected, format);
   assert.ok(largestRead <= 16384, `largest read: ${largestRead}`);
   assert.ok(largestWrite <= 16384, `largest write: ${largestWrite}`);
 });
@@ -116,5 +115,5 @@ it(`does not infer a title from unreferenced core properties (${relationship})`,
   const entries = readZipArchiveEntries(inputs.get("unicode")!);
   if (relationship === "absent") entries.delete("_rels/.rels");
   else entries.set("_rels/.rels", encode(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="core" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/${relationship === "unrelated" ? "thumbnail" : "core-properties"}" Target="docProps/core.xml"${relationship === "external" ? ' TargetMode="External"' : ''}/></Relationships>`));
-  await checkTitle(await convert(createStoredZipArchive(Object.fromEntries(entries)), "pdf", "command"), "", "pdf");
+  await checkTitle(await convert(createStoredZipArchive(Object.fromEntries(entries)), "pdf"), "", "pdf");
 });

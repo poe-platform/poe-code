@@ -258,7 +258,7 @@ class CosLexerState {
       return yield* this.readName();
     }
     if ((b >= 0x30 && b <= 0x39) || b === 0x2b || b === 0x2d || b === 0x2e) {
-      return yield* this.readNumber();
+      return this.readResidentNumber() ?? (yield* this.readNumber());
     }
     if (b === 0x29) {
       this.pos++;
@@ -302,6 +302,36 @@ class CosLexerState {
     // The extra marker makes this longer than every recognized command, so a
     // shortened unknown keyword cannot accidentally become a known one.
     return { kind: "keyword", value: truncated ? raw + "…" : raw, ...(truncated ? {truncated:true as const} : {}), span };
+  }
+
+  /** Common short operands already fit in the checked input window. Keep
+   * boundary reads, long spellings and malformed-number recovery on the parser
+   * below, without creating its generator and normalizer for every operand. */
+  private readResidentNumber(): CosToken | undefined {
+    const start = this.pos;
+    const end = Math.min(this.end, this.windowStart + this.window.length, start + 64);
+    let at = start, digits = 0, decimal = false;
+    const first = this.window[at - this.windowStart];
+    if (first === 0x2b || first === 0x2d) at++;
+    for (; at < end; at++) {
+      const byte = this.window[at - this.windowStart]!;
+      if (byte >= 0x30 && byte <= 0x39) digits++;
+      else if (byte === 0x2e && !decimal) decimal = true;
+      else {
+        if (byte === 0x65 || byte === 0x45 || byte === 0x2d) return undefined;
+        break;
+      }
+    }
+    if (!digits || (at === end && at !== this.end)) return undefined;
+    if (this.compactNumbers) this.onTokenAllocation?.(16384);
+    while (this.pos < at) {
+      if (!this.compactNumbers) this.onTokenAllocation?.(32);
+      if (++this.pos - start > this.maxTokenBytes)
+        throw new PdfError("E_LIMIT", "PDF token exceeds maximum byte length");
+    }
+    const raw = nameDecoder.decode(this.window.subarray(start - this.windowStart, at - this.windowStart));
+    const value = Number(raw);
+    return { kind: "number", value, raw, isInteger: Number.isInteger(value) && !decimal, span: { start, end: at } };
   }
 
   private *readNumber(): LexWork<CosToken> {

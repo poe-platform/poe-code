@@ -118,15 +118,17 @@ export async function stampRetainedPages(document: PdfRetainedDocument, store: P
   finally { await editor.close().catch(error => { if (!failed) throw error; }); }
 }
 
-export function retainedStampTransform(dstAttributes: { mediaBox: readonly [number, number, number, number]; rotation: number }, srcAttributes: { mediaBox: readonly [number, number, number, number]; rotation: number }): string {
+export function retainedStampTransform(dstAttributes: { mediaBox: readonly [number, number, number, number]; rotation: number; userUnit?: number | undefined }, srcAttributes: { mediaBox: readonly [number, number, number, number]; rotation: number; userUnit?: number | undefined }): string {
   const [dx0, dy0, dx1, dy1] = dstAttributes.mediaBox;
   const [sx0, sy0, sx1, sy1] = srcAttributes.mediaBox;
   const width = Math.abs(sx1 - sx0), height = Math.abs(sy1 - sy0);
   if (width === 0 || height === 0) return "q\n";
   const rotation = ((dstAttributes.rotation - srcAttributes.rotation) % 360 + 360) % 360;
   const swapped = rotation === 90 || rotation === 270;
-  // qpdf shrinks oversized stamps but never enlarges smaller ones.
-  const scale = Math.min(1, Math.abs(dx1 - dx0) / (swapped ? height : width), Math.abs(dy1 - dy0) / (swapped ? width : height));
+  const dstUnit = dstAttributes.userUnit ?? 1, srcUnit = srcAttributes.userUnit ?? 1;
+  const unitScale = (Number.isFinite(srcUnit) && srcUnit > 0 ? srcUnit : 1) / (Number.isFinite(dstUnit) && dstUnit > 0 ? dstUnit : 1);
+  // qpdf preserves physical stamp size, shrinking only when it exceeds the target.
+  const scale = Math.min(unitScale, Math.abs(dx1 - dx0) / (swapped ? height : width), Math.abs(dy1 - dy0) / (swapped ? width : height));
   const a = rotation === 180 ? -scale : swapped ? 0 : scale;
   const b = rotation === 90 ? scale : rotation === 270 ? -scale : 0;
   const c = -b, d = a;

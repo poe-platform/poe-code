@@ -482,6 +482,8 @@ export function snapshotWorkbook(book: Workbook, limits: WorkbookLimits, onWork?
       requiredString(group.id, "Invalid formula group", false);
       requiredString(group.expression, "Invalid formula group expression");
       optionalType(group.arrayStringLiterals, "boolean", "Invalid formula array string semantics");
+      optionalType(group.dynamic, "boolean", "Invalid dynamic array");
+      if (group.dynamic && group.kind !== "array") invalid("Invalid dynamic array");
       if (!["shared", "array"].includes(group.kind)) invalid("Invalid formula group kind");
       if (!group.id || groups.has(group.id)) invalid("Duplicate formula group");
       checkRange(group.range, size);

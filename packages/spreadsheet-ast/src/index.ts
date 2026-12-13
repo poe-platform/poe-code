@@ -73,6 +73,8 @@ export interface NamedExpression extends FormulaSemantics {
 export interface FormulaGroup extends FormulaSemantics {
   readonly id: string;
   readonly kind: "shared" | "array";
+  /** Dynamic arrays resize their generated cells; legacy arrays keep their range. */
+  readonly dynamic?: boolean;
   readonly range: Range;
   readonly expression: string;
 }

@@ -8,7 +8,7 @@ import {convert, convertToOutput} from "./engine.js";
 import {createPandocCommand} from "./command.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
-const source = readFileSync(new URL("./fixtures/epub-footnote.docx", import.meta.url));
+const source = readFileSync(new URL("./fixtures/footnote-provisional.docx", import.meta.url));
 
 function wordNotes(bytes: Uint8Array) {
   const parts = readZipArchiveEntries(bytes);

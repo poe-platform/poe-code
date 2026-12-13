@@ -822,6 +822,52 @@ impl FuseFileSystem for CallbackFs {
 }
 
 #[test]
+fn overlay_directory_reads_recheck_generation_after_backing_calls() {
+    use std::sync::atomic::Ordering;
+    for layer in ["upper", "lower"] {
+        for maximum in [0, 10] {
+            let lower = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+            let mut upper = CallbackFs::new(MemoryVfs::new().fuse());
+            upper.delegate_unlink = true;
+            let upper = Arc::new(upper);
+            for backing in [&lower, &upper] {
+                let dir = block_on(backing.inner.mkdir(backing.root(), b"dir", None, &Default::default())).unwrap();
+                backing.forget(dir.entry.ino, 1).unwrap();
+            }
+            seed(&upper.inner, b"/dir/removed", b"removed");
+            seed(&lower.inner, b"/dir/kept", b"kept");
+            let fs = Arc::new(OverlayFuse::new(lower.clone(), upper.clone()).unwrap());
+            let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+            let dh = fs.opendir(dir.ino, &Default::default()).unwrap();
+            let weak = Arc::downgrade(&fs);
+            let backing = if layer == "upper" { &upper } else { &lower };
+            backing.on(if maximum == 0 { "directory_probed" } else { "directory_read" }, move || {
+                let fs = weak.upgrade().unwrap();
+                block_on(fs.unlink(dir.ino, b"removed", &Default::default())).unwrap();
+            });
+            let result = fs.readdir(dir.ino, dh, 0, maximum, &Default::default());
+            assert!(result.as_ref().is_err_and(|reason| reason.starts_with("EAGAIN:")),
+                "{layer}, maximum={maximum}: {result:?}");
+            assert!(backing.hooks.lock().unwrap().is_empty());
+            assert!(fs.readdir(dir.ino, dh, 0, 10, &Default::default()).unwrap_err().starts_with("EAGAIN:"));
+            let fresh = fs.opendir(dir.ino, &Default::default()).unwrap();
+            let page = fs.readdir(dir.ino, fresh, 0, 10, &Default::default()).unwrap();
+            assert!(page.eof);
+            assert_eq!(page.entries.len(), 1);
+            assert_eq!(page.entries[0].name, b"kept");
+            fs.releasedir(dir.ino, fresh).unwrap();
+            fs.releasedir(dir.ino, dh).unwrap();
+            fs.forget(dir.ino, 1).unwrap();
+            block_on(fs.destroy()).unwrap();
+            for backing in [&lower, &upper] {
+                assert_eq!(backing.directory_releases.load(Ordering::Relaxed), 2);
+                block_on(backing.destroy()).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
 fn overlay_directory_reads_recheck_admission_without_issuing_cookies() {
     use std::sync::atomic::{AtomicBool, Ordering};
     for stage in ["probe", "empty", "entries", "shadow"] {

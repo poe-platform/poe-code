@@ -1743,6 +1743,12 @@ impl FuseFileSystem for OverlayFuse {
                 options.check()?;
             }
         }
+        {
+            let state = self.shared.state.lock().unwrap();
+            if held.generation != state.generation || !state.removing.is_empty() {
+                return Err("EAGAIN: overlay directory changed".into());
+            }
+        }
         if offset > held.high_water {
             return Err("EINVAL: unobserved overlay directory cookie".into());
         }

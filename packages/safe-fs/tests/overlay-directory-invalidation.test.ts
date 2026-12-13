@@ -77,3 +77,39 @@ it.each(["upper creation", "lower whiteout"])("overlay %s invalidates idle handl
   expect(closedUpper).toHaveBeenCalledTimes(2); expect(closedLower).toHaveBeenCalledTimes(2);
   await expect(fs.readdir(idle.ino, dh, 0n, 0)).rejects.toMatchObject({ code: "EBADF" });
 });
+
+it.each([
+  ["upper", 0], ["lower", 0], ["upper", 10], ["lower", 10],
+] as const)("overlay rejects a directory read invalidated during a %s page of size %i", async (layer, maximum) => {
+  const { fs, upper, lower } = fixture();
+  for (const backing of [upper, lower]) await mkdirFusePath(backing, "/idle");
+  await writeFuseFile(upper, "/idle/upper", bytes("upper"));
+  await writeFuseFile(lower, "/idle/lower", bytes("lower"));
+  await writeFuseFile(lower, "/idle/removed", bytes("removed"));
+  const idle = await fs.lookup(fs.root, bytes("idle")), dh = await fs.opendir(idle.ino);
+  const backing = layer === "upper" ? upper : lower, read = backing.readdir.bind(backing);
+  let mutated = false;
+  const intercepted = vi.spyOn(backing, "readdir").mockImplementation(async (...args) => {
+    const page = await read(...args);
+    if (!mutated && (maximum ? args[3] > 0 : args[3] === 0)) {
+      mutated = true;
+      await removeFusePath(fs, "/idle/removed");
+    }
+    return page;
+  });
+  try {
+    await expect(fs.readdir(idle.ino, dh, 0n, maximum)).rejects.toMatchObject({ code: "EAGAIN" });
+    expect(mutated).toBe(true);
+    intercepted.mockRestore();
+    await expect(fs.readdir(idle.ino, dh, 0n, 10)).rejects.toMatchObject({ code: "EAGAIN" });
+    const fresh = await fs.opendir(idle.ino);
+    try {
+      const page = await fs.readdir(idle.ino, fresh, 0n, 10);
+      expect(page.eof).toBe(true);
+      expect(page.entries.map(entry => new TextDecoder().decode(entry.name))).toEqual(["upper", "lower"]);
+    } finally { await fs.releasedir(idle.ino, fresh); }
+  } finally {
+    intercepted.mockRestore();
+    await fs.releasedir(idle.ino, dh); await fs.forget(idle.ino, 1);
+  }
+});

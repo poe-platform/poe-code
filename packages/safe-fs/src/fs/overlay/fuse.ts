@@ -1081,6 +1081,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       if (typeof offset !== "bigint" || offset < 0n || offset >= 2n ** 64n || !Number.isSafeInteger(maximum) || maximum < 0) fail("EINVAL");
       if (held.generation !== generation) fail("EAGAIN");
       for (const layer of [held.upper, held.lower]) if (layer) await layer.side.core.readdir(layer.side.ino, layer.dh, 0n, 0, options);
+      if (held.generation !== generation) fail("EAGAIN");
       if (offset > held.highWater) fail("EINVAL");
       if (!maximum) return { entries: [], eof: false };
       let position: DirectoryCursor = { ordinal: 0n, phase: 0, offset: 0n, anchor: 0n, distance: 0n, window: 1n };
@@ -1094,6 +1095,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       while (cursor.ordinal < offset && cursor.phase < 2) await readDirectory(held, cursor, Number(offset - cursor.ordinal > 128n ? 128n : offset - cursor.ordinal), options);
       if (cursor.ordinal !== offset) fail("EAGAIN");
       const start = { ...cursor }, entries = await readDirectory(held, cursor, maximum, options);
+      if (held.generation !== generation) fail("EAGAIN");
       // Keep both page boundaries so repeated seeks reuse a bounded set of positions.
       for (const checkpoint of [start, cursor]) {
         if (!checkpoint.ordinal) continue;

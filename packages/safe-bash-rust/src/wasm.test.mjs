@@ -287,6 +287,7 @@ import "./qpdf-stream-recovery.wasm.test.mjs";
 
 import "./qpdf-json-page-recovery.wasm.test.mjs";
 import "./qpdf-attachments.wasm.test.mjs";
+import "./qpdf-inline-image-limit.wasm.test.mjs";
 
 import "./jbig2-truncation.wasm.test.mjs";
 

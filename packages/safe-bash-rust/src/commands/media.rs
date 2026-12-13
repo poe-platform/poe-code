@@ -8254,6 +8254,9 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                 2,
             );
         }
+        if edits.inline_images.is_some_and(|(minimum, _)| minimum >= 1 << 53) {
+            return err_out("qpdf: invalid inline-image minimum size\n", 2);
+        }
         if let Some(jv) = json_version {
             let out_file = if !empty_input && pos_files.len() >= 2 {
                 Some(pos_files[1].clone())
@@ -8553,8 +8556,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                         .map_err(|e| {
                             if matches!(
                                 e.as_str(),
-                                "invalid inline-image minimum size"
-                                    | "invalid page rotation"
+                                "invalid page rotation"
                                     | "invalid page label"
                                     | "invalid PDF resource stream"
                                     | "invalid layer page range"
@@ -25132,6 +25134,32 @@ mod media_unit_tests {
                 "Courier", 6, 0, "[unresolved]"
             )
         );
+    }
+
+    #[test]
+    fn qpdf_inline_image_size_errors_preserve_destination() {
+        let fs = MemoryVfs::new().fuse();
+        let pdf = classic_pdf(
+            &[
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 20 20] /Resources << >> >>",
+            ],
+            "",
+        );
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out.pdf", b"KEEP", &Default::default())).unwrap();
+        for output in ["out.pdf", "--json"] {
+            let result = cmd_media_doc(
+                "qpdf",
+                &media_args(&["in.pdf", "--externalize-inline-images", "--ii-min-bytes=9007199254740992", output]),
+                "", "/", &fs, &crate::ExecutionBudget::default(),
+            );
+            assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()),
+                (2, "", "qpdf: invalid inline-image minimum size\n"), "{output}");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.pdf", &Default::default())).unwrap(), b"KEEP");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/in.pdf", &Default::default())).unwrap(), pdf.as_bytes());
+        }
     }
 
     #[test]

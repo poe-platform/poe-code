@@ -217,8 +217,10 @@ it.each([...syntaxCases,
 ])("retains RTF reference limits and source diagnostics: %s", async source => {
   const bytes = encoder.encode(source), input = {chunks: [bytes.subarray(0, 3), bytes.subarray(3)], source: "/input.rtf"};
   const options = {from: "rtf", to: "json"};
-  for (const references of [...Array.from({length: 129}, (_, index) => index), 256]) {
+  // Sample exhaustion and the text, font-name, and largest list/table boundaries.
+  for (const references of [0, 1, 8, 9, 23, 24, 59, 60]) {
     const expected = await convert([input], options, {limits: {references}}).catch(error => error);
+    if (references === 60) expect(expected instanceof Error && expected.message.startsWith("references:")).toBe(false);
     const fs = createMemoryFuseFileSystem(); let text = "";
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {

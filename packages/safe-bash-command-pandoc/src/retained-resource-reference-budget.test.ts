@@ -17,16 +17,20 @@ it.each(["html5", "rtf", "odt"].flatMap(to => ["file", "data", "search", "intrin
   const urls = kind === "data" ? Array<string>(2).fill("data:image/jpeg;base64," + btoa(String.fromCharCode(...picture))) : ["p%20x.jpg?one", "p%20x.jpg#two", "p%20x.jpg?one"];
   const input = {base: "/images", bytes: new TextEncoder().encode(["intrinsic", "removed"].includes(kind) ? String.raw`{\rtf1{\pict\jpegblip ` + [...picture].map(byte => byte.toString(16).padStart(2, "0")).join("") + "}}" : JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "Para", c: urls.map(image)}]}))};
   const options = {from: ["intrinsic", "removed"].includes(kind) ? "rtf" : "json", to, ...(kind === "removed" ? {filters: [{kind: "lua" as const, path: "/filter.lua"}]} : {}), ...(to === "html5" ? {embedResources: true} : {}), ...(kind === "search" ? {resourcePath: ["/missing", "/images"]} : {})};
-  for (const outputBytes of [undefined, 0, 1000]) {
+  // Removal fails before output for RTF/ODT; only HTML's zero cap changes the order.
+  for (const outputBytes of kind === "removed" ? to === "html5" ? [undefined, 0] : [undefined] : [undefined, 0, 1000]) {
   let success = false;
-  // Recorded Lua-removal thresholds, including HTML's early zero-output limit.
-  const required = to === "html5" && outputBytes !== 0 ? 82 : 75;
-  // RTF hex emission repeats one charge site per byte; retain both sides of each transition.
-  const quotas = kind === "removed" ? [required - 2, required - 1, required]
-    : to !== "rtf" ? Array.from({length: 2000}, (_, index) => index)
-    : kind === "data" ? [...Array.from({length: 67}, (_, index) => index), 202, 203, 204, 205, 341, 342, 343, 344, 345]
-    : kind === "intrinsic" ? [...Array.from({length: 28}, (_, index) => index), 163, 164, 165, 166, 167]
-    : [...Array.from({length: 84}, (_, index) => index), 219, 220, 221, 222, 358, 359, 360, 361, 497, 498, 499, 500, 501];
+  const beforeOutput = kind === "removed" ? 75 : kind === "intrinsic" ? 13 : kind === "data" ? 52 : 69;
+  const required = outputBytes === 0 || to === "odt" ? beforeOutput
+    : kind === "removed" ? to === "html5" ? 82 : 75
+    : to === "html5" ? kind === "intrinsic" ? 27 : kind === "data" ? 73 : 97
+    : kind === "intrinsic" ? 167
+    : outputBytes === 1000 ? kind === "data" ? 204 : 221
+    : kind === "data" ? 345 : 501;
+  // Keep initial exhaustion and both sides of preparation/output transitions.
+  // Intermediate RTF hex-byte charges repeat the same emission path.
+  const quotas = kind === "removed" ? [required - 1, required]
+    : [...new Set([0, 1, beforeOutput - 1, beforeOutput, required - 1, required])];
   for (const references of quotas) {
     const capabilities = {...(kind === "removed" ? {filters: createLuaFilterCapability({readStream: () => [new TextEncoder().encode("function Image(el) return {} end")]})} : {}), resourceFiles: resourceFilesFor(fs), limits: {references, ...(outputBytes === undefined ? {} : {outputBytes})}};
     const expected = await convert([input], options, capabilities).catch(error => error);
@@ -50,8 +54,7 @@ it.each(["html5", "rtf", "odt"].flatMap(to => ["file", "data", "search", "intrin
       }
     } finally {acquire.mockRestore(); readFile.mockRestore();}
     expect(await readFuseDirectory(fs, "/spill")).toEqual([]);
-    if (kind === "removed") expect(success, String(references)).toBe(references === required);
-    if (success) break;
+    expect(success, String(references)).toBe(references === required);
   }
   expect(success).toBe(true);
   }

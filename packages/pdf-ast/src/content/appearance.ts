@@ -6,7 +6,7 @@ import { PdfArrayCursor } from "./array-cursor.js";
 import { cosArray, cosDict, cosName, cosNumber, cosString, decodePdfString, dictGet, dictSet, type PdfContentNode, type PdfPathSegment, type PdfCosArray, type PdfCosDict, type PdfCosNode, type PdfCosStream } from "../ast.js";
 import { optionalContentVisibilitySteps } from "./evaluator.js";
 
-export type PdfAppearanceRequest = PdfDictionaryEntryRequest | { readonly kind: "dictionary-value"; readonly dict: PdfCosDict; readonly key: string } | { readonly kind: "dictionary-merge"; readonly destination: PdfCosDict; readonly source?: PdfCosDict } | { readonly kind: "resolve"; readonly node: PdfCosNode; readonly arrayPathPrefix?: readonly string[] }
+export type PdfAppearanceRequest = PdfDictionaryEntryRequest | { readonly kind: "dictionary-value"; readonly dict: PdfCosDict; readonly key: string; readonly preserveDeferred?: boolean } | { readonly kind: "dictionary-merge"; readonly destination: PdfCosDict; readonly source?: PdfCosDict } | { readonly kind: "resolve"; readonly node: PdfCosNode; readonly arrayPathPrefix?: readonly string[] }
   | { readonly kind: "array-reference"; readonly items: import("../ast.js").PdfStoredItems; readonly objectNumber: number }
   | { readonly kind: "array-item"; readonly items: import("../ast.js").PdfStoredItems; readonly position: number }
   | { readonly kind: "catalog" }
@@ -31,7 +31,7 @@ function* visible(node: PdfCosNode | undefined): AppearanceWork<boolean> {
   try {
     let step = work.next();
     while (!step.done) {
-      if (step.value.kind !== "resolve" && step.value.kind !== "catalog" && step.value.kind !== "array-item" && step.value.kind !== "array-reference") throw new TypeError("Unexpected appearance visibility request");
+      if (step.value.kind !== "resolve" && step.value.kind !== "catalog" && step.value.kind !== "array-item" && step.value.kind !== "array-reference" && step.value.kind !== "dictionary-value") throw new TypeError("Unexpected appearance visibility request");
       const value = yield step.value;
       if (typeof value === "boolean") throw new TypeError("Expected a PDF appearance visibility object");
       step = work.next({ kind: "resolved", node: value });

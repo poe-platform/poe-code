@@ -56,7 +56,7 @@ export async function prepareRetainedPageContent(document: PdfRetainedReader, pa
           const record = await readStoredRecord<PdfDictEntry>(request.entries.storage, request.position, options.signal);
           result = cosArray([record.value.key, record.value.value, cosNumber(record.next)]);
         }
-        else if (request.kind === "dictionary-value") result = await readPdfDictionaryValue(request.dict, request.key, options.signal);
+        else if (request.kind === "dictionary-value") result = await readPdfDictionaryValue(request.dict, request.key, options.signal, request.preserveDeferred ? {preserveDeferred:true} : {});
         else if (request.kind === "dictionary-merge") result = await mergePdfResourceDictionaries(request.destination, request.source, storage, options.signal);
         else if (request.kind === "array-reference") result = cosBool(await memberships.has(request.items, request.objectNumber));
         else if (request.kind === "array-item") {

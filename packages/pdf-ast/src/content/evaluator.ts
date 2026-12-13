@@ -952,13 +952,13 @@ export function* optionalContentVisibilitySteps(ocNode: PdfCosNode | undefined):
 
   const root = yield { kind: "catalog" };
   const catalog = root && "kind" in root && root.kind === "resolved" && root.node?.kind === "dict" ? root.node : undefined;
-  const ocProps = catalog ? yield* resolveEvaluationDict(dictGet(catalog, "OCProperties")) : undefined;
-  const dDict = ocProps ? yield* resolveEvaluationDict(dictGet(ocProps, "D")) : undefined;
-  const baseStateNode = dDict ? yield* resolveEvaluationNode(dictGet(dDict, "BaseState")) : undefined;
+  const ocProps = catalog ? yield* resolveEvaluationDict(yield* lookupEvaluationDictionary(catalog, "OCProperties", true)) : undefined;
+  const dDict = ocProps ? yield* resolveEvaluationDict(yield* lookupEvaluationDictionary(ocProps, "D", true)) : undefined;
+  const baseStateNode = dDict ? yield* resolveEvaluationNode(yield* lookupEvaluationDictionary(dDict, "BaseState", true)) : undefined;
   const baseStateOff = baseStateNode?.kind === "name" && baseStateNode.decoded === "OFF";
 
-  const onArray = dDict ? yield* resolveEvaluationArray(dictGet(dDict, "ON"), false, ["ON"]) : undefined;
-  const offArray = dDict ? yield* resolveEvaluationArray(dictGet(dDict, "OFF"), false, ["OFF"]) : undefined;
+  const onArray = dDict ? yield* resolveEvaluationArray(yield* lookupEvaluationDictionary(dDict, "ON", true), false, ["ON"]) : undefined;
+  const offArray = dDict ? yield* resolveEvaluationArray(yield* lookupEvaluationDictionary(dDict, "OFF", true), false, ["OFF"]) : undefined;
   function* containsReference(array: import("../ast.js").PdfCosArray | undefined, number: number): EvaluationWork<boolean> {
     if (!array) return false;
     if (!array.storedItems) return array.items.some(item => item.kind === "ref" && (item.objectNumber === number || Number.isNaN(item.objectNumber) && Number.isNaN(number)));
@@ -972,9 +972,9 @@ export function* optionalContentVisibilitySteps(ocNode: PdfCosNode | undefined):
     const refObjNum = node.kind === "ref" ? node.objectNumber : undefined;
     const dict = yield* resolveEvaluationDict(node);
     if (dict) {
-      const usageDict = yield* resolveEvaluationDict(dictGet(dict, "Usage"));
-      const viewDict = usageDict ? yield* resolveEvaluationDict(dictGet(usageDict, "View")) : undefined;
-      const viewState = viewDict ? yield* resolveEvaluationNode(dictGet(viewDict, "ViewState")) : undefined;
+      const usageDict = yield* resolveEvaluationDict(yield* lookupEvaluationDictionary(dict, "Usage", true));
+      const viewDict = usageDict ? yield* resolveEvaluationDict(yield* lookupEvaluationDictionary(usageDict, "View", true)) : undefined;
+      const viewState = viewDict ? yield* resolveEvaluationNode(yield* lookupEvaluationDictionary(viewDict, "ViewState", true)) : undefined;
       if (viewState?.kind === "name") {
         if (viewState.decoded === "OFF") return false;
         if (viewState.decoded === "ON") return true;
@@ -987,12 +987,47 @@ export function* optionalContentVisibilitySteps(ocNode: PdfCosNode | undefined):
     return !baseStateOff;
   };
 
-  const typeNode = yield* resolveEvaluationNode(dictGet(ocDict, "Type"));
+  // Every node goes through the driver so stored reads, cancellation and
+  // cumulative resource admission also cover expressions that will be hidden.
+  function* evaluateExpression(node: PdfCosNode, depth = 0): EvaluationWork<boolean> {
+    // Indirect arrays can form cycles without increasing parser nesting depth.
+    // Bound active generator frames as well as those cyclic object graphs.
+    if (depth >= 128) throw new PdfError("E_LIMIT", "PDF visibility expression depth limit exceeded");
+    const value = yield* resolveEvaluationNode(node, true, ["VE"]);
+    if (value?.kind !== "array") {
+      if (depth === 0 || value?.kind !== "dict") throw new PdfError("E_PARSE", "Invalid PDF visibility expression operand");
+      const type = yield* resolveEvaluationNode(yield* lookupEvaluationDictionary(value, "Type"));
+      if (type?.kind !== "name" || type.decoded !== "OCG") throw new PdfError("E_PARSE", "Invalid PDF visibility expression group");
+      return yield* isSingleOcgOn(node);
+    }
+    let operator: string | undefined, result = false, count = 0;
+    function* visitOperand(operand: PdfCosNode): EvaluationWork<void> {
+      if (count++ === 0) {
+        const name = yield* resolveEvaluationNode(operand);
+        if (name?.kind !== "name" || !["And", "Or", "Not"].includes(name.decoded)) throw new PdfError("E_PARSE", "Invalid PDF visibility expression operator");
+        operator = name.decoded;
+        result = operator === "And";
+      } else {
+        if (operator === "Not" && count > 2) throw new PdfError("E_PARSE", "Invalid PDF visibility expression arity");
+        const visible = yield* evaluateExpression(operand, depth + 1);
+        if (operator === "Not") result = !visible;
+        else if (operator === "And") result = result && visible;
+        else result = result || visible;
+      }
+    }
+    yield* visitEvaluationArray(value, visitOperand);
+    if (count < 2) throw new PdfError("E_PARSE", "Invalid PDF visibility expression arity");
+    return result;
+  }
+
+  const typeNode = yield* resolveEvaluationNode(yield* lookupEvaluationDictionary(ocDict, "Type", true));
   const typeName = typeNode?.kind === "name" ? typeNode.decoded : "";
   if (typeName === "OCMD") {
-    const pNode = yield* resolveEvaluationNode(dictGet(ocDict, "P"));
+    const expression = yield* lookupEvaluationDictionary(ocDict, "VE", true);
+    if (expression && expression.kind !== "null") return yield* evaluateExpression(expression);
+    const pNode = yield* resolveEvaluationNode(yield* lookupEvaluationDictionary(ocDict, "P", true));
     const policy = pNode?.kind === "name" ? pNode.decoded : "AnyOn";
-    const ocgsEntry = dictGet(ocDict, "OCGs");
+    const ocgsEntry = yield* lookupEvaluationDictionary(ocDict, "OCGs", true);
     const ocgsArr = yield* resolveEvaluationArray(ocgsEntry, false, ["OCGs"]);
     let anyOn = false, anyOff = false, count = 0;
     function* visitMember(member: PdfCosNode): EvaluationWork<void> {

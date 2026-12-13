@@ -10,6 +10,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
   const child = (node: XmlElement | undefined, name: string) => node?.children.find(entry => entry.localName === name);
   const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(entry => entry.localName === name)?.value;
   const defaultBefore = attribute(child(child(child(child(styles, "docDefaults"), "pPrDefault"), "pPr"), "spacing"), "before");
+  const defaultSize = child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "sz");
   const definitions = new Map<string, XmlElement>();
   let fallback: XmlElement | undefined;
   for (const style of styles?.children ?? []) {
@@ -41,7 +42,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     let italic: XmlElement | undefined, firstRowItalic: XmlElement | undefined;
     let strike: XmlElement | undefined, firstRowStrike: XmlElement | undefined;
     let color: XmlElement | undefined, firstRowColor: XmlElement | undefined;
-    let size: XmlElement | undefined, firstRowSize: XmlElement | undefined;
+    let size: string | undefined, firstRowSize: string | undefined;
     let underline: XmlElement | undefined, firstRowUnderline: XmlElement | undefined;
     let font: XmlElement | undefined, firstRowFont: XmlElement | undefined;
     let firstRowShading: XmlElement | undefined, lastRowShading: XmlElement | undefined, firstColumnShading: XmlElement | undefined, lastColumnShading: XmlElement | undefined, look = child(properties, "tblLook");
@@ -103,8 +104,15 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       // Document defaults seed each style before its parent is inherited.
       font ??= child(child(style, "rPr"), "rFonts") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "rFonts");
       firstRowFont ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "rFonts");
-      size ??= child(child(style, "rPr"), "sz");
-      firstRowSize ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "sz");
+      if (size === undefined) {
+        // Each table style includes its own default size before parent inheritance.
+        const property = child(child(style, "rPr"), "sz") ?? defaultSize;
+        size = property ? attribute(property, "val") ?? "" : "20";
+      }
+      if (firstRowSize === undefined) {
+        const property = child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "sz");
+        if (property) firstRowSize = attribute(property, "val") ?? "";
+      }
       color ??= child(child(style, "rPr"), "color");
       firstRowColor ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "color");
       direction ??= child(child(style, "tcPr"), "textDirection");
@@ -131,7 +139,6 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     // Named table styles include document defaults below authored/inherited properties.
     if (styled) {
       const defaults = child(styles, "docDefaults");
-      size ??= child(child(child(defaults, "rPrDefault"), "rPr"), "sz");
       const justification = child(child(child(defaults, "pPrDefault"), "pPr"), "jc");
       if (justification) justifications[0] ??= attribute(justification, "val") ?? "";
     }
@@ -150,7 +157,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const strikes: (boolean | undefined)[] = [];
     const underlines: (XmlElement | undefined)[] = [];
     const fonts: (XmlElement | undefined)[] = [];
-    const colors: (XmlElement | undefined)[] = [], sizes: (XmlElement | undefined)[] = [];
+    const colors: (XmlElement | undefined)[] = [], sizes: (string | undefined)[] = [];
     const paragraphHangingIndents: (string | undefined)[][] = [];
     const paragraphRightIndents: (string | undefined)[][] = [];
     const paragraphAlignments: (string | undefined)[][] = [], paragraphAfterSpacings: (string | undefined)[][] = [], paragraphBefore: (string | undefined)[][] = [];

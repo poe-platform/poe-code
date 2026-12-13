@@ -102,11 +102,13 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     return undefined;
   };
   let defaultBold: boolean | undefined;
-  let defaultFont: OfficeElement | undefined, defaultSize: OfficeElement | undefined, defaultAlignment: string | undefined, defaultBefore: string | undefined, defaultAfter: string | undefined;
+  let defaultSize = "20";
+  let defaultFont: OfficeElement | undefined, defaultAlignment: string | undefined, defaultBefore: string | undefined, defaultAfter: string | undefined;
   if (styles) for await (const defaults of styles.elements(0, styles.count, ["docDefaults"]))
     for await (const properties of styles.elements(defaults.open + 1, defaults.end, ["rPrDefault", "pPrDefault"])) {
       if (await styles.name(properties.name) === "rPrDefault") {
-        defaultSize = await runProperty(styles, properties, "sz");
+        const size = await runProperty(styles, properties, "sz");
+        if (size) defaultSize = await value(styles, size, "val") ?? "";
         defaultFont = await runProperty(styles, properties, "rFonts");
         defaultBold = await toggleProperty(styles, properties, "b");
       }
@@ -190,7 +192,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     let italic: boolean | undefined, firstRowItalic: boolean | undefined;
     let strike: boolean | undefined, firstRowStrike: boolean | undefined;
     let color: OfficeElement | undefined, firstRowColor: OfficeElement | undefined;
-    let size: OfficeElement | undefined, firstRowSize: OfficeElement | undefined;
+    let size: string | undefined, firstRowSize: string | undefined;
     let underline: OfficeElement | undefined, firstRowUnderline: OfficeElement | undefined;
     let font: OfficeElement | undefined, firstRowFont: OfficeElement | undefined;
     let fill: OfficeElement | undefined, firstRowShading: OfficeElement | undefined, lastRowShading: OfficeElement | undefined, firstColumnShading: OfficeElement | undefined, lastColumnShading: OfficeElement | undefined, resolvedDirection = false;
@@ -198,7 +200,11 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       context.signal.throwIfAborted();
       if (visited >= count) throw new Error("Invalid DOCX style inheritance cycle");
       color ??= await runProperty(styles, style, "color");
-      size ??= await runProperty(styles, style, "sz");
+      if (size === undefined) {
+        // Each table style includes its own default size before parent inheritance.
+        const property = await runProperty(styles, style, "sz");
+        size = property ? await value(styles, property, "val") ?? "" : defaultSize;
+      }
       underline ??= await runProperty(styles, style, "u");
       // Document defaults seed each style before its parent is inherited.
       font ??= await runProperty(styles, style, "rFonts") ?? defaultFont;
@@ -232,7 +238,10 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         if (type === "firstRow") firstRowStrike ??= await toggleProperty(styles, conditional, "strike");
         if (type === "firstRow") {
           firstRowColor ??= await runProperty(styles, conditional, "color");
-          firstRowSize ??= await runProperty(styles, conditional, "sz");
+          if (firstRowSize === undefined) {
+            const property = await runProperty(styles, conditional, "sz");
+            if (property) firstRowSize = await value(styles, property, "val") ?? "";
+          }
           firstRowUnderline ??= await runProperty(styles, conditional, "u");
           firstRowFont ??= await runProperty(styles, conditional, "rFonts");
           firstRowShading ??= await shading(styles, conditional);
@@ -289,7 +298,6 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     }
     // Apply defaults only after the complete table-style inheritance chain.
     if (styled) {
-      size ??= defaultSize;
       if (defaultAlignment !== undefined) justifications[0] ??= defaultAlignment;
     }
     if (fill && styles) await fills.set(BigInt(table.first), await shadingFill(styles, fill));
@@ -377,8 +385,8 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
             }
         }
         const selectedSize = (index === 0 ? firstRow : header) ? firstRowSize ?? size : size;
-        if (selectedSize) {
-          const halfPoints = BigInt(docxRunSize(await value(styles, selectedSize, "val") ?? "") * 2);
+        if (selectedSize !== undefined) {
+          const halfPoints = BigInt(docxRunSize(selectedSize) * 2);
           for await (const paragraph of xml.elements(row.open + 1, row.end, ["p", "tbl"], true)) {
             if (await xml.name(paragraph.name) === "p") await sizes.set(BigInt(paragraph.name.start), halfPoints);
           }

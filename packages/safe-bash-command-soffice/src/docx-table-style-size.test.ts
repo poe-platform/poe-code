@@ -40,6 +40,8 @@ it(`resolves table font size and layout: ${name} (${route})`, async () => {
     const [text, x, y, size] = expected[index]!;
     assert.equal(glyph.unicode, text);
     assert.equal(glyph.fontSize, size);
+    assert.equal(glyph.fontName, "LiberationSans");
+    assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
     assert.ok(Math.abs(glyph.matrix[4] - Number(x)) < 0.11, `x ${glyph.matrix[4]} != ${x}`);
     assert.ok(Math.abs(792 - glyph.baselineY - Number(y)) < 0.11, `y ${792 - glyph.baselineY} != ${y}`);
   });
@@ -57,9 +59,9 @@ function authored({normal = 11, paragraph = "", content = run("Table"), derived 
 }
 for (const route of ["command", "sync"] as const) {
   for (const [look, selected] of [['w:val="0600" w:firstRow="1"', true], ['w:val="0620" w:firstRow="0"', false]] as const)
-  it(`inherits base table sizes with explicit row selection (${route}, ${selected})`, async () => {
+  it(`inherits conditional sizes above each table style default (${route}, ${selected})`, async () => {
     const page = (await convert(authored({look, normal: 12}), route)).getPage(0).evaluateDisplayList();
-    assert.deepEqual(page.glyphs.map(g => [g.unicode, g.fontSize]), [["Outside", 12], ["Table", selected ? 20 : 18], ["BodyBodyBody", 18], ["After", 12]].flatMap(([text, points]) => Array.from(String(text), c => [c, points])));
+    assert.deepEqual(page.glyphs.map(g => [g.unicode, g.fontSize]), [["Outside", 12], ["Table", selected ? 20 : 12], ["BodyBodyBody", 12], ["After", 12]].flatMap(([text, points]) => Array.from(String(text), c => [c, points])));
   });
   it(`preserves paragraph, character, direct and explicit reset sizes (${route})`, async () => {
     const content = run("Para") + run("Char", '<w:rStyle w:val="Char"/>') + run("Direct", '<w:rStyle w:val="Char"/>' + size(12)) + run("Reset", size(11));
@@ -74,7 +76,7 @@ for (const route of ["command", "sync"] as const) {
   it(`uses table sizes above document defaults even with the compatibility flag (${route})`, async () => {
     const compat = '<w:compatSetting w:name="overrideTableStyleFontSizeAndJustification" w:uri="http://schemas.microsoft.com/office/word" w:val="1"/>';
     const page = (await convert(authored({normal: 13, defaultsOnly: true, compat}), route)).getPage(0).evaluateDisplayList();
-    assert.deepEqual(page.glyphs.map(g => g.fontSize), [Array(7).fill(13), Array(5).fill(20), Array(12).fill(18), Array(5).fill(13)].flat());
+    assert.deepEqual(page.glyphs.map(g => g.fontSize), [Array(7).fill(13), Array(5).fill(20), Array(12).fill(13), Array(5).fill(13)].flat());
   });
   it(`keeps derived resets and neighboring tables independent (${route})`, async () => {
     const after = `<w:tbl><w:tblPr/><w:tr><w:tc><w:p>${run("Neighbor")}</w:p></w:tc></w:tr></w:tbl>`;
@@ -91,7 +93,7 @@ for (const route of ["command", "sync"] as const) {
   });
   it(`uses first-row size for interior repeated headers (${route})`, async () => {
     const page = (await convert(authored({look: 'w:firstRow="0"', headers: true}), route)).getPage(0).evaluateDisplayList();
-    assert.deepEqual(page.glyphs.slice(7, -5).map(g => g.fontSize), [Array(5).fill(18), Array(8).fill(20), Array(4).fill(18)].flat());
+    assert.deepEqual(page.glyphs.slice(7, -5).map(g => g.fontSize), [Array(5).fill(11), Array(8).fill(20), Array(4).fill(11)].flat());
   });
 }
 for (const route of ["file", "async"] as const)

@@ -235,7 +235,9 @@ jobs:
     needs:
       - plan
       - build
-    if: ${{ !inputs.build_only && needs.plan.outputs.safe != '[]' }}
+    # Rust and Playground source checks belong to repository CI. The root package
+    # consumes published Safe runtimes, verified through its installed tarball.
+    if: ${{ github.workflow == 'Package CI' && !inputs.build_only && needs.plan.outputs.safe != '[]' }}
     strategy:
       fail-fast: false
       matrix:

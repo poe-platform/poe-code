@@ -4271,7 +4271,7 @@ fn cmd_rev(
         .or_else(|| env.get("LC_CTYPE").filter(|s| !s.is_empty()))
         .or_else(|| env.get("LANG").filter(|s| !s.is_empty()))
         .map(|s| s.as_str())
-        .unwrap_or("C");
+        .unwrap_or("C.UTF-8");
     let lower_loc = locale.to_ascii_lowercase();
     let utf8 = lower_loc.match_indices("utf").any(|(i, _)| {
         if i != 0 && !lower_loc[..i].ends_with(['.', '_', '-']) {

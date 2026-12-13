@@ -2,6 +2,8 @@ export interface DocxCellVertical {
   alignment?: "center" | "bottom";
   left?: number;
   right?: number;
+  /** Authored top padding before border clearance is added for layout. */
+  paddingTop?: number;
   top: number;
   bottom: number;
 }

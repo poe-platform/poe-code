@@ -1957,6 +1957,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 return span;
               };
+              vertical.paddingTop = vertical.top;
               if (direction !== "btLr") vertical.top += rowTopBorder;
               rowTopMargin = Math.max(rowTopMargin, vertical.top);
               const layout = direction ? undefined : await retainDocxCell(xml, content, storage, signal, vertical, paragraphProperties?.alignments, retainParagraph, paragraphProperties?.indents, emptyMergeParagraphs);

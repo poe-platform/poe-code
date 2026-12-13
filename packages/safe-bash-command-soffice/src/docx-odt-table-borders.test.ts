@@ -88,7 +88,7 @@ it("keeps outer and inner edges, cell overrides, fill and horizontal spans", asy
   ]);
   assert.equal(attr(cells[0]!, "number-columns-spanned"), "2");
   assert.equal(content.filter(node => node.localName === "covered-table-cell").length, 1);
-  for (const cell of cells) {assert.equal(attr(properties(cell), "background-color"), "#ffff00"); assert.equal(attr(properties(cell), "padding"), "0pt");}
+  for (const cell of cells) {assert.equal(attr(properties(cell), "background-color"), "#ffff00"); assert.equal(attr(properties(cell), "padding-top"), "0pt");}
 });
 
 for (const mode of ["input limit", "output limit", "cancel"] as const) it(`preserves bordered source and output sentinel on ${mode}`, async () => {

@@ -276,7 +276,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             borders += ` fo:border-${side}="${border ? `${border.width}pt ${pattern} #${border.color}` : "none"}"`;
           }
           gridColumn += colSpan;
-          const fill = await table.fill?.(row, column), name = await style("table-cell", `<style:table-cell-properties fo:padding="0pt"${borders}${fill ? ` fo:background-color="#${fill}"` : ""}/>`);
+          const margins = await table.vertical?.(row, column);
+          const padding = margins ? `fo:padding-top="${margins.paddingTop ?? margins.top}pt" fo:padding-right="${margins.right ?? 0}pt" fo:padding-bottom="${margins.bottom}pt" fo:padding-left="${margins.left ?? 0}pt"` : 'fo:padding="0pt"';
+          const fill = await table.fill?.(row, column), name = await style("table-cell", `<style:table-cell-properties ${padding}${borders}${fill ? ` fo:background-color="#${fill}"` : ""}/>`);
           await append(body, `<table:table-cell table:style-name="${name}" office:value-type="string"${colSpan > 1 ? ` table:number-columns-spanned="${colSpan}"` : ""}><text:p>`);
           await styledText(body, table.streamCell(row, column), table.styles!(row, column));
           if (table.images) for await (const image of table.images(row, column)) await picture(body, image);

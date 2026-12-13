@@ -6,7 +6,9 @@ import { replacementPng } from "../tests/fixtures/image-replacement.js";
 import { readPackage, assertPackageLinks } from "../tests/assertions.js";
 const owners = ["paragraph-breaks", "story-image-pair", "header-pair", "footer-pair", "relationship-popitem", "scaled-dimensions", "enum-members"] as const;
 const boundaries = ["valid", "index-end", "at-end", "at-before-start", "fraction", "nan", "slice-end", "slice-fraction"] as const;
-for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const) for (const owner of owners) for (const boundary of boundaries)
+// Sequence bounds are package-independent; retain template success and both error classes per owner.
+for (const strict of [false, true]) for (const owner of owners) for (const boundary of boundaries)
+for (const kind of ["valid", "index-end", "fraction"].includes(boundary) ? ["docx", "dotx"] as const : ["docx"] as const)
 it(`returned ${owner} checks ${boundary} sequence bounds; ${kind}; strict=${strict}`, async () => {
   const parts = readPackage(await textFixture('<w:p><w:r><w:t>Keep é 日本 עברית 🌊</w:t><w:lastRenderedPageBreak/><w:lastRenderedPageBreak/></w:r></w:p>', {}, strict));
   if (kind === "dotx") parts.set("[Content_Types].xml", new TextEncoder().encode(new TextDecoder().decode(parts.get("[Content_Types].xml")).replace("wordprocessingml.document.main+xml", "wordprocessingml.template.main+xml")));

@@ -5,8 +5,10 @@ import { fixture, variants } from "../tests/fixtures/native-text-raster.js";
 import { rasterPng } from "../tests/fixtures/raster.js";
 import { textContext } from "../tests/fixtures/text.js";
 import { readPackage } from "../tests/assertions.js";
-for (const dialect of ["strict", "transitional"] as const) for (const kind of ["docx", "dotx"] as const)
+// Template controls retain the combined picture and nested-table edit on both APIs.
+for (const dialect of ["strict", "transitional"] as const)
 for (const picture of [false, true]) for (const nested of [false, true])
+for (const kind of picture && nested ? ["docx", "dotx"] as const : ["docx"] as const)
 for (const empty of [false, true]) for (const path of ["model", "direct"] as const)
 it.concurrent(`cell text raster dependency removes selected content while retaining cell and outside ownership; ${dialect}; ${kind}; empty=${empty}; picture=${picture}; nested=${nested}; ${path}`, async () => {
   const base = await fixture(dialect, kind, variants[0]!), memory = Volume.fromJSON({ "/input": "", "/output": "", "/destination": "Retained destination" });

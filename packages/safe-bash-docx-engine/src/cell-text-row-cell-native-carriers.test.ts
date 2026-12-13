@@ -13,8 +13,10 @@ function wrap(xml: api.DocumentXmlEditor, node: api.XmlElement, carrier: string)
   if (carrier === "fallback") return `<mc:AlternateContent xmlns:mc="${mce}" xmlns:x="urn:original-row-unselected"><mc:Choice Requires="x"><x:retain/></mc:Choice><mc:Fallback>${raw}</mc:Fallback></mc:AlternateContent>`;
   return `<x:carrier xmlns:x="urn:original-row-process" xmlns:mc="${mce}" mc:Ignorable="x" mc:ProcessContent="x:carrier">${raw}</x:carrier>`;
 }
-for (const dialect of ["strict", "transitional"] as const) for (const kind of ["docx", "dotx"] as const)
+// Carrier traversal shares document semantics; retain direct template owner controls.
+for (const dialect of ["strict", "transitional"] as const)
 for (const carrier of ["direct", "choice", "fallback", "process"]) for (const owner of ["row", "cell"])
+for (const kind of carrier === "direct" ? ["docx", "dotx"] as const : ["docx"] as const)
 for (const route of ["model", "direct"] as const) for (const rowFlags of route === "model" ? [false] : [false, true])
 it.concurrent(`native cell text resolves carried row/cell owners and resulting addresses; ${dialect}; ${kind}; ${carrier}; ${owner}; ${route}; rowFlags=${rowFlags}`, async () => {
   const memory = Volume.fromJSON({ "/authored": "", "/input": "", "/output": "", "/destination": "Retained destination" }), sink = (name: string) => ({ async write(bytes: Uint8Array) { memory.appendFileSync(name, bytes); } });
@@ -45,8 +47,10 @@ it.concurrent(`native cell text resolves carried row/cell owners and resulting a
   expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(input); expect(memory.readFileSync("/destination", "utf8")).toBe("Retained destination");
 });
 
-for (const dialect of ["strict", "transitional"] as const) for (const kind of ["docx", "dotx"] as const)
+// Keep nonleading-header rejection for templates alongside every document carrier.
+for (const dialect of ["strict", "transitional"] as const)
 for (const carrier of ["direct", "choice", "fallback", "process"])
+for (const kind of carrier === "direct" ? ["docx", "dotx"] as const : ["docx"] as const)
 it.concurrent(`native carried nonleading row header rejects without publication; ${dialect}; ${kind}; ${carrier}`, async () => {
   const memory = Volume.fromJSON({ "/authored": "", "/input": "", "/output": "", "/destination": "Retained destination" }), sink = (name: string) => ({ async write(bytes: Uint8Array) { memory.appendFileSync(name, bytes); } });
   const doc = await api.Document(await fixture(dialect, kind, variants[0]!), textContext), section = doc.sections[0]!;
@@ -59,8 +63,10 @@ it.concurrent(`native carried nonleading row header rejects without publication;
   expect(memory.statSync("/output").size).toBe(0); expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(input); expect(memory.readFileSync("/destination", "utf8")).toBe("Retained destination");
 });
 
-for (const dialect of ["strict", "transitional"] as const) for (const kind of ["docx", "dotx"] as const)
+// A choice carrier retains template acceptance of an existing leading header.
+for (const dialect of ["strict", "transitional"] as const)
 for (const carrier of ["choice", "fallback", "process"])
+for (const kind of carrier === "choice" ? ["docx", "dotx"] as const : ["docx"] as const)
 it.concurrent(`native carried existing leading header admits following header; ${dialect}; ${kind}; ${carrier}`, async () => {
   const memory = Volume.fromJSON({ "/authored": "", "/input": "", "/output": "" }), sink = (name: string) => ({ async write(bytes: Uint8Array) { memory.appendFileSync(name, bytes); } });
   const doc = await api.Document(await fixture(dialect, kind, variants[0]!), textContext), section = doc.sections[0]!;

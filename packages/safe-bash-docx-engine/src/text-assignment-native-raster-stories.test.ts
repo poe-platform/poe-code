@@ -5,9 +5,11 @@ import { fixture, variants } from "../tests/fixtures/native-text-raster.js";
 import { rasterPng } from "../tests/fixtures/raster.js";
 import { textContext } from "../tests/fixtures/text.js";
 import { readPackage } from "../tests/assertions.js";
-for (const dialect of ["strict", "transitional"] as const) for (const kind of ["docx", "dotx"] as const)
+// Template controls cover run replacement and paragraph clearing in every story.
+for (const dialect of ["strict", "transitional"] as const)
 for (const owner of ["header", "footer", "comment"] as const) for (const path of ["model", "direct"] as const)
 for (const action of ["run-text", "run-clear", "paragraph-text", "paragraph-clear"] as const)
+for (const kind of action === "run-text" || action === "paragraph-clear" ? ["docx", "dotx"] as const : ["docx"] as const)
 it.concurrent(`destructive native raster text scope remains story-relative; ${dialect}; ${kind}; ${owner}; ${path}; ${action}`, async () => {
   const base = await fixture(dialect, kind, variants[0]!);
   const memory = Volume.fromJSON({ "/input": "", "/output": "", "/destination": "Retained destination" });

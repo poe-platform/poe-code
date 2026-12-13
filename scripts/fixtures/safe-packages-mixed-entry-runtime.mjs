@@ -688,6 +688,16 @@ export async function verifyMdqCommands(entry = defaultEntry) {
       if (actual.length !== bytes.length || actual.some((value, index) => value !== bytes[index])) throw new Error(`Public mdq ${filename} bytes differ`);
     }
   } finally { await shell.dispose(); }
+  const standaloneFs = createMemoryFuseFileSystem();
+  await writeFuseFile(standaloneFs, "/SPEC.md", encoder.encode("# Authentication\n\nUse tokens.\n\n## Token expiry\n\nOne hour.\n"));
+  const standaloneShell = new entry.Shell({ fs: standaloneFs }).use(subpathMdqCommands());
+  standaloneShell.commands.register({ name: "sdk-mdq", execute: context => subpathMdq(context, { selectors: "# Authentication | # Token expiry", files: ["/SPEC.md"], output: "json" }) });
+  try {
+    const markdown = await standaloneShell.exec("mdq '# Authentication | # Token expiry' < /SPEC.md");
+    if (markdown.exitCode !== 0 || markdown.stdout !== "## Token expiry\n\nOne hour.\n" || markdown.stderr !== "") throw new Error(`Public mdq chained Markdown failed: ${JSON.stringify(markdown)}`);
+    const json = await standaloneShell.exec("sdk-mdq");
+    if (json.exitCode !== 0 || json.stdout !== '{"items":[{"section":{"depth":2,"title":"Token expiry","body":[{"paragraph":"One hour."}]}}]}' || json.stderr !== "") throw new Error(`Public mdq SDK JSON failed: ${JSON.stringify(json)}`);
+  } finally { await standaloneShell.dispose(); await standaloneFs.destroy(); }
 }
 
 export async function verifyUnzipBoundary(entry) {

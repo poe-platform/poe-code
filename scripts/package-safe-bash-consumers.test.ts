@@ -69,26 +69,3 @@ it("executes standalone command consumers through the built portable package wit
     await runInContext(`(async () => { const module = { exports: {} }; ${output.text}; await module.exports.verification; })()`, sandbox);
   }
 });
-
-it("executes mdq Markdown and typed JSON queries through the built portable package", async () => {
-  const consumer = await build({ stdin: { contents: `
-    import { Shell } from "@poe-platform/safe-bash";
-    import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
-    import { mdq, mdqCommands } from "@poe-platform/safe-bash/commands/mdq";
-    export async function run() {
-      const fs = createMemoryFuseFileSystem();
-      await writeFuseFile(fs, "/SPEC.md", new TextEncoder().encode("# Authentication\\n\\nUse tokens.\\n\\n## Token expiry\\n\\nOne hour.\\n"));
-      const shell = new Shell({ fs }).use(mdqCommands());
-      shell.commands.register({ name: "sdk-mdq", execute: context => mdq(context, { selectors: "# Authentication | # Token expiry", files: ["/SPEC.md"], output: "json" }) });
-      try { return [await shell.exec("mdq '# Authentication | # Token expiry' < /SPEC.md"), await shell.exec("sdk-mdq")]; }
-      finally { await shell.dispose(); await fs.destroy(); }
-    }
-  `, resolveDir: directory }, bundle: true, write: false, platform: "browser", format: "cjs", target: "es2022" });
-  const sandbox = createContext({ TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, TransformStream, ReadableStream, WritableStream,
-    AbortController, AbortSignal, setTimeout, clearTimeout, queueMicrotask, structuredClone, atob, btoa, crypto: globalThis.crypto, performance });
-  const result = await runInContext(`(async () => { const module = { exports: {} }; ${consumer.outputFiles[0]!.text}; return module.exports.run(); })()`, sandbox);
-  expect(result).toMatchObject([
-    { exitCode: 0, stdout: "## Token expiry\n\nOne hour.\n", stderr: "" },
-    { exitCode: 0, stdout: '{"items":[{"section":{"depth":2,"title":"Token expiry","body":[{"paragraph":"One hour."}]}}]}', stderr: "" },
-  ]);
-});

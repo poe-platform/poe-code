@@ -39,28 +39,31 @@ for (const route of ["command", "sync"]) {
     assert.ok(Math.abs(display.glyphs[text.indexOf('RIGHT')]!.matrix[4] - (522 - 5.4 - 5.4 - width)) < 0.002);
     assert.equal(display.glyphs[text.indexOf('LEFT')]!.matrix[4], 90);
   });
-  for (const margins of [false, true]) for (const multiline of [false, true]) for (const alignment of ['left', 'center', 'right'])
-  it(`aligns cell lines within unchanged borders (${route}, ${alignment}, margins=${margins}, multiline=${multiline})`, async () => {
-    const {display, independent} = await convert(fixture(alignment, margins, multiline), route);
+  for (const margins of [false, true]) for (const multiline of [false, true])
+  it(`aligns cell lines against one border control (${route}, margins=${margins}, multiline=${multiline})`, async t => {
     const control = (await convert(fixture('left', margins, multiline), route)).display;
-    assert.deepEqual(display.paths, control.paths);
-    const text = display.glyphs.map(g => g.unicode).join('');
-    assert.equal(text, multiline ? 'LEFTSecond lineRIGHTSecond lineThird paragraphSecond line' : 'LEFTRIGHT');
-    const fonts = new Map(await Promise.all([StandardFonts.Helvetica, StandardFonts.HelveticaBold].map(async name => [name as string, await independent.embedFont(name)] as const)));
-    const lines = new Map<number, (typeof display.glyphs)[number][]>();
-    for (const glyph of display.glyphs.slice(text.indexOf('RIGHT'))) {
-      if (!lines.has(glyph.baselineY)) lines.set(glyph.baselineY, []);
-      lines.get(glyph.baselineY)!.push(glyph);
-    }
-    assert.equal(lines.size, multiline ? 4 : 1);
-    let index = 0;
-    for (const line of lines.values()) {
-      const width = line.reduce((sum, glyph) => sum + fonts.get(glyph.fontName)!.widthOfTextAtSize(glyph.unicode, 10), 0);
-      const align = index++ < 2 ? alignment : 'center';
-      const left = 234 + (margins ? 10 : 5.4), right = 450 - (margins ? 20 : 5.4);
-      const expected = left + (align === 'left' ? 0 : (right - left - width) / (align === 'center' ? 2 : 1));
-      assert.ok(Math.abs(line[0]!.matrix[4] - expected) < 0.002, `${line.map(g => g.unicode).join('')}: ${line[0]!.matrix[4]} != ${expected}`);
-    }
+    for (const alignment of ['left', 'center', 'right'])
+    await t.test(`aligns cell lines within unchanged borders (${route}, ${alignment}, margins=${margins}, multiline=${multiline})`, async () => {
+      const {display, independent} = await convert(fixture(alignment, margins, multiline), route);
+      assert.deepEqual(display.paths, control.paths);
+      const text = display.glyphs.map(g => g.unicode).join('');
+      assert.equal(text, multiline ? 'LEFTSecond lineRIGHTSecond lineThird paragraphSecond line' : 'LEFTRIGHT');
+      const fonts = new Map(await Promise.all([StandardFonts.Helvetica, StandardFonts.HelveticaBold].map(async name => [name as string, await independent.embedFont(name)] as const)));
+      const lines = new Map<number, (typeof display.glyphs)[number][]>();
+      for (const glyph of display.glyphs.slice(text.indexOf('RIGHT'))) {
+        if (!lines.has(glyph.baselineY)) lines.set(glyph.baselineY, []);
+        lines.get(glyph.baselineY)!.push(glyph);
+      }
+      assert.equal(lines.size, multiline ? 4 : 1);
+      let index = 0;
+      for (const line of lines.values()) {
+        const width = line.reduce((sum, glyph) => sum + fonts.get(glyph.fontName)!.widthOfTextAtSize(glyph.unicode, 10), 0);
+        const align = index++ < 2 ? alignment : 'center';
+        const left = 234 + (margins ? 10 : 5.4), right = 450 - (margins ? 20 : 5.4);
+        const expected = left + (align === 'left' ? 0 : (right - left - width) / (align === 'center' ? 2 : 1));
+        assert.ok(Math.abs(line[0]!.matrix[4] - expected) < 0.002, `${line.map(g => g.unicode).join('')}: ${line[0]!.matrix[4]} != ${expected}`);
+      }
+    });
   });
 }
 for (const failure of ['output limit', 'cancel publication']) it(`keeps aligned cell output atomic on ${failure}`, async () => {

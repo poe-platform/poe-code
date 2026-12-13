@@ -1287,13 +1287,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       byteOffsets[text.length] = byte;
       const bidi = docxBidiText(text, styles.map(style => ({...style, start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!})), heading, new AbortController().signal, block.direction);
       const graphicOnly = twipSpacing && styles.length > 0 && styles.every(style => style.image) && text === "\ufffc".repeat(styles.length);
-      let textAscent = 0, textDescent = 0;
-      if (styles.some(style => style.math)) for (const style of styles) {
+      let textAscent = bidi?.textAscent ?? 0, textDescent = bidi?.textDescent ?? 0;
+      if (!textAscent && styles.some(style => style.math)) for (const style of styles) {
         const surroundingSize = style.size ?? size;
         const a = docxParagraphAscent(surroundingSize, style.bold, !!style.italic, style.fontFamily);
         textAscent = Math.max(textAscent, a);
         textDescent = Math.max(textDescent, docxFontHeight(surroundingSize, style.bold, !!style.italic, style.fontFamily) - a);
       }
+      const mathAscent = bidi?.textAscent ? bidi.mathAscent : textAscent;
+      const mathDescent = bidi?.textAscent ? bidi.mathDescent : textDescent;
       const bodyFit = block.endnoteSeparator === undefined && !block.pagePosition;
       const measureFit = bodyFit ? docxFitWidth : docxRunWidth;
       const measureSpacing = bodyFit ? docxFitSpacing : docxCharacterSpacing;
@@ -1475,14 +1477,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const emphasis = style.emphasis ? docxEmphasisMetrics(style.emphasis, runSize, style.bold, !!style.italic, style.fontFamily) : undefined;
           const offset = style.position === undefined ? emphasis : docxPosition(style.position, runSize, style.bold, !!style.italic, style.fontFamily);
           natural = Math.max(natural, docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily));
-          ascent = Math.max(ascent, style.image ? style.image.height + (style.image.margins?.top ?? 0) + (style.image.margins?.bottom ?? 0) : style.math ? Math.max(textAscent + ascentOffset, style.math.ascent * runSize + docxMathRise(style.math, textAscent, textDescent))
+          ascent = Math.max(ascent, style.image ? style.image.height + (style.image.margins?.top ?? 0) + (style.image.margins?.bottom ?? 0) : style.math ? Math.max(textAscent + ascentOffset, style.math.ascent * runSize + docxMathRise(style.math, mathAscent, mathDescent))
             : (offset?.ascent ?? docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily)) + ascentOffset);
-          descent = Math.max(descent, graphicOnly ? 0 : style.math ? Math.max(textDescent, style.math.descent * runSize - docxMathRise(style.math, textAscent, textDescent)) : offset?.descent ?? Math.round(docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily) * 20) / 20 - docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily));
+          descent = Math.max(descent, graphicOnly ? 0 : style.math ? Math.max(textDescent, style.math.descent * runSize - docxMathRise(style.math, mathAscent, mathDescent)) : offset?.descent ?? Math.round(docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily) * 20) / 20 - docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily));
         }
         if (shaped) {
           ascent = 0; descent = 0; natural = 0; covered = end;
           for (const {math} of shaped.equations) {
-            const rise = docxMathRise(math, textAscent, textDescent);
+            const rise = docxMathRise(math, mathAscent, mathDescent);
             ascent = Math.max(ascent, textAscent + ascentOffset, math.ascent * docxMathSize + rise);
             descent = Math.max(descent, textDescent, math.descent * docxMathSize - rise);
             natural = Math.max(natural, textAscent + textDescent, (math.ascent + math.descent) * docxMathSize);
@@ -1575,7 +1577,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const wordSpacing = alignment === "both" && gaps && lineIndex < lines.length - 1 && !(manualBreaks.has(lineIndex) && block.doNotExpandShiftReturn) && !line.includes("\t")
           ? Math.max(0, lineWidth(lineIndex === 0) - (block.endnoteSeparator === undefined ? justificationWidth : Math.round(justificationWidth * 20) / 20)) / gaps : 0;
         const paintMath = (math: DocxMathBox, x: number) => {
-          const mathY = y + docxMathRise(math, textAscent, textDescent);
+          const mathY = y + docxMathRise(math, mathAscent, mathDescent);
           for (const run of math.runs) {
             page.drawText(run.text, {x: x + run.x * docxMathSize, y: mathY + run.y * docxMathSize, size: run.size * docxMathSize, font: runFont(run.symbol ? docxMathSymbolFont() : docxMathFont, false, run.italic, run.text), color});
             if (run.scaleX !== undefined) {

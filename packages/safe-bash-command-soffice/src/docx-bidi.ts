@@ -1,4 +1,4 @@
-import {docxMathSize} from "./docx-math.js";
+import {docxMathRise, docxMathSize} from "./docx-math.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
 import {sameRunBorder, type DocxRunBorder} from "./docx-run-border.js";
 import {docxFitSpacing} from "./docx-run-size.js";
@@ -260,11 +260,29 @@ export function docxBidiText<T extends Pick<Style, "math" | "citationSize" | "fo
     return runs;
   };
   const widths = new Map<number, number>();
+  let textAscent = 0, textDescent = 0, mathAscent = 0, mathDescent = 0;
   for (const run of shape(0, text.length)) {
     if (run.image || run.math) widths.set(byteOffsets[run.first]!, run.width);
+    // Writer first positions an inline object against the preceding portions.
+    // Its initial extents remain in the line when later text realigns it
+    // (SwLineLayout::CalcLine / MaxAscentDescent).
+    if (run.math && mathAscent) {
+      const rise = docxMathRise(run.math, mathAscent, mathDescent);
+      mathAscent = Math.max(mathAscent, run.math.ascent * docxMathSize + rise);
+      mathDescent = Math.max(mathDescent, run.math.descent * docxMathSize - rise);
+    }
+    const glyph = run.glyphs[0];
+    if (glyph) {
+      const ascent = docxParagraphAscent(glyph.size, false, false, undefined, glyph.font);
+      textAscent = Math.max(textAscent, ascent);
+      textDescent = Math.max(textDescent, docxFontHeight(glyph.size, false, false, undefined, glyph.font) - ascent);
+      mathAscent = Math.max(mathAscent, textAscent);
+      mathDescent = Math.max(mathDescent, textDescent);
+    }
     for (const glyph of run.glyphs) widths.set(byteOffsets[glyph.index]!, (widths.get(byteOffsets[glyph.index]!) ?? 0) + glyph.advance);
   }
   return {
+    textAscent, textDescent, mathAscent, mathDescent,
     fontAt(byte: number) { return selected[indices.get(byte)!]; },
     widthAt(byte: number) { return widths.get(byte) ?? 0; },
     line(startByte: number, endByte: number) {

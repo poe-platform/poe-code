@@ -970,14 +970,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     // Frames instead reserve their own font size before painting the first line.
     const baselineInset = frame ? size : layout.baselineInset || 11;
     const ascentOffset = !frame && !layout.baselineInset ? baselineInset - docxParagraphAscent(baselineInset) : 0;
-    let textAscent = 0, textDescent = 0;
-    if (text.styles) for await (const style of text.styles(snapshot, block)) {
+    let textAscent = bidi?.textAscent ?? 0, textDescent = bidi?.textDescent ?? 0;
+    if (!textAscent && text.styles) for await (const style of text.styles(snapshot, block)) {
       if (style.presentationMarker) continue;
       const surroundingSize = style.size ?? size;
       const a = docxParagraphAscent(surroundingSize, style.bold ?? heading, !!style.italic, style.fontFamily);
       textAscent = Math.max(textAscent, a);
       textDescent = Math.max(textDescent, docxFontHeight(surroundingSize, style.bold ?? heading, !!style.italic, style.fontFamily) - a);
     }
+    const mathAscent = bidi?.textAscent ? bidi.mathAscent : textAscent;
+    const mathDescent = bidi?.textAscent ? bidi.mathDescent : textDescent;
     const spacingRule = await text.lineSpacing?.(snapshot, block);
     const lineSpacing = spacingRule?.rule === "auto" ? spacingRule.line / 240 : 1;
     const measurementStyles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
@@ -1167,10 +1169,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             } else {
               // Ordinary text keeps its rounded total height; retain the band below
               // its baseline so another face can contribute a taller ascent.
-              descent = Math.max(descent, frameMetrics ? frameMetrics.descent : math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, textAscent, textDescent)) : Math.round(runHeight * 20) / 20 - docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, bidiFont?.font));
+              descent = Math.max(descent, frameMetrics ? frameMetrics.descent : math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, mathAscent, mathDescent)) : Math.round(runHeight * 20) / 20 - docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, bidiFont?.font));
               natural = Math.max(natural, runHeight, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) + descent : 0, math ? Math.max(textAscent + textDescent, (math.ascent + math.descent) * runSize) : 0);
               ascent = Math.max(ascent, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : frameMetrics ? frameMetrics.ascent
-                : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, textAscent, textDescent)) : docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, bidiFont?.font) + ascentOffset);
+                : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, mathAscent, mathDescent)) : docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, bidiFont?.font) + ascentOffset);
             }
           }
           if (!wordBytes) start = position;
@@ -1578,7 +1580,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (shaped.equations.length) {
           await pdf.append("ET\n");
           for (const {math, x} of shaped.equations) {
-            await paintMath(math, lineLeft + x, y + docxMathRise(math, textAscent, textDescent), defaultPaint);
+            await paintMath(math, lineLeft + x, y + docxMathRise(math, mathAscent, mathDescent), defaultPaint);
           }
           await pdf.append("BT\n");
         }
@@ -1756,7 +1758,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n${scale} 0 0 1 ${x} ${y} Tm\n`);
             }
             else if (active?.math) {
-              const math = active.math, mathY = y + docxMathRise(active.math, textAscent, textDescent);
+              const math = active.math, mathY = y + docxMathRise(active.math, mathAscent, mathDescent);
               if (math.display) x = lineLeft + (lineWidth(firstLine) - math.width * runSize) / 2;
               await pdf.append("ET\n");
               await paintMath(math, x, mathY, defaultPaint);

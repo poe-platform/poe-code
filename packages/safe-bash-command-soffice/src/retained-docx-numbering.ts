@@ -7,7 +7,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 import type { XmlRange } from "@poe-code/office-xml";
 import { docxRunSize, docxRunSpacing } from "./docx-run-size.js";
 import { docxRunColor } from "./docx-color.js";
-import { docxRunUnderlineColor } from "./docx-underline.js";
+import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
 import { docxRunStrike } from "./docx-strike.js";
 
 export function formatCounter(number: number, format: string): string {
@@ -189,8 +189,8 @@ export class DocxNumbering {
     const shading = properties && await this.child(this.xml, properties, "shd");
     const shadingKind = shading && await this.value(this.xml, await this.xml.attribute(shading, "val"));
     const shadingFill = shading && await this.value(this.xml, await this.xml.attribute(shading, "fill"));
-    const underlineValue = underline && await this.value(this.xml, await this.xml.attribute(underline, "val"));
-    const underlineKind = underlineValue === "wave" ? 4 : underlineValue === "words" ? 3 : underlineValue === "double" ? 2 : underlineValue === "" || underlineValue === "single" ? 1 : 0;
+    const underlineValue = underline && await this.xml.attribute(underline, "val");
+    const underlineKind = underline ? docxRunUnderline(underlineValue ? await this.value(this.xml, underlineValue) : undefined) : 0;
     const underlinePaint = underline && underlineKind ? await this.xml.attribute(underline, "color") : undefined;
     const underlineColor = underline && underlineKind ? docxRunUnderlineColor(underlinePaint ? await this.value(this.xml, underlinePaint) : undefined,
       !!(await this.xml.attribute(underline, "themeColor") || await this.xml.attribute(underline, "themeTint") || await this.xml.attribute(underline, "themeShade"))) : undefined;

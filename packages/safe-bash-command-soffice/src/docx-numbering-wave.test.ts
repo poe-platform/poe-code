@@ -8,6 +8,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import reference from "./fixtures/docx-numbering-wave/metrics.json" with {type: "json"};
+import patternedReference from "./fixtures/docx-numbering-patterned-underline/metrics.json" with {type: "json"};
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const routes = ["sync", "async", "file", "command"] as const;
@@ -87,22 +88,64 @@ it(`preserves recorded numbering decorations: ${sample.name} (${route})`, async 
   }
 });
 
-function document(suffix = "space", underline = "wave", tab = 1440, bodyUnderline = '<w:u w:val="none"/>') {
+for (const route of routes) for (const sample of patternedReference)
+it(`preserves recorded patterned numbering: ${sample.name} (${route})`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-numbering-patterned-underline/${sample.name}.docx`, import.meta.url)));
+  const pdf = await convert(input, route);
+  assert.equal(pdf.pageCount, 1);
+  const {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
+  const ink = glyphs.filter(g => g.unicode.trim());
+  assert.equal(ink.length, sample.glyphs.length);
+  for (const [index, glyph] of ink.entries()) {
+    const expected = sample.glyphs[index]!;
+    assert.equal(glyph.unicode, expected.text);
+    assert.equal(glyph.fontName, expected.font);
+    assert.equal(glyph.fontSize, expected.size);
+    assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
+    assert.ok(Math.abs(glyph.matrix[4] - expected.x) < 0.15);
+    assert.ok(Math.abs(glyph.baselineY - expected.y) < 0.001);
+  }
+  const single = sample.name.includes("-single-");
+  if (!single) assert.equal(paths.length, sample.paths.length, "label and tab filler have separate patterns");
+  for (const path of paths) {
+    assert.equal(path.strokeWidth, 0.6);
+    assert.deepEqual(path.strokeColor, {r: 0, g: 0.4, b: 0.6});
+    assert.deepEqual(path.dashArray ?? [], single ? [] : sample.name.includes("-dash-") ? [2.4, 1.2] : [0.6]);
+    assert.equal(path.dashPhase ?? 0, 0, "each label and filler starts at phase zero");
+    assert.equal(path.lineCap ?? 0, 0);
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.ok(sample.paths.some(expected => Math.abs(792 - start.y - expected.rect[1]!) < 0.001 && start.x >= expected.rect[0]! - 0.15 && end.x <= expected.rect[2]! + 0.15), "no underline escapes the label or suffix");
+  }
+  for (const expected of sample.paths) {
+    const portions = paths.filter(path => {
+      const [start, end] = path.segments;
+      return start?.kind === "move" && end?.kind === "line" && Math.abs(792 - start.y - expected.rect[1]!) < 0.001 && start.x >= expected.rect[0]! - 0.15 && end.x <= expected.rect[2]! + 0.15;
+    });
+    assert.ok(portions.length);
+    const points = portions.flatMap(path => path.segments.flatMap(segment => "x" in segment ? [segment.x] : []));
+    assert.ok(Math.abs(Math.min(...points) - expected.rect[0]!) < 0.15);
+    assert.ok(Math.abs(Math.max(...points) - expected.rect[2]!) < 0.15);
+  }
+});
+
+function document(suffix = "space", underline = "wave", tab = 1440, bodyUnderline = '<w:u w:val="none"/>', family = "Courier New", size = 14, color = "") {
   const namespace = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-  const level = (index: number, underline: string) => `<w:lvl w:ilvl="${index}"><w:numFmt w:val="decimal"/><w:lvlText w:val="${index ? "A %1.%2)" : "A %1)"}"/>${suffix ? `<w:suff w:val="${suffix}"/>` : ""}<w:pPr><w:tabs><w:tab w:val="num" w:pos="${tab}"/></w:tabs><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="28"/>${underline}</w:rPr></w:lvl>`;
+  const level = (index: number, underline: string) => `<w:lvl w:ilvl="${index}"><w:numFmt w:val="decimal"/><w:lvlText w:val="${index ? "A %1.%2)" : "A %1)"}"/>${suffix ? `<w:suff w:val="${suffix}"/>` : ""}<w:pPr><w:tabs><w:tab w:val="num" w:pos="${tab}"/></w:tabs><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>${underline}</w:rPr></w:lvl>`;
   const paragraph = (id: number, index = 0) => `<w:p><w:pPr><w:pStyle w:val="Child"/><w:numPr><w:numId w:val="${id}"/><w:ilvl w:val="${index}"/></w:numPr></w:pPr><w:r><w:rPr>${bodyUnderline}</w:rPr><w:t>Body words wrap onto another line and END</w:t></w:r></w:p>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${namespace}><w:body>${paragraph(1)}${paragraph(1, 1)}${paragraph(1, 1)}${paragraph(1)}${paragraph(1, 1)}${paragraph(2)}${paragraph(3)}<w:sectPr><w:pgSz w:w="5760" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
     "word/styles.xml": encode(`<w:styles ${namespace}><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:u w:val="single"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`),
-    "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1">${level(0, `<w:u w:val="${underline}"/>`)}${level(1, `<w:u w:val="${underline}"/>`)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="9"/></w:lvlOverride></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0">${level(0, '<w:u w:val="none"/>')}</w:lvlOverride></w:num><w:num w:numId="3"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0">${level(0, '')}</w:lvlOverride></w:num></w:numbering>`)
+    "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1">${level(0, `<w:u w:val="${underline}"${color ? ` w:color="${color}"` : ""}/>`)}${level(1, `<w:u w:val="${underline}"${color ? ` w:color="${color}"` : ""}/>`)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="9"/></w:lvlOverride></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0">${level(0, '<w:u w:val="none"/>')}</w:lvlOverride></w:num><w:num w:numId="3"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0">${level(0, '')}</w:lvlOverride></w:num></w:numbering>`)
   });
 }
 
 
 for (const route of ["command", "sync"] as const)
 for (const suffix of ["space", "tab", "nothing"])
-it(`keeps wave levels, resets, counters and wrapped body separate (${suffix}, ${route})`, async () => {
-  const pdf = await convert(document(suffix), route), control = await convert(document(suffix, "single"), route);
+for (const underline of ["wave", "dotted", "dash"])
+it(`keeps ${underline} levels, resets, counters and wrapped body separate (${suffix}, ${route})`, async () => {
+  const pdf = await convert(document(suffix, underline), route), control = await convert(document(suffix, "single"), route);
   assert.equal(pdf.pageCount, 1);
   const {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
   const layout = (pdf: PdfDocument) => pdf.getPage(0).evaluateDisplayList().glyphs.map(g => [g.unicode, g.fontName, g.fontSize, g.matrix.map(n => Math.round(n * 1e6) / 1e6)]);
@@ -111,7 +154,7 @@ it(`keeps wave levels, resets, counters and wrapped body separate (${suffix}, ${
   const markers = lines.filter(line => line.some(g => g.unicode === ")"));
   assert.equal(markers.length, 7);
   const expected = ["A 9)", "A 9.1)", "A 9.2)", "A 10)", "A 10.1)", "A 1)", "A 1)"];
-  const waves = paths.filter(path => path.segments[1]?.kind === "cubic");
+  const waves = paths.filter(path => underline === "wave" ? path.segments[1]?.kind === "cubic" : path.dashArray?.length);
   assert.equal(waves.length, suffix === "tab" ? 10 : 5);
   for (const [index, line] of markers.entries()) {
     const label = line.slice(0, line.findIndex(g => g.unicode === ")") + 1);
@@ -122,14 +165,47 @@ it(`keeps wave levels, resets, counters and wrapped body separate (${suffix}, ${
     assert.equal(strokes.length, index < 5 ? suffix === "tab" ? 2 : 1 : 0);
     for (const path of strokes) {
       const start = path.segments[0]!, curve = path.segments[1]!;
-      assert.ok(start.kind === "move" && curve.kind === "cubic");
-      assert.ok(Math.abs(curve.x - start.x - 4.2) < 0.001);
-      assert.equal(path.strokeWidth, 0.05);
+      assert.ok(start.kind === "move");
+      if (underline === "wave") {
+        assert.ok(curve.kind === "cubic");
+        assert.ok(Math.abs(curve.x - start.x - 4.2) < 0.001);
+        assert.equal(path.strokeWidth, 0.05);
+      } else {
+        assert.ok(curve.kind === "line");
+        assert.equal(path.strokeWidth, 1);
+        assert.deepEqual(path.dashArray, underline === "dotted" ? [1] : [4, 2]);
+        assert.equal(path.dashPhase ?? 0, 0);
+        assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+      }
     }
   }
   assert.ok(lines.length > markers.length);
   for (const line of lines.filter(line => !markers.includes(line)))
     assert.ok(!paths.some(path => path.segments.some(segment => "y" in segment && Math.abs(segment.y - line[0]!.baselineY) < 3)), "wrapped body stays undecorated");
+});
+
+for (const route of ["command", "sync"] as const)
+for (const [underline, family, size, width, offset, color] of [
+  ["dotted", "Arial", 12, 0.6, 1.3, "auto"],
+  ["dash", "Arial", 24, 1.3, 2.6, "006699"],
+  ["dotted", "Times New Roman", 12, 0.7, 1.4, "006699"],
+  ["dash", "Courier New", 24, 1.7, 3.7, "auto"]] as const)
+it(`uses label font metrics and ${color} paint for ${family} ${size}pt ${underline} (${route})`, async () => {
+  const input = (kind: string) => document("tab", kind, 2400, '<w:u w:val="none"/>', family, size, color);
+  const pdf = await convert(input(underline), route), control = await convert(input("single"), route);
+  const display = pdf.getPage(0).evaluateDisplayList();
+  const layout = (pdf: PdfDocument) => pdf.getPage(0).evaluateDisplayList().glyphs.map(g => [g.unicode, g.fontName, g.fontSize, g.color, g.matrix]);
+  assert.deepEqual(layout(pdf), layout(control));
+  assert.equal(display.paths.length, 10);
+  for (const path of display.paths) {
+    const start = path.segments[0]!;
+    assert.ok(start.kind === "move");
+    assert.ok(display.glyphs.some(g => g.fontSize === size && Math.abs(g.baselineY - offset - start.y) < 0.001));
+    assert.equal(path.strokeWidth, width);
+    assert.deepEqual(path.dashArray, underline === "dotted" ? [width] : [4 * width, 2 * width]);
+    assert.equal(path.dashPhase ?? 0, 0);
+    assert.deepEqual(path.strokeColor, color === "auto" ? {r: 0, g: 0, b: 0} : {r: 0, g: 0.4, b: 0.6});
+  }
 });
 
 for (const suffix of ["tab", "", "space", "nothing"])
@@ -180,7 +256,7 @@ it(`keeps inherited body decoration separate from ${underline} numbering tabs`, 
 });
 
 for (const route of ["command", "file"] as const)
-for (const underline of ["wave", "single"])
+for (const underline of ["wave", "single", "dotted", "dash"])
 for (const failure of ["input limit", "output limit", "storage failure", "cancel paint", "cancel publication"] as const)
 it(`keeps numbered ${underline} bounded and atomic on ${failure} (${route})`, async t => {
   const input = document("tab", underline), saved = encode("existing PDF"), fs = createMemoryFuseFileSystem();
@@ -208,7 +284,7 @@ it(`keeps numbered ${underline} bounded and atomic on ${failure} (${route})`, as
     if (failure === "cancel paint") {
       const append = RetainedPdf.prototype.append;
       t.mock.method(RetainedPdf.prototype, "append", async function(this: RetainedPdf, value: string | Uint8Array) {
-        if (typeof value === "string" && (underline === "wave" ? value.endsWith(" c\n") : value.includes(" l\nS\n")) && ++curves === 1) controller.abort(stopped);
+        if (typeof value === "string" && (underline === "wave" ? value.endsWith(" c\n") : underline === "single" ? value.includes(" l\nS\n") : value.includes("] 0 d")) && ++curves === 1) controller.abort(stopped);
         await append.call(this, value);
       });
     }

@@ -672,9 +672,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       // A paragraph underline belongs to the body, not its generated label.
       if (pdf && marker) {
         const value = labelUnderline && attribute(labelUnderline, "val");
-        styles[0]!.underline = value === "words" ? 3 : value === "double" ? 2 : value === "wave" ? 4 : labelUnderline && [undefined, "single"].includes(value) ? 1 : 0;
+        styles[0]!.underline = labelUnderline ? docxRunUnderline(value) : 0;
         styles[0]!.underlineColor = labelUnderline && styles[0]!.underline ? docxRunUnderlineColor(attribute(labelUnderline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(labelUnderline, name) !== undefined)) : undefined;
-        styles[0]!.underlineTab = styles[0]!.underline === 1 || value === "double" || value === "wave";
+        styles[0]!.underlineTab = styles[0]!.underline !== 0 && styles[0]!.underline !== 3;
       }
       const labelBold = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "b");
       if (marker && labelBold) styles[0]!.bold = !["0", "false", "off"].includes(attribute(labelBold, "val") ?? "");

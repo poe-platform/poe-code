@@ -1,9 +1,7 @@
 import { publishFileOutput as publishPdfOutput } from "safe-bash-contracts/filesystem-output";
-import { FsError, isFsError } from "safe-bash-contracts/errors";
 import { resolvePath } from "safe-bash-contracts/path";
 import { drainCooperativeSteps as drainSteps } from "safe-bash-contracts/yield";
 import { InputByteBudget } from "safe-bash-contracts/io";
-import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import {
   commandRuntimeIdentity,
   getCommandArguments,
@@ -490,7 +488,11 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
         const native = decoded.nativeByteLength !== undefined;
         const ext = native && selection.useJpeg && decoded.encoding === "jpeg" ? "jpg" : native && selection.useJp2 && decoded.encoding === "jpx" ? "jp2" : native && selection.useJbig2 && decoded.encoding === "jbig2" ? "jb2e" : native && selection.useCcitt && decoded.encoding === "ccitt" ? "ccitt" : selection.useTiff && (!selection.usePng || decoded.color.colorSpace === "cmyk") ? "tif" : selection.usePng ? "png" : decoded.color.colorSpace === "gray" && decoded.bitsPerComponent === 1 ? "pbm" : "ppm";
         const base = `${selection.positionals[1]}-${selection.includePage ? String(metadata.pageNumber).padStart(3,"0") + "-" : ""}${String(idx).padStart(3,"0")}`;
-        const chunks = ext === "png" ? encodeRetainedPng(decoded.width,decoded.height,decoded.rows(),storage,{signal,dpi:72,colorMode:decoded.color.colorSpace === "gray" ? monochrome ? "mono" : "gray" : "rgb"}) : ext === "tif" ? encodeRetainedTiff(decoded.width,decoded.height,decoded.rows(),storage,{signal,cmyk:decoded.color.colorSpace === "cmyk",grayscale:decoded.color.colorSpace === "gray",monochrome}) : ext === "ppm" || ext === "pbm" ? encodePortableBitmapChunks(ext,decoded.width,decoded.height,decoded.rows(),{signal}) : decoded.nativeContents();
+        // With applyMasks:false and stencilAsBitmap:true, these decoders emit
+        // opaque RGBA (including recovered short rows). CMYK ink rows go to TIFF.
+        // JPX can carry embedded alpha; leave it and unknown codecs on detection.
+        const opaque = decoded.encoding === "image" || decoded.encoding === "jpeg" || decoded.encoding === "ccitt" || decoded.encoding === "jbig2";
+        const chunks = ext === "png" ? encodeRetainedPng(decoded.width,decoded.height,decoded.rows(),storage,{signal,dpi:72,alpha:opaque ? "opaque" : "auto",colorMode:decoded.color.colorSpace === "gray" ? monochrome ? "mono" : "gray" : "rgb"}) : ext === "tif" ? encodeRetainedTiff(decoded.width,decoded.height,decoded.rows(),storage,{signal,cmyk:decoded.color.colorSpace === "cmyk",grayscale:decoded.color.colorSpace === "gray",monochrome}) : ext === "ppm" || ext === "pbm" ? encodePortableBitmapChunks(ext,decoded.width,decoded.height,decoded.rows(),{signal}) : decoded.nativeContents();
         yield { name: `${base}.${ext}`, chunks };
         if (ext === "jb2e" && decoded.globalsByteLength !== undefined && !metadata.inline) yield { name: `${base}.jb2g`, chunks: decoded.nativeContents("globals") };
         if (ext === "ccitt") yield { name: `${base}.params`, chunks: text(faxParams(ccitt.k, ccitt.columns, ccitt.eol, ccitt.black)) };

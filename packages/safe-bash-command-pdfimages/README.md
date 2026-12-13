@@ -39,7 +39,9 @@ Configure `limits: { maxInputBytes: 16 * 1024 * 1024 }` to bound command input. 
 the command. Input uses retained range reads; stdin, decoded samples and output
 use the caller's filesystem. Images are decoded one at a time and PNG/TIFF/PNM
 encoders consume rows. Native JPEG, JPX, JBIG2 and CCITT payloads stream with
-sidecars. JPX listing and native `.jp2` export validate image headers without
+sidecars. Opaque sample, JPEG, JBIG2 and CCITT images stream into PNG compression
+without staging a full RGBA plane; JPX retains automatic alpha detection.
+JPX listing and native `.jp2` export validate image headers without
 decoding pixels, including when color and depth exist only in the JPX header.
 All results finish staging before publication; each destination is
 published atomically. The filesystem must support retained reads and atomic

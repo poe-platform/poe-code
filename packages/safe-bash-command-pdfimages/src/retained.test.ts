@@ -56,6 +56,21 @@ async function compareCommand(input: Uint8Array, flags: string[]) {
   return { stdout, fs, files: expected };
 }
 
+it.each(["DeviceRGB", "DeviceGray", "DeviceCMYK"].flatMap(color => [8, 16].map(bits => ({ color, bits }))))("preserves short $color/$bits sample recovery in PNG", async ({ color, bits }) => {
+  const { cosDict, cosName, cosStream } = await import("@poe-code/pdf-ast");
+  const doc = PdfDocument.create(), page = doc.addPage([8, 8]);
+  const image = doc.cos.allocateObject(cosStream(Uint8Array.of(127), { compress: false, dict: cosDict({
+    Subtype: cosName("Image"), Width: cosNumber(2), Height: cosNumber(2),
+    ColorSpace: cosName(color), BitsPerComponent: cosNumber(bits),
+  }) }));
+  dictSet(page.getResourcesDict(), "XObject", cosDict({ I: image }));
+  page.setRawContentStream("/I Do");
+  const { files } = await compareCommand(doc.save(), ["-png"]);
+  const bitmap = decodePng(files.get("out-000.png")!);
+  expect([bitmap.width, bitmap.height]).toEqual([2, 2]);
+  expect([...bitmap.data.filter((_, at) => at % 4 === 3)]).toEqual([255, 255, 255, 255]);
+});
+
 it("lists inline images with Poppler's object field and embedded size", async () => {
   const {cosStream,dictSet} = await import("@poe-code/pdf-ast");
   const doc = PdfDocument.create(), page = doc.addPage([16,16]);
@@ -114,17 +129,19 @@ it.each(["DCTDecode","JPXDecode","JBIG2Decode","CCITTFaxDecode"])("preserves ret
     if (filter === "CCITTFaxDecode") expect(new TextDecoder().decode(await readFuseFile(fs, "/out-001-000.params"))).toBe("-4 -P -X 8 -B -M\n");
   }
   await compareCommand(input,["-list","-upw","secret"]);
+  await compareCommand(input,["-png","-upw","secret"]);
 });
-it.each(["cancel","budget"])("keeps the original destination and cleans staging on %s failure",async mode=>{
+it.each(["ppm", "png"].flatMap(format => ["cancel", "budget", "write"].map(mode => ({ format, mode }))))("keeps the original $format destination and cleans staging on $mode failure",async ({ format, mode })=>{
   const {bindFileOutputBudget}=await import("safe-bash-contracts/filesystem-output-budget");
   const doc=PdfDocument.create();const page=doc.addPage([256,256]);page.drawImage(doc.embedRgbImage(256,256,new Uint8Array(256*256*3).fill(37)),{x:0,y:0,width:256,height:256});
-  const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/tmp");await writeFuseFile(fs, "/in.pdf", doc.save());await writeFuseFile(fs, "/out-000.ppm", new TextEncoder().encode("original"));
-  const args=createCommandArguments(["in.pdf","out"]),controller=new AbortController(),failure=new Error("stop output");let pending=0,peak=0;const publish=vi.fn();
+  const destination = `/out-000.${format}`;
+  const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/tmp");await writeFuseFile(fs, "/in.pdf", doc.save());await writeFuseFile(fs, destination, new TextEncoder().encode("original"));
+  const args=createCommandArguments([...(format === "png" ? ["-png"] : []),"in.pdf","out"]),controller=new AbortController(),failure=new Error("stop output");let pending=0,peak=0;const publish=vi.fn();
   const injected=new Proxy(fs,{get(target,key){if(key==="publish")return async(...args:Parameters<NonNullable<FuseFileSystem["publish"]>>)=>{const result=await target.publish!(...args);publish();return result;};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
   const context={command:"pdfimages",args:args.args,argumentValues:args,cwd:"/",env:{},fs:injected,stdin:(async function*(){})(),signal:controller.signal,registerCleanup(){},stdout:{write:async()=>{}},stderr:{write:async()=>{}}};
-  bindFileOutputBudget(context,sink=>({async write(bytes){pending+=bytes.length;peak=Math.max(peak,pending);await Promise.resolve();if(mode==="budget")throw failure;await sink.write(bytes);pending-=bytes.length;controller.abort(failure);}}));
+  bindFileOutputBudget(context,sink=>({async write(bytes){pending+=bytes.length;peak=Math.max(peak,pending);await Promise.resolve();if(mode==="write" || mode==="budget" && pending>100)throw failure;await sink.write(bytes);pending-=bytes.length;if(mode==="cancel")controller.abort(failure);}}));
   await expect(createPdfimagesCommand().execute(context)).rejects.toBe(failure);
-  expect(publish).not.toHaveBeenCalled();expect(peak).toBeLessThanOrEqual(65536);expect(await readFuseFile(fs, "/out-000.ppm")).toEqual(new TextEncoder().encode("original"));expect(await readFuseDirectory(fs, "/tmp")).toEqual([]);expect((await readFuseDirectory(fs, "/")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["in.pdf","out-000.ppm","tmp"]);
+  expect(publish).not.toHaveBeenCalled();expect(peak).toBeLessThanOrEqual(65536);expect(await readFuseFile(fs, destination)).toEqual(new TextEncoder().encode("original"));expect(await readFuseDirectory(fs, "/tmp")).toEqual([]);expect((await readFuseDirectory(fs, "/")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["in.pdf",`out-000.${format}`,"tmp"]);
 });
 it("validates later image decoders before publishing earlier outputs",async()=>{
   const {cosDict,cosName,cosNumber,cosStream,dictSet}=await import("@poe-code/pdf-ast");

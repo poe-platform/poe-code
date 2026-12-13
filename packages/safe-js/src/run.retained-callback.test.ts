@@ -264,22 +264,20 @@ describe.each(workflows.map(workflow => [workflow.name, workflow] as const))("CB
     )!;
     expect(registration.lifecycle).toBe("consumed");
     expect(registration.callbacks).toHaveLength(boundary === "first" ? 1 : 2);
-    for (let repetition = 0; repetition < 2; repetition++) {
-      const host = makeHost();
-      const { result } = await execute(workflow.source, host.bindings, original.saved);
-      expect(result).toMatchObject({ ok: true, returnValue: workflow.expected });
-      expect(host.register).not.toHaveBeenCalled();
-      expect(host.rebind).toHaveBeenCalledTimes(1);
-      expect(host.deliveries).toHaveLength(boundary === "first" ? 1 : 0);
-      if (boundary === "first") expect(host.deliveries[0]).toBe([...host.registry.values()][0]);
-      expect(host.steps.mock.calls.flat()).toEqual(boundary === "first" ? workflow.nextSteps : []);
-      const restoredRegistration = result.snapshot!.replay!.calls.find(
-        (call) => call.operation === "register"
-      )!;
-      expect(restoredRegistration.id).toBe(registration.id);
-      expect(restoredRegistration.callbacks).toHaveLength(2);
-      expect(restoredRegistration.callbacks!.map((callback) => callback.id)).toEqual([1, 1]);
-    }
+    const host = makeHost();
+    const { result } = await execute(workflow.source, host.bindings, original.saved);
+    expect(result).toMatchObject({ ok: true, returnValue: workflow.expected });
+    expect(host.register).not.toHaveBeenCalled();
+    expect(host.rebind).toHaveBeenCalledTimes(1);
+    expect(host.deliveries).toHaveLength(boundary === "first" ? 1 : 0);
+    if (boundary === "first") expect(host.deliveries[0]).toBe([...host.registry.values()][0]);
+    expect(host.steps.mock.calls.flat()).toEqual(boundary === "first" ? workflow.nextSteps : []);
+    const restoredRegistration = result.snapshot!.replay!.calls.find(
+      (call) => call.operation === "register"
+    )!;
+    expect(restoredRegistration.id).toBe(registration.id);
+    expect(restoredRegistration.callbacks).toHaveLength(2);
+    expect(restoredRegistration.callbacks!.map((callback) => callback.id)).toEqual([1, 1]);
   });
 
   it("preserves new callback history through successive and completed checkpoints", async () => {

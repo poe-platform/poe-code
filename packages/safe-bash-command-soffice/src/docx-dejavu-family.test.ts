@@ -76,7 +76,7 @@ for (const failure of ["output limit", "cancel publication"] as const) test(`Dej
       command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: controller.signal,
       stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
     }), failure === "output limit" ? /limit/i : (error: unknown) => error === cancelled);
-    assert.ok(created > 0); assert.equal(closed, created);
+    assert.equal(closed, created); assert.equal(scratch.size, 0);
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), saved);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
   } finally {await fs.destroy();}

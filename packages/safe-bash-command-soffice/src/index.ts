@@ -1180,13 +1180,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       }
     for (const [index, line] of pageNotes.entries()) if (typeof line !== "string")
       for (const border of docxStoryBorderLines(line, layout.left, baselines[index]!)) {
-        if (border.style !== "dotted") { page.drawLine(border); continue; }
         const content = page.getContentAst();
         content.push({kind: "graphics-group", ops: [
           {kind: "state-op", operator: "RG", operands: [border.stroke.r, border.stroke.g, border.stroke.b].map(value => cosNumber(value))},
           {kind: "state-op", operator: "w", operands: [cosNumber(border.strokeWidth)]},
           {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
-          {kind: "state-op", operator: "d", operands: [{kind: "array", items: [0.5, 1].map(value => cosNumber(value))}, cosNumber(0)]},
+          {kind: "state-op", operator: "d", operands: [{kind: "array", items: (border.style === "dashed" ? [8, 2.5] : border.style === "dotted" ? [0.5, 1] : []).map(value => cosNumber(value))}, cosNumber(0)]},
           {kind: "path-op", paint: "S", segments: [{kind: "move", x: border.x1, y: border.y1}, {kind: "line", x: border.x2, y: border.y2}]}
         ]});
         page.setContentAst(content);

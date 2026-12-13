@@ -120,7 +120,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     for (const [index, line] of pageNotes.entries()) if (typeof line !== "string")
       for (const border of docxStoryBorderLines(line, left, baselines[index]!)) {
         signal.throwIfAborted();
-        await pdf.append(`q\n${border.style === "dotted" ? "[0.5 1] 0 d\n0 J\n" : ""}${border.stroke.r} ${border.stroke.g} ${border.stroke.b} RG\n${border.strokeWidth} w\n${border.x1} ${border.y1} m ${border.x2} ${border.y2} l S\nQ\n`);
+        await pdf.append(`q\n${border.stroke.r} ${border.stroke.g} ${border.stroke.b} RG\n${border.strokeWidth} w\n${border.style === "dashed" ? "[8 2.5] 0 d\n0 J\n" : border.style === "dotted" ? "[0.5 1] 0 d\n0 J\n" : ""}${border.x1} ${border.y1} m ${border.x2} ${border.y2} l S\nQ\n`);
       }
     for (const [index, line] of pageNotes.entries()) {
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {

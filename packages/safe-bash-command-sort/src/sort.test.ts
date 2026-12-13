@@ -2,6 +2,7 @@ import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, statFuseP
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { FsError, type ByteSource, type CommandContext, toByteSource } from "safe-bash-contracts";
@@ -23,6 +24,22 @@ async function context(args: readonly string[] = []): Promise<CommandContext & {
     onInternalError(error) { throw error; },
   };
 }
+
+const native = JSON.parse(await readFile(new URL("./fixtures/core-sort/native.json", import.meta.url), "utf8")) as { observations: { name: string; args: string[]; stdin: string; stdout: string; stderr: string; exitCode: number }[] };
+
+for (const row of native.observations) test(`sort GNU9.7 byte equality: ${row.name}`, async () => {
+  for (const width of [1, 1024]) {
+    const ctx = await context(row.args);
+    const bytes = Buffer.from(row.stdin, "base64");
+    const stdin = (async function* () {
+      for (let offset = 0; offset < bytes.length; offset += width) yield bytes.slice(offset, offset + width);
+    })();
+    const actual = await createSortCommand().execute({ ...ctx, stdin });
+    assert.equal(Buffer.concat(ctx.output).toString("base64"), row.stdout);
+    assert.equal(Buffer.concat(ctx.errors).toString("base64"), row.stderr);
+    assert.equal(actual.exitCode, row.exitCode);
+  }
+});
 
 for (const [args, stdin, stdout] of [
   [["-n", "-T", "/tmp"], "3\n1\n2\n", "1\n2\n3\n"],

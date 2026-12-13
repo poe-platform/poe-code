@@ -10,7 +10,6 @@
     "tests/commands/core-env/runtime-acceptance.test.ts": 437,
     "tests/commands/core-expanded/regressions.test.ts": 271,
     "tests/commands/core-sort/borrowed-buffer.test.ts": 338,
-    "tests/commands/core-sort/regressions.test.ts": 439,
     "tests/commands/core-sort/single-numeric-key-cache.test.ts": 420,
     "tests/commands/core-sort/unkeyed-numeric-cache.test.ts": 436,
     "tests/commands/empty-directory.test.ts": 386,

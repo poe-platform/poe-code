@@ -131,3 +131,4 @@ export { htmlTextAnchor, htmlTextBBox, htmlTextFontSize, htmlTextTransform } fro
 
 export { decodeFontCharacters } from "./fonts/decode.js";
 export { resolvePageFonts, type ResolvedPageFont } from "./fonts/resolve.js";
+export { PdfMemoryBudget } from "./memory-budget.js";

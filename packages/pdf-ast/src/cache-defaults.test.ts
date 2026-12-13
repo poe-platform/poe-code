@@ -30,7 +30,7 @@ it("inherits the budget for both PDF index maps and releases their resident byte
   })), { fs, directory: "/" });
   const source = Reflect.get(index, "source") as PdfFileSource;
   const ranges = Reflect.get(index, "ranges") as Map<number, { bytes: Uint8Array }>;
-  const cache = Reflect.get(source, "cache") as Map<number, Uint8Array>;
+  const cache = Reflect.get(source, "cache") as Map<number, { bytes: Uint8Array }>;
   const reads = vi.spyOn(source, "read");
   try {
     expect(ranges.size).toBe(0);
@@ -44,7 +44,7 @@ it("inherits the budget for both PDF index maps and releases their resident byte
     }
     expect(reads).not.toHaveBeenCalled();
     expect([...ranges.values()].reduce((sum, range) => sum + range.bytes.byteLength, 0)).toBe(index.size * 32);
-    expect([...cache.values()].reduce((sum, bytes) => sum + bytes.byteLength, 0)).toBe(index.size * 32);
+    expect([...cache.values()].reduce((sum, page) => sum + page.bytes.byteLength, 0)).toBe(index.size * 32);
   } finally { reads.mockRestore(); await index.close(); }
   expect(ranges.size).toBe(0);
   expect(cache.size).toBe(0);
@@ -57,7 +57,7 @@ it("keeps explicit PDF index budgets bounded in both resident maps", async () =>
   })), { fs, directory: "/" }, { chunkBytes: 32, cacheBytes: 64 });
   const source = Reflect.get(index, "source") as PdfFileSource;
   const ranges = Reflect.get(index, "ranges") as Map<number, { bytes: Uint8Array }>;
-  const cache = Reflect.get(source, "cache") as Map<number, Uint8Array>;
+  const cache = Reflect.get(source, "cache") as Map<number, { bytes: Uint8Array }>;
   try {
     for (let objectNumber = 0; objectNumber < index.size; objectNumber++) {
       expect(await index.get(objectNumber)).toMatchObject({ offset: objectNumber * 10 });

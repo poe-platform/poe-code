@@ -158,6 +158,17 @@ accepted reads while keeping the same retained identity, so inactive inputs need
 not retain their range buffers. The caller chooses and owns the backend;
 memory-backed safe-fs still stores its files in RAM.
 
+Sources accept a shared `memoryBudget: new PdfMemoryBudget(maxMemoryBytes)`.
+It reserves source-owned cache pages, resident decoded windows, staging buffers
+and transient read/write copies before allocation. Cache eviction, `releaseCache()`
+and `close()` release their reservations; failed reads and staging release their
+temporary reservations. Pass the same instance to concurrent sources. Omission
+or `Infinity` leaves admission unlimited; zero permits no nonempty allocation.
+Negative, fractional, unsafe and NaN limits are rejected. Returned read buffers
+transfer to the caller and no longer count against the source's reservation.
+Producer buffers, decoder/parser/edit state, backend storage and runtime overhead
+are separate: this source budget alone is not an editing or process RSS cap.
+
 `new PdfStagingStorage({ fs, directory }, maxBytes)` provides one aggregate
 scratch-storage allowance. Pass that same storage instance to document/index,
 content, font, image and output owners, and use `storage.fs` for input staging.

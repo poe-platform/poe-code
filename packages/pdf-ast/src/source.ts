@@ -2,8 +2,11 @@ import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { FsError, readBytes, type FuseFileSystem, type FuseStat, type FuseInode, type FuseFileHandle } from "@poe-code/safe-fs/contracts";
 import { openFuseFile, scopeFuseFileSystem, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { PdfError } from "./errors.js";
+import type { PdfMemoryBudget } from "./memory-budget.js";
 
 export interface PdfFileSourceOptions {
+  /** Shared source-buffer admission. Returned bytes transfer to the caller. */
+  readonly memoryBudget?: PdfMemoryBudget;
   /** Maximum individual request and cache page size; defaults to 64 KiB. */
   readonly chunkBytes?: number;
   /** Resident range cache budget; inherits safe-fs/storage defaultStorageCacheBytes. Must hold one page. */
@@ -56,7 +59,7 @@ async function verifyReceipt(fs: FuseFileSystem, ino: FuseInode, fh: FuseFileHan
  * Retained identity does not turn mutable file contents into a snapshot.
  */
 export class PdfFileSource {
-  private readonly cache = new Map<number, Uint8Array>();
+  private readonly cache = new Map<number, { bytes: Uint8Array; release?: (() => void) | undefined }>();
   private pending: Promise<unknown> = Promise.resolve();
   private closing: Promise<void> | undefined;
 
@@ -70,6 +73,8 @@ export class PdfFileSource {
     private readonly signal: AbortSignal | undefined,
     private readonly expected: FuseStat | undefined,
     private resident?: Uint8Array,
+    private readonly memoryBudget?: PdfMemoryBudget,
+    private readonly releaseResident?: () => void,
   ) {}
 
   static async open(fs: FuseFileSystem, path: string, options: PdfFileSourceOptions = {}): Promise<PdfFileSource> {
@@ -85,7 +90,7 @@ export class PdfFileSource {
       if (stat.type !== "file") throw new PdfError("E_CAPABILITY", "PDF source must be a regular file");
       if (stat.size < 0n || stat.size > BigInt(Number.MAX_SAFE_INTEGER)) throw new PdfError("E_LIMIT", "PDF source exceeds the index range");
       if (maxInputBytes !== Infinity && stat.size > BigInt(maxInputBytes)) throw new PdfError("E_LIMIT", "PDF input byte limit exceeded");
-      return new PdfFileSource(owned, handle.ino, handle.fh, Number(stat.size), chunkBytes, Math.floor(cacheBytes / chunkBytes), signal, expected);
+      return new PdfFileSource(owned, handle.ino, handle.fh, Number(stat.size), chunkBytes, Math.floor(cacheBytes / chunkBytes), signal, expected, undefined, options.memoryBudget);
     } catch (error) { await owned.destroy().catch(() => {}); throw error; }
   }
 
@@ -95,11 +100,13 @@ export class PdfFileSource {
     const signal = options.signal ?? new AbortController().signal;
     const io = signal === undefined ? {} : { signal };
     const owned = scopeFuseFileSystem(fs, () => {}, signal);
+    let releaseBuffer: (() => void) | undefined;
     try {
       if (!owned.createAnonymous || !owned.write) throw new PdfError("E_CAPABILITY", "PDF staging requires anonymous retained storage");
       const parent = await resolveFusePath(owned, directory, io);
       if (parent.attr.type !== "directory") throw new PdfError("E_CAPABILITY", "PDF staging parent must be a directory");
       const file = await owned.createAnonymous(parent.ino, 0o600, io);
+      releaseBuffer = options.memoryBudget?.reserve(2 * chunkBytes);
       const buffer = new Uint8Array(chunkBytes);
       let written = 0, buffered = 0;
       const flush = async () => {
@@ -128,8 +135,9 @@ export class PdfFileSource {
       await flush();
       const expected = await owned.getattr(file.ino, file.fh, io);
       if (expected.type !== "file" || expected.size !== BigInt(written)) throw new PdfError("E_CAPABILITY", "PDF staging size mismatch");
-      return new PdfFileSource(owned, file.ino, file.fh, written, chunkBytes, Math.floor(cacheBytes / chunkBytes), signal, expected);
+      return new PdfFileSource(owned, file.ino, file.fh, written, chunkBytes, Math.floor(cacheBytes / chunkBytes), signal, expected, undefined, options.memoryBudget);
     } catch (error) { await owned.destroy().catch(() => {}); throw error; }
+    finally { releaseBuffer?.(); }
   }
 
   /** Keep at most one decoded input window. Larger streams retain the normal
@@ -140,8 +148,11 @@ export class PdfFileSource {
     const signal = options.signal ?? new AbortController().signal;
     const stream: AsyncIterable<Uint8Array> = Symbol.asyncIterator in input ? input : { async *[Symbol.asyncIterator]() { yield* input; } };
     const chunks = readBytes(stream, signal)[Symbol.asyncIterator]();
-    const buffer = new Uint8Array(chunkBytes); let size = 0, failed = false;
+    let releaseBuffer: (() => void) | undefined;
+    let result: PdfFileSource | undefined, size = 0, failed = false;
     try {
+      releaseBuffer = options.memoryBudget?.reserve(chunkBytes);
+      const buffer = new Uint8Array(chunkBytes);
       for (;;) {
         const next = await chunks.next();
         if (next.done) break;
@@ -152,15 +163,24 @@ export class PdfFileSource {
             yield buffer.subarray(0, size); yield bytes;
             for (;;) { const next = await chunks.next(); if (next.done) return; yield next.value; }
           }
-          return await PdfFileSource.fromStream(fs, directory, remainder(), options);
+          result = await PdfFileSource.fromStream(fs, directory, remainder(), options);
+          return result;
         }
         buffer.set(bytes, size); size += bytes.length;
       }
       signal.throwIfAborted();
-      return new PdfFileSource(scopeFuseFileSystem(fs, () => {}, signal), undefined, undefined,
-        size, chunkBytes, Math.floor(cacheBytes / chunkBytes), signal, undefined, buffer.subarray(0, size));
+      result = new PdfFileSource(scopeFuseFileSystem(fs, () => {}, signal), undefined, undefined,
+        size, chunkBytes, Math.floor(cacheBytes / chunkBytes), signal, undefined, buffer.subarray(0, size), options.memoryBudget, releaseBuffer);
+      releaseBuffer = undefined;
+      return result;
     } catch (error) { failed = true; throw error; }
-    finally { await chunks.return?.(undefined).catch(error => { if (!failed) throw error; }); }
+    finally {
+      releaseBuffer?.();
+      await chunks.return?.(undefined).catch(async error => {
+        await result?.close().catch(() => {});
+        if (!failed) throw error;
+      });
+    }
   }
 
   /** Read at most chunkBytes. Short reads occur only at the admitted file end. */
@@ -181,45 +201,61 @@ export class PdfFileSource {
         activeSignal?.throwIfAborted();
       }
       const length = Math.min(maxBytes, Math.max(0, this.size - position));
-      if (this.resident) return this.resident.slice(position, position + length);
-      const result = new Uint8Array(length);
-      let copied = 0;
-      while (copied < length) {
-        activeSignal?.throwIfAborted();
-        const offset = position + copied;
-        const pageStart = Math.floor(offset / this.chunkBytes) * this.chunkBytes;
-        let page = this.cache.get(pageStart);
-        if (page) {
-          this.cache.delete(pageStart);
-          this.cache.set(pageStart, page);
-        } else {
-          // Evict before allocation, including when the previous request failed.
-          if (this.cache.size >= this.cachePages) this.cache.delete(this.cache.keys().next().value!);
-          page = new Uint8Array(Math.min(this.chunkBytes, this.size - pageStart));
-          let filled = 0;
-          while (filled < page.length) {
-            activeSignal?.throwIfAborted();
-            const bytes = await this.fs.read(this.ino!, this.fh!, BigInt(pageStart + filled), page.length - filled, io);
-            activeSignal?.throwIfAborted();
-            if (bytes.length === 0) throw new PdfError("E_PARSE", "Unexpected end of retained PDF source");
-            if (bytes.length > page.length - filled) {
-              throw new PdfError("E_CAPABILITY", "PDF backend exceeded requested range");
+      const releaseResult = this.memoryBudget?.reserve(length);
+      try {
+        if (this.resident) return this.resident.slice(position, position + length);
+        const result = new Uint8Array(length);
+        let copied = 0;
+        while (copied < length) {
+          activeSignal?.throwIfAborted();
+          const offset = position + copied;
+          const pageStart = Math.floor(offset / this.chunkBytes) * this.chunkBytes;
+          const cached = this.cache.get(pageStart);
+          let page: Uint8Array;
+          if (cached) {
+            this.cache.delete(pageStart);
+            this.cache.set(pageStart, cached);
+            page = cached.bytes;
+          } else {
+            // Evict before allocation, including when the previous request failed.
+            if (this.cache.size >= this.cachePages) {
+              const oldest = this.cache.keys().next().value!;
+              this.cache.get(oldest)!.release?.();
+              this.cache.delete(oldest);
             }
-            page.set(bytes, filled);
-            filled += bytes.length;
-            if (this.expected) {
-              await verifyReceipt(this.fs, this.ino!, this.fh!, this.expected, activeSignal);
-              activeSignal?.throwIfAborted();
-            }
+            const pageLength = Math.min(this.chunkBytes, this.size - pageStart);
+            const releasePage = this.memoryBudget?.reserve(pageLength);
+            try {
+              page = new Uint8Array(pageLength);
+              let filled = 0;
+              while (filled < page.length) {
+                activeSignal?.throwIfAborted();
+                const releaseRead = this.memoryBudget?.reserve(page.length - filled);
+                try {
+                  const bytes = await this.fs.read(this.ino!, this.fh!, BigInt(pageStart + filled), page.length - filled, io);
+                  activeSignal?.throwIfAborted();
+                  if (bytes.length === 0) throw new PdfError("E_PARSE", "Unexpected end of retained PDF source");
+                  if (bytes.length > page.length - filled) {
+                    throw new PdfError("E_CAPABILITY", "PDF backend exceeded requested range");
+                  }
+                  page.set(bytes, filled);
+                  filled += bytes.length;
+                  if (this.expected) {
+                    await verifyReceipt(this.fs, this.ino!, this.fh!, this.expected, activeSignal);
+                    activeSignal?.throwIfAborted();
+                  }
+                } finally { releaseRead?.(); }
+              }
+              this.cache.set(pageStart, { bytes: page, release: releasePage });
+            } catch (error) { releasePage?.(); throw error; }
           }
-          this.cache.set(pageStart, page);
+          const from = offset - pageStart;
+          const count = Math.min(length - copied, page.length - from);
+          result.set(page.subarray(from, from + count), copied);
+          copied += count;
         }
-        const from = offset - pageStart;
-        const count = Math.min(length - copied, page.length - from);
-        result.set(page.subarray(from, from + count), copied);
-        copied += count;
-      }
-      return result;
+        return result;
+      } finally { releaseResult?.(); }
     });
     // A failed request must neither poison later requests nor retain its result.
     this.pending = operation.then(() => {}, () => {});
@@ -247,7 +283,10 @@ export class PdfFileSource {
    * Useful when switching between inputs without keeping inactive caches live. */
   releaseCache(): Promise<void> {
     if (this.closing) return Promise.reject(new PdfError("E_CAPABILITY", "PDF source is closed"));
-    const operation = this.pending.then(() => { this.cache.clear(); });
+    const operation = this.pending.then(() => {
+      for (const page of this.cache.values()) page.release?.();
+      this.cache.clear();
+    });
     this.pending = operation;
     return operation;
   }
@@ -255,8 +294,10 @@ export class PdfFileSource {
   /** Accepted reads finish before closing; subsequent requests are rejected. */
   close(): Promise<void> {
     this.closing ??= this.pending.then(async () => {
+      for (const page of this.cache.values()) page.release?.();
       this.cache.clear();
       this.resident = undefined;
+      this.releaseResident?.();
       await this.fs.destroy();
     });
     return this.closing;

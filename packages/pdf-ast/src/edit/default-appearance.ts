@@ -93,10 +93,14 @@ export function* inherited(field: PdfCosDict, key: string): Resolve<PdfCosNode |
   }
 }
 
-/** Resolve the DA resource key without replacing the font's encoding or metrics. */
-export function* defaultAppearanceSteps(widget: PdfCosDict, field: PdfCosDict, form: PdfCosDict, height: number): Resolve<ReturnType<typeof parseDefaultAppearanceString> & { font: PdfCosNode }> {
+/** Select the appearance font before encoding and measuring its text. */
+export function* defaultAppearanceSteps(widget: PdfCosDict, field: PdfCosDict, form: PdfCosDict, height: number, replacementFont?: string): Resolve<ReturnType<typeof parseDefaultAppearanceString> & { font: PdfCosNode }> {
   const appearance = (yield* inherited(widget, "DA")) ?? (yield* inherited(field, "DA")) ?? (yield dictGet(form, "DA"));
   const da = parseDefaultAppearanceString(appearance?.kind === "string" ? decodePdfString(appearance) : "", height);
+  if (replacementFont) {
+    const baseFont = replacementFont.startsWith("/") ? replacementFont.slice(1) : replacementFont;
+    return { ...da, baseFont, font: cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName(baseFont), Encoding: cosName("WinAnsiEncoding") }) };
+  }
   const resources = (yield* inherited(widget, "DR")) ?? (yield* inherited(field, "DR")) ?? (yield dictGet(form, "DR"));
   const fonts = yield resources?.kind === "dict" ? dictGet(resources, "Font") : undefined;
   const candidate = fonts?.kind === "dict" ? dictGet(fonts, da.fontName) : undefined;

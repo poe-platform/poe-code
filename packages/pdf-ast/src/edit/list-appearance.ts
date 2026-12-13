@@ -6,8 +6,8 @@ type Resolve<T> = Generator<PdfCosNode | undefined, T, PdfCosNode | undefined>;
 
 /** List boxes paint option rows, not the text-field representation of /V.
  * Share resolution and layout between the buffered and retained writers. */
-export function* listAppearanceSteps(widget: PdfCosDict, field: PdfCosDict, form: PdfCosDict, width: number, height: number, frame: string): Resolve<{ font: PdfCosNode; chunks: Iterable<Uint8Array> }> {
-  const da = yield* defaultAppearanceSteps(widget, field, form, height);
+export function* listAppearanceSteps(widget: PdfCosDict, field: PdfCosDict, form: PdfCosDict, width: number, height: number, frame: string, replacementFont?: string): Resolve<{ font: PdfCosNode; chunks: Iterable<Uint8Array> }> {
+  const da = yield* defaultAppearanceSteps(widget, field, form, height, replacementFont);
   const { font } = da;
   const options = yield* inherited(field, "Opt"), indices = yield* inherited(field, "I"), value = yield* inherited(field, "V");
   const values = new Set<string>();

@@ -894,8 +894,8 @@ export class PdfDocument {
     return getDocumentFormFields(this.cos);
   }
 
-  setFormField(fieldName: string, value: string | boolean | string[]): void {
-    setDocumentFormField(this.cos, fieldName, value);
+  setFormField(fieldName: string, value: string | boolean | string[], replacementFont?: string): void {
+    setDocumentFormField(this.cos, fieldName, value, replacementFont);
   }
 
   extractPages(options?: ExtractTextOptions): PdfExtractedPage[] {

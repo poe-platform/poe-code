@@ -310,7 +310,8 @@ function synthesizeTextAppearanceStream(
   isComb = false,
   isPassword = false,
   listField?: PdfCosDict,
-  isMultiline = false
+  isMultiline = false,
+  replacementFont?: string
 ): void {
   const rectArr = doc.resolveArray(dictGet(targetDict, "Rect"));
   let width = 120;
@@ -331,13 +332,13 @@ function synthesizeTextAppearanceStream(
   ({ width, height } = step.value);
   const catalog = doc.resolveDict(doc.rootRef);
   const acroFormDict = catalog ? doc.resolveDict(dictGet(catalog, "AcroForm")) : undefined;
-  const appearance = defaultAppearanceSteps(targetDict, listField ?? targetDict, acroFormDict ?? cosDict({}), height);
+  const appearance = defaultAppearanceSteps(targetDict, listField ?? targetDict, acroFormDict ?? cosDict({}), height, replacementFont);
   let nextAppearance = appearance.next();
   while (!nextAppearance.done) nextAppearance = appearance.next(doc.resolve(nextAppearance.value));
   const da = nextAppearance.value;
   let list: { font: PdfCosNode; chunks: Iterable<Uint8Array> } | undefined;
   if (listField && acroFormDict) {
-    const layout = listAppearanceSteps(targetDict, listField, acroFormDict, width, height, step.value.content);
+    const layout = listAppearanceSteps(targetDict, listField, acroFormDict, width, height, step.value.content, replacementFont);
     let next = layout.next();
     while (!next.done) next = layout.next(doc.resolve(next.value));
     list = next.value;
@@ -378,7 +379,8 @@ function synthesizeTextAppearanceStream(
 export function setDocumentFormField(
   doc: ParsedCosDocument,
   fieldName: string,
-  value: string | boolean | string[]
+  value: string | boolean | string[],
+  replacementFont?: string
 ): void {
   const catalog = doc.resolveDict(doc.rootRef);
   if (!catalog) return;
@@ -512,7 +514,7 @@ export function setDocumentFormField(
         isComb,
         isPassword,
         isList ? existing.dict : undefined,
-        !!(existing.inheritedFf & (1 << 12))
+        !!(existing.inheritedFf & (1 << 12)), replacementFont
       );
       const kidsArr = doc.resolveArray(dictGet(existing.dict, "Kids"));
       if (kidsArr) {
@@ -528,7 +530,7 @@ export function setDocumentFormField(
               isComb,
               isPassword,
               isList ? existing.dict : undefined,
-              !!(existing.inheritedFf & (1 << 12))
+              !!(existing.inheritedFf & (1 << 12)), replacementFont
             );
           }
         }

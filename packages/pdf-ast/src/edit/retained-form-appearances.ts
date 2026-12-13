@@ -21,7 +21,7 @@ export interface RetainedFormUpdate { readonly name: string; readonly value: str
 
 /** Field traversal and generated streams live on caller storage. Locations keep
  * direct fields attached to their indirect owner without retaining the tree. */
-export async function generateRetainedFormAppearances(document: PdfRetainedDocument, store: PdfMutableObjectStore, storage: PdfIndexStorage, signal: AbortSignal, updates?: Iterable<RetainedFormUpdate> | AsyncIterable<RetainedFormUpdate>): Promise<void> {
+export async function generateRetainedFormAppearances(document: PdfRetainedDocument, store: PdfMutableObjectStore, storage: PdfIndexStorage, signal: AbortSignal, updates?: Iterable<RetainedFormUpdate> | AsyncIterable<RetainedFormUpdate>, replacementFont?: string): Promise<void> {
   if (!document.crossReference.rootRef) return;
   const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }), active = new IntegerTable(backing);
   let head = -1, failed = false, work = 0;
@@ -81,13 +81,13 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
     while (!step.done) step = decoration.next((await document.lookup(step.value))?.value);
     ({ width, height } = step.value);
     const form = await locate(formLocation);
-    const appearance = defaultAppearanceSteps(target.value, listField ?? target.value, form?.value.kind === "dict" ? form.value : cosDict({}), height);
+    const appearance = defaultAppearanceSteps(target.value, listField ?? target.value, form?.value.kind === "dict" ? form.value : cosDict({}), height, replacementFont);
     let nextAppearance = appearance.next();
     while (!nextAppearance.done) { await checkpoint(); nextAppearance = appearance.next(await resolve(nextAppearance.value)); }
     const da = nextAppearance.value;
     let list: { font: PdfCosNode; chunks: Iterable<Uint8Array> } | undefined;
     if (listField && form?.value.kind === "dict") {
-      const layout = listAppearanceSteps(target.value, listField, form.value, width, height, step.value.content);
+      const layout = listAppearanceSteps(target.value, listField, form.value, width, height, step.value.content, replacementFont);
       let next = layout.next();
       while (!next.done) { await checkpoint(); next = layout.next(await resolve(next.value)); }
       list = next.value;

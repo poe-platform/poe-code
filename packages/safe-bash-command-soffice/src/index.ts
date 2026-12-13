@@ -2443,6 +2443,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           return Math.max(height, contentHeight + (vertical?.top ?? cellPadding) + (vertical?.bottom ?? cellPadding));
         }, (block.minimumRowHeights?.[rIdx] ?? 0) / 20);
       });
+      if (stories?.columnGap !== undefined && (tableWidth > layout.contentWidth + 0.001 ||
+          y - rowHeights.reduce((sum, height) => sum + height, 0) - rowClearance < layout.bottom))
+        throw new Error("Unsupported DOCX columns: table does not fit in the current column");
       const rowHeight = (row: number) => rowHeights[row]!;
       const headerRows = block.headerRows ?? 0;
       let headerHeight = 0;
@@ -2465,7 +2468,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const exact = block.exactRowHeights?.[rIdx] !== undefined;
         const rowTop = y + tableTopInset;
         const rowBottom = rowTop - height;
-        const tableLeft = layout.left + (block.tableIndent ?? 0);
+        const tableLeft = left() + (block.tableIndent ?? 0);
         let fillX = tableLeft + (block.bidiVisual ? tableWidth : 0);
         block.cellFills?.[rIdx]?.forEach((fill, cIdx) => {
           const width = cellWidths[rIdx]![cIdx]!;

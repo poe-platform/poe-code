@@ -210,7 +210,7 @@ for (const route of routes) {
     ["explicit column widths", p("Body"), '<w:cols w:num="2"><w:col w:w="4000"/><w:col w:w="4000"/></w:cols>'],
     ["negative gap", p("Body"), '<w:cols w:num="2" w:space="-20"/>'],
     ["duplicate columns", p("Body"), columns + columns],
-    ["table", `<w:tbl><w:tr><w:tc>${p("Cell")}</w:tc></w:tr></w:tbl>`, columns],
+    ["drawing", `<w:p><w:r><w:drawing/></w:r></w:p>`, columns],
     ["rtl columns", p("Body"), `${columns}<w:bidi/>`]
   ]) it(`rejects unsupported ${name} atomically (${route})`, async () => {
     const result = await convert(document(body!, cols!), route);

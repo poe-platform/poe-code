@@ -591,6 +591,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
         }
       }
+      if (!frame && stories?.columnGap !== undefined && (tableWidth > contentWidth + 0.001 || y - tableHeight - 6 < bodyBottom()))
+        throw new Error("Unsupported DOCX columns: table does not fit in the current column");
       // Impress distributes unused frame height evenly, but lets content enlarge the table.
       const extra = frame && table.rows ? Math.max(0, frame.height - tableHeight) / table.rows : 0;
       const rowHeight = async (row: number) => Number(await rowHeights.get(BigInt(row))) / 1000 + extra;
@@ -635,7 +637,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         // Flow uses a paragraph baseline; cell layout measures from the row top.
         const top = y + layout.baselineInset, bottom = top - height;
         const cells = await table.cells(row);
-        const tableLeft = left + (table.alignment === "center" ? (contentWidth - tableWidth) / 2 :
+        const tableLeft = (frame ? left : columnLeft()) + (table.alignment === "center" ? (contentWidth - tableWidth) / 2 :
           table.alignment === "right" ? contentWidth - tableWidth : table.indent ?? 0);
         let fillX = tableLeft + (table.bidiVisual ? tableWidth : 0);
         for (let cell = 0, column = 0; cell < cells; cell++) {

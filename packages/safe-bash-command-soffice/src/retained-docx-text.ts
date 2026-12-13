@@ -798,7 +798,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (sectionCount !== 1) throw new Error("Unsupported DOCX columns in multiple sections");
         for await (const properties of xml.elements(0, xml.count, ["pPr"], true))
           for await (const ignored of xml.elements(properties.open + 1, properties.end, ["sectPr"], true)) throw new Error("Unsupported DOCX columns in paragraph sections");
-        for await (const element of xml.elements(0, xml.count, ["tbl", "drawing", "pict", "object", "footnoteReference", "endnoteReference", "framePr", "bidi", "rtlGutter", "textDirection", "vAlign", "type", "br"], true)) {
+        for await (const element of xml.elements(0, xml.count, ["tblpPr", "drawing", "pict", "object", "footnoteReference", "endnoteReference", "framePr", "bidi", "rtlGutter", "textDirection", "vAlign", "type", "br"], true)) {
           const name = await xml.name(element.name);
           validateDocxColumnElement(name, await value(xml, element, name === "br" ? "type" : "val"));
         }

@@ -1,20 +1,14 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFile} from "node:fs/promises";
 import {RustWasmBash} from "./index.js";
 const {cases} = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/regex-repeat-cases.json", import.meta.url), "utf8"));
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native repetition syntax`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test("Rust yq matches native repetition syntax", async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     // Matching nested boundary counts needs more work than the default budget.
-    if (runtime === "Rust") shell.setLimits({maxLoopIterations: 10_000_000});
+    shell.setLimits({maxLoopIterations: 10_000_000});
     for (const item of cases) {
       const args = item.args.map(arg => `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
       const result = await shell.exec(`yq ${args}`, {stdin: item.input});
@@ -27,7 +21,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native
     const reason = new Error("cancel yq repetition");
     controller.abort(reason);
     await assert.rejects(shell.exec(`yq 'match("a{1,1000}")'`, {stdin: '"aaa"', signal: controller.signal}), error => error === reason);
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });
 

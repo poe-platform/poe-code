@@ -8,7 +8,7 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** Resolve paragraph alignment, indentation, spacing, tab stops and page breaks in bounded storage. */
-export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, numbering?: DocxNumbering, tableAlignments?: IntegerTable, overrideTableStyleJustification = false) {
+export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, numbering?: DocxNumbering, tableAlignments?: IntegerTable, overrideTableStyleJustification = false, tableAfterSpacings?: IntegerTable) {
   const spacing = new IntegerTable(storage);
   const breaks = new IntegerTable(storage), alignments = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const directions = new IntegerTable(storage), widows = new IntegerTable(storage), tabStops = new IntegerTable(storage);
@@ -190,6 +190,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       view.setFloat64(0, resolved.left); view.setFloat64(8, resolved.firstLine); view.setFloat64(16, resolved.right ?? 0);
       await indents.set(BigInt(paragraph.first), BigInt(await storage.append(bytes)));
     }
+    paragraphSpacing[1] ??= (await tableAfterSpacings?.get(BigInt(paragraph.first)))?.toString();
     for (let index = 0; index < paragraphSpacing.length; index++) paragraphSpacing[index] ??= defaultSpacing[index];
     const before = docxParagraphSpacing(paragraphSpacing[0]), after = docxParagraphSpacing(paragraphSpacing[1]);
     const line = docxLineSpacing(paragraphSpacing[2], paragraphSpacing[3]), index = BigInt(paragraph.first) * 4n;

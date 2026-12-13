@@ -65,7 +65,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     if (sectionStart && (type === undefined || type === "nextPage")) sectionBreaks.add(sectionStart);
     sectionStart = undefined; afterSection = true;
   }
-  return (paragraph: XmlElement, numberingLevel?: XmlElement, tableAlignment?: string): {pageBreakBefore: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; tabStops: DocxTabStop[]} => {
+  return (paragraph: XmlElement, numberingLevel?: XmlElement, tableAlignment?: string, tableAfterSpacing?: string): {pageBreakBefore: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; tabStops: DocxTabStop[]} => {
     const stops = new Map<number, DocxTabStop | undefined>();
     inheritTabs(paragraph, stops);
     let enabled = property(paragraph);
@@ -111,6 +111,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
       if (indent[1] !== undefined || indent[2] !== undefined) { inherited[1] = undefined; inherited[2] = undefined; }
       for (let index = 0; index < indent.length; index++) indent[index] ??= inherited[index];
     }
+    spaces[1] ??= tableAfterSpacing;
     for (let index = 0; index < spaces.length; index++) spaces[index] ??= defaultSpacing[index];
     return {
       direction: rtl ? "rtl" : "ltr",

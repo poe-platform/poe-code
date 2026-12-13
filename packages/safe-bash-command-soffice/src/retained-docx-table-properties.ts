@@ -1,3 +1,4 @@
+import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
 import { docxRunSize } from "./docx-run-size.js";
 import { docxRunColor } from "./docx-color.js";
@@ -18,7 +19,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
   const directions = new IntegerTable(storage), bidiVisuals = new IntegerTable(storage);
   const borders = new IntegerTable(storage), bolds = new IntegerTable(storage), italics = new IntegerTable(storage), strikes = new IntegerTable(storage);
   const alignments = new IntegerTable(storage), paragraphAlignments = new IntegerTable(storage);
-  const cellMargins = new IntegerTable(storage);
+  const cellMargins = new IntegerTable(storage), paragraphAfterSpacings = new IntegerTable(storage);
   const fills = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const key = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<SofficeSnapshot | undefined> => {
     const range = await owner.attribute(element, name);
@@ -92,10 +93,10 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
   if (styles) for await (const defaults of styles.elements(0, styles.count, ["docDefaults"]))
     for await (const properties of styles.elements(defaults.open + 1, defaults.end, ["rPrDefault"]))
       defaultSize = await runProperty(styles, properties, "sz");
-  const justification = async (element: OfficeElement) => {
+  const paragraphProperty = async (element: OfficeElement, name: string, attribute: string) => {
     if (styles) for await (const group of styles.elements(element.open + 1, element.end, ["pPr", "tblStylePr"])) {
       if (await styles.name(group.name) !== "pPr") continue;
-      for await (const property of styles.elements(group.open + 1, group.end, ["jc"], true)) return await value(styles, property, "val") ?? "";
+      for await (const property of styles.elements(group.open + 1, group.end, [name], true)) return await value(styles, property, attribute) ?? (name === "jc" ? "" : undefined);
     }
     return undefined;
   };
@@ -157,7 +158,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     const styled = style !== undefined;
     let {indent, alignment, margin, border, borders: tableBorders, top, bottom, right, firstRow, lastRow, bidiVisual, look, firstColumn, lastColumn} = await properties(xml, table);
     const bands: (OfficeElement | undefined)[] = [], columnBands: (OfficeElement | undefined)[] = [];
-    const justifications: (string | undefined)[] = [];
+    const justifications: (string | undefined)[] = [], afterSpacings: (string | undefined)[] = [];
     let bold: boolean | undefined, firstRowBold: boolean | undefined;
     let italic: boolean | undefined, firstRowItalic: boolean | undefined;
     let strike: boolean | undefined, firstRowStrike: boolean | undefined;
@@ -180,8 +181,9 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       for await (const conditional of styles.elements(style.open + 1, style.end, ["tblStylePr"])) {
         const type = await value(styles, conditional, "type");
         const region = docxTableJustificationRegions.indexOf(type ?? "");
+        if (region >= 0) afterSpacings[region] ??= await paragraphProperty(conditional, "spacing", "after");
         if (region >= 0 && justifications[region] === undefined) {
-          const alignment = await justification(conditional);
+          const alignment = await paragraphProperty(conditional, "jc", "val");
           if (alignment !== undefined) justifications[region] = alignment;
         }
         if (type === "firstRow") firstRowBold ??= await toggleProperty(styles, conditional, "b");
@@ -202,8 +204,9 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         const columnBand = ["band1Vert", "band2Vert"].indexOf(type ?? "");
         if (columnBand >= 0) columnBands[columnBand] ??= await shading(styles, conditional);
       }
+      afterSpacings[0] ??= await paragraphProperty(style, "spacing", "after");
       if (justifications[0] === undefined) {
-        const alignment = await justification(style);
+        const alignment = await paragraphProperty(style, "jc", "val");
         if (alignment !== undefined) justifications[0] = alignment;
       }
       if (!resolvedDirection) for await (const group of styles.elements(style.open + 1, style.end, ["tcPr", "tblStylePr"])) {
@@ -231,7 +234,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     // Apply defaults only after the complete table-style inheritance chain.
     if (styled) size ??= defaultSize;
     if (fill && styles) await fills.set(BigInt(table.first), await shadingFill(styles, fill));
-    if ((strike !== undefined || firstRowStrike !== undefined || italic !== undefined || firstRowItalic !== undefined || justifications.length || underline || firstRowUnderline || font || firstRowFont || size || firstRowSize || color || firstRowColor || bold !== undefined || firstRowBold !== undefined || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length) && styles) {
+    if ((strike !== undefined || firstRowStrike !== undefined || italic !== undefined || firstRowItalic !== undefined || justifications.length || afterSpacings.length || underline || firstRowUnderline || font || firstRowFont || size || firstRowSize || color || firstRowColor || bold !== undefined || firstRowBold !== undefined || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length) && styles) {
       const rows = xml.elements(table.open + 1, table.end, ["tr"]);
       const bandFills: bigint[] = [], columnFills: bigint[] = [];
       let index = 0, firstRowFill: bigint | undefined, firstColumnFill: bigint | undefined, lastColumnFill: bigint | undefined;
@@ -244,14 +247,17 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
           for await (const property of xml.elements(group.open + 1, group.end, ["tblHeader"], true))
             header = [undefined, "1", "true", "on"].includes(await value(xml, property, "val"));
         }
-        if (justifications.length) {
+        if (justifications.length || afterSpacings.length) {
           const cells = xml.elements(row.open + 1, row.end, ["tc"]);
           let column = 0;
           for (let current = await cells.next(); !current.done; column++) {
             const cell = current.value, following = await cells.next();
             const alignment = docxTableJustification(justifications, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
-            if (alignment !== undefined) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p", "tbl"])) {
-              if (await xml.name(paragraph.name) === "p") await paragraphAlignments.set(BigInt(paragraph.first), alignment === "center" ? 1n : alignment === "right" ? 2n : alignment === "both" ? 3n : 0n);
+            const after = docxParagraphSpacing(docxTableJustification(afterSpacings, look ?? 0x4a0, index, !!next.done, header, column, !!following.done));
+            if (alignment !== undefined || after !== undefined) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p", "tbl"])) {
+              if (await xml.name(paragraph.name) !== "p") continue;
+              if (alignment !== undefined) await paragraphAlignments.set(BigInt(paragraph.first), alignment === "center" ? 1n : alignment === "right" ? 2n : alignment === "both" ? 3n : 0n);
+              if (after !== undefined) await paragraphAfterSpacings.set(BigInt(paragraph.first), BigInt(Math.round(after * 20)));
             }
             current = following;
           }
@@ -372,5 +378,5 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       await indents.set(BigInt(table.first), BigInt(await storage.append(bytes)));
     }
   }
-  return {strikes, italics, paragraphAlignments, underlines, fonts, sizes, overrideTableStyleFontSize, bolds, colors, fills, indents, alignments, borders, cellMargins, directions, bidiVisuals};
+  return {strikes, italics, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, overrideTableStyleFontSize, bolds, colors, fills, indents, alignments, borders, cellMargins, directions, bidiVisuals};
 }

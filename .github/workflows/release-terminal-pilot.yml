@@ -71,7 +71,7 @@ jobs:
           version: ${{ steps.version.outputs.next }}
           packages: '["packages/terminal-pilot", "packages/terminal-pilot-mcp"]'
       - name: Build terminal-pilot, terminal-pilot-mcp and dependencies
-        run: npx turbo build --filter=terminal-pilot-mcp...
+        run: npm run build:workspaces -- --workspace=terminal-pilot-mcp
       - name: Verify and publish terminal-pilot
         working-directory: packages/terminal-pilot
         run: &verify-and-publish-terminal-pilot |-

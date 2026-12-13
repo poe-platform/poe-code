@@ -1,0 +1,26 @@
+[
+  {
+    "name": "list-hierarchy-next-default",
+    "text": "I. Item1\nI.a. Item2\nI.a.1. Item3\nI.a.2. Item4\nI.b. Item5\nI.b.1. Item6\nII. Item7\nII.a. Item8\nII.a.1. Item9\n"
+  },
+  {
+    "name": "list-hierarchy-next-legal",
+    "text": "I. Item1\nI.a. Item2\n1.1.1. Item3\n1.1.2. Item4\nI.b. Item5\n1.2.1. Item6\nII. Item7\nII.a. Item8\n2.1.1. Item9\n"
+  },
+  {
+    "name": "list-hierarchy-next-legal-middle",
+    "text": "I. Item1\n1.1. Item2\nI.a.1. Item3\nI.a.2. Item4\n1.2. Item5\nI.b.1. Item6\nII. Item7\n2.1. Item8\nII.a.1. Item9\n"
+  },
+  {
+    "name": "list-legal-control-empty",
+    "text": "I. Item1\nI.a. Item2\n1.1.1. Item3\n1.1.2. Item4\nI.b. Item5\n1.2.1. Item6\nII. Item7\nII.a. Item8\n2.1.1. Item9\n"
+  },
+  {
+    "name": "list-legal-control-true",
+    "text": "I. Item1\nI.a. Item2\n1.1.1. Item3\n1.1.2. Item4\nI.b. Item5\n1.2.1. Item6\nII. Item7\nII.a. Item8\n2.1.1. Item9\n"
+  },
+  {
+    "name": "list-legal-control-override",
+    "text": "I. Item1\nI.a. Item2\n1.1.1. Item3\n1.1.2. Item4\nI.b. Item5\n1.2.1. Item6\nII. Item7\nII.a. Item8\n2.1.1. Item9\n"
+  }
+]

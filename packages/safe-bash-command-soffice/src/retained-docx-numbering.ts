@@ -142,6 +142,8 @@ export class DocxNumbering {
     const {key, instance, level, definitions, starts, definition} = resolved;
     const format = await this.value(this.xml, await this.property(this.xml, definition, "numFmt"));
     const template = await this.value(this.xml, await this.property(this.xml, definition, "lvlText"));
+    const legal = await this.child(this.xml, definition, "isLgl");
+    const isLegal = legal && ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(legal, "val")));
     const start = Number(starts[level] ?? (await this.value(this.xml, await this.property(this.xml, definition, "start")) || "1"));
     if (!Number.isSafeInteger(start)) return;
     const previous = await this.counters.get(key);
@@ -157,7 +159,7 @@ export class DocxNumbering {
       if (!marker.includes(placeholder)) continue;
       this.signal.throwIfAborted();
       const referenced = definitions[index];
-      const referencedFormat = referenced ? await this.value(this.xml, await this.property(this.xml, referenced, "numFmt")) : "";
+      const referencedFormat = isLegal ? "decimal" : referenced ? await this.value(this.xml, await this.property(this.xml, referenced, "numFmt")) : "";
       const referencedStart = counts[index] ?? Number(starts[index] ?? (referenced && await this.value(this.xml, await this.property(this.xml, referenced, "start")) || "1"));
       marker = marker.replaceAll(placeholder, formatDocxCounter(referencedStart, referencedFormat));
     }

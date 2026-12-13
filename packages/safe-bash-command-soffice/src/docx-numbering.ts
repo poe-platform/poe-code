@@ -61,12 +61,14 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
     counts.length = level + 1;
     counters.set(id, counts);
     const format = property(definition, "numFmt"), ordered = format !== "bullet" && format !== "none";
+    const legal = child(definition, "isLgl");
+    const isLegal = legal && ["", "1", "true", "on"].includes(attribute(legal, "val") ?? "");
     let marker = property(definition, "lvlText") || (ordered ? `%${level + 1}.` : "•");
     if (ordered) for (let index = 0; index <= 8; index++) {
       const placeholder = `%${index + 1}`;
       if (!marker.includes(placeholder)) continue;
       const referenced = definitions[index], value = counts[index] ?? Number(starts[index] ?? property(referenced, "start") ?? "1");
-      marker = marker.replaceAll(placeholder, formatDocxCounter(value, property(referenced, "numFmt") ?? ""));
+      marker = marker.replaceAll(placeholder, formatDocxCounter(value, isLegal ? "decimal" : property(referenced, "numFmt") ?? ""));
     }
     if (format === "bullet" && [...marker].some(char => char.codePointAt(0)! >= 0xe000 && char.codePointAt(0)! <= 0xf8ff)) marker = "•";
     const suffix = property(definition, "suff");

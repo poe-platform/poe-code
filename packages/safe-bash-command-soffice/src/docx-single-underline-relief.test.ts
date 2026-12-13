@@ -33,7 +33,7 @@ async function convert(input: Uint8Array, route: typeof routes[number]) {
 }
 
 // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2, core
-// d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1: Single underlines shift (+0.3,+0.3)pt at both 12pt and 18pt.
+// d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1: Single underlines shift (+0.3,+0.3)pt for emboss and (-0.3,-0.3)pt for imprint at both 12pt and 18pt.
 // Relief uses the glyph relief color; foreground keeps its independent RGB.
 // Compare label lengths with the plain control to preserve authored 100% width.
 const reference = {
@@ -46,11 +46,12 @@ const contexts = ["body", "footnote", "endnote", "label-space", "label-tab", "la
 const orange = {r: 0.8, g: 0.2, b: 0}, gray = {r: 192 / 255, g: 192 / 255, b: 192 / 255};
 const rounded = (value: unknown) => JSON.parse(JSON.stringify(value, (_, item) => typeof item === "number" ? +item.toFixed(5) : item));
 const geometry = (g: PdfPlacedGlyph) => [g.unicode, g.matrix.map(value => +value.toFixed(6)), g.fontSize, g.fontName, +g.advanceWidth.toFixed(6), g.color];
+for (const effect of ["emboss", "imprint"] as const)
 for (const route of routes) for (const context of contexts)
-it(`embosses single underlines in ${context} (${route})`, async () => {
+it(`applies ${effect} to single underlines in ${context} (${route})`, async () => {
   const results = [];
-  for (const variant of ["emboss-1", "emboss-0", "none-omitted"]) {
-    const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-single-underline-emboss/${context}-${variant}.docx`, import.meta.url)));
+  for (const variant of [`${effect}-1`, `${effect}-0`, "none-omitted"]) {
+    const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-single-underline-${effect}/${context}-${variant}.docx`, import.meta.url)));
     const pdf = await convert(input, route);
     assert.equal(pdf.pageCount, 1);
     results.push(pdf.getPage(0).evaluateDisplayList());
@@ -69,31 +70,32 @@ it(`embosses single underlines in ${context} (${route})`, async () => {
   }
   assert.deepEqual(rounded(foreground), rounded(disabled!.paths.filter(path => path.strokeColor?.r === orange.r)));
   const reliefs = enabled!.paths.filter(path => Math.abs((path.strokeColor?.r ?? -1) - gray.r) < 0.000001 && path.strokeWidth === (context.startsWith("label") ? 1 : 0.6));
-  assert.equal(reliefs.length, foreground.length, "every underline portion has an emboss relief, including suffixes");
-  const offset = 0.3;
-  for (const [index, emboss] of reliefs.entries()) {
+  assert.equal(reliefs.length, foreground.length, "every underline portion has a relief, including suffixes");
+  const offset = effect === "imprint" ? -0.3 : 0.3;
+  for (const [index, relief] of reliefs.entries()) {
     const line = foreground[index]!;
-    assert.deepEqual(rounded(emboss.strokeColor), rounded(gray));
-    assert.equal(emboss.fillColor, undefined);
-    assert.equal(emboss.strokeWidth, line.strokeWidth);
-    assert.equal(emboss.segments.length, line.segments.length);
-    for (const [i, segment] of emboss.segments.entries()) {
+    assert.deepEqual(rounded(relief.strokeColor), rounded(gray));
+    assert.equal(relief.fillColor, undefined);
+    assert.equal(relief.strokeWidth, line.strokeWidth);
+    assert.equal(relief.segments.length, line.segments.length);
+    for (const [i, segment] of relief.segments.entries()) {
       const plain = line.segments[i]!;
       assert.ok(segment.kind === "move" || segment.kind === "line");
       assert.ok(plain.kind === "move" || plain.kind === "line");
       assert.ok(Math.abs(segment.x - plain.x - offset) < 0.00001);
       assert.ok(Math.abs(segment.y - plain.y + offset) < 0.00001);
     }
-    assert.ok(enabled!.operations!.findIndex(op => op.value === emboss) < enabled!.operations!.findIndex(op => op.value === line), "emboss paints before foreground");
+    assert.ok(enabled!.operations!.findIndex(op => op.value === relief) < enabled!.operations!.findIndex(op => op.value === line), "relief paints before foreground");
   }
   assert.ok(enabled!.paths.some(path => path.fillColor), "glyph reliefs remain present");
   assert.deepEqual(enabled!.paths.filter(path => path.strokeColor && !foreground.includes(path) && !reliefs.includes(path)), disabled!.paths.filter(path => path.strokeColor?.r !== orange.r), "ordinary note separators stay unchanged");
 });
 
+for (const effect of ["emboss", "imprint"] as const)
 for (const route of ["command", "file"] as const)
 for (const failure of ["input limit", "output limit", "storage failure", "cancel conversion", "cancel publication"] as const)
-it(`keeps embossed underlines bounded and output atomic on ${failure} (${route})`, async t => {
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-single-underline-emboss/label-space-emboss-1.docx", import.meta.url)));
+it(`keeps ${effect} underlines bounded and output atomic on ${failure} (${route})`, async t => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-single-underline-${effect}/label-space-${effect}-1.docx`, import.meta.url)));
   const saved = new TextEncoder().encode("existing PDF"), fs = createMemoryFuseFileSystem();
   const controller = new AbortController(), stopped = new Error(failure), scratch = new Set<unknown>();
   let created = 0, closed = 0;
@@ -137,16 +139,17 @@ const ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 // Exercise both painters with one document: inherited relief, direct resets,
 // three faces/sizes, black/white/color text and independent/automatic line RGB.
+for (const effect of ["emboss", "imprint"] as const)
 for (const route of ["sync", "file"] as const)
-it(`resolves inherited single-underline emboss across colors, faces and wraps (${route})`, async () => {
+it(`resolves inherited single-underline ${effect} across colors, faces and wraps (${route})`, async () => {
   const samples = [
     {family: "Courier New", size: 8, color: "000000", line: "CC3300", relief: 0, foreground: orange},
     {family: "Times New Roman", size: 12, color: "FfFfFf", line: "000000", relief: 0, foreground: {r: 1, g: 1, b: 1}},
     {family: "Arial", size: 18, color: "006699", line: "auto", relief: 192 / 255, foreground: {r: 0, g: 0.4, b: 0.6}}
   ];
   const source = (enabled: boolean, reset: boolean) => createStoredZipArchive({
-    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${ns}"><w:style w:type="character" w:styleId="Raised"><w:rPr><w:emboss w:val="${enabled ? 1 : 0}"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Raised"/></w:style></w:styles>`),
-    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${ns}"><w:body>${samples.map(sample => `<w:p>${run("Before ")}${run("HHHH HHHH HHHH HHHH HHHH HHHH", `<w:rStyle w:val="Child"/><w:rFonts w:ascii="${sample.family}" w:hAnsi="${sample.family}"/><w:sz w:val="${sample.size * 2}"/><w:b/><w:i/><w:color w:val="${sample.color}"/><w:u w:val="single" w:color="${sample.line}"/>${reset ? '<w:emboss w:val="0"/>' : ""}`)}${run(" After")}</w:p>`).join("")}<w:sectPr><w:pgSz w:w="5000" w:h="15840"/><w:pgMar w:left="1000" w:right="1000" w:top="720" w:bottom="720"/></w:sectPr></w:body></w:document>`)
+    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${ns}"><w:style w:type="character" w:styleId="Raised"><w:rPr><w:${effect} w:val="${enabled ? 1 : 0}"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Raised"/></w:style></w:styles>`),
+    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${ns}"><w:body>${samples.map(sample => `<w:p>${run("Before ")}${run("HHHH HHHH HHHH HHHH HHHH HHHH", `<w:rStyle w:val="Child"/><w:rFonts w:ascii="${sample.family}" w:hAnsi="${sample.family}"/><w:sz w:val="${sample.size * 2}"/><w:b/><w:i/><w:color w:val="${sample.color}"/><w:u w:val="single" w:color="${sample.line}"/>${reset ? `<w:${effect} w:val="0"/>` : ""}`)}${run(" After")}</w:p>`).join("")}<w:sectPr><w:pgSz w:w="5000" w:h="15840"/><w:pgMar w:left="1000" w:right="1000" w:top="720" w:bottom="720"/></w:sectPr></w:body></w:document>`)
   });
   const [enabled, disabled, reset] = await Promise.all([convert(source(true, false), route), convert(source(false, false), route), convert(source(true, true), route)]);
   const display = enabled.getPage(0).evaluateDisplayList(), plain = disabled.getPage(0).evaluateDisplayList();
@@ -167,11 +170,12 @@ it(`resolves inherited single-underline emboss across colors, faces and wraps ($
     assert.deepEqual(rounded(foreground.segments), rounded(line.segments));
     assert.equal(relief.strokeWidth, line.strokeWidth); assert.equal(foreground.strokeWidth, line.strokeWidth);
     assert.equal(relief.fillColor, undefined); assert.equal(foreground.fillColor, undefined);
+    const offset = effect === "imprint" ? -0.3 : 0.3;
     for (const [j, segment] of relief.segments.entries()) {
       const point = line.segments[j]!;
       assert.ok((segment.kind === "move" || segment.kind === "line") && (point.kind === "move" || point.kind === "line"));
-      assert.ok(Math.abs(segment.x - point.x - 0.3) < 0.00001);
-      assert.ok(Math.abs(segment.y - point.y + 0.3) < 0.00001);
+      assert.ok(Math.abs(segment.x - point.x - offset) < 0.00001);
+      assert.ok(Math.abs(segment.y - point.y + offset) < 0.00001);
     }
   }
   for (const [i, glyph] of display.glyphs.entries()) {

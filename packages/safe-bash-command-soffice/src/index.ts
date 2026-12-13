@@ -5,7 +5,7 @@ import { docxFitSpacing } from "./docx-run-size.js";
 import { sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
 import type { DocxRunBorder } from "./docx-run-border.js";
 import { docxTextShadow, docxUnderlineShadow } from "./docx-shadow.js";
-import {docxEmbossPaths, docxEmbossUnderline} from "./docx-emboss.js";
+import {docxEmbossPaths, docxReliefUnderline} from "./docx-emboss.js";
 import { drawOutlinedText } from "./docx-text-outline.js";
 import { docxScript, docxPosition } from "./docx-font-height.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
@@ -1291,7 +1291,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!run.bold, !!run.italic, family);
           const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, layoutSize ?? size, !!run.bold, !!run.italic, family, run.autoKerning) * scale + value.length * spacing) : [[0, ("tabWidth" in run ? run.tabWidth : undefined) ?? width + Math.min(0, spacing)]];
           for (const [left, right] of ranges) for (const offset of metrics.offsets) {
-            if (run.emboss && !run.imprint && (run.underline === 1 || run.underline === true)) page.setContentAst([...page.getContentAst(), docxEmbossUnderline(x + left!, x + right!, baseline + offset, metrics.width, run.color, run.underlineColor)]);
+            if ((run.emboss || run.imprint) && (run.underline === 1 || run.underline === true)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x + left!, x + right!, baseline + offset, metrics.width, run.color, run.underlineColor, run.imprint ? -0.3 : 0.3)]);
             else page.drawLine({x1: x + left!, x2: x + right!, y1: baseline + offset, y2: baseline + offset, stroke: underlineStroke, strokeWidth: metrics.width});
           }
         }
@@ -1833,7 +1833,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily);
                 for (const offset of metrics.offsets) {
                   const bottom = y + rise + offset;
-                  if (active.emboss && !active.imprint && active.underline === 1) page.setContentAst([...page.getContentAst(), docxEmbossUnderline(x, next, bottom, metrics.width, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor)]);
+                  if ((active.emboss || active.imprint) && active.underline === 1) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x, next, bottom, metrics.width, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]);
                   else page.drawLine({x1: x, x2: next, y1: bottom, y2: bottom, strokeWidth: metrics.width,
                     stroke: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color});
                 }
@@ -1898,7 +1898,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) addPatternUnderline(active, x, x + advance + Math.min(0, tracking), spaceSize, rise, spaceColor);
               const doubleUnderline = active?.underline === 2 ? docxDoubleUnderline(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               for (const offset of doubleUnderline?.offsets ?? (active?.underline && active.underline !== 3 && active.underline < 4 && !(active.underline === 1 && active.outline) ? [underline ? -underline.offset : spaceSize * (active.underlineOffset ?? -0.1)] : [])) {
-                if (active?.emboss && !active.imprint && active.underline === 1) page.setContentAst([...page.getContentAst(), docxEmbossUnderline(x, x + advance + Math.min(0, tracking), y + rise + offset, underline?.width ?? spaceSize * 0.05, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor)]);
+                if ((active?.emboss || active?.imprint) && active.underline === 1) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x, x + advance + Math.min(0, tracking), y + rise + offset, underline?.width ?? spaceSize * 0.05, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]);
                 else page.drawLine({x1: x, x2: x + advance + Math.min(0, tracking), y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : spaceColor, strokeWidth: underline?.width ?? doubleUnderline?.width ?? spaceSize * 0.05});
               }
               const doubleStrike = active?.strike === "double" ? docxDoubleStrike(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
@@ -2022,7 +2022,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   }
                   const doubleUnderline = active?.underline === 2 ? docxDoubleUnderline(segment.size, bold, italic, active.fontFamily) : undefined;
                   for (const offset of doubleUnderline?.offsets ?? (active?.underline && active.underline < 4 && !(active.underline === 1 && active.outline) ? [underline ? -underline.offset : segment.size * (active.underlineOffset ?? -0.1)] : [])) for (const [left, right] of active?.underline === 3 ? wordUnderlineRanges(segment.text, value => (!block.pagePosition && active.verticalAlign ? docxFitWidth(value, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(value, segment.size)) * (active.horizontalScale ?? 100) / 100) : [[0, advance + Math.min(0, tracking)]]) {
-                    if (active?.emboss && !active.imprint && active.underline === 1) page.setContentAst([...page.getContentAst(), docxEmbossUnderline(x + left!, x + right!, y + rise + offset, underline?.width ?? segment.size * 0.05, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor)]);
+                    if ((active?.emboss || active?.imprint) && active.underline === 1) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x + left!, x + right!, y + rise + offset, underline?.width ?? segment.size * 0.05, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]);
                     else page.drawLine({x1: x + left!, x2: x + right!, y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(Number.parseInt(underlinePaint.slice(0, 2), 16) / 255, Number.parseInt(underlinePaint.slice(2, 4), 16) / 255, Number.parseInt(underlinePaint.slice(4, 6), 16) / 255) : color, strokeWidth: underline?.width ?? doubleUnderline?.width ?? segment.size * 0.05});
                   }
                   const doubleStrike = active?.strike === "double" ? docxDoubleStrike(segment.size, bold, italic, active.fontFamily) : undefined;
@@ -2070,7 +2070,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const single = active?.underline === 1 && active.underlineOffset === undefined ? docxSingleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               const double = active?.underline === 2 ? docxDoubleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               for (const shift of double?.offsets ?? (active?.underline === 1 && !active.outline ? [single ? -single.offset : paintSize * (active.underlineOffset ?? -0.1)] : [])) {
-                if (active?.emboss && !active.imprint && active.underline === 1) page.setContentAst([...page.getContentAst(), docxEmbossUnderline(x, x + width + Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize)), y + rise + shift, single?.width ?? paintSize * 0.05, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor)]);
+                if ((active?.emboss || active?.imprint) && active.underline === 1) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x, x + width + Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize)), y + rise + shift, single?.width ?? paintSize * 0.05, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]);
                 else page.drawLine({x1: x, x2: x + width + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)), y1: y + rise + shift, y2: y + rise + shift, stroke, strokeWidth: single?.width ?? double?.width ?? paintSize * 0.05});
               }
               if (runBox && sameRunBorder(runBox.border, active?.border)
@@ -2416,7 +2416,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (active?.underline === 1) {
               const metrics = active.underlineOffset === undefined ? docxSingleUnderline(size, active.bold, active.italic, active.fontFamily) : undefined;
               const underlineY = y + (metrics ? -metrics.offset : size * active.underlineOffset!);
-              if (active.emboss && !active.imprint) page.setContentAst([...page.getContentAst(), docxEmbossUnderline(x, x + advance, underlineY, metrics?.width ?? size * 0.05, active.color, active.underlineColor)]);
+              if (active.emboss || active.imprint) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x, x + advance, underlineY, metrics?.width ?? size * 0.05, active.color, active.underlineColor, active.imprint ? -0.3 : 0.3)]);
               else page.drawLine({x1: x, x2: x + advance, y1: underlineY, y2: underlineY,
                 stroke: rgb(0, 0, 0), strokeWidth: metrics?.width ?? size * 0.05});
               draws++;
@@ -2672,7 +2672,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
               const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale) : [[0, underlineAdvance]];
               for (const [start, end] of ranges) for (const offset of metrics.offsets) {
-                if (run.emboss && !run.imprint && (run.underline === 1 || run.underline === true)) page.setContentAst([...page.getContentAst(), docxEmbossUnderline(x + start!, x + end!, baseline + offset, metrics.width, run.color, run.underlineColor)]);
+                if ((run.emboss || run.imprint) && (run.underline === 1 || run.underline === true)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x + start!, x + end!, baseline + offset, metrics.width, run.color, run.underlineColor, run.imprint ? -0.3 : 0.3)]);
                 else page.drawLine({x1: x + start!, x2: x + end!, y1: baseline + offset, y2: baseline + offset, stroke: paint, strokeWidth: metrics.width});
               }
             }

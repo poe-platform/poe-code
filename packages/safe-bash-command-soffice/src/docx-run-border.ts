@@ -3,21 +3,21 @@ import { docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
 import { docxCharacterSpacing, docxRunWidth } from "./docx-run-size.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 
-export interface DocxRunBorder extends DocxParagraphBorder { style?: "double" | "dashed" | "dotted" | "dotDotDash" }
+export interface DocxRunBorder extends DocxParagraphBorder { style?: "double" | "dashed" | "dotted" | "thick" | "dotDotDash" }
 
 export function docxRunBorder(style: string | undefined, size: string | undefined, color: string | undefined, space: string | undefined): DocxRunBorder | undefined {
-  if (style !== "single" && style !== "double" && style !== "dashed" && style !== "dotted" && style !== "dotDotDash") return undefined;
+  if (style !== "single" && style !== "double" && style !== "dashed" && style !== "dotted" && style !== "thick" && style !== "dotDotDash") return undefined;
   const border = docxParagraphBorder("single", size, color, space)!;
-  // Layout reserves both strokes and the gap; paint uses one third of that width.
-  return style === "double" ? {...border, style, width: border.width * 3} : style === "dashed" || style === "dotted" || style === "dotDotDash" ? {...border, style} : border;
+  // Thick borders double the authored width; double borders reserve both strokes and their gap.
+  return style === "thick" ? {...border, style, width: border.width * 2} : style === "double" ? {...border, style, width: border.width * 3} : style === "dashed" || style === "dotted" || style === "dotDotDash" ? {...border, style} : border;
 }
 
-/** Compact key for the bounded run/word tables: RGB, eighth-point component width, five-bit padding, style. */
+/** Compact key for the bounded run/word tables: RGB, eighth-point width (one component for double), five-bit padding, style. */
 export function packRunBorder(border: DocxRunBorder | undefined): bigint {
-  return border ? BigInt(parseInt(border.color, 16)) | BigInt((border.style === "double" ? border.width / 3 : border.width) * 8) << 24n | BigInt(border.space) << 32n | (border.style === "dotDotDash" ? 5n : border.style === "double" ? 1n : border.style === "dashed" ? 3n : border.style === "dotted" ? 2n : 0n) << 37n : 0n;
+  return border ? BigInt(parseInt(border.color, 16)) | BigInt((border.style === "double" ? border.width / 3 : border.width) * 8) << 24n | BigInt(border.space) << 32n | (border.style === "double" ? 1n : border.style === "dashed" ? 3n : border.style === "dotted" ? 2n : border.style === "thick" ? 4n : border.style === "dotDotDash" ? 5n : 0n) << 37n : 0n;
 }
 export function unpackRunBorder(value: bigint): DocxRunBorder | undefined {
-  const style = value >> 37n === 5n ? "dotDotDash" : value >> 37n === 1n ? "double" : value >> 37n === 3n ? "dashed" : value >> 37n === 2n ? "dotted" : undefined;
+  const style = value >> 37n === 1n ? "double" : value >> 37n === 3n ? "dashed" : value >> 37n === 2n ? "dotted" : value >> 37n === 4n ? "thick" : value >> 37n === 5n ? "dotDotDash" : undefined;
   return value ? {...(style ? {style} : {}), color: Number(value & 0xffffffn).toString(16).padStart(6, "0"), width: Number(value >> 24n & 255n) / 8 * (style === "double" ? 3 : 1), space: Number(value >> 32n & 31n)} : undefined;
 }
 export function sameRunBorder(a: DocxRunBorder | undefined, b: DocxRunBorder | undefined): boolean {

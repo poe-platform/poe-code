@@ -19,6 +19,8 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
   const line = (edge: typeof docxTableEdges[number], x1: number, y1: number, x2: number, y2: number) => {
     const border = borders[edge];
     if (!border) return undefined;
+    // Horizontal borders begin at the boundary; PDF strokes are centered.
+    if (y1 === y2) { y1 -= border.width / 2; y2 = y1; }
     let dashPhase = 0;
     if (border.style === "dashed") {
       if (y1 === y2) {
@@ -26,7 +28,6 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
         const inset = edge === "insideH" ? 1 : -1;
         x1 += inset * (borders.left?.width ?? 0) / 2;
         x2 -= inset * (borders.right?.width ?? 0) / 2;
-        y1 -= border.width / 2; y2 = y1;
       } else {
         // Continue downward across row segments without restarting the dash pattern.
         const startInset = edge === "insideV" ? borders.top?.width ?? 0 : 0;

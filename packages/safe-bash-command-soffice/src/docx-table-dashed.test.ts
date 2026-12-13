@@ -74,6 +74,21 @@ for (const route of routes) for (const width of [4, 16]) for (const rows of [1, 
     assert.deepEqual(path.strokeColor, {r: 0, g: 0.4, b: 0.6});
   }
   assert.ok(single.paths.every(p => !p.dashArray?.length));
+  const solidReference = references.find(r => r.name === `table-border-styles-next-single-${width}-${rows}`)!;
+  const horizontal = single.paths.filter(path => {
+    const [start, end] = path.segments;
+    return start && end && "y" in start && "y" in end && start.y === end.y;
+  });
+  const expected = solidReference.paths.filter(path => path.rect[1] === path.rect[3]);
+  assert.equal(horizontal.length, expected.length);
+  horizontal.forEach((path, index) => {
+    assert.equal(path.strokeWidth, width / 8);
+    assert.deepEqual(path.strokeColor, {r: 0, g: 0.4, b: 0.6});
+    for (const point of path.segments) {
+      assert.ok("y" in point);
+      assert.equal(792 - point.y, expected[index]!.rect[1], "solid horizontal centerline matches recorded LibreOffice");
+    }
+  });
 });
 
 for (const route of routes) it(`preserves mixed edges, fills, clipping and inherited resets (${route})`, async () => {

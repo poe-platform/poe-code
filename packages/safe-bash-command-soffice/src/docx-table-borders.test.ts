@@ -50,10 +50,10 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
         assert.equal(new Set(strokes.map(path => JSON.stringify(path.segments))).size, strokes.length);
         const lines = strokes.map(path => path.segments.slice(-2));
         assert.deepEqual(lines, [
-          [{kind: "move", x: 55.5, y: top}, {kind: "line", x: 559.5, y: top}],
+          [{kind: "move", x: 55.5, y: top - 1.5}, {kind: "line", x: 559.5, y: top - 1.5}],
           ...[55.5, 307.5, 559.5].map(x => [{kind: "move", x, y: top - 22}, {kind: "line", x, y: top}]),
-          [{kind: "move", x: 55.5, y: top - 22}, {kind: "line", x: 559.5, y: top - 22}],
-          [{kind: "move", x: 55.5, y: top - 44}, {kind: "line", x: 559.5, y: top - 44}],
+          [{kind: "move", x: 55.5, y: top - 23.5}, {kind: "line", x: 559.5, y: top - 23.5}],
+          [{kind: "move", x: 55.5, y: top - 45.5}, {kind: "line", x: 559.5, y: top - 45.5}],
           ...[55.5, 307.5, 559.5].map(x => [{kind: "move", x, y: top - 44}, {kind: "line", x, y: top - 22}])
         ]);
         for (const path of strokes) {
@@ -98,6 +98,10 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
       const paths = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().paths.filter(path => path.strokeColor);
       assert.equal(paths.length, ["left", "right", "insideV"].includes(edge!) ? 2 : 1, edge);
       assert.ok(paths.every(path => path.strokeWidth === index + 1 && path.strokeColor?.r === 1 && path.strokeColor.g === 0));
+      if (["top", "insideH", "bottom"].includes(edge!)) {
+        const boundary = top - (edge === "top" ? 0 : edge === "insideH" ? 22 : 44);
+        assert.ok(paths[0]!.segments.every(segment => !("y" in segment) || segment.y === boundary - (index + 1) / 2));
+      }
     }
   });
 
@@ -119,7 +123,7 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
         const strokes = page.paths.filter(path => path.strokeColor);
         assert.equal(strokes.length, visible ? 1 : 0, "absent edges suppress inherited paint and the default grid");
         if (visible) {
-          assert.deepEqual(strokes[0]!.segments.slice(-2), [{kind: "move", x: 54, y: top}, {kind: "line", x: 558, y: top}]);
+          assert.deepEqual(strokes[0]!.segments.slice(-2), [{kind: "move", x: 54, y: top - 1.5}, {kind: "line", x: 558, y: top - 1.5}]);
           assert.equal(strokes[0]!.strokeWidth, 3);
           assert.deepEqual([strokes[0]!.strokeColor!.r, strokes[0]!.strokeColor!.g, strokes[0]!.strokeColor!.b].map(c => Math.round(c * 255)), [0, 128, 0]);
         }
@@ -146,6 +150,16 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
       const strokes = display.paths.filter(path => path.strokeColor);
       assert.ok(strokes.length > 0);
       assert.ok(strokes.every(path => path.strokeWidth === 3 && Math.round((path.strokeColor?.g ?? 0) * 255) === 128));
+      const horizontal = strokes.filter(path => {
+        const [start, end] = path.segments.slice(-2);
+        return start && end && "y" in start && "y" in end && start.y === end.y;
+      });
+      assert.ok(horizontal.length > 1);
+      horizontal.forEach((path, boundary) => {
+        const start = path.segments.at(-2)!;
+        assert.ok("y" in start);
+        assert.equal(start.y, top - boundary * 22 - 1.5, "page and repeated-header boundaries keep the half-width offset");
+      });
     }
   });
 }

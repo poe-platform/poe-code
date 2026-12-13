@@ -523,7 +523,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[86] = strike === "double" ? 2 : Number(strike);
           bytes[87] = underline;
           bytes[88] = image ? 3 : Number(highlight);
-          if (runBorder || sizeCs || italicCs || boldCs || fontFamilyCs) {
+          if (!image && !math && (runBorder || sizeCs || italicCs || boldCs || fontFamilyCs)) {
             bytes[118] |= 2;
             const payload = await literal(JSON.stringify({fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, shading: shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined}));
             view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);

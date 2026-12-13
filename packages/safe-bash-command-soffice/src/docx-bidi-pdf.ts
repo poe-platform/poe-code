@@ -1,12 +1,12 @@
 import {docxEmphasisPath} from "./docx-font-height.js";
-import {cosArray, cosDict, cosHexString, cosName, cosNumber, cosStream, dictGet, dictSet, embedTrueTypeFontInCos, serializeContentAst, type PdfContentNode, type PdfPage, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
+import {cosArray, cosDict, cosHexString, cosName, cosNumber, cosStream, dictGet, dictSet, embedTrueTypeFontInCos, serializeContentAst, type PdfDocument, type PdfContentNode, type PdfPage, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {runBorderLines} from "./docx-run-border.js";
 import type {DocxShapedBorder, DocxShapedGlyph} from "./docx-bidi.js";
 import type {DocBlock} from "./html.js";
 
 /** Keep each shaped line in a form, as in the retained writer, so extraction
  * follows authored text rather than guessing columns from individual glyphs. */
-export function drawDocxBidiLine(page: PdfPage, line: {glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]}, x: number, y: number): void {
+export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]}, x: number, y: number): void {
   const fonts = new Map<ParsedTrueTypeFont, {name: string; glyphs: Map<number, string>}>();
   const content: PdfContentNode[] = [...docxBidiBorderPaths(line.borders, x, y)];
   for (const glyph of line.glyphs) {
@@ -37,6 +37,21 @@ export function drawDocxBidiLine(page: PdfPage, line: {glyphs: DocxShapedGlyph<N
   while (dictGet(objects, name)) name += "_";
   dictSet(objects, name, form); dictSet(pageResources, "XObject", objects);
   page.setContentAst([...page.getContentAst(), {kind: "xobject", name}]);
+  for (const {image, x: offset} of line.images) {
+    const {bytes, width, height, margins, crop} = image;
+    const left = x + offset + (margins?.left ?? 0), bottom = y + (margins?.bottom ?? 0);
+    const embedded = bytes[0] === 0x89 && bytes[1] === 0x50 ? doc.embedPng(bytes) : doc.embedJpg(bytes);
+    const imageWidth = crop ? width * 100000 / (100000 - crop[0] - crop[2]) : width;
+    const imageHeight = crop ? height * 100000 / (100000 - crop[1] - crop[3]) : height;
+    page.drawImage(embedded, {x: left - imageWidth * (crop?.[0] ?? 0) / 100000, y: bottom - imageHeight * (crop?.[3] ?? 0) / 100000, width: imageWidth, height: imageHeight});
+    if (crop?.some(value => value !== 0)) {
+      const nodes = page.getContentAst(), image = nodes.pop()!;
+      nodes.push({kind: "graphics-group", ops: [
+        {kind: "path-op", segments: [{kind: "rect", x: left, y: bottom, width, height}], paint: "n", clip: "W"}, image
+      ]});
+      page.setContentAst(nodes);
+    }
+  }
 }
 
 /** Paint the font portion rectangles without joining across RTL portions. */

@@ -1498,6 +1498,24 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       };
       if (shaped) {
         await pdf.shapedLine(shaped, lineLeft, y);
+        if (shaped.images.length) {
+          await pdf.append("ET\n");
+          for (const {image, x} of shaped.images) {
+            signal.throwIfAborted();
+            const retained = await retainPdfImage(storage, image, signal, losslessImages, imageQuality, maxImageResolution);
+            if (!retained) throw new Error("Invalid referenced DOCX image");
+            if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
+            const left = lineLeft + x + (image.margins?.left ?? 0), bottom = y + (image.margins?.bottom ?? 0);
+            if (pdf.tags) await pdf.append(await pdf.tags.begin("Figure", image.alt));
+            await pdf.image(retained, {
+              x: left + (image.flipHorizontal ? image.width : 0), y: bottom + (image.flipVertical ? image.height : 0),
+              width: image.flipHorizontal ? -image.width : image.width, height: image.flipVertical ? -image.height : image.height,
+              rotation: image.rotation ?? 0
+            }, docxImagePdfCrop(image));
+            if (pdf.tags) await pdf.append(pdf.tags.end());
+          }
+          await pdf.append("BT\n");
+        }
         const last = Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)));
         while (bookmark && !bookmark.done && bookmark.value.offset <= last) {
           x = lineLeft + shaped.anchor(bookmark.value.offset);

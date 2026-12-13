@@ -596,6 +596,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         }
         text = ""; styles = []; pendingFootnotes = [];
       };
+      const mixedPictures = pdf && [...pptxElements(element, "t")].some(run => run.text.length > 0);
       const fields = new DocxBodyFields();
       const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
@@ -667,7 +668,6 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         else if (run.localName === "br" || run.localName === "cr") text += "\n";
         else if (run.localName === "drawing" || run.localName === "pict") {
           const previousImage = !text && blocks.length > firstBlock ? blocks.at(-1) : undefined;
-          flush();
           const blip = [...pptxElements(run, "blip")][0];
           const id = blip && attribute(blip, "embed");
           if (!id) continue;
@@ -704,6 +704,13 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           }
           const properties = [...pptxElements(run, "docPr")][0];
           const alt = properties ? [attribute(properties, "title"), attribute(properties, "descr")].filter(Boolean).join(" - ") : "";
+          if (inline && mixedPictures && !rotation && !flipHorizontal && !flipVertical) {
+            styles.push({start: text.length, end: text.length + 1, bold, italic, size, fontFamily,
+              image: {bytes: imageBytes, width, height, margins: imageMargins, crop}});
+            text += "\ufffc";
+            continue;
+          }
+          flush();
           if (imageMargins && previousImage?.imageMargins) previousImage.imageContinues = true;
           blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt});
         } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri})));
@@ -1427,6 +1434,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             natural = Math.max(natural, h + 2 * clearance);
           }
         }
+        if (shaped) for (const {image} of shaped.images)
+          ascent = Math.max(ascent, image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0));
         if (covered < end) {
           natural = Math.max(natural, docxFontHeight(size, heading));
           ascent = Math.max(ascent, docxParagraphAscent(size, heading) + ascentOffset);
@@ -1495,7 +1504,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const gaps = line.split(" ").length - 1;
         const wordSpacing = alignment === "both" && gaps && lineIndex < lines.length - 1 && !(manualBreaks.has(lineIndex) && block.doNotExpandShiftReturn) && !line.includes("\t")
           ? Math.max(0, lineWidth(lineIndex === 0) - (block.endnoteSeparator === undefined ? justificationWidth : Math.round(justificationWidth * 20) / 20)) / gaps : 0;
-        if (shaped) { drawDocxBidiLine(page, shaped, lineLeft, y); offset = end; }
+        if (shaped) { drawDocxBidiLine(doc, page, shaped, lineLeft, y); offset = end; }
         else if (!styles.length && !tabStops && !wordSpacing) page.drawText(line, {x: lineLeft, y, size, font, color});
         else {
           const display = line === "\ufffc" && equations[0]?.display ? equations[0] : undefined;

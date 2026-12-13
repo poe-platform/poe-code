@@ -212,7 +212,7 @@ export class RetainedPdf {
       if (style?.uri) await this.link(style.uri, [left, bottom - glyph.size * 0.25, left + glyph.advance, bottom + glyph.size]);
     }
     // A control-only line still needs a text-showing operation for ActualText.
-    if (!line.glyphs.length) {
+    if (!line.glyphs.length && line.text) {
       await this.append("/Span << /ActualText ");
       await this.append(serializeCosNodeBytes(cosString(line.text)));
       await this.append(" >> BDC\n3 Tr\n/Body 11 Tf\n( ) Tj\n0 Tr\nEMC\n");
@@ -669,6 +669,16 @@ export class RetainedPdf {
       }
       yield {...object(7 + index * 2, cosDict({})), stream: {length: contentLength, chunks: content()}};
     }
+    async function* read(position: number, size: number) {
+      for (let offset = 0; offset < size; offset += 16384) { signal.throwIfAborted(); yield new Uint8Array(await storage.read(position + offset, Math.min(16384, size - offset))); }
+    }
+    for (let index = 0; index < imageCount; index++) {
+      const get = async (offset: number) => Number(await images.get(BigInt(index * 7 + offset)));
+      const width = await get(0), height = await get(1), components = await get(2), jpeg = await get(3), position = await get(4), size = await get(5), alpha = await get(6), number = 6 + outputPages * 2 + index * 2;
+      const common = {Type: cosName("XObject"), Subtype: cosName("Image"), Width: cosNumber(width), Height: cosNumber(height), BitsPerComponent: cosNumber(8)};
+      yield {...object(number, cosDict({...common, ColorSpace: cosName(components === 1 ? "DeviceGray" : components === 4 ? "DeviceCMYK" : "DeviceRGB"), Filter: cosName(jpeg ? "DCTDecode" : "FlateDecode"), ...(alpha ? {SMask: cosRef(number + 1)} : {})})), stream: {length: size, chunks: read(position, size)}};
+      if (alpha) yield {...object(number + 1, cosDict({...common, ColorSpace: cosName("DeviceGray")})), stream: {length: width * height, chunks: read(alpha, width * height)}};
+    }
     for (let line = 0; line < formCount; line++) {
       signal.throwIfAborted();
       const first = Number(await forms.get(BigInt(line * 4))), length = Number(await forms.get(BigInt(line * 4 + 1)));
@@ -680,16 +690,6 @@ export class RetainedPdf {
         length: prefix.length + length + suffix.length,
         chunks: (async function* () { yield prefix; yield* readChain(storage, first, signal); yield suffix; })()
       }};
-    }
-    async function* read(position: number, size: number) {
-      for (let offset = 0; offset < size; offset += 16384) { signal.throwIfAborted(); yield new Uint8Array(await storage.read(position + offset, Math.min(16384, size - offset))); }
-    }
-    for (let index = 0; index < imageCount; index++) {
-      const get = async (offset: number) => Number(await images.get(BigInt(index * 7 + offset)));
-      const width = await get(0), height = await get(1), components = await get(2), jpeg = await get(3), position = await get(4), size = await get(5), alpha = await get(6), number = 6 + outputPages * 2 + index * 2;
-      const common = {Type: cosName("XObject"), Subtype: cosName("Image"), Width: cosNumber(width), Height: cosNumber(height), BitsPerComponent: cosNumber(8)};
-      yield {...object(number, cosDict({...common, ColorSpace: cosName(components === 1 ? "DeviceGray" : components === 4 ? "DeviceCMYK" : "DeviceRGB"), Filter: cosName(jpeg ? "DCTDecode" : "FlateDecode"), ...(alpha ? {SMask: cosRef(number + 1)} : {})})), stream: {length: size, chunks: read(position, size)}};
-      if (alpha) yield {...object(number + 1, cosDict({...common, ColorSpace: cosName("DeviceGray")})), stream: {length: width * height, chunks: read(alpha, width * height)}};
     }
     for (const [index, name] of (["Helvetica-Oblique", "Helvetica-BoldOblique"] as const).entries())
       yield object(italicFont + index, archiveFonts.get(name) ?? createStandard14FontDict(name));

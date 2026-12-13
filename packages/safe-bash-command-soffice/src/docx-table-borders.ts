@@ -17,6 +17,11 @@ export function docxTableBorder(style: string | undefined, size: string | undefi
   return {style: style === "thick" ? "single" : style, width: style === "dashSmallGap" ? Math.max(1, width / 8) : width / 8 * (style === "double" ? 3 : style === "thick" ? 2 : 1), color};
 }
 
+/** Direct cell edges override table defaults; equal widths favor the lower/right cell. */
+export function resolveDocxTableBorder(fallback: DocxTableBorders["top"], a: OdpCellBorders["top"], b?: OdpCellBorders["top"]): OdpCellBorders["top"] {
+  return a !== undefined || b !== undefined ? a && (!b || a.width >= b.width) ? a : b ?? null : fallback;
+}
+
 /** Draw shared horizontal borders after the lower row fill, once per boundary. */
 export function* docxTableBorderLines(borders: DocxTableBorders, left: number, top: number, width: number, height: number, columns: number, first: boolean, last: boolean, columnWidths?: readonly number[], pageTop = top, cells?: readonly OdpCellBorders[], above?: readonly OdpCellBorders[]) {
   const right = left + width, bottom = top - height;
@@ -30,13 +35,11 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
   };
   if (cells?.some(cell => Object.keys(cell).length) || above?.some(cell => Object.keys(cell).length)) {
     if (Object.values(borders).some(border => border?.style === "double")) throw new Error("Unsupported DOCX double table border with cell overrides");
-    const resolve = (edge: typeof docxTableEdges[number], a: OdpCellBorders["top"], b?: OdpCellBorders["top"]) =>
-      a !== undefined || b !== undefined ? a && (!b || a.width >= b.width) ? a : b ?? null : borders[edge];
     const xs = [left];
     for (let column = 0; column < columns; column++) xs.push(xs[column]! + (columnWidths?.[column] ?? width / columns));
-    const sides = Array.from({length: columns + 1}, (_, column) => resolve(column === 0 ? "left" : column === columns ? "right" : "insideV", cells?.[column]?.left, cells?.[column - 1]?.right));
-    const upper = Array.from({length: columns}, (_, column) => resolve(first ? "top" : "insideH", cells?.[column]?.top, first ? undefined : above?.[column]?.bottom));
-    const lower = Array.from({length: columns}, (_, column) => resolve(last ? "bottom" : "insideH", cells?.[column]?.bottom));
+    const sides = Array.from({length: columns + 1}, (_, column) => resolveDocxTableBorder(borders[column === 0 ? "left" : column === columns ? "right" : "insideV"], cells?.[column]?.left, cells?.[column - 1]?.right));
+    const upper = Array.from({length: columns}, (_, column) => resolveDocxTableBorder(borders[first ? "top" : "insideH"], cells?.[column]?.top, first ? undefined : above?.[column]?.bottom));
+    const lower = Array.from({length: columns}, (_, column) => resolveDocxTableBorder(borders[last ? "bottom" : "insideH"], cells?.[column]?.bottom));
     for (const bottomEdge of last ? [false, true] : [false]) {
       const edge = bottomEdge ? "bottom" : first ? "top" : "insideH";
       const resolved = bottomEdge ? lower : upper;

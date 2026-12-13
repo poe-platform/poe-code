@@ -35,7 +35,7 @@ import { PdfParagraphTags, useTaggedPdf } from "./pdf-tags.js";
 import { pdfaPart } from "./pdfa.js";
 import { docxPageEdges, docxPageBorder, docxPageBorderLines, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxParagraphBorder } from "./docx-paragraph-borders.js";
-import { docxTableBorder, docxTableBorderLines } from "./docx-table-borders.js";
+import { docxTableBorder, docxTableBorderLines, resolveDocxTableBorder } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
 import { isBinaryWordInput } from "./binary-word.js";
@@ -580,8 +580,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           return text.trim();
         });
       });
-      const rowTopBorders = cellBorders?.map((row, index) => row.reduce((width, cell) => Math.max(width,
-        (cell.top === undefined ? resolvedTable?.borders[index === 0 ? "top" : "insideH"] : cell.top)?.width ?? 0), 0));
+      const rowTopBorders = cellBorders?.map((row, index) => row.reduce((width, cell, column) => Math.max(width,
+        resolveDocxTableBorder(resolvedTable?.borders[index === 0 ? "top" : "insideH"], cell.top, cellBorders[index - 1]?.[column]?.bottom)?.width ?? 0), 0));
       const cellVerticals = tableRows.map((row, rowIndex) => row.children.filter(child => child.localName === "tc").map((cell, cellIndex) => {
         const vertical: DocxCellVertical = {top: resolvedTable?.top ?? 0, bottom: resolvedTable?.bottom ?? 0, left: resolvedTable?.left ?? 5.4, right: resolvedTable?.right ?? 5.4};
         const alignment = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "vAlign");

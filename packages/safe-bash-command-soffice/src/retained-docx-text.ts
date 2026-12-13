@@ -16,7 +16,7 @@ import { retainDocxCell } from "./retained-docx-cell.js";
 import { DocxBodyFields, docxPageField } from "./docx-body-fields.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxPageEdges, docxPageBorder, validateDocxPageBorders } from "./docx-page-borders.js";
-import { docxTableBorder, type DocxTableBorders } from "./docx-table-borders.js";
+import { docxTableBorder, resolveDocxTableBorder, type DocxTableBorders } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
 import { retainDocxOutline } from "./retained-docx-outline.js";
@@ -1678,18 +1678,37 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           tableVertical.top = view.getFloat64(0); tableVertical.bottom = view.getFloat64(8);
           tableVertical.left = view.getFloat64(16); tableVertical.right = view.getFloat64(24);
         }
-        let topBorder = borders.top?.width ?? 0;
-        for await (const row of xml.elements(block.open + 1, block.end, ["tr"])) {
-          let rowTopBorder = 0;
-          if (documentBlocks) for await (const cell of xml.elements(row.open + 1, row.end, ["tc"])) {
-            let width = topBorder;
+        // Read only one edge at a time from each adjoining row, including grid spans.
+        async function* rowBorders(row: OfficeElement | undefined, side: "top" | "bottom") {
+          if (!row) return;
+          for await (const cell of xml.elements(row.open + 1, row.end, ["tc"])) {
+            let border: import("./odp-cell-borders.js").OdpCellBorders["top"], colSpan = 1;
             for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
               if (await xml.name(properties.name) !== "tcPr") break;
+              for await (const property of xml.elements(properties.open + 1, properties.end, ["gridSpan"], true)) {
+                const value = Number(await tableAttribute(property, "val"));
+                if (Number.isSafeInteger(value) && value > 1) colSpan = value;
+              }
               for await (const group of xml.elements(properties.open + 1, properties.end, ["tcBorders"], true))
-                for await (const edge of xml.elements(group.open + 1, group.end, ["top"], true))
-                  width = docxTableBorder(await tableAttribute(edge, "val"), await tableAttribute(edge, "sz"), await tableAttribute(edge, "color"))?.width ?? 0;
+                for await (const edge of xml.elements(group.open + 1, group.end, [side], true))
+                  border = docxTableBorder(await tableAttribute(edge, "val"), await tableAttribute(edge, "sz"), await tableAttribute(edge, "color")) ?? null;
             }
-            rowTopBorder = Math.max(rowTopBorder, width);
+            for (let column = 0; column < colSpan; column++) {
+              signal?.throwIfAborted();
+              yield border;
+            }
+          }
+        }
+        let previousRow: OfficeElement | undefined;
+        for await (const row of xml.elements(block.open + 1, block.end, ["tr"])) {
+          let rowTopBorder = 0;
+          if (documentBlocks) {
+            const above = rowBorders(previousRow, "bottom");
+            for await (const top of rowBorders(row, "top")) {
+              const bottom = await above.next();
+              rowTopBorder = Math.max(rowTopBorder, resolveDocxTableBorder(borders[previousRow ? "insideH" : "top"], top, bottom.done ? undefined : bottom.value)?.width ?? 0);
+            }
+            await above.return();
           }
           let cells = 0;
           for await (const cell of xml.elements(row.open + 1, row.end, ["tc"])) {
@@ -1826,7 +1845,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             await documentBlocks.endRow(undefined, repeatHeader, exactHeight, minimumHeight);
           }
-          topBorder = borders.insideH?.width ?? 0;
+          previousRow = row;
           if (markup && cells) await table.add(await literal(html ? "</tr>\n" : "</w:tr>"));
         }
         if (documentBlocks) {

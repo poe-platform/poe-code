@@ -142,7 +142,7 @@ export class DocxNumbering {
     if (!definition) return;
     return {key, instance, level, definitions, starts, definition, abstractDefinition, xml: this.xml};
   }
-  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; shadow: boolean | undefined; outline: boolean | undefined; verticalAlign: string | undefined; autoKerning: boolean | undefined; characterSpacing: number | undefined; caps: boolean | undefined; smallCaps: boolean | undefined; turkishCase: boolean | undefined; strike: boolean | undefined; doubleStrike: boolean | undefined; underline: number; underlineColor: string | undefined; highlight: string | false | undefined; shading: string | false | undefined; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
+  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; emboss: boolean | undefined; shadow: boolean | undefined; outline: boolean | undefined; verticalAlign: string | undefined; autoKerning: boolean | undefined; characterSpacing: number | undefined; caps: boolean | undefined; smallCaps: boolean | undefined; turkishCase: boolean | undefined; strike: boolean | undefined; doubleStrike: boolean | undefined; underline: number; underlineColor: string | undefined; highlight: string | false | undefined; shading: string | false | undefined; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
     const resolved = await this.resolve(owner, paragraph);
     if (!resolved) return;
     const {key, instance, level, definitions, starts, definition} = resolved;
@@ -177,6 +177,7 @@ export class DocxNumbering {
     if (kern && (!kernValue?.trim() || !Number.isInteger(threshold) || threshold! < 0)) throw new Error("Invalid DOCX kerning threshold");
     const verticalAlign = properties && await this.property(this.xml, properties, "vertAlign");
     const shadow = properties && await this.child(this.xml, properties, "shadow");
+    const emboss = properties && await this.child(this.xml, properties, "emboss");
     const outline = properties && await this.child(this.xml, properties, "outline");
     const smallCaps = properties && await this.child(this.xml, properties, "smallCaps");
     const caps = properties && await this.child(this.xml, properties, "caps");
@@ -212,6 +213,7 @@ export class DocxNumbering {
       doubleStrike: doubleStrike ? docxRunStrike("dstrike", doubleStrikeValue ? await this.value(this.xml, doubleStrikeValue) : undefined) === "double" : undefined,
       underline: underlineKind, underlineColor, autoKerning: threshold === undefined ? undefined : threshold !== 0,
       shadow: shadow ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(shadow, "val"))) : undefined,
+      emboss: emboss ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(emboss, "val"))) : undefined,
       outline: outline ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(outline, "val"))) : undefined,
       verticalAlign: verticalAlign ? await this.value(this.xml, verticalAlign) : undefined,
       smallCaps: smallCaps ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(smallCaps, "val"))) : undefined,

@@ -1912,6 +1912,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     ? 2 : Number(list.strike ?? Boolean(inherited & (1n << 42n)));
                   if (list.autoKerning ?? Boolean(inherited & 65536n)) label[86]! |= 128;
                   label[118] = Number(list.outline ?? Boolean(inherited & (1n << 62n)));
+                  label[119] = Number(list.emboss ?? Boolean(inherited & (1n << 63n)));
                   if (list.shadow ?? Boolean(await runProperties?.shadows.get(BigInt(block.name.start)))) label[118] |= 4;
                   label[89] = Number(await fonts?.markers.get(BigInt(block.first)) ?? 0n);
                   const smallCaps = (list.smallCaps ?? Boolean(inherited & 16n)) && !(list.caps ?? Boolean(inherited & 1n));
@@ -1955,7 +1956,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     const measured = bodyCaps ? docxDisplayUppercase(list.marker, bodyTurkish) : list.marker;
                     const advance = markerWidth(measured, !bodyCaps && Boolean(bodyProperties & 16n), bodyTurkish)
                       - markerWidth(marker!, smallCaps, turkishCase);
-                    label[119] = 4; view.setFloat64(48, advance);
+                    label[119]! |= 4; view.setFloat64(48, advance);
                   }
                   const highlight = list.highlight ?? Object.values(docxNoteHighlightColors)[Number((inherited >> 43n) & 31n) - 1];
                   const inheritedShading = await runProperties?.shading.get(BigInt(block.name.start));

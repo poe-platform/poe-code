@@ -2245,7 +2245,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                     if(!reply||!("kind" in reply)||reply.kind!=="stored-path")throw new TypeError("Expected stored TrueType glyph");
                     storedGlyph=reply;
                   }
-                  if((yield* fontWidth(font,item.charCode)) === undefined&&!cidFont){
+                  if(!cidFont && (yield* fontWidth(font,item.charCode)) === undefined){
                     if(font.simpleToGid)advance1000=(yield* number("width",simpleGid))*1000/retained.unitsPerEm;
                     else if(cp!==undefined)advance1000=Math.round((yield* number("width",selected))*1000/retained.unitsPerEm);
                   }
@@ -2266,7 +2266,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                       : font.standardOutlines!.getGlyphOutline(cp, !!font.verticalMetrics);
                   }
                 }
-                if ((yield* fontWidth(font,item.charCode)) === undefined && font.embeddedTrueType && !cidFont) {
+                if (font.embeddedTrueType && !cidFont && (yield* fontWidth(font,item.charCode)) === undefined) {
                   const ttAdv = font.simpleToGid
                     ? font.embeddedTrueType.getAdvanceWidthUnits(simpleGid) * 1000 / font.embeddedTrueType.unitsPerEm
                     : cp !== undefined ? font.embeddedTrueType.getAdvanceWidth1000(cp) : undefined;

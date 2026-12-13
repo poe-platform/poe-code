@@ -8,6 +8,7 @@ import { STANDARD_FONT_CFF_BASE64 } from "../fonts/standard-font-data.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
 import { Type2Compiled } from "../vendor/pdfjs-fonts.mjs";
+import { StoredFontWidths } from "../fonts/stored-widths.js";
 import { readStoredPath } from "./stored-path.js";
 
 it.each([
@@ -38,6 +39,7 @@ it.each([
   const retained = await PdfRetainedDocument.open(source, storage);
   const backing = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
   const compile = vi.spyOn(Type2Compiled.prototype, "glyphCommands");
+  const widths = vi.spyOn(StoredFontWidths.prototype, "get");
   try {
     const selected = (await retained.pages().next()).value!;
     let index = 0;
@@ -49,8 +51,9 @@ it.each([
     }
     expect(index).toBe(glyphs);
     expect(compile).toHaveBeenCalledTimes(compiles);
+    expect(widths).toHaveBeenCalledTimes(glyphs);
   } finally {
-    compile.mockRestore();
+    compile.mockRestore(); widths.mockRestore();
     await backing.close(); await retained.close(); await source.close(); await fs.destroy();
   }
 });

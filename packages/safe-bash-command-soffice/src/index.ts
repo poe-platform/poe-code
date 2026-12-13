@@ -588,7 +588,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const rowTopBorders = cellBorders?.map((row, index) => row.reduce((width, cell, column) => Math.max(width,
         resolveDocxTableBorder(resolvedTable?.borders[index === 0 ? "top" : "insideH"], cell.top, cellBorders[index - 1]?.[column]?.bottom)?.width ?? 0), 0));
       const cellVerticals = tableRows.map((row, rowIndex) => row.children.filter(child => child.localName === "tc").map((cell, cellIndex) => {
-        const vertical: DocxCellVertical = {top: resolvedTable?.top ?? 0, bottom: resolvedTable?.bottom ?? 0, left: resolvedTable?.left ?? 5.4, right: resolvedTable?.right ?? 5.4};
+        const vertical: DocxCellVertical = {top: docxCellMargin(resolvedTable?.cellTopMargins[rowIndex]?.[cellIndex], resolvedTable?.top ?? 0), bottom: resolvedTable?.bottom ?? 0, left: resolvedTable?.left ?? 5.4, right: resolvedTable?.right ?? 5.4};
         const alignment = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "vAlign");
         const value = alignment ? attribute(alignment, "val") : resolvedTable?.cellAlignments[rowIndex]?.[cellIndex];
         if (value === "center" || value === "bottom") vertical.alignment = value;

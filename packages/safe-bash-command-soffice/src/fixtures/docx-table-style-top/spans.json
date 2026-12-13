@@ -1,0 +1,134 @@
+{
+  "plain": [
+    [
+      "Alpha beta gamma ",
+      95.5,
+      83.25
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      97.04998779296875
+    ],
+    [
+      "Alpha beta gamma ",
+      95.5,
+      183.25
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      197.04998779296875
+    ]
+  ],
+  "whole": [
+    [
+      "Alpha beta gamma ",
+      95.5,
+      101.25
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      115.04998779296875
+    ],
+    [
+      "Alpha beta gamma ",
+      95.5,
+      201.25
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      215.04998779296875
+    ]
+  ],
+  "firstRow": [
+    [
+      "Alpha beta gamma ",
+      95.5,
+      101.25
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      115.04998779296875
+    ],
+    [
+      "Alpha beta gamma ",
+      95.5,
+      183.25
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      197.04998779296875
+    ]
+  ],
+  "disabled": [
+    [
+      "Alpha beta gamma ",
+      95.5,
+      83.25
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      97.04998779296875
+    ],
+    [
+      "Alpha beta gamma ",
+      95.5,
+      183.25
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      197.04998779296875
+    ]
+  ],
+  "override": [
+    [
+      "Alpha beta gamma ",
+      95.5,
+      83.25
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      97.04998779296875
+    ],
+    [
+      "Alpha beta gamma ",
+      95.5,
+      183.25
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      197.04998779296875
+    ]
+  ],
+  "direct": [
+    [
+      "Alpha beta gamma ",
+      95.5,
+      101.25
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      115.04998779296875
+    ],
+    [
+      "Alpha beta gamma ",
+      95.5,
+      183.25
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      197.04998779296875
+    ]
+  ]
+}

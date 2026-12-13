@@ -1718,6 +1718,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             if (documentBlocks) {
               const vertical = {...tableVertical};
+              const inheritedTop = await tableProperties?.cellTopMargins.get(BigInt(cell.first));
+              if (inheritedTop !== undefined) vertical.top = Number(inheritedTop) / 20;
               const cellBorders: import("./odp-cell-borders.js").OdpCellBorders = {};
               for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
                 if (await xml.name(properties.name) !== "tcPr") break;

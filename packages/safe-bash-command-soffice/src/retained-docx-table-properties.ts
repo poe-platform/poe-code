@@ -612,7 +612,8 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
               let themed = false;
               for (const name of ["themeColor", "themeTint", "themeShade"])
                 if (paint && await styles.attribute(paint, name)) themed = true;
-              const color = kind ? docxRunUnderlineColor(paint ? await value(styles, paint, "color") : undefined, themed) : undefined;
+              // Disabled underlines still supply paint to a stronger paragraph kind.
+              const color = docxRunUnderlineColor(paint ? await value(styles, paint, "color") : undefined, themed);
               underlinePaint = BigInt(kind) << 25n | (color === undefined ? 0n : BigInt(parseInt(color, 16) + 1));
             }
             const selectedBold = docxTableParagraphProperty(regionalBolds, look, index, !!next.done, header, column, !!following.done);

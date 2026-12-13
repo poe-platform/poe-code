@@ -114,10 +114,10 @@ it(`selects ${region} table underlines without changing glyphs (${route})`, asyn
 
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const underline = (value = "single", color = "006699") => `<w:u w:val="${value}" w:color="${color}"/>`;
-function authored({look = 'w:val="0620"', base = underline(), conditional = underline("single", "CC3300"), derived = "", paragraph = "", content = run("Table"), after = "", headers = false, defaults = "", font = "Arial", size = 12, region = "firstRow", columns = 1} = {}) {
+function authored({look = 'w:val="0620"', base = underline(), conditional = underline("single", "CC3300"), derived = "", paragraph = "", paragraphBase = underline("single", "008800"), paragraphDerived = "", content = run("Table"), after = "", headers = false, defaults = "", font = "Arial", size = 12, region = "firstRow", columns = 1} = {}) {
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${run("Outside")}</w:p><w:tbl><w:tblPr><w:tblStyle w:val="Derived"/><w:tblLook ${look}/></w:tblPr><w:tblGrid>${Array.from({length: columns}, () => '<w:gridCol w:w="1800"/>').join("")}</w:tblGrid>${Array.from({length: 4}, (_, row) => `<w:tr>${headers ? '<w:trPr><w:tblHeader/></w:trPr>' : ""}${Array.from({length: columns}, () => `<w:tc><w:p>${paragraph}${row === 0 ? content : run("Body")}</w:p></w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>${after}<w:p>${run("After")}</w:p></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}"/><w:sz w:val="${size * 2}"/>${defaults}</w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="table" w:styleId="Base"><w:rPr>${base}</w:rPr><w:tblStylePr w:type="${region}"><w:rPr>${conditional}</w:rPr></w:tblStylePr></w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived}</w:style><w:style w:type="paragraph" w:styleId="ParaBase"><w:rPr>${underline("single", "008800")}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Para"><w:basedOn w:val="ParaBase"/></w:style><w:style w:type="character" w:styleId="CharBase"><w:rPr>${underline("single", "880088")}</w:rPr></w:style><w:style w:type="character" w:styleId="Char"><w:basedOn w:val="CharBase"/></w:style><w:style w:type="paragraph" w:styleId="Off"><w:rPr>${underline("none")}</w:rPr></w:style><w:style w:type="character" w:styleId="CharOff"><w:rPr>${underline("none")}</w:rPr></w:style></w:styles>`)
+    "word/styles.xml": encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}"/><w:sz w:val="${size * 2}"/>${defaults}</w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="table" w:styleId="Base"><w:rPr>${base}</w:rPr><w:tblStylePr w:type="${region}"><w:rPr>${conditional}</w:rPr></w:tblStylePr></w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived}</w:style><w:style w:type="paragraph" w:styleId="ParaBase"><w:rPr>${paragraphBase}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Para"><w:basedOn w:val="ParaBase"/><w:rPr>${paragraphDerived}</w:rPr></w:style><w:style w:type="character" w:styleId="CharBase"><w:rPr>${underline("single", "880088")}</w:rPr></w:style><w:style w:type="character" w:styleId="Char"><w:basedOn w:val="CharBase"/></w:style><w:style w:type="paragraph" w:styleId="Off"><w:rPr>${underline("none")}</w:rPr></w:style><w:style w:type="character" w:styleId="CharOff"><w:rPr>${underline("none")}</w:rPr></w:style></w:styles>`)
   });
 }
 function paints(pdf: PdfDocument) {
@@ -203,7 +203,8 @@ for (const route of ["command", "sync"] as const) {
 for (const route of ["command", "file"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps table underlines bounded and atomic on ${failure} (${route})`, async t => {
-  const input = authored({region: "band1Vert", columns: 2, look: 'w:val="0200"'});
+  const input = authored({base: underline("none", "0000FF"), conditional: "",
+    paragraph: '<w:pPr><w:pStyle w:val="Para"/></w:pPr>', paragraphBase: '<w:u w:val="single"/>'});
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = new TextEncoder().encode("existing PDF");
   let painted = false, largestRead = 0, largestWrite = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
@@ -212,7 +213,7 @@ it(`keeps table underlines bounded and atomic on ${failure} (${route})`, async t
   });
   t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
     largestWrite = Math.max(largestWrite, bytes.length);
-    if (new TextDecoder().decode(bytes).includes("0.8 0.2 0 RG")) {
+    if (new TextDecoder().decode(bytes).includes("0 0 1 RG")) {
       await this.prepare();
       painted = true;
       if (failure === "cancellation") controller.abort();
@@ -288,7 +289,7 @@ it(`uses text color when no underline layer specifies RGB (${route})`, async () 
 // from a character style or direct formatting replacing the underline item.
 for (const route of ["command", "sync", "file", "async"] as const)
 for (const [name, strokes] of Object.entries(layerReference.paths)) {
-  if ((route === "file" || route === "async") && !["paragraph-single-single", "conditional-single-single", "direct-single-single", "character-single-double-explicit"].includes(name)) continue;
+  if ((route === "file" || route === "async") && !["paragraph-none-single", "paragraph-single-single", "conditional-single-single", "direct-single-single", "character-single-double-explicit"].includes(name)) continue;
   it(`matches recorded underline layer color and geometry (${route}, ${name})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-underline-layer-color/${name}.docx`, import.meta.url)));
     const pdf = await convert(input, route), page = pdf.getPage(0).evaluateDisplayList();
@@ -318,3 +319,20 @@ for (const [name, strokes] of Object.entries(layerReference.paths)) {
     });
   });
 }
+
+for (const route of ["command", "sync"] as const)
+it(`preserves disabled paragraph underline paint for a derived kind (${route})`, async () => {
+  const options = {base: underline("none", "0000FF"), conditional: "", paragraph: '<w:pPr><w:pStyle w:val="Para"/></w:pPr>',
+    paragraphBase: underline("none", "008800")};
+  const plain = (await convert(authored(options), route)).getPage(0).evaluateDisplayList();
+  assert.equal(plain.paths.length, 0, "disabled paint does not enable a line");
+  for (const [paragraphDerived, paint] of [
+    ['<w:u w:val="single"/>', [0,136,0]],
+    [underline("single", "auto"), [0,0,0]],
+    [underline("single", "0000FF"), [0,0,255]]
+  ] as const) {
+    const pdf = await convert(authored({...options, paragraphDerived}), route);
+    assert.deepEqual(pdf.getPage(0).evaluateDisplayList().glyphs, plain.glyphs);
+    assert.deepEqual(paints(pdf), expected([["Outside", null], ["TableBodyBodyBody", [...paint]], ["After", null]]));
+  }
+});

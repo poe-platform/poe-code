@@ -5,6 +5,35 @@ import { createOverlayFuseFileSystem } from "../../safe-fs/src/fs/overlay/index.
 import { writeFuseFile, readFuseFile } from "../../safe-fs/src/fs/fuse-runtime.js";
 const bytes = (value: string) => new TextEncoder().encode(value);
 
+for (const revokedLayer of ["upper", "lower"] as const) {
+  test(`overlay retires acquired directories after ${revokedLayer} cancels admission`, async () => {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    const controller = new AbortController();
+    const releases = { upper: 0, lower: 0 };
+    for (const name of ["upper", "lower"] as const) {
+      const layer = name === "upper" ? upper : lower;
+      const release = layer.releasedir;
+      layer.releasedir = async (...args) => { releases[name]++; await release(...args); };
+    }
+    const backing = revokedLayer === "upper" ? upper : lower, open = backing.opendir;
+    backing.opendir = async (...args) => {
+      const dh = await open(...args);
+      controller.abort(false);
+      return dh;
+    };
+    try {
+      await assert.rejects(fs.opendir(fs.root, { signal: controller.signal }), reason => reason === false);
+      assert.deepEqual(releases, { upper: 1, lower: Number(revokedLayer === "lower") });
+      backing.opendir = open;
+      const dh = await fs.opendir(fs.root);
+      await fs.releasedir(fs.root, dh);
+      await fs.destroy();
+      assert.deepEqual(releases, { upper: 2, lower: 1 + Number(revokedLayer === "lower") });
+    } finally { await fs.destroy(); await upper.destroy(); await lower.destroy(); }
+  });
+}
+
 test("overlay resize copies only the retained prefix within upper limits", async () => {
   for (const size of [0, 3, 65537, 131075]) {
     const payload = new Uint8Array(131073).fill(42);

@@ -789,6 +789,11 @@ impl FuseFileSystem for CallbackFs {
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.inner.releasedir(ino, dh)
     }
+    fn opendir(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<FuseDirectoryHandle, String> {
+        let dh = self.inner.opendir(ino, options)?;
+        self.call("directory_opened");
+        Ok(dh)
+    }
     fn getattr(&self, ino: FuseInode, fh: Option<FuseFileHandle>, options: &safe_bash_rust::vfs::fuse::FuseGetattrOptions<'_>) -> Result<FuseStat, String> {
         self.inner.getattr(ino, fh, options).map(|stat| self.describe(stat))
     }
@@ -809,7 +814,51 @@ impl FuseFileSystem for CallbackFs {
         readlink(ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
 
         access(ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String>;
-        opendir(ino: FuseInode, options: &FuseOptions<'_>) -> Result<FuseDirectoryHandle, String>;
+    }
+}
+
+#[test]
+fn overlay_directory_acquisition_rechecks_admission_and_retires_acquired_layers() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    for revoked_layer in ["upper", "lower"] {
+        for budget in [false, true] {
+            let lower = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+            let upper = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+            for layer in [&lower, &upper] {
+                let dir = block_on(layer.inner.mkdir(layer.root(), b"dir", None, &Default::default())).unwrap();
+                layer.forget(dir.entry.ino, 1).unwrap();
+            }
+            let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+            let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+            let cancel = safe_bash_rust::CancellationToken::new();
+            let denied = Arc::new(AtomicBool::new(false));
+            let token = cancel.clone();
+            let revoked = denied.clone();
+            let layer = if revoked_layer == "upper" { &upper } else { &lower };
+            layer.on("directory_opened", move || {
+                if budget { revoked.store(true, Ordering::Relaxed); } else { token.cancel(); }
+            });
+            let check = || if denied.load(Ordering::Relaxed) {
+                Err("EINTR: directory budget revoked".to_owned())
+            } else { Ok(()) };
+            let result = fs.opendir(dir.ino, &FuseOptions { cancel: Some(&cancel), check: Some(&check), ..Default::default() });
+            let expected = if budget { "EINTR: directory budget revoked" } else { "ECANCELED: filesystem operation cancelled" };
+            assert!(result.as_ref().is_err_and(|reason| reason == expected),
+                "{revoked_layer}, budget={budget}: {result:?}");
+            assert_eq!(upper.directory_releases.load(Ordering::Relaxed), 1);
+            assert_eq!(lower.directory_releases.load(Ordering::Relaxed), usize::from(revoked_layer == "lower"));
+            fs.forget(dir.ino, 1).unwrap();
+            assert!(fs.getattr(dir.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+            let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+            let dh = fs.opendir(dir.ino, &Default::default()).unwrap();
+            fs.releasedir(dir.ino, dh).unwrap();
+            fs.forget(dir.ino, 1).unwrap();
+            block_on(fs.destroy()).unwrap();
+            assert_eq!(upper.directory_releases.load(Ordering::Relaxed), 2);
+            assert_eq!(lower.directory_releases.load(Ordering::Relaxed), 1 + usize::from(revoked_layer == "lower"));
+            block_on(upper.destroy()).unwrap();
+            block_on(lower.destroy()).unwrap();
+        }
     }
 }
 

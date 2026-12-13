@@ -1667,12 +1667,12 @@ impl FuseFileSystem for OverlayFuse {
         };
         for (layer, backing) in [node.upper, node.lower].into_iter().enumerate() {
             if let Some(backing) = backing {
-                match self.shared.layers[layer].opendir(backing, options) {
-                    Ok(dh) => directory.layers[layer] = Some((backing, dh)),
-                    Err(reason) => {
-                        self.record(self.close_backing(&Held::Directory(directory)));
-                        return Err(reason);
-                    }
+                let opened = self.shared.layers[layer].opendir(backing, options)
+                    .map(|dh| directory.layers[layer] = Some((backing, dh)))
+                    .and_then(|()| options.check());
+                if let Err(reason) = opened {
+                    self.record(self.close_backing(&Held::Directory(directory)));
+                    return Err(reason);
                 }
             }
         }

@@ -721,7 +721,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
           return error("#REF!");
         }
       };
-      if (activeCell && ["INDIRECT", "OFFSET", "EXCEL.OFFSET", "INDEX", "EXCEL.INDEX", "CHOOSE"].includes(node.name)) dynamicCells.add(activeCell);
+      if (activeCell && ["INDIRECT", "EXCEL.INDIRECT", "OFFSET", "EXCEL.OFFSET", "INDEX", "EXCEL.INDEX", "CHOOSE"].includes(node.name)) dynamicCells.add(activeCell);
       const result = callFunction(node.name, node.args, host);
       if (result) {
         trackRange(result);

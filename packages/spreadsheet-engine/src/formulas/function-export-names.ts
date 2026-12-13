@@ -37,6 +37,7 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "EXCEL.ADDRESS": "ADDRESS",
   "ADDRESS": "_xlfngnumeric.ADDRESS",
   "EXCEL.INDEX": "INDEX",
+  "EXCEL.INDIRECT": "INDIRECT",
   "EXCEL.OFFSET": "OFFSET",
   "EXCEL.ISFORMULA": "_xlfn.ISFORMULA",
   "ISFORMULA": "_xlfngnumeric.ISFORMULA",

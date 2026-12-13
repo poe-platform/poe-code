@@ -214,7 +214,11 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
     return n > 0 && n <= size.columns ? numericResult(n) : error("#VALUE!");
   },
   HYPERLINK: args => args[1] ?? args[0]!,
-  INDIRECT: (args, host) => host.indirect(textArg(args, 0, host), args[1] === undefined || asBoolean(scalarArg(args, 1, host)) === true),
+  ...Object.fromEntries(["INDIRECT", "EXCEL.INDIRECT"].map(name => [name, ((args, host) => {
+    // An absent style defaults to A1; Excel's explicit empty slot selects R1C1.
+    const a1 = args[1] === undefined ? name === "INDIRECT" || args.length < 2 : asBoolean(scalarArg(args, 1, host)) === true;
+    return host.indirect(textArg(args, 0, host), a1);
+  }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["OFFSET", "EXCEL.OFFSET"].map(functionName => [functionName, ((args, host) => {
     const range = args[0]; if (range?.kind !== "range") return error("#VALUE!");
     const row = Math.trunc(numberArg(args, 1, host)), column = Math.trunc(numberArg(args, 2, host));

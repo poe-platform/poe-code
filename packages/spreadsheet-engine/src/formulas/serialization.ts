@@ -215,6 +215,9 @@ export function serializeExpression(document: FormulaDocument, grammar = documen
           return (value.name === "R.QCHISQ" ? "CHISQINV" : "CHISQDIST") + "(" + value.args.map(child=>emit(child)).join(grammar.arguments) + (value.name === "R.DCHISQ" ? ";FALSE()" : "") + ")";
         if (grammar.id === "odf" && value.name === "EASTERSUNDAY" && value.args.length === 1) return "EASTERSUNDAY(" + emit(value.args[0]!) + ")";
         if (grammar.excelNumericHandlers) {
+          // Native omitted style means A1; Excel needs an explicit TRUE to retain it.
+          if (value.name === "INDIRECT" && value.args.length === 2 && value.args[1]!.kind === "omitted")
+            return "INDIRECT(" + emit(value.args[0]!) + grammar.arguments + "TRUE)";
           const quantile = statisticsQuantileExports[value.name];
           if (quantile && value.args.length > quantile.parameters && value.args.length <= quantile.parameters + 3) {
             const n = quantile.parameters;

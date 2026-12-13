@@ -113,8 +113,10 @@ export function buildDependencyGraph(
       for (const branch of node.args.slice(1, node.name === "CHOOSE" ? undefined : 3)) for (const value of staticRanges(branch, position, names, depth + 1)) { tick(); ranges.push(value); }
       return ranges;
     }
-    if (node.kind === "call" && node.name === "INDIRECT") {
-      const text = staticScalar(node.args[0], position), mode = staticScalar(node.args[1], position);
+    if (node.kind === "call" && (node.name === "INDIRECT" || node.name === "EXCEL.INDIRECT")) {
+      const text = staticScalar(node.args[0], position);
+      const mode = node.args[1]?.kind === "omitted"
+        ? { kind: "boolean" as const, value: node.name === "INDIRECT" } : staticScalar(node.args[1], position);
       if (text?.kind !== "string" || node.args[1] && (!mode || mode.kind !== "boolean" && mode.kind !== "number")) return [];
       const a1 = !mode || (mode.kind === "boolean" || mode.kind === "number") && Boolean(mode.value);
       const parsed = parseExpression(text.value, { grammar: a1 ? gnumericGrammar : indirectR1C1Grammar, position, workbook: book });
@@ -184,7 +186,7 @@ export function buildDependencyGraph(
           }
         } else if (value) range(cell, value);
       }
-      if (node.kind === "call" && ["INDIRECT", "OFFSET", "EXCEL.OFFSET"].includes(node.name)) for (const value of staticRanges(node, position, names, depth)) range(cell, value);
+      if (node.kind === "call" && ["INDIRECT", "EXCEL.INDIRECT", "OFFSET", "EXCEL.OFFSET"].includes(node.name)) for (const value of staticRanges(node, position, names, depth)) range(cell, value);
       if (node.kind === "binary" && node.op === ":") for (const value of staticRanges(node, position, names, depth)) range(cell, value);
       if (node.kind === "call" || node.kind === "name" && (node.workbook === undefined || node.workbook === "")) {
         const name = node.kind === "call" ? resolveFunctionName(book, node.name, position.sheet) : named(node, position);

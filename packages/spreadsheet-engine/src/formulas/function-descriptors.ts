@@ -394,11 +394,11 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-lookup"
   },
-  "INDIRECT": {
-    "signature": "s|b",
-    "flags": "GNM_FUNC_SIMPLE",
-    "group": "fn-lookup"
-  },
+  ...Object.fromEntries(["INDIRECT", "EXCEL.INDIRECT"].map(name => [name, {
+    signature: "s|b",
+    flags: "GNM_FUNC_SIMPLE",
+    group: "fn-lookup"
+  }])),
   ...Object.fromEntries(["INDEX", "EXCEL.INDEX"].map(name => [name, {
     signature: "A|fff",
     flags: "GNM_FUNC_SIMPLE",

@@ -473,6 +473,8 @@ export const textSpecialForms: Readonly<Record<string, SpecialForm>> = {
       // Excel rounds signed occurrences down; native formulas truncate toward zero.
       const instance = name.startsWith("EXCEL.") ? Math.floor(occurrence) : Math.trunc(occurrence);
       if (!instance) return error("#VALUE!");
+      const matchEnd = Math.trunc(numberArg(args, 4, host));
+      if (name.startsWith("EXCEL.") && matchEnd !== 0 && matchEnd !== 1) return error("#VALUE!");
       const after = name.endsWith("TEXTAFTER");
       // Excel matches an empty delimiter at the directional boundary, regardless of magnitude.
       if (name.startsWith("EXCEL.")) {
@@ -489,7 +491,7 @@ export const textSpecialForms: Readonly<Record<string, SpecialForm>> = {
       const selected = matches[instance > 0 ? instance - 1 : matches.length + instance];
       if (selected) return str(after ? delimiterSlice(source, selected.end, undefined, host) : delimiterSlice(source, 0, selected.start, host));
       // Excel counts the terminal boundary once; native formulas accept any missing occurrence.
-      if (Math.trunc(numberArg(args, 4, host)) === 1 &&
+      if (matchEnd === 1 &&
           (!name.startsWith("EXCEL.") || Math.abs(instance) === matches.length + 1))
         return str(after === (instance > 0) ? "" : source);
       return fallback ??= nodes[5] && nodes[5].kind !== "omitted" ? host.evaluate(nodes[5]) : error("#N/A");

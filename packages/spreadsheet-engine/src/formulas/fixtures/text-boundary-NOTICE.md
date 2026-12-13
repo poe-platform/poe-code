@@ -7,6 +7,9 @@ SHA-256: `4dfaea426edbb51657a853c3090735cf0a4276fc581913e47f328a6cf51af863`.
 G16/I16/G17/I17 and includes positive fractional and exact negative controls.
 The expected results come from saved Excel caches, not a live Excel run.
 
+`text-match-end-validation.xlsx` reduces the invalid match_end cases G39/I39/G40/I40
+and includes valid 0/1 controls for both TEXTBEFORE and TEXTAFTER.
+
 Licensed under [MIT](https://github.com/ironcalc/IronCalc/blob/cbb40012a4e3a69a989058ce0e24e17438668522/LICENSE-MIT).
 
 MIT License

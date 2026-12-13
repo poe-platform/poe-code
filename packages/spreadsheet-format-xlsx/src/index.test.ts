@@ -1,3 +1,4 @@
+import { read } from "@e965/xlsx";
 import { expect, it } from "vitest";
 import { createEngine, type Codec } from "@poe-code/spreadsheet-engine";
 import { xlsxFormat } from "./index.js";
@@ -52,5 +53,27 @@ it("recalculates AGGREGATE invoice payments while ignoring pending prices", asyn
     for (let row = 0; row < 3; row++) {
       expect(run.cells.find(cell => cell.row === row && cell.column === 1)?.value).toMatchObject({ kind: "number", value: 650 });
     }
+  } finally { await engine.dispose(); }
+});
+
+it("exports native IF, INDEX and OFFSET through the installed XLSX writer", async () => {
+  const formulas = ["IF(A1,A2,A3)", "INDEX(A1:A3,2)", "OFFSET(A1,2,0)"];
+  const fixture: Codec = { id: "fixture", description: "native formulas", extensions: [],
+    async read() { return { sheets: [{ id: "s", name: "Data", cells: [
+      ...[10, 20, 30].map((value, row) => ({ row, column: 0, value: { kind: "number" as const, value } })),
+      ...formulas.map((formula, row) => ({ row, column: 1, formula: "=" + formula, value: { kind: "blank" as const } }))
+    ] }] }; }
+  };
+  const engine = createEngine({ formats: [xlsxFormat], codecs: [fixture] });
+  const output: Uint8Array[] = [];
+  try {
+    await engine.convert({
+      input: { kind: "stream", source: [] }, importType: "fixture",
+      destination: { kind: "stream", sink: { async write(bytes) { output.push(bytes); } } },
+      exportType: "Gnumeric_Excel:xlsx2", recalc: true
+    }, { signal: new AbortController().signal });
+    const sheet = read(Buffer.concat(output), { xlfn: true }).Sheets.Data!;
+    for (const [row, formula] of formulas.entries())
+      expect(sheet[`B${row + 1}`]).toMatchObject({ f: formula, t: "n", v: [20, 20, 30][row] });
   } finally { await engine.dispose(); }
 });

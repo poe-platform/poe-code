@@ -244,6 +244,69 @@ export async function writeStoredRecord(
   return position;
 }
 
+/** Decode one resident page without async state or container-frame allocations.
+ * As with encodeSmall, nesting is bounded; deeper records use the iterative path. */
+function decodeSmall(bytes: Uint8Array, view: DataView, storage: PdfPixelStorage): unknown {
+  let offset = 0, value: unknown;
+  function take(count: number): number {
+    if (count > bytes.length - offset) throw new Error("Invalid capture field length");
+    const start = offset;
+    offset += count;
+    return start;
+  }
+  function visit(depth: number): boolean {
+    if (depth > 32) return false;
+    const tag = bytes[take(1)]!;
+    if (tag >= Tag.KnownString && tag < Tag.KnownString + strings.length) value = strings[tag - Tag.KnownString];
+    else if (tag === Tag.Null) value = null;
+    else if (tag === Tag.False) value = false;
+    else if (tag === Tag.True) value = true;
+    else if (tag === Tag.Storage) value = storage;
+    else if (tag === Tag.Zero) value = 0;
+    else if (tag === Tag.One) value = 1;
+    else if (tag === Tag.Integer) value = view.getInt32(take(4), true);
+    else if (tag === Tag.Number) value = view.getFloat64(take(8), true);
+    else if (tag === Tag.Object) {
+      const object: Record<string, unknown> = {};
+      for (;;) {
+        const keyTag = bytes[offset];
+        if (keyTag === Tag.End) { offset++; break; }
+        if (keyTag === undefined) throw new Error("Invalid capture field length");
+        if (keyTag !== Tag.String && strings[keyTag - Tag.KnownString] === undefined) throw new Error("Invalid capture key");
+        if (!visit(depth + 1)) return false;
+        const key = value as string;
+        if (!visit(depth + 1)) return false;
+        if (key in Object.prototype) Object.defineProperty(object, key, { value, enumerable: true, writable: true, configurable: true });
+        else object[key] = value;
+      }
+      value = object;
+    } else if (tag === Tag.String || tag === Tag.Bytes || tag === Tag.Array) {
+      const size = view.getFloat64(take(8), true);
+      if (!Number.isSafeInteger(size) || size < 0 || size > bytes.length - offset ||
+          (tag === Tag.String && size * 2 > bytes.length - offset)) throw new Error("Invalid capture field length");
+      if (tag === Tag.Array) {
+        const array: unknown[] = [];
+        for (let i = 0; i < size; i++) {
+          if (!visit(depth + 1)) return false;
+          array.push(value);
+        }
+        value = array;
+      } else if (tag === Tag.Bytes) {
+        const start = take(size);
+        value = new Uint8Array(bytes.subarray(start, offset));
+      } else {
+        let text = "";
+        for (let i = 0; i < size; i++) text += String.fromCharCode(view.getUint16(take(2), true));
+        value = text;
+      }
+    } else throw new Error("Invalid capture tag");
+    return true;
+  }
+  if (!visit(0)) return undefined;
+  if (offset !== bytes.length) throw new Error("Trailing capture bytes");
+  return value;
+}
+
 class RecordReader {
   private bytes: Uint8Array = new Uint8Array();
   private view!: DataView;
@@ -395,6 +458,19 @@ class RecordReader {
   }
 
   async value(): Promise<unknown> {
+    if (this.length <= 4096) {
+      // Refill owns the borrowed page. Consume it only if bounded decoding wins;
+      // otherwise replay the same bytes through the iterative decoder below.
+      await this.refill(1);
+      const value = decodeSmall(this.bytes, this.view, this.storage);
+      if (value !== undefined) { this.offset = this.bytes.length; return value; }
+      this.offset = 0;
+      this.work = 0;
+    }
+    return this.largeValue();
+  }
+
+  private async largeValue(): Promise<unknown> {
     // Parse resident fields synchronously. Only page refills and cancellation
     // checkpoints suspend; nesting uses frames rather than recursive promises.
     const frames: { value: unknown[] | Record<string, unknown>; remaining: number; key: string | undefined }[] = [];

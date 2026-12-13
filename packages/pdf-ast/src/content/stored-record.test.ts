@@ -206,7 +206,7 @@ it("propagates skip-stack backing failures and cancellation before returning a m
   await expect(storedRecordMatches(guarded, position, ["name"], "found", controller.signal)).rejects.toBe(failure);
 });
 
-it.each(["tag", "key", "size", "trailing"])("validates skipped record %s corruption", async kind => {
+it.each(["tag", "key", "size", "trailing"])("validates record %s corruption while decoding and skipping", async kind => {
   const data = new Uint8Array(128);
   const view = new DataView(data.buffer);
   view.setFloat64(0, -1, true);
@@ -218,6 +218,7 @@ it.each(["tag", "key", "size", "trailing"])("validates skipped record %s corrupt
   view.setFloat64(8, payload.length, true);data.set(payload,16);
   const storage: PdfPixelStorage = {allocate(){throw new Error("unexpected allocation");},async write(){throw new Error("unexpected write");},async read(at,length){return data.subarray(at,at+length);}};
   await expect(storedRecordMatches(storage,0,["name"],"unused")).rejects.toThrow(kind === "trailing" ? "Trailing" : "Invalid");
+  await expect(readStoredRecord(storage,0)).rejects.toThrow(kind === "trailing" ? "Trailing" : "Invalid");
 });
 
 it("captures a small record in one traversal", async () => {
@@ -428,4 +429,30 @@ it("does not write past a rejected capture quota and can reuse its scratch after
   const value = Array(4064).fill(0);
   const position = await writeStoredRecord(storage, value, -1, undefined, first);
   expect((await readStoredRecord(storage, position)).value).toEqual(value);
+});
+
+
+it("decodes small numeric vectors without a separate container stack", async () => {
+  const storage = backing(4096);
+  const input = Array.from({ length: 128 }, (_, i) => [i, -i, i / 3]);
+  const at = await writeStoredRecord(storage, input);
+  const push = Array.prototype.push;
+  let pushed = 0;
+  Array.prototype.push = function (...values) { pushed += values.length; return push.apply(this, values); };
+  let actual: unknown;
+  try { actual = (await readStoredRecord(storage, at)).value; }
+  finally { Array.prototype.push = push; }
+  expect(actual).toEqual(input);
+  // Output elements may be appended; each container does not also need a frame.
+  expect(pushed).toBeLessThan(550);
+});
+
+
+it.each([31, 32, 33, 64])("preserves fields when resident decoding reaches depth %i", async depth => {
+  const storage = backing(4096);
+  let nested: unknown = { storage, value: "\ud800tail" };
+  for (let i = 0; i < depth; i++) nested = i % 2 ? { child: nested } : [nested, -0];
+  const input = { before: [NaN, Infinity], nested, after: new Uint8Array([0, 255]) };
+  const at = await writeStoredRecord(storage, input, 123);
+  expect(await readStoredRecord(storage, at)).toEqual({ value: input, next: 123 });
 });

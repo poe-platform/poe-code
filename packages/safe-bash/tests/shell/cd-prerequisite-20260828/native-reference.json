@@ -1,0 +1,226 @@
+[
+  {
+    "id": "C01",
+    "script": "CDPATH=\"$ROOT/p1:$ROOT/p2\"; cd target",
+    "observed": {
+      "stdout": "/fixture/p1/target\nstatus=0\nPWD=/fixture/p1/target\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C02",
+    "script": "CDPATH=\"$ROOT/p2:$ROOT/p1\"; cd target",
+    "observed": {
+      "stdout": "/fixture/p2/target\nstatus=0\nPWD=/fixture/p2/target\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C03",
+    "script": "CDPATH=\":$ROOT/p1\"; cd target",
+    "observed": {
+      "stdout": "status=0\nPWD=/fixture/work/target\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C04",
+    "script": "CDPATH=\"$ROOT/missing::$ROOT/p1\"; cd target",
+    "observed": {
+      "stdout": "status=0\nPWD=/fixture/work/target\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C05",
+    "script": "CDPATH=\"$ROOT/missing:\"; cd target",
+    "observed": {
+      "stdout": "status=0\nPWD=/fixture/work/target\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C06",
+    "script": "CDPATH=; cd target",
+    "observed": {
+      "stdout": "status=0\nPWD=/fixture/work/target\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C07",
+    "script": "unset CDPATH; cd target",
+    "observed": {
+      "stdout": "status=0\nPWD=/fixture/work/target\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C08",
+    "script": "CDPATH=\"$ROOT/p1:$ROOT/p2\"; cd onlylocal",
+    "observed": {
+      "stdout": "status=0\nPWD=/fixture/work/onlylocal\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C09",
+    "script": "CDPATH=rel; cd target",
+    "observed": {
+      "stdout": "/fixture/work/rel/target\nstatus=0\nPWD=/fixture/work/rel/target\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C10",
+    "script": "CDPATH=\"$ROOT/p1\"; cd \"$ROOT/work/target\"",
+    "observed": {
+      "stdout": "status=0\nPWD=/fixture/work/target\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C11",
+    "script": "CDPATH=\"$ROOT/p1\"; cd ./target",
+    "observed": {
+      "stdout": "status=0\nPWD=/fixture/work/target\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C12",
+    "script": "CDPATH=\"$ROOT/p1\"; cd ../p2/target",
+    "observed": {
+      "stdout": "status=0\nPWD=/fixture/p2/target\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C13",
+    "script": "CDPATH=\"$ROOT/p1\"; cd .",
+    "observed": {
+      "stdout": "status=0\nPWD=/fixture/work\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C14",
+    "script": "CDPATH=\"$ROOT/p1\"; cd ..",
+    "observed": {
+      "stdout": "status=0\nPWD=/fixture\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C15",
+    "script": "CDPATH=\"$ROOT/p1:$ROOT/p2\"; cd problem",
+    "observed": {
+      "stdout": "/fixture/p2/problem\nstatus=0\nPWD=/fixture/p2/problem\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C16",
+    "script": "CDPATH=\"$ROOT/p1:$ROOT/p2\"; cd denied",
+    "observed": {
+      "stdout": "/fixture/p2/denied\nstatus=0\nPWD=/fixture/p2/denied\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C17",
+    "script": "CDPATH=\"$ROOT/p1:$ROOT/p2\"; cd absent",
+    "observed": {
+      "stdout": "status=1\nPWD=/fixture/work\nOLDPWD=/fixture\n",
+      "stderr": "cd-prerequisite-probe: line 1: cd: absent: No such file or directory\n"
+    }
+  },
+  {
+    "id": "C18",
+    "script": "CDPATH=\"$ROOT/p1\"; cd problem",
+    "observed": {
+      "stdout": "status=1\nPWD=/fixture/work\nOLDPWD=/fixture\n",
+      "stderr": "cd-prerequisite-probe: line 1: cd: problem: No such file or directory\n"
+    }
+  },
+  {
+    "id": "C19",
+    "script": "CDPATH=\"$ROOT/p1\"; cd denied",
+    "observed": {
+      "stdout": "status=1\nPWD=/fixture/work\nOLDPWD=/fixture\n",
+      "stderr": "cd-prerequisite-probe: line 1: cd: denied: No such file or directory\n"
+    }
+  },
+  {
+    "id": "C20",
+    "script": "CDPATH=\"$ROOT/missing\"; cd localfile",
+    "observed": {
+      "stdout": "status=1\nPWD=/fixture/work\nOLDPWD=/fixture\n",
+      "stderr": "cd-prerequisite-probe: line 1: cd: localfile: Not a directory\n"
+    }
+  },
+  {
+    "id": "C21",
+    "script": "CDPATH=\"$ROOT/alias\"; cd target",
+    "observed": {
+      "stdout": "/fixture/alias/target\nstatus=0\nPWD=/fixture/alias/target\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C22",
+    "script": "CDPATH=\"$ROOT/p1\"; cd",
+    "observed": {
+      "stdout": "status=0\nPWD=/fixture/work/home\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C23",
+    "script": "HOME=target; CDPATH=\"$ROOT/p1\"; cd",
+    "observed": {
+      "stdout": "/fixture/p1/target\nstatus=0\nPWD=/fixture/p1/target\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C24",
+    "script": "OLDPWD=\"$ROOT/p2/target\"; CDPATH=\"$ROOT/p1\"; cd -",
+    "observed": {
+      "stdout": "/fixture/p2/target\nstatus=0\nPWD=/fixture/p2/target\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C25",
+    "script": "OLDPWD=target; CDPATH=\"$ROOT/p1\"; cd -",
+    "observed": {
+      "stdout": "/fixture/p1/target\nstatus=0\nPWD=/fixture/p1/target\nOLDPWD=/fixture/work\n",
+      "stderr": ""
+    }
+  },
+  {
+    "id": "C26",
+    "script": "unset HOME; CDPATH=\"$ROOT/p1\"; cd",
+    "observed": {
+      "stdout": "status=1\nPWD=/fixture/work\nOLDPWD=/fixture\n",
+      "stderr": "cd-prerequisite-probe: line 1: cd: HOME not set\n"
+    }
+  },
+  {
+    "id": "C27",
+    "script": "unset OLDPWD; CDPATH=\"$ROOT/p1\"; cd -",
+    "observed": {
+      "stdout": "status=1\nPWD=/fixture/work\nOLDPWD=\n",
+      "stderr": "cd-prerequisite-probe: line 1: cd: OLDPWD not set\n"
+    }
+  },
+  {
+    "id": "C28",
+    "script": "CDPATH=\"$ROOT/p1\"; cd ''",
+    "observed": {
+      "stdout": "status=1\nPWD=/fixture/work\nOLDPWD=/fixture\n",
+      "stderr": "cd-prerequisite-probe: line 1: cd: null directory\n"
+    }
+  }
+]

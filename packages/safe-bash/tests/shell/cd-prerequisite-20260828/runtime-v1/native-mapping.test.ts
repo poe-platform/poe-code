@@ -4,14 +4,14 @@ import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
 import { Shell, createMemoryFuseFileSystem, FsError, standardCommands } from "../../../../src/index.js";
 
-const history = JSON.parse(gunzipSync(Buffer.from(readFileSync(new URL("../observations-01.json.gz.base64", import.meta.url), "utf8"), "base64")).toString()) as {
-  native: { id: string; script: string; observed: { stdout: string; stderr: string } }[];
-};
+// Recorded GNU Bash 5.3.0(1), Darwin arm64, C locale.
+const reference = JSON.parse(readFileSync(new URL("../native-reference.json", import.meta.url), "utf8")) as {
+  id: string; script: string; observed: { stdout: string; stderr: string };
+}[];
 
-for (const item of history.native) test(`preserved native mapping ${item.id}`, async () => {
+for (const item of reference) test(`preserved native mapping ${item.id}`, async () => {
   const fs = createMemoryFuseFileSystem();
   for (const directory of ["work/target", "work/onlylocal", "work/home", "work/rel/target", "p1/target", "p2/target", "p1/denied", "p2/denied", "p2/problem"]) {
     await mkdirFusePath(fs, `/fixture/${directory}`, { recursive: true });

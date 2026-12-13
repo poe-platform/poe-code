@@ -894,48 +894,51 @@ function* cacheScanlineBandSteps(edges: Iterable<Edge | undefined>, y: number): 
   return Array.isArray(band) ? { *[Symbol.iterator]() { yield* band; } } : band;
 }
 
+/** Resident paths have at most 128 edges and never need to suspend. */
+function computeResidentScanlineCounts(edges: Iterable<Edge | undefined>, scanY: number,
+  fillRule: "nonzero" | "evenodd", rowCounts: Uint8Array, intersections: Float64Array, sampleOffset = 0): void {
+  const samples = rowCounts.length * 4;
+  // Preserve the original small-path threshold and crossing order even when
+  // larger outlines are cached. Stable sorting keeps coincident crossings
+  // in path order, including inclusive interval ends.
+  let count = 0;
+  for (const edge of edges as Edge[]) {
+    if ((edge.y0 <= scanY && edge.y1 > scanY) || (edge.y1 <= scanY && edge.y0 > scanY)) {
+      const x = edge.x0 + ((scanY - edge.y0) / (edge.y1 - edge.y0)) * (edge.x1 - edge.x0);
+      let at = count;
+      while (at && x < intersections[(at - 1) * 2]!) {
+        intersections[at * 2] = intersections[(at - 1) * 2]!;
+        intersections[at * 2 + 1] = intersections[(at - 1) * 2 + 1]!;
+        at--;
+      }
+      intersections[at * 2] = x;
+      intersections[at * 2 + 1] = edge.y0 < edge.y1 ? 1 : -1;
+      count++;
+    }
+  }
+  let value = 0, start = 0;
+  for (let at = 0; at < count; at++) {
+    const x = intersections[at * 2]!, before = value;
+    value = fillRule === "evenodd" ? 1 - value : value + intersections[at * 2 + 1]!;
+    if (before === 0 && value !== 0) start = x;
+    else if (before !== 0 && value === 0) {
+      const first = Math.max(0, Math.ceil((start - 0.125) * 4) - sampleOffset);
+      const end = Math.min(samples, Math.floor((x - 0.125) * 4) + 1 - sampleOffset);
+      for (let index = first; index < end;) {
+        const count = Math.min(end - index, 4 - index % 4);
+        rowCounts[index >>> 2] = rowCounts[index >>> 2]! + count;
+        index += count;
+      }
+    }
+  }
+}
+
 /** Small cached paths use bounded sorted intersections. Complex paths count
  * crossings left of each sample, then replay exact ties in original edge order.
  * Scratch is bounded independently of path complexity. */
 function* computeSubScanlineCountsSteps(edges: Iterable<Edge | undefined>, scanY: number,
-  fillRule: "nonzero" | "evenodd", deltas: Float64Array, winding: Float64Array, rowCounts: Uint8Array, intersections: Float64Array | undefined, sampleOffset = 0): Generator<void, void, void> {
+  fillRule: "nonzero" | "evenodd", deltas: Float64Array, winding: Float64Array, rowCounts: Uint8Array, sampleOffset = 0): Generator<void, void, void> {
   const samples = winding.length;
-  if (intersections) {
-    // Preserve the original small-path threshold and crossing order even when
-    // larger outlines are cached. Stable sorting keeps coincident crossings
-    // in path order, including inclusive interval ends.
-    let count = 0;
-    for (const edge of edges as Edge[]) {
-      if ((edge.y0 <= scanY && edge.y1 > scanY) || (edge.y1 <= scanY && edge.y0 > scanY)) {
-        const x = edge.x0 + ((scanY - edge.y0) / (edge.y1 - edge.y0)) * (edge.x1 - edge.x0);
-        let at = count;
-        while (at && x < intersections[(at - 1) * 2]!) {
-          intersections[at * 2] = intersections[(at - 1) * 2]!;
-          intersections[at * 2 + 1] = intersections[(at - 1) * 2 + 1]!;
-          at--;
-        }
-        intersections[at * 2] = x;
-        intersections[at * 2 + 1] = edge.y0 < edge.y1 ? 1 : -1;
-        count++;
-      }
-    }
-    let value = 0, start = 0;
-    for (let at = 0; at < count; at++) {
-      const x = intersections[at * 2]!, before = value;
-      value = fillRule === "evenodd" ? 1 - value : value + intersections[at * 2 + 1]!;
-      if (before === 0 && value !== 0) start = x;
-      else if (before !== 0 && value === 0) {
-        const first = Math.max(0, Math.ceil((start - 0.125) * 4) - sampleOffset);
-        const end = Math.min(samples, Math.floor((x - 0.125) * 4) + 1 - sampleOffset);
-        for (let index = first; index < end;) {
-          const count = Math.min(end - index, 4 - index % 4);
-          rowCounts[index >>> 2] = rowCounts[index >>> 2]! + count;
-          index += count;
-        }
-      }
-    }
-    return;
-  }
   deltas.fill(0);
   let work = 0;
   for (const edge of edges) {
@@ -1086,7 +1089,8 @@ function *fillEdgesScanline4x4Steps(
     if ((py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);
     rowCounts.fill(0);
     for (let si = 0; si < 4; si++) {
-      yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas, winding, rowCounts, intersections, startColumn * 4);
+      if (intersections) computeResidentScanlineCounts(band, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4);
+      else yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas, winding, rowCounts, startColumn * 4);
     }
     // Splash retains faint coverage for collapsed axis-aligned fill subpaths. Apply it to
     // paint only (never clips), and union it with ordinary fill coverage so
@@ -1148,7 +1152,8 @@ function *fillMaskScanline4x4Steps(
     if ((py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);
     rowCounts.fill(0, 0, width);
     for (let si = 0; si < 4; si++) {
-      yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas, winding, rowCounts, intersections);
+      if (intersections) computeResidentScanlineCounts(band, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections);
+      else yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas, winding, rowCounts);
     }
     const rowBase = py * width;
     if (!intersect) {

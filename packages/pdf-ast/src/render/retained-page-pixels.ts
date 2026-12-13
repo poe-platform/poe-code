@@ -89,9 +89,11 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
         return start;
       };
       const chunk = new Uint8Array(chunkBytes - chunkBytes % 4);
-      // Split large-tile scratch between the band and its rendered window so
-      // small I/O chunks do not force repeated evaluation of expensive paints.
-      const bandBytes = Math.min(output.width * output.height * 4, Math.floor(tileSize * tileSize / 2) * 4);
+      // The removed spool left four I/O chunks available in the admitted scratch.
+      // Share those with the band/window pair without increasing either the
+      // window area or total driver budget (two bands plus two I/O chunks).
+      const bandBytes = Math.min(output.width * output.height * 4, tileSize * tileSize * 4,
+        Math.floor(tileSize * tileSize / 2) * 4 + chunk.length * 2);
       const buffer = bandBytes <= chunk.length ? chunk : new Uint8Array(bandBytes);
       const windowPixels = Math.min(tileSize * tileSize, buffer.length / 4);
       const bandWidth = Math.min(output.width, buffer.length / 4);

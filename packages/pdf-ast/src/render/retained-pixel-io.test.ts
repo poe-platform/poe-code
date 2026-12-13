@@ -148,3 +148,15 @@ it("awaits each bulk write and stops before replaying more paints after cancella
   expect(writes.mock.calls[0]![3].length).toBeGreaterThan(32768);
   expect(live.size).toBe(0);
 });
+
+it("uses the admitted window area for full-width bands without doubling paint replays", async () => {
+  const { retained } = pagePixels(1020, 1320, 0);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const window = vi.spyOn(raster, "renderOperationStreamWindow");
+  const image = await renderRetainedPagePixels(retained, { fs, directory: "/scratch" }, {
+    scale: 1, tileSize: 256, maxPixelWorkingBytes: 256 * 256 * 4 + 65536 * 6
+  });
+  for await (const bytes of image.pixels) expect(bytes.length).toBeLessThanOrEqual(65536);
+  expect(window.mock.calls.length).toBeLessThanOrEqual(21);
+  expect(window.mock.calls.every(([, , area]) => area.width * area.height <= 256 * 256)).toBe(true);
+});

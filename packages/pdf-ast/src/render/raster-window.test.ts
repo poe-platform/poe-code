@@ -145,3 +145,17 @@ test("reuses bounded numeric intersections for small path scanlines", () => {
   expect(actual).toEqual(expected);
  } finally { sort.mockRestore(); }
 });
+
+test("rasterizes resident scanline crossings without a generator dispatch per subpixel row", () => {
+ const document = PdfDocument.create(), page = document.addPage([64, 64]);
+ page.drawRect({ x: 0, y: 0, width: 64, height: 64, fill: { r: 0, g: 0, b: 0 } });
+ const list = page.evaluateDisplayList();
+ const prototype = Object.getPrototypeOf(Object.getPrototypeOf((function* () {})())) as Generator;
+ const next = prototype.next; let calls = 0;
+ prototype.next = function (...args) { calls++; return next.apply(this, args); };
+ let bitmap;
+ try { bitmap = drain(raster.renderDisplayListWindowSteps(list, { x: 0, y: 0, width: 64, height: 64 }, { scale: 1 })); }
+ finally { prototype.next = next; }
+ expect(bitmap.data.every((value, index) => value === (index % 4 === 3 ? 255 : 0))).toBe(true);
+ expect(calls).toBeLessThan(100);
+});

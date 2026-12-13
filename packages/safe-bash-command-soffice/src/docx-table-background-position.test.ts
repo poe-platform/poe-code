@@ -79,8 +79,7 @@ for (const kind of ["shading", "highlight"]) it(`paints the full positioned tabl
     assert.equal(glyph.fontSize, 12);
     assert.equal(glyph.fontName, "LiberationSans");
     close(glyph.matrix[4], sample.origins[index]![0]!, `glyph ${index} reference x`, 0.15);
-    // The buffered route retains its separate following-paragraph gap.
-    close(792 - glyph.baselineY, sample.origins[index]![1]! + (route === "sync" && index >= 18 ? 14 : 0), `glyph ${index} reference baseline`);
+    close(792 - glyph.baselineY, sample.origins[index]![1]!, `glyph ${index} reference baseline`);
   });
 });
 

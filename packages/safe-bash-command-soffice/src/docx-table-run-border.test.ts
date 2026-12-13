@@ -48,10 +48,8 @@ for (const reference of references.filter(value => route === "command" || route 
     assert.equal(glyphs.map(g => g.unicode).join(""), expected.map(g => g.text).join(""));
     for (const [index, glyph] of glyphs.entries()) {
       const target = expected[index]!;
-      // The buffered renderer retains its separate following-paragraph gap.
-      const originOffset = route === "sync" && index >= expected.findIndex(g => g.text === "S") ? 14 : 0;
       assert.ok(Math.abs(glyph.matrix[4] - target.x) < 0.3, `${index} ${target.text} x: ${glyph.matrix[4]} vs ${target.x}`);
-      assert.ok(Math.abs(792 - glyph.baselineY - originOffset - target.y) < 0.06, `${index} ${target.text} y: ${792 - glyph.baselineY} vs ${target.y}`);
+      assert.ok(Math.abs(792 - glyph.baselineY - target.y) < 0.06, `${index} ${target.text} y: ${792 - glyph.baselineY} vs ${target.y}`);
       assert.ok(Math.abs(glyph.fontSize / glyph.matrix[0] - target.size) < 0.01, "unscaled font size");
       assert.deepEqual(glyph.color, {r: Math.round(target.color[0]! * 255) / 255, g: Math.round(target.color[1]! * 255) / 255, b: Math.round(target.color[2]! * 255) / 255});
     }

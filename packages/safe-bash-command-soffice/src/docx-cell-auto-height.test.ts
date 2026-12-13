@@ -40,8 +40,7 @@ for (const route of ["command", "file", "bytes", "sync"]) for (const expected of
     const starts = glyphs.filter(g => g.unicode === "B");
     assert.equal(starts.length, expected.baselines.length);
     starts.forEach((glyph, index) => near(top - glyph.baselineY, expected.baselines[index]! - 72));
-    // The legacy sync renderer retains its independent 3pt after-table gap.
-    near(top - glyphs[text.indexOf("Second")]!.baselineY, expected.following - 72 + (route === "sync" ? 3 : 0));
+    near(top - glyphs[text.indexOf("Second")]!.baselineY, expected.following - 72);
     near(Math.max(...rectangles.map(rect => rect.height)), expected.height);
     assert.deepEqual(glyphs.filter(g => ["B", "X", "S"].includes(g.unicode)).map(g => g.fontSize), expected.sizes);
   });

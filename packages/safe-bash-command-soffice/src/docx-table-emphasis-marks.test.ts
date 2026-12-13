@@ -52,10 +52,8 @@ it(`retains DOCX table character emphasis ${sample.name} (${route})`, async () =
   const {glyphs, paths} = await convert(input, route);
   assert.equal(glyphs.map(g => g.unicode).join(""), "Before HH HH AfterSecond body paragraph.");
   const marked = glyphs.filter(g => g.unicode === "H"), next = glyphs.find(g => g.unicode === "S")!;
-  // The buffered renderer retains its separate following-paragraph gap.
-  const nextOffset = route === "sync" ? 14 : 0;
   close(792 - marked[0]!.baselineY, sample.bodyY, "first baseline", 0.051);
-  close(792 - next.baselineY - nextOffset, sample.nextY, "next paragraph baseline", 0.051);
+  close(792 - next.baselineY, sample.nextY, "next paragraph baseline", 0.051);
   for (const [index, glyph] of marked.entries()) {
     assert.equal(glyph.fontSize, sample.size);
     close(glyph.matrix[4]!, sample.glyphX[index]!, "glyph origin and advance", 0.15);

@@ -45,9 +45,8 @@ for (const variant of ["plain", "direct", "off", "inherited", "reset", "small"])
     // Recorded LibreOffice WASM 24.8.8 table geometry; retain the existing
     // sub-point horizontal metric difference without relaxing contour paint.
     assert.ok(Math.abs(glyphs[7]!.matrix[4] - 128.8) < 0.11);
-    // The buffered route retains its separately tracked table/paragraph pitch.
-    assert.equal(glyphs[7]!.baselineY, (variant === "small" ? 708.75 : 697.45));
-    assert.ok(Math.abs(glyphs[18]!.baselineY - ((variant === "small" ? 682.9 : 669.1) - (route === "sync" ? 14 : 0))) < 0.002);
+    assert.equal(glyphs[7]!.baselineY, variant === "small" ? 708.75 : 697.45);
+    assert.ok(Math.abs(glyphs[18]!.baselineY - (variant === "small" ? 682.9 : 669.1)) < 0.002);
     const target = glyphs.filter(glyph => glyph.unicode === "H");
     assert.equal(target.length, 4);
     assert.equal(glyphs.map(g => g.unicode).join(""), "Before HH HH AfterSecond body paragraph.");

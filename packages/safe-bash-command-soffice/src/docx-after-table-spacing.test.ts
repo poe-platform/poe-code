@@ -3,7 +3,7 @@ import {it} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeFileCli} from "./index.js";
+import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 
 const controls = [
   {name: "12pt", size: 12, font: "Arial", top: 0, bottom: 0},
@@ -23,15 +23,15 @@ async function convert(input: Uint8Array, route: string) {
     const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
     let stderr = "";
     const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}};
-    const result = route === "bytes" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
+    const result = route === "sync" ? runSofficeCliSync(args, files) : route === "bytes" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
       : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), ...io});
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     assert.deepEqual(input, original);
     assert.deepEqual(files.get("/input.docx"), original);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
-    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), route === "bytes" ? ["input.docx"] : ["input.docx", "input.pdf"]);
-    const pdf = PdfDocument.load(route === "bytes" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), (route === "bytes" || route === "sync") ? ["input.docx"] : ["input.docx", "input.pdf"]);
+    const pdf = PdfDocument.load((route === "bytes" || route === "sync") ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
     const display = pdf.getPage(0).evaluateDisplayList();
     const cells = display.paths.filter(path => path.fillColor !== undefined).flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
     assert.equal(cells.length, 2);
@@ -44,7 +44,7 @@ async function convert(input: Uint8Array, route: string) {
 // Recorded LibreOffice WASM 24.8.8 outputs give 11.30pt from the shaded
 // last-row bottom to the following Arial 12pt baseline for all five controls.
 // Measure relative to the bottom to leave independent row/font metrics alone.
-for (const route of ["command", "file", "bytes"]) {
+for (const route of ["command", "file", "bytes", "sync"]) {
   for (const control of controls) it(`flows a paragraph from the DOCX table bottom: ${control.name} (${route})`, async () => {
     const actual = await convert(document(control), route);
     assert.equal(actual.pdf.pageCount, 1);

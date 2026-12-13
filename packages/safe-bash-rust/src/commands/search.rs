@@ -8768,6 +8768,7 @@ enum FindPred {
     Exec {
         cmd: Vec<String>,
         batch_idx: Option<usize>,
+        directory_local: bool,
     },
     Group(Box<FindPred>),
     Not(Box<FindPred>),
@@ -9095,6 +9096,7 @@ fn parse_signed_count_strict(raw: &str, err_msg: &str) -> Result<(i8, usize), St
 }
 
 struct FindExecBatch {
+    cwd: String,
     words: Vec<String>,
     prefix_len: usize,
     path_bytes: usize,
@@ -9381,7 +9383,8 @@ impl<'a> FindParseContext<'a> {
                 self.explicit_action = true;
                 FindPred::Printf(fmt)
             }
-            "-exec" => {
+            "-exec" | "-execdir" => {
+                let directory_local = tok == "-execdir";
                 let mut cmd_words = Vec::new();
                 let mut term: Option<&str> = None;
                 while let Some(w) = self.peek() {
@@ -9395,13 +9398,13 @@ impl<'a> FindParseContext<'a> {
                 let Some(t) = term else {
                     return Err((
                         2,
-                        "find: -exec requires a command terminated by ';' or '+'\n".to_string(),
+                        format!("find: {tok} requires a command terminated by ';' or '+'\n"),
                     ));
                 };
                 if cmd_words.is_empty() {
                     return Err((
                         2,
-                        "find: -exec requires a command terminated by ';' or '+'\n".to_string(),
+                        format!("find: {tok} requires a command terminated by ';' or '+'\n"),
                     ));
                 }
                 self.explicit_action = true;
@@ -9413,12 +9416,13 @@ impl<'a> FindParseContext<'a> {
                     {
                         return Err((
                             2,
-                            "find: -exec requires a command terminated by ';' or '+'\n".to_string(),
+                            format!("find: {tok} requires a command terminated by ';' or '+'\n"),
                         ));
                     }
                     let b_idx = self.exec_batches.len();
                     cmd_words.pop();
                     self.exec_batches.push(FindExecBatch {
+                        cwd: self.cwd.to_owned(),
                         prefix_len: cmd_words.len(),
                         words: cmd_words,
                         path_bytes: 0,
@@ -9426,11 +9430,13 @@ impl<'a> FindParseContext<'a> {
                     FindPred::Exec {
                         cmd: Vec::new(),
                         batch_idx: Some(b_idx),
+                        directory_local,
                     }
                 } else {
                     FindPred::Exec {
                         cmd: cmd_words,
                         batch_idx: None,
+                        directory_local,
                     }
                 }
             }
@@ -9494,7 +9500,7 @@ where
         if batch.words.len() == batch.prefix_len {
             return;
         }
-        let res = (self.exec_sub)(&batch.words, self.cwd, self.env);
+        let res = (self.exec_sub)(&batch.words, &mut batch.cwd.clone(), &mut self.env.clone());
         batch.words.truncate(batch.prefix_len);
         batch.path_bytes = 0;
         if self.collect_child(res) != 0 {
@@ -9666,21 +9672,42 @@ where
             state.emit(1, &rendered);
             true
         }
-        FindPred::Exec { cmd, batch_idx } => {
+        FindPred::Exec {
+            cmd,
+            batch_idx,
+            directory_local,
+        } => {
+            let (mut directory, display) = if *directory_local {
+                let path = resolve_posix_path(state.cwd, full_path);
+                let basename = if path == "/" {
+                    ".".to_owned()
+                } else {
+                    basename_posix_path(&path)
+                };
+                (
+                    crate::vfs::dirname_posix_path(&path),
+                    format!("./{basename}"),
+                )
+            } else {
+                (state.cwd.clone(), disp_path.to_owned())
+            };
             if let Some(b_idx) = batch_idx {
-                let size = stream_byte_len(disp_path) + 1;
+                let size = stream_byte_len(&display) + 1;
                 let batch = &state.exec_batches[*b_idx];
-                if batch.words.len() - batch.prefix_len >= 1000 || batch.path_bytes + size > 65536 {
+                if batch.cwd != directory
+                    || batch.words.len() - batch.prefix_len >= 1000
+                    || batch.path_bytes + size > 65536
+                {
                     state.flush_batch(*b_idx);
                 }
                 let batch = &mut state.exec_batches[*b_idx];
-                batch.words.push(disp_path.to_owned());
+                batch.cwd = directory;
+                batch.words.push(display);
                 batch.path_bytes += size;
                 true
             } else {
-                let cmd_args: Vec<String> =
-                    cmd.iter().map(|w| w.replace("{}", disp_path)).collect();
-                let res = (state.exec_sub)(&cmd_args, state.cwd, state.env);
+                let cmd_args: Vec<String> = cmd.iter().map(|w| w.replace("{}", &display)).collect();
+                let res = (state.exec_sub)(&cmd_args, &mut directory, &mut state.env.clone());
                 state.collect_child(res) == 0
             }
         }
@@ -13900,6 +13927,54 @@ mod tests {
                 (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
                 (0, expected, "")
             );
+        }
+    }
+
+    #[test]
+    fn find_execdir_batches_by_parent_and_isolates_child_state() {
+        let fs = MemoryVfs::new().fuse();
+        for path in ["/work/a/one", "/work/a/two", "/work/b/one"] {
+            write_file(&fs, path, b"").unwrap();
+        }
+        for terminator in [";", "+"] {
+            let mut cwd = "/work".to_owned();
+            let mut env = BTreeMap::from([("MARK".to_owned(), "parent".to_owned())]);
+            let mut calls = Vec::new();
+            let result = try_run_search_command(
+                "find",
+                &args(&[
+                    "a/../a", "b", "-type", "f", "-execdir", "process", "{}", terminator,
+                ]),
+                "",
+                &mut cwd,
+                &mut env,
+                &fs,
+                &ExecutionBudget::default(),
+                |argv, _, cwd, env| {
+                    assert_eq!(env["MARK"], "parent");
+                    calls.push((cwd.clone(), argv[1..].to_vec()));
+                    *cwd = "/".into();
+                    env.insert("MARK".into(), "child".into());
+                    BuiltinOutcome { stdout: String::new(), stderr: String::new(), exit_code: 0 }
+                },
+            )
+            .unwrap();
+            assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+            let expected = if terminator == "+" {
+                vec![
+                    ("/work/a".into(), args(&["./one", "./two"])),
+                    ("/work/b".into(), args(&["./one"])),
+                ]
+            } else {
+                vec![
+                    ("/work/a".into(), args(&["./one"])),
+                    ("/work/a".into(), args(&["./two"])),
+                    ("/work/b".into(), args(&["./one"])),
+                ]
+            };
+            assert_eq!(calls, expected);
+            assert_eq!(cwd, "/work");
+            assert_eq!(env["MARK"], "parent");
         }
     }
 

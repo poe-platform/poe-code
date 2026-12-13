@@ -102,6 +102,103 @@ fn find_preserves_literal_paths_across_filesystems() {
 }
 
 #[test]
+fn find_execdir_reads_and_renames_with_isolated_directory_batches() {
+    for profile in ["memory", "mount", "overlay"] {
+        let memory = Arc::new(MemoryVfs::new().fuse());
+        let fs: Arc<dyn FuseFileSystem> = match profile {
+            "memory" => memory,
+            "mount" => Arc::new(
+                MountFuse::new(vec![FuseMount {
+                    path: "/".into(),
+                    core: memory,
+                    read_only: false,
+                }])
+                .unwrap(),
+            ),
+            "overlay" => {
+                Arc::new(OverlayFuse::new(memory, Arc::new(MemoryVfs::new().fuse())).unwrap())
+            }
+            _ => unreachable!(),
+        };
+        let mut shell = Shell::new(
+            fs.clone(),
+            ShellOptions {
+                cwd: Some("/".into()),
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            shell
+                .exec("mkdir -p /work/a /work/b; cd /work; export MARK=parent")
+                .unwrap()
+                .exit_code,
+            0
+        );
+        for name in ["same name", "é雪", "line\nname"] {
+            for terminator in ["\\;", "+"] {
+                let setup = shell.exec(&format!(
+                    "printf A >'a/{name}'; printf B >'b/{name}'; chmod 640 'a/{name}' 'b/{name}'; ln 'a/{name}' alias; printf OLD >report"
+                )).unwrap();
+                assert_eq!(setup.exit_code, 0, "{setup:?}");
+                let read = shell
+                    .exec(&format!(
+                        "exec 4<report; find ./a/../a b -type f -execdir cat {{}} {terminator} >report; result=$?; cat report; cat <&4; exec 4<&-; test \"$result\" = 0"
+                    ))
+                    .unwrap();
+                assert_eq!(
+                    (read.exit_code, read.stderr.as_str()),
+                    (0, ""),
+                    "{profile} {name:?} {terminator}"
+                );
+                assert!(!read.used_typescript_bridge);
+                assert_eq!(read.stdout, "ABAB");
+                let invocation = shell.exec(&format!(
+                    "find a b -type f -execdir sh -c 'printf \"%s:%s:%s\\n\" \"$PWD\" \"$MARK\" \"$#\"; printf \"%s\\0\" \"$@\"; export MARK=child; cd /' sh {{}} {terminator}"
+                )).unwrap();
+                assert_eq!((invocation.exit_code, invocation.stderr.as_str()), (0, ""));
+                assert_eq!(
+                    invocation.stdout,
+                    format!("/work/a:parent:1\n./{name}\0/work/b:parent:1\n./{name}\0")
+                );
+                let rename = shell.exec(&format!(
+                    "exec 3<'a/{name}'; find a b -type f -execdir sh -c 'for file do mv \"$file\" \"$file.moved\"; done' sh {{}} {terminator}; result=$?; cat <&3; exec 3<&-; test \"$result\" = 0"
+                )).unwrap();
+                assert_eq!(
+                    (
+                        rename.exit_code,
+                        rename.stdout.as_str(),
+                        rename.stderr.as_str()
+                    ),
+                    (0, "A", "")
+                );
+                let preserved = shell.exec(&format!(
+                    "pwd; printf '%s\\n' \"$MARK\"; cat alias 'a/{name}.moved' 'b/{name}.moved'; stat -c '%a %h' 'a/{name}.moved' 'b/{name}.moved'; find a b -type f -print0"
+                )).unwrap();
+                assert_eq!((preserved.exit_code, preserved.stderr.as_str()), (0, ""));
+                assert_eq!(
+                    preserved.stdout,
+                    format!("/work\nparent\nAAB640 2\n640 1\na/{name}.moved\0b/{name}.moved\0")
+                );
+                let cleanup = shell
+                    .exec("rm a/* b/* alias report; find a b -type f")
+                    .unwrap();
+                assert_eq!(
+                    (
+                        cleanup.exit_code,
+                        cleanup.stdout.as_str(),
+                        cleanup.stderr.as_str()
+                    ),
+                    (0, "", "")
+                );
+            }
+        }
+        drop(shell);
+        run_fuse_future(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
 fn find_output_budget_counts_literal_path_bytes_and_delimiters() {
     let fs = Arc::new(MemoryVfs::new().fuse());
     let mut shell = Shell::new(

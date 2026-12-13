@@ -12973,6 +12973,7 @@ fn cmd_magick(
     let mut background = [255; 4];
     let mut fill = [0, 0, 0, 255];
     let mut border_color = [223, 223, 223, 255];
+    let mut compose = "over".to_owned();
     let mut fuzz = 10.;
     let mut quality = 92.;
     let mut adjoin = true;
@@ -13016,7 +13017,7 @@ fn cmd_magick(
         Shave(Geometry),
         Crop(Geometry, Gravity),
         Extent(Geometry, Gravity, [u8; 4]),
-        Border(Geometry, [u8; 4]),
+        Border(Geometry, [u8; 4], String),
         Rotate(f64, [u8; 4]),
         Perspective([f64; 9], bool, magick_perspective::VirtualPixel, [u8; 4]),
         Resize(&'a str, Kernel),
@@ -13142,8 +13143,20 @@ fn cmd_magick(
                 }
                 i += 2;
             }
+            "-compose" if i + 1 < args.len() => {
+                compose = args[i + 1].to_ascii_lowercase().replace(['-', '_', ' '], "");
+                i += 2;
+            }
+            "+compose" => {
+                compose = "over".to_owned();
+                i += 1;
+            }
             "-border" | "-frame" if i + 1 < args.len() => {
-                ops.push(PixelOp::Border(Geometry::parse(&args[i + 1]), border_color));
+                ops.push(PixelOp::Border(
+                    Geometry::parse(&args[i + 1]),
+                    border_color,
+                    compose.clone(),
+                ));
                 let s = args[i + 1].split(['+', '-']).next().unwrap_or("");
                 if let Some((ws, hs)) = s.split_once('x') {
                     border_opt = Some((ws.parse().unwrap_or(0), hs.parse().unwrap_or(0)));
@@ -13945,7 +13958,10 @@ fn cmd_magick(
                         image.extent(*g, *gravity, *bg, budget.limits.max_input_bytes)?;
                         channels = 4;
                     }
-                    PixelOp::Border(g, bg) => image.border(*g, *bg, budget.limits.max_input_bytes)?,
+                    PixelOp::Border(g, bg, compose) => {
+                        image.border(*g, *bg, compose, budget.limits.max_input_bytes)?;
+                        channels = 4;
+                    }
                     PixelOp::Perspective(inverse, nearest, virtual_pixel, background) => {
                         image.perspective(
                             *inverse, *nearest, *virtual_pixel, *background, budget.limits.max_input_bytes,
@@ -24503,7 +24519,8 @@ mod media_unit_tests {
             ),
             (
                 "b.png -border 3x2 out.png",
-                "9dc6179a5faadf48714be42791f80355e02cd8c6b049e3f347fd92c8f267d4b2",
+                // Translucent source pixels blend over the default opaque border.
+                "b1aec5edafa2aaf1565f324a933de0ae5678845b924e19f4a60a7e56210f97cc",
             ),
         ] {
             let args = media_args(&args.split_whitespace().collect::<Vec<_>>());

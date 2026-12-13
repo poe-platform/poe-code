@@ -329,20 +329,34 @@ impl Raster {
         self.width = w;
         self.height = h;
     }
-    pub fn border(&mut self, g: Geometry, bg: [u8; 4], limit: usize) -> Result<(), &'static str> {
+    pub fn border(
+        &mut self,
+        g: Geometry,
+        bg: [u8; 4],
+        compose: &str,
+        limit: usize,
+    ) -> Result<(), &'static str> {
         let x = g.width.unwrap_or(0.).round().max(0.) as usize;
         let y = g.height.unwrap_or(x as f64).round().max(0.) as usize;
         let w = self.width.saturating_add(x.saturating_mul(2));
         let h = self.height.saturating_add(y.saturating_mul(2));
         bounded(w, h, limit)?;
+        let compose = if compose == "srcover" { "over" } else { compose };
         self.remap(w, h, |im, i, j| {
             if i >= x && i < w - x && j >= y && j < h - y {
-                im.pixels[(j - y) * im.width + i - x]
+                super::magick_composite::blend(
+                    im.pixels[(j - y) * im.width + i - x],
+                    bg,
+                    compose,
+                    1.,
+                    1.,
+                )
             } else {
                 bg
             }
         });
-        self.alpha |= bg[3] < 255;
+        self.gray = false;
+        self.alpha = true;
         Ok(())
     }
     pub fn extent(

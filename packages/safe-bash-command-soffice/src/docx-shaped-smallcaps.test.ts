@@ -4,7 +4,7 @@ import {test} from "node:test";
 import {CosByteLexer, dictGet, parseContentOperators, PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli, createStoredZipArchive} from "./index.js";
+import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli, createStoredZipArchive, readZipArchiveEntries} from "./index.js";
 import {docxBidiText} from "./docx-bidi.js";
 import reference from "./fixtures/docx-shaped-smallcaps/wasm-latin.json" with {type: "json"};
 
@@ -97,8 +97,14 @@ test("small-caps shaping preserves bounded working sets and cancellation", () =>
   assert.throws(() => docxBidiText("سلام", [style], false, controller.signal), {name: "AbortError"});
 });
 
-for (const failure of ["output limit", "cancel publication"] as const) test(`mixed small caps preserve atomic output on ${failure}`, async () => {
-  const input = await fixture("direct"), fs = createMemoryFuseFileSystem(), saved = encode("previous PDF");
+for (const storage of ["small input", "forced spill"] as const)
+for (const failure of ["output limit", "cancel publication"] as const) test(`mixed small caps preserve atomic output on ${failure} (${storage})`, async () => {
+  const source = await fixture("direct");
+  // A stored, unreferenced member exceeds the 1 MiB input cache without changing the document.
+  const input = storage === "forced spill" ? createStoredZipArchive({
+    ...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(1100 * 1024)
+  }) : source;
+  const fs = createMemoryFuseFileSystem(), saved = encode("previous PDF");
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", saved);
   const controller = new AbortController(), cancelled = new Error("cancel small caps publication");
   const scratch = new Set<unknown>(); let created = 0, closed = 0;
@@ -112,6 +118,7 @@ for (const failure of ["output limit", "cancel publication"] as const) test(`mix
       command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: controller.signal,
       stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
     }), failure === "output limit" ? /limit/i : (error: unknown) => error === cancelled);
+    if (storage === "forced spill") assert.ok(created > 0, "large input must exercise scratch-file cleanup");
     assert.equal(closed, created); assert.equal(scratch.size, 0);
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), saved);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);

@@ -598,70 +598,82 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         for (const root of fields.items) await copyDefaults(root, true, names, 0);
       }
 
-      // Keep widget ownership local to each repeated page, without recopying
-      // appearance resources, field values or the signature permission graph.
-      if (formRef) {
-        const seenWidgets = new IntegerTable(backing), fieldSuffixes = new IntegerTable(backing);
-        async function targetValue(node: PdfCosNode | undefined): Promise<PdfCosNode | undefined> {
-          let depth = 0;
-          while (node?.kind === "ref") { await checkpoint(++depth); node = (await store.get(node.objectNumber))?.value; }
-          return node;
+      // Annotation owners follow each page occurrence; navigation keeps its first target.
+      // Widgets also copy their field ancestry, keeping appearance and value resources shared.
+      const seenAnnotations = new IntegerTable(backing), fieldSuffixes = new IntegerTable(backing);
+      async function targetValue(node: PdfCosNode | undefined): Promise<PdfCosNode | undefined> {
+        let depth = 0;
+        while (node?.kind === "ref") { await checkpoint(++depth); node = (await store.get(node.objectNumber))?.value; }
+        return node;
+      }
+      for await (const root of references(formFields)) {
+        const dict = await targetDict(root), name = dict && await targetValue(dictGet(dict, "T"));
+        if (name?.kind === "string") await fieldNames.intern(decodePdfString(name));
+      }
+      for await (const selection of selections()) {
+        const pageRef = cosRef(selection.objectNumber), page = (await store.get(selection.objectNumber))!.value as PdfCosDict;
+        const annots = await targetValue(dictGet(page, "Annots"));
+        if (annots?.kind !== "array") continue;
+        const replacements = new Map<number, ReturnType<typeof cosRef>>();
+        const items = [...annots.items];
+        const fields = new Map<number, PdfCosDict>();
+        for (const [index, annot] of items.entries()) {
+          await checkpoint();
+          const widget = await targetDict(annot), subtype = widget && dictGet(widget, "Subtype");
+          if (widget && !(subtype?.kind === "name" && subtype.decoded === "Widget")) {
+            if (!dictGet(widget, "P")) continue;
+            const owned = { ...widget, entries: widget.entries.map(entry => ({ ...entry })) };
+            dictSet(owned, "P", pageRef);
+            if (annot.kind === "ref") {
+              let reference = annot;
+              if (await seenAnnotations.get(BigInt(annot.objectNumber)) !== undefined) {
+                reference = await store.allocate(); replacements.set(annot.objectNumber, reference);
+              } else await seenAnnotations.set(BigInt(annot.objectNumber), 1n);
+              await store.set({ objectNumber: reference.objectNumber, generationNumber: 0, value: owned });
+            } else items[index] = owned;
+            continue;
+          }
+          if (!formRef || annot.kind !== "ref" || subtype?.kind !== "name" || subtype.decoded !== "Widget") continue;
+          if (await seenAnnotations.get(BigInt(annot.objectNumber)) === undefined) {
+            await seenAnnotations.set(BigInt(annot.objectNumber), 1n);
+            dictSet(widget!, "P", pageRef);
+            await store.set({ objectNumber: annot.objectNumber, generationNumber: 0, value: widget! });
+            continue;
+          }
+          let node: PdfCosNode | undefined = annot, depth = 0;
+          while (node?.kind === "ref" && !replacements.has(node.objectNumber)) {
+            await checkpoint(++depth);
+            const field = await targetDict(node);
+            if (!field) break;
+            replacements.set(node.objectNumber, await store.allocate());
+            fields.set(node.objectNumber, field);
+            node = dictGet(field, "Parent");
+          }
         }
-        for await (const root of references(formFields)) {
-          const dict = await targetDict(root), name = dict && await targetValue(dictGet(dict, "T"));
-          if (name?.kind === "string") await fieldNames.intern(decodePdfString(name));
+        for (const [number, original] of fields) {
+          await checkpoint();
+          const field = { ...original, entries: original.entries.map(entry => ({ ...entry })) };
+          const parent = dictGet(field, "Parent"), kids = await targetValue(dictGet(field, "Kids"));
+          if (parent?.kind === "ref" && replacements.has(parent.objectNumber)) dictSet(field, "Parent", replacements.get(parent.objectNumber)!);
+          else {
+            const name = await targetValue(dictGet(field, "T"));
+            if (name?.kind === "string") {
+              const base = decodePdfString(name);
+              let suffix = Number(await fieldSuffixes.get(BigInt(number)) ?? 0n) + 1;
+              while (!(await fieldNames.intern(`${base}+${suffix}`)).added) { await checkpoint(); suffix++; }
+              await fieldSuffixes.set(BigInt(number), BigInt(suffix));
+              dictSet(field, "T", cosString(`${base}+${suffix}`));
+            }
+            await appendReference(formFields, replacements.get(number)!.objectNumber);
+          }
+          if (kids?.kind === "array") dictSet(field, "Kids", cosArray(kids.items.flatMap(kid => kid.kind === "ref" && replacements.has(kid.objectNumber) ? [replacements.get(kid.objectNumber)!] : [])));
+          const subtype = dictGet(field, "Subtype");
+          if (subtype?.kind === "name" && subtype.decoded === "Widget") dictSet(field, "P", pageRef);
+          await store.set({ objectNumber: replacements.get(number)!.objectNumber, generationNumber: 0, value: field });
         }
-        for await (const selection of selections()) {
-          const pageRef = cosRef(selection.objectNumber), page = (await store.get(selection.objectNumber))!.value as PdfCosDict;
-          const annots = await targetValue(dictGet(page, "Annots"));
-          if (annots?.kind !== "array") continue;
-          const replacements = new Map<number, ReturnType<typeof cosRef>>();
-          const fields = new Map<number, PdfCosDict>();
-          for (const annot of annots.items) {
-            await checkpoint();
-            const widget = await targetDict(annot), subtype = widget && dictGet(widget, "Subtype");
-            if (annot.kind !== "ref" || subtype?.kind !== "name" || subtype.decoded !== "Widget") continue;
-            if (await seenWidgets.get(BigInt(annot.objectNumber)) === undefined) {
-              await seenWidgets.set(BigInt(annot.objectNumber), 1n);
-              dictSet(widget!, "P", pageRef);
-              await store.set({ objectNumber: annot.objectNumber, generationNumber: 0, value: widget! });
-              continue;
-            }
-            let node: PdfCosNode | undefined = annot, depth = 0;
-            while (node?.kind === "ref" && !replacements.has(node.objectNumber)) {
-              await checkpoint(++depth);
-              const field = await targetDict(node);
-              if (!field) break;
-              replacements.set(node.objectNumber, await store.allocate());
-              fields.set(node.objectNumber, field);
-              node = dictGet(field, "Parent");
-            }
-          }
-          for (const [number, original] of fields) {
-            await checkpoint();
-            const field = { ...original, entries: original.entries.map(entry => ({ ...entry })) };
-            const parent = dictGet(field, "Parent"), kids = await targetValue(dictGet(field, "Kids"));
-            if (parent?.kind === "ref" && replacements.has(parent.objectNumber)) dictSet(field, "Parent", replacements.get(parent.objectNumber)!);
-            else {
-              const name = await targetValue(dictGet(field, "T"));
-              if (name?.kind === "string") {
-                const base = decodePdfString(name);
-                let suffix = Number(await fieldSuffixes.get(BigInt(number)) ?? 0n) + 1;
-                while (!(await fieldNames.intern(`${base}+${suffix}`)).added) { await checkpoint(); suffix++; }
-                await fieldSuffixes.set(BigInt(number), BigInt(suffix));
-                dictSet(field, "T", cosString(`${base}+${suffix}`));
-              }
-              await appendReference(formFields, replacements.get(number)!.objectNumber);
-            }
-            if (kids?.kind === "array") dictSet(field, "Kids", cosArray(kids.items.flatMap(kid => kid.kind === "ref" && replacements.has(kid.objectNumber) ? [replacements.get(kid.objectNumber)!] : [])));
-            const subtype = dictGet(field, "Subtype");
-            if (subtype?.kind === "name" && subtype.decoded === "Widget") dictSet(field, "P", pageRef);
-            await store.set({ objectNumber: replacements.get(number)!.objectNumber, generationNumber: 0, value: field });
-          }
-          if (replacements.size) {
-            dictSet(page, "Annots", cosArray(annots.items.map(annot => annot.kind === "ref" ? replacements.get(annot.objectNumber) ?? annot : annot)));
-            await store.set({ objectNumber: pageRef.objectNumber, generationNumber: 0, value: page });
-          }
+        if (replacements.size || items.some((item, index) => item !== annots.items[index])) {
+          dictSet(page, "Annots", cosArray(items.map(annot => annot.kind === "ref" ? replacements.get(annot.objectNumber) ?? annot : annot)));
+          await store.set({ objectNumber: pageRef.objectNumber, generationNumber: 0, value: page });
         }
       }
       const optional = sourceCatalog?.kind === "dict" ? dictGet(sourceCatalog, "OCProperties") : undefined;

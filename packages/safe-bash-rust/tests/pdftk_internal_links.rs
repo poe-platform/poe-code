@@ -177,3 +177,58 @@ fn assembly_preserves_selected_direct_destinations() {
         }
     }
 }
+
+#[test]
+fn ordinary_annotation_owners_follow_duplicate_pages() {
+    for selection in ["1", "1 1"] {
+        let (mut shell, fs) = Shell::with_memory_fs();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.pdf",
+            include_bytes!("../../pdf-ast/src/fixtures/annotation-parent.pdf"),
+            &Default::default(),
+        ))
+        .unwrap();
+        run(
+            &mut shell,
+            &format!("pdftk /in.pdf cat {selection} output /out.pdf"),
+        );
+        let report = run(
+            &mut shell,
+            "qpdf /out.pdf --json --json-key=pages --json-key=qpdf",
+        );
+        let report = json::parse(report.as_bytes(), Default::default()).unwrap();
+        let objects = &array(report.get("qpdf").unwrap())[1];
+        let pages = array(report.get("pages").unwrap());
+        assert_eq!(pages.len(), selection.split_whitespace().count());
+        let mut identities = std::collections::BTreeSet::new();
+        for page in pages {
+            let reference = page.get("object").unwrap();
+            let page = resolve(objects, reference);
+            let annotations = array(resolve(objects, page.get("/Annots").unwrap()));
+            assert_eq!(annotations.len(), 2);
+            for (index, annotation) in annotations.iter().enumerate() {
+                assert!(identities.insert(text(annotation)));
+                let annotation = resolve(objects, annotation);
+                assert_eq!(annotation.get("/P").unwrap(), reference, "{selection}");
+                assert_eq!(
+                    text(annotation.get("/Subtype").unwrap()),
+                    if index == 0 { "/Text" } else { "/Link" }
+                );
+                if index == 0 {
+                    assert_eq!(
+                        text(annotation.get("/Contents").unwrap()),
+                        "u:annotation ownership"
+                    );
+                } else {
+                    let action = resolve(objects, annotation.get("/A").unwrap());
+                    assert_eq!(text(action.get("/S").unwrap()), "/URI");
+                    assert_eq!(
+                        text(action.get("/URI").unwrap()),
+                        "u:https://example.com/qa-only"
+                    );
+                }
+            }
+        }
+    }
+}

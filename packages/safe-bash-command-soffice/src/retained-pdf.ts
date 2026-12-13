@@ -20,7 +20,7 @@ import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxPageNumberFormats, sameDocxPageSize } from "./docx-page-size.js";
 import { retainCellLines } from "./retained-cell-lines.js";
-import { docxPageBorderLines } from "./docx-page-borders.js";
+import { docxPageBorderPaint } from "./docx-page-borders.js";
 import { docxTableBorderLines } from "./docx-table-borders.js";
 import { nextDocxTab, docxTabLeader, docxTabLeaderSpacing } from "./docx-tab-stops.js";
 import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
@@ -259,8 +259,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (pdf.tags) await pdf.append(pdf.tags.end());
     await finishColumnSeparators();
     await finishColumnNotes();
-    for (const line of docxPageBorderLines(text.pageBorders, width, height, currentSize.margins ?? stories?.margins)) {
+    for (const line of docxPageBorderPaint(text.pageBorders, width, height, currentSize.margins ?? stories?.margins)) {
       signal.throwIfAborted();
+      if (line.fill) {
+        await pdf.append(`q\n0 0 0 rg\n${line.x} ${line.y} ${line.width} ${line.height} re f\nQ\n`);
+        continue;
+      }
       await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n0 J\n[${line.dashArray.join(" ")}] 0 d\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
     }
     await pageNumbers.set(BigInt(page), BigInt(pageNumber));

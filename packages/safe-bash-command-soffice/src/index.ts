@@ -34,7 +34,7 @@ import { docxOutline } from "./docx-outline.js";
 import { PdfOutline } from "./pdf-outline.js";
 import { PdfParagraphTags, useTaggedPdf } from "./pdf-tags.js";
 import { pdfaPart } from "./pdfa.js";
-import { docxPageEdges, docxPageBorder, docxPageBorderLines, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
+import { docxPageEdges, docxPageBorder, docxPageBorderPaint, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxTableBorder, docxTableBorderLines, resolveDocxTableBorder } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
@@ -285,7 +285,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       if (sides.length > 1) throw new Error("Invalid duplicate DOCX page border");
       const side = sides[0];
       if (!side) continue;
-      const paint = docxPageBorder(attribute(side, "val"), attribute(side, "sz"), attribute(side, "color"), attribute(side, "space"));
+      const paint = docxPageBorder(attribute(side, "val"), attribute(side, "sz"), attribute(side, "color"), attribute(side, "space"), attribute(side, "shadow"));
       if (paint) pageBorders[edge] = paint;
     }
   }
@@ -1328,7 +1328,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const page = doc.addPage([width, height]);
     if (pageBackground) page.drawRect({x: 0, y: 0, width, height,
       fill: rgb(Number.parseInt(pageBackground.slice(0, 2), 16) / 255, Number.parseInt(pageBackground.slice(2, 4), 16) / 255, Number.parseInt(pageBackground.slice(4, 6), 16) / 255)});
-    for (const line of docxPageBorderLines(pageBorders, width, height, currentSize.margins ?? stories?.margins)) {
+    for (const line of docxPageBorderPaint(pageBorders, width, height, currentSize.margins ?? stories?.margins)) {
+      if (line.fill) { page.drawRect(line); continue; }
       const content = page.getContentAst();
       content.push({kind: "graphics-group", ops: [
         {kind: "state-op", operator: "RG", operands: [line.stroke.r, line.stroke.g, line.stroke.b].map(value => cosNumber(value))},

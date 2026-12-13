@@ -801,7 +801,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             for await (const side of xml.elements(border.open + 1, border.end, [edge], true)) {
               if (seen) throw new Error("Invalid duplicate DOCX page border");
               seen = true;
-              const paint = docxPageBorder(await value(xml, side, "val"), await value(xml, side, "sz"), await value(xml, side, "color"), await value(xml, side, "space"));
+              const paint = docxPageBorder(await value(xml, side, "val"), await value(xml, side, "sz"), await value(xml, side, "color"), await value(xml, side, "space"), await value(xml, side, "shadow"));
               if (paint) documentBlocks.pageBorders[edge] = paint;
             }
           }

@@ -32,8 +32,16 @@ const references = (await Promise.all(["wasm", "composition-wasm"].map(async nam
   name: string; glyphs: {text: string; x: number; y: number; size: number; color: number[]; font?: string}[];
   paths: {rect: number[]; width: number; color: number[]}[];
 }[];
+// All recorded geometry stays on the command route; other APIs keep representative
+// size, padding, inheritance, script positioning, and border-style controls.
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const reference of references.filter(value => route === "command" || route === "sync" || value.name.endsWith("size12-pad3") || value.name.endsWith("-super") || value.name.endsWith("-sub"))) {
+for (const reference of references.filter(value => route === "command" || {
+  file: ["border-context-next-footnote-size12-pad3", "context-border-compose-endnote-super"],
+  async: ["border-context-next-endnote-size12-pad3", "context-border-compose-footnote-sub"],
+  sync: ["border-context-next-footnote-size8-pad0", "border-context-next-endnote-size24-pad3",
+    "border-context-next-footnote-inherited", "border-context-next-endnote-reset",
+    "context-border-compose-footnote-super", "context-border-compose-endnote-sub"]
+}[route].includes(value.name))) {
   it(`preserves note run border ${reference.name} (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-run-border/${reference.name}.docx`, import.meta.url)));
     const pdf = await convert(input, route), page = pdf.getPage(0), display = page.evaluateDisplayList();

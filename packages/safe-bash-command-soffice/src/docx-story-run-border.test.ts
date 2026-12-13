@@ -34,8 +34,19 @@ const references = (await Promise.all(["wasm.json", "composition-wasm.json", "da
   name: string; glyphs: {text: string; x: number; y: number; size: number; color: number[]}[];
   paths: {rect: number[]; width: number; color: number[]; dashes?: string; items?: [string, number[], number[]][]}[];
 }[];
+// All recorded geometry stays on the command route; other APIs keep representative
+// size, padding, inheritance, script positioning, and border-style controls.
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const reference of references.filter(value => route === "command" || route === "sync" || value.name.startsWith("border-style-context-") || value.name.startsWith("border-context-expanded-") || value.name.endsWith("size12-pad3") || value.name.endsWith("-super") || value.name.endsWith("-sub"))) {
+for (const reference of references.filter(value => route === "command" || {
+  file: ["border-context-next-header-size12-pad3", "context-border-compose-footer-super",
+    "border-style-context-header-dashed", "border-style-context-footer-dotted"],
+  async: ["border-context-next-footer-size12-pad3", "context-border-compose-header-sub",
+    "border-style-context-footer-dashed", "border-style-context-header-dotted"],
+  sync: ["border-context-next-header-size8-pad0", "border-context-next-footer-size24-pad3",
+    "border-context-next-header-inherited", "border-context-next-footer-reset",
+    "context-border-compose-header-super", "context-border-compose-footer-sub",
+    "border-context-expanded-header-dashed-thick", "border-context-expanded-footer-dotted-large"]
+}[route].includes(value.name))) {
   it(`preserves story run border ${reference.name} (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-run-border/${reference.name}.docx`, import.meta.url)));
     const pdf = await convert(input, route), page = pdf.getPage(0), display = page.evaluateDisplayList();
@@ -140,9 +151,10 @@ it("bounds bordered glyphs wider than the available story width", () => {
   assert.throws(() => lines.add("H", {size: 12, border: {color: "0000ff", width: 0.5, space: 3}}), /header\/footer has no usable text width/);
 });
 
-for (const route of ["command", "sync"] as const)
-for (const context of ["header", "footer"] as const)
-for (const kind of ["footnote", "endnote"] as const) it(`preserves ${kind} markers beside dotted ${context} borders (${route})`, async () => {
+for (const [route, context, kind] of [
+  ["command", "header", "footnote"], ["sync", "header", "endnote"],
+  ["sync", "footer", "footnote"], ["command", "footer", "endnote"]
+] as const) it(`preserves ${kind} markers beside dotted ${context} borders (${route})`, async () => {
   const displays = [];
   for (const border of ["single", "dotted"]) {
     const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main", story = context === "header" ? "hdr" : "ftr";

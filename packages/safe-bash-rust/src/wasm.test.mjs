@@ -18694,7 +18694,7 @@ test("ls and find escape display names but preserve raw print0 paths", async () 
       ["ls /names", escaped + "\n"], ["find /names", "/names\n/names/" + escaped + "\n"],
       ["find /names -print", "/names\n/names/" + escaped + "\n"],
       ["find /names -print0", "/names\0/names/\ue0ff\0"],
-      ["cp -v /names/\ue0ff /dest", "'/names/" + escaped + "' -> '/dest'\n"],
+      ["cp -v /names/\ue0ff /dest", "'/names/'$'" + escaped + "' -> '/dest'\n"],
     ]) {
       const r = await sh.exec(cmd);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, expected, ""], cmd);

@@ -637,6 +637,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         styles[0]!.emboss = labelCase!.emboss;
         styles[0]!.outline = labelCase!.outline;
         styles[0]!.italic = labelCase!.italic;
+        styles[0]!.imprint = labelCase!.imprint;
         styles[0]!.verticalAlign = labelCase!.verticalAlign;
         styles[0]!.strike = labelCase!.strike;
         styles[0]!.shadow = labelCase!.shadow;

@@ -142,7 +142,7 @@ export class DocxNumbering {
     if (!definition) return;
     return {key, instance, level, definitions, starts, definition, abstractDefinition, xml: this.xml};
   }
-  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; emboss: boolean | undefined; shadow: boolean | undefined; outline: boolean | undefined; verticalAlign: string | undefined; autoKerning: boolean | undefined; characterSpacing: number | undefined; caps: boolean | undefined; smallCaps: boolean | undefined; turkishCase: boolean | undefined; strike: boolean | undefined; doubleStrike: boolean | undefined; underline: number; underlineColor: string | undefined; highlight: string | false | undefined; shading: string | false | undefined; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
+  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; imprint: boolean | undefined; emboss: boolean | undefined; shadow: boolean | undefined; outline: boolean | undefined; verticalAlign: string | undefined; autoKerning: boolean | undefined; characterSpacing: number | undefined; caps: boolean | undefined; smallCaps: boolean | undefined; turkishCase: boolean | undefined; strike: boolean | undefined; doubleStrike: boolean | undefined; underline: number; underlineColor: string | undefined; highlight: string | false | undefined; shading: string | false | undefined; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
     const resolved = await this.resolve(owner, paragraph);
     if (!resolved) return;
     const {key, instance, level, definitions, starts, definition} = resolved;
@@ -197,6 +197,7 @@ export class DocxNumbering {
     const doubleStrike = properties && await this.child(this.xml, properties, "dstrike");
     const doubleStrikeValue = doubleStrike && await this.xml.attribute(doubleStrike, "val");
     const italic = properties && await this.child(this.xml, properties, "i");
+    const imprint = properties && await this.child(this.xml, properties, "imprint");
     const size = properties && await this.property(this.xml, properties, "sz");
     // Writer's label character style comes from the abstract level, even with a level override.
     const spacingProperties = await this.child(this.xml, resolved.abstractDefinition ?? definition, "rPr");
@@ -216,6 +217,7 @@ export class DocxNumbering {
       emboss: emboss ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(emboss, "val"))) : undefined,
       outline: outline ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(outline, "val"))) : undefined,
       verticalAlign: verticalAlign ? await this.value(this.xml, verticalAlign) : undefined,
+      imprint: imprint ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(imprint, "val"))) : undefined,
       smallCaps: smallCaps ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(smallCaps, "val"))) : undefined,
       caps: caps ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(caps, "val"))) : undefined,
       turkishCase: language ? (await this.value(this.xml, await this.xml.attribute(language, "val"))).toLowerCase().split("-")[0] === "tr" : undefined,

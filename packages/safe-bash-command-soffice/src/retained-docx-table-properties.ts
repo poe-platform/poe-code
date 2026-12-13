@@ -75,7 +75,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     const borders: DocxTableBorders = {};
     let indent: number | undefined, alignment: string | undefined, margin: number | undefined, border: number | undefined;
     let bidiVisual: boolean | undefined;
-    let top: number | undefined, bottom: number | undefined, right: number | undefined, firstRow: boolean | undefined;
+    let top: number | undefined, bottom: number | undefined, right: number | undefined, firstRow: boolean | undefined, lastRow: boolean | undefined;
     for await (const group of owner.elements(element.open + 1, element.end, ["tblPr", "tr", "tblStylePr"], true)) {
       if (await owner.name(group.name) !== "tblPr") break;
       for await (const property of owner.elements(group.open + 1, group.end, ["tblInd", "jc", "tblCellMar", "tblBorders", "tblPrChange", "tblLook", "bidiVisual"], true)) {
@@ -83,6 +83,8 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         if (name === "tblLook") {
           const flag = await value(owner, property, "firstRow"), mask = await value(owner, property, "val");
           firstRow = flag === undefined ? (Number.parseInt(mask ?? "0", 16) & 0x20) !== 0 : ["1", "true", "on"].includes(flag);
+          const lastFlag = await value(owner, property, "lastRow");
+          lastRow = lastFlag === undefined ? (Number.parseInt(mask ?? "0", 16) & 0x40) !== 0 : ["1", "true", "on"].includes(lastFlag);
         }
         if (name === "bidiVisual") bidiVisual = [undefined, "1", "true", "on"].includes(await value(owner, property, "val"));
         if (name === "tblInd") indent = docxTableIndent(await value(owner, property, "w"), await value(owner, property, "type"));
@@ -108,21 +110,20 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       }
       break;
     }
-    return {indent, alignment, margin, border, borders, top, bottom, right, firstRow, bidiVisual};
+    return {indent, alignment, margin, border, borders, top, bottom, right, firstRow, lastRow, bidiVisual};
   };
   for await (const table of xml.elements(0, xml.count, ["tbl"])) {
     let style = await lookup(xml, table, "tblStyle") ?? fallback;
-    let {indent, alignment, margin, border, borders: tableBorders, top, bottom, right, firstRow, bidiVisual} = await properties(xml, table);
-    let fill: OfficeElement | undefined, firstRowShading: OfficeElement | undefined, resolvedDirection = false;
+    let {indent, alignment, margin, border, borders: tableBorders, top, bottom, right, firstRow, lastRow, bidiVisual} = await properties(xml, table);
+    let fill: OfficeElement | undefined, firstRowShading: OfficeElement | undefined, lastRowShading: OfficeElement | undefined, resolvedDirection = false;
     for (let visited = 0; style && styles; visited++) {
       context.signal.throwIfAborted();
       if (visited >= count) throw new Error("Invalid DOCX style inheritance cycle");
       fill ??= await shading(styles, style);
-      if (firstRowShading === undefined) for await (const conditional of styles.elements(style.open + 1, style.end, ["tblStylePr"])) {
-        if (await value(styles, conditional, "type") === "firstRow") {
-          firstRowShading = await shading(styles, conditional);
-          break;
-        }
+      if (firstRowShading === undefined || lastRowShading === undefined) for await (const conditional of styles.elements(style.open + 1, style.end, ["tblStylePr"])) {
+        const type = await value(styles, conditional, "type");
+        if (type === "firstRow") firstRowShading ??= await shading(styles, conditional);
+        if (type === "lastRow") lastRowShading ??= await shading(styles, conditional);
       }
       if (!resolvedDirection) for await (const group of styles.elements(style.open + 1, style.end, ["tcPr", "tblStylePr"])) {
         if (await styles.name(group.name) !== "tcPr") continue;
@@ -140,11 +141,12 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       top ??= inherited.top; bottom ??= inherited.bottom;
       right ??= inherited.right; bidiVisual ??= inherited.bidiVisual;
       firstRow ??= inherited.firstRow;
+      lastRow ??= inherited.lastRow;
       tableBorders = {...inherited.borders, ...tableBorders};
       style = await lookup(styles, style, "basedOn");
     }
     if (fill && styles) await fills.set(BigInt(table.first), await shadingFill(styles, fill));
-    if (firstRowShading && styles) {
+    if ((firstRowShading || lastRow && lastRowShading) && styles) {
       const rows = xml.elements(table.open + 1, table.end, ["tr"]);
       let first = true;
       let firstRowFill: bigint | undefined;
@@ -159,7 +161,9 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
             selected = flag === undefined || ["1", "true", "on"].includes(flag);
           }
         }
-        if (selected) {
+        if (!first && next.done && lastRow && lastRowShading) {
+          await fills.set(BigInt(row.first), await shadingFill(styles, lastRowShading));
+        } else if (selected && firstRowShading) {
           firstRowFill ??= await shadingFill(styles, firstRowShading);
           await fills.set(BigInt(row.first), firstRowFill);
         }

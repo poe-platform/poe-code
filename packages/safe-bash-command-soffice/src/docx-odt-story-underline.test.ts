@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {it} from "node:test";
+import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
+import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
+
+const encode = (text: string) => new TextEncoder().encode(text);
+const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
+const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
+function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
+function text(node: XmlElement): string {
+  if (node.localName === "s") return " ".repeat(Number(attr(node, "c") ?? 1));
+  return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
+}
+function inspect(output: Uint8Array) {
+  const parts = readZipArchiveEntries(output);
+  const styles = [...elements(parseXml(decode(parts.get("styles.xml")), {retainContent: true}))];
+  const content = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
+  const runs = (nodes: XmlElement[]) => nodes.filter(node => node.localName === "span" && text(node)).map(span => {
+    const style = [...styles, ...content].find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"));
+    assert.ok(style);
+    const properties = style.children.find(node => node.localName === "text-properties");
+    assert.ok(properties);
+    return {text: text(span), underline: attr(properties, "text-underline-style"), type: attr(properties, "text-underline-type"), italic: attr(properties, "font-style"), bold: attr(properties, "font-weight"), color: attr(properties, "color")};
+  });
+  return {styles, content, runs};
+}
+
+// Recorded @matbee/libreoffice-converter 2.7.2 WASM reread of these inputs:
+// header and footer both paint one solid black underline beneath "Story Ab12".
+for (const kind of ["header", "footer"] as const) it(`preserves supplied underline ${kind} in ODT`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-underline/${kind}.docx`, import.meta.url)));
+  const original = input.slice(), files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(input, original);
+  const {styles, content, runs} = inspect(files.get("/source.odt")!);
+  const story = styles.find(node => node.localName === kind)!;
+  assert.deepEqual(runs([...elements(story)]).map(run => [run.text, run.underline]), [["Story Ab12", "solid"]]);
+  assert.equal(content.filter(node => node.localName === "p").map(text).join(""), "BODY marker");
+});
+
+const cases = [
+  ["Plain", "", "none"], ["Underlined", "<w:u/>", "solid"],
+  ["Single", '<w:u w:val="single"/>', "solid"],
+  ...["none", "0", "false", "off"].map(value => [value, `<w:u w:val="${value}"/>`, "none"] as const),
+  ["After", "", "none"]
+] as const;
+function mixedInput() {
+  const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const paragraph = `<w:p>${cases.map(([text, properties]) => `<w:r><w:rPr><w:b/><w:i/><w:color w:val="123456"/>${properties}</w:rPr><w:t>${text}</w:t></w:r>`).join("")}</w:p>`;
+  const fields = '<w:p><w:fldSimple w:instr="PAGE"><w:r><w:t>99</w:t></w:r></w:fldSimple><w:fldSimple w:instr="NUMPAGES"><w:r><w:t>99</w:t></w:r></w:fldSimple></w:p>';
+  return createStoredZipArchive({
+    "word/document.xml": encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:rPr><w:u/><w:b/><w:color w:val="654321"/></w:rPr><w:t>Body</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="header"/><w:footerReference w:type="default" r:id="footer"/></w:sectPr></w:body></w:document>`),
+    "word/_rels/document.xml.rels": encode(`<Relationships>${["header", "footer"].map(kind => `<Relationship Id="${kind}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="${kind}.xml"/>`).join("")}</Relationships>`),
+    "word/header.xml": encode(`<w:hdr ${ns}>${paragraph}${fields}</w:hdr>`),
+    "word/footer.xml": encode(`<w:ftr ${ns}>${paragraph}${fields}</w:ftr>`)
+  });
+}
+
+for (const route of ["async", "file", "command"] as const) it(`preserves mixed header/footer underline runs and fields through ${route}`, async () => {
+  const input = mixedInput(), original = input.slice(), fs = createMemoryFuseFileSystem();
+  let chunks = 0;
+  const filesystem = new Proxy(fs, {get(target, key) {
+    if (key === "publish") return async (parent: Parameters<NonNullable<typeof fs.publish>>[0], name: Uint8Array, source: AsyncIterable<Uint8Array>, options: Parameters<NonNullable<typeof fs.publish>>[3]) =>
+      target.publish!(parent, name, (async function* () {for await (const bytes of source) {chunks++; assert.ok(bytes.length <= 16384); yield bytes;}})(), options);
+    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
+  }});
+  try {
+    const args = ["--headless", "--convert-to", "odt:writer8", "/source.docx"];
+    let output: Uint8Array;
+    if (route === "async") {
+      const files = new Map([["/source.docx", input]]);
+      const result = await runSofficeCli(args, files);
+      assert.equal(result.exitCode, 0, result.stderr);
+      output = files.get("/source.odt")!;
+    } else {
+      await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", encode("previous"));
+      const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(decode(bytes));}};
+      const result = route === "file" ? await runSofficeFileCli(args, {filesystem, stdout, stderr}) : await createSofficeCommand().execute({
+        command: "soffice", cwd: "/", env: {}, fs: filesystem, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr
+      });
+      assert.equal(result.exitCode, 0);
+      assert.ok(chunks);
+      assert.deepEqual(await readFuseFile(fs, "/source.docx"), original);
+      output = await readFuseFile(fs, "/source.odt");
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+    }
+    assert.deepEqual(input, original);
+    const {styles, content, runs} = inspect(output);
+    for (const kind of ["header", "footer"]) {
+      const story = [...elements(styles.find(node => node.localName === kind)!)];
+      assert.deepEqual(runs(story).flatMap(run => Array.from(run.text, character => ({...run, text: character}))),
+        cases.flatMap(([text, , underline]) => Array.from(text, character => ({text: character, underline, type: underline === "solid" ? "single" : undefined, italic: "italic", bold: "bold", color: "#123456"}))));
+      assert.deepEqual(story.filter(node => node.localName === "p" && text(node)).map(text), [cases.map(([text]) => text).join(""), "11"]);
+      assert.equal(story.filter(node => node.localName === "page-number").length, 1);
+      assert.equal(story.filter(node => node.localName === "page-count").length, 1);
+    }
+    assert.deepEqual(runs(content), [{text: "Body", underline: "solid", type: "single", italic: "normal", bold: "bold", color: "#654321"}]);
+  } finally {await fs.destroy();}
+});
+
+for (const route of ["file", "command"] as const)
+for (const mode of ["input limit", "output limit", "storage failure", "cancel conversion", "cancel publication"] as const)
+it(`keeps underline story source and output sentinel on ${mode} (${route})`, async t => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
+  const input = mixedInput(), saved = encode("previous"), scratch = new Set<unknown>();
+  let created = 0, closed = 0;
+  const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), publish = fs.publish!.bind(fs);
+  try {
+    await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", saved);
+    fs.createAnonymous = async (...args) => {const entry = await createAnonymous(...args); scratch.add(entry.fh); created++; return entry;};
+    fs.release = async (...args) => {if (scratch.delete(args[1])) closed++; return release(...args);};
+    if (mode === "storage failure" || mode === "cancel conversion") {
+      const write = PagedStorage.prototype.write; let writes = 0;
+      t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
+        assert.ok(bytes.length <= 16384);
+        if (++writes === 8) {
+          if (mode === "storage failure") throw failure;
+          controller.abort(failure);
+        }
+        return write.call(this, position, bytes);
+      });
+    }
+    fs.publish = async (parent, name, chunks, options) => publish(parent, name, (async function* () {
+      for await (const bytes of chunks) {
+        assert.ok(bytes.length <= 16384);
+        if (mode === "cancel publication") controller.abort(failure);
+        yield bytes;
+      }
+    })(), options);
+    const limits = mode === "input limit" ? {maxInputBytes: 10} : mode === "output limit" ? {maxOutputBytes: 100} : {};
+    const args = ["--convert-to", "odt", "/source.docx"], io = {stdout: {async write() {}}, stderr: {async write() {}}};
+    const operation = async () => route === "file" ? runSofficeFileCli(args, {filesystem: fs, signal: controller.signal, limits, ...io})
+      : createSofficeCommand({limits}).execute({fs, signal: controller.signal, command: "soffice", cwd: "/", env: {}, ...createCommandArguments(args), stdin: toByteSource(""), ...io});
+    if (mode === "storage failure") assert.equal((await operation()).exitCode, 1);
+    else await assert.rejects(operation, error => mode.endsWith("limit") ? error instanceof RangeError : error === failure);
+    assert.equal(closed, created);
+    assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/source.odt"), saved);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+  } finally {await fs.destroy();}
+});

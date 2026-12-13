@@ -5,7 +5,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { xlsxMetadata } from "./xlsx-parts.js";
-import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync } from "./index.js";
 
 // LibreOffice/core 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0):
 // sc/qa/unit/data/xlsx/tableStyleInnerBorders.xlsx, SHA256
@@ -104,7 +104,8 @@ it("refuses an unavailable table style without replacing an existing PDF", async
 
 // Book1_custom.xlsx from the same LibreOffice revision, with revision metadata removed.
 // Original SHA256: 04fab5c43604fc59a084c240960bc16b35b23357ced56047944559ab44273747.
-for (const fixture of ["custom-table-style", "table-style", "table-style-no-stripes", "table-style-none"]) it(`retains ${fixture} through XLSX conversion and reopening`, async () => {
+for (const fixture of ["custom-table-style", "table-style", "table-style-no-stripes", "table-style-none"]) it(`retains ${fixture} through XLSX conversion and reopening`, async t => {
+  t.mock.timers.enable({apis: ["Date"], now: Date.UTC(2030, 0, 1)});
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/${fixture}.xlsx`, import.meta.url)));
   const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.xlsx"];
   const files = new Map([["/input.xlsx", input]]);
@@ -115,12 +116,14 @@ for (const fixture of ["custom-table-style", "table-style", "table-style-no-stri
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/out");
   await writeFuseFile(fs, "/input.xlsx", input);
+  t.mock.timers.setTime(Date.UTC(2030, 0, 1, 0, 0, 2));
   const command = await createSofficeCommand().execute({
     command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }
   });
   assert.equal(command.exitCode, 0);
-  assert.deepEqual(await readFuseFile(fs, "/out/input.xlsx"), saved);
+  // Exports timestamp their ZIP headers; preserve exact member order and bytes.
+  assert.deepEqual([...readZipArchiveEntries(await readFuseFile(fs, "/out/input.xlsx"))], [...readZipArchiveEntries(saved)]);
   const reopened = new Map([["/input.xlsx", saved]]);
   const csvArgs = ["--convert-to", "csv", "/input.xlsx"];
   assert.equal((await runSofficeCli(csvArgs, files)).exitCode, 0);

@@ -14,17 +14,13 @@ let bundle: string;
 let captured: Observation;
 const identityKeys = ["sourceHash", "moduleId", "operation", "argumentDigest"];
 const repositoryRoot = fileURLToPath(new URL("../../../../", import.meta.url));
-const apiMode = process.env.SAFEJS_O12_API ?? "source";
-if (apiMode !== "source" && apiMode !== "built") throw Error("Invalid O12 API mode");
 
-const childProgram = (sourceMode: boolean) => `
+const childProgram = `
 import { readFileSync } from 'node:fs';
 import { serialize, deserialize } from 'node:v8';
-const input = deserialize(readFileSync(${sourceMode ? 3 : 0}));
-const publicRuntimeURL = input.apiMode === 'built' ? import.meta.resolve('@poe-code/safe-js') : 'source-bundle';
-${sourceMode
-  ? "import { run, dump, restore, declareHostOperation, deepCopyToSandbox, Budget } from './packages/safe-js/src/index.ts'; const api = { run, dump, restore, declareHostOperation, deepCopyToSandbox, Budget };"
-  : "const api = await import('@poe-code/safe-js');"}
+const input = deserialize(readFileSync(3));
+import { run, dump, restore, declareHostOperation, deepCopyToSandbox, Budget } from './packages/safe-js/src/index.ts';
+const api = { run, dump, restore, declareHostOperation, deepCopyToSandbox, Budget };
 const calls = [];
 const hostTrace = [];
 const acknowledgements = [];
@@ -36,8 +32,7 @@ let model = input.model;
 let leftReceiptBefore;
 const finish = async result => {
   const output = serialize({ ...result, calls, hostTrace, acknowledgements, requests, proofs, saved, model,
-  leftReceiptUnchanged: leftReceiptBefore === undefined || leftReceiptBefore.equals(serialize(model.receipts.left)),
-  apiMode: input.apiMode, publicRuntimeURL });
+  leftReceiptUnchanged: leftReceiptBefore === undefined || leftReceiptBefore.equals(serialize(model.receipts.left)) });
   await new Promise((resolve, reject) => {
     process.stdout.write(output, error => error ? reject(error) : resolve());
   });
@@ -220,20 +215,16 @@ try {
 finally { clearTimeout(timer); }
 `;
 
-async function observe(
+function observe(
   mode: string,
   projection?: string,
   snapshot?: unknown,
   leftDomain = "modeled"
 ) {
-  const observation = await new Promise<Observation>((accept, reject) => {
-    const child = apiMode === "source"
-      ? spawn(process.execPath, ["--input-type=module", "-"], {
-        cwd: repositoryRoot, stdio: ["pipe", "pipe", "pipe", "pipe"]
-      })
-      : spawn(process.execPath, ["--input-type=module", "-e", childProgram(false)], {
-        cwd: repositoryRoot, stdio: ["pipe", "pipe", "pipe"]
-      });
+  return new Promise<Observation>((accept, reject) => {
+    const child = spawn(process.execPath, ["--input-type=module", "-"], {
+      cwd: repositoryRoot, stdio: ["pipe", "pipe", "pipe", "pipe"]
+    });
     const output: Buffer[] = [];
     let stderr = "";
     let failure: Error | undefined;
@@ -270,38 +261,14 @@ async function observe(
       projection,
       leftDomain,
       snapshot,
-      model: captured?.model,
-      apiMode
+      model: captured?.model
     });
-    if (apiMode === "source") {
-      // Keep code out of the V8 payload while retaining a fresh runtime per child.
-      const request = child.stdio[3] as Writable;
-      request.on("error", fail);
-      request.end(input);
-      child.stdin.end(bundle);
-    } else child.stdin.end(input);
+    // Keep code out of the V8 payload while retaining a fresh runtime per child.
+    const request = child.stdio[3] as Writable;
+    request.on("error", fail);
+    request.end(input);
+    child.stdin.end(bundle);
   });
-  console.log(
-    JSON.stringify({
-      mode,
-      projection,
-      leftDomain,
-      apiMode,
-      publicRuntimeURL: observation.publicRuntimeURL,
-      status: observation.status,
-      error: observation.error?.message,
-      ...(process.env.SAFEJS_O12_API === undefined
-        ? {}
-        : {
-            typedV8Base64: serialize(observation).toString("base64"),
-            value: observation.value,
-            requests: observation.requests,
-            proofs: observation.proofs,
-            acknowledgements: observation.acknowledgements
-          })
-    })
-  );
-  return observation;
 }
 
 function expectLeftProvenance(provenance: Observation, nullPrototype: boolean) {
@@ -332,14 +299,9 @@ function expectLeftProvenance(provenance: Observation, nullPrototype: boolean) {
 beforeAll(async () => {
   source = readFileSync(new URL("../fixtures/input-error-projection/01-input-batch-scan.ajs", import.meta.url), "utf8");
   profile = JSON.parse(readFileSync(new URL("../fixtures/input-error-projection/expectations.fixture", import.meta.url), "utf8")).profiles[1];
-  if (apiMode === "built") {
-    bundle = "";
-    captured = await observe("capture");
-    return;
-  }
   const compiled = await build({
     stdin: {
-      contents: childProgram(true),
+      contents: childProgram,
       resolveDir: repositoryRoot,
       loader: "ts"
     },

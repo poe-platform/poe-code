@@ -143,6 +143,11 @@ export const mathFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const x = numberArg(args, 0, host);
     return x === 0 ? error("#DIV/0!") : numericResult(1 / fn(x));
   }) satisfies FunctionImplementation])),
+  "EXCEL.EXP": (args, host) => {
+    const result = capturedExp(numberArg(args, 0, host));
+    // Excel does not represent subnormals; retain the native libm profile above.
+    return numericResult(result < 2 ** -1022 ? 0 : result);
+  },
   ACOS: (args, host) => numericResult(capturedAcos(numberArg(args, 0, host), host)),
   LN1P: (args, host) => numericResult(preciseLog1p(numberArg(args, 0, host), host)),
   PI: () => numericResult(Math.PI),

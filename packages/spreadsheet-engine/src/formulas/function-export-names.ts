@@ -10,6 +10,7 @@ export const excelMathImports: Readonly<Record<string, string>> = Object.freeze(
 export const excelNumericFunctionNames: Readonly<Record<string, string>> = Object.freeze({
   ...Object.fromEntries(Object.entries(excelMathImports).map(([name, internal]) => [internal,
     ["COT", "CSC", "SEC", "COTH", "CSCH", "SECH", "ACOT", "ACOTH"].includes(name) ? "_xlfn." + name : name])),
+  "EXP": "_xlfngnumeric.EXP",
   ...excelDateFinanceNames,
   "EXCEL.BIN2OCT": "BIN2OCT",
   "BIN2OCT": "_xlfngnumeric.BIN2OCT",

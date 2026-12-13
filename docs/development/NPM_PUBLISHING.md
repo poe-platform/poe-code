@@ -154,6 +154,8 @@ Each archive is checked against its own version, source and integrity; the
 one canonical SafeFS runtime. Each installer starts with a separate empty consumer,
 home and cache, using the same exact package versions. Generated files, manifest
 changes and lifecycle state from npm cannot carry over into the Bun check.
+Private command, contracts and `safe-bash-*-engine` packages must stay bundled;
+the verifier rejects them as separate installed packages or public runtime requirements.
 The combined check writes through SafeJS, reads
 and removes through Safe Bash, and checks both libraries against the same SafeFS
 instance in strict source and emitted-declaration consumers. A mismatched SafeJS

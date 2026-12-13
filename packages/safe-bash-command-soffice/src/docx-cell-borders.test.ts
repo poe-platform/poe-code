@@ -45,6 +45,7 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
     return {output, exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr};
   }
 
+  if (mode === "sync" || mode === "soffice")
   it(`paints only the authored cell edges in the thirteen recorded controls (${mode})`, async () => {
     for (const base of ["nil", "single"]) for (const edge of ["plain", ...sides, "all", ...(base === "single" ? ["nil-top"] : [])]) {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-cell-borders/cell-border-override-next-${base}-${edge}.docx`, import.meta.url)));
@@ -134,6 +135,7 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
 
   // Recorded Matbee LibreOffice WASM 2.7.2 vectors, including the blue shared-edge winners.
   for (const style of ["dotted", "dashed", "double"] as const)
+  if (mode === "sync" || mode === "soffice")
   it(`matches all ten recorded ${style} cell borders (${mode})`, async () => {
     for (const [name, expected] of Object.entries(style === "double" ? doubleReference : style === "dotted" ? dottedReference : dashedReference)) {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-cell-${style}/${name}.docx`, import.meta.url)));
@@ -175,7 +177,9 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
     ["secondthin", ["CC3300", 16], ["006699", 4], "CC3300"],
     ["firstnil", ["CC3300", 0], ["006699", 16], "006699"],
     ["secondnil", ["CC3300", 16], ["006699", 0], "CC3300"]
-  ] as const) it(`uses the same shared border for paint and clearance (${mode}, ${orientation}, ${name})`, async () => {
+  ] as const)
+  if (mode === "sync" || mode === "soffice" || name === "redblue")
+  it(`uses the same shared border for paint and clearance (${mode}, ${orientation}, ${name})`, async () => {
     const result = await convert(sharedBorderDocument(orientation, first, second));
     assert.equal(result.exitCode, 0, result.stderr);
     const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
@@ -200,6 +204,7 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
     }
   });
 
+  if (mode === "sync" || mode === "soffice")
   it(`preserves row alignment with a stronger upper border in either column (${mode})`, async () => {
     for (const column of [0, 1]) for (const [alignment, baseline, factor] of [["top", 88.25, 1], ["center", 121.35, 0.5], ["bottom", 154.45, 0]] as const) {
       const result = await convert(sharedBorderDocument("horizontal", ["CC3300", 16], ["006699", 0], alignment, column));

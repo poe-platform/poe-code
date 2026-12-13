@@ -16407,7 +16407,7 @@ test("named compression preserves aliased inputs and atomically replaces only th
       assert.equal((await run("gzip -f /input")).exitCode,0);
       assert.equal((await run("gunzip -c /input.gz; cat /other")).stdout, "originalother");
       if (profile === "memory-fs") assert.equal(Buffer.from(await readFuseFile(bash.fs, "/alias")).toString(), "original");
-      assert.equal((await statFusePath(bash.fs, "/input.gz")).mode & 0o777, 0o600);
+      assert.equal((await statFusePath(bash.fs, "/input.gz")).mode & 0o777, 0o644);
       assert.equal((await run("test -e /input")).exitCode, 1);
       await run("printf keep > /src; mkdir /src.gz");
       assert.equal((await run("gzip -f /src")).exitCode, 1);

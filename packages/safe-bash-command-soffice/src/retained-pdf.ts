@@ -901,7 +901,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await flush();
                 await finishCellBorder();
                 const origin = paragraph.tabOffset ?? 0;
-                runX = nextDocxTab(paragraph.tabStops ?? [], origin + runX, Infinity, await paragraph.tabWidth?.(characterPosition) ?? 0, 0, paragraph.defaultTabStop) - origin;
+                const measured = await paragraph.tabWidth?.(characterPosition);
+                runX = nextDocxTab(paragraph.tabStops ?? [], origin + runX, Infinity, measured?.width, measured?.decimal, paragraph.defaultTabStop) - origin;
                 previousSpacing = 0; previousCharacter = "";
                 await pdf.append(`${matrix} Tm\n${runX} ${runY} Td\n`);
               } else if (character !== "\n") {

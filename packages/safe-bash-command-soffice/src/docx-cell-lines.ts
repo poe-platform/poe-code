@@ -12,7 +12,7 @@ export class DocxCellLines {
   private position = 0;
   private start = 0;
   private end = 0;
-  private width = 0;
+  width = 0;
   private inkWidth = 0;
   private breakStart = 0;
   private breakEnd = 0;
@@ -62,7 +62,7 @@ export class DocxCellLines {
     this.paragraphAdvance = this.height + leadingAdjustment;
     return {start, end, width, top, left, height: this.spacing ? advance - ascent + 10 - leadingAdjustment : 10 + Math.max(0, (size - 10) * 0.5)};
   }
-  *add(character: string, length: number, advance: number, size?: number, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxRunBorder, font?: ParsedTrueTypeFont, tabWidth = 0) {
+  *add(character: string, length: number, advance: number, size?: number, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxRunBorder, font?: ParsedTrueTypeFont, tabWidth = 0, tabDecimal = tabWidth) {
     const lineBreak = character === "\n" || character === "\r";
     // A break without a run size keeps the preceding run's metrics, or the
     // paragraph mark's metrics when there has not been any text.
@@ -95,7 +95,7 @@ export class DocxCellLines {
       return;
     }
     if (character === "\t" && this.defaultTabStop !== undefined) {
-      advance = nextDocxTab(this.tabStops, this.firstLine + this.width, this.maximum, tabWidth, 0, this.defaultTabStop) - this.firstLine - this.width;
+      advance = nextDocxTab(this.tabStops, this.firstLine + this.width, this.maximum, tabWidth, tabDecimal, this.defaultTabStop) - this.firstLine - this.width;
       this.previousTracking = 0; this.previousCharacter = "";
     }
     if (this.position === this.breakEnd) this.wordTracking = leadingTracking;

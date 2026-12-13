@@ -802,15 +802,18 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           // any lines paint. Keep this separate from baseline and row sizing.
           const minimumCellHeight = offset + 96 === size && after > 1 ? paragraphTop + (after - 1) / 20 : undefined;
           const bidi = await docxBidiParagraph(() => read(position, length), () => readStyles(stylePosition, styleSize, -trim), false, signal, spacing.getFloat64(104) ? "rtl" : "ltr");
-          const tabStops = (await readDocxTabStops(storage, spacing.getFloat64(128))).filter(stop => stop.alignment === "left" || stop.alignment === "right" || stop.alignment === "center");
-          const tabWidths = tabStops.some(stop => stop.alignment === "right" || stop.alignment === "center") ? docxCellTabWidths(read(position, length), readStyles(stylePosition, styleSize, -trim), signal) : undefined;
+          const tabStops = await readDocxTabStops(storage, spacing.getFloat64(128));
+          const tabWidths = tabStops.some(stop => stop.alignment !== "left") ? docxCellTabWidths(read(position, length), readStyles(stylePosition, styleSize, -trim), signal) : undefined;
           const measuredTabWidths = tabWidths ? new IntegerTable(storage) : undefined;
           const lines = new DocxCellLines(available, {line: spacing.getFloat64(40) || 240, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"}, spacing.getFloat64(96), view.getFloat64(88), {ascent: spacing.getFloat64(112), height: spacing.getFloat64(120)}, defaultTabStop, tabStops), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
           const styles = readStyles(stylePosition, styleSize, -trim)[Symbol.asyncIterator]();
           let style = await styles.next(), cursor = 0, lineNumber = 0;
           const line = (span: ReturnType<DocxCellLines["finish"]>) => {
             const alignment = view.getFloat64(64), shaped = bidi?.line(span.start, span.end, available - span.left);
-            return {shaped, defaultTabStop, tabStops, tabWidth: async (offset: number) => Number(await measuredTabWidths?.get(BigInt(span.start + offset)) ?? 0n) / 1_000_000, tabOffset: span.left, left: 0, continuation: lineNumber++ > 0, inset: left + span.left + (alignment === 1 || alignment === 2 ? (available - span.left - (shaped?.width ?? span.width)) / (alignment === 1 ? 2 : 1) : 0),
+            return {shaped, defaultTabStop, tabStops, tabWidth: async (offset: number) => ({
+              width: Number(await measuredTabWidths?.get(BigInt((span.start + offset) * 2)) ?? 0n) / 1_000_000,
+              decimal: Number(await measuredTabWidths?.get(BigInt((span.start + offset) * 2 + 1)) ?? 0n) / 1_000_000
+            }), tabOffset: span.left, left: 0, continuation: lineNumber++ > 0, inset: left + span.left + (alignment === 1 || alignment === 2 ? (available - span.left - (shaped?.width ?? span.width)) / (alignment === 1 ? 2 : 1) : 0),
               top: paragraphTop + span.top, height: span.height, minimumCellHeight,
               text: read(position + span.start, span.end - span.start), styles: readStyles(stylePosition, styleSize, -trim - span.start)};
           };
@@ -828,9 +831,12 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
                 const shapedFont = character.trim() ? bidi?.fontAt(cursor) : undefined;
                 const advance = bidi ? bidi.widthAt(cursor) : math ? math.width * docxMathSize : docxRunWidth(display, paintSize, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
                 if (math && advance > available) throw new Error("Unsupported DOCX equation: wider than the table cell");
-                const tabWidth = character === "\t" && tabWidths ? (await tabWidths.next()).value ?? 0 : 0;
-                if (character === "\t") await measuredTabWidths?.set(BigInt(cursor), BigInt(Math.round(tabWidth * 1_000_000)));
-                for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : shapedFont?.size ?? active?.escapementSize ?? active?.size, !!active?.bold, !!active?.italic, active?.fontFamily, undefined, math ? undefined : active?.position, math || bidi ? 0 : docxCharacterSpacing(active?.characterSpacing, paintSize), math ? 0 : active?.emphasis, math || bidi ? undefined : active?.border, shapedFont?.font, tabWidth)) yield line(span);
+                const tabWidth = character === "\t" && tabWidths ? (await tabWidths.next()).value : undefined;
+                if (tabWidth) {
+                  await measuredTabWidths!.set(BigInt(cursor * 2), BigInt(Math.round(tabWidth.width * 1_000_000)));
+                  await measuredTabWidths!.set(BigInt(cursor * 2 + 1), BigInt(Math.round(tabWidth.decimal * 1_000_000)));
+                }
+                for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : shapedFont?.size ?? active?.escapementSize ?? active?.size, !!active?.bold, !!active?.italic, active?.fontFamily, undefined, math ? undefined : active?.position, math || bidi ? 0 : docxCharacterSpacing(active?.characterSpacing, paintSize), math ? 0 : active?.emphasis, math || bidi ? undefined : active?.border, shapedFont?.font, tabWidth?.width, tabWidth?.decimal)) yield line(span);
                 cursor += count;
               }
             }

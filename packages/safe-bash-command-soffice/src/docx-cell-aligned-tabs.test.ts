@@ -28,11 +28,11 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 
-for (const alignment of ["right", "center"] as const) {
+for (const alignment of ["right", "center", "decimal"] as const) {
   // Recorded LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2).
   const samples: {name: string; glyphs: [string, number, number, number, string][]}[] = JSON.parse(await readFile(new URL(`./fixtures/docx-cell-${alignment}-tabs/expected.json`, import.meta.url), "utf8"));
   for (const route of ["command", "file", "async", "sync"] as const) for (const sample of samples)
-  if (route === "command" || route === "sync" || sample.name === `table-tabs-next-${alignment}-direct`)
+  if (route === "command" || route === "sync" || sample === samples[0])
   it(`matches the recorded ${alignment} cell-tab glyphs: ${sample.name} (${alignment}, ${route})`, async () => {
     // The recorded PDF extraction omits ordinary-space glyphs.
     const glyphs = (await convert(new Uint8Array(await readFile(new URL(`./fixtures/docx-cell-${alignment}-tabs/${sample.name}.docx`, import.meta.url))), route)).filter(g => g.unicode !== " ");
@@ -56,6 +56,35 @@ for (const alignment of ["right", "center"] as const) {
     }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
   }
   for (const route of ["command", "sync"] as const) {
+    if (alignment === "decimal") {
+      it(`anchors decimal numeric tokens across styled runs and hard breaks (${route})`, async () => {
+        const stops = `<w:pPr><w:tabs>${tab(0, "left")}${tab(1440)}${tab(2880)}</w:tabs></w:pPr>`;
+        const glyphs = await convert(document(`<w:p>${stops}${run("A\tEUR1")}${run("2", "<w:b/><w:sz w:val=\"32\"/>")}${run(".3\t4.5\nB\t6")}${run("7.8", "<w:i/>")}</w:p>`), route);
+        assert.equal(glyphs.map(g => g.unicode).join(""), "AEUR12.34.5B67.8Neighbor");
+        const origin = glyphs[0]!.matrix[4], dots = glyphs.filter(g => g.unicode === ".");
+        for (const [index, stop] of [72, 144, 72].entries()) assert.ok(Math.abs(dots[index]!.matrix[4] - origin - stop) < 0.02);
+        assert.ok(glyphs[5]!.fontName.includes("Bold"));
+        assert.equal(glyphs[5]!.fontSize, 16);
+        assert.ok(dots[2]!.baselineY < dots[0]!.baselineY);
+      });
+      it(`uses body decimal numeric-token rules and leaves un-tabbed paragraphs left aligned (${route})`, async () => {
+        const stops = `${tab(0, "left")}${tab(2880)}`;
+        const values = [["12.3", 2], ["1234", 4], ["1,234.5", 5], ["1'234.5", 5], ["EUR12.3", 5], ["12kg", 2], ["12 3.4", 2], [".5", 0], ["plain", 5]] as const;
+        const glyphs = await convert(document(values.map(([value]) => `<w:p><w:pPr><w:tabs>${stops}</w:tabs></w:pPr>${run("A\t" + value)}</w:p>`).join("")), route);
+        let offset = 0;
+        for (const [value, boundary] of values) {
+          const origin = glyphs[offset++]!.matrix[4], field = glyphs.slice(offset, offset += value.length);
+          assert.equal(field.map(g => g.unicode).join(""), value);
+          const anchor = field[boundary]?.matrix[4] ?? field.at(-1)!.matrix[4] + field.at(-1)!.advanceWidth;
+          assert.ok(Math.abs(anchor - origin - 144) < 0.02, value);
+        }
+        const control = await convert(document(`<w:p>${run("12.3")}</w:p>`), route);
+        for (const tabs of [tab(1440), `${tab(0, "left")}${tab(1440)}`]) {
+          const glyphs = await convert(document(`<w:p><w:pPr><w:tabs>${tabs}</w:tabs></w:pPr>${run("12.3")}</w:p>`), route);
+          assert.deepEqual(glyphs.map(g => [g.unicode, g.matrix]), control.map(g => [g.unicode, g.matrix]));
+        }
+      });
+    }
     it(`measures mixed runs through the next tab and resets after hard breaks (${alignment}, ${route})`, async () => {
       const stops = `<w:pPr><w:tabs>${tab(1440)}${tab(2880)}</w:tabs></w:pPr>`;
       const glyphs = await convert(document(`<w:p>${stops}${run("A\tB")}${run("C", "<w:b/>")}${run("\tD\nE\tFG")}</w:p>`), route);
@@ -129,7 +158,7 @@ for (const alignment of ["right", "center"] as const) {
       else {
         const glyphs = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().glyphs;
         assert.equal(glyphs.map(g => g.unicode).join(""), "A12.3Neighbor");
-        assert.ok(Math.abs(glyphs[1]!.matrix[4] - (alignment === "center" ? 155.324 : 143.648)) < 0.02);
+        assert.ok(Math.abs(glyphs[1]!.matrix[4] - (alignment === "center" ? 155.324 : alignment === "decimal" ? 153.656 : 143.648)) < 0.02);
       }
       assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
       assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
@@ -139,7 +168,7 @@ for (const alignment of ["right", "center"] as const) {
 }
 
 it("retained tab lookahead preserves split UTF-8 and closes its streams on cancellation", async () => {
-  const input = new TextEncoder().encode("é\tBé\tC\nD\tE"), controller = new AbortController();
+  const input = new TextEncoder().encode("é\t1é\t2.\nD\tE"), controller = new AbortController();
   let read = 0, closed = 0;
   const text = (async function* () {
     try { for (const byte of input) { read++; yield Uint8Array.of(byte); } }
@@ -150,9 +179,9 @@ it("retained tab lookahead preserves split UTF-8 and closes its streams on cance
     finally { closed++; }
   })();
   const spans = docxCellTabWidths(text, styles, controller.signal);
-  assert.deepEqual(await spans.next(), {value: 14.4, done: false});
+  assert.deepEqual(await spans.next(), {value: {width: 14.4, decimal: 7.2}, done: false});
   assert.equal(read, 7, "lookahead stops at the next tab");
-  assert.deepEqual(await spans.next(), {value: 7.2, done: false});
+  assert.deepEqual(await spans.next(), {value: {width: 14.4, decimal: 7.2}, done: false});
   const reason = new Error("cancel tab lookahead");
   controller.abort(reason);
   await assert.rejects(spans.next(), error => error === reason);

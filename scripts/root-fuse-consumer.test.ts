@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 afterEach(() => {
   vi.doUnmock("poe-code/safe-bash/shell");
+  vi.doUnmock("poe-code/safe-js/core");
   vi.resetModules();
 });
 
@@ -31,4 +32,20 @@ it("rejects a shell that reports success without writing to the shared filesyste
   }));
   await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toMatchObject({ code: "ENOENT" });
   expect(dispose).toHaveBeenCalledOnce();
+});
+
+it("rejects SafeJS execution failures against the consumer's FUSE filesystem", async () => {
+  vi.doMock("poe-code/safe-js/core", async importOriginal => ({
+    ...await importOriginal<typeof import("poe-code/safe-js/core")>(),
+    run: async () => ({ ok: false, error: { message: "foreign filesystem" } })
+  }));
+  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("foreign filesystem");
+});
+
+it("rejects SafeJS success without writing to the shared filesystem", async () => {
+  vi.doMock("poe-code/safe-js/core", async importOriginal => ({
+    ...await importOriginal<typeof import("poe-code/safe-js/core")>(),
+    run: async () => ({ ok: true, returnValue: "FUSE consumer" })
+  }));
+  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toMatchObject({ code: "ENOENT" });
 });

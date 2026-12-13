@@ -15,6 +15,7 @@ import {
   type FuseFileSystem as PublicFileSystem
 } from "@poe-platform/safe-fs/core";
 import { Shell } from "poe-code/safe-bash/shell";
+import { makeFsModule, run } from "poe-code/safe-js/core";
 
 const fs: FuseFileSystem = createMemoryFuseFileSystem();
 const publicFs: PublicFileSystem = fs;
@@ -26,6 +27,19 @@ try {
   await renameFusePath(fs, "/before", "/after");
   if (new TextDecoder().decode(await publicRead(publicFs, "/after")) !== "FUSE consumer") {
     throw new Error("Public SafeFS could not read the root consumer's renamed file");
+  }
+  const guest = await run(`
+    import * as fs from "fs";
+    const contents = await fs.readFile("/after", "utf8");
+    await fs.writeFile("/safejs-before", contents);
+    await fs.rename("/safejs-before", "/safejs-created");
+    return contents;
+  `, { modules: { fs: makeFsModule({ adapter: publicFs }) } });
+  if (!guest.ok || guest.returnValue !== "FUSE consumer") {
+    throw new Error(`Root SafeJS could not use public SafeFS: ${JSON.stringify(guest)}`);
+  }
+  if (new TextDecoder().decode(await publicRead(publicFs, "/safejs-created")) !== "FUSE consumer") {
+    throw new Error("SafeJS did not write and rename the file on public SafeFS");
   }
   const shell = new Shell({ fs: publicFs });
   try {
@@ -41,8 +55,9 @@ try {
     throw new Error("Shell redirection did not create an empty file on public SafeFS");
   }
   await removeFusePath(fs, "/shell-created");
+  await removeFusePath(fs, "/safejs-created");
   await removeFusePath(fs, "/after");
-  for (const filename of ["/before", "/after", "/shell-created"]) {
+  for (const filename of ["/before", "/after", "/shell-created", "/safejs-before", "/safejs-created"]) {
     try {
       await readFuseFile(fs, filename);
     } catch (error) {

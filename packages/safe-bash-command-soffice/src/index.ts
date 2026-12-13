@@ -684,9 +684,16 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         for (const width of properties?.children.filter(child => child.localName === "tblW") ?? []) geometry.add("tblW", attribute(width, "w"), attribute(width, "type"));
         for (const width of element.children.find(child => child.localName === "tblGrid")?.children ?? [])
           if (width.localName === "gridCol") geometry.add("gridCol", attribute(width, "w"));
-        for (const cell of tableRows[0]?.children.filter(child => child.localName === "tc") ?? []) {
-          const width = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "tcW");
-          if (width) geometry.add("tcW", attribute(width, "w"), attribute(width, "type"));
+        for (const row of tableRows) {
+          for (const cell of row.children.filter(child => child.localName === "tc")) {
+            const properties = cell.children.find(child => child.localName === "tcPr");
+            const width = properties?.children.find(child => child.localName === "tcW");
+            if (width) geometry.add("tcW", attribute(width, "w"), attribute(width, "type"));
+            const gridSpan = properties?.children.find(child => child.localName === "gridSpan");
+            const span = Number(gridSpan && attribute(gridSpan, "val"));
+            geometry.endCell(Number.isSafeInteger(span) && span > 1 ? span : 1);
+          }
+          geometry.endRow();
         }
         columnWidths = geometry.finish(cellColSpans[0]?.reduce((sum, span) => sum + span, 0) ?? 0, contentWidth);
         if (columnWidths && cellColSpans.some(row => row.reduce((sum, span) => sum + span, 0) !== columnWidths!.length)) throw new Error("Unsupported DOCX fixed table grid");

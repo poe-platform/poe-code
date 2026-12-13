@@ -1660,6 +1660,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const table = new RetainedSpans(storage, signal); let rows = 0;
         const geometry = documentBlocks ? new DocxTableWidths() : undefined;
         let columnWidths: number[] | undefined;
+        let tableColumns = 0;
         const tableAttribute = async (element: OfficeElement, name: string) => {
           const range = await xml.attribute(element, name);
           if (!range) return undefined;
@@ -1707,9 +1708,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (await xml.name(property.name) === "hMerge") merge = value ?? "continue";
                 else if (Number.isSafeInteger(Number(value)) && Number(value) > 1) colSpan = Number(value);
               }
-              if (widths && geometry && !previousRow) for await (const width of xml.elements(properties.open + 1, properties.end, ["tcW"], true))
+              if (widths && geometry) for await (const width of xml.elements(properties.open + 1, properties.end, ["tcW"], true))
                 geometry.add("tcW", await tableAttribute(width, "w"), await tableAttribute(width, "type"));
             }
+            if (widths) geometry?.endCell(colSpan);
             if (documentBlocks && group?.restart && merge === "continue") {
               group.colSpan += colSpan;
               group.content = {...group.content, end: cell.end};
@@ -1897,11 +1899,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
           }
           if (documentBlocks) {
-            if (geometry) {
-              if (!previousRow) columnWidths = geometry.finish(cells,
-                docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins).contentWidth);
-              if (columnWidths && cells !== columnWidths.length) throw new Error("Unsupported DOCX fixed table grid");
-            }
+            geometry?.endRow();
+            tableColumns = cells;
             let repeatHeader = false, exactHeight: number | undefined, minimumHeight: number | undefined;
             for await (const properties of xml.elements(row.open + 1, row.end, ["trPr"])) {
               for await (const height of xml.elements(properties.open + 1, properties.end, ["trHeight"], true)) {
@@ -1931,6 +1930,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (markup && cells) await table.add(await literal(html ? "</tr>\n" : "</w:tr>"));
         }
         if (documentBlocks) {
+          columnWidths = geometry?.finish(tableColumns,
+            docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins).contentWidth);
           const pointer = await tableProperties?.indents.get(BigInt(block.first));
           const bytes = pointer === undefined ? undefined : await storage.read(Number(pointer), 8);
           const indent = bytes ? new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0) : 0;

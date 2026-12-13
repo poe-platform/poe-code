@@ -49,6 +49,23 @@ it(`DOCX superscript matches recorded ${sample.name} metrics (${route})`, async 
 });
 
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+it("keeps default paragraph and heading script metrics in bidi text", async () => {
+  for (const heading of [false, true]) for (const alignment of ["superscript", "subscript"]) {
+    const results = [];
+    for (const bidi of [false, true]) {
+      const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
+        `<w:document xmlns:w="${w}"><w:body><w:p><w:pPr>${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${bidi ? "<w:bidi/>" : ""}</w:pPr><w:r><w:t>A</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="${alignment}"/></w:rPr><w:t>B</w:t></w:r><w:r><w:t>C</w:t></w:r></w:p></w:body></w:document>`)});
+      const glyphs = await convert(input, "sync"), baseline = glyphs[0]!.baselineY;
+      assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABC");
+      assert.equal(glyphs[0]!.fontSize, heading ? 18 : 11);
+      assert.ok(glyphs[1]!.fontSize < glyphs[0]!.fontSize);
+      assert.ok(alignment === "superscript" ? glyphs[1]!.baselineY > baseline : glyphs[1]!.baselineY < baseline);
+      results.push(glyphs.map(glyph => [glyph.fontSize, glyph.baselineY - baseline]));
+    }
+    assert.deepEqual(results[1], results[0], `${heading ? "heading" : "paragraph"} ${alignment}`);
+  }
+});
+
 function styled(direction: boolean, inherited: "character" | "paragraph" | "default") {
   const run = (text: string, properties = "") => `<w:r><w:rPr>${inherited === "character" ? '<w:rStyle w:val="RaisedChild"/>' : ""}${properties}</w:rPr><w:t>${text}</w:t></w:r>`;
   const reset = '<w:vertAlign w:val="baseline"/>';

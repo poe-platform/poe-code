@@ -1,4 +1,4 @@
-import {docxEmphasisPath} from "./docx-font-height.js";
+import {docxEmphasisPath, docxScript} from "./docx-font-height.js";
 import {cosArray, cosDict, cosHexString, cosName, cosNumber, cosStream, dictGet, dictSet, embedTrueTypeFontInCos, serializeContentAst, type PdfDocument, type PdfContentNode, type PdfPage, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {runBorderLines} from "./docx-run-border.js";
 import type {DocxShapedBorder, DocxShapedGlyph} from "./docx-bidi.js";
@@ -6,24 +6,24 @@ import type {DocBlock} from "./html.js";
 
 /** Keep each shaped line in a form, as in the retained writer, so extraction
  * follows authored text rather than guessing columns from individual glyphs. */
-export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]}, x: number, y: number): void {
+export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]}, x: number, y: number, size: number): void {
   const fonts = new Map<ParsedTrueTypeFont, {name: string; glyphs: Map<number, string>}>();
   const content: PdfContentNode[] = [...docxBidiBorderPaths(line.borders, x, y)];
   for (const glyph of line.glyphs) {
     let font = fonts.get(glyph.font);
     if (!font) { font = {name: `F${fonts.size}`, glyphs: new Map()}; fonts.set(glyph.font, font); }
     font.glyphs.set(glyph.id, glyph.unicode);
-    const color = glyph.style?.color, scale = (glyph.style?.horizontalScale ?? 100) / 100;
+    const style = glyph.style, color = style?.color, scale = (style?.horizontalScale ?? 100) / 100;
+    const rise = style?.baselineRise ?? docxScript(style?.size ?? size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;
     const text: PdfContentNode = {kind: "text-object", commands: [
       {kind: "state-op", operator: "rg", operands: (color ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255) : [0.15, 0.15, 0.15]).map(value => cosNumber(value))},
       {kind: "font", fontName: font.name, size: glyph.size},
-      {kind: "matrix", matrix: [scale, 0, glyph.skew * scale, 1, x + glyph.x, y + glyph.y + (glyph.style?.baselineRise ?? 0)]},
+      {kind: "matrix", matrix: [scale, 0, glyph.skew * scale, 1, x + glyph.x, y + glyph.y + rise]},
       {kind: "show-text", token: cosHexString(glyph.id.toString(16).padStart(4, "0"))}
     ]};
     content.push(glyph.actualText === undefined ? text : {kind: "marked-content", tag: "Span", actualText: glyph.actualText, children: [text]});
-    const style = glyph.style;
     if (style?.emphasis) {
-      const segments = docxEmphasisPath(glyph.unicode, style.emphasis, x + glyph.x, y + glyph.y + (style.baselineRise ?? 0), glyph.size, !!style.bold, !!style.italic, style.fontFamily, scale, glyph);
+      const segments = docxEmphasisPath(glyph.unicode, style.emphasis, x + glyph.x, y + glyph.y + rise, glyph.size, !!style.bold, !!style.italic, style.fontFamily, scale, glyph);
       if (segments.length) content.push({kind: "path-op", segments, paint: "f*"});
     }
   }

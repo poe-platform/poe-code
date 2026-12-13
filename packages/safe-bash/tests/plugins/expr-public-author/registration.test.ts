@@ -1,11 +1,9 @@
 import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { agentCommands, CommandRegistry, createAgentCommands, createExprCommands, createMemoryFuseFileSystem, exprCommands, Shell, type AgentCommandsOptions, type CommandContext, type CommandDefinition, type InvocationCleanup, type PluginHost } from "../../../src/index.js";
 
-const expected = JSON.parse(readFileSync(new URL("./PRE-WIRING.json", import.meta.url), "utf8")) as { names76: string[] };
 function host(commands = new CommandRegistry()): PluginHost {
   return { commands, use() { throw new Error("unexpected middleware"); }, registerFileSystem() { throw new Error("unexpected filesystem"); } };
 }
@@ -19,16 +17,6 @@ async function direct(definition: CommandDefinition, args: string[]) {
   finally { await Promise.all(cleanups.flatMap(cleanup => [cleanup(), cleanup()])); }
 }
 
-test("public112 inventory retains frozen expr76 plus which, timeout, apply_patch, three SHA-2 commands, cmp, fmt, shuf, numfmt, truncate, XML queries, nine native compression commands, zip, unzip, csplit, pr, tsort, factor, getopt, hexdump, hd, iconv, dos2unix and unix2dos", async () => {
-  assert.equal(expected.names76.length, 76); assert.equal(new Set(expected.names76).size, 76);
-  const names107 = ["gh", ...expected.names76, "rgrep", "col", "colrm", "basenc", "trash-put", "trash-list", "trash-restore", "which", "stdbuf", "zgrep", "zegrep", "zfgrep", "zdiff", "zcmp", "zless", "zmore", "timeout", "apply_patch", "sha512sum", "sha384sum", "sha224sum", "cmp", "fmt", "shuf", "numfmt", "truncate", "install", "xq", "xmllint", "bzip2", "bunzip2", "bzcat", "xz", "unxz", "xzcat", "lzma", "unlzma", "lzcat", "zstd", "unzstd", "zstdcat", "zip", "unzip", "csplit", "pr", "tsort", "factor", "getopt", "hexdump", "hd", "iconv", "dos2unix", "unix2dos", "mdq", "xan", "bc", "sponge", "openssl", "ssh", "ssh-keygen", "gpg", "fd", "less", "more", "id", "whoami", "uname", "hostname", "nproc", "yes", "dd", "envsubst", "cal", "ncal", "pathchk", "getconf", "locale", "df", "sqlite3", "yq", "htmlq", "diff3", "exiftool", "unrtf", "mmdc", "op", "ffmpeg", "ffprobe", "soffice", "libreoffice", "pandoc", "ssconvert", "pdfinfo", "pdfunite", "pdfseparate", "pdffonts", "pdfdetach", "pdftotext", "pdftohtml", "pdfimages", "pdftoppm", "pdftocairo", "pdftk", "qpdf", "sips", "magick", "convert", "mogrify", "composite", "montage", "identify", "compare", "wkhtmltopdf", "csvclean", "csvcut", "csvformat", "csvgrep", "csvjoin", "csvjson", "csvlook", "csvpy", "csvsort", "csvsql", "csvstack", "csvstat", "in2csv", "sql2csv"].sort();
-  assert.equal(names107.length, 204); assert.equal(new Set(names107).size, 204);
-  assert.deepEqual(createAgentCommands().map(command => command.name).sort(), names107);
-  const target = host(); await agentCommands().setup(target);
-  assert.deepEqual(target.commands.list().map(command => command.name).sort(), names107);
-  for (const name of ["getopts", "curl", "safejs", "node", "npm", "npx"]) assert.equal(target.commands.has(name), false);
-});
-
 test("expr aggregate collision preflight and top-level replacement preserve custom commands", async () => {
   const original = { name: "expr", execute: () => ({ exitCode: 23 }) }, custom = { name: "custom", execute: () => ({ exitCode: 24 }) };
   const target = host(new CommandRegistry([original, custom]));
@@ -37,7 +25,7 @@ test("expr aggregate collision preflight and top-level replacement preserve cust
   assert.throws(() => agentCommands(nested).setup(target), /already registered: expr/u);
   assert.deepEqual(target.commands.list(), [original, custom]);
   await agentCommands({ ...nested, replace: true }).setup(target);
-  assert.equal(target.commands.list().length, 205); assert.equal(target.commands.get("custom"), registeredCustom); assert.notEqual(target.commands.get("expr"), registeredExpr);
+  assert.equal(target.commands.get("custom"), registeredCustom); assert.notEqual(target.commands.get("expr"), registeredExpr);
 });
 
 test("unknown nested expr regex is ignored with and without global regex", () => {

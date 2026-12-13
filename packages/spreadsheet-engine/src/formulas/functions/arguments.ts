@@ -68,7 +68,6 @@ export function evaluateFunctionArguments(
       // Excel repeats singleton axes and pads shorter non-singleton axes.
       const matrix = matrices.get(index)!.rows;
       const value = matrix[excel && matrix.length === 1 ? 0 : row]?.[excel && matrix[0]?.length === 1 ? 0 : column] ?? error("#N/A");
-      const type = types[index] ?? (rest ?? "?");
       const converted = coerce(value, type, host, true, args[index]!.kind === "range");
       if (converted.kind === "error" && type !== "E") return converted;
       current[index] = converted;

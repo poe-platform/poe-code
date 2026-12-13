@@ -1260,17 +1260,28 @@ struct Copy<'c, 'a> {
 impl<'a> Copy<'_, 'a> {
     fn duplicate_page(&mut self, id: ObjectId, number: usize, mut page: Value<'a>) -> Option<()> {
         let mut fields = BTreeMap::new();
-        if self.output.form.is_some()
-            && let Some(Value::Array(annotations)) =
-                page.get(b"Annots").and_then(|v| self.objects.resolve(v))
+        let mut owned_annotations = BTreeMap::new();
+        if let Some(Value::Array(mut annotations)) =
+            page.get(b"Annots").and_then(|v| self.objects.resolve(v))
         {
-            for annotation in &annotations {
+            for annotation in &mut annotations {
                 let Some(dict) = self.objects.resolve(annotation) else {
                     continue;
                 };
                 if dict.get(b"Subtype").and_then(Value::word) != Some(b"/Widget") {
+                    let Value::Dict(mut entries) = dict else { continue };
+                    // Ownership follows this occurrence; destinations keep the first copy.
+                    if entries.iter().any(|(key, _)| key.as_ref() == b"P") {
+                        set(&mut entries, b"P", Value::Word(format!("{number} 0 R").into_bytes().into()));
+                    }
+                    if let Some(id) = annotation.reference() {
+                        owned_annotations.insert(id, Value::Dict(entries));
+                    } else {
+                        *annotation = Value::Dict(entries);
+                    }
                     continue;
                 }
+                if self.output.form.is_none() { continue; }
                 let mut parent = annotation.reference();
                 let mut depth = 0;
                 while let Some(id) = parent {
@@ -1286,14 +1297,14 @@ impl<'a> Copy<'_, 'a> {
                     fields.insert(id, dict);
                 }
             }
-            // An indirect Annots array must not reuse the first page's widget references.
+            // An indirect Annots array must not reuse the first page's annotation references.
             if let Value::Dict(entries) = &mut page {
                 set(entries, b"Annots", Value::Array(annotations));
             }
         }
-        // Only widgets and their field ancestors need new identities; resources stay shared.
+        // Annotation dictionaries and field ancestors need new identities; resources stay shared.
         let mut saved = vec![(id, self.ids.insert(id, number))];
-        for &id in fields.keys() {
+        for &id in fields.keys().chain(owned_annotations.keys()) {
             let number = self.output.bodies.len() + 1;
             self.output.bodies.push(vec![]);
             saved.push((id, self.ids.insert(id, number)));
@@ -1340,6 +1351,12 @@ impl<'a> Copy<'_, 'a> {
         // Widget /P references belong to the duplicate, but ordinary page
         // references still point to the first selected instance, as in qpdf.
         if let Some(previous) = saved[0].1 { self.ids.insert(id, previous); }
+        for (&id, annotation) in &owned_annotations {
+            let mut body = Vec::new();
+            self.value(annotation, &mut body, 0)?;
+            self.output.remaining = self.output.remaining.checked_sub(body.len())?;
+            self.output.bodies[self.ids[&id] - 1] = body;
+        }
         let mut body = Vec::new();
         self.value(&page, &mut body, 0)?;
         self.output.remaining = self.output.remaining.checked_sub(body.len())?;

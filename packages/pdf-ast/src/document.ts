@@ -616,7 +616,8 @@ export class PdfDocument {
       }
     }
 
-    // Annotation owners follow each page occurrence; navigation keeps its first target.
+    // Each occurrence owns its annotation dictionaries, even without optional /P.
+    // Navigation keeps its first target.
     // Widgets also copy their field ancestry; /V (including signatures) stays shared.
     const copiedForm = this.cos.resolveDict(dictGet(this.cos.resolveDict(this.cos.rootRef)!, "AcroForm"));
     const copiedFields = copiedForm && this.cos.resolveArray(dictGet(copiedForm, "Fields"));
@@ -636,9 +637,8 @@ export class PdfDocument {
         if (++work % 16 === 0) yield;
         const widget = this.cos.resolveDict(annot), subtype = widget && dictGet(widget, "Subtype");
         if (widget && !(subtype?.kind === "name" && subtype.decoded === "Widget")) {
-          if (!dictGet(widget, "P")) continue;
           const owned = { ...widget, entries: widget.entries.map(entry => ({ ...entry })) };
-          dictSet(owned, "P", page.ref);
+          if (dictGet(owned, "P")) dictSet(owned, "P", page.ref);
           if (annot.kind === "ref") {
             if (seenAnnotations.has(annot.objectNumber)) replacements.set(annot.objectNumber, this.cos.allocateObject(owned));
             else { seenAnnotations.add(annot.objectNumber); this.cos.setObject(annot.objectNumber, owned, 0); }

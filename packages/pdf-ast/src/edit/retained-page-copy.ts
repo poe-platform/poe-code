@@ -599,7 +599,8 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         for (const root of fields.items) await copyDefaults(root, true, names, 0);
       }
 
-      // Annotation owners follow each page occurrence; navigation keeps its first target.
+      // Each occurrence owns its annotation dictionaries, even without optional /P.
+      // Navigation keeps its first target.
       // Widgets also copy their field ancestry, keeping appearance and value resources shared.
       const seenAnnotations = new IntegerTable(backing), fieldSuffixes = new IntegerTable(backing);
       async function targetValue(node: PdfCosNode | undefined): Promise<PdfCosNode | undefined> {
@@ -622,9 +623,8 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
           await checkpoint();
           const widget = await targetDict(annot), subtype = widget && dictGet(widget, "Subtype");
           if (widget && !(subtype?.kind === "name" && subtype.decoded === "Widget")) {
-            if (!dictGet(widget, "P")) continue;
             const owned = { ...widget, entries: widget.entries.map(entry => ({ ...entry })) };
-            dictSet(owned, "P", pageRef);
+            if (dictGet(owned, "P")) dictSet(owned, "P", pageRef);
             if (annot.kind === "ref") {
               let reference = annot;
               if (await seenAnnotations.get(BigInt(annot.objectNumber)) !== undefined) {

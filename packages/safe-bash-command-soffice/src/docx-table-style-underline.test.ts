@@ -72,12 +72,47 @@ it(`seeds each table style with document-default underlines (${route}, ${kind})`
   assert.deepEqual(page.paths, expected.paths.map(path => ({...path, strokeColor: {...path.strokeColor!, r: 0, g: 0, b: 0}})), "default precedence preserves underline scope, color and geometry");
 });
 
+const regions = [
+  ["plain", "0600", []], ["firstRow", "0620", [0, 1]], ["lastRow", "0640", [6, 7]],
+  ["firstCol", "0680", [0, 2, 4, 6]], ["lastCol", "0700", [1, 3, 5, 7]],
+  ["band1Horz", "0400", [0, 1, 4, 5]], ["band2Horz", "0400", [2, 3, 6, 7]],
+  ["band1Vert", "0200", [0, 2, 4, 6]], ["band2Vert", "0200", [1, 3, 5, 7]],
+  ["nwCell", "06A0", [0]], ["neCell", "0720", [1]], ["swCell", "06C0", [6]], ["seCell", "0740", [7]]
+] as const;
+for (const route of ["command", "sync", "file", "async"] as const)
+for (const [region, , cells] of regions)
+it(`selects ${region} table underlines without changing glyphs (${route})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-underline/table-run-regions-next-u-${region}.docx`, import.meta.url)));
+  const pdf = await convert(input, route), page = pdf.getPage(0).evaluateDisplayList();
+  assert.equal(pdf.pageCount, 1);
+  assert.equal(page.glyphs.length, reference.glyphs.length);
+  page.glyphs.forEach((glyph, index) => {
+    const [text, x, y] = reference.glyphs[index]!;
+    assert.equal(glyph.unicode, text);
+    assert.equal(glyph.fontName, "LiberationSans");
+    assert.equal(glyph.fontSize, 12);
+    assert.deepEqual(rgb(glyph.color), [0, 0, 0]);
+    assert.ok(Math.abs(glyph.matrix[4] - Number(x)) < 0.11);
+    assert.ok(Math.abs(792 - glyph.baselineY - Number(y)) < 0.11);
+  });
+  assert.equal(page.paths.length, cells.length);
+  page.paths.forEach((path, index) => {
+    const [start, end] = path.segments, recorded = reference.paths.whole[cells[index]!]!;
+    assert.equal(path.segments.length, 2);
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    [start.x, 792 - start.y, end.x, 792 - end.y].forEach((value, i) => assert.ok(Math.abs(value - recorded[i]!) < 0.11));
+    assert.equal(path.strokeWidth, 0.6);
+    assert.deepEqual(path.dashArray ?? [], []);
+    assert.deepEqual(rgb(path.strokeColor!), [0, 102, 153]);
+  });
+});
+
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const underline = (value = "single", color = "006699") => `<w:u w:val="${value}" w:color="${color}"/>`;
-function authored({look = 'w:val="0620"', base = underline(), conditional = underline("single", "CC3300"), derived = "", paragraph = "", content = run("Table"), after = "", headers = false, defaults = "", font = "Arial", size = 12} = {}) {
+function authored({look = 'w:val="0620"', base = underline(), conditional = underline("single", "CC3300"), derived = "", paragraph = "", content = run("Table"), after = "", headers = false, defaults = "", font = "Arial", size = 12, region = "firstRow", columns = 1} = {}) {
   return createStoredZipArchive({
-    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${run("Outside")}</w:p><w:tbl><w:tblPr><w:tblStyle w:val="Derived"/><w:tblLook ${look}/></w:tblPr><w:tblGrid><w:gridCol w:w="1800"/></w:tblGrid>${Array.from({length: 4}, (_, row) => `<w:tr>${headers ? '<w:trPr><w:tblHeader/></w:trPr>' : ""}<w:tc><w:p>${paragraph}${row === 0 ? content : run("Body")}</w:p></w:tc></w:tr>`).join("")}</w:tbl>${after}<w:p>${run("After")}</w:p></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}"/><w:sz w:val="${size * 2}"/>${defaults}</w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="table" w:styleId="Base"><w:rPr>${base}</w:rPr><w:tblStylePr w:type="firstRow"><w:rPr>${conditional}</w:rPr></w:tblStylePr></w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived}</w:style><w:style w:type="paragraph" w:styleId="ParaBase"><w:rPr>${underline("single", "008800")}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Para"><w:basedOn w:val="ParaBase"/></w:style><w:style w:type="character" w:styleId="CharBase"><w:rPr>${underline("single", "880088")}</w:rPr></w:style><w:style w:type="character" w:styleId="Char"><w:basedOn w:val="CharBase"/></w:style><w:style w:type="paragraph" w:styleId="Off"><w:rPr>${underline("none")}</w:rPr></w:style><w:style w:type="character" w:styleId="CharOff"><w:rPr>${underline("none")}</w:rPr></w:style></w:styles>`)
+    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${run("Outside")}</w:p><w:tbl><w:tblPr><w:tblStyle w:val="Derived"/><w:tblLook ${look}/></w:tblPr><w:tblGrid>${Array.from({length: columns}, () => '<w:gridCol w:w="1800"/>').join("")}</w:tblGrid>${Array.from({length: 4}, (_, row) => `<w:tr>${headers ? '<w:trPr><w:tblHeader/></w:trPr>' : ""}${Array.from({length: columns}, () => `<w:tc><w:p>${paragraph}${row === 0 ? content : run("Body")}</w:p></w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>${after}<w:p>${run("After")}</w:p></w:body></w:document>`),
+    "word/styles.xml": encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}"/><w:sz w:val="${size * 2}"/>${defaults}</w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="table" w:styleId="Base"><w:rPr>${base}</w:rPr><w:tblStylePr w:type="${region}"><w:rPr>${conditional}</w:rPr></w:tblStylePr></w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived}</w:style><w:style w:type="paragraph" w:styleId="ParaBase"><w:rPr>${underline("single", "008800")}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Para"><w:basedOn w:val="ParaBase"/></w:style><w:style w:type="character" w:styleId="CharBase"><w:rPr>${underline("single", "880088")}</w:rPr></w:style><w:style w:type="character" w:styleId="Char"><w:basedOn w:val="CharBase"/></w:style><w:style w:type="paragraph" w:styleId="Off"><w:rPr>${underline("none")}</w:rPr></w:style><w:style w:type="character" w:styleId="CharOff"><w:rPr>${underline("none")}</w:rPr></w:style></w:styles>`)
   });
 }
 function paints(pdf: PdfDocument) {
@@ -130,10 +165,40 @@ for (const route of ["command", "sync"] as const) {
   });
 }
 
+for (const route of ["command", "sync"] as const) {
+  for (const [region, look, cells] of regions.slice(1))
+  for (const enabled of [true, false])
+  it(`inherits ${region} underlines with whole defaults and masks (${route}, ${enabled})`, async () => {
+    const input = authored({region, columns: 2, look: `w:val="${enabled ? look : "0600"}"`, defaults: underline("none")});
+    assert.deepEqual(paints(await convert(input, route)), expected([
+      ["Outside", null], ...Array.from({length: 8}, (_, cell): [string, number[] | null] =>
+        [cell < 2 ? "Table" : "Body", enabled && (cells as readonly number[]).includes(cell) ? [204, 51, 0] : null]), ["After", null]
+    ]));
+  });
+  it(`resolves column and corner resets, run overrides, wrapping and neighboring tables (${route})`, async () => {
+    const text = "Wrapped table words preserve their underlines";
+    const after = '<w:tbl><w:tr><w:tc><w:p>' + run("Neighbor") + '</w:p></w:tc></w:tr></w:tbl>';
+    const options = {region: "firstCol", columns: 2, look: 'w:val="06E0"', content: run(text), after,
+      derived: `<w:tblStylePr w:type="nwCell"><w:rPr>${underline("none")}</w:rPr></w:tblStylePr><w:tblStylePr w:type="swCell"><w:rPr>${underline("single", "880088")}</w:rPr></w:tblStylePr>`};
+    const pdf = await convert(authored(options), route);
+    const control = await convert(authored({...options, base: "", conditional: "", derived: ""}), route);
+    assert.deepEqual(pdf.getPage(0).evaluateDisplayList().glyphs, control.getPage(0).evaluateDisplayList().glyphs);
+    assert.deepEqual(paints(pdf), expected([["Outside" + text.split(" ").join(""), null], [text.split(" ").join(""), [0,102,153]],
+      ["Body", [204,51,0]], ["Body", [0,102,153]], ["Body", [204,51,0]], ["Body", [0,102,153]], ["Body", [136,0,136]], ["Body", [0,102,153]], ["NeighborAfter", null]]));
+    const overrides = authored({region: "firstCol", columns: 2, look: 'w:val="0680"', paragraph: '<w:pPr><w:pStyle w:val="Para"/></w:pPr>',
+      content: run("Char", '<w:rStyle w:val="Char"/>') + run("Reset", underline("none")) + run("Direct", underline("single", "112233"))});
+    assert.deepEqual(paints(await convert(overrides, route)), expected([["Outside", null], ...Array.from({length: 2}, (): [string, number[] | null][] =>
+      [["Char", [136,0,136]], ["Reset", null], ["Direct", [17,34,51]]]).flat(), ["Body".repeat(6), [0,136,0]], ["After", null]]));
+  });
+  it(`lets wholeTable conditional underlines override the base definition (${route})`, async () => {
+    assert.deepEqual(paints(await convert(authored({region: "wholeTable"}), route)), expected([["Outside", null], ["TableBodyBodyBody", [204,51,0]], ["After", null]]));
+  });
+}
+
 for (const route of ["command", "file"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps table underlines bounded and atomic on ${failure} (${route})`, async t => {
-  const input = authored();
+  const input = authored({region: "band1Vert", columns: 2, look: 'w:val="0200"'});
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = new TextEncoder().encode("existing PDF");
   let painted = false, largestRead = 0, largestWrite = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;

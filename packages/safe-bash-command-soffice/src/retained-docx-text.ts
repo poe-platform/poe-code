@@ -1809,6 +1809,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   view.setFloat64(0, -prefix.length);
                   view.setFloat64(8, prefix.length);
                   const inherited = await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n;
+                  view.setFloat64(16, Number(list.bold ?? Boolean(inherited & 2n)));
                   view.setFloat64(72, list.size ?? (Number((inherited >> 5n) & 2047n) / 2 || (paragraphHeading ? 18 : 11)));
                   label[89] = Number(await fonts?.markers.get(BigInt(block.first)) ?? 0n);
                   const bodyStyles = value.styles;

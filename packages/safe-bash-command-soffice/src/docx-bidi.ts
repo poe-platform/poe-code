@@ -296,13 +296,27 @@ export function docxBidiText<T extends Pick<Style, "math" | "citationSize" | "fo
     textAscent, textDescent, mathAscent, mathDescent,
     fontAt(byte: number) { return selected[indices.get(byte)!]; },
     widthAt(byte: number) { return widths.get(byte) ?? 0; },
-    line(startByte: number, endByte: number) {
+    line(startByte: number, endByte: number, availableWidth = Infinity) {
       const first = indices.get(startByte)!, logicalEnd = indices.get(endByte)!;
       let end = logicalEnd;
       // A wrapped RTL run carries its trailing space on the visual left.
-      // Keep that advance even though the line breaker omits separator text.
+      // Keep only the extent that fits, though the breaker omits separator text.
       while (text[end] === " " && embedding.levels[end]! % 2) end++;
-      const runs = shape(first, end), membership = new Map<number, typeof runs[number]>();
+      let runs = shape(first, end);
+      if (end > logicalEnd && runs.reduce((width, run) => width + run.width, 0) > availableWidth) {
+        // Search shaped extents so tracking and run-border edges participate in
+        // the fit. Binary search bounds work even for long whitespace runs.
+        let low = logicalEnd, high = end;
+        while (low < high) {
+          const middle = Math.ceil((low + high) / 2);
+          const width = shape(first, middle).reduce((sum, run) => sum + run.width, 0);
+          if (width <= availableWidth) low = middle;
+          else high = middle - 1;
+        }
+        end = low;
+        runs = shape(first, end);
+      }
+      const membership = new Map<number, typeof runs[number]>();
       for (const run of runs) for (let i = run.first; i < run.end; i++) membership.set(i, run);
       const seen = new Set<typeof runs[number]>(), glyphs: DocxShapedGlyph<T>[] = [];
       let width = 0;

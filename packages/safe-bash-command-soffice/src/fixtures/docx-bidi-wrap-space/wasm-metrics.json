@@ -1,0 +1,215 @@
+{
+  "bidi-space-fit-hebrew-432": [
+    {
+      "x": 90.25,
+      "y": 709.7999877929688,
+      "count": 60,
+      "font": "DejaVuSans",
+      "size": 11.0
+    },
+    {
+      "x": 90.25,
+      "y": 695.0999755859375,
+      "count": 60,
+      "font": "DejaVuSans",
+      "size": 11.0
+    }
+  ],
+  "bidi-space-fit-hebrew-434": [
+    {
+      "x": 90.25,
+      "y": 709.7999877929688,
+      "count": 60,
+      "font": "DejaVuSans",
+      "size": 11.0
+    },
+    {
+      "x": 90.25,
+      "y": 695.0999755859375,
+      "count": 60,
+      "font": "DejaVuSans",
+      "size": 11.0
+    }
+  ],
+  "bidi-space-fit-hebrew-436": [
+    {
+      "x": 93.73699951171875,
+      "y": 709.7999877929688,
+      "count": 60,
+      "font": "DejaVuSans",
+      "size": 11.0
+    },
+    {
+      "x": 90.25,
+      "y": 695.0999755859375,
+      "count": 60,
+      "font": "DejaVuSans",
+      "size": 11.0
+    }
+  ],
+  "bidi-space-fit-hebrew-450": [
+    {
+      "x": 93.73699951171875,
+      "y": 709.7999877929688,
+      "count": 60,
+      "font": "DejaVuSans",
+      "size": 11.0
+    },
+    {
+      "x": 90.25,
+      "y": 695.0999755859375,
+      "count": 60,
+      "font": "DejaVuSans",
+      "size": 11.0
+    }
+  ],
+  "bidi-space-fit-arabic-414": [
+    {
+      "x": 90.19999694824219,
+      "y": 709.7999877929688,
+      "count": 64,
+      "font": "DejaVuSans",
+      "size": 11.0
+    },
+    {
+      "x": 90.19999694824219,
+      "y": 695.0999755859375,
+      "count": 64,
+      "font": "DejaVuSans",
+      "size": 11.0
+    },
+    {
+      "x": 90.19999694824219,
+      "y": 680.4000244140625,
+      "count": 32,
+      "font": "DejaVuSans",
+      "size": 11.0
+    }
+  ],
+  "bidi-space-fit-arabic-416": [
+    {
+      "x": 90.19999694824219,
+      "y": 709.7999877929688,
+      "count": 64,
+      "font": "DejaVuSans",
+      "size": 11.0
+    },
+    {
+      "x": 90.19999694824219,
+      "y": 695.0999755859375,
+      "count": 64,
+      "font": "DejaVuSans",
+      "size": 11.0
+    },
+    {
+      "x": 90.19999694824219,
+      "y": 680.4000244140625,
+      "count": 32,
+      "font": "DejaVuSans",
+      "size": 11.0
+    }
+  ],
+  "bidi-space-fit-arabic-418": [
+    {
+      "x": 93.68699645996094,
+      "y": 709.7999877929688,
+      "count": 64,
+      "font": "DejaVuSans",
+      "size": 11.0
+    },
+    {
+      "x": 93.68699645996094,
+      "y": 695.0999755859375,
+      "count": 64,
+      "font": "DejaVuSans",
+      "size": 11.0
+    },
+    {
+      "x": 90.19999694824219,
+      "y": 680.4000244140625,
+      "count": 32,
+      "font": "DejaVuSans",
+      "size": 11.0
+    }
+  ],
+  "bidi-space-fit-arabic-432": [
+    {
+      "x": 93.68699645996094,
+      "y": 709.7999877929688,
+      "count": 64,
+      "font": "DejaVuSans",
+      "size": 11.0
+    },
+    {
+      "x": 93.68699645996094,
+      "y": 695.0999755859375,
+      "count": 64,
+      "font": "DejaVuSans",
+      "size": 11.0
+    },
+    {
+      "x": 90.19999694824219,
+      "y": 680.4000244140625,
+      "count": 32,
+      "font": "DejaVuSans",
+      "size": 11.0
+    }
+  ],
+  "rtl-wrap-space-hebrew-ltr-plain-1": [
+    {
+      "x": 90.25,
+      "y": 709.7999877929688,
+      "count": 3,
+      "font": "DejaVuSans",
+      "size": 11.0
+    }
+  ],
+  "rtl-wrap-space-arabic-ltr-plain-1": [
+    {
+      "x": 90.30000305175781,
+      "y": 709.7999877929688,
+      "count": 4,
+      "font": "DejaVuSans",
+      "size": 11.0
+    }
+  ],
+  "rtl-wrap-space-hebrew-rtl-plain-40": [
+    {
+      "x": 90.75,
+      "y": 709.7999877929688,
+      "count": 60,
+      "font": "DejaVuSans",
+      "size": 11.0
+    },
+    {
+      "x": 90.75,
+      "y": 695.0999755859375,
+      "count": 60,
+      "font": "DejaVuSans",
+      "size": 11.0
+    }
+  ],
+  "rtl-wrap-space-arabic-rtl-plain-40": [
+    {
+      "x": 108.1500015258789,
+      "y": 709.7999877929688,
+      "count": 64,
+      "font": "DejaVuSans",
+      "size": 11.0
+    },
+    {
+      "x": 108.1500015258789,
+      "y": 695.0999755859375,
+      "count": 64,
+      "font": "DejaVuSans",
+      "size": 11.0
+    },
+    {
+      "x": 316.8370056152344,
+      "y": 680.4000244140625,
+      "count": 32,
+      "font": "DejaVuSans",
+      "size": 11.0
+    }
+  ]
+}

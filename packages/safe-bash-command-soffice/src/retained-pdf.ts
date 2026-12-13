@@ -1454,7 +1454,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const defaultPaint = heading ? "0.1 0.15 0.28" : "0 0 0";
       let paint = defaultPaint;
       const shaped = bidi && end > first ? bidi.line(Number(await words.get(BigInt(first * 9))),
-        Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)))) : undefined;
+        Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1))), lineWidth(firstLine)) : undefined;
       let hasRevision = !!shaped?.glyphs.some(glyph => glyph.style?.revision);
       // DOCX start/end indentation follows paragraph direction; justification stays physical.
       const lineLeft = columnLeft() + (rtl ? (indent?.right ?? 0) + inset("left") : lineIndent(firstLine)) + (alignment && alignment !== "both" ? (lineWidth(firstLine) - (shaped?.width ?? paintWidth)) / (alignment === "center" ? 2 : 1) : 0);

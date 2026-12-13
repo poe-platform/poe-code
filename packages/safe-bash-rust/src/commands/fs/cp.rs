@@ -250,13 +250,18 @@ impl CopyReport<'_, '_> {
         Ok(yes)
     }
 
-    fn copied(&mut self, (src, dst): (&str, &str)) {
+    fn copied(&mut self, (src, dst): (&str, &str), backup: Option<&str>) {
         if self.verbose {
             self.stdout.push_str(&format!(
-                "{} -> {}\n",
-                display_operand(src),
-                display_operand(dst)
+                "{} -> {}",
+                shell_quoted_operand(src),
+                shell_quoted_operand(dst)
             ));
+            if let Some(backup) = backup {
+                self.stdout
+                    .push_str(&format!(" (backup: {})", shell_quoted_operand(backup)));
+            }
+            self.stdout.push('\n');
         }
     }
 }
@@ -833,6 +838,7 @@ fn copy_entry<'a>(
         return Err(format!("EEXIST: file already exists, symlink '{dst}'"));
     }
     let mut saved_target = None;
+    let mut backup_display = None;
     if directory {
         for (prior, _) in ancestors.iter() {
             if !different(fs, input.ino, *prior, controls)? {
@@ -985,6 +991,7 @@ fn copy_entry<'a>(
             && direct_entry.is_some()
         {
             let (path, numbered) = backup_path(dst, *mode, suffix, fs, budget)?;
+            backup_display = Some(format!("{}{}", display.1, &path[dst.len()..]));
             let backup = observed(fs, budget, &path, false)?;
             if same_binding(fs, &direct, &backup, controls)? {
                 return Err(format!("EEXIST: backup aliases the destination '{path}'"));
@@ -1092,7 +1099,7 @@ fn copy_entry<'a>(
         if !directory && ancestors.is_empty() {
             report.destinations.insert(dst.to_owned(), source);
         }
-        report.copied(display);
+        report.copied(display, backup_display.as_deref());
     }
     Ok(())
 }

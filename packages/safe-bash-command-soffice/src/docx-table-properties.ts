@@ -51,7 +51,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const regionalBolds: (XmlElement | undefined)[] = [];
     let italic: XmlElement | undefined;
     const italicRegions: (boolean | undefined)[] = [];
-    let strike: XmlElement | undefined, firstRowStrike: XmlElement | undefined;
+    let strike: XmlElement | undefined;
+    const regionalStrikes: (XmlElement | undefined)[] = [];
     let color: XmlElement | undefined;
     const regionalColors: (XmlElement | undefined)[] = [];
     let size: string | undefined;
@@ -88,6 +89,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
         if (region >= 0) regionalUnderlines[region] ??= child(child(conditional, "rPr"), "u");
         if (region >= 0) regionalFonts[region] ??= child(child(conditional, "rPr"), "rFonts");
         if (region >= 0) regionalBolds[region] ??= child(child(conditional, "rPr"), "b");
+        if (region >= 0) regionalStrikes[region] ??= child(child(conditional, "rPr"), "strike");
         const conditionalSize = child(child(conditional, "rPr"), "sz");
         if (region >= 0 && conditionalSize) regionalSizes[region] ??= attribute(conditionalSize, "val") ?? "";
         const margins = child(child(conditional, "tcPr"), "tcMar");
@@ -142,7 +144,6 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       bold ??= child(child(style, "rPr"), "b") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "b");
       italic ??= child(child(style, "rPr"), "i") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "i");
       strike ??= child(child(style, "rPr"), "strike") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "strike");
-      firstRowStrike ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "strike");
       // Document defaults seed each style before its parent is inherited.
       font ??= child(child(style, "rPr"), "rFonts") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "rFonts");
       if (size === undefined) {
@@ -200,7 +201,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     if (underline !== undefined) regionalUnderlines[0] ??= underline;
     const bolds: (boolean | undefined)[][] = [];
     const italics: (boolean | undefined)[][] = [];
-    const strikes: (boolean | undefined)[] = [];
+    if (strike !== undefined) regionalStrikes[0] ??= strike;
+    const strikes: (boolean | undefined)[][] = [];
     const underlines: (XmlElement | undefined)[][] = [];
     if (font !== undefined) regionalFonts[0] ??= font;
     const fonts: (XmlElement | undefined)[][] = [];
@@ -219,8 +221,6 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       const header = child(child(row, "trPr"), "tblHeader");
       const isHeader = !!header && [undefined, "1", "true", "on"].includes(attribute(header, "val"));
       const selected = index === 0 ? firstRow : index < rows.length - 1 && isHeader;
-      const selectedStrike = selected ? firstRowStrike ?? strike : strike;
-      strikes.push(selectedStrike ? [undefined, "1", "true", "on"].includes(attribute(selectedStrike, "val")) : undefined);
       const band = docxHorizontalBand(mask, index, index === rows.length - 1, isHeader);
       const rowShading = index > 0 && index === rows.length - 1 && lastRow && lastRowShading ? lastRowShading : selected ? firstRowShading : undefined;
       const cells = row.children.filter(child => child.localName === "tc");
@@ -231,6 +231,10 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       bolds.push(cells.map((_, column) => {
         const selectedBold = docxTableParagraphProperty(regionalBolds, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1);
         return selectedBold ? [undefined, "1", "true", "on"].includes(attribute(selectedBold, "val")) : undefined;
+      }));
+      strikes.push(cells.map((_, column) => {
+        const selectedStrike = docxTableParagraphProperty(regionalStrikes, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1);
+        return selectedStrike ? [undefined, "1", "true", "on"].includes(attribute(selectedStrike, "val")) : undefined;
       }));
       italics.push(cells.map((_, column) => docxTableParagraphProperty(italicRegions, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       cellTopMargins.push(cells.map((_, column) => docxTableParagraphProperty(topMargins, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));

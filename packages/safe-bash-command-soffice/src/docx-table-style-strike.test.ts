@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { PdfDocument } from "@poe-code/pdf-ast";
+import { PdfDocument, type PdfPlacedGlyph, type PdfEvaluatedPath } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -27,6 +27,7 @@ async function convert(input: Uint8Array, route: Route) {
 }
 // Strike geometry recorded from LibreOffice WASM 24.8.8.0, converter 2.7.2.
 for (const [prefix, cases] of [
+  ["table-run-regions-next-strike", [["plain", []], ["firstRow", [0,1]], ["lastRow", [6,7]], ["firstCol", [0,2,4,6]], ["lastCol", [1,3,5,7]], ["band1Horz", [0,1,4,5]], ["band2Horz", [2,3,6,7]], ["band1Vert", [0,2,4,6]], ["band2Vert", [1,3,5,7]], ["nwCell", [0]], ["neCell", [1]], ["swCell", [6]], ["seCell", [7]]]],
   ["table-text-more-next-strike", [["plain", []], ["whole", [0,1,2,3,4,5,6,7]], ["firstRow", [0,1]], ["disabled", []], ["override", [1]]]],
   ["table-default-more-next-strike", [["inherited", []], ["explicit-derived", [0,1,2,3,4,5,6,7]], ["no-default", [0,1,2,3,4,5,6,7]], ["matching-default", [0,1,2,3,4,5,6,7]], ["direct-reset", []], ["no-docdefaults", [0,1,2,3,4,5,6,7]]]]
 ] as const)
@@ -59,10 +60,10 @@ it(`resolves ${prefix} strike selection, defaults and resets (${route})`, async 
   }
 });
 
-function authored({base = '<w:rPr><w:strike/></w:rPr>', derived = '', look = 'w:val="0620"', paragraph = '', run = '', definitions = '', defaults = '', text = 'Target', header = false} = {}) {
+function authored({base = '<w:rPr><w:strike/></w:rPr>', derived = '', look = 'w:val="0620"', paragraph = '', run = '', definitions = '', defaults = '', text = 'Target', header = false, columns = 1, rows = 3, otherTable = false} = {}) {
   const p = (text: string, properties = '', runProperties = '') => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:rPr>${runProperties}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
   return createStoredZipArchive({
-    'word/document.xml': encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${p('Before')}<w:tbl><w:tblPr><w:tblStyle w:val="Derived"/><w:tblLook ${look}/></w:tblPr><w:tblGrid><w:gridCol w:w="1800"/></w:tblGrid>${[0,1,2].map(() => `<w:tr>${header ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}<w:tc>${p(text, paragraph, run)}</w:tc></w:tr>`).join('')}</w:tbl>${p('After')}</w:body></w:document>`),
+    'word/document.xml': encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${p('Before')}<w:tbl><w:tblPr><w:tblStyle w:val="Derived"/><w:tblLook ${look}/></w:tblPr><w:tblGrid>${'<w:gridCol w:w="1800"/>'.repeat(columns)}</w:tblGrid>${Array.from({length: rows}, () => `<w:tr>${header ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${Array.from({length: columns}, () => `<w:tc>${p(text, paragraph, run)}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>${otherTable ? `<w:tbl><w:tblGrid><w:gridCol w:w="1800"/></w:tblGrid><w:tr><w:tc>${p('Other')}</w:tc></w:tr></w:tbl>` : ''}${p('After')}</w:body></w:document>`),
     'word/styles.xml': encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${defaults ? `<w:docDefaults><w:rPrDefault><w:rPr>${defaults}</w:rPr></w:rPrDefault></w:docDefaults>` : ""}<w:style w:type="table" w:styleId="Base">${base}</w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived}</w:style>${definitions}</w:styles>`)
   });
 }
@@ -101,17 +102,71 @@ for (const route of ['command', 'sync'] as const) {
         if (char === ' ' && glyphs[offset]?.unicode !== ' ') continue;
         const glyph = glyphs[offset++]!;
         assert.equal(glyph.fontName, 'Helvetica', label);
-        const struck = paths.some(path => path.segments.some(p => (p.kind === 'move' || p.kind === 'line') && p.y > glyph.baselineY && p.y < glyph.baselineY + glyph.fontSize / 2 && p.x <= glyph.matrix[4] + 0.1) && path.segments.some(p => (p.kind === 'move' || p.kind === 'line') && p.x > glyph.matrix[4]));
-        assert.equal(struck, b, label);
+        assert.equal(hasStrike(glyph, paths), b, label);
       }
     }
   });
 }
 
+function hasStrike(glyph: PdfPlacedGlyph, paths: readonly PdfEvaluatedPath[]) {
+  return paths.some(path => path.segments.some(p => (p.kind === "move" || p.kind === "line") && p.y > glyph.baselineY && p.y < glyph.baselineY + glyph.fontSize / 2 && p.x <= glyph.matrix[4] + 0.1) && path.segments.some(p => (p.kind === "move" || p.kind === "line") && p.x > glyph.matrix[4]));
+}
+
+for (const route of ["command", "sync"] as const)
+it(`keeps strike region precedence scoped to its own table (${route})`, async () => {
+  const base = '<w:rPr><w:strike/></w:rPr><w:tblStylePr w:type="firstCol"><w:rPr><w:strike w:val="0"/></w:rPr></w:tblStylePr><w:tblStylePr w:type="nwCell"><w:rPr><w:strike/></w:rPr></w:tblStylePr>';
+  const pdf = await convert(authored({base, columns: 2, rows: 4, otherTable: true, look: 'w:val="06a0"'}), route);
+  const {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
+  assert.equal(glyphs.map(g => g.unicode).join(""), `Before${"Target".repeat(8)}OtherAfter`);
+  assert.ok([...glyphs.slice(0, 6), ...glyphs.slice(-10)].every(g => !hasStrike(g, paths)));
+  for (let cell = 0; cell < 8; cell++)
+    assert.ok(glyphs.slice(6 + cell * 6, 12 + cell * 6).every(g => hasStrike(g, paths) === (cell === 0 || cell % 2 === 1)));
+});
+
+const regions = [
+  ["wholeTable", "0600", [0,1,2,3,4,5,6,7]], ["firstRow", "0620", [0,1]], ["lastRow", "0640", [6,7]],
+  ["firstCol", "0680", [0,2,4,6]], ["lastCol", "0700", [1,3,5,7]],
+  ["band1Horz", "0400", [0,1,4,5]], ["band2Horz", "0400", [2,3,6,7]],
+  ["band1Vert", "0200", [0,2,4,6]], ["band2Vert", "0200", [1,3,5,7]],
+  ["nwCell", "06a0", [0]], ["neCell", "0720", [1]], ["swCell", "06c0", [6]], ["seCell", "0740", [7]]
+] as const;
+for (const route of ["command", "sync"] as const)
+for (const mode of ["inherited", "disabled", "direct reset", "paragraph reset", "character reset", "conditional reset", "derived reset", "wrapped"] as const)
+it(`resolves every strike region with ${mode} (${route})`, async () => {
+  for (const [region, mask, selected] of regions) {
+    const conditional = (value: string) => `<w:tblStylePr w:type="${region}"><w:rPr><w:strike w:val="${value}"/></w:rPr></w:tblStylePr>`;
+    const reset = mode === "conditional reset";
+    const text = mode === "wrapped" ? "Long words wrap over several lines" : "Target";
+    const input = authored({
+      columns: 2, rows: 4, text,
+      base: reset ? '<w:rPr><w:strike/></w:rPr>' + conditional("0") : conditional("1"),
+      derived: mode === "derived reset" ? conditional("0") : "",
+      defaults: reset ? "" : '<w:strike w:val="0"/>',
+      look: `w:val="${mode === "disabled" ? "0600" : mask}"`,
+      paragraph: mode === "paragraph reset" ? '<w:pStyle w:val="P"/>' : "",
+      run: mode === "direct reset" ? '<w:strike w:val="0"/>' : mode === "character reset" ? '<w:rStyle w:val="C"/>' : "",
+      definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:strike w:val="0"/></w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:rPr><w:strike w:val="0"/></w:rPr></w:style>'
+    });
+    const pdf = await convert(input, route);
+    const display = Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).evaluateDisplayList());
+    const glyphs = display.flatMap(page => page.glyphs).filter(g => g.unicode !== " ");
+    const paths = display.flatMap(page => page.paths);
+    const compact = text.split(" ").join("");
+    assert.equal(glyphs.map(g => g.unicode).join(""), `Before${compact.repeat(8)}After`);
+    assert.ok(glyphs.every(g => g.fontName === "Helvetica"));
+    assert.ok([...glyphs.slice(0, 6), ...glyphs.slice(-5)].every(g => !hasStrike(g, paths)));
+    for (let cell = 0; cell < 8; cell++) {
+      const enabled = (selected as readonly number[]).includes(cell);
+      const strike = reset ? !enabled : mode === "inherited" || mode === "wrapped" ? enabled : mode === "disabled" && region === "wholeTable";
+      assert.ok(glyphs.slice(6 + cell * compact.length, 6 + (cell + 1) * compact.length).every(g => hasStrike(g, paths) === strike), `${region} cell ${cell}`);
+    }
+  }
+});
+
 for (const route of ["command", "file"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps table-style strike bounded and atomic on ${failure} (${route})`, async t => {
-  const input = authored();
+  const input = authored({base: '<w:tblStylePr w:type="band1Vert"><w:rPr><w:strike/></w:rPr></w:tblStylePr>', look: 'w:val="0200"', columns: 2, rows: 4});
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = new TextEncoder().encode("existing PDF");
   let painted = false, written = 0, largestRead = 0, largestWrite = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;

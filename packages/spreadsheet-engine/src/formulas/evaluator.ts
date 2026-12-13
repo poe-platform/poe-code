@@ -69,7 +69,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
   const functionEmptyValues = new WeakSet<Value>();
   // A non-invoked closure is an invalid cell value. Keep its callable metadata
   // private so published runtime-function callbacks retain their Value contract.
-  const lambdas = new WeakMap<Value, { parameters: readonly string[]; body: FormulaNode; locals: ReadonlyMap<string, Value> }>();
+  const lambdas = new WeakMap<Value, { parameters: readonly string[]; requiredArguments: number; body: FormulaNode; locals: ReadonlyMap<string, Value> }>();
   // Identity preserves omission through local bindings without changing blank arithmetic.
   const omittedArgument: CellValue = { kind: "blank" };
   const cleared = new Set<Cell>(), tablePending = new Set<Cell>();
@@ -442,7 +442,8 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         const value = evaluate(expression, position, array, names, true, false, locals);
         const callee = lambdas.get(value);
         if (!callee) return value.kind === "error" ? value : error("#VALUE!");
-        if (callee.parameters.length !== (scan ? 2 : args.length) || args.length > 253) return error("#VALUE!");
+        const argumentCount = scan ? 2 : args.length;
+        if (argumentCount > callee.parameters.length || argumentCount < (node.kind === "invoke" ? callee.requiredArguments : callee.parameters.length) || args.length > 253) return error("#VALUE!");
         const parameters = callee.parameters;
         const scope = new Map(callee.locals);
         const body = callee.body;
@@ -550,8 +551,8 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         let index = 0;
         for (const parameter of parameters) {
           // Arguments see the caller's scope, never previously bound parameters.
-          const argument = args[index++]!;
-          scope.set(parameter, argument.kind === "omitted" ? omittedArgument : evaluate(argument, position, array, names, true, false, locals));
+          const argument = args[index++];
+          scope.set(parameter, !argument || argument.kind === "omitted" ? omittedArgument : evaluate(argument, position, array, names, true, false, locals));
         }
         return evaluate(body, position, array, names, wantReference, aggregate, scope);
       }
@@ -566,12 +567,18 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
       if (node.name === "LAMBDA") {
         if (node.args.length < 1 || node.args.length > 254) return error("#VALUE!");
         const parameters = new Set<string>();
+        let requiredArguments = 0;
         for (const binding of node.args.slice(0, -1)) {
-          if (binding.kind !== "name" || binding.sheet !== undefined || binding.workbook !== undefined || parameters.has(binding.name.toUpperCase())) return error("#VALUE!");
-          parameters.add(binding.name.toUpperCase());
+          if (binding.kind !== "name" || binding.sheet !== undefined || binding.workbook !== undefined) return error("#VALUE!");
+          const name = binding.name.toUpperCase(), optional = name.startsWith("_XLOP.");
+          // Excel declares optional parameters with _xlop but references them with _xlpm.
+          const parameter = optional ? "_XLPM." + name.slice(6) : name;
+          if (parameters.has(parameter)) return error("#VALUE!");
+          parameters.add(parameter);
+          if (!optional) requiredArguments = parameters.size;
         }
         const value = error("#VALUE!");
-        lambdas.set(value, { parameters: [...parameters], body: node.args[node.args.length - 1]!, locals: new Map(locals) });
+        lambdas.set(value, { parameters: [...parameters], requiredArguments, body: node.args[node.args.length - 1]!, locals: new Map(locals) });
         return value;
       }
       if (node.name === "ISOMITTED") {

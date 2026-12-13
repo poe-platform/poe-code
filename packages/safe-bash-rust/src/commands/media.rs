@@ -11680,6 +11680,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         if !noframes && !xml_mode && !single_document {
             let stem = out_path.strip_suffix(".html").unwrap_or(&out_path);
             let name = html_escape_str(stem.rsplit('/').next().unwrap_or(stem));
+            let title = if doc.title.is_empty() { &name } else { &title };
             let header = "<!DOCTYPE html>\n<html>\n<head><meta charset=\"utf-8\"/><title>";
             let navigation = format!("{header}{title}</title></head>\n<frameset cols=\"100,*\">\n<frame name=\"links\" src=\"{name}_ind.html\"/>\n<frame name=\"contents\" src=\"{name}s.html\"/>\n</frameset>\n</html>\n");
             let mut index = format!("{header}</title></head>\n<body>\n");

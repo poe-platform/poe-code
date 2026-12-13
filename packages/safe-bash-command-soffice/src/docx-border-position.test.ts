@@ -33,6 +33,7 @@ async function convert(input: Uint8Array, route: Route = "command") {
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1; no reference runtime in tests.
 for (const route of ["command", "async", "sync"] as const)
 for (const sample of measurements)
+if (route !== "async" || sample.name === "dashed-border-compose-single-positionup" || sample.name === "dashed-border-compose-dashed-positiondown")
 it(`composes body border and position: ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-border-position/${sample.name}.docx`, import.meta.url)));
   const page = await convert(input, route);

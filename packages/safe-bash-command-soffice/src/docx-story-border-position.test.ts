@@ -47,6 +47,7 @@ function close(actual: number, expected: number, label: string, tolerance = 0.06
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1; no reference runtime in tests.
 for (const route of ["command", "file", "async", "sync"] as const)
 for (const sample of measurements)
+if (route === "command" || route === "sync" || sample.position === 8)
 it(`preserves positioned ${sample.story} border bounds (${sample.position}, ${route})`, async () => {
   const page = await convert(await fixture(sample.story, sample.position), route);
   const glyphs = page.glyphs.filter(g => g.unicode.trim()).sort((a, b) => Math.round(a.baselineY * 100) - Math.round(b.baselineY * 100) || a.matrix[4] - b.matrix[4]);

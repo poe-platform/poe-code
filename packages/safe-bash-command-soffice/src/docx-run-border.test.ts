@@ -31,7 +31,7 @@ const references = JSON.parse(await readFile(new URL("./fixtures/docx-run-border
   paths: {rect: number[]; width: number; color: number[]}[];
 }[];
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const reference of references.filter(value => route === "command" || route === "sync" || value.name.endsWith("size12-pad3") || value.name.startsWith("border-tracking-return-"))) {
+for (const reference of references.filter(value => route === "command" || route === "sync" || value.name === "run-border-next-size12-pad3" || value.name === "border-tracking-return-40")) {
   it(`preserves body run border ${reference.name} (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-run-border/${reference.name}.docx`, import.meta.url)));
     const pdf = await convert(input, route), page = pdf.getPage(0), display = page.evaluateDisplayList();

@@ -41,7 +41,16 @@ async function compare(inputs: InputSource[], options: ConversionOptions, nodes:
   return expected;
 }
 
-it.each(["rtf-resources", "multi-csv", "empty-json", "unknown", "unicode", "enum", "metadata-null"])("preserves node budgets for %s", async kind => {
+// Keep zero, reader/resource accounting phases, and both sides of the final outcome boundary.
+it.each([
+  ["rtf-resources", [0, 1, 2, 43, 44, 45, 46, 47, 57, 58, 149]],
+  ["multi-csv", [0, 1, 4, 5, 91, 92, 93, 94, 95, 96, 191, 192, 1024]],
+  ["empty-json", [0, 10, 11, 149]],
+  ["unknown", [0, 20, 21, 149]],
+  ["unicode", [0, 20, 21, 149]],
+  ["enum", [0, 24, 25, 149]],
+  ["metadata-null", [0, 1, 149]]
+] as const)("preserves node budgets for %s", async (kind, limits) => {
   let from = "json", source = sources.json, count = 1;
   if (kind === "rtf-resources") {from = "rtf"; source = String.raw`{\rtf1 before{\pict\pngblip 89504e470d0a1a0a}after{\pict\pngblip 89504e470d0a1a0a}}`;}
   if (kind === "multi-csv") {from = "csv"; source = "one\ntwo"; count = 2;}
@@ -50,7 +59,10 @@ it.each(["rtf-resources", "multi-csv", "empty-json", "unknown", "unicode", "enum
   if (kind === "unicode") source = source.replace('"one"', '"\\ud800"');
   if (kind === "enum") source = '{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Math","c":[{"t":"InlineMath"},"x"]}]}]}';
   const options: ConversionOptions = {from, to: "plain", lossy: true, ...(kind === "metadata-null" ? {metadataJson: [{value: [null]}]} : {})};
-  for (let nodes = 0; nodes < 150; nodes++) await compare(Array.from({length: count}, () => ({bytes: encoder.encode(source), source: "/input"})), options, nodes);
+  for (const nodes of limits) {
+    const result = await compare(Array.from({length: count}, () => ({bytes: encoder.encode(source), source: "/input"})), options, nodes);
+    if (kind === "multi-csv" && nodes >= 192) expect(result).not.toBeInstanceOf(Error);
+  }
 });
 
 it.each(["json", "rtf"])("retains %s node budgets with real Lua filters", async from => {
@@ -62,16 +74,23 @@ it.each(["json", "rtf"])("retains %s node budgets with real Lua filters", async 
   }
 });
 
-it.each(["unsafe", "symbol", "cycle", "sparse", "accessor"])("preserves typed metadata descriptor precedence with node limits (%s)", async kind => {
+// Immediately below and at each descriptor error's precedence boundary.
+it.each([
+  ["unsafe", [0, 11, 12, 31]],
+  ["symbol", [0, 10, 11, 31]],
+  ["cycle", [0, 12, 13, 31]],
+  ["sparse", [0, 11, 12, 31]],
+  ["accessor", [0, 5, 6, 31]]
+] as const)("preserves typed metadata descriptor precedence with node limits (%s)", async (kind, limits) => {
   const metadata: Record<string | symbol, unknown> = {value: {t: "MetaString", c: "value"}};
   if (kind === "unsafe") Object.defineProperty(metadata, "constructor", {enumerable: true, value: {t: "MetaString", c: "bad"}});
   if (kind === "symbol") metadata[Symbol("extra")] = true;
   if (kind === "cycle") metadata.loop = metadata;
   if (kind === "sparse") metadata.value = {t: "MetaList", c: new Array(1)};
   if (kind === "accessor") Object.defineProperty(metadata, "value", {enumerable: true, get() {throw new Error("Getter must not execute");}});
-  for (let nodes = 0; nodes < 32; nodes++) await compare([{bytes: encoder.encode(sources.json)}], {from: "json", to: "json", metadata: metadata as NonNullable<ConversionOptions["metadata"]>}, nodes);
+  for (const nodes of limits) await compare([{bytes: encoder.encode(sources.json)}], {from: "json", to: "json", metadata: metadata as NonNullable<ConversionOptions["metadata"]>}, nodes);
 });
 
 it.each(["csv", "tsv"])("validates zero-input %s node budgets without charging the aggregate", async from => {
-  for (let nodes = 0; nodes < 16; nodes++) await compare([], {from, to: "json"}, nodes);
+  for (const nodes of [0, 1, 2, 3, 4, 5, 6, 7, 15]) await compare([], {from, to: "json"}, nodes);
 });

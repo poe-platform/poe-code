@@ -34,7 +34,7 @@ import { docxOutline } from "./docx-outline.js";
 import { PdfOutline } from "./pdf-outline.js";
 import { PdfParagraphTags, useTaggedPdf } from "./pdf-tags.js";
 import { pdfaPart } from "./pdfa.js";
-import { docxPageEdges, docxPageBorder, docxPageBorderPaint, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
+import { docxPageEdges, docxPageBorder, docxPageBorderMargins, docxPageBorderPaint, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxTableBorder, docxTableBorderLines, resolveDocxTableBorder } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
@@ -296,6 +296,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       }
       pageBorders[index] = borders;
     }
+  }
+  if (pageBorders.length) {
+    for (const size of new Set(pageSizes.values())) docxPageBorderMargins(size.margins, pageBorders[size.sectionIndex ?? 0]);
+    stories?.forEach((story, index) => docxPageBorderMargins(story.margins, pageBorders[index]));
   }
   let contentWidth = docxStoryLayout(width, height, stories?.[0]).contentWidth;
   const endnotes: DocBlock[] = [], sectionEndnotes: DocBlock[] = [];

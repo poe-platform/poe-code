@@ -15,7 +15,7 @@ import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { retainDocxCell } from "./retained-docx-cell.js";
 import { DocxBodyFields, docxPageField } from "./docx-body-fields.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
-import { docxPageEdges, docxPageBorder, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
+import { docxPageEdges, docxPageBorder, docxPageBorderMargins, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxTableBorder, resolveDocxTableBorder, type DocxTableBorders } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
@@ -705,6 +705,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         margins[name] = docxStoryMargin(value, margins[name]);
       }
     }
+    docxPageBorderMargins(margins, await documentBlocks?.sectionPageBorders(sectionIndex));
     let dimensions: DocxPageSize = {width: 612, height: 792, ...(section ? {margins} : {})};
     if (section) for await (const size of xml.elements(section.open + 1, section.end, ["pgSz"], true)) {
       const dimension = async (name: string, fallback: number) => {
@@ -823,6 +824,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (pageBorders) await documentBlocks.setSectionPageBorders(borderIndex, pageBorders);
         borderIndex++;
       }
+      docxPageBorderMargins(documentBlocks.pageSize.margins, await documentBlocks.sectionPageBorders(0));
       let hasExplicitColumns = false, sectionBidi = -1;
       if (hasStories || hasMargins || hasColumns) {
         const stories: DocxStories<SofficeSnapshot> = {headerFontMetrics: true, header: [], footer: [], first: {header: [], footer: []}, margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
@@ -878,6 +880,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               margins[name] = docxStoryMargin(await value(xml, margin, name), margins[name]);
             stories.gutter = docxStoryMargin(await value(xml, margin, "gutter"), 0);
           }
+          docxPageBorderMargins(margins, await documentBlocks.sectionPageBorders(storyIndex));
           stories.margins = margins;
           const seen = new Set<string>();
           for await (const reference of xml.elements(section.open + 1, section.end, ["headerReference", "footerReference"], true)) {

@@ -1,7 +1,7 @@
 import { docxTableBorder } from "./docx-table-borders.js";
 
 export const docxPageEdges = ["top", "left", "bottom", "right"] as const;
-export type DocxPageBorders = Partial<Record<typeof docxPageEdges[number], {width: number; color: string; space: number; shadow?: boolean; style?: NonNullable<ReturnType<typeof docxTableBorder>>["style"] | "thinThickSmallGap" | "thickThinSmallGap" | "thinThickMediumGap" | "thickThinMediumGap" | "thinThickLargeGap" | "thickThinLargeGap" | "threeDEmboss" | "threeDEngrave"}>> & {offsetFrom?: "page" | "text"; bounds?: Record<typeof docxPageEdges[number], number>};
+export type DocxPageBorders = Partial<Record<typeof docxPageEdges[number], {width: number; color: string; space: number; shadow?: boolean; style?: NonNullable<ReturnType<typeof docxTableBorder>>["style"] | "thinThickSmallGap" | "thickThinSmallGap" | "thinThickMediumGap" | "thickThinMediumGap" | "thinThickLargeGap" | "thickThinLargeGap" | "threeDEmboss" | "threeDEngrave" | "outset"}>> & {offsetFrom?: "page" | "text"; bounds?: Record<typeof docxPageEdges[number], number>};
 
 export function validateDocxPageBorders(offset: string | undefined, display: string | undefined): "page" | "text" {
   if ((offset !== undefined && offset !== "page" && offset !== "text") || (display !== undefined && display !== "allPages"))
@@ -10,15 +10,35 @@ export function validateDocxPageBorders(offset: string | undefined, display: str
 }
 
 export function docxPageBorder(style: string | undefined, size: string | undefined, color: string | undefined, space: string | undefined, shadow?: string): DocxPageBorders["top"] {
-  const border = docxTableBorder(style === "thinThickSmallGap" || style === "thickThinSmallGap" || style === "thinThickMediumGap" || style === "thickThinMediumGap" || style === "thinThickLargeGap" || style === "thickThinLargeGap" || style === "threeDEmboss" || style === "threeDEngrave" ? "single" : style, size, color);
+  const border = docxTableBorder(style === "thinThickSmallGap" || style === "thickThinSmallGap" || style === "thinThickMediumGap" || style === "thickThinMediumGap" || style === "thinThickLargeGap" || style === "thickThinLargeGap" || style === "threeDEmboss" || style === "threeDEngrave" || style === "outset" ? "single" : style, size, color);
   if (!border) return undefined;
   if (space !== undefined && (!space || space.length > 2 || [...space].some(char => char < "0" || char > "9") || Number(space) > 31))
     throw new Error("Invalid DOCX page border space");
+  if (style === "outset") return {...border, style, width: border.width * 2 + 0.75, space: Number(space ?? 0), shadow: shadow === "1" || shadow === "true" || shadow === "on"};
   if (style === "threeDEmboss" || style === "threeDEngrave") return {...border, style, width: border.width * 2, space: Number(space ?? 0), shadow: shadow === "1" || shadow === "true" || shadow === "on"};
   // Word's sz measures the thick component for small/medium gaps, but the
   // gap for large gaps, whose strokes are fixed at 30 and 15 twips.
   if (style === "thinThickSmallGap" || style === "thickThinSmallGap" || style === "thinThickMediumGap" || style === "thickThinMediumGap" || style === "thinThickLargeGap" || style === "thickThinLargeGap") return {...border, style, width: style === "thinThickLargeGap" || style === "thickThinLargeGap" ? border.width + 2.25 : style === "thinThickMediumGap" || style === "thickThinMediumGap" ? border.width * 2 : border.width + 1.5, space: Number(space ?? 0), shadow: shadow === "1" || shadow === "true" || shadow === "on"};
   return {...border, space: Number(space ?? 0), shadow: shadow === "1" || shadow === "true" || shadow === "on"};
+}
+
+// Writer rounds the variable component and gap to twips after subtracting
+// the fixed 15-twip line from each half of the imported total width.
+function outsetWidths(width: number) {
+  const inner = Math.max(0, Math.round(width * 10) - 15) / 20;
+  return {outer: 0.75, inner, gap: Math.max(0.1, inner)};
+}
+
+export function docxPageBorderMargins(margins: Record<typeof docxPageEdges[number], number> | undefined, borders: DocxPageBorders | undefined) {
+  if (!margins || borders?.offsetFrom !== "page") return;
+  for (const edge of docxPageEdges) {
+    const border = borders[edge];
+    if (border?.style !== "outset") continue;
+    const {outer, inner, gap} = outsetWidths(border.width);
+    // Page-relative distance reserves the imported width, while the body frame
+    // uses the resolved components. Keep that difference in the body margins.
+    margins[edge] += outer + inner + gap - border.width;
+  }
 }
 
 export function* docxPageBorderPaint(borders: DocxPageBorders | undefined, width: number, height: number, margins?: Record<typeof docxPageEdges[number], number>) {
@@ -44,7 +64,7 @@ export function* docxPageBorderPaint(borders: DocxPageBorders | undefined, width
     bottom += shadow - 0.05;
   }
   // Relief colors overlap at corners; retain Writer's clockwise paint order.
-  const edges = docxPageEdges.some(edge => borders[edge]?.style === "threeDEmboss" || borders[edge]?.style === "threeDEngrave") ? ["top", "right", "bottom", "left"] as const : docxPageEdges;
+  const edges = docxPageEdges.some(edge => borders[edge]?.style === "threeDEmboss" || borders[edge]?.style === "threeDEngrave" || borders[edge]?.style === "outset") ? ["top", "right", "bottom", "left"] as const : docxPageEdges;
   for (const edge of edges) {
     const border = borders[edge];
     if (!border) continue;
@@ -77,6 +97,38 @@ export function* docxPageBorderPaint(borders: DocxPageBorders | undefined, width
           x1: horizontal ? left + startInset : x, x2: horizontal ? right - 0.05 - endInset : x,
           y1: horizontal ? y : bottom + 0.05 + startInset, y2: horizontal ? y : top - endInset,
           strokeWidth, dashArray: [], stroke: colors[index]!
+        };
+      }
+      continue;
+    }
+    if (border.style === "outset") {
+      const leading = edge === "top" || edge === "left";
+      const components = outsetWidths(border.width);
+      const outer = leading ? components.outer : components.inner;
+      const inner = leading ? components.inner : components.outer;
+      const channels = [stroke.r, stroke.g, stroke.b];
+      const low = Math.min(...channels), high = Math.max(...channels), light = (low + high) / 2;
+      // Outset halves HSL lightness; bright colors retain their saturation.
+      const [r, g, b] = channels.map(channel => Math.round(255 * (light === 1 ? 0.5 : light <= 0.5 ? channel / 2 : (channel - light) * light / (2 * (1 - light)) + light / 2)) / 255);
+      const shade = {r: r!, g: g!, b: b!};
+      for (const inside of [false, true]) {
+        const strokeWidth = inside ? inner : outer;
+        if (!strokeWidth) continue;
+        const center = (inside ? outer + components.gap : 0) + strokeWidth / 2;
+        const inset = (leading ? Math.round(center * 20) : Math.floor(center * 20) + 1) / 20;
+        const trim = (adjacent: DocxPageBorders["top"]) => {
+          if (!inside || !adjacent) return 0;
+          if (adjacent.style !== "outset") return adjacent.width;
+          const widths = outsetWidths(adjacent.width);
+          return widths.gap + (edge === "top" || edge === "right" ? widths.inner : widths.outer);
+        };
+        const start = trim(borders[horizontal ? "left" : "bottom"]), end = trim(borders[horizontal ? "right" : "top"]);
+        const x = edge === "left" ? left + inset : right - inset;
+        const y = edge === "top" ? top - inset : bottom + inset;
+        yield {
+          x1: horizontal ? left + start : x, x2: horizontal ? right - 0.05 - end : x,
+          y1: horizontal ? y : bottom + 0.05 + start, y2: horizontal ? y : top - end,
+          strokeWidth, dashArray: [], stroke: inside === leading ? stroke : shade
         };
       }
       continue;

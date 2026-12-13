@@ -13158,7 +13158,8 @@ fn cmd_fold(
     }
     let mut width = 80u64;
     for value in widths {
-        let digits = value.strip_prefix('+').unwrap_or(value);
+        let trimmed = value.trim_start_matches([' ', '\t', '\r', '\n', '\x0b', '\x0c']);
+        let digits = trimmed.strip_prefix('+').unwrap_or(trimmed);
         let Some(n) = digits.parse::<u64>().ok().filter(|n| {
             // The CLI limit leaves headroom for advancing a column to the next tab stop.
             (1..=18_446_744_073_709_551_606).contains(n)
@@ -25114,7 +25115,7 @@ mod tests {
             ),
             (vec!["-w0", "--bad"], "fold: unrecognized option '--bad'\n"),
             (vec!["-w0", "-w2"], "fold: invalid number '0'\n"),
-            (vec!["-w", " 2"], "fold: invalid number ' 2'\n"),
+            (vec!["-w", "2 "], "fold: invalid number '2 '\n"),
             (
                 vec!["-18446744073709551607"],
                 "fold: invalid number '18446744073709551607'\n",

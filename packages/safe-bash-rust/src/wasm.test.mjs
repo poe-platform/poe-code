@@ -10870,9 +10870,7 @@ test("qpdf rotates selected real pages in order, retaining inherited geometry an
 
 
 test("qpdf splits real page objects with their resources, rotations and document metadata", async () => {
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const { qpdfCommands } = await import("@poe-platform/safe-bash/commands/qpdf");
-  const { cosDict, cosRef, cosArray, cosNumber, cosName, cosString, cosStream, serializeCosDocument } = await import("@poe-code/pdf-ast");
+  const { PdfDocument, dictGet, cosDict, cosRef, cosArray, cosNumber, cosName, cosString, cosStream, serializeCosDocument } = await import("@poe-code/pdf-ast");
   const box=(...v)=>cosArray(v.map(n=>cosNumber(n)));
   const nodes=[
     cosDict({Type:cosName("Catalog"),Pages:cosRef(2),AcroForm:cosRef(10),OCProperties:cosRef(15)}),
@@ -10890,31 +10888,58 @@ test("qpdf splits real page objects with their resources, rotations and document
     cosDict({Font:cosRef(7)}), cosDict({OCGs:cosArray([])}),cosArray([cosRef(12),cosDict({T:cosString("Unselected")})]),
   ];
   const input=serializeCosDocument({objects:nodes.map((value,i)=>({objectNumber:i+1,generationNumber:0,value})),rootRef:cosRef(1),infoRef:cosRef(9)});
-  const fs=createMemoryFuseFileSystem(), wasm=new RustWasmBash({cwd:"/",files:{"/in.pdf":input}});
-  await writeFuseFile(fs, "/in.pdf",input);
-  const { pdfuniteCommands } = await import("@poe-platform/safe-bash/commands/pdfunite");
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})).use(pdfuniteCommands({replace:true}));
-  try {
-    for(const [args,files] of [
-      ["--split-pages chunks/x-%02d.pdf",[1,2,3].map(n=>"/chunks/x-%02d-"+n+".pdf")],
-      ["--split-pages=2 --rotate=+90:2-z output.pdf",["/output-1-2.pdf","/output-3-3.pdf"]],
-      ["--split-pages=3 --remove-info stripped.pdf",["/stripped-1-3.pdf"]],
-      ["--split-pages=2junk --rotate=90:1 --remove-info with-edits.pdf",["/with-edits-1-2.pdf","/with-edits-3-3.pdf"]],
-      ["--split-pages=3 --remove-acroform noform.pdf",["/noform-1-3.pdf"]],
-      ["--split-pages 2 ignored.pdf",["/2-1","/2-2","/2-3"]],
-      ["--split-pages --replace-input",["/in-1.pdf","/in-2.pdf","/in-3.pdf"]],
-    ]) {
-      const script="qpdf in.pdf "+args, want=await js.exec(script), got=await wasm.exec(script);
-      assert.equal(want.exitCode,0,want.stderr);
-      assert.deepEqual([got.exitCode,got.stderr,got.stdout],[want.exitCode,want.stderr,want.stdout],args);
-      for(const f of files) assert.deepEqual(await qpdfDocumentGraph(await readFuseFile(wasm.fs, f)),await qpdfDocumentGraph(await readFuseFile(fs, f)),f);
+  const wasm=new RustWasmBash({cwd:"/",forceNative:true,files:{"/in.pdf":input}});
+  const original=PdfDocument.load(input);
+  const inspect=async(path,selected,rotations,removeInfo=false,removeForm=false)=>{
+    const bytes=await readFuseFile(wasm.fs,path),output=PdfDocument.load(bytes),graph=await qpdfDocumentGraph(bytes);
+    assert.equal(output.getPageCount(),selected.length,path);
+    for(const [i,index] of selected.entries()) {
+      const page=output.getPage(i),source=original.getPage(index);
+      assert.deepEqual(page.getMediaBox(),source.getMediaBox(),path);
+      assert.deepEqual(page.getCropBox(),source.getCropBox(),path);
+      assert.equal(page.getRotation(),rotations[i],path);
+      assert.deepEqual(page.getRawContentStream(),source.getRawContentStream(),path);
+      const fonts=output.cos.resolveDict(dictGet(page.getResourcesDict(),"Font"));
+      assert.deepEqual(fonts.entries.map(({key,value})=>[key.decoded,dictGet(output.cos.resolveDict(value),"BaseFont").decoded]),[["F1","Helvetica"]],path);
+      const annots=output.cos.resolve(dictGet(page.pageDict,"Annots"));
+      assert.equal(annots?.items.length??0,index===2?0:1,path);
     }
-    const merge="pdfunite chunks/x-%02d-3.pdf chunks/x-%02d-1.pdf chunks/x-%02d-2.pdf merged.pdf";
-    for(const sh of [js,wasm]) {const r=await sh.exec(merge);assert.equal(r.exitCode,0,r.stderr);}
-    assert.deepEqual(await qpdfDocumentGraph(await readFuseFile(wasm.fs, "/merged.pdf")),await qpdfDocumentGraph(await readFuseFile(fs, "/merged.pdf")),merge);
-    const same="qpdf in.pdf --split-pages in.pdf", want=await js.exec(same), got=await wasm.exec(same);
-    assert.equal(want.exitCode,2);
-    assert.deepEqual([got.exitCode,got.stderr],[want.exitCode,want.stderr]);
+    if(path==="/merged.pdf")assert.equal(graph.info,null,path);
+    else if(removeInfo)assert.deepEqual(graph.info,{Producer:"@poe-code/pdf-ast"},path);
+    else assert.deepEqual(output.getMetadata(),{...original.getMetadata(),creator:undefined,producer:"@poe-code/pdf-ast"},path);
+    assert.deepEqual(graph.root.OCProperties,{OCGs:[]},path);
+    const form=graph.root.AcroForm;
+    if(removeForm||selected.every(index=>index===2))assert.equal(form,undefined,path);
+    else {
+      assert.equal(form.DA,"/F1 10 Tf",path);
+      const font={BaseFont:"/Helvetica",Subtype:"/Type1",Type:"/Font"};
+      assert.deepEqual(form.DR,{Font:path==="/merged.pdf"?{F1:font,F1_1:font}:{F1:font}},path);
+      assert.deepEqual(form.Fields.map(field=>[field.T,field.DA]),selected.filter(index=>index!==2).map(index=>[index===0?"Parent field":"Page two",path==="/merged.pdf"&&index===1?"/F1_1 10 Tf":"/F1 10 Tf"]),path);
+      if(selected.includes(0))assert.equal(form.Fields.find(field=>field.T==="Parent field").Kids.length,1,path);
+    }
+  };
+  try {
+    for(const [args,files,groups,rotations] of [
+      ["--split-pages chunks/x-%02d.pdf",[1,2,3].map(n=>"/chunks/x-%02d-"+n+".pdf"),[[0],[1],[2]],[270,90,270]],
+      ["--split-pages=2 --rotate=+90:2-z output.pdf",["/output-1-2.pdf","/output-3-3.pdf"],[[0,1],[2]],[270,180,0]],
+      ["--split-pages=3 --remove-info stripped.pdf",["/stripped-1-3.pdf"],[[0,1,2]],[270,90,270]],
+      ["--split-pages=2junk --rotate=90:1 --remove-info with-edits.pdf",["/with-edits-1-2.pdf","/with-edits-3-3.pdf"],[[0,1],[2]],[90,90,270]],
+      ["--split-pages=3 --remove-acroform noform.pdf",["/noform-1-3.pdf"],[[0,1,2]],[270,90,270]],
+      ["--split-pages 2 ignored.pdf",["/2-1","/2-2","/2-3"],[[0],[1],[2]],[270,90,270]],
+      ["--split-pages --replace-input",["/in-1.pdf","/in-2.pdf","/in-3.pdf"],[[0],[1],[2]],[270,90,270]],
+    ]) {
+      const got=await wasm.exec("qpdf in.pdf "+args);
+      assert.deepEqual([got.exitCode,got.stderr,got.stdout],[0,"",""],args);
+      for(const [i,path] of files.entries())await inspect(path,groups[i],groups[i].map(index=>rotations[index]),args.includes("--remove-info"),args.includes("--remove-acroform"));
+      assert.deepEqual(await readFuseFile(wasm.fs,"/in.pdf"),input,args);
+    }
+    const merge=await wasm.exec("pdfunite chunks/x-%02d-3.pdf chunks/x-%02d-1.pdf chunks/x-%02d-2.pdf merged.pdf");
+    assert.deepEqual([merge.exitCode,merge.stdout,merge.stderr],[0,"",""]);
+    await inspect("/merged.pdf",[2,0,1],[270,270,90]);
+    const got=await wasm.exec("qpdf in.pdf --split-pages in.pdf");
+    assert.deepEqual([got.exitCode,got.stdout,got.stderr],[2,"","qpdf: output file may not be the same as the input file (use --replace-input)\n"]);
+    assert.deepEqual(await readFuseFile(wasm.fs,"/in.pdf"),input);
+    assert.equal(wasm._companion,null);
   } finally {await wasm.dispose();}
 });
 
@@ -12479,9 +12504,7 @@ test("pdftk flattens existing and filled widgets while preserving links and rema
 
 
 test("qpdf generates missing form appearances and respects existing or forced appearances",async()=>{
-  const {PdfDocument,cosDict,cosName,cosString,cosNumber,cosArray,cosBool,dictSet,dictGet,parseCosDocument,serializeCosNodeBytes,decodeStreamObject}=await import("@poe-code/pdf-ast");
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {qpdfCommands}=await import("@poe-platform/safe-bash/commands/qpdf");
+  const {PdfDocument,cosDict,cosName,cosString,cosNumber,cosArray,cosBool,dictSet}=await import("@poe-code/pdf-ast");
   function form(force){
     const d=PdfDocument.create(),p=d.addPage(),alloc=v=>d.cos.allocateObject(v);p.drawText("base",{x:2,y:8});
     const text=alloc(cosDict({T:cosString("name"),FT:cosName("Tx"),V:cosString("Zoë\r\n(a)"),AP:cosDict({N:cosNumber(0)}),Kids:cosArray([cosDict({Subtype:cosName("Widget")})])}));
@@ -12490,35 +12513,72 @@ test("qpdf generates missing form appearances and respects existing or forced ap
     dictSet(d.cos.resolveDict(d.cos.rootRef),"AcroForm",alloc(cosDict({DA:cosString("/Cour 10 Tf 0.4 g"),Fields:cosArray([text,choice,button]),NeedAppearances:cosBool(force)})));
     dictSet(p.pageDict,"Annots",cosArray([text,button]));return d.save();
   }
-  const files={"/in":form(false),"/force":form(true),"/note":Buffer.from("file")},fs=createMemoryFuseFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
-  try{
-    for(const [path,b] of Object.entries(files))await writeFuseFile(fs, path,b);
-    for(const args of ["in out","force out","in --warning-exit-0 out","force --set-page-labels 1:D -- --force-version=1.0 out","force --linearize --min-version=1.7 out","in --remove-acroform out","force --object-streams=generate out","force --linearize --set-page-labels 1:r -- --add-attachment note -- out","in --overlay force -- --split-pages p-%d.pdf"]){
-      const cmd="qpdf --generate-appearances "+args,path=args.includes("--split-pages")?"/p-1.pdf":"/out";
-      for(const sh of [js,rs]){const r=await sh.exec(cmd);assert.equal(r.exitCode,0,cmd+": "+r.stderr);}
-      const expected=await readFuseFile(fs, path),actual=await readFuseFile(rs.fs, path);
-      if(args.includes("--overlay")){
-        // Native qpdf copies overlay widgets and clips the overlay to its page.
-        // The TS overlay path omits both; keep exact comparisons for its other data.
-        const e=parseCosDocument(expected),r=parseCosDocument(actual),overlay=parseCosDocument(files["/force"]);
-        const pages=[...r.objects.values()].filter(({value})=>value.kind==="dict"&&dictGet(value,"Type")?.decoded==="Page");
-        assert.equal(pages.length,1);
-        const page=pages[0].value,expectedPage=e.objects.get(pages[0].objectNumber).value;
-        const overlayPage=[...overlay.objects.values()].find(({value})=>value.kind==="dict"&&dictGet(value,"Type")?.decoded==="Page").value;
-        const annots=(doc,p)=>doc.resolve(dictGet(p,"Annots")).items.map(ref=>serializeCosNodeBytes(doc.resolve(ref)));
-        assert.deepEqual(annots(r,page),[...annots(e,expectedPage),...annots(overlay,overlayPage)]);
-        for(const {key,value} of expectedPage.entries)if(key.decoded!=="Annots"){
-          assert.deepEqual(serializeCosNodeBytes(dictGet(page,key.decoded)),serializeCosNodeBytes(value),key.decoded);
+  const files={"/in":form(false),"/force":form(true),"/note":Buffer.from("file")};
+  const rs=new RustWasmBash({cwd:"/",forceNative:true,files});
+  const source=await qpdfDocumentGraph(files["/in"]),overlay=await qpdfDocumentGraph(files["/force"]);
+  try {
+    for(const args of ["in out","force out","in --warning-exit-0 out","force --set-page-labels 1:D -- --force-version=1.0 out","force --linearize --min-version=1.7 out","in --remove-acroform out","force --object-streams=generate out","force --linearize --set-page-labels 1:r -- --add-attachment note -- out","in --overlay force -- --split-pages p-%d.pdf"]) {
+      const path=args.includes("--split-pages")?"/p-1.pdf":"/out",result=await rs.exec("qpdf --generate-appearances "+args);
+      assert.deepEqual([result.exitCode,result.stdout,result.stderr],[0,"",""],args);
+      const bytes=await readFuseFile(rs.fs,path),graph=await qpdfDocumentGraph(bytes),doc=PdfDocument.load(bytes);
+      assert.equal(doc.getPageCount(),1,args);
+      assert.deepEqual(doc.getPage(0).getMediaBox(),[0,0,612,792],args);
+      for(const [name,original] of Object.entries(files))assert.deepEqual(Buffer.from(await readFuseFile(rs.fs,name)),Buffer.from(original),args);
+      const page=graph.root.Pages.Kids[0],isOverlay=args.includes("--overlay");
+      if(isOverlay) {
+        // Native qpdf copies the overlay annotations, clips its page, and retains
+        // the base form's inherited appearance defaults when splitting.
+        assert.deepEqual(page.Annots.slice(2),overlay.root.Pages.Kids[0].Annots,args);
+        assert.deepEqual(page.Annots.slice(0,2),graph.root.AcroForm.Fields,args);
+        const content=Buffer.from(page.Contents.data,"base64").toString();
+        assert.equal(content.split("(base) Tj").length-1,2,args);
+        assert.ok(content.includes("1 0 0 1 0 0 cm\n0 0 612 792 re W n\n"),args);
+        assert.ok(content.includes("/QStp1_F1 12 Tf"),args);
+        assert.deepEqual(page.Resources.Font.QStp1_F1,source.root.Pages.Kids[0].Resources.Font.F1,args);
+      } else {
+        assert.deepEqual(page.Contents,source.root.Pages.Kids[0].Contents,args);
+        assert.deepEqual(page.Resources,source.root.Pages.Kids[0].Resources,args);
+      }
+      if(args.includes("--remove-acroform"))assert.equal(graph.root.AcroForm,undefined,args);
+      else {
+        const acro=graph.root.AcroForm;
+        assert.equal(acro.DA,"/Cour 10 Tf 0.4 g",args);
+        assert.equal(acro.NeedAppearances,isOverlay?undefined:false,args);
+        assert.deepEqual(acro.Fields.map(f=>[f.T,f.FT,f.V]),isOverlay?[["name","/Tx","Zoë\r\n(a)"],["check","/Btn","/Yes"]]:[["name","/Tx","Zoë\r\n(a)"],["choice","/Ch","one"],["check","/Btn","/Yes"]],args);
+        const text=acro.Fields[0],button=acro.Fields.at(-1);
+        if(isOverlay)for(const field of acro.Fields)assert.equal(field.DA,acro.DA,args);
+        if(args.startsWith("force")) {
+          assert.deepEqual(text.AP,text.Kids[0].AP,args);
+          const appearance=text.AP.N;
+          assert.deepEqual(appearance.dict.BBox,[0,0,120,20]);
+          assert.deepEqual(appearance.dict.Matrix,[1,0,0,1,0,0]);
+          assert.equal(appearance.dict.Resources.Font.F1.BaseFont,"/Courier");
+          const content=Buffer.from(appearance.data,"base64").toString();
+          assert.ok(content.includes("0.4 g /F1 10 Tf"),args);
+          assert.ok(content.includes("(Zo\\353) Tj 0 -13 Td (\\(a\\)) Tj"),args);
+        } else assert.deepEqual(text.AP,{N:0},args);
+        if(!isOverlay) {
+          const choice=acro.Fields[1],appearance=choice.AP.N;
+          assert.deepEqual(choice.Opt,[["one","One option"]]);
+          assert.equal(appearance.dict.Resources.Font.F1.BaseFont,"/Courier");
+          assert.ok(Buffer.from(appearance.data,"base64").toString().includes("<"+Buffer.from("One option").toString("hex")+"> Tj"),args);
         }
-        const contents=r.resolve(dictGet(page,"Contents"));
-        const original=Buffer.from(decodeStreamObject(e.resolve(dictGet(expectedPage,"Contents")))).toString("latin1");
-        assert.ok(original.includes("1 0 0 1 0 0 cm\n"));
-        assert.equal(Buffer.from(decodeStreamObject(contents)).toString("latin1"),original.replace("1 0 0 1 0 0 cm\n","1 0 0 1 0 0 cm\n0 0 612 792 re W n\n"));
-        for(const {objectNumber,value} of e.objects.values())if(value.kind==="stream"&&objectNumber!==dictGet(expectedPage,"Contents").objectNumber){
-          assert.deepEqual(serializeCosNodeBytes(r.objects.get(objectNumber).value),serializeCosNodeBytes(value));
-        }
-      }else{
-        assert.deepEqual(await qpdfDocumentGraph(actual),await qpdfDocumentGraph(expected),cmd);
+        assert.equal(button.AS,"/Yes",args);
+        assert.deepEqual(Object.keys(button.AP.N),["Off","Yes"]);
+        for(const state of Object.values(button.AP.N))assert.deepEqual(state.dict.BBox,[0,0,12,12]);
+        assert.equal(Buffer.from(button.AP.N.Off.data,"base64").toString(),"q Q\n");
+        assert.ok(Buffer.from(button.AP.N.Yes.data,"base64").toString().includes("2 2 8 8 re f"));
+      }
+      const raw=Buffer.from(bytes).toString("latin1");
+      if(args.includes("--force-version=1.0"))assert.ok(raw.startsWith("%PDF-1.0"));
+      if(args.includes("--min-version=1.7"))assert.ok(raw.startsWith("%PDF-1.7"));
+      if(args.includes("--linearize"))assert.ok(raw.includes("/Linearized"));
+      if(args.includes("--object-streams"))assert.ok(raw.includes("/ObjStm"));
+      if(args.includes("--set-page-labels"))assert.deepEqual(graph.root.PageLabels.Nums,[0,{S:args.includes("1:r")?"/r":"/D"}]);
+      if(args.includes("--add-attachment")) {
+        const names=graph.root.Names.EmbeddedFiles.Names;
+        assert.equal(names[0],"note");
+        assert.equal(Buffer.from(names[1].EF.F.data,"base64").toString(),"file");
       }
     }
     const before=await readFuseFile(rs.fs,"/out");
@@ -12527,6 +12587,7 @@ test("qpdf generates missing form appearances and respects existing or forced ap
     assert.equal(rejected.stdout,"");
     assert.equal(rejected.stderr,"qpdf: unrecognized argument --unused-option\n");
     assert.deepEqual(await readFuseFile(rs.fs,"/out"),before);
+    assert.equal(rs._companion,null);
   }finally{await rs.dispose();}
 });
 

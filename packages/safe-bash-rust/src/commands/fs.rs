@@ -6421,6 +6421,16 @@ fn classify_file_bytes(bytes: &[u8]) -> (String, &'static str, &'static str) {
         );
     }
     if bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"PK\x05\x06") {
+        if let Ok((members, _)) = super::codecs::zip_directory(bytes.len(), |range| {
+            Ok(std::borrow::Cow::Borrowed(&bytes[range]))
+        }) && members.iter().any(|member| member.name == "xl/workbook.xml")
+        {
+            return (
+                "Microsoft Excel 2007+".to_string(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "binary",
+            );
+        }
         return ("Zip archive data".to_string(), "application/zip", "binary");
     }
     if bytes.starts_with(b"7z\xbc\xaf\x27\x1c") {

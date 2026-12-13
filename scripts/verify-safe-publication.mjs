@@ -47,7 +47,7 @@ export async function readRegistry(url, { maxBytes, signal = undefined, onChunk 
 export function runCommand(command, args, options) {
   return new Promise((resolve, reject) => {
     execFile(command, args, { ...options, maxBuffer: 1_048_576, killSignal: "SIGKILL" }, (error, stdout) => {
-      if (error) reject(error);
+      if (error) reject(Object.assign(error, { stdout }));
       else resolve(stdout);
     });
   });
@@ -284,7 +284,13 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
       const globalconfig = path.join(directory, "global.npmrc");
       await files.writeFile(userconfig, "");
       await files.writeFile(globalconfig, "");
-      await files.writeFile(path.join(consumer, "package.json"), JSON.stringify({ name: "safe-publication-consumer", version: "0.0.0", private: true, type: "module" }));
+      await files.writeFile(path.join(consumer, "package.json"), JSON.stringify({
+        name: "safe-publication-consumer", version: "0.0.0", private: true, type: "module",
+        devDependencies: {
+          typescript: "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
+          "@types/node": "https://registry.npmjs.org/@types/node/-/node-25.9.4.tgz"
+        }
+      }));
       const env = { PATH: process.env.PATH, HOME: home, npm_config_userconfig: userconfig, npm_config_globalconfig: globalconfig };
       const args = ["--ignore-scripts", "--no-audit", "--no-fund", "--workspaces=false", "--package-lock=true",
         "--prefer-online", "--prefer-offline=false", "--offline=false", "--fetch-retries=0", "--fetch-timeout=30000",
@@ -328,12 +334,35 @@ assert.equal(typeof restoreBrowserProfile, "function");
 assert.equal(typeof checkpointBrowserProfile, "function");
 `], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
         await run("bun", ["--no-install", "--no-env-file", "--eval", smoke], { cwd: consumer, env, signal, timeout: 30_000 });
+        await files.writeFile(path.join(consumer, "producer.mts"), `
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+${selectedPackage === "safe-js" ? 'import { makeFsModule } from "@poe-platform/safe-js";' : 'import { Shell } from "@poe-platform/safe-bash";'}
+export const fs = createMemoryFuseFileSystem();
+export const consumer = ${selectedPackage === "safe-js" ? "makeFsModule({ adapter: fs })" : "new Shell({ fs })"};
+`);
+        await files.writeFile(path.join(consumer, "consumer.mts"), `
+import { fs, consumer } from "./types/producer.mjs";
+import { readFuseFile, type FuseFileSystem } from "@poe-platform/safe-fs/core";
+${selectedPackage === "safe-js" ? 'import { run } from "@poe-platform/safe-js";' : 'import { Shell } from "@poe-platform/safe-bash";'}
+const canonical: FuseFileSystem = fs;
+await readFuseFile(canonical, "/published");
+${selectedPackage === "safe-js" ? 'await run("return 1", { modules: { fs: consumer } });' : 'const shell: Shell = consumer;\nawait shell.exec("pwd");\nnew Shell({ fs: canonical });'}
+`);
+        await files.rm(path.join(consumer, "types"), { recursive: true, force: true });
+        const compile = ["--permission", "--allow-fs-read=" + consumer, "--allow-fs-write=" + consumer,
+          path.join(consumer, "node_modules/typescript/bin/tsc6"), "--module", "NodeNext", "--target", "ES2022",
+          "--strict", "--noEmitOnError", "--types", "node"];
+        log(`Checking ${installer} installed public types and emitted consumer declarations`);
+        await run(process.execPath, [...compile, "--declaration", "--emitDeclarationOnly", "--outDir", "types", "producer.mts"],
+          { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
+        await run(process.execPath, [...compile, "--noEmit", "consumer.mts"],
+          { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
       }
       signal.throwIfAborted();
-      log(`Verified ${packageNames.join(" + ")} ${version} from ${source}: public archives, integrity, provenance source, fresh-cache npm ci and Bun frozen installation, Node and Bun imports and FUSE behavior`);
+      log(`Verified ${packageNames.join(" + ")} ${version} from ${source}: public archives, integrity, provenance source, fresh-cache npm ci and Bun frozen installation, Node and Bun imports and FUSE behavior, strict public types and emitted declarations`);
       return;
     } catch (error) {
-      lastFailure = String(error.message ?? error).slice(0, 2_048);
+      lastFailure = String(error.stdout?.trim() || (error.message ?? error)).slice(0, 2_048);
       log(`Attempt ${attempt} failed: ${lastFailure}`);
     } finally {
       if (directory) await files.rm(directory, { recursive: true, force: true });

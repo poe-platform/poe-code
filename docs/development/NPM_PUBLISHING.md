@@ -158,7 +158,12 @@ and retained handles, directory cookies and rewind,
 conditional atomic publication, independent snapshots/history, failed-stream
 rollback, and handle/path cleanup. The fixture resolves only consumer-installed
 packages, with Node filesystem permissions denying checkout access. Bun execution
-disables automatic installation and dotenv loading. This checks Bun's migration
+disables automatic installation and dotenv loading. Each installed layout also
+compiles a strict TypeScript producer using the canonical SafeFS instance with
+Safe Bash or SafeJS, then checks a second consumer against its emitted declarations.
+The pinned JavaScript compiler and Node types come from public npm; compiler
+filesystem permissions deny checkout access and library checking stays enabled.
+This checks Bun's migration
 and frozen installation of the verified npm resolution; it does not independently
 resolve a second dependency graph.
 Do not dispatch another release

@@ -152,6 +152,85 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash") {
 }
 
 describe("public safe-package verification", () => {
+  it("reports installed compiler diagnostics when verification fails", async () => {
+    const context = fixture();
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await install(command, args, options);
+      if (args.includes("producer.mts")) {
+        throw Object.assign(new Error("Command failed: node tsc6"), { stdout: "producer.mts: error TS2742: inaccessible FUSE type\n" });
+      }
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("error TS2742: inaccessible FUSE type");
+  });
+
+  it.each(["safe-bash", "safe-js"])("checks strict %s types using only each installed compiler and emitted declarations", async selectedPackage => {
+    const context = fixture(false, selectedPackage);
+    const install = context.run.getMockImplementation()!;
+    const compilations: string[] = [];
+    context.run.mockImplementation(async (command, args, options) => {
+      await install(command, args, options);
+      if (args.includes("--package-lock-only")) {
+        const manifest = JSON.parse(await context.files.readFile(join(options.cwd, "package.json"), "utf8") as string);
+        expect(manifest.devDependencies).toEqual({
+          typescript: "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
+          "@types/node": "https://registry.npmjs.org/@types/node/-/node-25.9.4.tgz"
+        });
+      }
+      const stage = args.at(-1);
+      if (stage !== "producer.mts" && stage !== "consumer.mts") return;
+      compilations.push(stage);
+      expect(command).toBe(process.execPath);
+      expect(args).toEqual(expect.arrayContaining([
+        "--permission", "--allow-fs-read=" + options.cwd, "--allow-fs-write=" + options.cwd,
+        join(options.cwd, "node_modules/typescript/bin/tsc6"), "--module", "NodeNext", "--target", "ES2022",
+        "--strict", "--noEmitOnError", "--types", "node"
+      ]));
+      expect(args).not.toContain("--skipLibCheck");
+      expect(options.env).toEqual({ ...context.run.mock.calls[0][2].env, PATH: "" });
+      expect(options.timeout).toBe(30_000);
+      const source = await context.files.readFile(join(options.cwd, stage), "utf8");
+      if (stage === "producer.mts") {
+        expect(args).toEqual(expect.arrayContaining(["--declaration", "--emitDeclarationOnly", "--outDir", "types"]));
+        expect(source).toContain("export const fs = createMemoryFuseFileSystem()");
+        expect(source).toContain(selectedPackage === "safe-js" ? "makeFsModule({ adapter: fs })" : "new Shell({ fs })");
+        await expect(context.files.stat(join(options.cwd, "types"))).rejects.toMatchObject({ code: "ENOENT" });
+        await context.files.mkdir(join(options.cwd, "types"));
+        await context.files.writeFile(join(options.cwd, "types/producer.d.mts"), "emitted declarations");
+      } else {
+        expect(args).toContain("--noEmit");
+        expect(source).toContain('from "./types/producer.mjs"');
+        expect(source).toContain("const canonical: FuseFileSystem = fs");
+        expect(source).toContain(selectedPackage === "safe-js" ? "modules: { fs: consumer }" : "const shell: Shell = consumer");
+        expect(await context.files.readFile(join(options.cwd, "types/producer.d.mts"), "utf8")).toBe("emitted declarations");
+      }
+    });
+    await context.verify({ maxAttempts: 1 });
+    expect(compilations).toEqual(["producer.mts", "consumer.mts", "producer.mts", "consumer.mts"]);
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it.each([
+    ["safe-bash", "npm", "producer"], ["safe-bash", "npm", "consumer"],
+    ["safe-bash", "bun", "producer"], ["safe-bash", "bun", "consumer"],
+    ["safe-js", "npm", "producer"], ["safe-js", "npm", "consumer"],
+    ["safe-js", "bun", "producer"], ["safe-js", "bun", "consumer"]
+  ])("rejects %s when the %s installed %s declarations fail", async (selectedPackage, installer, stage) => {
+    const context = fixture(false, selectedPackage);
+    const install = context.run.getMockImplementation()!;
+    let installed = "npm";
+    context.run.mockImplementation(async (command, args, options) => {
+      await install(command, args, options);
+      if (command === "bun" && args.includes("--frozen-lockfile")) installed = "bun";
+      if (installed === installer && args.includes(`${stage}.mts`)) {
+        throw new Error("installed declarations are incompatible");
+      }
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("installed declarations are incompatible");
+    expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
   it.each([
     ["safe-bash", "--lockfile-only"], ["safe-bash", "--frozen-lockfile"],
     ["safe-js", "--lockfile-only"], ["safe-js", "--frozen-lockfile"]
@@ -361,7 +440,7 @@ describe("public safe-package verification", () => {
     }
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("provenance");
     await context.verify({ sourceRef, maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(8);
+    expect(context.run).toHaveBeenCalledTimes(12);
   });
 
   it.each(["workflow", "dependency", "commit", "archive"])("rejects a frozen branch with mismatched %s", async field => {
@@ -389,7 +468,7 @@ describe("public safe-package verification", () => {
   it("runs portable profile imports after verifying published adapter assets", async () => {
     const context = fixture(true);
     await context.verify({ cloudflare: true });
-    expect(context.run).toHaveBeenCalledTimes(10);
+    expect(context.run).toHaveBeenCalledTimes(14);
     expect(context.run.mock.calls[3][1]).toEqual(expect.arrayContaining([
       "--permission", "--allow-fs-read=" + context.run.mock.calls[3][2].cwd
     ]));
@@ -452,7 +531,7 @@ describe("public safe-package verification", () => {
     });
     await context.verify();
     expect(context.sleep).toHaveBeenCalledTimes(1);
-    expect(context.run).toHaveBeenCalledTimes(8);
+    expect(context.run).toHaveBeenCalledTimes(12);
   });
 
   it("does not let available SafeFS hide the Safe Bash archive's 404", async () => {
@@ -601,7 +680,7 @@ describe("public safe-package verification", () => {
       await context.files.writeFile(filename, JSON.stringify(lock));
     });
     await context.verify({ maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(8);
+    expect(context.run).toHaveBeenCalledTimes(12);
   });
 
   it("does not report success when import exits unsuccessfully", async () => {
@@ -649,7 +728,7 @@ describe("public safe-package verification", () => {
       await context.files.symlink(join(modules, "@poe-platform/safe-fs"), join(directory, "embedded-filesystem"));
     });
     await context.verify({ maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(8);
+    expect(context.run).toHaveBeenCalledTimes(12);
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
@@ -717,7 +796,7 @@ describe("public safe-package verification", () => {
       }));
     });
     await context.verify({ maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(8);
+    expect(context.run).toHaveBeenCalledTimes(12);
   });
 
   it.each(["safe-bash-command-example", "safe-bash-engine-pdf", "safe-bash-contracts"])("rejects an installed bare private requirement %s", async name => {
@@ -763,7 +842,7 @@ describe("public safe-package verification", () => {
       await context.files.writeFile(filename, JSON.stringify(lock));
     });
     await context.verify({ maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(8);
+    expect(context.run).toHaveBeenCalledTimes(12);
   });
 
   it.each([{ package: "safe-fs" }, { package: "safe-js", cloudflare: true }, { version: "latest" }, { version: "^0.1.669" }, { source: "main" }, { maxAttempts: 0 }, { timeoutMs: Infinity }])("rejects unbounded or non-exact inputs %j", async overrides => {
@@ -830,10 +909,11 @@ describe("bounded child execution", () => {
       expect(parameters.slice(0, 2)).toEqual(["/bin/sh", ["-c", "exit 7"]]);
       expect(parameters[2]).toMatchObject({ timeout: 1_000, maxBuffer: 1_048_576, killSignal: "SIGKILL" });
       const callback = parameters[3] as (error: Error, stdout: string) => void;
-      callback(error, "");
+      callback(error, "owned failure output");
       return {} as ReturnType<typeof execFile>;
     });
     await expect(runCommand("/bin/sh", ["-c", "exit 7"], { timeout: 1_000 })).rejects.toBe(error);
+    expect(error).toHaveProperty("stdout", "owned failure output");
   });
 
   it("returns successful child output", async () => {

@@ -135,7 +135,7 @@ export class PagedStorage {
     page.dirty = false;
   }
 
-  private async page(number: number): Promise<Page> {
+  private page(number: number): Page | Promise<Page> {
     this.signal.throwIfAborted();
     const cached = this.pages.get(number);
     if (cached) {
@@ -144,6 +144,10 @@ export class PagedStorage {
       this.cache?.touch(cached);
       return cached;
     }
+    return this.loadPage(number);
+  }
+
+  private async loadPage(number: number): Promise<Page> {
     let reusable: Page | undefined;
     if (this.pages.size === this.maxPages) {
       if (!this.descriptor) await this.createBackingStorage();
@@ -184,7 +188,8 @@ export class PagedStorage {
     return this.operation(async () => {
       for (let offset = 0; offset < bytes.length;) {
         const target = position + offset;
-        const page = await this.page(Math.floor(target / this.pageBytes));
+        const resident = this.page(Math.floor(target / this.pageBytes));
+        const page = resident instanceof Promise ? await resident : resident;
         const count = Math.min(bytes.length - offset, this.pageBytes - target % this.pageBytes);
         page.bytes.set(bytes.subarray(offset, offset + count), target % this.pageBytes);
         page.dirty = true;
@@ -205,7 +210,8 @@ export class PagedStorage {
       const bytes = new Uint8Array(length);
       for (let offset = 0; offset < length;) {
         const source = position + offset;
-        const page = await this.page(Math.floor(source / this.pageBytes));
+        const resident = this.page(Math.floor(source / this.pageBytes));
+        const page = resident instanceof Promise ? await resident : resident;
         const count = Math.min(length - offset, this.pageBytes - source % this.pageBytes);
         bytes.set(page.bytes.subarray(source % this.pageBytes, source % this.pageBytes + count), offset);
         offset += count;

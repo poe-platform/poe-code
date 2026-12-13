@@ -794,7 +794,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           const styles = readStyles(stylePosition, styleSize, -trim)[Symbol.asyncIterator]();
           let style = await styles.next(), cursor = 0, lineNumber = 0;
           const line = (span: ReturnType<DocxCellLines["finish"]>) => {
-            const alignment = view.getFloat64(64), shaped = bidi?.line(span.start, span.end, available);
+            const alignment = view.getFloat64(64), shaped = bidi?.line(span.start, span.end, available - span.left);
             return {shaped, left: 0, continuation: lineNumber++ > 0, inset: left + span.left + (alignment === 1 || alignment === 2 ? (available - span.left - (shaped?.width ?? span.width)) / (alignment === 1 ? 2 : 1) : 0),
               top: paragraphTop + span.top, height: span.height,
               text: read(position + span.start, span.end - span.start), styles: readStyles(stylePosition, styleSize, -trim - span.start)};

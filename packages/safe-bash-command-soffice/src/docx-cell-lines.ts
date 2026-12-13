@@ -29,7 +29,9 @@ export class DocxCellLines {
   private emptyDescent = 0;
   height = 0;
   paragraphAdvance = 0;
-  constructor(public maximum: number, private readonly spacing?: DocxLineSpacing, private readonly paragraphFontHeight?: number, private firstLine = 0) {}
+  constructor(public maximum: number, private readonly spacing?: DocxLineSpacing, private readonly paragraphFontHeight?: number, private firstLine = 0) {
+    if (firstLine >= maximum) throw new Error("Unsupported DOCX paragraph indent: no text width");
+  }
   private line(start: number, end: number, width: number, size: number, descent: number) {
     if (!size) {
       size = this.emptyAscent || (this.spacing ? docxParagraphAscent(10) : 10);

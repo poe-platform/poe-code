@@ -78,7 +78,9 @@ function regression(name:string,args:readonly (Value | undefined)[],host:Functio
   const coefficients = [...model.coefficients.slice(1)].reverse().concat(model.coefficients[0]!).map(x => numericResult(exponential ? Math.exp(x) : x));
   if (!numberArg(args,3,host)) return admitMatrix([coefficients],host);
   const row = (x:number,y:number) => Array.from({length:p + 1},(_,i) => i === 0 ? numericResult(x) : i === 1 ? numericResult(y) : error('#N/A'));
-  return admitMatrix([coefficients,[...model.errors.slice(1)].reverse().concat(model.errors[0]!).map((x,i) => !affine && i === p ? error('#N/A') : numericResult(x)),row(model.regression / model.total,Math.sqrt(model.residual / model.df)),row(model.regression / (model.rank - Number(affine)) / (model.residual / model.df),model.df),row(model.regression,model.residual)],host);
+  // LINEST reports a perfect fit for a constant response with an intercept.
+  const rSquared = name === "LINEST" && affine && model.total === 0 ? 1 : model.regression / model.total;
+  return admitMatrix([coefficients,[...model.errors.slice(1)].reverse().concat(model.errors[0]!).map((x,i) => !affine && i === p ? error('#N/A') : numericResult(x)),row(rSquared,Math.sqrt(model.residual / model.df)),row(model.regression / (model.rank - Number(affine)) / (model.residual / model.df),model.df),row(model.regression,model.residual)],host);
 }
 function logarithmicFit(args:readonly (Value | undefined)[],host:FunctionHost):Value {
   if (args[0]?.kind !== 'range' || args[1]?.kind !== 'range') return error('#VALUE!');

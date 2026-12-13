@@ -150,7 +150,7 @@
     "name": "empty",
     "flags": "--list-attachments",
     "status": 0,
-    "stdout": "aW4ucGRmIGhhcyBubyBlbWJlZGRlZCBmaWxlcwo=",
+    "stdout": "",
     "stderr": ""
   },
   {
@@ -172,7 +172,7 @@
     "flags": "--list-attachments --show-attachment=alpha",
     "status": 2,
     "stdout": "",
-    "stderr": "in.pdf has no embedded files\nqpdf: attachment alpha not found\n"
+    "stderr": "qpdf: attachment alpha not found\n"
   },
   {
     "name": "absent",
@@ -402,7 +402,7 @@
     "name": "empty-names",
     "flags": "--list-attachments",
     "status": 0,
-    "stdout": "aW4ucGRmIGhhcyBubyBlbWJlZGRlZCBmaWxlcwo=",
+    "stdout": "",
     "stderr": ""
   },
   {
@@ -424,7 +424,7 @@
     "flags": "--list-attachments --show-attachment=alpha",
     "status": 2,
     "stdout": "",
-    "stderr": "in.pdf has no embedded files\nqpdf: attachment alpha not found\n"
+    "stderr": "qpdf: attachment alpha not found\n"
   },
   {
     "name": "stream-value",

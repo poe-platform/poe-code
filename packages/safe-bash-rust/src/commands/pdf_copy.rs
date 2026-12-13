@@ -482,7 +482,18 @@ impl<'a> PageSource<'a> {
             }
         }
         if show.is_none() && listing.is_empty() {
-            listing = format!("{input} has no embedded files\n");
+            let tree = self
+                .catalog
+                .get(b"Names")
+                .and_then(|v| self.objects.lookup_value(v))
+                .and_then(|(_, names)| {
+                    names
+                        .get(b"EmbeddedFiles")
+                        .and_then(|v| self.objects.lookup_value(v))
+                });
+            if !matches!(tree, Some((_, Value::Dict(_)))) {
+                listing = format!("{input} has no embedded files\n");
+            }
         }
         Some(show.is_none().then_some(listing))
     }

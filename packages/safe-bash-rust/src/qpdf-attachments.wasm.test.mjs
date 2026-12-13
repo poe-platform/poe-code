@@ -98,3 +98,21 @@ test("qpdf attachment object-read errors remain errors", async () => {
     assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"), new Uint8Array(bytes));
   } finally {await bash.dispose();}
 });
+
+// QPDF 12.4.2: add payload 00ff0a under key k, then remove k. Retain
+// the exact native bytes so listing is tested independently of our writer.
+for (const [name, stdout] of [["base", "in.pdf has no embedded files\n"], ["attached", "k -> 7,0\n"], ["emptied", ""]]) {
+  test(`qpdf lists native ${name} attachment tree`, async () => {
+    const bytes = readFileSync(new URL(`../tests/fixtures/qpdf-attachment-${name}.pdf`, import.meta.url));
+    const bash = await createRustWasmBash({forceNative: true, cwd: "/", files: {"/in.pdf": bytes}});
+    try {
+      const listing = await bash.exec("qpdf in.pdf --list-attachments");
+      assert.deepEqual([listing.exitCode, listing.stdout, listing.stderr], [0, stdout, ""]);
+      const shown = await bash.exec("qpdf in.pdf --show-attachment=k");
+      assert.deepEqual([shown.exitCode, Buffer.from(shown.stdoutBytes), shown.stderr], name === "attached"
+        ? [0, Buffer.from([0, 255, 10]), ""]
+        : [2, Buffer.alloc(0), "qpdf: attachment k not found\n"]);
+      assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"), new Uint8Array(bytes));
+    } finally {await bash.dispose();}
+  });
+}

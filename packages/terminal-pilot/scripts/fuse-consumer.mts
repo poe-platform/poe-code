@@ -3,7 +3,11 @@ import {
   createMemoryFuseFileSystem, FsError, mkdirFusePath, readFuseFile, writeFuseFile
 } from "@poe-platform/safe-fs/core";
 import { createMemoryFs } from "toolcraft/testing";
+import { defineGroup } from "toolcraft";
 import { install, uninstall, type TerminalPilotCommandServices } from "terminal-pilot/commands";
+
+const installerCommands = defineGroup({ name: "terminal-pilot", children: [install, uninstall] });
+assert.deepEqual(installerCommands.children.map(command => command.name), ["install", "uninstall"]);
 
 const fs = createMemoryFuseFileSystem();
 const handlerFs = createMemoryFs();

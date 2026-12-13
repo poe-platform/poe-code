@@ -59,3 +59,21 @@ it("terminal-pilot copies fonts from the installed terminal-png package", async 
   await expect(state.fs.readFile(path.join(pilot, "assets/font.ttf"), "utf8"))
     .resolves.toBe("published-font");
 });
+
+it("leaves Toolcraft commands attached to the installed Toolcraft runtime", async () => {
+  await state.fs.writeFile(path.join(root, "package.json"), JSON.stringify({
+    workspaces: ["packages/terminal-pilot", "packages/toolcraft"]
+  }));
+  const manifest = JSON.parse(await state.fs.readFile(path.join(pilot, "package.json"), "utf8"));
+  manifest.dependencies.toolcraft = "^1.0.0";
+  await state.fs.writeFile(path.join(pilot, "package.json"), JSON.stringify(manifest));
+  await state.fs.mkdir(path.join(root, "packages/toolcraft"), { recursive: true });
+  await state.fs.writeFile(path.join(root, "packages/toolcraft/package.json"), JSON.stringify({
+    name: "toolcraft", exports: { ".": { import: "./dist/index.js" }, "./cli": { import: "./dist/cli.js" } }
+  }));
+  await import("../packages/terminal-pilot/scripts/build.mjs");
+  const graph = state.builds[0]!;
+  expect(graph.external).toContain("toolcraft");
+  expect(graph.alias).not.toHaveProperty("toolcraft");
+  expect(graph.alias).not.toHaveProperty("toolcraft/cli");
+});

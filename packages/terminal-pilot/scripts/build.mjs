@@ -34,6 +34,8 @@ for (const dir of workspaceDirs.filter((d) => d.isDirectory())) {
     throw error;
   }
   const pkg = JSON.parse(pkgContents);
+  // Public commands must share Toolcraft's command metadata symbols with consumers.
+  if (pkg.name === "toolcraft") continue;
   workspacePackageNames.add(pkg.name);
   workspaceAliases[pkg.name] = path.join(packagesDir, dir.name, "src");
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
-import { PdfDocument, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
+import { CosByteLexer, dictGet, parseContentOperators, PdfDocument, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
@@ -28,7 +28,22 @@ async function convert(input: Uint8Array, route: typeof routes[number]) {
     assert.deepEqual(await readFuseFile(fs, "/doc.docx"), original);
     const retained = route === "file" || route === "command";
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), retained ? ["doc.docx", "doc.pdf"] : ["doc.docx"]);
-    return PdfDocument.load(retained ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!);
+    const pdf = PdfDocument.load(retained ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!);
+    const streams = Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).getRawContentStream());
+    for (const {value} of pdf.cos.objects.values()) {
+      if (value.kind !== "stream") continue;
+      const subtype = dictGet(value.dict, "Subtype");
+      if (subtype?.kind === "name" && subtype.decoded === "Form") streams.push(pdf.cos.decodeStream(value));
+    }
+    for (const bytes of streams) {
+      const lexer = new CosByteLexer(bytes), operators: string[] = [];
+      for (let token = lexer.nextToken(); token; token = lexer.nextToken()) {
+        if (token.kind === "keyword") operators.push(token.value);
+      }
+      // The content parser repairs fused operators; raw tokens must already be valid.
+      assert.deepEqual(operators, [...parseContentOperators(bytes)].map(command => command.operator), "PDF operators have valid token boundaries");
+    }
+    return pdf;
   } finally { await fs.destroy(); }
 }
 

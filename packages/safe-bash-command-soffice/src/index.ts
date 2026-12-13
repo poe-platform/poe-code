@@ -1328,7 +1328,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const page = doc.addPage([width, height]);
     if (pageBackground) page.drawRect({x: 0, y: 0, width, height,
       fill: rgb(Number.parseInt(pageBackground.slice(0, 2), 16) / 255, Number.parseInt(pageBackground.slice(2, 4), 16) / 255, Number.parseInt(pageBackground.slice(4, 6), 16) / 255)});
-    for (const line of docxPageBorderLines(pageBorders, width, height, currentSize.margins ?? stories?.margins)) page.drawLine(line);
+    for (const line of docxPageBorderLines(pageBorders, width, height, currentSize.margins ?? stories?.margins)) {
+      const content = page.getContentAst();
+      content.push({kind: "graphics-group", ops: [
+        {kind: "state-op", operator: "RG", operands: [line.stroke.r, line.stroke.g, line.stroke.b].map(value => cosNumber(value))},
+        {kind: "state-op", operator: "w", operands: [cosNumber(line.strokeWidth)]},
+        {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
+        {kind: "state-op", operator: "d", operands: [{kind: "array", items: line.dashArray.map(value => cosNumber(value))}, cosNumber(0)]},
+        {kind: "path-op", paint: "S", segments: [{kind: "move", x: line.x1, y: line.y1}, {kind: "line", x: line.x2, y: line.y2}]}
+      ]});
+      page.setContentAst(content);
+    }
     return page;
   };
   let page = addPage();

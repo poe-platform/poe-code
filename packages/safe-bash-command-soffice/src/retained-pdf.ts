@@ -261,7 +261,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     await finishColumnNotes();
     for (const line of docxPageBorderLines(text.pageBorders, width, height, currentSize.margins ?? stories?.margins)) {
       signal.throwIfAborted();
-      await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
+      await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n0 J\n[${line.dashArray.join(" ")}] 0 d\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
     }
     await pageNumbers.set(BigInt(page), BigInt(pageNumber));
     await pageNumberFormats.set(BigInt(page), BigInt(Math.max(0, docxPageNumberFormats.indexOf(pageNumberFormat))));

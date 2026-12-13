@@ -1,7 +1,7 @@
 import { docxTableBorder } from "./docx-table-borders.js";
 
 export const docxPageEdges = ["top", "left", "bottom", "right"] as const;
-export type DocxPageBorders = Partial<Record<typeof docxPageEdges[number], {width: number; color: string; space: number}>> & {offsetFrom?: "page" | "text"; bounds?: Record<typeof docxPageEdges[number], number>};
+export type DocxPageBorders = Partial<Record<typeof docxPageEdges[number], {width: number; color: string; space: number; style?: NonNullable<ReturnType<typeof docxTableBorder>>["style"]}>> & {offsetFrom?: "page" | "text"; bounds?: Record<typeof docxPageEdges[number], number>};
 
 export function validateDocxPageBorders(offset: string | undefined, display: string | undefined): "page" | "text" {
   if ((offset !== undefined && offset !== "page" && offset !== "text") || (display !== undefined && display !== "allPages"))
@@ -36,11 +36,24 @@ export function* docxPageBorderLines(borders: DocxPageBorders | undefined, width
     const horizontal = edge === "top" || edge === "bottom";
     const x = edge === "left" ? left + border.width / 2 : right - border.width / 2;
     const y = edge === "top" ? top - border.width / 2 : bottom + border.width / 2;
+    let x1 = horizontal ? left : x, x2 = horizontal ? right : x;
+    let y1 = horizontal ? y : bottom + (borders.bounds ? 0 : borders.bottom?.width ?? 0);
+    let y2 = horizontal ? y : top - (borders.bounds ? 0 : borders.top?.width ?? 0);
+    const dotted = border.style === "dotted";
+    // Writer starts each dotted edge at phase zero, clockwise, with inclusive
+    // twip bounds on the right and bottom. Vertical dots reach the corners.
+    if (dotted) {
+      if (edge === "top") x2 -= 0.05;
+      else if (edge === "bottom") { x1 = right - 0.05; x2 = left; y1 = y2 = y + 0.05; }
+      else {
+        y1 = edge === "left" ? bottom + 0.05 : top;
+        y2 = edge === "left" ? top : bottom + 0.05;
+        if (edge === "right") x1 = x2 = x - 0.05;
+      }
+    }
     yield {
-      x1: horizontal ? left : x, x2: horizontal ? right : x,
-      y1: horizontal ? y : bottom + (borders.bounds ? 0 : borders.bottom?.width ?? 0),
-      y2: horizontal ? y : top - (borders.bounds ? 0 : borders.top?.width ?? 0),
-      strokeWidth: border.width,
+      x1, x2, y1, y2,
+      strokeWidth: border.width, dashArray: dotted ? [0.5, 1] : [],
       stroke: {r: parseInt(border.color.slice(0, 2), 16) / 255, g: parseInt(border.color.slice(2, 4), 16) / 255, b: parseInt(border.color.slice(4, 6), 16) / 255}
     };
   }

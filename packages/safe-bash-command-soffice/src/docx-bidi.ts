@@ -1,3 +1,4 @@
+import {docxMathSize} from "./docx-math.js";
 import {sameRunBorder, type DocxRunBorder} from "./docx-run-border.js";
 import {docxFitSpacing} from "./docx-run-size.js";
 import {docxFontHeight, docxParagraphAscent, docxScript} from "./docx-font-height.js";
@@ -58,7 +59,7 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
+export function docxBidiText<T extends Pick<Style, "math" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
   let needed = direction === "rtl";
   for (const char of text) if (isComplexScript(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
   if (!needed) return undefined;
@@ -74,7 +75,7 @@ export function docxBidiText<T extends Pick<Style, "border" | "start" | "length"
     const cp = text.codePointAt(i)!, char = String.fromCodePoint(cp);
     while (styles[styleIndex] && styles[styleIndex]!.start + styles[styleIndex]!.length <= byte) styleIndex++;
     const style = styles[styleIndex] && styles[styleIndex]!.start <= byte ? styles[styleIndex] : undefined;
-    if (cp === 0xfffc && style?.image) {
+    if (cp === 0xfffc && (style?.image || style?.math)) {
       indices.set(byte, rendered.length);
       byteOffsets.push(byte);
       selected.push({style, size: style.size ?? (heading ? 18 : 11), skew: 0, complexScript: false});
@@ -112,13 +113,18 @@ export function docxBidiText<T extends Pick<Style, "border" | "start" | "length"
   const embedding = bidi.getEmbeddingLevels(text, direction);
   byteOffsets[text.length] = byte; indices.set(byte, text.length);
   const shape = (first: number, end: number) => {
-    const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number; border?: DocxShapedBorder; image?: NonNullable<T["image"]>}[] = [];
+    const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number; border?: DocxShapedBorder; image?: NonNullable<T["image"]>; math?: NonNullable<T["math"]>}[] = [];
     for (let start = first; start < end;) {
       signal.throwIfAborted();
       const {font, style, size, skew} = selected[start]!;
       if (!font && style?.image) {
         const image = style.image;
         runs.push({first: start, end: start + 1, glyphs: [], width: image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0), image});
+        start++;
+        continue;
+      }
+      if (!font && style?.math) {
+        runs.push({first: start, end: start + 1, glyphs: [], width: style.math.width * docxMathSize, math: style.math});
         start++;
         continue;
       }
@@ -194,7 +200,7 @@ export function docxBidiText<T extends Pick<Style, "border" | "start" | "length"
   };
   const widths = new Map<number, number>();
   for (const run of shape(0, text.length)) {
-    if (run.image) widths.set(byteOffsets[run.first]!, run.width);
+    if (run.image || run.math) widths.set(byteOffsets[run.first]!, run.width);
     for (const glyph of run.glyphs) widths.set(byteOffsets[glyph.index]!, (widths.get(byteOffsets[glyph.index]!) ?? 0) + glyph.advance);
   }
   return {
@@ -212,6 +218,7 @@ export function docxBidiText<T extends Pick<Style, "border" | "start" | "length"
       let width = 0;
       const borders: DocxShapedBorder[] = [];
       const images: {image: NonNullable<T["image"]>; x: number; index: number; advance: number}[] = [];
+      const equations: {math: NonNullable<T["math"]>; x: number; index: number; advance: number}[] = [];
       const order = Array.from({length: end - first}, (_, i) => first + i);
       for (const [a, b] of bidi.getReorderSegments(text, embedding, first, end - 1)) {
         for (let i = a!, j = b!; i < j; i++, j--) [order[i - first], order[j - first]] = [order[j - first]!, order[i - first]!];
@@ -221,6 +228,7 @@ export function docxBidiText<T extends Pick<Style, "border" | "start" | "length"
         if (seen.has(run)) continue;
         seen.add(run);
         for (const glyph of run.glyphs) if (glyph.index < logicalEnd) glyphs.push({...glyph, x: glyph.x + width});
+        if (run.math) equations.push({math: run.math, x: width, index: run.first, advance: run.width});
         if (run.image) images.push({image: run.image, x: width, index: run.first, advance: run.width});
         if (run.border) borders.push({...run.border, left: run.border.left + width, right: run.border.right + width});
         width += run.width;
@@ -235,8 +243,8 @@ export function docxBidiText<T extends Pick<Style, "border" | "start" | "length"
         const logical = text.slice(i ? glyph.index : first, glyphs[i + 1]?.index ?? logicalEnd).replaceAll("\ufffc", "");
         if (logical !== glyph.unicode) glyph.actualText = logical;
       }
-      const anchors = [...glyphs, ...images].sort((a, b) => a.index - b.index);
-      return {text: text.slice(first, logicalEnd).replaceAll("\ufffc", ""), glyphs, images, borders, width,
+      const anchors = [...glyphs, ...images, ...equations].sort((a, b) => a.index - b.index);
+      return {text: text.slice(first, logicalEnd).replaceAll("\ufffc", ""), glyphs, images, equations, borders, width,
         anchor(byte: number) {
           let previous: typeof anchors[number] | undefined;
           for (const glyph of anchors) {

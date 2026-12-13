@@ -46,7 +46,7 @@ import { docxRunUnderline, docxRunUnderlineColor, waveUnderlineRanges, wordUnder
 import { docxSmallCaps } from "./docx-small-caps.js";
 import { docxCharacterSpacing, docxRunSize, docxRunWidth, docxRunPosition } from "./docx-run-size.js";
 import { docxColumnTextWidth, wrapDocxColumnText } from "./docx-columns.js";
-import { docxMathBox, docxMathFont, docxMathSize, docxMathRise } from "./docx-math.js";
+import { docxMathBox, docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
 import { docxRunHighlight } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
 import { docxRunColor } from "./docx-color.js";
@@ -1424,6 +1424,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         if (shaped) {
           ascent = 0; descent = 0; natural = 0; covered = end;
+          for (const {math} of shaped.equations) {
+            const rise = docxMathRise(math, textAscent, textDescent);
+            ascent = Math.max(ascent, textAscent + ascentOffset, math.ascent * docxMathSize + rise);
+            descent = Math.max(descent, textDescent, math.descent * docxMathSize - rise);
+            natural = Math.max(natural, textAscent + textDescent, (math.ascent + math.descent) * docxMathSize);
+          }
           for (const glyph of shaped.glyphs) {
             const emphasis = glyph.style?.emphasis ? docxEmphasisMetrics(glyph.style.emphasis, glyph.size, false, false, undefined, glyph.font) : undefined;
             const a = emphasis?.ascent ?? docxParagraphAscent(glyph.size, false, false, undefined, glyph.font);
@@ -1504,7 +1510,31 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const gaps = line.split(" ").length - 1;
         const wordSpacing = alignment === "both" && gaps && lineIndex < lines.length - 1 && !(manualBreaks.has(lineIndex) && block.doNotExpandShiftReturn) && !line.includes("\t")
           ? Math.max(0, lineWidth(lineIndex === 0) - (block.endnoteSeparator === undefined ? justificationWidth : Math.round(justificationWidth * 20) / 20)) / gaps : 0;
-        if (shaped) { drawDocxBidiLine(doc, page, shaped, lineLeft, y); offset = end; }
+        const paintMath = (math: DocxMathBox, x: number) => {
+          const mathY = y + docxMathRise(math, textAscent, textDescent);
+          for (const run of math.runs) {
+            page.drawText(run.text, {x: x + run.x * docxMathSize, y: mathY + run.y * docxMathSize, size: run.size * docxMathSize, font: runFont(run.symbol ? docxMathSymbolFont() : docxMathFont, false, run.italic, run.text), color});
+            if (run.scaleX !== undefined) {
+              const content = page.getContentAst(), drawing = content.pop()!;
+              const origin = x + run.x * docxMathSize;
+              content.push({kind: "graphics-group", ops: [
+                {kind: "state-op", operator: "cm", operands: [run.scaleX, 0, 0, 1, origin * (1 - run.scaleX), 0].map(value => cosNumber(value))}, drawing
+              ]});
+              page.setContentAst(content);
+            }
+            if (run.actualText) {
+              const content = page.getContentAst(), drawing = content.pop()!;
+              content.push({kind: "marked-content", tag: "Span", properties: cosDict({ActualText: cosString(run.actualText)}), children: [drawing]});
+              page.setContentAst(content);
+            }
+          }
+          for (const bar of math.bars) page.drawLine({x1: x + bar.x * docxMathSize, x2: x + (bar.x + bar.width) * docxMathSize, y1: mathY + bar.y * docxMathSize, y2: mathY + (bar.y + (bar.rise ?? 0)) * docxMathSize, stroke: color, strokeWidth: docxMathSize * (bar.thickness ?? 0.045)});
+        };
+        if (shaped) {
+          drawDocxBidiLine(doc, page, shaped, lineLeft, y);
+          for (const object of shaped.equations) paintMath(object.math, lineLeft + object.x);
+          offset = end;
+        }
         else if (!styles.length && !tabStops && !wordSpacing) page.drawText(line, {x: lineLeft, y, size, font, color});
         else {
           const display = line === "\ufffc" && equations[0]?.display ? equations[0] : undefined;
@@ -1678,24 +1708,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 }
                 x += width + (margins?.left ?? 0) + (margins?.right ?? 0);
               } else if (active?.math) {
-                const mathY = y + docxMathRise(active.math, textAscent, textDescent);
-                for (const run of active.math.runs) {
-                  page.drawText(run.text, {x: x + run.x * runSize, y: mathY + run.y * runSize, size: run.size * runSize, font: runFont(run.symbol ? docxMathSymbolFont() : docxMathFont, false, run.italic, run.text), color});
-                  if (run.scaleX !== undefined) {
-                    const content = page.getContentAst(), drawing = content.pop()!;
-                    const origin = x + run.x * runSize;
-                    content.push({kind: "graphics-group", ops: [
-                      {kind: "state-op", operator: "cm", operands: [run.scaleX, 0, 0, 1, origin * (1 - run.scaleX), 0].map(value => cosNumber(value))}, drawing
-                    ]});
-                    page.setContentAst(content);
-                  }
-                  if (run.actualText) {
-                    const content = page.getContentAst(), drawing = content.pop()!;
-                    content.push({kind: "marked-content", tag: "Span", properties: cosDict({ActualText: cosString(run.actualText)}), children: [drawing]});
-                    page.setContentAst(content);
-                  }
-                }
-                for (const bar of active.math.bars) page.drawLine({x1: x + bar.x * runSize, x2: x + (bar.x + bar.width) * runSize, y1: mathY + bar.y * runSize, y2: mathY + (bar.y + (bar.rise ?? 0)) * runSize, stroke: color, strokeWidth: runSize * (bar.thickness ?? 0.045)});
+                paintMath(active.math, x);
                 x += active.math.width * runSize;
               } else {
                 const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;

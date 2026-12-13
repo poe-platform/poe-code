@@ -1516,6 +1516,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           await pdf.append("BT\n");
         }
+        if (shaped.equations.length) {
+          await pdf.append("ET\n");
+          for (const {math, x} of shaped.equations) {
+            await paintMath(math, lineLeft + x, y + docxMathRise(math, textAscent, textDescent), defaultPaint);
+          }
+          await pdf.append("BT\n");
+        }
         const last = Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)));
         while (bookmark && !bookmark.done && bookmark.value.offset <= last) {
           x = lineLeft + shaped.anchor(bookmark.value.offset);

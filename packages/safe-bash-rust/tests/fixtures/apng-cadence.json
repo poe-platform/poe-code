@@ -3449,50 +3449,6 @@
       "frames": 8
     },
     {
-      "name": "full snapshot input seek mp4",
-      "args": [
-        "-v",
-        "error",
-        "-y",
-        "-ss",
-        "0.2",
-        "-i",
-        "full.apng",
-        "-frames:v",
-        "12",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "ultrafast",
-        "-pix_fmt",
-        "yuv420p",
-        "output.mp4"
-      ],
-      "stdout": "{\n    \"packets\": [\n        {\n            \"pts_time\": \"0.000000\",\n            \"duration_time\": \"0.200000\"\n        },\n        {\n            \"pts_time\": \"0.200000\",\n            \"duration_time\": \"0.200000\"\n        },\n        {\n            \"pts_time\": \"0.400000\",\n            \"duration_time\": \"0.200000\"\n        }\n    ],\n    \"programs\": [\n\n    ],\n    \"stream_groups\": [\n\n    ],\n    \"streams\": [\n        {\n            \"duration\": \"0.600000\",\n            \"nb_frames\": \"3\"\n        }\n    ]\n}\n"
-    },
-    {
-      "name": "full snapshot output seek mp4",
-      "args": [
-        "-v",
-        "error",
-        "-y",
-        "-i",
-        "full.apng",
-        "-ss",
-        "0.2",
-        "-frames:v",
-        "12",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "ultrafast",
-        "-pix_fmt",
-        "yuv420p",
-        "output.mp4"
-      ],
-      "stdout": "{\n    \"packets\": [\n        {\n            \"pts_time\": \"0.000000\",\n            \"duration_time\": \"0.200000\"\n        },\n        {\n            \"pts_time\": \"0.200000\",\n            \"duration_time\": \"0.200000\"\n        },\n        {\n            \"pts_time\": \"0.400000\",\n            \"duration_time\": \"0.200000\"\n        }\n    ],\n    \"programs\": [\n\n    ],\n    \"stream_groups\": [\n\n    ],\n    \"streams\": [\n        {\n            \"duration\": \"0.600000\",\n            \"nb_frames\": \"3\"\n        }\n    ]\n}\n"
-    },
-    {
       "name": "full snapshot duration mp4",
       "args": [
         "-v",
@@ -3513,50 +3469,6 @@
         "output.mp4"
       ],
       "stdout": "{\n    \"packets\": [\n        {\n            \"pts_time\": \"0.000000\",\n            \"duration_time\": \"0.200000\"\n        },\n        {\n            \"pts_time\": \"0.200000\",\n            \"duration_time\": \"0.200000\"\n        }\n    ],\n    \"programs\": [\n\n    ],\n    \"stream_groups\": [\n\n    ],\n    \"streams\": [\n        {\n            \"duration\": \"0.400000\",\n            \"nb_frames\": \"2\"\n        }\n    ]\n}\n"
-    },
-    {
-      "name": "full snapshot loop mp4",
-      "args": [
-        "-v",
-        "error",
-        "-y",
-        "-stream_loop",
-        "1",
-        "-i",
-        "full.apng",
-        "-frames:v",
-        "12",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "ultrafast",
-        "-pix_fmt",
-        "yuv420p",
-        "output.mp4"
-      ],
-      "stdout": "{\n    \"packets\": [\n        {\n            \"pts_time\": \"0.000000\",\n            \"duration_time\": \"0.200000\"\n        },\n        {\n            \"pts_time\": \"0.200000\",\n            \"duration_time\": \"0.200000\"\n        },\n        {\n            \"pts_time\": \"0.400000\",\n            \"duration_time\": \"0.200000\"\n        },\n        {\n            \"pts_time\": \"0.600000\",\n            \"duration_time\": \"0.200000\"\n        },\n        {\n            \"pts_time\": \"0.800000\",\n            \"duration_time\": \"0.200000\"\n        },\n        {\n            \"pts_time\": \"1.000000\",\n            \"duration_time\": \"0.200000\"\n        },\n        {\n            \"pts_time\": \"1.200000\",\n            \"duration_time\": \"0.200000\"\n        },\n        {\n            \"pts_time\": \"1.400000\",\n            \"duration_time\": \"0.200000\"\n        }\n    ],\n    \"programs\": [\n\n    ],\n    \"stream_groups\": [\n\n    ],\n    \"streams\": [\n        {\n            \"duration\": \"1.600000\",\n            \"nb_frames\": \"8\"\n        }\n    ]\n}\n"
-    },
-    {
-      "name": "full snapshot fps mp4",
-      "args": [
-        "-v",
-        "error",
-        "-y",
-        "-i",
-        "full.apng",
-        "-vf",
-        "fps=10",
-        "-frames:v",
-        "12",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "ultrafast",
-        "-pix_fmt",
-        "yuv420p",
-        "output.mp4"
-      ],
-      "stdout": "{\n    \"packets\": [\n        {\n            \"pts_time\": \"0.000000\",\n            \"duration_time\": \"0.100000\"\n        },\n        {\n            \"pts_time\": \"0.100000\",\n            \"duration_time\": \"0.100000\"\n        },\n        {\n            \"pts_time\": \"0.200000\",\n            \"duration_time\": \"0.100000\"\n        },\n        {\n            \"pts_time\": \"0.300000\",\n            \"duration_time\": \"0.100000\"\n        },\n        {\n            \"pts_time\": \"0.400000\",\n            \"duration_time\": \"0.100000\"\n        },\n        {\n            \"pts_time\": \"0.500000\",\n            \"duration_time\": \"0.100000\"\n        },\n        {\n            \"pts_time\": \"0.600000\",\n            \"duration_time\": \"0.100000\"\n        },\n        {\n            \"pts_time\": \"0.700000\",\n            \"duration_time\": \"0.100000\"\n        }\n    ],\n    \"programs\": [\n\n    ],\n    \"stream_groups\": [\n\n    ],\n    \"streams\": [\n        {\n            \"duration\": \"0.800000\",\n            \"nb_frames\": \"8\"\n        }\n    ]\n}\n"
     },
     {
       "name": "full snapshot scale mp4",

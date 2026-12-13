@@ -34,6 +34,69 @@ function refusal(result: ShellResult, stderr: string, exitCode = 2, stdout = "")
   assert.equal(result.stderr, stderr);
 }
 
+test("memory: cancellation interrupts actual blocked command pipeline", options, async () => {
+  await withFixture("memory", async ({ exec, shell, dispatched }) => {
+    const controller = new AbortController();
+    const reason = new Error("adapter-tools deterministic cancellation");
+    let entered!: () => void;
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    let dispatchReady!: () => void;
+    const ready = new Promise<void>(resolve => { dispatchReady = resolve; });
+    const pipelineCommands = new Set(["cat", "gzip", "sha256sum"]);
+    shell.use(async (context, next) => {
+      pipelineCommands.delete(context.command);
+      if (pipelineCommands.size === 0) dispatchReady();
+      return next();
+    });
+    let returned = false;
+    const stdin: ByteSource = {
+      [Symbol.asyncIterator]() {
+        return {
+          next() {
+            entered();
+            return new Promise<IteratorResult<Uint8Array>>((_resolve, reject) => {
+              if (controller.signal.aborted) reject(controller.signal.reason);
+              else controller.signal.addEventListener("abort", () => reject(controller.signal.reason), { once: true });
+            });
+          },
+          async return() { returned = true; return { done: true, value: undefined }; },
+        };
+      },
+    };
+    const timer = setTimeout(() => controller.abort(new Error("cancellation readiness deadline")), 3000);
+    try {
+      const task = exec("cat | gzip -c | sha256sum", { stdin, signal: controller.signal });
+      const rejection = assert.rejects(task, error => error === reason);
+      void rejection.catch(() => {});
+      await Promise.race([Promise.all([started, ready]), task]);
+      controller.abort(reason);
+      await rejection;
+      assert.equal(returned, true, "caller iterator released");
+      assert.ok(dispatched.includes("cat"));
+      assert.ok(dispatched.includes("gzip"));
+      assert.ok(dispatched.includes("sha256sum"));
+      const before = dispatched.length;
+      await assert.rejects(exec("cat payload.bin", { signal: controller.signal }), error => error === reason);
+      assert.equal(dispatched.length, before, "pre-aborted execution dispatches nothing");
+    } finally {
+      clearTimeout(timer);
+      controller.abort(reason);
+    }
+    success(await exec("cat", { stdin: original }), original);
+  });
+});
+
+test("memory: unknown commands and invalid command arguments", options, async () => {
+  await withFixture("memory", async ({ exec }) => {
+    const unknown = await exec("adapter_tools_nonexistent_command");
+    assert.equal(unknown.exitCode, 127);
+    assert.match(unknown.stderr, /not found/);
+    const invalid = await exec("rg '[' src/tasks.txt");
+    assert.equal(invalid.exitCode, 2);
+    assert.notEqual(invalid.stderr, "");
+  });
+});
+
 for (const backend of writableAdapters) {
   const profile = profiles[backend];
   const patchStatus = backend === "s3" ? "patching file target.txt\n" : "";
@@ -195,7 +258,7 @@ for (const backend of writableAdapters) {
     });
   });
 
-  test(`${backend}: missing paths, stderr redirection and command errors`, options, async () => {
+  test(`${backend}: missing paths and stderr redirection`, options, async () => {
     await withFixture(backend, async ({ exec, fs }) => {
       const missing = await exec("cat missing.txt 2> error.log");
       assert.equal(missing.exitCode, 1);
@@ -208,64 +271,6 @@ for (const backend of writableAdapters) {
       assert.equal(redirect.stdout, "");
       assert.equal(redirect.stderr, "shell: line 1: missing.txt: No such file or directory\n");
       assert.deepEqual(await snapshotTree(fs), beforeRedirect, "missing input redirect preserves namespace and bytes");
-      const unknown = await exec("adapter_tools_nonexistent_command");
-      assert.equal(unknown.exitCode, 127);
-      assert.match(unknown.stderr, /not found/);
-      const invalid = await exec("rg '[' src/tasks.txt");
-      assert.equal(invalid.exitCode, 2);
-      assert.notEqual(invalid.stderr, "");
-    });
-  });
-
-  test(`${backend}: cancellation interrupts actual blocked command pipeline`, options, async () => {
-    await withFixture(backend, async ({ exec, shell, dispatched }) => {
-      const controller = new AbortController();
-      const reason = new Error("adapter-tools deterministic cancellation");
-      let entered!: () => void;
-      const started = new Promise<void>(resolve => { entered = resolve; });
-      let dispatchReady!: () => void;
-      const ready = new Promise<void>(resolve => { dispatchReady = resolve; });
-      const pipelineCommands = new Set(["cat", "gzip", "sha256sum"]);
-      shell.use(async (context, next) => {
-        pipelineCommands.delete(context.command);
-        if (pipelineCommands.size === 0) dispatchReady();
-        return next();
-      });
-      let returned = false;
-      const stdin: ByteSource = {
-        [Symbol.asyncIterator]() {
-          return {
-            next() {
-              entered();
-              return new Promise<IteratorResult<Uint8Array>>((_resolve, reject) => {
-                if (controller.signal.aborted) reject(controller.signal.reason);
-                else controller.signal.addEventListener("abort", () => reject(controller.signal.reason), { once: true });
-              });
-            },
-            async return() { returned = true; return { done: true, value: undefined }; },
-          };
-        },
-      };
-      const timer = setTimeout(() => controller.abort(new Error("cancellation readiness deadline")), 3000);
-      try {
-        const task = exec("cat | gzip -c | sha256sum", { stdin, signal: controller.signal });
-        const rejection = assert.rejects(task, error => error === reason);
-        void rejection.catch(() => {});
-        await Promise.race([Promise.all([started, ready]), task]);
-        controller.abort(reason);
-        await rejection;
-        assert.equal(returned, true, "caller iterator released");
-        assert.ok(dispatched.includes("cat"));
-        assert.ok(dispatched.includes("gzip"));
-        assert.ok(dispatched.includes("sha256sum"));
-        const before = dispatched.length;
-        await assert.rejects(exec("cat payload.bin", { signal: controller.signal }), error => error === reason);
-        assert.equal(dispatched.length, before, "pre-aborted execution dispatches nothing");
-      } finally {
-        clearTimeout(timer);
-        controller.abort(reason);
-      }
-      success(await exec("cat", { stdin: original }), original);
     });
   });
 

@@ -1,0 +1,50 @@
+[
+  {
+    "name": "empty-cell-font-next-arial-8-empty",
+    "nextRowBaseline": 91.5
+  },
+  {
+    "name": "empty-cell-font-next-arial-8-filled",
+    "nextRowBaseline": 91.5
+  },
+  {
+    "name": "empty-cell-font-next-arial-24-empty",
+    "nextRowBaseline": 109.9
+  },
+  {
+    "name": "empty-cell-font-next-arial-24-filled",
+    "nextRowBaseline": 109.9
+  },
+  {
+    "name": "empty-cell-font-next-times-8-empty",
+    "nextRowBaseline": 91.5
+  },
+  {
+    "name": "empty-cell-font-next-times-8-filled",
+    "nextRowBaseline": 91.5
+  },
+  {
+    "name": "empty-cell-font-next-times-24-empty",
+    "nextRowBaseline": 109.9
+  },
+  {
+    "name": "empty-cell-font-next-times-24-filled",
+    "nextRowBaseline": 109.9
+  },
+  {
+    "name": "empty-cell-font-next-courier-8-empty",
+    "nextRowBaseline": 91.35
+  },
+  {
+    "name": "empty-cell-font-next-courier-8-filled",
+    "nextRowBaseline": 91.35
+  },
+  {
+    "name": "empty-cell-font-next-courier-24-empty",
+    "nextRowBaseline": 109.5
+  },
+  {
+    "name": "empty-cell-font-next-courier-24-filled",
+    "nextRowBaseline": 109.5
+  }
+]

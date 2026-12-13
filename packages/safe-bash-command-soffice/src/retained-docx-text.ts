@@ -26,7 +26,7 @@ import { docxFontFamilies, docxRunFont, type DocxFontFamily } from "./docx-run-f
 import type { DocxIndent } from "./docx-indent.js";
 import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
 import { docxCharacterSpacing, docxRunSize, docxRunPosition, docxRunWidth } from "./docx-run-size.js";
-import { docxFontHeight, docxPosition, docxScript } from "./docx-font-height.js";
+import { docxFontHeight, docxParagraphAscent, docxPosition, docxScript } from "./docx-font-height.js";
 import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
 import { docxRunHighlight, docxNoteHighlightColors } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
@@ -1813,7 +1813,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
               const paragraphs = new RetainedSpans(storage, signal);
               const retainParagraph = async (paragraph: OfficeElement) => {
-                const span = await text(paragraph, true, paragraph, false, true), bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
+                const span = await text(paragraph, true, paragraph, false, true), bytes = new Uint8Array(128), view = new DataView(bytes.buffer);
                 const spacingIndex = BigInt(paragraph.first) * 4n;
                 [span.position, span.size, span.styles?.position ?? 0, span.styles?.size ?? 0,
                   Number(await paragraphProperties?.alignments.get(BigInt(paragraph.first)) ?? 0n),
@@ -1828,6 +1828,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const paragraphFamily = docxFontFamilies[Number(await fonts?.paragraphStyles.get(BigInt(paragraph.first * 3)) ?? 0n) - 1];
                 view.setFloat64(96, docxFontHeight(Number((paragraphRun >> 5n) & 2047n) / 2 || 11, Boolean(paragraphRun & 2n), Boolean(paragraphRun & 4n), paragraphFamily));
                 view.setFloat64(104, Number(await paragraphProperties?.directions.get(BigInt(paragraph.first)) ?? 0n));
+                const markRun = await runProperties?.runs.get(BigInt(paragraph.name.start)) ?? 0n;
+                const markFamily = docxFontFamilies[Number(await fonts?.runs.get(BigInt(paragraph.first * 3)) ?? 0n) - 1];
+                const markSize = Number((markRun >> 5n) & 2047n) / 2 || 11;
+                view.setFloat64(112, docxParagraphAscent(markSize, Boolean(markRun & 2n), Boolean(markRun & 4n), markFamily));
+                view.setFloat64(120, docxFontHeight(markSize, Boolean(markRun & 2n), Boolean(markRun & 4n), markFamily));
                 await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 return span;
               };

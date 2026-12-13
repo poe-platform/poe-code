@@ -765,9 +765,9 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       async *sourceParagraphs(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const position = Number(await cellParagraphs.get(BigInt(cell * 2))), size = Number(await cellParagraphs.get(BigInt(cell * 2 + 1)) ?? 0n);
-        for (let offset = 0; offset < size; offset += 112) {
+        for (let offset = 0; offset < size; offset += 128) {
           signal.throwIfAborted();
-          const bytes = await storage.read(position + offset, 112), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+          const bytes = await storage.read(position + offset, 128), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
           const before = view.getFloat64(56), after = view.getFloat64(64);
           const alignment = view.getFloat64(32), line = view.getFloat64(40), rule = view.getFloat64(48);
           const lineSpacing: DocxLineSpacing | undefined = line ? {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"} : undefined;
@@ -791,12 +791,12 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
             continue;
           }
           const left = view.getFloat64(72), right = view.getFloat64(80), available = Math.max(1, width - left - right);
-          const properties = await storage.read(paragraphPosition + offset / 96 * 112, 112);
+          const properties = await storage.read(paragraphPosition + offset / 96 * 128, 128);
           const spacing = new DataView(properties.buffer, properties.byteOffset, properties.length);
           const rule = spacing.getFloat64(48), before = spacing.getFloat64(56), after = spacing.getFloat64(64);
           paragraphTop += Math.max(previousAfter, before ? (before - 1) / 20 : 0);
           const bidi = await docxBidiParagraph(() => read(position, length), () => readStyles(stylePosition, styleSize, -trim), false, signal, spacing.getFloat64(104) ? "rtl" : "ltr");
-          const lines = new DocxCellLines(available, {line: spacing.getFloat64(40) || 240, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"}, spacing.getFloat64(96), view.getFloat64(88)), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+          const lines = new DocxCellLines(available, {line: spacing.getFloat64(40) || 240, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"}, spacing.getFloat64(96), view.getFloat64(88), {ascent: spacing.getFloat64(112), height: spacing.getFloat64(120)}), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
           const styles = readStyles(stylePosition, styleSize, -trim)[Symbol.asyncIterator]();
           let style = await styles.next(), cursor = 0, lineNumber = 0;
           const line = (span: ReturnType<DocxCellLines["finish"]>) => {

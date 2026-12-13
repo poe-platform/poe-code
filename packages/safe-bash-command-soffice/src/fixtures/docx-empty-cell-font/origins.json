@@ -1,0 +1,7 @@
+{
+  "reference": "LibreOffice WASM 24.8.8.0 (@matbee/libreoffice-converter 2.7.2)",
+  "libreofficeSource": "d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1",
+  "sourceRevision": "ec68508e0511210c96d35bba13ed7f9a3ffeeb7e",
+  "dependencyRevision": "45363cd37d67fe0649e423ea047246bf2a7331fa",
+  "description": "Paired empty and filled paragraphs in two cyan cells, Arial/Times New Roman/Courier New at 8/24pt, zero padding, 2pt minimum row height. Recorded next-row baselines measured from page top."
+}

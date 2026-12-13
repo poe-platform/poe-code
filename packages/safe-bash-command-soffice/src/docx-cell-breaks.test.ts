@@ -18,7 +18,10 @@ for (const trailing of [false, true]) it(`lays out cell breaks (${separator}, tr
     const a = glyphs.find(g => g.unicode === "A")!, b = glyphs.find(g => g.unicode === "B"), c = glyphs.find(g => g.unicode === "C")!, d = glyphs.find(g => g.unicode === "D")!;
     if (b) { assert.equal(a.baselineY - b.baselineY, 11.5 * lines); assert.equal(a.matrix[4], b.matrix[4]); }
     assert.equal(c.baselineY, a.baselineY);
-    assert.equal(a.baselineY - d.baselineY, 11.5 * (lines + 1));
+    // A new empty paragraph uses the default 11pt mark; a trailing break
+    // retains the preceding 10pt run's metrics.
+    const rowHeight = trailing && separator.startsWith("</w:r>") ? 11.5 + 12.65 : 11.5 * (lines + 1);
+    assert.ok(Math.abs(a.baselineY - d.baselineY - rowHeight) < 0.001);
     assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
   } finally { await fs.destroy(); }
 });

@@ -574,7 +574,13 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               const {alignment, spacing, direction, indent} = paragraphProperties(paragraph, listMarker?.(paragraph)?.definition, resolvedTable?.paragraphAlignments[rowIndex]?.[column], resolvedTable?.paragraphAfterSpacings[rowIndex]?.[column], resolvedTable?.paragraphBefore[rowIndex]?.[column], resolvedTable?.paragraphLineSpacing[rowIndex]?.[column], resolvedTable?.paragraphRightIndents[rowIndex]?.[column], resolvedTable?.paragraphHangingIndents[rowIndex]?.[column], resolvedTable?.paragraphLeftIndents[rowIndex]?.[column], resolvedTable?.paragraphFirstLineIndents[rowIndex]?.[column]);
               const paragraphIndent = docxIndent(indent?.[0], indent?.[1], indent?.[2], indent?.[3]);
               const font = styleFonts(paragraph, paragraph, resolvedTable?.bolds[rowIndex]?.[column], resolvedTable?.colors[rowIndex]?.[column], resolvedTable?.sizes[rowIndex]?.[column], resolvedTable?.italics[rowIndex]?.[column], resolvedTable?.strikes[rowIndex]?.[column]);
-              layout.push({left, top, direction, firstLine: paragraphIndent.firstLine, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex]?.[column])), ...(nested ? {} : {margins: [margins[0] + paragraphIndent.left, margins[1] + (paragraphIndent.right ?? 0)], alignment: alignment === "both" ? undefined : alignment,
+              const mark = paragraph.children.find(child => child.localName === "pPr") ?? paragraph;
+              const markSizeProperty = mark.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
+              const markSize = markSizeProperty ? attribute(markSizeProperty, "val") : undefined;
+              const size = markSize === undefined ? font.size ?? 11 : docxRunSize(markSize);
+              const family = fonts?.resolve(paragraph, mark, resolvedTable?.fonts[rowIndex]?.[column]);
+              const paragraphMarkMetrics = {ascent: docxParagraphAscent(size, font.bold, font.italic, family), height: docxFontHeight(size, font.bold, font.italic, family)};
+              layout.push({left, top, direction, paragraphMarkMetrics, firstLine: paragraphIndent.firstLine, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex]?.[column])), ...(nested ? {} : {margins: [margins[0] + paragraphIndent.left, margins[1] + (paragraphIndent.right ?? 0)], alignment: alignment === "both" ? undefined : alignment,
                 lineSpacing: docxLineSpacing(spacing[2], spacing[3]) ?? {line: 240, rule: "auto"}, before: docxParagraphSpacing(spacing[0]), after: docxParagraphSpacing(spacing[1])}), text: value.trim(),
                 styles: spans.slice(firstStyle).map(span => ({...span, start: span.start - first - trim, end: span.end - first - trim}))});
             }
@@ -2290,7 +2296,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           byteOffsets[index] = byte;
           const bidi = docxBidiText(paragraph.text, paragraph.styles.map(style => ({...style, start: byteOffsets[Math.max(0, style.start)]!, length: byteOffsets[Math.min(paragraph.text.length, style.end)]! - byteOffsets[Math.max(0, style.start)]!})), false, new AbortController().signal, paragraph.direction);
-          const lines = new DocxCellLines(available, paragraph.lineSpacing, paragraph.paragraphFontHeight, paragraph.firstLine), spans: ReturnType<DocxCellLines["finish"]>[] = [];
+          const lines = new DocxCellLines(available, paragraph.lineSpacing, paragraph.paragraphFontHeight, paragraph.firstLine, paragraph.paragraphMarkMetrics), spans: ReturnType<DocxCellLines["finish"]>[] = [];
           let position = 0, styleIndex = 0;
           for (const character of paragraph.text) {
             while (paragraph.styles[styleIndex] && paragraph.styles[styleIndex]!.end <= position) styleIndex++;

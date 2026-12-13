@@ -88,7 +88,7 @@ function document(suffix = "space", decoration = "single") {
   });
 }
 
-for (const decoration of ["single", "double"]) for (const route of routes) for (const suffix of ["space", "nothing", "tab"]) it(`preserves level inheritance, resets, multilevel counters and wrapping with ${decoration} ${suffix} (${route})`, async () => {
+for (const decoration of ["single", "double", "words"]) for (const route of routes) for (const suffix of ["space", "nothing", "tab"]) it(`preserves level inheritance, resets, multilevel counters and wrapping with ${decoration} ${suffix} (${route})`, async () => {
   const pdf = await convert(document(suffix, decoration), route), {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
   assert.equal(pdf.pageCount, 1);
   const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
@@ -104,7 +104,7 @@ for (const decoration of ["single", "double"]) for (const route of routes) for (
       return start.kind === "move" && (decoration === "double" ? [1.6, 3.4] : [2.2]).some(offset => Math.abs(start.y - (label[0]!.baselineY - offset)) < 0.001);
     });
     assert.equal(strokes.length > 0, index < 5);
-    const expectedEnd = suffix === "tab" && decoration === "double" ? line.find(g => g.unicode === "B")!.matrix[4] : label[0]!.matrix[4] + (label.length + Number(suffix === "space")) * 8.4;
+    const expectedEnd = suffix === "tab" && decoration === "double" ? line.find(g => g.unicode === "B")!.matrix[4] : label[0]!.matrix[4] + (label.length + Number(suffix === "space" && decoration !== "words")) * 8.4;
     for (const stroke of strokes) {
       const [start, end] = stroke.segments;
       assert.ok(start?.kind === "move" && end?.kind === "line");
@@ -126,8 +126,8 @@ for (const decoration of ["single", "double"]) for (const route of routes) for (
   }
 });
 
-for (const failure of ["input limit", "output limit", "cancel"] as const) it(`preserves underlined-list source and existing PDF on ${failure}`, async t => {
-  const input = document("space", "double"), previous = encode("saved PDF"), fs = createMemoryFuseFileSystem();
+for (const decoration of ["double", "words"]) for (const failure of ["input limit", "output limit", "cancel"] as const) it(`preserves ${decoration} underlined-list source and existing PDF on ${failure}`, async t => {
+  const input = document("space", decoration), previous = encode("saved PDF"), fs = createMemoryFuseFileSystem();
   const controller = new AbortController(), reason = new Error("cancel numbering underline");
   let cancelled = false;
   if (failure === "cancel") {
@@ -153,10 +153,11 @@ for (const failure of ["input limit", "output limit", "cancel"] as const) it(`pr
 
 // Compact measurements from the supplied LibreOffice WASM 24.8.8.0.0 PDFs
 // (@matbee/libreoffice-converter 2.7.2); no reference process runs in tests.
-const reference = JSON.parse(readFileSync(new URL("./fixtures/docx-list-double-underline/wasm.json", import.meta.url), "utf8")) as Record<string, {glyphs: [string, number, number, number][]; strokes: number[][]}>;
-for (const route of routes) for (const suffix of ["space", "tab", "nothing"]) it(`matches recorded double numbering paint and unchanged controls with ${suffix} (${route})`, async () => {
-  const load = (style: string) => new Uint8Array(readFileSync(new URL(`./fixtures/docx-list-double-underline/${style}-${suffix}.docx`, import.meta.url)));
-  const pdf = await convert(load("double"), route), page = pdf.getPage(0).evaluateDisplayList();
+for (const decoration of ["double", "words"]) for (const route of routes) for (const suffix of ["space", "tab", "nothing"]) it(`matches recorded ${decoration} numbering paint and unchanged controls with ${suffix} (${route})`, async () => {
+  const directory = decoration === "words" ? "docx-list-word-underline" : "docx-list-double-underline";
+  const reference = JSON.parse(readFileSync(new URL(`./fixtures/${directory}/wasm.json`, import.meta.url), "utf8")) as Record<string, {glyphs: [string, number, number, number][]; strokes: number[][]}>;
+  const load = (style: string) => new Uint8Array(readFileSync(new URL(`./fixtures/${directory}/${style}-${suffix}.docx`, import.meta.url)));
+  const pdf = await convert(load(decoration), route), page = pdf.getPage(0).evaluateDisplayList();
   for (const style of ["none", "single"]) {
     const control = (await convert(load(style), route)).getPage(0).evaluateDisplayList();
     assert.deepEqual(page.glyphs, control.glyphs, "decoration preserves every glyph and its layout");

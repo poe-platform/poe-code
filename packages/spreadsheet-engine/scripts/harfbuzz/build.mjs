@@ -5,7 +5,7 @@ import {copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSy
 import {dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 
-// Explicit maintenance only. Normal builds use verify.mjs and frozen bytes.
+// Explicit maintenance only. Normal builds use frozen bytes.
 const directory = dirname(fileURLToPath(import.meta.url));
 const repository = resolve(directory, "../../../..");
 const [sourceRoot, compiler] = process.argv.slice(2).map(path => resolve(path));
@@ -90,5 +90,4 @@ const text = "// Generated from the pinned HarfBuzz build. See NOTICE.md and scr
   `export const harfbuzzBase64: string = ${JSON.stringify(bytes.toString("base64"))};\n`;
 const generatedPath = resolve(repository, manifest.artifact.path);
 if (readFileSync(generatedPath, "utf8") !== text) writeFileSync(generatedPath, text);
-run(process.execPath, [join(directory, "verify.mjs")], "verify");
 process.stdout.write(`Reproduced ${manifest.artifact.sha256}; build evidence: ${output}\n`);

@@ -15954,7 +15954,7 @@ fn cmd_pr(
     };
 
     let long_opts = [
-        ("date-format", "\0"),
+        ("date-format", "D"),
         ("columns", "#"),
         ("pages", "p"),
         ("across", "a"),
@@ -16076,7 +16076,7 @@ fn cmd_pr(
                 continue;
             }
             accumulating = false;
-            let required = "\0#phlwWNo".contains(option);
+            let required = "D#phlwWNo".contains(option);
             let optional = "nseiS".contains(option);
             let mut value = attached.clone();
             if required || optional {
@@ -16128,7 +16128,7 @@ fn cmd_pr(
                         return err_out(&msg, 1);
                     }
                 }
-                '\0' => opts.date_format = value,
+                'D' => opts.date_format = value,
                 '#' => {
                     let v = value.unwrap_or_default();
                     match parse_pr_int(&v, 1, "invalid number of columns") {

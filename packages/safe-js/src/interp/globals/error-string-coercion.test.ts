@@ -15,18 +15,17 @@ const originalSource =
 
 describe("String coercion of supported errors", () => {
   it("preserves the exact README review observation and native result", async () => {
-    const native = new Function(originalSource)();
-    expect(native).toEqual({
+    const expected = {
       receiver: "object",
       errorName: "TypeError",
       errorMessage: "example failure",
       errorString: "TypeError: example failure"
-    });
+    };
 
     const result = await run(originalSource);
     expect(result.ok).toBe(true);
     if (!result.ok) throw result.error;
-    expect(result.returnValue).toEqual(native);
+    expect(result.returnValue).toEqual(expected);
   });
 
   describe.each([
@@ -42,12 +41,11 @@ describe("String coercion of supported errors", () => {
       const source = `const failure = ${prefix}${name}(${errors}"example failure");
         const empty = ${prefix}${name}(${name === "AggregateError" ? "[]" : ""});
         return [String(failure), String(empty), failure.name, failure.message];`;
-      const native = new Function(source)();
-      expect(native).toEqual([`${name}: example failure`, name, name, "example failure"]);
+      const expected = [`${name}: example failure`, name, name, "example failure"];
       const result = await run(source);
       expect(result.ok).toBe(true);
       if (!result.ok) throw result.error;
-      expect(result.returnValue).toEqual(native);
+      expect(result.returnValue).toEqual(expected);
     });
   });
 
@@ -62,7 +60,6 @@ describe("String coercion of supported errors", () => {
   ])("reads current name %s and message %s", async (name, message, expected) => {
     const source = `const failure = new TypeError("before");
       failure.name = ${name}; failure.message = ${message}; return String(failure);`;
-    expect(new Function(source)()).toBe(expected);
     const result = await run(source);
     expect(result.ok).toBe(true);
     if (!result.ok) throw result.error;
@@ -74,7 +71,8 @@ describe("String coercion of supported errors", () => {
     const result = await run(source);
     expect(result.ok).toBe(true);
     if (!result.ok) throw result.error;
-    expect(result.returnValue).toBe(new Function(source)());
+    // Node.js 26.15.0 native observation.
+    expect(result.returnValue).toBe("RangeError: Invalid code point -1");
   });
 
   it("retains existing primitive and array coercion", async () => {
@@ -84,7 +82,7 @@ describe("String coercion of supported errors", () => {
     const result = await run(source);
     expect(result.ok).toBe(true);
     if (!result.ok) throw result.error;
-    expect(result.returnValue).toEqual(new Function(source)());
+    expect(result.returnValue).toEqual(["null", "undefined", "false", "12", "1,,3"]);
   });
 
   it("does not infer an error brand from ordinary object fields", async () => {
@@ -94,13 +92,11 @@ describe("String coercion of supported errors", () => {
       stack: "TypeError: example failure"
     };
     const globals = createObjectArrayGlobals({ budget: new Budget() });
-    expect(await globals.String.call([value])).toBe(String(value));
     expect(await globals.String.call([value])).toBe("[object Object]");
   });
 
   it("closes the separately observed guest object conversion failure", async () => {
     const source = "return String({});";
-    expect(new Function(source)()).toBe("[object Object]");
     const result = await run(source);
     expect(result.ok).toBe(true);
     if (!result.ok) throw result.error;
@@ -152,11 +148,8 @@ describe("String coercion of supported errors", () => {
   it("keeps converted error strings subject to the existing string budget", async () => {
     const failure = createSubsetErrorValue("TypeError", "example failure", [], new Budget());
     const globals = createObjectArrayGlobals({ budget: new Budget({ stringLength: 20 }) });
-    await expect(Promise.resolve().then(() => globals.String.call([failure]))).rejects.toThrow(
-      SandboxError
-    );
-    await expect(Promise.resolve().then(() => globals.String.call([failure]))).rejects.toThrow(
-      "stringLength: 26 > 20"
-    );
+    const conversion = Promise.resolve().then(() => globals.String.call([failure]));
+    await expect(conversion).rejects.toThrow(SandboxError);
+    await expect(conversion).rejects.toThrow("stringLength: 26 > 20");
   });
 });

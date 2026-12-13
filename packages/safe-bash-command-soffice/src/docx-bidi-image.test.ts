@@ -13,8 +13,11 @@ const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
 const fixture = async (name: keyof typeof reference) => new Uint8Array(await readFile(new URL(`./fixtures/docx-bidi-image/bidi-image-${name}.docx`, import.meta.url)));
 // Recorded actual @matbee/libreoffice-converter 2.7.2 WASM (LibreOfficeDev 24.8.8.0.0),
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Keep logical lam-alef despite its extraction defect.
+// Sync and file cover both renderers; shared wrappers retain Latin LTR and Arabic RTL controls.
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const name of Object.keys(reference) as (keyof typeof reference)[]) test(`retains bidi inline picture and semantic text: ${name} (${route})`, async () => {
+for (const name of Object.keys(reference) as (keyof typeof reference)[])
+if (route === "sync" || route === "file" || name === "latin-ltr" || name === "arabic-rtl")
+test(`retains bidi inline picture and semantic text: ${name} (${route})`, async () => {
   // Inputs retain the supplied document, theme and Normal/default styles; unused styles are omitted.
   const input = await fixture(name), original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);
   await writeFuseFile(fs, "/input.docx", input);

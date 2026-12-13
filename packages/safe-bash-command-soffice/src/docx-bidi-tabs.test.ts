@@ -34,8 +34,10 @@ async function convert(input: Uint8Array, route: Route) {
 // Recorded LibreOffice WASM 24.8.8.0.0, @matbee/libreoffice-converter 2.7.2,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0,
 // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. No reference runtime in tests.
+// Sync and file cover both renderers; shared wrappers retain LTR and RTL tab controls.
 for (const route of ["command", "file", "async", "sync"] as const)
 for (const [name, expected] of Object.entries(reference))
+if (route === "sync" || route === "file" || name === "bidi-tabs-next-ltr-latin-left" || name === "bidi-tabs-next-rtl-arabic-right")
 test(`explicit shaped tabs: ${name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-bidi-tabs/${name}.docx`, import.meta.url)));
   const glyphs = await convert(input, route);
@@ -59,6 +61,7 @@ function document(direction: "ltr" | "rtl", alignment: string, text: string, sto
 for (const route of ["command", "file", "async", "sync"] as const)
 for (const direction of ["ltr", "rtl"] as const)
 for (const alignment of ["left", "right"]) {
+  if (route !== "sync" && route !== "file" && (direction !== "rtl" || alignment !== "right")) continue;
   test(`two shaped tabs measure full following spans and reset after breaks (${route}, ${direction}, ${alignment})`, async () => {
     const glyphs = await convert(document(direction, alignment, "سلام\tOne two\tEnd\nسلام\tAgain"), route);
     assert.equal(glyphs.map(g => g.unicode).join(""), "سلامOne twoEndسلامAgain");

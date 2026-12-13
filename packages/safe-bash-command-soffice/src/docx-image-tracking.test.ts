@@ -13,8 +13,10 @@ const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM, LibreOfficeDev 24.8.8.0.0:
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0,
 // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Unused input styles omitted.
+// Sync and file cover both renderers; shared wrappers retain LTR and RTL tracking controls.
 for (const route of ["command", "file", "async", "sync"] as const)
 for (const name of Object.keys(reference) as (keyof typeof reference)[])
+if (route === "sync" || route === "file" || name === "bidi-image-detail-ltr-trackminus20" || name === "bidi-image-detail-rtl-track40")
 test(`inline image tracking matches WASM: ${name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-image-tracking/${name}.docx`, import.meta.url)));
   const original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();

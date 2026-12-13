@@ -15,7 +15,7 @@ const reference: {glyphs: [string, number, number][][]; cases: {input: string; l
 async function convert(input: Uint8Array, route: Route) {
   const fs = createQuotaFuseFileSystem(createMemoryFuseFileSystem(), {maxBytes: 16 * 1024 * 1024});
   const original = new Uint8Array(input), previous = new TextEncoder().encode("previous PDF");
-  const files = new Map([["/input.docx", input], ["/input.pdf", previous]]), args = ["--headless", "--convert-to", "pdf", "/input.docx"];
+  const files = new Map([["/input.docx", input], ["/input.pdf", previous]]), args = ["--headless", "--convert-to", "pdf", "--outdir", "/", "/input.docx"];
   let stderr = "";
   const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }}};
   try {
@@ -101,6 +101,21 @@ for (const route of ["command", "sync"] as const) for (const fixture of referenc
 it(`matches recorded page-border patterns and solid controls (${route}, ${fixture.input})`, async () => {
   checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture);
 });
+for (const route of ["file", "async"] as const)
+for (const fixture of reference.cases.filter(value => value.input.startsWith("dotDash-") || value.input.startsWith("single-")))
+it(`matches recorded dotDash borders and solid controls (${route}, ${fixture.input})`, async () => {
+  checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture);
+});
+for (const [input, styles] of [
+  ["mixed-dotDash.docx", ["single", "dashed", "dotted", "dotDash"]],
+  ["mixed-dotDash-horizontal.docx", ["dotDash", "single", "dotDash", "single"]]
+] as const)
+for (const route of ["command", "sync"] as const) it(`keeps dotDash page sides independent (${route}, ${input})`, async () => {
+  // Recorded frames use clockwise order: top, right, bottom, left.
+  const lines = styles.map((style, index) =>
+    reference.cases.find(value => value.input === `${style}-sz24-sp12.docx`)!.lines[index]!);
+  checkPdf(await convert(readFileSync(new URL(input, fixtures)), route), {input, lines});
+});
 for (const style of ["dotted", "dashed", "double"]) for (const route of ["file", "async"] as const) it(`exports ${style} page borders through ${route}`, async () => {
   const fixture = reference.cases.find(value => value.input === `${style}-sz24-sp12.docx`)!;
   checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture);
@@ -161,7 +176,7 @@ for (const route of ["command", "sync"] as const) it(`keeps double, dashed and s
   }
 });
 
-for (const style of ["dotted", "dashed", "double"])
+for (const style of ["dotted", "dashed", "double", "dotDash"])
 for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
 it(`retains bounded I/O and atomic ${style} page-border publication (${route}, ${failure})`, async () => {
   const source = readFileSync(new URL(`${style}-sz24-sp12.docx`, fixtures));

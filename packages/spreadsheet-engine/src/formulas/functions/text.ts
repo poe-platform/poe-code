@@ -469,7 +469,9 @@ export const textSpecialForms: Readonly<Record<string, SpecialForm>> = {
     if (nodes.length < 2 || nodes.length > 6) return error("#N/A");
     let fallback: Value | undefined;
     return evaluateFunctionArguments("SA|fff", nodes.slice(0, 5), host, (args, host) => {
-      const source = textArg(args, 0, host), instance = Math.trunc(numberArg(args, 2, host, 1));
+      const source = textArg(args, 0, host), occurrence = numberArg(args, 2, host, 1);
+      // Excel rounds signed occurrences down; native formulas truncate toward zero.
+      const instance = name.startsWith("EXCEL.") ? Math.floor(occurrence) : Math.trunc(occurrence);
       if (!instance) return error("#VALUE!");
       const after = name.endsWith("TEXTAFTER");
       // Excel matches an empty delimiter at the directional boundary, regardless of magnitude.

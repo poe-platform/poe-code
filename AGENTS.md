@@ -105,7 +105,7 @@ Any tests that takes longer shouldn't exist. Either mock slow dependencies or re
 
 Reference-tool comparisons use compact recorded results; do not run native reference commands in tests or CI.
 
-Run behavior matrices once for command aliases that share an implementation. Keep a small alias success/failure check and separate coverage for distinct renderers.
+Run behavior matrices once per distinct renderer or implementation, with small success/failure checks for command aliases and SDK wrappers that share it.
 
 ### Unit Testing - file changes
 

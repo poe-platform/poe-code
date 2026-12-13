@@ -9,8 +9,9 @@ for (const route of ["command", "async", "sync"]) {
   it.each([
     ["Alex Morgan", undefined], ["José Müller", undefined], ["Lucía", undefined],
     ["Zoë", undefined], ["€ ‘(Zoë)\\", undefined],
-    ["Zoë Żółć Αθήνα", "Ż"], ["Αθήνα", "Α"], ["漢", "漢"]
-  ] as const)(`encodes field text using the selected font (${route}): %s`, async (value, unsupported) => {
+    ["Zoë Żółć Αθήνα", "Ż"], ["Αθήνα", "Α"], ["漢", "漢"],
+    ["André", undefined, "Courier"], ["漢", "漢", "Courier"]
+  ] as const)(`encodes field text using the selected font (${route}): %s`, async (value, unsupported, replacementFont?: string) => {
     const doc = PdfDocument.create(), page = doc.addPage([160, 100]);
     const font = doc.cos.allocateObject(cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName("Helvetica"), Encoding: cosName("WinAnsiEncoding") }));
     const field = doc.cos.allocateObject(cosDict({ FT: cosName("Tx"), T: cosString("firstName"), V: cosString("Lucía"), Subtype: cosName("Widget"), Rect: cosArray([10, 10, 150, 40].map(v => cosNumber(v))) }));
@@ -18,7 +19,7 @@ for (const route of ["command", "async", "sync"]) {
     dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "AcroForm", cosDict({ Fields: cosArray([field]), DA: cosString("/F3 11 Tf"), DR: cosDict({ Font: cosDict({ F3: font }) }) }));
     const input = doc.save(), original = input.slice(), xfdf = new TextEncoder().encode(`<xfdf><fields><field name="firstName"><value>${value}</value></field></fields></xfdf>`);
     const sentinel = new TextEncoder().encode("DESTINATION INTACT");
-    const args = ["in.pdf", "fill_form", "data.xfdf", "output", "out.pdf"], files = new Map([["in.pdf", input], ["data.xfdf", xfdf], ["out.pdf", sentinel]]);
+    const args = ["in.pdf", "fill_form", "data.xfdf", "output", "out.pdf", ...(replacementFont ? ["replacement_font", replacementFont] : [])], files = new Map([["in.pdf", input], ["data.xfdf", xfdf], ["out.pdf", sentinel]]);
     let output: Uint8Array, result;
     if (route === "command") {
       const fs = createMemoryFuseFileSystem();

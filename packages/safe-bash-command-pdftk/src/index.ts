@@ -1445,7 +1445,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             for (const [k, v] of fieldValues.entries()) {
                 if (++cooperativeWork % 64 === 0)
                     yield;
-                setDocumentFormField(resultDoc.cos, k, v);
+                setDocumentFormField(resultDoc.cos, k, v, replacementFont);
             }
         } catch (error) {
             signal?.throwIfAborted();
@@ -1643,22 +1643,6 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
         const root = resultDoc.cos.resolveDict(resultDoc.cos.rootRef);
         if (root)
             dictDelete(root, "Metadata");
-    }
-    if (replacementFont && operation === "fill_form") {
-        const cleanFontName = replacementFont.startsWith("/") ? replacementFont.slice(1) : replacementFont;
-        for (const obj of resultDoc.cos.objects.values()) {
-            if (++cooperativeWork % 64 === 0)
-                yield;
-            if (obj.value.kind === "dict") {
-                const stNode = dictGet(obj.value, "Subtype");
-                const bfNode = dictGet(obj.value, "BaseFont");
-                const subtype = stNode?.kind === "name" ? stNode.decoded : undefined;
-                const baseFont = bfNode?.kind === "name" ? bfNode.decoded : undefined;
-                if (subtype === "Type1" && baseFont === "Helvetica") {
-                    dictSet(obj.value, "BaseFont", cosName(cleanFontName));
-                }
-            }
-        }
     }
     if (operation === "fill_form" && !shouldFlatten) {
         const root = resultDoc.cos.resolveDict(resultDoc.cos.rootRef);

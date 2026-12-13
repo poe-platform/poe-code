@@ -1,5 +1,5 @@
 import { retainedRotations } from "./retained-rotate.js";
-import { parseRetainedFormData, editRetainedDocument, type RetainedInfoUpdate, type RetainedAppendAttachment, type RetainedStampInput, PdfFileSource, PdfMutableObjectStore, PdfRetainedDocument, cosBool, cosName, dictDelete, dictGet, dictSet, encryptRetainedPdfChunks, retainedCosObjects, saveRetainedDocumentChunks, type PdfCosArray } from "@poe-code/pdf-ast";
+import { parseRetainedFormData, editRetainedDocument, type RetainedInfoUpdate, type RetainedAppendAttachment, type RetainedStampInput, PdfFileSource, PdfMutableObjectStore, PdfRetainedDocument, cosBool, dictDelete, dictGet, dictSet, encryptRetainedPdfChunks, retainedCosObjects, saveRetainedDocumentChunks, type PdfCosArray } from "@poe-code/pdf-ast";
 import type { PdftkArguments } from "./arguments.js";
 
 type Storage = ConstructorParameters<typeof PdfMutableObjectStore>[0];
@@ -15,15 +15,11 @@ export async function* retainedOutput(source: PdfRetainedDocument, storage: Stor
   try {
     if (options.operation === "attach_files" || stamps || infoUpdates || formData || flattenForms) {
       const pageIndex = attachmentPage !== undefined && pageCount! > 0 ? attachmentPage.toLowerCase() === "end" ? pageCount! - 1 : Math.max(0, Math.min(pageCount! - 1, (Number.parseInt(attachmentPage, 10) || 1) - 1)) : undefined;
-      edited = await editRetainedDocument(source, storage, { signal, flattenForms, ...(formData ? { formUpdates: parseRetainedFormData(formData, storage, { signal }) } : {}), ...(infoUpdates ? { infoUpdates } : {}), ...(options.operation === "attach_files" ? { appendAttachments: attachments } : {}), ...(stamps ? { stamps } : {}), ...(pageIndex !== undefined ? { attachmentPageIndex: pageIndex } : {}) });
+      edited = await editRetainedDocument(source, storage, { signal, flattenForms, ...(formData ? { formUpdates: parseRetainedFormData(formData, storage, { signal }), ...(options.replacementFont ? { replacementFont: options.replacementFont } : {}) } : {}), ...(infoUpdates ? { infoUpdates } : {}), ...(options.operation === "attach_files" ? { appendAttachments: attachments } : {}), ...(stamps ? { stamps } : {}), ...(pageIndex !== undefined ? { attachmentPageIndex: pageIndex } : {}) });
     }
     const input = edited?.document ?? source;
     const pageReferences = edited ? { pageReferences: async function* () { for await (const page of input.pages()) if (page.reference) yield page.reference; } } : {};
     for await (const object of retainedCosObjects(input, storage, { signal })) {
-      if (formData && options.replacementFont && object.value.kind === "dict") {
-        const subtype = dictGet(object.value, "Subtype"), font = dictGet(object.value, "BaseFont");
-        if (subtype?.kind === "name" && subtype.decoded === "Type1" && font?.kind === "name" && font.decoded === "Helvetica") dictSet(object.value, "BaseFont", cosName(options.replacementFont.startsWith("/") ? options.replacementFont.slice(1) : options.replacementFont));
-      }
       await store.set(object);
     }
     const reference = input.crossReference;

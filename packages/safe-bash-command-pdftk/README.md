@@ -12,7 +12,7 @@ Zero-dependency `pdftk` (PDF Toolkit) CLI for `@poe-platform/safe-bash` powered 
 | `dump_data` / `dump_data_utf8` / `update_info` / `update_info_utf8` | Inspect and update PDF metadata (`InfoBegin` is optional before `InfoKey`), hierarchical bookmarks (`BookmarkBegin`), and page labels (`PageLabelBegin`). Updates accept files, stdin (`-`, `/dev/stdin`, `/dev/fd/0`), and shell process substitution. |
 | `dump_data_fields` / `dump_data_fields_utf8` / `generate_fdf` | Inspect AcroForm fields (`FieldType`, `FieldName`, `FieldValue`, `FieldStateOption`) or export FDF |
 | `dump_data_annots` / `dump_data_annots_utf8` | Stream annotation types, decimal rectangles, page numbers and URI action chains with pdftk-compatible field names |
-| `fill_form <fdf\|xfdf>` + `flatten` | Fill AcroForm fields and bake appearances into static page content |
+| `fill_form <fdf\|xfdf>` + `flatten` | Fill AcroForm fields and bake appearances into static page content; `replacement_font /Courier` uses the selected font for alignment, wrapping, and automatic sizing |
 | `burst` | Split PDF into individual pages (`page_%04d.pdf`) and `doc_data.txt` |
 | `rotate` / `background` / `multibackground` / `stamp` / `multistamp` | Page rotation and single-page or multi-page watermark/stamp composition |
 | `attach_files` / `unpack_files` | Embed document-level or page-level (`to_page <n>`) file attachments and unpack embedded files |

@@ -2090,8 +2090,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const advance = docxRunWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily) * scale + [...value].length * docxCharacterSpacing(active?.characterSpacing, size)
               - ((active?.characterSpacing ?? 0) < 0 && active?.characterSpacing !== previousSpacing ? docxCharacterSpacing(active?.characterSpacing, size) : 0);
             if (active?.highlight) {
-              const {ascent, descent} = docxHighlightMetrics(size, !!active.bold, !!active.italic, active.fontFamily);
-              page.drawRect({x, y: y - descent, width: advance, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
+              const portionSize = active.escapementSize ?? size;
+              const {ascent, descent} = active.position ? docxPosition(active.position, portionSize, !!active.bold, !!active.italic, active.fontFamily)
+                : docxHighlightMetrics(portionSize, !!active.bold, !!active.italic, active.fontFamily);
+              const baseline = y - (active.position || active.escapementSize !== undefined ? active.baselineRise ?? 0 : 0);
+              page.drawRect({x, y: baseline - descent, width: advance, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
               draws++;
             }
             if (active?.shadow && !active.emboss && !active.imprint) {

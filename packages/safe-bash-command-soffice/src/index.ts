@@ -652,7 +652,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       };
       const mixedPictures = pdf && [...pptxElements(element, "t")].some(run => run.text.length > 0);
       const fields = new DocxBodyFields();
-      const runs = [...element.children].reverse().map(run => ({run, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, owner: undefined as XmlElement | undefined, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         let {run} = current;
@@ -713,10 +713,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         else if (pdf && resolveNotes.has(run.localName)) {
           let customMark: string | undefined;
           if (["1", "true", "on"].includes(attribute(run, "customMarkFollows") ?? "")) {
-            const next = runs.pop()?.run;
-            if (next?.localName !== "t") throw new Error(`Unsupported DOCX ${run.localName === "footnoteReference" ? "footnote" : "endnote"} reference`);
-            customMark = next.text;
-            if (customMark.length > 16384) throw new Error("DOCX note label exceeds supported size");
+            if (!current.owner || runs.at(-1)?.owner !== current.owner || runs.at(-1)?.run.localName !== "t") throw new Error(`Unsupported DOCX ${run.localName === "footnoteReference" ? "footnote" : "endnote"} reference`);
+            customMark = "";
+            while (current.owner && runs.at(-1)?.owner === current.owner && runs.at(-1)?.run.localName === "t") {
+              customMark += runs.pop()!.run.text;
+              if (customMark.length > 16384) throw new Error("DOCX note label exceeds supported size");
+            }
             if (!customMark) throw new Error("Invalid DOCX custom note label");
           }
           const marker = resolveNotes.get(run.localName)!(run, customMark);
@@ -775,7 +777,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           flush();
           if (imageMargins && previousImage?.imageMargins) previousImage.imageContinues = true;
           blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt});
-        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri})));
+        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, owner: run.localName === "r" ? run : current.owner, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri})));
       }
       flush();
       if (blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill});

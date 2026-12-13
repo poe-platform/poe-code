@@ -382,7 +382,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const owners = xml.elements(linkScope.open + 1, linkScope.end, ["r"])[Symbol.asyncIterator]();
     let fontFamily: DocxFontFamily | undefined, fontFamilyCs: string | undefined;
     let sourceFontPosition = 0, sourceFontSize = 0;
-    let owner = preserveStyles ? await owners.next() : undefined, bold = false, italic = false, strike: boolean | "double" = false, underline = 0, styledOwner = -1, length = 0;
+    let owner = preserveStyles || resolveNotes.size ? await owners.next() : undefined, bold = false, italic = false, strike: boolean | "double" = false, underline = 0, styledOwner = -1, length = 0;
     let size: number | undefined;
     let color: string | undefined, underlineColor: string | undefined;
     let highlight = false;
@@ -417,7 +417,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       } else yield* content(element);
     }
     const contents = cellContent();
+    let customMarkEnd = -1;
     for await (const run of contents) {
+      if (run.first <= customMarkEnd) continue;
       const name = await xml.name(run.name);
       if (name === "commentRangeEnd" || name === "commentReference") { await comments.endpoint(xml, run, length, points); continue; }
       if (name === "pPr") { propertiesEnd = run.end; continue; }
@@ -445,15 +447,21 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       else if (resolveNotes.has(name)) {
         let customMark: string | undefined;
         if (["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "customMarkFollows")))) {
-          const next = await contents.next();
-          if (next.done || await xml.name(next.value.name) !== "t") throw new Error(`Unsupported DOCX ${name === "footnoteReference" ? "footnote" : "endnote"} reference`);
-          const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+          while (owner && !owner.done && owner.value.end < run.first) owner = await owners.next();
+          const current = owner && !owner.done && owner.value.first < run.first ? owner.value : undefined;
           customMark = "";
-          for await (const bytes of xml.xml.value(next.value.body, true)) {
-            customMark += decoder.decode(bytes, {stream: true});
+          if (current) for await (const next of content({...current, open: run.end})) {
+            if (await xml.name(next.name) !== "t") break;
+            const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+            for await (const bytes of xml.xml.value(next.body, true)) {
+              customMark += decoder.decode(bytes, {stream: true});
+              if (customMark.length > 16384) throw new Error("DOCX note label exceeds supported size");
+            }
+            customMark += decoder.decode();
             if (customMark.length > 16384) throw new Error("DOCX note label exceeds supported size");
+            customMarkEnd = next.end;
           }
-          customMark += decoder.decode();
+          if (customMarkEnd < run.first) throw new Error(`Unsupported DOCX ${name === "footnoteReference" ? "footnote" : "endnote"} reference`);
           if (!customMark) throw new Error("Invalid DOCX custom note label");
         }
         span = await resolveNotes.get(name)!(run, customMark);

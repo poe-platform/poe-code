@@ -86,5 +86,27 @@
     "labelSize": 12.0,
     "labelRise": 0.0,
     "labelAdvance": 6.65
+  },
+  {
+    "id": "note-custom-next-footnote-split-multi",
+    "text": "Before *\u2020after.Before 1after.Second body paragraph.*\u2020Before Abc xyz AfterSecond paragraph1Before Note two AfterSecond paragraph",
+    "font": "LiberationSans",
+    "referenceSize": 7.0,
+    "referenceRise": 4.75,
+    "referenceAdvance": 6.5500030517578125,
+    "labelSize": 12.0,
+    "labelRise": 0.0,
+    "labelAdvance": 11.349998474121094
+  },
+  {
+    "id": "note-custom-next-endnote-split-multi",
+    "text": "Before *\u2020after.Before 1after.Second body paragraph.*\u2020Before Abc xyz AfterSecond paragraph1Before Note two AfterSecond paragraph",
+    "font": "LiberationSans",
+    "referenceSize": 7.0,
+    "referenceRise": 4.75,
+    "referenceAdvance": 6.5500030517578125,
+    "labelSize": 12.0,
+    "labelRise": 0.0,
+    "labelAdvance": 11.349998474121094
   }
 ]

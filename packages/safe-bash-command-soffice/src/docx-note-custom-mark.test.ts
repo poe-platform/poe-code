@@ -14,7 +14,7 @@ type Route = "command" | "file" | "async" | "sync";
 function document(kind: Kind, flag: string | undefined, mark = "*", start = 5, restart = "continuous") {
   const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   return createStoredZipArchive(Object.fromEntries(Object.entries({
-    "word/document.xml": `<w:document xmlns:w="${w}"><w:body>${[8, 3].map((id, i) => `<w:p><w:r><w:t>Before</w:t><w:${kind}Reference w:id="${id}"${!i && flag !== undefined ? ` w:customMarkFollows="${flag}"` : ""}/>${!i ? `<w:t>${mark}</w:t>` : ""}<w:t>after.</w:t></w:r></w:p>`).join("")}<w:sectPr><w:${kind}Pr><w:numFmt w:val="decimal"/><w:numStart w:val="${start}"/>${kind === "footnote" ? `<w:numRestart w:val="${restart}"/>` : ""}</w:${kind}Pr></w:sectPr></w:body></w:document>`,
+    "word/document.xml": `<w:document xmlns:w="${w}"><w:body>${[8, 3].map((id, i) => `<w:p><w:r><w:t>Before</w:t><w:${kind}Reference w:id="${id}"${!i && flag !== undefined ? ` w:customMarkFollows="${flag}"` : ""}/>${!i ? `<w:t>${mark}</w:t>` : ""}</w:r><w:r><w:t>after.</w:t></w:r></w:p>`).join("")}<w:sectPr><w:${kind}Pr><w:numFmt w:val="decimal"/><w:numStart w:val="${start}"/>${kind === "footnote" ? `<w:numRestart w:val="${restart}"/>` : ""}</w:${kind}Pr></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
     [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${w}">${[3, 8].map(id => `<w:${kind} w:id="${id}"><w:p><w:r><w:${kind}Ref/><w:t>Note${id}.</w:t></w:r></w:p></w:${kind}>`).join("")}</w:${kind}s>`
   }).map(([name, xml]) => [name, encode(xml)])));
@@ -41,26 +41,43 @@ async function convert(input: Uint8Array, route: Route, success = true) {
 }
 // Actual LibreOffice WASM 24.8.8.0 / @matbee/libreoffice-converter 2.7.2,
 // source d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Relative metrics exclude
-// unrelated page offsets; advances allow one twip of font-metric rounding.
+// unrelated page offsets; advances allow one twip per glyph of font-metric rounding.
 for (const route of ["command", "file", "async", "sync"] as const) {
   for (const expected of recorded) it(`matches recorded custom reference semantics and metrics: ${expected.id} (${route})`, async () => {
     const glyphs = await convert(new Uint8Array(readFileSync(new URL(`./fixtures/docx-note-custom-mark/${expected.id}.docx`, import.meta.url))), route);
     const text = glyphs.map(g => g.unicode).join("");
     assert.equal(text, expected.text);
-    const reference = glyphs[7]!, after = glyphs[8]!;
+    const labelLength = expected.id.includes("split-multi") ? 2 : 1;
+    const reference = glyphs[7]!, after = glyphs[7 + labelLength]!;
     assert.equal(reference.fontName, expected.font);
     assert.equal(reference.fontSize, expected.referenceSize);
     assert.ok(Math.abs(reference.baselineY - glyphs[0]!.baselineY - expected.referenceRise) < 0.01);
-    assert.ok(Math.abs(after.matrix[4] - reference.matrix[4] - expected.referenceAdvance) < 0.06);
+    assert.ok(Math.abs(after.matrix[4] - reference.matrix[4] - expected.referenceAdvance) < 0.06 * labelLength);
     assert.equal(after.fontSize, glyphs[0]!.fontSize);
     assert.equal(after.baselineY, glyphs[0]!.baselineY);
-    const index = text.indexOf(reference.unicode + "Before Abc"), label = glyphs[index]!, next = glyphs[index + 1]!;
+    const index = text.indexOf((labelLength === 2 ? "*†" : reference.unicode) + "Before Abc"), label = glyphs[index]!, next = glyphs[index + labelLength]!;
     assert.equal(label.fontName, expected.font);
     assert.equal(label.fontSize, expected.labelSize);
     assert.ok(Math.abs(label.baselineY - next.baselineY - expected.labelRise) < 0.01);
-    assert.ok(Math.abs(next.matrix[4] - label.matrix[4] - expected.labelAdvance) < 0.06);
+    assert.ok(Math.abs(next.matrix[4] - label.matrix[4] - expected.labelAdvance) < 0.06 * labelLength);
+  });
+  for (const kind of ["footnote", "endnote"] as const) it(`preserves the single-node multi-character control (${kind}, ${route})`, async () => {
+    const input = (form: string) => new Uint8Array(readFileSync(new URL(`./fixtures/docx-note-custom-mark/note-custom-next-${kind}-${form}-multi.docx`, import.meta.url)));
+    assert.deepEqual(await convert(input("single"), route), await convert(input("split"), route));
   });
   for (const kind of ["footnote", "endnote"] as const) {
+    for (const mark of ["*</w:t><w:t>†", "*</w:t><w:t>†</w:t><w:t>‡"]) it(`${kind} collects fragmented labels within their run (${mark}, ${route})`, async () => {
+      const label = mark.split("</w:t><w:t>").join("");
+      const glyphs = await convert(document(kind, "1", mark, 1), route);
+      assert.equal(glyphs.map(g => g.unicode).join(""), `Before${label}after.Before1after.${label}Note8.1Note3.`);
+      const control = await convert(document(kind, "1", label, 1), route);
+      assert.deepEqual(glyphs, control, "fragmentation preserves marker and note geometry");
+      assert.ok(glyphs[6]!.fontSize < glyphs[6 + label.length]!.fontSize);
+      assert.equal(glyphs[6 + label.length]!.baselineY, glyphs[0]!.baselineY);
+    });
+    it(`${kind} bounds the aggregate fragmented label (${route})`, async () => {
+      await convert(document(kind, "1", "*".repeat(8192) + "</w:t><w:t>" + "†".repeat(8193)), route, false);
+    });
     for (const flag of ["1", "true", "on"]) it(`${kind} custom labels do not consume a nondefault counter (${flag}, ${route})`, async () => {
       const glyphs = await convert(document(kind, flag, "†*"), route);
       assert.equal(glyphs.map(g => g.unicode).join(""), "Before†*after.Before5after.†*Note8.5Note3.");
@@ -81,7 +98,7 @@ for (const route of ["command", "file", "async", "sync"] as const) {
 for (const kind of ["footnote", "endnote"] as const)
 for (const failure of ["none", "storage", "cancel publication", "output limit"] as const)
 it(`${kind} custom labels retain bounded storage and atomic output (${failure})`, async t => {
-  const input = document(kind, "1", "†"), fs = createMemoryFuseFileSystem(), previous = encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
+  const input = document(kind, "1", "*</w:t><w:t>†</w:t><w:t>‡"), fs = createMemoryFuseFileSystem(), previous = encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
   const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
   let reads = 0, writes = 0;
   t.mock.method(PagedStorage.prototype, "read", async function (this: PagedStorage, position: number, length: number) {

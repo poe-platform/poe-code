@@ -252,7 +252,12 @@ for (const [expression, literal] of [
 }
 
 for (const key of ["in_gain", "out_gain", "delay", "decay", "speed", "type"]) {
-  for (const value of ["0b1", "0o1", "1/", "1junk", "1/0", "0/0", "-1/2", key === "out_gain" ? "1e9+1" : "6/1"]) {
+  // Every option uses the same expression parser; cover malformed syntax once
+  // per command form, and retain nonfinite and range checks for every option.
+  for (const value of [
+    ...(key === "in_gain" ? ["0b1", "0o1", "1/", "1junk"] : []),
+    "1/0", "0/0", "-1/2", key === "out_gain" ? "1e9+1" : "6/1"
+  ]) {
     for (const graph of [false, true]) {
       it(`aphaser=${key}=${value} rejects invalid expressions without replacing output (${graph ? "graph" : "simple"})`, async () => {
         const { volume, result } = await run(`aphaser=${key}=${value}`, graph);

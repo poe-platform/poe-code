@@ -19,11 +19,11 @@ function backing() {
   return { storage, peak: () => peak, allocated: () => end };
 }
 
-it.each([0, 1, 72, 73, 145, 146, 300])("allocates only populated path records and block links (%s segments)", async count => {
+it.each([0, 1, 72, 73, 82, 83, 84, 165, 166, 167, 300])("allocates only populated path records and block links (%s segments)", async count => {
   const f = backing(), writer = new StoredPathWriter(f.storage);
   for (let i = 0; i < count; i++) await writer.append({ kind: "line", x: i, y: -i });
   const path = await writer.finish();
-  expect(f.allocated()).toBe(count * 56 + Math.ceil(count / 73) * 8);
+  expect(f.allocated()).toBe(count * 49 + Math.ceil(count / 83) * 8);
   const actual = [];
   for await (const segment of readStoredPath(path)) actual.push(segment);
   expect(actual).toEqual(Array.from({ length: count }, (_, i) => ({ kind: "line", x: i, y: -i })));
@@ -332,4 +332,34 @@ it.each([false, true])("preserves cancellation over a truncated block read (dire
     await expect(step.value()).rejects.toBe(reason);
     steps.return();
   } else await expect(readStoredPathBlocks(path, controller.signal).next()).rejects.toBe(reason);
+});
+
+it("preserves double precision across compact block boundaries for every segment kind", async () => {
+  const f = backing(), writer = new StoredPathWriter(f.storage);
+  const values = [-0, Number.MIN_VALUE, Number.MAX_VALUE, -Infinity, Infinity, NaN, Math.PI, 1 + Number.EPSILON];
+  const expected: PdfPathSegment[] = [];
+  for (let i = 0; i < 250; i++) {
+    const x = values[i % values.length]!, y = values[(i + 1) % values.length]!;
+    const segments: PdfPathSegment[] = [
+      { kind: "close" }, { kind: "move", x, y }, { kind: "line", x, y },
+      { kind: "rect", x, y, width: x, height: y },
+      { kind: "cubic", x, y, x1: y, y1: x, x2: x, y2: y }
+    ];
+    const segment = segments[i % segments.length]!;
+    expected.push(segment);
+    await writer.append(segment);
+  }
+  const actual = [];
+  for await (const segment of readStoredPath(await writer.finish())) actual.push(segment);
+  expect(actual).toEqual(expected);
+  expect(f.allocated()).toBe(250 * 49 + 4 * 8);
+  expect(f.peak()).toBeLessThanOrEqual(4096);
+});
+
+it("rejects an invalid compact path tag", async () => {
+  const f = backing(), writer = new StoredPathWriter(f.storage);
+  writer.append({ kind: "close" });
+  const path = await writer.finish();
+  await f.storage.write(path.position + 8, Uint8Array.of(255));
+  await expect(readStoredPath(path).next()).rejects.toThrow("Invalid PDF path record");
 });

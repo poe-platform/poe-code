@@ -92,6 +92,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     const close = async () => {
       await append(output, text(decoder.decode()));
       if (current?.pageField === "PAGE") await append(output, "</text:page-number>");
+      else if (current?.pageField === "NUMPAGES") await append(output, "</text:page-count>");
       if (repeatedEndnote) await append(output, "</text:note-ref>");
       else if (current?.footnoteReference || current?.endnote) {
         await append(output, "</text:note-citation><text:note-body>");
@@ -152,6 +153,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
               } else if (active.footnoteReference) await append(output, `<text:note text:id="Footnote${++serial}" text:note-class="footnote"><text:note-citation>`);
             }
             if (active?.pageField === "PAGE") await append(output, '<text:page-number text:select-page="current">');
+            else if (active?.pageField === "NUMPAGES") await append(output, "<text:page-count>");
           }
           const count = Math.min(bytes.length - offset, (active ? active.start + active.length : !run.done ? run.value.start : Infinity) - position);
           if (!active?.noteLabel) await append(output, text(decoder.decode(bytes.subarray(offset, offset + count), {stream: true})));

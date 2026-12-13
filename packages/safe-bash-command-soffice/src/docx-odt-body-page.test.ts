@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {it} from "node:test";
+import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
@@ -31,11 +32,12 @@ function inspect(output: Uint8Array) {
     const name = attr(node, attribute);
     if (name) assert.ok([...content, ...styles].some(style => attr(style, "name") === name), name);
   }
-  return {content, fields: content.filter(node => node.localName === "page-number"), paragraphs: content.filter(node => node.localName === "p").map(text).filter(Boolean)};
+  return {content, fields: content.filter(node => ["page-number", "page-count"].includes(node.localName)), paragraphs: content.filter(node => node.localName === "p").map(text).filter(Boolean)};
 }
 
-// Recorded LibreOffice WASM 2.7.2 exports PAGE as text:page-number selecting the current page.
-for (const kind of ["page-simple", "page-complex", "literal-plain"])
+// Recorded LibreOffice WASM 2.7.2 exports PAGE as text:page-number selecting the current page,
+// and NUMPAGES as text:page-count. Both supplied field forms have deliberately stale cached 99 values.
+for (const kind of ["page-simple", "page-complex", "numpages-simple", "numpages-complex", "literal-plain"])
 for (const pages of kind === "literal-plain" ? [1] : [1, 2])
 it(`preserves supplied ${kind} fields across ${pages} ODT pages`, async () => {
   const input = fixture(`${kind}-${pages}`), original = input.slice(), files = new Map([["/source.docx", input]]);
@@ -46,7 +48,8 @@ it(`preserves supplied ${kind} fields across ${pages} ODT pages`, async () => {
   assert.equal(fields.length, kind === "literal-plain" ? 0 : pages);
   assert.deepEqual(paragraphs, Array.from({length: pages}, (_, index) => `Sheet ${index + 1}: ${kind === "literal-plain" ? "99" : "1"} done`));
   for (const field of fields) {
-    assert.equal(attr(field, "select-page"), "current");
+    assert.equal(field.localName, kind.startsWith("numpages") ? "page-count" : "page-number");
+    assert.equal(attr(field, "select-page"), kind.startsWith("numpages") ? undefined : "current");
     assert.equal(text(field), "1");
     const span = content.find(node => node.localName === "span" && node.children.includes(field))!;
     const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
@@ -57,8 +60,8 @@ it(`preserves supplied ${kind} fields across ${pages} ODT pages`, async () => {
   assert.equal(content.filter(node => attr(node, "break-before") === "page").length, pages - 1);
 });
 
-for (const route of ["file", "command"] as const) it(`preserves live PAGE fields through the ${route} route`, async () => {
-  const fs = createMemoryFuseFileSystem(), input = fixture("page-complex-2");
+for (const [route, kind] of [["file", "page"], ["command", "page"], ["file", "numpages"], ["command", "numpages"]] as const) it(`preserves live ${kind} fields through the ${route} route`, async () => {
+  const fs = createMemoryFuseFileSystem(), input = fixture(`${kind}-complex-2`);
   try {
     await writeFuseFile(fs, "/source.docx", input);
     await writeFuseFile(fs, "/source.odt", encode("previous"));
@@ -68,7 +71,7 @@ for (const route of ["file", "command"] as const) it(`preserves live PAGE fields
       command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr
     });
     assert.equal(result.exitCode, 0);
-    assert.equal(inspect(await readFuseFile(fs, "/source.odt")).fields.length, 2);
+    assert.deepEqual(inspect(await readFuseFile(fs, "/source.odt")).fields.map(field => field.localName), Array(2).fill(kind === "page" ? "page-number" : "page-count"));
     assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
   } finally {await fs.destroy();}
@@ -77,16 +80,16 @@ for (const route of ["file", "command"] as const) it(`preserves live PAGE fields
 it("keeps adjacent and uncached fields at their exact ranges across streamed Unicode text", async () => {
   const prefix = "é &amp; ".repeat(4000), suffix = " tail 99";
   const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
-  const field = '<w:fldSimple w:instr="PAGE"><w:r><w:rPr><w:b/><w:i/><w:sz w:val="32"/></w:rPr><w:t>99</w:t></w:r></w:fldSimple>';
-  const input = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${run(prefix)}${field}${field}<w:fldSimple w:instr="PAGE"/>${run(suffix)}</w:p></w:body></w:document>`)});
+  const field = (instruction: string) => `<w:fldSimple w:instr="${instruction}"><w:r><w:rPr><w:b/><w:i/><w:sz w:val="32"/></w:rPr><w:t>99</w:t></w:r></w:fldSimple>`;
+  const input = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${run(prefix)}${field("PAGE")}${field("PAGE")}${field("NUMPAGES")}${field("NUMPAGES")}<w:fldSimple w:instr="PAGE"/><w:fldSimple w:instr="NUMPAGES"/>${run(suffix)}</w:p></w:body></w:document>`)});
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const {content, fields, paragraphs} = inspect(files.get("/source.odt")!);
-  assert.equal(fields.length, 3);
-  assert.deepEqual(fields.map(text), ["1", "1", "1"]);
-  assert.deepEqual(paragraphs, [prefix.replaceAll("&amp;", "&") + "111" + suffix]);
-  for (const field of fields.slice(0, 2)) {
+  assert.deepEqual(fields.map(field => field.localName), ["page-number", "page-number", "page-count", "page-count", "page-number", "page-count"]);
+  assert.deepEqual(fields.map(text), Array(6).fill("1"));
+  assert.deepEqual(paragraphs, [prefix.replaceAll("&amp;", "&") + "111111" + suffix]);
+  for (const field of fields.slice(0, 4)) {
     const span = content.find(node => node.localName === "span" && node.children.includes(field))!;
     const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     const properties = style.children.find(node => node.localName === "text-properties")!;
@@ -94,4 +97,50 @@ it("keeps adjacent and uncached fields at their exact ranges across streamed Uni
     assert.equal(attr(properties, "font-style"), "italic");
     assert.equal(attr(properties, "font-size"), "16pt");
   }
+});
+
+it("recalculates exported total-page fields when the ODT gains another page", async () => {
+  const files = new Map<string, Uint8Array>([["/source.docx", fixture("numpages-complex-2")]]);
+  const exported = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(exported.exitCode, 0, exported.stderr);
+  const odt = files.get("/source.odt")!;
+  const parts = readZipArchiveEntries(odt);
+  // An ordinary editor can add a page without modifying either total-page field.
+  parts.set("content.xml", encode(decode(parts.get("content.xml"))
+    .replace("</office:automatic-styles>", '<style:style style:name="AddedPage" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style></office:automatic-styles>')
+    .replace("</office:text>", '<text:p text:style-name="AddedPage">Added page, literal 99</text:p></office:text>')));
+  const edited = createStoredZipArchive(Object.fromEntries(parts));
+  inspect(edited);
+  const fs = createMemoryFuseFileSystem();
+  try {
+    for (const [input, pages] of [[odt, 2], [edited, 3]] as const) {
+      await writeFuseFile(fs, "/source.odt", input);
+      const result = await runSofficeFileCli(["--convert-to", "pdf", "/source.odt"], {
+        filesystem: fs, stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(decode(bytes));}}
+      });
+      assert.equal(result.exitCode, 0);
+      const pdf = PdfDocument.load(await readFuseFile(fs, "/source.pdf"));
+      assert.equal(pdf.pageCount, pages);
+      assert.deepEqual(pdf.extractPages().map(page => page.blocks.flatMap(block => block.lines.map(line => line.text)).filter(Boolean).join("\n")), [
+        `Sheet 1: ${pages} done`, `Sheet 2: ${pages} done`, ...(pages === 3 ? ["Added page, literal 99"] : [])
+      ]);
+      assert.deepEqual(await readFuseFile(fs, "/source.odt"), input);
+    }
+  } finally {await fs.destroy();}
+});
+
+for (const mode of ["input limit", "output limit", "cancel"] as const) it(`preserves total-page input and output sentinel on ${mode}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
+  const input = fixture("numpages-complex-2"), saved = encode("previous");
+  try {
+    await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", saved);
+    await assert.rejects(runSofficeFileCli(["--convert-to", "odt", "/source.docx"], {
+      filesystem: mode === "cancel" ? {...fs, async publish(...args) {controller.abort(failure); return fs.publish!(...args);}} : fs,
+      signal: controller.signal, limits: mode === "input limit" ? {maxInputBytes: 10} : mode === "output limit" ? {maxOutputBytes: 100} : {},
+      stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(decode(bytes));}}
+    }), error => mode === "cancel" ? error === failure : error instanceof RangeError);
+    assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/source.odt"), saved);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+  } finally {await fs.destroy();}
 });

@@ -27219,7 +27219,13 @@ test("AAC container encoding preserves native timing", async () => {
       if (!c.probe.streams.length) continue;
       const decoded = await sh.exec('ffmpeg -y -i output -f f32le decoded');
       if (decoded.exitCode) { failures.push({name:c.name, decode:decoded.stderr}); continue; }
-      const actual = Buffer.from(await readFuseFile(sh.fs, '/decoded')), expected = Buffer.from(c.pcm, 'hex');
+      const actual = Buffer.from(await readFuseFile(sh.fs, '/decoded'));
+      if (c.args.includes('aac')) {
+        if (actual.length !== c.pcmBytes) { failures.push({name:c.name, bytes:actual.length, expected:c.pcmBytes}); continue; }
+        for (let i = 0; i < actual.length; i += 4) assert.ok(Number.isFinite(actual.readFloatLE(i)), c.name);
+        continue;
+      }
+      const expected = Buffer.from(c.pcm, 'hex');
       if (actual.length !== expected.length) { failures.push({name:c.name, bytes:actual.length, expected:expected.length}); continue; }
       let max = 0;
       for (let i = 0; i < actual.length; i += 4) {
@@ -27227,7 +27233,7 @@ test("AAC container encoding preserves native timing", async () => {
         assert.ok(Number.isFinite(a) && Number.isFinite(b), c.name);
         max = Math.max(max, Math.abs(a-b));
       }
-      if (!c.args.includes('aac') && max > 0.00002) failures.push({name:c.name, max});
+      if (max > 0.00002) failures.push({name:c.name, max});
     }
     for (const [name, hex] of Object.entries(fixture.inputs)) assert.equal(Buffer.from(await readFuseFile(sh.fs, '/'+name)).toString('hex'), hex);
     await writeFuseFile(sh.fs, '/output', Buffer.from('keep'));

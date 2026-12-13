@@ -33128,6 +33128,18 @@ mod media_unit_tests {
                 continue;
             }
             let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/decoded", &Default::default())).unwrap();
+            // AAC quality is covered separately; retain its timing and sample count here.
+            if args.iter().any(|s| s == "aac") {
+                let JVal::Number(expected, _) = field("pcmBytes") else { panic!("PCM byte count") };
+                if actual.len() as f64 != *expected {
+                    failures.push(format!("{}: {} decoded bytes, expected {expected}", text("name"), actual.len()));
+                    continue;
+                }
+                for sample in actual.as_chunks::<4>().0 {
+                    assert!(f32::from_le_bytes(*sample).is_finite(), "{}", text("name"));
+                }
+                continue;
+            }
             let expected = hex_dec(text("pcm"));
             if actual.len() != expected.len() {
                 failures.push(format!(
@@ -33145,9 +33157,7 @@ mod media_unit_tests {
                 assert!(a.is_finite() && b.is_finite(), "{}", text("name"));
                 max = max.max((a - b).abs());
             }
-            // AAC has a separate source-signal quality test; this fixture
-            // checks its packet timeline and decoded sample count.
-            if !args.iter().any(|s| s == "aac") && max > 0.00002 {
+            if max > 0.00002 {
                 failures.push(format!("{}: maximum sample error {max}", text("name")));
             }
         }

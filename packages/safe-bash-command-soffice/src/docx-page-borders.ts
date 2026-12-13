@@ -1,7 +1,7 @@
 import { docxTableBorder } from "./docx-table-borders.js";
 
 export const docxPageEdges = ["top", "left", "bottom", "right"] as const;
-export type DocxPageBorders = Partial<Record<typeof docxPageEdges[number], {width: number; color: string; space: number; shadow?: boolean; style?: NonNullable<ReturnType<typeof docxTableBorder>>["style"] | "thinThickSmallGap" | "thickThinSmallGap" | "thinThickMediumGap" | "thickThinMediumGap" | "thinThickLargeGap" | "thickThinLargeGap" | "threeDEmboss"}>> & {offsetFrom?: "page" | "text"; bounds?: Record<typeof docxPageEdges[number], number>};
+export type DocxPageBorders = Partial<Record<typeof docxPageEdges[number], {width: number; color: string; space: number; shadow?: boolean; style?: NonNullable<ReturnType<typeof docxTableBorder>>["style"] | "thinThickSmallGap" | "thickThinSmallGap" | "thinThickMediumGap" | "thickThinMediumGap" | "thinThickLargeGap" | "thickThinLargeGap" | "threeDEmboss" | "threeDEngrave"}>> & {offsetFrom?: "page" | "text"; bounds?: Record<typeof docxPageEdges[number], number>};
 
 export function validateDocxPageBorders(offset: string | undefined, display: string | undefined): "page" | "text" {
   if ((offset !== undefined && offset !== "page" && offset !== "text") || (display !== undefined && display !== "allPages"))
@@ -10,11 +10,11 @@ export function validateDocxPageBorders(offset: string | undefined, display: str
 }
 
 export function docxPageBorder(style: string | undefined, size: string | undefined, color: string | undefined, space: string | undefined, shadow?: string): DocxPageBorders["top"] {
-  const border = docxTableBorder(style === "thinThickSmallGap" || style === "thickThinSmallGap" || style === "thinThickMediumGap" || style === "thickThinMediumGap" || style === "thinThickLargeGap" || style === "thickThinLargeGap" || style === "threeDEmboss" ? "single" : style, size, color);
+  const border = docxTableBorder(style === "thinThickSmallGap" || style === "thickThinSmallGap" || style === "thinThickMediumGap" || style === "thickThinMediumGap" || style === "thinThickLargeGap" || style === "thickThinLargeGap" || style === "threeDEmboss" || style === "threeDEngrave" ? "single" : style, size, color);
   if (!border) return undefined;
   if (space !== undefined && (!space || space.length > 2 || [...space].some(char => char < "0" || char > "9") || Number(space) > 31))
     throw new Error("Invalid DOCX page border space");
-  if (style === "threeDEmboss") return {...border, style, width: border.width * 2, space: Number(space ?? 0), shadow: shadow === "1" || shadow === "true" || shadow === "on"};
+  if (style === "threeDEmboss" || style === "threeDEngrave") return {...border, style, width: border.width * 2, space: Number(space ?? 0), shadow: shadow === "1" || shadow === "true" || shadow === "on"};
   // Word's sz measures the thick component for small/medium gaps, but the
   // gap for large gaps, whose strokes are fixed at 30 and 15 twips.
   if (style === "thinThickSmallGap" || style === "thickThinSmallGap" || style === "thinThickMediumGap" || style === "thickThinMediumGap" || style === "thinThickLargeGap" || style === "thickThinLargeGap") return {...border, style, width: style === "thinThickLargeGap" || style === "thickThinLargeGap" ? border.width + 2.25 : style === "thinThickMediumGap" || style === "thickThinMediumGap" ? border.width * 2 : border.width + 1.5, space: Number(space ?? 0), shadow: shadow === "1" || shadow === "true" || shadow === "on"};
@@ -44,13 +44,13 @@ export function* docxPageBorderPaint(borders: DocxPageBorders | undefined, width
     bottom += shadow - 0.05;
   }
   // Relief colors overlap at corners; retain Writer's clockwise paint order.
-  const edges = docxPageEdges.some(edge => borders[edge]?.style === "threeDEmboss") ? ["top", "right", "bottom", "left"] as const : docxPageEdges;
+  const edges = docxPageEdges.some(edge => borders[edge]?.style === "threeDEmboss" || borders[edge]?.style === "threeDEngrave") ? ["top", "right", "bottom", "left"] as const : docxPageEdges;
   for (const edge of edges) {
     const border = borders[edge];
     if (!border) continue;
     const horizontal = edge === "top" || edge === "bottom";
     const stroke = {r: parseInt(border.color.slice(0, 2), 16) / 255, g: parseInt(border.color.slice(2, 4), 16) / 255, b: parseInt(border.color.slice(4, 6), 16) / 255};
-    if (border.style === "threeDEmboss") {
+    if (border.style === "threeDEmboss" || border.style === "threeDEngrave") {
       // Writer adjusts HSL lightness according to the original color's range.
       // Scale chroma around lightness to preserve hue and saturation.
       const channels = [stroke.r, stroke.g, stroke.b];
@@ -62,14 +62,15 @@ export function* docxPageBorderPaint(borders: DocxPageBorders | undefined, width
         const [r, g, b] = channels.map(channel => Math.round(255 * (high === low ? next : (channel - light) * chroma / (high - low) + next)) / 255);
         return {r: r!, g: g!, b: b!};
       });
-      if (edge === "bottom" || edge === "right") colors.reverse();
+      // Engraving reverses the highlight and shade of the embossed frame.
+      if ((edge === "bottom" || edge === "right") !== (border.style === "threeDEngrave")) colors.reverse();
       // Three touching bands occupy 1/4, 1/2, 1/4 of the allocated frame.
       for (const [index, offset] of [0, 0.25, 0.75].entries()) {
         const strokeWidth = border.width * (index === 1 ? 0.5 : 0.25);
         const inset = border.width * offset + strokeWidth / 2;
         const start = borders[horizontal ? "left" : "bottom"], end = borders[horizontal ? "right" : "top"];
-        const startInset = index === 0 || !start ? 0 : start.width * (start.style === "threeDEmboss" ? offset : 1);
-        const endInset = index === 0 || !end ? 0 : end.width * (end.style === "threeDEmboss" ? offset : 1);
+        const startInset = index === 0 || !start ? 0 : start.width * ((start.style === "threeDEmboss" || start.style === "threeDEngrave") ? offset : 1);
+        const endInset = index === 0 || !end ? 0 : end.width * ((end.style === "threeDEmboss" || end.style === "threeDEngrave") ? offset : 1);
         const x = edge === "left" ? left + inset : right - 0.05 - inset;
         const y = edge === "top" ? top - inset : bottom + 0.05 + inset;
         yield {

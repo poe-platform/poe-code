@@ -91,7 +91,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       firstRowBold ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "b");
       firstRowItalic ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "i");
       firstRowStrike ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "strike");
-      font ??= child(child(style, "rPr"), "rFonts");
+      // Document defaults seed each style before its parent is inherited.
+      font ??= child(child(style, "rPr"), "rFonts") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "rFonts");
       firstRowFont ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "rFonts");
       size ??= child(child(style, "rPr"), "sz");
       firstRowSize ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "sz");

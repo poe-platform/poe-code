@@ -100,10 +100,13 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     }
     return undefined;
   };
-  let defaultSize: OfficeElement | undefined, defaultAlignment: string | undefined;
+  let defaultFont: OfficeElement | undefined, defaultSize: OfficeElement | undefined, defaultAlignment: string | undefined;
   if (styles) for await (const defaults of styles.elements(0, styles.count, ["docDefaults"]))
     for await (const properties of styles.elements(defaults.open + 1, defaults.end, ["rPrDefault", "pPrDefault"])) {
-      if (await styles.name(properties.name) === "rPrDefault") defaultSize = await runProperty(styles, properties, "sz");
+      if (await styles.name(properties.name) === "rPrDefault") {
+        defaultSize = await runProperty(styles, properties, "sz");
+        defaultFont = await runProperty(styles, properties, "rFonts");
+      }
       else defaultAlignment = await paragraphProperty(properties, "jc", "val");
     }
   const shadingFill = async (owner: OfficeXml, shading: OfficeElement) => {
@@ -189,7 +192,8 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       color ??= await runProperty(styles, style, "color");
       size ??= await runProperty(styles, style, "sz");
       underline ??= await runProperty(styles, style, "u");
-      font ??= await runProperty(styles, style, "rFonts");
+      // Document defaults seed each style before its parent is inherited.
+      font ??= await runProperty(styles, style, "rFonts") ?? defaultFont;
       fill ??= await shading(styles, style);
       bold ??= await toggleProperty(styles, style, "b");
       italic ??= await toggleProperty(styles, style, "i");

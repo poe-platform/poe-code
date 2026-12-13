@@ -44,6 +44,28 @@ it(`inherits table-style fonts and honors selection and direct resets (${route})
   }
 });
 
+// Recorded reference families for document defaults seeded into each table style.
+for (const route of ["command", "file", "async", "sync"] as const)
+it(`resolves per-style document-default fonts (${route})`, async () => {
+  for (const [name, family] of [
+    ["table-three-runs-returned-rFonts-whole-basedon", "LiberationSans"],
+    ["table-default-shadow-next-rFonts-parent-first", "LiberationSans"],
+    ["table-default-shadow-next-rFonts-explicit-derived", "LiberationMono"],
+    ["table-default-shadow-next-rFonts-no-docdefaults", "LiberationMono"],
+    ["table-default-shadow-next-rFonts-matching-default", "LiberationMono"]]) {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-fonts/${name}.docx`, import.meta.url)));
+    const pdf = await convert(input, route);
+    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    assert.equal(pdf.pageCount, 1);
+    assert.equal(glyphs.map(g => g.unicode).join(""), "R1C1R1C2R2C1R2C2R3C1R3C2R4C1R4C2");
+    for (const glyph of glyphs) {
+      assert.equal(glyph.fontName, family, name);
+      assert.equal(glyph.fontSize, 12);
+      assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
+    }
+  }
+});
+
 const font = (name: string) => `<w:rFonts w:ascii="${name}" w:hAnsi="${name}"/>`;
 const conditional = (name: string) => `<w:tblStylePr w:type="firstRow"><w:rPr>${font(name)}</w:rPr></w:tblStylePr>`;
 function authored({base = `<w:rPr>${font("Courier New")}</w:rPr>`, derived = "", look = 'w:val="0620"', paragraph = "", run = "", definitions = "", text = "Target", theme = ""} = {}) {
@@ -60,21 +82,22 @@ function authored({base = `<w:rPr>${font("Courier New")}</w:rPr>`, derived = "",
 }
 for (const route of ["command", "sync"] as const) {
   for (const [label, options, families] of [
-    ["inherited whole", {}, ["LiberationMono", "LiberationMono", "LiberationMono"]],
+    ["default shadows inherited whole", {}, ["LiberationSans", "LiberationSans", "LiberationSans"]],
+    ["authored whole", {derived: `<w:rPr>${font("Courier New")}</w:rPr>`}, ["LiberationMono", "LiberationMono", "LiberationMono"]],
     ["inherited first row", {base: conditional("Courier New")}, ["LiberationMono", "LiberationSans", "LiberationSans"]],
     ["explicit selection", {base: conditional("Courier New"), look: 'w:val="0600" w:firstRow="true"'}, ["LiberationMono", "LiberationSans", "LiberationSans"]],
     ["explicit disabled", {base: conditional("Courier New"), look: 'w:val="0620" w:firstRow="off"'}, ["LiberationSans", "LiberationSans", "LiberationSans"]],
-    ["conditional reset", {derived: conditional("Arial")}, ["LiberationSans", "LiberationMono", "LiberationMono"]],
+    ["conditional reset", {derived: conditional("Arial")}, ["LiberationSans", "LiberationSans", "LiberationSans"]],
     ["whole reset", {derived: `<w:rPr>${font("Arial")}</w:rPr>`}, ["LiberationSans", "LiberationSans", "LiberationSans"]],
     ["direct reset", {run: font("Arial")}, ["LiberationSans", "LiberationSans", "LiberationSans"]],
-    ["hAnsi only", {base: '<w:rPr><w:rFonts w:hAnsi="Courier New"/></w:rPr>'}, ["LiberationMono", "LiberationMono", "LiberationMono"]],
+    ["hAnsi only", {derived: '<w:rPr><w:rFonts w:hAnsi="Courier New"/></w:rPr>'}, ["LiberationMono", "LiberationMono", "LiberationMono"]],
     ["default paragraph precedence", {definitions: `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr>${font("Arial")}</w:rPr></w:style>`}, ["LiberationSans", "LiberationSans", "LiberationSans"]],
     ["character over paragraph", {paragraph: '<w:pStyle w:val="P"/>', run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="paragraph" w:styleId="P"><w:rPr>${font("Times New Roman")}</w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:rPr>${font("Arial")}</w:rPr></w:style>`}, ["LiberationSans", "LiberationSans", "LiberationSans"]],
     ["paragraph precedence", {paragraph: '<w:pStyle w:val="P"/>', definitions: `<w:style w:type="paragraph" w:styleId="PB"><w:rPr>${font("Times New Roman")}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="P"><w:basedOn w:val="PB"/></w:style>`}, ["LiberationSerif", "LiberationSerif", "LiberationSerif"]],
     ["character precedence", {run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="character" w:styleId="CB"><w:rPr>${font("Times New Roman")}</w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:basedOn w:val="CB"/></w:style>`}, ["LiberationSerif", "LiberationSerif", "LiberationSerif"]],
     ["direct over character", {run: `<w:rStyle w:val="C"/>${font("Arial")}`, definitions: `<w:style w:type="character" w:styleId="C"><w:rPr>${font("Times New Roman")}</w:rPr></w:style>`}, ["LiberationSans", "LiberationSans", "LiberationSans"]],
-    ["theme font", {base: '<w:rPr><w:rFonts w:asciiTheme="majorHAnsi" w:hAnsiTheme="majorHAnsi"/></w:rPr>', theme: '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme><a:majorFont><a:latin typeface="Courier New"/></a:majorFont></a:fontScheme></a:themeElements></a:theme>'}, ["LiberationMono", "LiberationMono", "LiberationMono"]],
-    ["wrapped text", {text: "Long words wrap over several lines"}, ["LiberationMono", "LiberationMono", "LiberationMono"]]
+    ["theme font", {derived: '<w:rPr><w:rFonts w:asciiTheme="majorHAnsi" w:hAnsiTheme="majorHAnsi"/></w:rPr>', theme: '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme><a:majorFont><a:latin typeface="Courier New"/></a:majorFont></a:fontScheme></a:themeElements></a:theme>'}, ["LiberationMono", "LiberationMono", "LiberationMono"]],
+    ["wrapped text", {derived: `<w:rPr>${font("Courier New")}</w:rPr>`, text: "Long words wrap over several lines"}, ["LiberationMono", "LiberationMono", "LiberationMono"]]
   ] as const) it(`resolves ${label} without leaking table fonts (${route})`, async () => {
     const pdf = await convert(authored(options), route);
     const glyphs = Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).evaluateDisplayList().glyphs).flat();

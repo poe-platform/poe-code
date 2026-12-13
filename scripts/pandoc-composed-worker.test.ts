@@ -1,14 +1,14 @@
 import { workerdBundle } from "./workerd-bundle.fixture.js";
 import {builtinModules} from "node:module";
 import path from "node:path";
-import {build, type BuildResult} from "esbuild";
+import {build} from "esbuild";
 import {Miniflare} from "miniflare";
-import {beforeAll,expect,it} from "vitest";
+import {afterAll,beforeAll,expect,it} from "vitest";
 
-let bundle: BuildResult;
+let runtime: Miniflare;
 beforeAll(async()=>{
   const builtins=new Set(builtinModules.flatMap(name=>[name,`node:${name}`]));
-  bundle=await build({stdin:{resolveDir:path.resolve("packages/safe-bash"),contents:`
+  const bundle=await build({stdin:{resolveDir:path.resolve("packages/safe-bash"),contents:`
     export * as pandoc from "safe-bash-command-pandoc";
     export {createPandocCommand} from "safe-bash-command-pandoc/command";
     export * as sips from "safe-bash-command-sips";
@@ -23,10 +23,7 @@ beforeAll(async()=>{
       return undefined;
     });}}]});
   expect(Object.keys(bundle.metafile!.inputs).filter(path=>path.includes("/src/"))).toEqual([]);
-},60000);
-
-it.each(["sdk","command"].flatMap(mode=>["none","sink","cancel"].map(fault=>({mode,fault}))))("shares external VFS across Sips, Shuf and Lua Pandoc in workerd ($mode, $fault)",async ({mode,fault})=>{
-  const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,r2Buckets:["PAGES"],...workerdBundle(bundle, `
+  runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,r2Buckets:["PAGES"],...workerdBundle(bundle, `
     export default {async fetch(request,env){
       const [mode,fault]=new URL(request.url).pathname.slice(1).split('/'),encoder=new TextEncoder(),decoder=new TextDecoder();
       const namespace=api.createMemoryFuseFileSystem();await api.mkdirFusePath(namespace,'/spill');
@@ -93,22 +90,25 @@ it.each(["sdk","command"].flatMap(mode=>["none","sink","cancel"].map(fault=>({mo
         remaining:(await env.PAGES.list({limit:1})).objects.length,namespace:await api.readFuseDirectory(namespace,'/spill')});
     }};
   `) });
-  try {
-    const response=await runtime.dispatchFetch('https://composed.test/'+mode+'/'+fault);
-    expect(response.status,response.status===200?undefined:await response.text()).toBe(200);
-    const result=await response.json() as {failure:{message:string;code:string|null}|null;writes:number;committed:number;aborted:number;properties:string;length:number;largest:number;reads:string[];opened:string[];closed:string[];largestRead:number;events:{opened:number;closed:number;writes:number}};
-    expect(result).toMatchObject({hostGlobals:["undefined","undefined","undefined"],remaining:0,namespace:[],peakPending:1});
-    if(fault==='none')expect(result).toMatchObject({failure:null,hasSelectedDocument:true,hasImage:true});
-    else {
-      expect(result.writes).toBe(1);
-      if(mode==='sdk')expect(result).toMatchObject({failure:{code:fault==='sink'?'E_IO':'E_CANCELLED'},committed:0,aborted:1});
-      else expect(result.failure?.message).toBe(fault==='sink'?'composed sink failure':'composed cancellation');
-    }
-    expect(result.properties).toContain('pixelWidth: 1');expect(result.properties).toContain('pixelHeight: 1');
-    expect(new Set(result.reads)).toEqual(new Set(['/spill/image.jpg','/documents.jsonl','/filter.lua']));
-    expect(result.opened.slice().sort()).toEqual(result.closed.slice().sort());
-    expect(result.opened.filter(path=>path==='/spill/image.jpg').length).toBeGreaterThanOrEqual(2);
-    expect(result.largestRead).toBeLessThanOrEqual(16384);expect(result.largest).toBeLessThanOrEqual(16384);if(fault==='none')expect(result.length).toBeGreaterThan(100);else if(fault==='cancel')expect(result.length).toBeGreaterThan(0);else expect(result.length).toBe(0);
-    expect(result.events.closed).toBe(result.events.opened);
-  }finally{await runtime.dispose();}
+},60000);
+
+afterAll(async()=>{await runtime?.dispose();});
+
+it.each(["sdk","command"].flatMap(mode=>["none","sink","cancel"].map(fault=>({mode,fault}))))("shares external VFS across Sips, Shuf and Lua Pandoc in workerd ($mode, $fault)",async ({mode,fault})=>{
+  const response=await runtime.dispatchFetch('https://composed.test/'+mode+'/'+fault);
+  expect(response.status,response.status===200?undefined:await response.text()).toBe(200);
+  const result=await response.json() as {failure:{message:string;code:string|null}|null;writes:number;committed:number;aborted:number;properties:string;length:number;largest:number;reads:string[];opened:string[];closed:string[];largestRead:number;events:{opened:number;closed:number;writes:number}};
+  expect(result).toMatchObject({hostGlobals:["undefined","undefined","undefined"],remaining:0,namespace:[],peakPending:1});
+  if(fault==='none')expect(result).toMatchObject({failure:null,hasSelectedDocument:true,hasImage:true});
+  else {
+    expect(result.writes).toBe(1);
+    if(mode==='sdk')expect(result).toMatchObject({failure:{code:fault==='sink'?'E_IO':'E_CANCELLED'},committed:0,aborted:1});
+    else expect(result.failure?.message).toBe(fault==='sink'?'composed sink failure':'composed cancellation');
+  }
+  expect(result.properties).toContain('pixelWidth: 1');expect(result.properties).toContain('pixelHeight: 1');
+  expect(new Set(result.reads)).toEqual(new Set(['/spill/image.jpg','/documents.jsonl','/filter.lua']));
+  expect(result.opened.slice().sort()).toEqual(result.closed.slice().sort());
+  expect(result.opened.filter(path=>path==='/spill/image.jpg').length).toBeGreaterThanOrEqual(2);
+  expect(result.largestRead).toBeLessThanOrEqual(16384);expect(result.largest).toBeLessThanOrEqual(16384);if(fault==='none')expect(result.length).toBeGreaterThan(100);else if(fault==='cancel')expect(result.length).toBeGreaterThan(0);else expect(result.length).toBe(0);
+  expect(result.events.closed).toBe(result.events.opened);
 },60000);

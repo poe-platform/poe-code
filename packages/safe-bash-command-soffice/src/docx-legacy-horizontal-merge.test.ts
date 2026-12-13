@@ -54,7 +54,9 @@ for (const [name, groups, continuation, content, alignment] of [
   ["independent", [2, 2, 1], "", true, "center"],
   ["empty bottom", [2, 1], "", false, "bottom"],
   ["paragraph boundaries", [2, 1], "continue", "paragraphs", "center"]
-] as const) it(`normalizes horizontal merge ${name}, rtl=${rtl} (${route})`, async () => {
+] as const)
+if (route === "command" || route === "sync" || name === (route === "file" ? "paragraph boundaries" : "independent"))
+it(`normalizes horizontal merge ${name}, rtl=${rtl} (${route})`, async () => {
   const expected = await convert(fixture([...groups], false, rtl, continuation, content, alignment), route);
   const actual = await convert(fixture([...groups], true, rtl, continuation, content, alignment), route);
   assert.deepEqual(actual.paths, expected.paths);

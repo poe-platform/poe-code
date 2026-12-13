@@ -105,7 +105,7 @@ for (const style of ["thinThickSmallGap", "thickThinSmallGap", "thinThickMediumG
   it(`matches ${style} page borders and controls (${route}, ${fixture.input})`, async () => {
     checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture, reference.glyphs);
   });
-  const ioCases = reference.cases.filter(value => value.input.endsWith(`${style}-sz24-sp12.docx`) || value.input.endsWith("mixed-top-large-page-12.docx") || value.input.endsWith("mixed-bottom-small-text-24.docx"));
+  const ioCases = reference.cases.filter(value => value.input.endsWith(`${style}-sz24-sp12.docx`) || value.input.endsWith("mixed-top-large-page-12.docx") || value.input.endsWith("mixed-bottom-small-text-24.docx") || value.input.endsWith("returned-top-large-page-12.docx") || value.input.endsWith("returned-bottom-small-text-24.docx"));
   for (const route of ["file", "async"] as const) for (const fixture of ioCases) it(`exports ${style} page borders through ${route} (${fixture.input})`, async () => {
     checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture, reference.glyphs);
   });

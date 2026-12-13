@@ -1671,6 +1671,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const borderPosition = await tableProperties?.borders.get(BigInt(block.first * 2));
         const borderSize = await tableProperties?.borders.get(BigInt(block.first * 2 + 1));
         const borders: DocxTableBorders = borderSize ? JSON.parse(new TextDecoder().decode(await storage.read(Number(borderPosition), Number(borderSize)))) : {};
+        const tableFill = await tableProperties?.fills.get(BigInt(block.first));
+        const tableBackground = tableFill ? (Number(tableFill) - 1).toString(16).padStart(6, "0") : undefined;
         const tableVertical: DocxCellVertical = {top: 0, bottom: 0, left: 5.4, right: 5.4};
         const marginPointer = await tableProperties?.cellMargins.get(BigInt(block.first));
         if (marginPointer !== undefined) {
@@ -1768,7 +1770,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const inheritedAlignment = await tableProperties?.cellAlignments.get(BigInt(cell.first));
               if (inheritedAlignment === 1n || inheritedAlignment === 2n) vertical.alignment = inheritedAlignment === 1n ? "center" : "bottom";
               let colSpan = 1, hideMark = false, verticallyMerged = false;
-              const inheritedFill = await tableProperties?.fills.get(BigInt(cell.first)) ?? await tableProperties?.fills.get(BigInt(row.first)) ?? await tableProperties?.fills.get(BigInt(block.first));
+              const inheritedFill = await tableProperties?.fills.get(BigInt(cell.first)) ?? await tableProperties?.fills.get(BigInt(row.first)) ?? tableFill;
               let fill = inheritedFill ? (Number(inheritedFill) - 1).toString(16).padStart(6, "0") : undefined;
               const inheritedDirection = await tableProperties?.directions.get(BigInt(cell.first));
               let direction: "tbRl" | "btLr" | undefined = inheritedDirection === 1n ? "tbRl" : inheritedDirection === 2n ? "btLr" : undefined;
@@ -1806,7 +1808,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   let themed = false;
                   for (const name of ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"])
                     if (await xml.attribute(shading, name)) themed = true;
-                  fill = docxShading(await attribute("val"), await attribute("fill"), await attribute("color"), themed, "cell", fill);
+                  fill = docxShading(await attribute("val"), await attribute("fill"), await attribute("color"), themed, "cell", fill, tableBackground);
                 }
               }
               const paragraphs = new RetainedSpans(storage, signal);

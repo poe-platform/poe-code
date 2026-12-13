@@ -60,15 +60,15 @@ async function cellShading(base: string, enabled: boolean, shading: string, sele
   return createStoredZipArchive(Object.fromEntries(entries));
 }
 
-// The 16 absent/gray × firstRow off/on × omitted/nil/white/blue results were
-// recorded with @matbee/libreoffice-converter 2.7.2. Bare direct nil emits no
-// background property, leaving the inherited cell fill in place.
+// The absent/gray × firstRow off/on × omitted/nil/auto/white/blue results were
+// recorded with @matbee/libreoffice-converter 2.7.2. Bare nil preserves the cell
+// fill; explicit auto reveals the table background beneath conditional cell fills.
 for (const route of ["command", "file", "async", "sync"] as const)
-it(`preserves inherited cell fill for bare nil without moving glyphs (${route})`, async () => {
+it(`distinguishes inherited, transparent and explicit cell fills without moving glyphs (${route})`, async () => {
   const control = (await convert(await cellShading("", false, ""), route)).getPage(0).evaluateDisplayList();
   for (const [base, selected] of [["", 0], ["EEEEEE", 0], ["339966", 5]] as const)
   for (const enabled of [false, true])
-  for (const [shading, direct] of [["", undefined], ['<w:shd w:val="nil"/>', undefined], ['<w:shd w:val="clear" w:fill="FFFFFF"/>', "FFFFFF"], ['<w:shd w:val="clear" w:fill="99CCFF"/>', "99CCFF"]] as const) {
+  for (const [shading, direct] of [["", undefined], ['<w:shd w:val="nil"/>', undefined], ['<w:shd w:val="clear" w:fill="auto"/>', "auto"], ['<w:shd w:val="clear" w:fill="FFFFFF"/>', "FFFFFF"], ['<w:shd w:val="clear" w:fill="99CCFF"/>', "99CCFF"]] as const) {
     const label = `${base || "plain"}/${enabled}/${shading || "omitted"}/cell ${selected}`;
     const pdf = await convert(await cellShading(base, enabled, shading, selected), route);
     assert.equal(pdf.pageCount, 1, label);
@@ -85,7 +85,7 @@ it(`preserves inherited cell fill for bare nil without moving glyphs (${route})`
     for (let cell = 0; cell < 8; cell++) {
       const x = 200 + cell % 2 * 120, y = 792 - (95 + Math.floor(cell / 2) * 30);
       const path = page.paths.filter(path => path.fillColor && path.segments.some(segment => segment.kind === "rect" && x > segment.x && x < segment.x + segment.width && y > segment.y && y < segment.y + segment.height)).at(-1);
-      const expected = Number.parseInt(cell === selected && direct ? direct : enabled && cell < 2 ? "FFCC66" : base || "FFFFFF", 16);
+      const expected = Number.parseInt(cell === selected && direct ? direct === "auto" ? base || "FFFFFF" : direct : enabled && cell < 2 ? "FFCC66" : base || "FFFFFF", 16);
       assert.deepEqual(path?.fillColor ? Object.values(path.fillColor).map(n => Math.round(n * 255)) : [255, 255, 255],
         [expected >> 16, expected >> 8 & 255, expected & 255], `${label}: cell ${cell} interior RGB`);
     }
@@ -176,7 +176,7 @@ for (const route of ["command", "sync"] as const) {
 for (const route of ["command", "file"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps conditional row fills bounded and atomic on ${failure} (${route})`, async t => {
-  const input = await cellShading("EEEEEE", true, '<w:shd w:val="nil"/>');
+  const input = await cellShading("EEEEEE", true, '<w:shd w:val="clear" w:fill="auto"/>');
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = new TextEncoder().encode("existing PDF");
   let painted = false, largestRead = 0, largestWrite = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;

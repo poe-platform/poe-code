@@ -82,13 +82,22 @@ export function normalizeSharedRuntimes(directory, packages) {
       }
     }
   }
+  const removalRoots = new Set(removals);
+  for (const directory of removalRoots) {
+    for (let parent = path.dirname(directory); parent !== path.dirname(parent); parent = path.dirname(parent)) {
+      if (removalRoots.has(parent)) {
+        removalRoots.delete(directory);
+        break;
+      }
+    }
+  }
   const lock = fs.existsSync("package-lock.json") ? read("package-lock.json") : undefined;
   if (lock) {
     const installed = { ...lock.packages };
+    const removedDirectories = [...removalRoots, ...promotions.map(({ source }) => source), ...aliases.map(({ canonical }) => canonical)];
     for (const location of Object.keys(installed)) {
       const absolute = path.resolve(location);
-      if ([...removals, ...promotions.map(({ source }) => source), ...aliases.map(({ canonical }) => canonical)]
-        .some(directory => absolute === directory || absolute.startsWith(directory + path.sep))) delete lock.packages[location];
+      if (removedDirectories.some(directory => absolute === directory || absolute.startsWith(directory + path.sep))) delete lock.packages[location];
     }
     for (const { source, target } of promotions) {
       for (const [location, record] of Object.entries(installed)) {
@@ -105,7 +114,7 @@ export function normalizeSharedRuntimes(directory, packages) {
     }
   }
   // Main's bundle uses its explicitly pinned published dependency versions.
-  for (const directory of removals) fs.rmSync(directory, { recursive: true, force: true });
+  for (const directory of removalRoots) fs.rmSync(directory, { recursive: true, force: true });
   for (const { source, target } of promotions) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.renameSync(source, target);

@@ -498,7 +498,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const cellStyles: NonNullable<DocBlock["styles"]>[][] = [];
       const cellParagraphs: NonNullable<DocBlock["cellParagraphs"]> = [];
       const cellBorders = pdf ? tableRows.map((row, rowIndex) => row.children.filter(child => child.localName === "tc").flatMap((cell, cellIndex) => {
-        const borders: import("./odp-cell-borders.js").OdpCellBorders = {};
+        const borders: import("./odp-cell-borders.js").OdpCellBorders = {...resolvedTable?.rowCellBorders[rowIndex]};
         const group = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "tcBorders");
         for (const side of ["top", "right", "bottom", "left"] as const) {
           const edge = group?.children.find(child => child.localName === (side === "left" ? "start" : side === "right" ? "end" : side))

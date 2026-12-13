@@ -1,3 +1,4 @@
+import type { OdpCellBorders } from "./odp-cell-borders.js";
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 import { docxTableIndent } from "./docx-table-indent.js";
 import { docxCellMargin } from "./docx-cell-lines.js";
@@ -61,6 +62,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const regionalUnderlines: (XmlElement | undefined)[] = [];
     let font: XmlElement | undefined;
     const regionalFonts: (XmlElement | undefined)[] = [];
+    const firstRowBorders: OdpCellBorders = {};
     let firstRowShading: XmlElement | undefined, lastRowShading: XmlElement | undefined, firstColumnShading: XmlElement | undefined, lastColumnShading: XmlElement | undefined, look = child(properties, "tblLook");
     const corners: (XmlElement | undefined)[] = [];
     const bands: (XmlElement | undefined)[] = [], columnBands: (XmlElement | undefined)[] = [];
@@ -85,6 +87,18 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       if (visited >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
       for (const conditional of style.children.filter(entry => entry.localName === "tblStylePr")) {
         const region = docxTableParagraphRegions.indexOf(attribute(conditional, "type") ?? "");
+        if (attribute(conditional, "type") === "firstRow") {
+          const group = child(child(conditional, "tcPr"), "tcBorders");
+          for (const side of ["top", "right", "bottom", "left"] as const) {
+            if (Object.hasOwn(firstRowBorders, side)) continue;
+            const edge = child(group, side === "left" ? "start" : side === "right" ? "end" : side) ?? child(group, side);
+            if (edge) {
+              const style = attribute(edge, "val");
+              if (style !== "single" && style !== "nil" && style !== "none") throw new Error("Unsupported DOCX cell border style");
+              firstRowBorders[side] = docxTableBorder(style, attribute(edge, "sz"), attribute(edge, "color")) ?? null;
+            }
+          }
+        }
         if (region >= 0) regionalColors[region] ??= child(child(conditional, "rPr"), "color");
         if (region >= 0) regionalUnderlines[region] ??= child(child(conditional, "rPr"), "u");
         if (region >= 0) regionalFonts[region] ??= child(child(conditional, "rPr"), "rFonts");
@@ -217,10 +231,12 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const cellBottomMargins: (string | undefined)[][] = [];
     const cellAlignments: (string | undefined)[][] = [];
     const paragraphLineSpacing: (string | undefined)[][][] = [];
+    const rowCellBorders: OdpCellBorders[] = [];
     const fills = rows.map((row, index) => {
       const header = child(child(row, "trPr"), "tblHeader");
       const isHeader = !!header && [undefined, "1", "true", "on"].includes(attribute(header, "val"));
       const selected = index === 0 ? firstRow : index < rows.length - 1 && isHeader;
+      rowCellBorders.push(selected ? firstRowBorders : {});
       const band = docxHorizontalBand(mask, index, index === rows.length - 1, isHeader);
       const rowShading = index > 0 && index === rows.length - 1 && lastRow && lastRowShading ? lastRowShading : selected ? firstRowShading : undefined;
       const cells = row.children.filter(child => child.localName === "tc");
@@ -269,7 +285,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     // Writer defaults the table border distance to 0.19 cm when no margin is authored.
     const halfBorder = border ? (docxTableBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"))?.width ?? 0) / 2 : 0;
     const offset = compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(docxCellMargin(attribute(margin, "w"), 190 * 72 / 2540), halfBorder) : halfBorder;
-    return {cellBottomMargins, cellTopMargins, cellAlignments, cellRightMargins, cellLeftMargins, paragraphHangingIndents, paragraphRightIndents, strikes, italics, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), direction: attribute(direction, "val"), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
+    return {rowCellBorders, cellBottomMargins, cellTopMargins, cellAlignments, cellRightMargins, cellLeftMargins, paragraphHangingIndents, paragraphRightIndents, strikes, italics, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), direction: attribute(direction, "val"), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
       indent: alignment === "center" || alignment === "right" || alignment === "end" ? 0 : docxTableIndent(attribute(indentation, "w"), attribute(indentation, "type")) + offset};
   };
 }

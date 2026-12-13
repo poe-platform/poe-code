@@ -28,7 +28,7 @@ async function convert(input: Uint8Array, mode: typeof modes[number]) {
   return pdf;
 }
 
-const paragraph = (text: string, level = 0, properties = "") => `<w:p><w:pPr><w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="1"/></w:numPr>${properties}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const paragraph = (text: string, level = 0, properties = "", style = "") => `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="1"/></w:numPr>${properties}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
 for (const mode of modes) for (const [name, levelIndent, override, first, continuation] of [
   ["level left", 'w:left="720" w:hanging="360"', "", 108, 126],
   ["larger left", 'w:left="1440" w:hanging="360"', "", 144, 162],
@@ -62,14 +62,51 @@ for (const mode of modes) for (const [name, levelIndent, override, first, contin
 
 for (const mode of modes) it(`resolves style, level override and default indentation (${mode})`, async () => {
   const input = createStoredZipArchive({
-    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraph("Styled", 0, '<w:pStyle w:val="Child"/>')}${paragraph("Reset", 0, '<w:pStyle w:val="Child"/><w:ind w:firstLine="0"/>')}${paragraph("Level")}<w:p><w:pPr><w:numPr><w:numId w:val="0"/></w:numPr></w:pPr><w:r><w:t>Plain</w:t></w:r></w:p><w:sectPr><w:pgMar w:left="1800"/></w:sectPr></w:body></w:document>`),
+    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraph("Styled", 0, "", "Child")}${paragraph("Reset", 0, '<w:ind w:firstLine="0"/>', "Child")}${paragraph("Level")}<w:p><w:pPr><w:numPr><w:numId w:val="0"/></w:numPr></w:pPr><w:r><w:t>Plain</w:t></w:r></w:p><w:sectPr><w:pgMar w:left="1800"/></w:sectPr></w:body></w:document>`),
     "word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:pPrDefault><w:pPr><w:ind w:left="360" w:firstLine="720"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:ind w:left="2160" w:hanging="720"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/><w:pPr><w:ind w:firstLine="360"/></w:pPr></w:style></w:styles>'),
     "word/numbering.xml": new TextEncoder().encode('<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:suff w:val="space"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:suff w:val="space"/><w:pPr><w:ind w:left="1440" w:hanging="360"/></w:pPr></w:lvl></w:lvlOverride></w:num></w:numbering>')
   });
   const pdf = await convert(input, mode);
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-  for (const [initial, x] of [["S", 216], ["R", 198], ["L", 144], ["P", 144]] as const) {
+  for (const [initial, x] of [["S", 144], ["R", 162], ["L", 144], ["P", 144]] as const) {
     const text = glyphs.find(g => g.unicode === initial)!;
     assert.equal(glyphs.find(g => g.baselineY === text.baselineY)!.matrix[4], x);
+  }
+});
+
+for (const mode of modes) it(`distinguishes direct and style numbering indentation (${mode})`, async () => {
+  const cases = [
+    {direct: true, override: "", first: 144, continuation: 162},
+    {direct: false, override: "", first: 216, continuation: 198},
+    {direct: true, override: 'w:left="720"', first: 108, continuation: 126},
+    {direct: false, override: 'w:left="720"', first: 144, continuation: 126},
+    {direct: true, override: 'w:left="0"', first: 72, continuation: 90},
+    {direct: false, override: 'w:left="0"', first: 108, continuation: 90},
+    {direct: true, override: 'w:hanging="0"', first: 162, continuation: 162},
+    {direct: false, override: 'w:hanging="0"', first: 198, continuation: 198},
+    {direct: true, override: 'w:firstLine="0"', first: 162, continuation: 162},
+    {direct: false, override: 'w:firstLine="0"', first: 198, continuation: 198},
+    {direct: true, override: 'w:firstLine="360"', first: 180, continuation: 162},
+    {direct: false, override: 'w:hanging="360"', first: 180, continuation: 198}
+  ];
+  const text = "Word ".repeat(30).trim();
+  const input = createStoredZipArchive({
+    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${cases.map(({direct, override}) => `<w:p><w:pPr><w:pStyle w:val="Child"/>${direct ? '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>' : '<w:numPr><w:ilvl w:val="0"/></w:numPr>'}${override ? `<w:ind ${override}/>` : ""}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`).join("")}<w:sectPr><w:pgSz w:w="12240" w:h="31680"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
+    "word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:ind w:left="2160" w:hanging="720"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/><w:pPr><w:ind w:firstLine="360"/></w:pPr></w:style></w:styles>'),
+    "word/numbering.xml": new TextEncoder().encode('<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:suff w:val="space"/><w:pPr><w:ind w:left="1440" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>')
+  });
+  const pdf = await convert(input, mode);
+  assert.equal(pdf.getPageCount(), 1);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  const words = glyphs.filter(g => g.unicode === "W");
+  assert.equal(words.length, cases.length * 30);
+  for (const [index, {direct, override, first, continuation}] of cases.entries()) {
+    const lines = [...new Set(words.slice(index * 30, (index + 1) * 30).map(g => g.baselineY))];
+    const label = `${direct ? "direct" : "style"} numbering ${override}`;
+    assert.ok(lines.length > 1, label);
+    assert.equal(glyphs.find(g => g.baselineY === lines[0])!.matrix[4], first, label);
+    for (const y of lines.slice(1)) assert.equal(words.find(g => g.baselineY === y)!.matrix[4], continuation, label);
+    const firstLine = glyphs.filter(g => g.baselineY === lines[0]).map(g => g.unicode).join("");
+    assert.ok(firstLine.startsWith(`${index + 1}. Word`), firstLine);
   }
 });

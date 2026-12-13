@@ -72,6 +72,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     let rtl = property(paragraph, "bidi");
     let alignment = justification(paragraph);
     const indent = indentation(paragraph);
+    const styleIndent: (string | undefined)[] = [];
     const spaces = spacing(paragraph);
     let style = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
     for (let visited = 0; style; visited++) {
@@ -81,8 +82,8 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
       rtl ??= property(style, "bidi");
       alignment ??= justification(style);
       const inherited = indentation(style);
-      if (indent[1] !== undefined || indent[2] !== undefined) { inherited[1] = undefined; inherited[2] = undefined; }
-      for (let index = 0; index < indent.length; index++) indent[index] ??= inherited[index];
+      if (styleIndent[1] !== undefined || styleIndent[2] !== undefined) { inherited[1] = undefined; inherited[2] = undefined; }
+      for (let index = 0; index < inherited.length; index++) styleIndent[index] ??= inherited[index];
       const inheritedSpacing = spacing(style);
       for (let index = 0; index < spaces.length; index++) spaces[index] ??= inheritedSpacing[index];
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
@@ -92,12 +93,13 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     alignment ??= defaultAlignment;
     rtl ??= defaultRtl;
     if (rtl) alignment = alignment === "right" ? "left" : alignment === undefined || alignment === "left" ? "right" : alignment;
-    const inherited = indentation(numberingLevel);
-    if (indent[1] !== undefined || indent[2] !== undefined) { inherited[1] = undefined; inherited[2] = undefined; }
-    for (let index = 0; index < indent.length; index++) indent[index] ??= inherited[index];
-    const fallbackIndent = [...defaultIndent];
-    if (indent[1] !== undefined || indent[2] !== undefined) { fallbackIndent[1] = undefined; fallbackIndent[2] = undefined; }
-    for (let index = 0; index < indent.length; index++) indent[index] ??= fallbackIndent[index];
+    const levelIndent = indentation(numberingLevel);
+    const directNumbering = numberingLevel && attribute(child(child(child(paragraph, "pPr"), "numPr"), "numId"), "val") !== undefined;
+    // Direct numbering outranks style indents; style-supplied numbering does not.
+    for (const inherited of [...(directNumbering ? [levelIndent, styleIndent] : [styleIndent, levelIndent]), [...defaultIndent]]) {
+      if (indent[1] !== undefined || indent[2] !== undefined) { inherited[1] = undefined; inherited[2] = undefined; }
+      for (let index = 0; index < indent.length; index++) indent[index] ??= inherited[index];
+    }
     for (let index = 0; index < spaces.length; index++) spaces[index] ??= defaultSpacing[index];
     return {
       direction: rtl ? "rtl" : "ltr",

@@ -946,14 +946,17 @@ pub(super) fn cmd_mv(
                     } else {
                         None
                     };
-                    let install = |vacant: bool| -> Result<bool, String> {
+                    let install = |vacant: bool, source_revision: Option<&FuseRevision>| -> Result<bool, String> {
                         let dest = if vacant { None } else { previous };
                         let rename = if interactive || (update_only && !no_clobber) || vacant {
                             rename_observed(
                                 fs,
                                 controls,
                                 from,
-                                expected_revision(Some(source))?.unwrap(),
+                                match source_revision {
+                                    Some(revision) => revision.clone(),
+                                    None => expected_revision(Some(source))?.unwrap(),
+                                },
                                 to,
                                 expected_revision(dest)?,
                                 false,
@@ -1016,10 +1019,13 @@ pub(super) fn cmd_mv(
                                     shell_quoted_operand(operand)
                                 ));
                             }
-                            with_rename_backup(fs, controls, to, slot, || install(true))
+                            let aliases_source = fs.same_inode(source.ino, previous.unwrap().ino, controls)? == Some(true);
+                            with_rename_backup(fs, controls, to, slot, |revision| {
+                                install(true, aliases_source.then_some(revision))
+                            })
                         })?
                     } else {
-                        install(false)?
+                        install(false, None)?
                     };
                     if !moved {
                         return Ok(());

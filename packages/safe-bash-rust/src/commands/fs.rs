@@ -218,7 +218,7 @@ fn rename_observed(
 // revision on failure only while the original destination is still vacant.
 fn with_rename_backup<T>(
     fs: &dyn FuseFileSystem, controls: &FuseOptions<'_>, target: &FusePublicationTarget<'_>,
-    backup: &FusePublicationTarget<'_>, install: impl FnOnce() -> Result<T, String>,
+    backup: &FusePublicationTarget<'_>, install: impl FnOnce(&FuseRevision) -> Result<T, String>,
 ) -> Result<T, String> {
     let old = target.entry.as_ref().ok_or("ENOENT: missing backup source")?;
     if same_binding(fs, target, backup, controls)? || backup.entry.as_ref()
@@ -227,7 +227,7 @@ fn with_rename_backup<T>(
     rename_observed(fs, controls, target, expected_revision(Some(old))?.unwrap(), backup, expected_revision(backup.entry.as_ref())?, false)?;
     let cleanup = FuseOptions::default();
     let moved = fs.getattr(old.ino, None, &crate::vfs::fuse::FuseGetattrOptions { operation: cleanup.clone(), expected: None })?.revision.ok_or("ENOTSUP: backup lacks a conditional revision")?;
-    match install() {
+    match install(&moved) {
         Ok(value) => Ok(value),
         Err(error) => {
             let restore = match fs.lookup(target.parent, &target.name, &cleanup) {

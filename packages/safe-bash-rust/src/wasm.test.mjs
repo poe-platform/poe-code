@@ -1,3 +1,4 @@
+import "./mv-backup-hardlinks.wasm.test.mjs";
 import "./qpdf-json-primary.wasm.test.mjs";
 import "./wkhtmltopdf-breaks.wasm.test.mjs";
 import "./pdftohtml-title.wasm.test.mjs";

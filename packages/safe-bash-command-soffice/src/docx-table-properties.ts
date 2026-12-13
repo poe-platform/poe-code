@@ -61,7 +61,9 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     let hidden: XmlElement | undefined;
     const regionalHidden: (XmlElement | undefined)[] = [];
     let shadow: XmlElement | undefined;
+    let imprint: XmlElement | undefined;
     const regionalShadows: (XmlElement | undefined)[] = [];
+    const regionalImprints: (XmlElement | undefined)[] = [];
     let verticalAlign: XmlElement | undefined;
     const regionalVerticalAligns: (XmlElement | undefined)[] = [];
     let strike: XmlElement | undefined;
@@ -126,6 +128,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
         if (region >= 0) regionalDoubleStrikes[region] ??= child(child(conditional, "rPr"), "dstrike");
         if (region >= 0) regionalHidden[region] ??= child(child(conditional, "rPr"), "vanish");
         if (region >= 0) regionalShadows[region] ??= child(child(conditional, "rPr"), "shadow");
+        if (region >= 0) regionalImprints[region] ??= child(child(conditional, "rPr"), "imprint");
         if (region >= 0) regionalVerticalAligns[region] ??= child(child(conditional, "rPr"), "vertAlign");
         if (region >= 0) regionalStrikes[region] ??= child(child(conditional, "rPr"), "strike");
         if (region >= 0) regionalOutlines[region] ??= child(child(conditional, "rPr"), "outline");
@@ -194,6 +197,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       doubleStrike ??= child(child(style, "rPr"), "dstrike") ?? child(child(child(defaults, "rPrDefault"), "rPr"), "dstrike");
       hidden ??= child(child(style, "rPr"), "vanish") ?? child(child(child(defaults, "rPrDefault"), "rPr"), "vanish");
       shadow ??= child(child(style, "rPr"), "shadow") ?? child(child(child(defaults, "rPrDefault"), "rPr"), "shadow");
+      imprint ??= child(child(style, "rPr"), "imprint") ?? child(child(child(defaults, "rPrDefault"), "rPr"), "imprint");
       verticalAlign ??= child(child(style, "rPr"), "vertAlign") ?? child(child(child(defaults, "rPrDefault"), "rPr"), "vertAlign");
       strike ??= child(child(style, "rPr"), "strike") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "strike");
       outline ??= child(child(style, "rPr"), "outline") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "outline");
@@ -263,7 +267,9 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     if (shadow !== undefined) regionalShadows[0] ??= shadow;
     if (hidden !== undefined) regionalHidden[0] ??= hidden;
     const hiddenCells: (boolean | undefined)[][] = [];
+    if (imprint !== undefined) regionalImprints[0] ??= imprint;
     const shadows: (boolean | undefined)[][] = [];
+    const imprints: (boolean | undefined)[][] = [];
     if (characterSpacing !== undefined) regionalSpacings[0] ??= characterSpacing;
     if (highlight !== undefined) regionalHighlights[0] ??= highlight;
     const spacings: (XmlElement | undefined)[][] = [];
@@ -322,6 +328,10 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
         const selectedShadow = docxTableParagraphProperty(regionalShadows, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1);
         return selectedShadow ? [undefined, "1", "true", "on"].includes(attribute(selectedShadow, "val")) : undefined;
       }));
+      imprints.push(cells.map((_, column) => {
+        const selectedImprint = docxTableParagraphProperty(regionalImprints, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1);
+        return selectedImprint ? [undefined, "1", "true", "on"].includes(attribute(selectedImprint, "val")) : undefined;
+      }));
       strikes.push(cells.map((_, column) => {
         const selectedStrike = docxTableParagraphProperty(regionalStrikes, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1);
         return selectedStrike ? [undefined, "1", "true", "on"].includes(attribute(selectedStrike, "val")) : undefined;
@@ -370,7 +380,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     // Writer defaults the table border distance to 0.19 cm when no margin is authored.
     const halfBorder = border ? (docxTableBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"))?.width ?? 0) / 2 : 0;
     const offset = compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(docxCellMargin(attribute(margin, "w"), 190 * 72 / 2540), halfBorder) : halfBorder;
-    return {hiddenCells, fill, highlights, spacings, shadows, cellDirections, rowCellBorders, cellBottomMargins, cellTopMargins, cellAlignments, cellRightMargins, cellLeftMargins, paragraphHangingIndents, paragraphRightIndents, doubleStrikes, outlines, strikes, italics, smallCaps, caps, verticalAligns, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
+    return {hiddenCells, fill, highlights, spacings, shadows, imprints, cellDirections, rowCellBorders, cellBottomMargins, cellTopMargins, cellAlignments, cellRightMargins, cellLeftMargins, paragraphHangingIndents, paragraphRightIndents, doubleStrikes, outlines, strikes, italics, smallCaps, caps, verticalAligns, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
       indent: alignment === "center" || alignment === "right" || alignment === "end" ? 0 : docxTableIndent(attribute(indentation, "w"), attribute(indentation, "type")) + offset};
   };
 }

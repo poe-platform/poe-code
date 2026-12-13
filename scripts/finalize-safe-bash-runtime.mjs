@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { stripWasmDebug } from "./strip-wasm-debug.mjs";
+import { shareBundledFontData } from "../packages/safe-bash/scripts/share-bundled-font-data.mjs";
+
+export function finalizeBundledRuntime(directory) {
+  // Keep the calendar pair together; dependency-free leaves qualify
+  // independently. Retain complete canonical packages, including types/licenses.
+  const modules = path.join(directory, "dist/node_modules");
+  for (const group of [
+    [["moment", "2.31.0"], ["moment-timezone", "0.6.6"]],
+    [["zod", "4.1.8"]], [["hyperdyperid", "1.2.0"]],
+    [["hono", "4.12.34"]], [["yaml", "2.9.0"]], [["@noble/hashes", "2.4.0"]], [["jose", "6.2.3"]]
+  ]) {
+    const copies = group.map(([name, version]) => ({
+      name, version, outer: path.join(modules, name), nested: path.join(modules, "@poe-code/safe-js/dist/node_modules", name)
+    }));
+    if (copies.every(({ name, version, outer, nested }) => {
+      if (["@poe-code/safe-js/node_modules", "@poe-code/node_modules"].some(parent => fs.existsSync(path.join(modules, parent, name)))) return false;
+      for (const root of [outer, nested]) {
+        if (!fs.lstatSync(root, { throwIfNoEntry: false })?.isDirectory()
+          || !fs.existsSync(path.join(root, "package.json"))) return false;
+        const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+        if (manifest.name !== name || manifest.version !== version) return false;
+        if (group.length === 1 && Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies }).length) return false;
+      }
+      const files = fs.readdirSync(nested, { recursive: true }).sort();
+      if (JSON.stringify(files) !== JSON.stringify(fs.readdirSync(outer, { recursive: true }).sort())) return false;
+      return files.every(filename => {
+        const left = path.join(nested, filename), right = path.join(outer, filename);
+        const original = fs.lstatSync(left), canonical = fs.lstatSync(right);
+        return original.mode === canonical.mode && (original.isDirectory() && canonical.isDirectory()
+          || original.isFile() && canonical.isFile() && fs.readFileSync(left).equals(fs.readFileSync(right)));
+      });
+    })) for (const { nested } of copies) fs.rmSync(nested, { recursive: true });
+  }
+  shareBundledFontData(directory);
+  const python = path.join(directory, "dist/node_modules/@antonz/python-wasi/dist/python.wasm");
+  if (fs.existsSync(python)) {
+    const original = fs.readFileSync(python);
+    const stripped = stripWasmDebug(original);
+    if (stripped !== original) fs.writeFileSync(python, stripped);
+  }
+  const media = path.join(directory, "dist/node_modules/@poe-code/media-codecs");
+  const mediaManifest = path.join(media, "package.json");
+  if (fs.existsSync(mediaManifest)) {
+    const { name, version } = JSON.parse(fs.readFileSync(mediaManifest, "utf8"));
+    if (name === "@poe-platform/media-codecs" && (version === "0.0.1" || version === "0.0.13" || version === "0.0.14")) {
+      const source = version === "0.0.14"
+        ? "https://github.com/poe-platform/poe-code/tree/b3e2d8ca7247ef3b4136df1ea0f1fc73befc48d1/packages/media-codecs"
+        : "https://github.com/poe-platform/poe-code/tree/2997749814b9bbb0f5d09e33a48a49249c502718/packages/media-codecs";
+      const filename = path.join(media, "vendor/NOTICE.md");
+      const notice = fs.readFileSync(filename, "utf8")
+        .replace("sources are included in `sources/`; license texts are beside this notice.",
+          "sources for this bundled distribution are available at the pinned source location\nbelow; license texts are beside this notice.")
+        .replace("https://github.com/poe-platform/poe-code/tree/main/packages/media-codecs",
+          source + "\n\nDownload the archives from `vendor/sources/` at that location into the local\n`vendor/sources/` directory before rebuilding. The included `../scripts/sources.json`\nand `../scripts/x264-sources.json` record their exact SHA-256 hashes; build scripts,\npatches, and instructions remain in `../scripts/`.")
+        .replace("Its complete corresponding source is `sources/x264-c24e06c.tar.gz`;",
+          "Its complete corresponding source is `vendor/sources/x264-c24e06c.tar.gz` at the pinned source location above;");
+      assert.ok(notice.includes(source), "Missing pinned media source location");
+      fs.writeFileSync(filename, notice);
+      fs.rmSync(path.join(media, "vendor/sources"), { recursive: true, force: true });
+    }
+  }
+}

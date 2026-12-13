@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -247,9 +247,12 @@ it("round-trips numeric edge values and UTF-16 across record ranges", async () =
     }
   };
   const writer = new StoredOperationsWriter(storage);
+  const small = { kind: "path" as const, value: { segments: [], fillAlpha: 0.5, strokeWidth: 1 } };
+  await writer.append(small);
   await writer.append(operation);
-  const actual = (await readStoredOperations(writer.snapshot()).next()).value;
-  expect(actual).toEqual(operation);
+  await writer.append(small);
+  const actual = []; for await (const value of readStoredOperations(writer.snapshot())) actual.push(value);
+  expect(actual).toEqual([small, operation, small]);
   expect(peak).toBeLessThanOrEqual(4096);
 });
 
@@ -332,4 +335,33 @@ it("grows the text capture index linearly and skips records with bounded borrowe
   let count = 0;
   for await (const operation of readStoredOperations(writer.snapshot())) expect(operation).toEqual(operations[count++]);
   expect(count).toBe(operations.length);
+});
+
+
+it("reuses one capture page across sequential paints without changing earlier records", async () => {
+  const { StoredOperationsWriter, readStoredOperations } = await import("./stored-operations.js");
+  const bytes = new Uint8Array(1024 * 1024); let end = 0;
+  const storage = { allocate(length: number) { const at = end; end += length; return at; },
+    async write(at: number, data: Uint8Array) { bytes.set(data, at); },
+    async read(at: number, length: number) { return bytes.subarray(at, at + length); } };
+  const native = Uint8Array; let pages = 0;
+  vi.stubGlobal("Uint8Array", new Proxy(native, { construct(target, args) {
+    if (args[0] === 4096) pages++;
+    return Reflect.construct(target, args);
+  } }));
+  let snapshot;
+  try {
+    const writer = new StoredOperationsWriter(storage);
+    for (let i = 0; i < 100; i++) await writer.append({ kind: "path", value: {
+      strokeWidth: 1, segments: [{ kind: "rect", x: i, y: 0, width: 1, height: 1 }], fillColor: { r: i / 100, g: 0, b: 0 }
+    } });
+    snapshot = writer.snapshot();
+    expect(pages).toBe(1);
+  } finally { vi.unstubAllGlobals(); }
+  let count = 0;
+  for await (const operation of readStoredOperations(snapshot!)) {
+    expect(operation).toMatchObject({ kind: "path", value: { segments: [{ x: count }], fillColor: { r: count / 100 } } });
+    count++;
+  }
+  expect(count).toBe(100);
 });

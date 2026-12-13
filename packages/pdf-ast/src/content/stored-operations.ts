@@ -29,12 +29,13 @@ export class StoredOperationsWriter {
   private last = -1;
   private count = 0;
   private effects = 0;
+  private readonly scratch = new Uint8Array(4096);
   constructor(
     private readonly storage: PdfPixelStorage,
     private readonly signal?: AbortSignal
   ) {}
   async append(operation: PdfPaintOperation): Promise<void> {
-    const record = await writeStoredRecord(this.storage, operation, -1, this.signal);
+    const record = await writeStoredRecord(this.storage, operation, -1, this.signal, this.scratch);
     const header = new Uint8Array(ENTRY_BYTES), view = new DataView(header.buffer);
     const entry = this.count % ENTRIES;
     if (entry === 0) {

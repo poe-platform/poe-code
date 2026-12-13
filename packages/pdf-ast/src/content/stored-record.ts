@@ -124,10 +124,10 @@ export async function writeStoredRecord(
   storage: PdfPixelStorage,
   value: unknown,
   next = -1,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  first = new Uint8Array(4096)
 ): Promise<number> {
   signal?.throwIfAborted();
-  const first = new Uint8Array(4096);
   let length = 0, work = 0;
   for (const bytes of encode(value, storage, first.subarray(16))) {
     // Resolved capability promises alone do not let abort timers run.
@@ -192,7 +192,7 @@ export async function writeStoredRecord(
 
 class RecordReader {
   private bytes: Uint8Array = new Uint8Array();
-  private view: DataView = new DataView(new ArrayBuffer(0));
+  private view!: DataView;
   private offset = 0;
   private loaded = 0;
   private work = 0;

@@ -55,7 +55,7 @@ for (const [cdpath, expected, printed] of [
 
 for (const operand of ["/one/target", "./target", "../one/target", ".", "..", ""]) test(`oversized CDPATH bypass ${JSON.stringify(operand)}`, async () => {
   const { fs } = await fixture();
-  const result = await execute(fs, `cd '${operand}'`, { env: { CDPATH: "x".repeat(65_537) } });
+  const result = await execute(fs, `cd '${operand}'`, { env: { CDPATH: "x".repeat(129) }, limits: { maxCdPathBytes: 128 } });
   assert.equal(result.exitCode, operand === "" ? 1 : 0);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, operand === "" ? "shell: line 1: cd: null directory\n" : "");
@@ -190,10 +190,10 @@ test("scan yields to caller cancellation before any provider call", async () => 
   assert.deepEqual(calls, ["lookup:/work"]);
 });
 
-for (const [value, text] of [["x".repeat(65_537), "65536 UTF-8 bytes"], [":".repeat(4096), "4096 components"], ["é".repeat(32_769), "65536 UTF-8 bytes"]]) {
+for (const [value, text] of [["x".repeat(129), "128 UTF-8 bytes"], [":".repeat(8), "8 components"], ["é".repeat(65), "128 UTF-8 bytes"]]) {
   test(`CDPATH preflight ${value!.length}/${text}`, async () => {
     const { fs, calls } = await fixture();
-    const result = await execute(fs, "cd target", { env: { CDPATH: value! } });
+    const result = await execute(fs, "cd target", { env: { CDPATH: value! }, limits: { maxCdPathBytes: 128, maxCdPathComponents: 8 } });
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /cd: CDPATH (byte|component) limit exceeded/);
     assert.deepEqual(calls, ["lookup:/work"]);
@@ -210,7 +210,7 @@ test("configured slots still allow one fresh fallback probe", async () => {
 
 test("raw path cap rejects before normalization can shorten it", async () => {
   const { fs, calls } = await fixture();
-  const result = await execute(fs, "cd target", { env: { CDPATH: "/".repeat(65_536) } });
+  const result = await execute(fs, "cd target", { env: { CDPATH: "/".repeat(128) }, limits: { maxCdPathBytes: 128 } });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /cd: path byte limit exceeded/);
   assert.deepEqual(calls, ["lookup:/work"]);
@@ -243,34 +243,34 @@ test("local helper-work failure has ordinary status and leaves subsequent comman
 
 for (const script of ["unset HOME; cd", "unset OLDPWD; cd -", "cd one two"]) test(`argument/missing-variable precedence ${script}`, async () => {
   const { fs, calls } = await fixture();
-  const result = await execute(fs, script, { env: { CDPATH: "x".repeat(65_537) } });
+  const result = await execute(fs, script, { env: { CDPATH: "x".repeat(129) }, limits: { maxCdPathBytes: 128 } });
   assert.equal(result.exitCode, 1);
   assert.doesNotMatch(result.stderr, /exceeds/);
   assert.deepEqual(calls, ["lookup:/work"]);
 });
 
-for (const size of [65_792, 65_793]) test(`diagnostic payload ASCII boundary ${size}`, async () => {
+for (const size of [128, 129]) test(`diagnostic payload ASCII boundary ${size}`, async () => {
   const { fs, hooks } = await fixture();
   hooks.lookup = () => { throw new FsError("EIO", { message: "x".repeat(size - 20) }); };
-  const result = await execute(fs, "cd target");
+  const result = await execute(fs, "cd target", { limits: { maxDirectoryDiagnosticBytes: 128 } });
   const payload = result.stderr.replace(/^shell: line 1: /, "").replace(/\n$/, "");
   const diagnostic = "EIO: " + "x".repeat(size - 20) + " '/work/target'";
-  assert.equal(payload, size === 65_792 ? diagnostic : diagnostic.slice(0, 65_780) + " [truncated]");
+  assert.equal(payload, size === 128 ? diagnostic : diagnostic.slice(0, 116) + " [truncated]");
 });
 
 test("multibyte diagnostic keeps scalar boundary and exact suffix", async () => {
   const { fs, hooks } = await fixture();
-  hooks.lookup = () => { throw new FsError("EIO", { message: "a" + "😀".repeat(20_000) }); };
-  const result = await execute(fs, "cd target");
+  hooks.lookup = () => { throw new FsError("EIO", { message: "a" + "😀".repeat(64) }); };
+  const result = await execute(fs, "cd target", { limits: { maxDirectoryDiagnosticBytes: 128 } });
   const payload = result.stderr.replace(/^shell: line 1: /, "").replace(/\n$/, "");
-  assert.equal(payload, "EIO: a" + "😀".repeat(16_443) + " [truncated]");
-  assert.ok(Buffer.byteLength(payload) <= 65_792);
+  assert.equal(payload, "EIO: a" + "😀".repeat(27) + " [truncated]");
+  assert.ok(Buffer.byteLength(payload) <= 128);
 });
 
 test("parent output budget remains authoritative for diagnostic writes", async () => {
   const { fs, hooks } = await fixture();
-  hooks.lookup = () => { throw new FsError("EIO", { message: "x".repeat(100_000) }); };
-  await assert.rejects(execute(fs, "cd target", { limits: { maxOutputBytes: 10 } }), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
+  hooks.lookup = () => { throw new FsError("EIO", { message: "x".repeat(256) }); };
+  await assert.rejects(execute(fs, "cd target", { limits: { maxDirectoryDiagnosticBytes: 128, maxOutputBytes: 10 } }), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
 });
 
 for (const adapter of ["memory", "readonly", "s3", "webdav"] as const) test(`public ${adapter} cd search and metadata-only delegation`, async () => {

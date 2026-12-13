@@ -108,6 +108,8 @@ export function criterion(value: CellValue, condition: CellValue, host: Pick<Fun
   return op === "<>" ? order !== 0 : op === "<" ? order < 0 : op === ">" ? order > 0 : op === "<=" ? order <= 0 : op === ">=" ? order >= 0 : order === 0;
 }
 function aggregate(name: string, args: readonly (Value | undefined)[], host: FunctionHost): CellValue {
+  const excel = name.startsWith("EXCEL.");
+  if (excel) name = name.slice(6);
   const database = args[0], criteria = args[2], field = scalarArg(args, 1, host);
   if (database?.kind !== "range" || criteria?.kind !== "range") return error("#NUM!");
   if (database.sheets.length !== 1 || criteria.sheets.length !== 1) unsupported("database sheet span");
@@ -163,7 +165,7 @@ function aggregate(name: string, args: readonly (Value | undefined)[], host: Fun
   const numbers = values.map(value => numeric(value)!);
   if (name === "DSUM") return numericResult(sum(numbers, host.tick));
   if (name === "DPRODUCT") return numericResult(numbers.length ? product(numbers) : 0);
-  if (!numbers.length) return error("#NUM!");
+  if (!numbers.length) return excel ? name === "DAVERAGE" ? error("#DIV/0!") : numericResult(0) : error("#NUM!");
   if (name === "DMAX") return numericResult(numbers.reduce((maximum, value) => Math.max(maximum, value), -Infinity));
   if (name === "DMIN") return numericResult(numbers.reduce((minimum, value) => Math.min(minimum, value), Infinity));
   const constant = numbers.every(value => { host.tick(); return value === numbers[0]; });
@@ -176,7 +178,7 @@ function aggregate(name: string, args: readonly (Value | undefined)[], host: Fun
   return numericResult(name.startsWith("DSTDEV") ? Math.sqrt(variance) : variance);
 }
 export const databaseFunctions: Readonly<Record<string, FunctionImplementation>> = {
-  ...Object.fromEntries(["DAVERAGE", "DCOUNT", "DCOUNTA", "DGET", "DMAX", "DMIN", "DPRODUCT", "DSTDEV", "DSTDEVP", "DSUM", "DVAR", "DVARP"].map(name => [name, ((args, host) => aggregate(name, args, host)) satisfies FunctionImplementation])),
+  ...Object.fromEntries(["DAVERAGE", "DCOUNT", "DCOUNTA", "DGET", "DMAX", "DMIN", "DPRODUCT", "DSTDEV", "DSTDEVP", "DSUM", "DVAR", "DVARP", "EXCEL.DMIN", "EXCEL.DMAX", "EXCEL.DAVERAGE"].map(name => [name, ((args, host) => aggregate(name, args, host)) satisfies FunctionImplementation])),
   GETPIVOTDATA: (args, host) => {
     const database = args[0]; if (database?.kind !== "range") return error("#REF!");
     const column = fieldColumn(database, scalarArg(args, 1, host), host); if (column < 0) return error("#REF!");

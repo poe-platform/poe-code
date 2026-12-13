@@ -103,6 +103,9 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
   "EXCEL.BESSELJ": numericFunctionDescriptors.BESSELJ,
   "EXCEL.BESSELK": numericFunctionDescriptors.BESSELK,
   "EXCEL.BESSELY": numericFunctionDescriptors.BESSELY,
+  ...Object.fromEntries(["EXCEL.DMIN", "EXCEL.DMAX", "EXCEL.DAVERAGE"].map(name => [name, {
+    signature: "rSr", flags: "GNM_FUNC_SIMPLE", group: "fn-database"
+  }])),
   "DAVERAGE": {
     "signature": "rSr",
     "flags": "GNM_FUNC_SIMPLE",

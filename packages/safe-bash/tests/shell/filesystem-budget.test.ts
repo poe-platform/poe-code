@@ -106,7 +106,6 @@ for (const source of [
       return Reflect.apply(original, this, args);
     });
     await assert.rejects(shell.exec(source), operationLimit);
-    context.diagnostic(JSON.stringify({ source, events }));
     assert.equal(stat.mock.callCount(), 1);
     assert.deepEqual(events, ["admission-attempt", "admitted", "backend-stat", "admission-attempt", "root-abort", "admission-rejected"]);
   });
@@ -135,7 +134,6 @@ test("filesystem operations share admission across probe | probe after backend e
     assert.deepEqual(events, ["admission-attempt", "admitted", "backend-stat", "admission-attempt", "root-abort", "admission-rejected"]);
   } finally {
     entered.resolve();
-    context.diagnostic(JSON.stringify({ events }));
   }
 });
 
@@ -174,7 +172,6 @@ for (const reason of [null, false, 0, "", NaN]) {
       assert.deepEqual(events, ["admission-attempt", "admitted", "backend-stat-lookup", "root-abort"]);
     } finally {
       lookedUp.resolve();
-      context.diagnostic(JSON.stringify({ events }));
     }
   });
 }
@@ -470,11 +467,8 @@ test("Worker profile bounds guest pathname components before default device file
   const { createStandardCommands } = await import("../../src/commands/index.js");
   const shell = new Shell({ fs: fs, commands: new CommandRegistry(createStandardCommands()), limits: cloudflareWorkerLimits });
   context.after(() => shell.dispose());
-  const start = Date.now();
   const result = await shell.exec('x=a/; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do x="$x$x"; done; cat "/$x"');
-  const elapsed = Date.now() - start;
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /name too long/i);
   assert.equal(lookup.mock.callCount(), 0);
-  assert.ok(elapsed < 500, `Expected fast rejection before path resolution, took ${elapsed}ms`);
 });

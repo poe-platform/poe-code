@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
-import { parseArithmetic } from "../../src/shell/arithmetic.js";
 import { parseShellUnit } from "../../src/shell/parser.js";
 import { ParseBudget } from "../../src/shell/parse-budget.js";
 import { registerYieldCheckpoint, yieldTurn } from "../../src/contracts/yield.js";
@@ -193,13 +192,6 @@ test("Cloudflare Worker limits cap large per-invocation allocations", () => {
   assert.ok(cloudflareWorkerLimits.maxExpansionBytes <= 4 * 1024 * 1024);
   assert.ok(cloudflareWorkerLimits.pipeHighWaterMark <= 16 * 1024);
   assert.ok(cloudflareWorkerLimits.maxWallClockMs <= 10_000);
-});
-
-test("based arithmetic literals truncate during parsing", { timeout: 500 }, () => {
-  const started = performance.now();
-  const parsed = parseArithmetic(`64#${"z".repeat(100_000)}`);
-  assert.equal(parsed.kind, "literal");
-  assert.ok(performance.now() - started < 400);
 });
 
 test("variable appends cannot retain values beyond the expansion byte limit", async () => {

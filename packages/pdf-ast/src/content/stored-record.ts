@@ -515,11 +515,17 @@ class RecordReader {
 
   async matches(path: readonly string[], expected: string, depth = 0): Promise<boolean> {
     if (depth === 0 && this.length <= 4096) {
-      await this.refill(1);
-      const matched = matchSmall(this.bytes, this.view, path, expected);
-      if (matched !== undefined) { this.offset = this.bytes.length; return matched; }
-      this.offset = 0;
-      this.work = 0;
+      this.signal?.throwIfAborted();
+      const bytes = await this.storage.read(this.position, this.length, this.signal ? { signal: this.signal } : undefined);
+      this.signal?.throwIfAborted();
+      if (bytes.length !== this.length) throw new Error("Incomplete capture record");
+      // Matching is synchronous and retains no borrowed bytes. Only the deeper
+      // iterative fallback needs an owned page across its suspensions.
+      const matched = matchSmall(bytes, new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), path, expected);
+      this.loaded = this.length;
+      if (matched !== undefined) return matched;
+      this.bytes = bytes.slice();
+      this.view = new DataView(this.bytes.buffer, this.bytes.byteOffset, this.bytes.byteLength);
     }
     const tag = (await this.take(1))[0];
     if (depth === path.length && tag === Tag.String) return this.stringEquals(expected);

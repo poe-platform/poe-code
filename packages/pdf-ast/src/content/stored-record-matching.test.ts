@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { PdfPixelStorage } from "../ast.js";
 import { storedRecordMatches, writeStoredRecord } from "./stored-record.js";
 
@@ -70,4 +70,54 @@ it.each([false, true])("observes cancellation after a borrowed record read (trun
   };
   await writeStoredRecord(storage, { kind: "glyph" });
   await expect(storedRecordMatches(storage, 0, ["kind"], "glyph", controller.signal)).rejects.toBe(failure);
+});
+
+
+it.each([true, false])("matches borrowed resident bytes without copying (matched=%s)", async matched => {
+  const bytes = new Uint8Array(4096), copies = vi.fn();
+  const storage: PdfPixelStorage = {
+    allocate() { return 0; },
+    async read(at, length) {
+      const borrowed = bytes.subarray(at, at + length);
+      borrowed.slice = (...args) => { copies(); return Uint8Array.prototype.slice.apply(borrowed, args); };
+      return borrowed;
+    },
+    async write(at, value) { bytes.set(value, at); }
+  };
+  await writeStoredRecord(storage, { key: { decoded: "Font" }, value: [1, 2, 3] }, 123);
+  expect(await storedRecordMatches(storage, 0, ["key", "decoded"], matched ? "Font" : "Other"))
+    .toEqual({ matched, next: 123 });
+  expect(copies).not.toHaveBeenCalled();
+});
+
+it("owns the resident page when deep matching falls back to suspended traversal", async () => {
+  const bytes = new Uint8Array(16384), copies = vi.fn();
+  let end = 0;
+  const storage: PdfPixelStorage = {
+    allocate(length) { const at = end; end += length; return at; },
+    async read(at, length) {
+      const borrowed = bytes.subarray(at, at + length);
+      borrowed.slice = (...args) => { copies(); return Uint8Array.prototype.slice.apply(borrowed, args); };
+      return borrowed;
+    },
+    async write(at, value) { bytes.set(value, at); }
+  };
+  let nested: unknown = "leaf";
+  for (let i = 0; i < 40; i++) nested = [nested];
+  const position = await writeStoredRecord(storage, { kind: "glyph", value: nested }, 123);
+  expect(await storedRecordMatches(storage, position, ["kind"], "glyph"))
+    .toEqual({ matched: true, next: 123 });
+  expect(copies).toHaveBeenCalled();
+});
+
+it("rejects a truncated borrowed resident record before matching", async () => {
+  const bytes = new Uint8Array(4096);
+  const storage: PdfPixelStorage = {
+    allocate() { return 0; },
+    async read(at, length) { return bytes.subarray(at, at + length - (at === 16 ? 1 : 0)); },
+    async write(at, value) { bytes.set(value, at); }
+  };
+  await writeStoredRecord(storage, { kind: "glyph" });
+  await expect(storedRecordMatches(storage, 0, ["kind"], "glyph"))
+    .rejects.toThrow("Incomplete capture record");
 });

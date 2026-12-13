@@ -1,0 +1,163 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createQuotaFuseFileSystem } from "@poe-code/safe-fs/fs/quota";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { docxPageBorder } from "./docx-page-borders.js";
+import { docxTableBorder } from "./docx-table-borders.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+
+const fixtures = new URL("./fixtures/docx-page-border-thinthicksmallgap/", import.meta.url);
+type Route = "command" | "file" | "async" | "sync";
+type Line = {start: number[]; end: number[]; width: number};
+const reference: {glyphs: [string, number, number][][]; cases: {input: string; lines: Line[]}[]} = JSON.parse(readFileSync(new URL("reference.json", fixtures), "utf8"));
+async function convert(input: Uint8Array, route: Route) {
+  const fs = createQuotaFuseFileSystem(createMemoryFuseFileSystem(), {maxBytes: 16 * 1024 * 1024});
+  const original = new Uint8Array(input), previous = new TextEncoder().encode("previous PDF");
+  const files = new Map([["/input.docx", input], ["/input.pdf", previous]]), args = ["--headless", "--convert-to", "pdf", "--outdir", "/", "/input.docx"];
+  let stderr = "";
+  const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }}};
+  try {
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+    const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
+      : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
+      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    assert.deepEqual(new Uint8Array(files.get("/input.docx")!), original);
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
+    return PdfDocument.load(route === "sync" || route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
+  } finally { await fs.destroy(); }
+}
+
+// Resolve butt-capped strokes into a union of painted quarter-point samples.
+// This tolerates Writer's one-twip rounding on solid controls while detecting
+// component and corner differences, independently of path order/splitting.
+function ink(lines: Line[]) {
+  const pixels = new Uint8Array(612 * 4 * 792 * 4);
+  for (const {start, end, width} of lines) {
+    const [x, y] = start as [number, number], [ex, ey] = end as [number, number];
+    const left = Math.min(x, ex) - (x === ex ? width / 2 : 0);
+    const right = Math.max(x, ex) + (x === ex ? width / 2 : 0);
+    const top = Math.min(y, ey) - (y === ey ? width / 2 : 0);
+    const bottom = Math.max(y, ey) + (y === ey ? width / 2 : 0);
+    for (let row = Math.max(0, Math.ceil(top * 4 - 0.5)); row < Math.min(792 * 4, Math.ceil(bottom * 4 - 0.5)); row++)
+      pixels.fill(1, row * 612 * 4 + Math.max(0, Math.ceil(left * 4 - 0.5)), row * 612 * 4 + Math.min(612 * 4, Math.ceil(right * 4 - 0.5)));
+  }
+  return pixels;
+}
+function checkPdf(pdf: PdfDocument, fixture: typeof reference.cases[number], glyphs = reference.glyphs) {
+  assert.equal(pdf.pageCount, 2);
+  const expected = ink(fixture.lines);
+  for (let index = 0; index < pdf.pageCount; index++) {
+    const page = pdf.getPage(index), display = page.evaluateDisplayList();
+    assert.equal(page.width, 612); assert.equal(page.height, 792);
+    assert.equal(display.glyphs.length, glyphs[index]!.length);
+    for (const [i, [char, x, y]] of glyphs[index]!.entries()) {
+      const glyph = display.glyphs[i]!;
+      assert.equal(glyph.unicode, char);
+      assert.ok(Math.abs(glyph.matrix[4] - x) <= 0.11);
+      assert.ok(Math.abs(page.height - glyph.baselineY - y) <= 0.11);
+      assert.ok(glyph.fontName.includes("LiberationSans")); assert.equal(glyph.fontSize, 12);
+      assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
+    }
+    const lines: Line[] = [];
+    for (const path of display.paths) {
+      assert.equal(path.lineCap ?? 0, 0);
+      assert.equal(path.dashPhase ?? 0, 0);
+      assert.ok(fixture.lines.some(line => line.width === path.strokeWidth));
+      assert.deepEqual(path.dashArray ?? [], []);
+      for (const [key, value] of Object.entries({r: 208 / 255, g: 32 / 255, b: 48 / 255})) assert.ok(Math.abs(path.strokeColor![key as "r" | "g" | "b"] - value) < 0.00001);
+      let point: {x: number; y: number} | undefined;
+      for (const segment of path.segments) {
+        if (segment.kind === "move") point = segment;
+        else if (segment.kind === "line") {
+          assert.ok(point);
+          lines.push({start: [point.x, page.height - point.y], end: [segment.x, page.height - segment.y], width: path.strokeWidth!});
+          point = segment;
+        } else assert.fail("page border must contain straight strokes");
+      }
+    }
+    if (fixture.input.includes("thinThickSmallGap")) {
+      assert.equal(lines.length, fixture.lines.length);
+      for (const expected of fixture.lines) {
+        assert.ok(lines.some(line => line.width === expected.width && [false, true].some(reverse =>
+          [line.start, line.end].every((point, i) => point.every((value, axis) =>
+            Math.abs(value - (reverse ? [expected.end, expected.start] : [expected.start, expected.end])[i]![axis]!) < 0.001))
+        )), "component positions, widths and corner endpoints match recorded WASM paths");
+      }
+    }
+    const actual = ink(lines);
+    assert.ok(Buffer.from(actual).equals(Buffer.from(expected)), `page ${index + 1}: resolved border ink must match the recorded WASM frame, including corners`);
+  }
+}
+for (const route of ["command", "sync"] as const) for (const fixture of reference.cases)
+it(`matches thinThickSmallGap page borders and single/nil controls (${route}, ${fixture.input})`, async () => {
+  checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture);
+});
+for (const route of ["file", "async"] as const) it(`exports thinThickSmallGap page borders through ${route}`, async () => {
+  const fixture = reference.cases.find(value => value.input.endsWith("thinThickSmallGap-sz24-sp12.docx"))!;
+  checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture);
+});
+
+for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
+it(`retains bounded I/O and atomic thinThickSmallGap page-border publication (${route}, ${failure})`, async () => {
+  const source = readFileSync(new URL("page-border-compound-next-thinThickSmallGap-sz24-sp12.docx", fixtures));
+  // Reach the injected eighth spill write, while keeping input-limit rejection small.
+  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(failure === "input limit" ? 0 : defaultStorageCacheBytes + 256 * 1024)});
+  const fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
+  const scratch = new Set<unknown>(); let created = 0, closed = 0, writes = 0, largest = 0;
+  const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), read = fs.read.bind(fs), write = fs.write!.bind(fs), publish = fs.publish!.bind(fs);
+  try {
+    await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", saved);
+    fs.createAnonymous = async (...args) => { const entry = await createAnonymous(...args); scratch.add(entry.fh); created++; return entry; };
+    fs.release = async (...args) => { if (scratch.delete(args[1])) closed++; return release(...args); };
+    fs.read = async (...args) => { assert.ok(args[3] <= 16384); return read(...args); };
+    fs.write = async (...args) => {
+      if (scratch.has(args[1])) {
+        assert.ok(args[3].length <= 16384);
+        if (++writes === 8 && failure === "storage failure") throw stopped;
+      }
+      return write(...args);
+    };
+    fs.publish = async (parent, name, chunks, options) => publish(parent, name, (async function* () {
+      for await (const bytes of chunks) {
+        largest = Math.max(largest, bytes.length);
+        if (failure === "cancel publication") controller.abort(stopped);
+        yield bytes;
+      }
+    })(), options);
+    const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
+    const limits = failure === "output limit" ? {maxOutputBytes: 10} : failure === "input limit" ? {maxInputBytes: input.length - 1} : {};
+    const io = {stdout: {async write() {}}, stderr: {async write() {}}};
+    const operation = async () => route === "file" ? runSofficeFileCli(args, {filesystem: fs, signal: controller.signal, limits, ...io})
+      : createSofficeCommand({limits}).execute({fs, signal: controller.signal, command: "soffice", cwd: "/", env: {}, ...createCommandArguments(args), stdin: toByteSource(""), ...io});
+    if (failure === "none") {
+      assert.equal((await operation()).exitCode, 0);
+      assert.ok(largest > 0 && largest <= 16384);
+    } else await assert.rejects(operation, failure === "output limit" ? {message: "Output byte limit exceeded"} : failure === "input limit" ? {message: "Input byte limit exceeded"} : (error: unknown) => error === stopped);
+    fs.read = read;
+    if (failure === "input limit") assert.equal(created, 0);
+    else assert.ok(created > 0 && writes > 0);
+    assert.equal(closed, created);
+    if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/input.pdf"), saved);
+    else {
+      checkPdf(PdfDocument.load(await readFuseFile(fs, "/input.pdf")), reference.cases.find(value => value.input === "page-border-compound-next-thinThickSmallGap-sz24-sp12.docx")!);
+    }
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
+  } finally { await fs.destroy(); }
+});
+
+it("keeps compound page borders separate from table styles and validates their attributes", () => {
+  assert.throws(() => docxTableBorder("thinThickSmallGap", "24", "D02030"), {message: "Unsupported DOCX table border style"});
+  for (const style of ["thickThinSmallGap", "thinThickMediumGap", "triple", "wave"])
+    assert.throws(() => docxPageBorder(style, "24", "D02030", "12"));
+  for (const size of ["", "1", "97", "8.5", "-8"])
+    assert.throws(() => docxPageBorder("thinThickSmallGap", size, "D02030", "12"));
+  assert.throws(() => docxPageBorder("thinThickSmallGap", "24", "invalid", "12"));
+  assert.throws(() => docxPageBorder("thinThickSmallGap", "24", "D02030", "32"));
+});

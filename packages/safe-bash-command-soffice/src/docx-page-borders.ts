@@ -1,7 +1,7 @@
 import { docxTableBorder } from "./docx-table-borders.js";
 
 export const docxPageEdges = ["top", "left", "bottom", "right"] as const;
-export type DocxPageBorders = Partial<Record<typeof docxPageEdges[number], {width: number; color: string; space: number; shadow?: boolean; style?: NonNullable<ReturnType<typeof docxTableBorder>>["style"]}>> & {offsetFrom?: "page" | "text"; bounds?: Record<typeof docxPageEdges[number], number>};
+export type DocxPageBorders = Partial<Record<typeof docxPageEdges[number], {width: number; color: string; space: number; shadow?: boolean; style?: NonNullable<ReturnType<typeof docxTableBorder>>["style"] | "thinThickSmallGap"}>> & {offsetFrom?: "page" | "text"; bounds?: Record<typeof docxPageEdges[number], number>};
 
 export function validateDocxPageBorders(offset: string | undefined, display: string | undefined): "page" | "text" {
   if ((offset !== undefined && offset !== "page" && offset !== "text") || (display !== undefined && display !== "allPages"))
@@ -9,11 +9,13 @@ export function validateDocxPageBorders(offset: string | undefined, display: str
   return offset ?? "text";
 }
 
-export function docxPageBorder(style: string | undefined, size: string | undefined, color: string | undefined, space: string | undefined, shadow?: string) {
-  const border = docxTableBorder(style, size, color);
+export function docxPageBorder(style: string | undefined, size: string | undefined, color: string | undefined, space: string | undefined, shadow?: string): DocxPageBorders["top"] {
+  const border = docxTableBorder(style === "thinThickSmallGap" ? "single" : style, size, color);
   if (!border) return undefined;
   if (space !== undefined && (!space || space.length > 2 || [...space].some(char => char < "0" || char > "9") || Number(space) > 31))
     throw new Error("Invalid DOCX page border space");
+  // Word's sz measures the variable component; the thin line and gap are 15 twips each.
+  if (style === "thinThickSmallGap") return {...border, style, width: border.width + 1.5, space: Number(space ?? 0), shadow: shadow === "1" || shadow === "true" || shadow === "on"};
   return {...border, space: Number(space ?? 0), shadow: shadow === "1" || shadow === "true" || shadow === "on"};
 }
 
@@ -44,6 +46,33 @@ export function* docxPageBorderPaint(borders: DocxPageBorders | undefined, width
     if (!border) continue;
     const horizontal = edge === "top" || edge === "bottom";
     const stroke = {r: parseInt(border.color.slice(0, 2), 16) / 255, g: parseInt(border.color.slice(2, 4), 16) / 255, b: parseInt(border.color.slice(4, 6), 16) / 255};
+    if (border.style === "thinThickSmallGap") {
+      // Writer reverses the two components on the bottom/right edges. Centers
+      // round to twips, with inclusive bounds on those two edges.
+      const leading = edge === "top" || edge === "left";
+      const outer = leading ? border.width - 1.5 : 0.75;
+      const inner = leading ? 0.75 : border.width - 1.5;
+      for (const inside of [false, true]) {
+        const strokeWidth = inside ? inner : outer;
+        const center = (inside ? outer + 0.75 : 0) + strokeWidth / 2;
+        const inset = (leading ? Math.round(center * 20) : Math.floor(center * 20) + 1) / 20;
+        // Inner joins extend into the adjoining component, retaining Writer's
+        // asymmetric corner coverage instead of cutting a uniform inner frame.
+        const trim = (adjacent: DocxPageBorders["top"]) => !inside || !adjacent ? 0
+          : adjacent.style === "thinThickSmallGap" ? edge === "top" || edge === "right" ? 1.5 : adjacent.width - 0.75
+          : adjacent.style === "double" ? adjacent.width * 2 / 3 : adjacent.width;
+        const start = trim(borders[horizontal ? "left" : "bottom"]);
+        const end = trim(borders[horizontal ? "right" : "top"]);
+        const x = edge === "left" ? left + inset : right - inset;
+        const y = edge === "top" ? top - inset : bottom + inset;
+        yield {
+          x1: horizontal ? left + start : x, x2: horizontal ? right - 0.05 - end : x,
+          y1: horizontal ? y : bottom + 0.05 + start, y2: horizontal ? y : top - end,
+          strokeWidth, dashArray: [], stroke
+        };
+      }
+      continue;
+    }
     if (border.style === "double") {
       const strokeWidth = border.width / 3;
       // Each component and the blank gap occupy one third of the allocated band.

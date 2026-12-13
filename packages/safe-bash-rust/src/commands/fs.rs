@@ -1473,6 +1473,7 @@ fn cmd_touch(
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
+    let timezone = env.get("TZ").map(String::as_str).unwrap_or("UTC");
     let mut no_create = false;
     let mut follow = true;
     let mut only_atime = false;
@@ -1516,7 +1517,7 @@ fn cmd_touch(
         }
         if (a == "-d" || a == "--date") && i + 1 < args.len() {
             has_d = true;
-            let Some(ts) = parse_touch_date_checked(&args[i + 1]) else {
+            let Some(ts) = parse_touch_date_checked(&args[i + 1], timezone) else {
                 return err_out(
                     &format!("touch: unsupported or invalid date: {}\n", args[i + 1]),
                     1,
@@ -1529,7 +1530,7 @@ fn cmd_touch(
         }
         if let Some(ds) = a.strip_prefix("--date=") {
             has_d = true;
-            let Some(ts) = parse_touch_date_checked(ds) else {
+            let Some(ts) = parse_touch_date_checked(ds, timezone) else {
                 return err_out(&format!("touch: unsupported or invalid date: {ds}\n"), 1);
             };
             ref_mtime = Some(ts);
@@ -1539,7 +1540,7 @@ fn cmd_touch(
         }
         if a == "-t" && i + 1 < args.len() {
             has_t = true;
-            let Some(ts) = parse_touch_stamp_checked(&args[i + 1]) else {
+            let Some(ts) = parse_touch_stamp_checked(&args[i + 1], timezone) else {
                 return err_out(
                     &format!("touch: invalid date format '{}'\n", args[i + 1]),
                     1,
@@ -1620,7 +1621,7 @@ fn cmd_touch(
                         } else {
                             return err_out("touch: option requires an argument -- 'd'\n", 2);
                         };
-                        let Some(ts) = parse_touch_date_checked(&val) else {
+                        let Some(ts) = parse_touch_date_checked(&val, timezone) else {
                             return err_out(
                                 &format!("touch: unsupported or invalid date: {val}\n"),
                                 1,
@@ -1641,7 +1642,7 @@ fn cmd_touch(
                         } else {
                             return err_out("touch: option requires an argument -- 't'\n", 2);
                         };
-                        let Some(ts) = parse_touch_stamp_checked(&val) else {
+                        let Some(ts) = parse_touch_stamp_checked(&val, timezone) else {
                             return err_out(&format!("touch: invalid date format '{val}'\n"), 1);
                         };
                         ref_mtime = Some(i128::from(ts) * 1_000_000);
@@ -1763,7 +1764,7 @@ fn civil_to_epoch_days(year: i64, month: i64, day: i64) -> i64 {
     era * 146097 + doe - 719468
 }
 
-fn parse_touch_stamp_checked(s: &str) -> Option<u64> {
+fn parse_touch_stamp_checked(s: &str, timezone: &str) -> Option<u64> {
     let trimmed = s.trim();
     let (main_part, sec_frac) = match trimmed.split_once('.') {
         Some((m, f)) => {
@@ -1807,16 +1808,16 @@ fn parse_touch_stamp_checked(s: &str) -> Option<u64> {
     }
     let days = civil_to_epoch_days(y, m, d);
     let secs = days * 86400 + hh * 3600 + mm * 60 + ss;
-    Some(secs.max(0) as u64 * 1000)
+    Some(touch_local_to_epoch(secs, timezone).max(0) as u64 * 1000)
 }
 
-fn parse_touch_date_checked(s: &str) -> Option<i128> {
+fn parse_touch_date_checked(s: &str, timezone: &str) -> Option<i128> {
     let trimmed = s.trim();
     if trimmed.starts_with('@') {
         let (seconds, nanos) = super::coreutils::parse_epoch_ns(trimmed)?;
         return Some(i128::from(seconds) * 1_000_000_000 + i128::from(nanos));
     }
-    if let Some(st) = parse_touch_stamp_checked(trimmed) {
+    if let Some(st) = parse_touch_stamp_checked(trimmed, timezone) {
         return Some(i128::from(st) * 1_000_000);
     }
     let digits: Vec<u64> = trimmed
@@ -1833,9 +1834,16 @@ fn parse_touch_date_checked(s: &str) -> Option<i128> {
         let ss = digits.get(5).copied().unwrap_or(0).clamp(0, 59) as i64;
         let days = civil_to_epoch_days(y, m, d);
         let secs = days * 86400 + hh * 3600 + mm * 60 + ss;
-        return Some(i128::from(secs.max(0)) * 1_000_000_000);
+        return Some(i128::from(touch_local_to_epoch(secs, timezone).max(0)) * 1_000_000_000);
     }
     None
+}
+
+fn touch_local_to_epoch(wall: i64, timezone: &str) -> i64 {
+    let offset = super::coreutils::parse_tz_spec(Some(timezone), false, wall).0;
+    // Resolve the offset at the resulting instant, which can cross a DST boundary.
+    let offset = super::coreutils::parse_tz_spec(Some(timezone), false, wall - offset).0;
+    wall - offset
 }
 
 fn cmd_ln(

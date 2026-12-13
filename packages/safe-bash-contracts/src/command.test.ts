@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as commandContract from "../../src/contracts/command.js";
-import { shellValueBytes, shellValueFromBytes, type ShellValue, type ValueAllocation } from "../../src/contracts/value.js";
-import { ACCESS_MODES, CommandRegistry, composeMiddleware, toByteSource, validateExitCode, type CommandContext, type CommandDefinition, type Middleware, type PluginHost, type VirtualShellPlugin } from "../../src/contracts/index.js";
-import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
+import * as commandContract from "./command.js";
+import { shellValueBytes, shellValueFromBytes, type ShellValue, type ValueAllocation } from "./value.js";
+import { ACCESS_MODES, CommandRegistry, composeMiddleware, toByteSource, validateExitCode, type CommandContext, type CommandDefinition, type Middleware, type PluginHost, type VirtualShellPlugin } from "./index.js";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 
 function makeContext(): CommandContext {
   return {

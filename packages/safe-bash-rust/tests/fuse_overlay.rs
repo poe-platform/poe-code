@@ -767,10 +767,8 @@ impl FuseFileSystem for CallbackFs {
             return self.inner.readdir(ino, dh, offset, maximum, options);
         }
         self.call("readdir");
+        let calls = self.pages.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if self.cycle {
-            let calls = self
-                .pages
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if calls >= 16 {
                 return Err("EOVERFLOW: fixture traversal limit".into());
             }
@@ -913,6 +911,46 @@ fn overlay_directory_callbacks_can_retire_the_active_handle_and_forget_its_inode
             .starts_with("EBADF:")
     );
     assert!(lower.hooks.lock().unwrap().is_empty());
+    block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_batches_directory_reads_without_losing_shadowed_entries_or_cookie_replay() {
+    use std::sync::atomic::Ordering;
+    let lower = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+    let upper = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+    for layer in [&lower, &upper] {
+        let dir = block_on(layer.inner.mkdir(layer.root(), b"dir", Some(0o755), &Default::default())).unwrap();
+        layer.forget(dir.entry.ino, 1).unwrap();
+    }
+    for index in 0..300 {
+        let path = format!("/dir/file{index:03}");
+        seed(&lower.inner, path.as_bytes(), b"lower");
+        if index < 100 { seed(&upper.inner, path.as_bytes(), b"upper"); }
+    }
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+    let dh = fs.opendir(dir.ino, &Default::default()).unwrap();
+    let page = fs.readdir(dir.ino, dh, 0, 400, &Default::default()).unwrap();
+    assert!(page.eof);
+    assert_eq!(page.entries.len(), 300);
+    for (index, entry) in page.entries.iter().enumerate() {
+        assert_eq!(entry.name, format!("file{index:03}").as_bytes());
+        assert_eq!(entry.cookie, index as u64 + 1);
+    }
+    assert_eq!(upper.pages.load(Ordering::Relaxed), 1, "upper directory must fit in one bounded page");
+    assert_eq!(lower.pages.load(Ordering::Relaxed), 3, "lower directory must use bounded batches");
+    let replay = fs.readdir(dir.ino, dh, 90, 30, &Default::default()).unwrap();
+    assert_eq!(replay.entries, page.entries[90..120]);
+    assert!(!replay.eof);
+    let cancel = safe_bash_rust::CancellationToken::new();
+    let canceled = cancel.clone();
+    upper.on("forget", move || canceled.cancel());
+    assert!(fs.readdir(dir.ino, dh, 0, 400, &FuseOptions { cancel: Some(&cancel), ..Default::default() })
+        .unwrap_err().starts_with("ECANCELED:"));
+    assert!(upper.hooks.lock().unwrap().is_empty());
+    fs.releasedir(dir.ino, dh).unwrap();
+    fs.forget(dir.ino, 1).unwrap();
     block_on(fs.destroy()).unwrap();
 }
 

@@ -555,11 +555,13 @@ impl OverlayFuse {
                 cursor.next_layer();
                 continue;
             };
-            let page = self.shared.layers[cursor.phase].readdir(ino, dh, cursor.offset, 1, options)?;
-            if page.entries.len() > 1 || page.entries.is_empty() && !page.eof {
+            let remaining = (maximum - entries.len()).min(128);
+            let page = self.shared.layers[cursor.phase].readdir(ino, dh, cursor.offset, remaining, options)?;
+            if page.entries.len() > remaining || page.entries.is_empty() && !page.eof {
                 return Err("EIO: invalid overlay backing directory page".into());
             }
             for mut entry in page.entries {
+                options.check()?;
                 validate_name(&entry.name)?;
                 cursor.advance(entry.cookie)?;
                 if cursor.phase == 1 {

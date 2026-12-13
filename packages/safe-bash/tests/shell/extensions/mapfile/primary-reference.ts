@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 interface Reference {
-  schemaVersion: number;
-  oracle: { name: string; executableSHA256: string };
-  fixtures: { file: string; sha256: string }[];
+  fixtures: { file: string }[];
   records: {
     fixture: string;
     captureIndex: number;

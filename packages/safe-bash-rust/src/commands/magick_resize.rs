@@ -118,6 +118,8 @@ impl Raster {
         if w.saturating_mul(h) > limit / 4 || w == 0 || h == 0 {
             return Err("image exceeds memory budget");
         }
+        let mut scale_x = w as f64 / self.width as f64;
+        let mut scale_y = h as f64 / self.height as f64;
         if kernel == Kernel::Sample {
             // Sample at each destination pixel's center, choosing the preceding
             // source pixel on exact boundaries, as ImageMagick does.
@@ -126,9 +128,7 @@ impl Raster {
                 let source_y = ((2 * y as u64 + 1) * im.height as u64 - 1) / (2 * h as u64);
                 im.pixels[source_y as usize * im.width + source_x as usize]
             });
-            return Ok(());
-        }
-        if kernel == Kernel::Scale {
+        } else if kernel == Kernel::Scale {
             // Keep cell boundaries in target-sized units so fractional ratios do
             // not lose coverage at source pixel edges. Round only the final pixel.
             self.remap(w, h, |im, x, y| {
@@ -163,9 +163,7 @@ impl Raster {
                 sums[3] /= im.width as f64 * im.height as f64;
                 sums.map(|value| value.round().clamp(0., 255.) as u8)
             });
-            return Ok(());
-        }
-        if kernel == Kernel::Nearest {
+        } else if kernel == Kernel::Nearest {
             // Point selects the pixel containing the destination center. Unlike
             // Sample, it takes the following pixel on exact source boundaries.
             self.remap(w, h, |im, x, y| {
@@ -262,6 +260,16 @@ impl Raster {
             self.height = h;
             self.pixels = output;
         }
+        self.page.width = (scale_x * f64::from(self.page.width) + 0.5).floor() as u32;
+        self.page.height = (scale_y * f64::from(self.page.height) + 0.5).floor() as u32;
+        // ImageMagick's CloneImage uses the smaller scale for offsets when the
+        // axes differ by less than two, with half-pixel ties rounded downward.
+        if (scale_x - scale_y).abs() < 2. {
+            scale_x = scale_x.min(scale_y);
+            scale_y = scale_x;
+        }
+        self.page.x = (scale_x * self.page.x as f64 - 0.5).ceil() as i64;
+        self.page.y = (scale_y * self.page.y as f64 - 0.5).ceil() as i64;
         Ok(())
     }
 }

@@ -78,17 +78,77 @@ fn saved_png_preserves_virtual_canvas_and_explicit_resets() {
             [3, 2, 0, 0],
             &[0, 2, 4, 1, 3, 5],
         ),
-        ("-crop 1x3+1+0 -transpose", false, [3, 1], [1, 6, 0, 3], &[1, 3, 5]),
-        ("-transverse", false, [3, 2], [2, 3, -1, 1], &[5, 3, 1, 4, 2, 0]),
-        ("-transpose -flop", false, [3, 2], [2, 3, -1, 0], &[4, 2, 0, 5, 3, 1]),
-        ("-transpose -flip", false, [3, 2], [2, 3, 0, 1], &[1, 3, 5, 0, 2, 4]),
-        ("-transpose -flop -crop 2x2+0+0", false, [2, 2], [2, 3, 0, 0], &[2, 0, 3, 1]),
-        ("-transpose -flop +repage -crop 2x2+0+0", false, [2, 2], [3, 2, 0, 0], &[4, 2, 5, 3]),
-        ("-transpose", true, [3, 2], [3, 9, 1, 1], &[0, 2, 4, 1, 3, 5]),
-        ("-transverse", true, [3, 2], [3, 9, -1, 6], &[5, 3, 1, 4, 2, 0]),
+        (
+            "-crop 1x3+1+0 -transpose",
+            false,
+            [3, 1],
+            [1, 6, 0, 3],
+            &[1, 3, 5],
+        ),
+        (
+            "-transverse",
+            false,
+            [3, 2],
+            [2, 3, -1, 1],
+            &[5, 3, 1, 4, 2, 0],
+        ),
+        (
+            "-transpose -flop",
+            false,
+            [3, 2],
+            [2, 3, -1, 0],
+            &[4, 2, 0, 5, 3, 1],
+        ),
+        (
+            "-transpose -flip",
+            false,
+            [3, 2],
+            [2, 3, 0, 1],
+            &[1, 3, 5, 0, 2, 4],
+        ),
+        (
+            "-transpose -flop -crop 2x2+0+0",
+            false,
+            [2, 2],
+            [2, 3, 0, 0],
+            &[2, 0, 3, 1],
+        ),
+        (
+            "-transpose -flop +repage -crop 2x2+0+0",
+            false,
+            [2, 2],
+            [3, 2, 0, 0],
+            &[4, 2, 5, 3],
+        ),
+        (
+            "-transpose",
+            true,
+            [3, 2],
+            [3, 9, 1, 1],
+            &[0, 2, 4, 1, 3, 5],
+        ),
+        (
+            "-transverse",
+            true,
+            [3, 2],
+            [3, 9, -1, 6],
+            &[5, 3, 1, 4, 2, 0],
+        ),
         ("-crop 2x2+1+1", true, [1, 2], [6, 5, 2, 1], &[0, 2]),
-        ("-gravity center -crop 2x2+1+1", true, [1, 2], [6, 5, 2, 1], &[0, 2]),
-        ("-gravity southeast -crop 2x2-3+0", true, [1, 2], [6, 5, 3, 1], &[1, 3]),
+        (
+            "-gravity center -crop 2x2+1+1",
+            true,
+            [1, 2],
+            [6, 5, 2, 1],
+            &[0, 2],
+        ),
+        (
+            "-gravity southeast -crop 2x2-3+0",
+            true,
+            [1, 2],
+            [6, 5, 3, 1],
+            &[1, 3],
+        ),
         ("-crop 1x1+3+2", true, [1, 1], [6, 5, 3, 2], &[3]),
         ("", true, [2, 3], [6, 5, 2, 1], &[0, 1, 2, 3, 4, 5]),
         ("+repage", true, [2, 3], [2, 3, 0, 0], &[0, 1, 2, 3, 4, 5]),
@@ -289,6 +349,184 @@ fn right_angle_rotations_save_rotated_png_canvas_and_pixels() {
             );
             let check = shell.exec("ls -A /").unwrap();
             assert_eq!(check.stdout, "dev\ninput.png\noutput.png\n");
+        }
+    }
+}
+
+#[test]
+fn resize_scales_saved_png_canvas_without_changing_pixels_or_input() {
+    use safe_bash_rust::vfs::fuse::FuseFileSystem;
+    use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
+    use safe_bash_rust::vfs::overlay::OverlayFuse;
+    use safe_bash_rust::{BackendMode, MemoryVfs, ShellOptions};
+    use std::sync::Arc;
+
+    let colors: Vec<[u8; 4]> = (0..3)
+        .flat_map(|y| (0..4).map(move |x| [x * 60, y * 90, (x + y) * 30, 255]))
+        .collect();
+    let plain = png::encode(4, 3, colors.as_flattened()).unwrap();
+    let up: Vec<_> = (0..6)
+        .flat_map(|y| (0..8).map(move |x| (y / 2) * 4 + x / 2))
+        .map(|i| colors[i])
+        .collect();
+    // Recorded ImageMagick 7.1.2-32 Q16-HDRI pixels and saved page geometry.
+    let cases = [
+        ("-sample", vec![colors[0], colors[2], colors[8], colors[10]]),
+        (
+            "-scale",
+            vec![
+                [30, 30, 25, 255],
+                [150, 30, 85, 255],
+                [30, 150, 65, 255],
+                [150, 150, 125, 255],
+            ],
+        ),
+        (
+            "-filter point -resize",
+            vec![colors[1], colors[3], colors[9], colors[11]],
+        ),
+    ];
+    for profile in ["memory", "mount", "overlay"] {
+        for mask in ["022", "077"] {
+            for has_offset in [false, true] {
+                for (op, down) in &cases {
+                    for (geometry, dimensions, expected_page, pixels) in [
+                        ("8x6!", [8, 6], [18, 16, 4, 2], &up),
+                        ("2x2!", [2, 2], [5, 5, 1, 0], down),
+                        ("4x3!", [4, 3], [9, 8, 2, 1], &colors),
+                    ] {
+                        let memory: Arc<dyn FuseFileSystem> = Arc::new(MemoryVfs::new().fuse());
+                        let fs: Arc<dyn FuseFileSystem> = match profile {
+                            "mount" => Arc::new(
+                                MountFuse::new(vec![FuseMount {
+                                    path: "/".into(),
+                                    core: memory,
+                                    read_only: false,
+                                }])
+                                .unwrap(),
+                            ),
+                            "overlay" => Arc::new(
+                                OverlayFuse::new(memory, Arc::new(MemoryVfs::new().fuse()))
+                                    .unwrap(),
+                            ),
+                            _ => memory,
+                        };
+                        let input = if has_offset {
+                            tagged(&plain, [9, 8, 2, 1])
+                        } else {
+                            plain.clone()
+                        };
+                        run_fuse_future(write_fuse_file(
+                            fs.as_ref(),
+                            b"/input.png",
+                            &input,
+                            &Default::default(),
+                        ))
+                        .unwrap();
+                        let mut shell = Shell::new(
+                            fs.clone(),
+                            ShellOptions {
+                                mode: BackendMode::NativeOnly,
+                                ..Default::default()
+                            },
+                        );
+                        let result = shell.exec(&format!(
+                            "umask {mask}; chmod 640 /input.png; ln /input.png /alias; exec 3</input.png; magick /input.png {op} '{geometry}' /output.png; cat <&3 >/retained.png; exec 3<&-"
+                        )).unwrap();
+                        let context =
+                            format!("{profile} {mask} offset={has_offset} {op} {geometry}");
+                        assert_eq!(result.exit_code, 0, "{context}: {result:?}");
+                        assert!(
+                            result.stdout.is_empty() && result.stderr.is_empty(),
+                            "{context}: {result:?}"
+                        );
+                        assert!(!result.used_typescript_bridge);
+                        let output = run_fuse_future(read_fuse_file(
+                            fs.as_ref(),
+                            b"/output.png",
+                            &Default::default(),
+                        ))
+                        .unwrap();
+                        let raster = png::decode(&output, 4096).unwrap();
+                        assert_eq!([raster.width, raster.height], dimensions, "{context}");
+                        assert_eq!(&raster.pixels, pixels, "{context}");
+                        assert_eq!(
+                            page(&output),
+                            if has_offset {
+                                expected_page
+                            } else {
+                                [dimensions[0] as i64, dimensions[1] as i64, 0, 0]
+                            },
+                            "{context}"
+                        );
+                        for path in [b"/input.png".as_slice(), b"/alias", b"/retained.png"] {
+                            assert_eq!(
+                                run_fuse_future(read_fuse_file(
+                                    fs.as_ref(),
+                                    path,
+                                    &Default::default()
+                                ))
+                                .unwrap(),
+                                input,
+                                "{context}"
+                            );
+                        }
+                        let check = shell
+                            .exec("stat -c '%a %h' /input.png /alias /output.png; ls -A /")
+                            .unwrap();
+                        assert_eq!(
+                            check.stdout,
+                            format!(
+                                "640 2\n640 2\n{} 1\nalias\ndev\ninput.png\noutput.png\nretained.png\n",
+                                if mask == "022" { "644" } else { "600" }
+                            ),
+                            "{context}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn resize_rounds_signed_page_offsets_and_preserves_identity_geometry() {
+    let plain = png::encode(4, 3, &[255; 48]).unwrap();
+    for op in [
+        "-sample",
+        "-scale",
+        "-filter point -resize",
+        "-filter triangle -resize",
+        "-resize",
+    ] {
+        for (geometry, expected) in [
+            ("2x2!", [5, 5, -1, -1]),
+            ("8x6!", [18, 16, -4, -2]),
+            ("4x3!", [9, 8, -2, -1]),
+            ("6x6!", [14, 16, -3, -2]),
+            ("12x3!", [27, 8, -6, -1]),
+            ("3x3!", [7, 8, -2, -1]),
+        ] {
+            let (mut shell, fs) = Shell::with_memory_fs();
+            let input = tagged(&plain, [9, 8, -2, -1]);
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.png",
+                &input,
+                &Default::default(),
+            ))
+            .unwrap();
+            let result = shell
+                .exec(&format!("magick /input.png {op} '{geometry}' /output.png"))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{result:?}");
+            let output = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/output.png",
+                &Default::default(),
+            ))
+            .unwrap();
+            assert_eq!(page(&output), expected, "{op} {geometry}");
         }
     }
 }

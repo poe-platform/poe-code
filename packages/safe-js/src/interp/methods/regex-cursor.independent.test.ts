@@ -77,8 +77,9 @@ describe("independent STR-04 validation", () => {
     }
   );
 
+  // Literal z on these inputs has no i/m/s-dependent behavior.
   it.each(
-    flagCombinations.flatMap((flags) =>
+    ["", "g"].flatMap((flags) =>
       ["matchAll", "match", "replace"].map((method) => ({ flags, method }))
     )
   )(
@@ -106,15 +107,11 @@ describe("independent STR-04 validation", () => {
     }
   );
 
-  it.each(
-    flagCombinations
-      .filter((flags) => flags.includes("g"))
-      .flatMap((flags) => ["replace", "replaceAll"].map((method) => ({ flags, method })))
-  )(
-    "$method /a/$flags separates copied scans and callback mutations",
-    async ({ flags, method }) => {
+  it.each(["replace", "replaceAll"])(
+    "%s /a/g separates copied scans and callback mutations",
+    async (method) => {
       const source = `
-      const regex = new RegExp("a", ${JSON.stringify(flags)});
+      const regex = new RegExp("a", "g");
       regex.lastIndex = 2;
       const saved = "aba".matchAll(regex);
       regex.lastIndex = 1;

@@ -62,31 +62,37 @@ async function referenceInput(story: string, style: string, spacing: number) {
 
 // Recorded Matbee LibreOffice WASM 2.7.2 table word-underline strokes and controls.
 for (const route of ["command", "sync", "file", "async"] as const)
-for (const sample of cellWords.filter(sample => route === "command" || route === "sync" || sample.text === "HH  HH" && sample.style === "words" && sample.color === "blue"))
-it(`paints table ${sample.style} underline on ${JSON.stringify(sample.text)} in ${sample.color} (${route})`, async () => {
-  const entries = readZipArchiveEntries(await referenceInput("table", sample.style, 0));
-  const xml = new TextDecoder().decode(entries.get("word/document.xml"))
-    .replace(`<w:u w:val="${sample.style}"/>`, `<w:u w:val="${sample.style}"${sample.color === "blue" ? ' w:color="0000FF"' : ""}/><w:color w:val="FF0000"/>`)
-    .replace("HHHH", sample.text);
-  entries.set("word/document.xml", new TextEncoder().encode(xml));
-  const actual = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
-  entries.set("word/document.xml", new TextEncoder().encode(xml.replace(`w:val="${sample.style}"`, 'w:val="none"')));
-  const plain = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
-  assert.deepEqual(layout(actual), layout(plain), "underline preserves all glyph positions, faces, sizes and colors");
-  const strokes = actual.paths.filter(path => path.strokeWidth === 0.6);
-  assert.deepEqual(actual.paths.filter(path => !strokes.includes(path)), plain.paths);
-  const expected = sample.lines.flatMap(line => line.intervals.map(interval => ({...line, interval})));
-  assert.equal(strokes.length, expected.length);
-  for (const [index, stroke] of strokes.entries()) {
-    const reference = expected[index]!, [start, end] = stroke.segments;
-    assert.ok(start?.kind === "move" && end?.kind === "line");
-    assert.equal(start.y, end.y);
-    assert.ok(Math.abs(792 - start.y - reference.y) < 0.001);
-    assert.ok(Math.abs(start.x - reference.interval[0]!) < 0.15);
-    assert.ok(Math.abs(end.x - reference.interval[1]!) < 0.15);
-    assert.equal(stroke.strokeWidth, reference.width);
-    assert.equal(stroke.lineCap ?? 0, 0);
-    assert.deepEqual(Object.values(stroke.strokeColor!), reference.color);
+for (const text of new Set(cellWords.map(sample => sample.text)))
+for (const color of new Set(cellWords.map(sample => sample.color)))
+if (route === "command" || route === "sync" || text === "HH  HH" && color === "blue")
+it(`paints table underlines on ${JSON.stringify(text)} in ${color} (${route})`, async () => {
+  let plain: Awaited<ReturnType<typeof convert>> | undefined;
+  for (const sample of cellWords.filter(sample => sample.text === text && sample.color === color
+    && (route === "command" || route === "sync" || sample.style === "words"))) {
+    const entries = readZipArchiveEntries(await referenceInput("table", sample.style, 0));
+    const xml = new TextDecoder().decode(entries.get("word/document.xml"))
+      .replace(`<w:u w:val="${sample.style}"/>`, `<w:u w:val="${sample.style}"${sample.color === "blue" ? ' w:color="0000FF"' : ""}/><w:color w:val="FF0000"/>`)
+      .replace("HHHH", sample.text);
+    entries.set("word/document.xml", new TextEncoder().encode(xml));
+    const actual = sample.style === "none" && plain ? plain : await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+    entries.set("word/document.xml", new TextEncoder().encode(xml.replace(`w:val="${sample.style}"`, 'w:val="none"')));
+    plain ??= sample.style === "none" ? actual : await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+    assert.deepEqual(layout(actual), layout(plain), "underline preserves all glyph positions, faces, sizes and colors");
+    const strokes = actual.paths.filter(path => path.strokeWidth === 0.6);
+    assert.deepEqual(actual.paths.filter(path => !strokes.includes(path)), plain.paths);
+    const expected = sample.lines.flatMap(line => line.intervals.map(interval => ({...line, interval})));
+    assert.equal(strokes.length, expected.length);
+    for (const [index, stroke] of strokes.entries()) {
+      const reference = expected[index]!, [start, end] = stroke.segments;
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      assert.equal(start.y, end.y);
+      assert.ok(Math.abs(792 - start.y - reference.y) < 0.001);
+      assert.ok(Math.abs(start.x - reference.interval[0]!) < 0.15);
+      assert.ok(Math.abs(end.x - reference.interval[1]!) < 0.15);
+      assert.equal(stroke.strokeWidth, reference.width);
+      assert.equal(stroke.lineCap ?? 0, 0);
+      assert.deepEqual(Object.values(stroke.strokeColor!), reference.color);
+    }
   }
 });
 
@@ -208,60 +214,70 @@ it(`joins negative tracking across regional run boundaries in ${story} (${route}
 // Recorded visible intervals from the same WASM reference as the terminal cases.
 // Hard-blank portions retain their own advances and full decoration extents.
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const sample of compositions.filter(sample => route === "command" || route === "sync" || (route === "file" ? sample.story === "body" && sample.variant === "arial" : sample.story === "footnote" && sample.variant === "nbsp")))
-it(`joins tracked fragments in ${sample.story} ${sample.style} ${sample.variant} (${route})`, async () => {
-  const entries = readZipArchiveEntries(await referenceInput(sample.story, sample.style, -20));
-  const part = sample.story === "body" ? "word/document.xml" : `word/${sample.story}s.xml`;
-  const properties = font(sample.family, sample.size);
-  const xml = new TextDecoder().decode(entries.get(part)).replace('<w:spacing w:val="-20"/>', `<w:spacing w:val="-20"/>${properties}`).replace("HHHH", sample.variant === "nbsp" ? "HH\u00a0HH" : "HH HH");
-  entries.set(part, new TextEncoder().encode(xml));
-  const actual = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
-  entries.set(part, new TextEncoder().encode(xml.replace(`<w:u w:val="${sample.style}"/>`, '<w:u w:val="none"/>')));
-  const plain = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
-  assert.deepEqual(layout(actual), layout(plain));
-  const strokes = actual.paths.filter(p => sample.lines.some(line => Math.abs(p.strokeWidth! - line.width) < 0.001));
-  assert.deepEqual(actual.paths.filter(p => !strokes.includes(p)), plain.paths, "note separators preserved");
-  for (const expected of sample.lines) {
-    const intervals = strokes.flatMap(path => {
-      const start = path.segments[0], end = path.segments.at(-1);
-      if (start?.kind !== "move" || end?.kind !== "line" || Math.abs(792 - start.y - expected.y) > 0.001) return [];
-      assert.equal(start.y, end.y);
-      assert.equal(path.lineCap ?? 0, 0);
-      assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
-      return [[start.x, end.x]];
-    }).sort((a, b) => a[0]! - b[0]!);
-    assert.ok(intervals.length);
-    assert.ok(Math.abs(intervals[0]![0]! - expected.start) < 0.15);
-    let right = intervals[0]![1]!;
-    for (const [start, end] of intervals.slice(1)) {
-      assert.ok(start! <= right + 0.001, `underline gap ${right}..${start}`);
-      right = Math.max(right, end!);
+for (const story of new Set(compositions.map(sample => sample.story)))
+for (const variant of new Set(compositions.filter(sample => sample.story === story).map(sample => sample.variant)))
+if (route === "command" || route === "sync" || (route === "file" ? story === "body" && variant === "arial" : story === "footnote" && variant === "nbsp"))
+it(`joins tracked fragments in ${story} ${variant} (${route})`, async () => {
+  let plain: Awaited<ReturnType<typeof convert>> | undefined;
+  for (const sample of compositions.filter(sample => sample.story === story && sample.variant === variant)) {
+    const entries = readZipArchiveEntries(await referenceInput(sample.story, sample.style, -20));
+    const part = sample.story === "body" ? "word/document.xml" : `word/${sample.story}s.xml`;
+    const properties = font(sample.family, sample.size);
+    const xml = new TextDecoder().decode(entries.get(part)).replace('<w:spacing w:val="-20"/>', `<w:spacing w:val="-20"/>${properties}`).replace("HHHH", sample.variant === "nbsp" ? "HH\u00a0HH" : "HH HH");
+    entries.set(part, new TextEncoder().encode(xml));
+    const actual = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+    entries.set(part, new TextEncoder().encode(xml.replace(`<w:u w:val="${sample.style}"/>`, '<w:u w:val="none"/>')));
+    plain ??= await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+    assert.deepEqual(layout(actual), layout(plain));
+    const strokes = actual.paths.filter(p => sample.lines.some(line => Math.abs(p.strokeWidth! - line.width) < 0.001));
+    assert.deepEqual(actual.paths.filter(p => !strokes.includes(p)), plain.paths, "note separators preserved");
+    for (const expected of sample.lines) {
+      const intervals = strokes.flatMap(path => {
+        const start = path.segments[0], end = path.segments.at(-1);
+        if (start?.kind !== "move" || end?.kind !== "line" || Math.abs(792 - start.y - expected.y) > 0.001) return [];
+        assert.equal(start.y, end.y);
+        assert.equal(path.lineCap ?? 0, 0);
+        assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+        return [[start.x, end.x]];
+      }).sort((a, b) => a[0]! - b[0]!);
+      assert.ok(intervals.length);
+      assert.ok(Math.abs(intervals[0]![0]! - expected.start) < 0.15);
+      let right = intervals[0]![1]!;
+      for (const [start, end] of intervals.slice(1)) {
+        assert.ok(start! <= right + 0.001, `underline gap ${right}..${start}`);
+        right = Math.max(right, end!);
+      }
+      assert.ok(Math.abs(right - expected.end) < 0.15, `endpoint ${right}, expected ${expected.end}`);
     }
-    assert.ok(Math.abs(right - expected.end) < 0.15, `endpoint ${right}, expected ${expected.end}`);
   }
 });
 // LibreOffice WASM 24.8.8 / converter 2.7.2, core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
 // Endpoints include effective clipping: positive-tracking hidden tails are excluded.
-for (const sample of measurements) it(`matches visible ${sample.story} ${sample.style} tracking ${sample.spacing}`, async () => {
-  const actual = await convert(await referenceInput(sample.story, sample.style, sample.spacing), "command");
-  const plain = await convert(await referenceInput(sample.story, "none", sample.spacing), "command");
-  assert.deepEqual(layout(actual), layout(plain));
-  const strokes = actual.paths.filter(p => p.strokeWidth === (sample.style === "single" ? 0.6 : 0.4));
-  assert.equal(strokes.length, sample.style === "single" ? 1 : 2);
-  for (const [index, path] of strokes.entries()) {
-    const start = path.segments[0], end = path.segments.at(-1);
-    assert.ok(start?.kind === "move" && end?.kind === "line");
-    assert.ok(Math.abs(end.x - sample.end) < 0.15, `endpoint ${end.x}, expected ${sample.end}`);
-    assert.equal(start.y, end.y);
-    const baseline = actual.glyphs.find(g => g.unicode === "H")!.baselineY;
-    assert.ok(Math.abs(baseline - start.y - (sample.style === "single" ? 1.3 : [0.9, 2.2][index]!)) < 0.001);
-    assert.equal(path.lineCap ?? 0, 0);
-    assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
-  }
-  assert.deepEqual(actual.paths.filter(p => !strokes.includes(p)), plain.paths, "note separators preserved");
-  for (const [i, glyph] of actual.glyphs.filter(g => g.unicode === "H").entries()) {
-    assert.ok(Math.abs(glyph.matrix[4] - sample.glyphs[i]![0]!) < 0.15);
-    assert.ok(Math.abs(792 - glyph.baselineY - sample.glyphs[i]![1]!) < 0.001);
+for (const story of new Set(measurements.map(sample => sample.story)))
+for (const spacing of new Set(measurements.map(sample => sample.spacing)))
+it(`matches visible ${story} tracking ${spacing}`, async () => {
+  let plain: Awaited<ReturnType<typeof convert>> | undefined;
+  for (const sample of measurements.filter(sample => sample.story === story && sample.spacing === spacing)) {
+    const actual = await convert(await referenceInput(sample.story, sample.style, sample.spacing), "command");
+    plain ??= await convert(await referenceInput(sample.story, "none", sample.spacing), "command");
+    assert.deepEqual(layout(actual), layout(plain));
+    const strokes = actual.paths.filter(p => p.strokeWidth === (sample.style === "single" ? 0.6 : 0.4));
+    assert.equal(strokes.length, sample.style === "single" ? 1 : 2);
+    for (const [index, path] of strokes.entries()) {
+      const start = path.segments[0], end = path.segments.at(-1);
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      assert.ok(Math.abs(end.x - sample.end) < 0.15, `endpoint ${end.x}, expected ${sample.end}`);
+      assert.equal(start.y, end.y);
+      const baseline = actual.glyphs.find(g => g.unicode === "H")!.baselineY;
+      assert.ok(Math.abs(baseline - start.y - (sample.style === "single" ? 1.3 : [0.9, 2.2][index]!)) < 0.001);
+      assert.equal(path.lineCap ?? 0, 0);
+      assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+    }
+    assert.deepEqual(actual.paths.filter(p => !strokes.includes(p)), plain.paths, "note separators preserved");
+    for (const [i, glyph] of actual.glyphs.filter(g => g.unicode === "H").entries()) {
+      assert.ok(Math.abs(glyph.matrix[4] - sample.glyphs[i]![0]!) < 0.15);
+      assert.ok(Math.abs(792 - glyph.baselineY - sample.glyphs[i]![1]!) < 0.001);
+    }
   }
 });
 for (const route of ["sync", "async", "file"] as const)

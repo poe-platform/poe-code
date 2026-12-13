@@ -1998,7 +1998,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks && paragraphList?.marker && paragraphList.suffix === "\t" && !tabStops.length)
           tabStops.push({position: 36, alignment: "left"});
         const justification = await paragraphProperties?.alignments.get(BigInt(block.first));
-        const alignment = justification === 1n ? "center" : justification === 2n ? "right" : justification === 3n ? "both" : undefined;
+        const alignment = justification === 1n ? "center" : justification === 2n ? "right" : justification === 3n ? "both" : justification === 4n ? "distribute" : undefined;
         if (await paragraphProperties?.breaks.get(BigInt(block.first))) await documentBlocks!.addPageBreak(true);
         const firstBlock = documentBlocks?.snapshot().count;
         async function* segments() {

@@ -612,7 +612,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               const size = markSize === undefined ? font.size ?? 11 : docxRunSize(markSize);
               const family = fonts?.resolve(paragraph, mark, resolvedTable?.fonts[rowIndex]?.[column]);
               const paragraphMarkMetrics = {ascent: docxParagraphAscent(size, font.bold, font.italic, family), height: docxFontHeight(size, font.bold, font.italic, family)};
-              layout.push({left, top, direction, paragraphMarkMetrics, firstLine: paragraphIndent.firstLine, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex]?.[column])), ...(nested ? {} : {margins: [margins[0] + paragraphIndent.left, margins[1] + (paragraphIndent.right ?? 0)], alignment: alignment === "both" ? undefined : alignment,
+              layout.push({left, top, direction, paragraphMarkMetrics, firstLine: paragraphIndent.firstLine, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex]?.[column])), ...(nested ? {} : {margins: [margins[0] + paragraphIndent.left, margins[1] + (paragraphIndent.right ?? 0)], alignment: alignment === "center" || alignment === "right" ? alignment : undefined,
                 lineSpacing: docxLineSpacing(spacing[2], spacing[3]) ?? {line: 240, rule: "auto"}, before: docxParagraphSpacing(spacing[0]), after: docxParagraphSpacing(spacing[1])}), text: value.trim(),
                 styles: spans.slice(firstStyle).map(span => ({...span, start: span.start - first - trim, end: span.end - first - trim}))});
             }
@@ -1840,10 +1840,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // while exact line boxes use a four-fifths ascent.
         y -= extraAbove + baselineOffset;
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
-        const lineLeft = left() + (block.direction === "rtl" ? block.indent?.right ?? 0 : lineIndent(lineIndex === 0)) + (alignment && alignment !== "both" ? (lineWidth(lineIndex === 0) - (shaped?.width ?? lineWidths[lineIndex]!)) / (alignment === "center" ? 2 : 1) : 0);
+        const lineLeft = left() + (block.direction === "rtl" ? block.indent?.right ?? 0 : lineIndent(lineIndex === 0)) + (alignment === "center" || alignment === "right" ? (lineWidth(lineIndex === 0) - (shaped?.width ?? lineWidths[lineIndex]!)) / (alignment === "center" ? 2 : 1) : 0);
         const contentStart = tags ? page.getContentAst().length : 0;
         const gaps = line.split(" ").length - 1;
-        const wordSpacing = alignment === "both" && gaps && lineIndex < lines.length - 1 && !(manualBreaks.has(lineIndex) && block.doNotExpandShiftReturn) && !line.includes("\t")
+        const wordSpacing = (alignment === "distribute" || alignment === "both" && lineIndex < lines.length - 1) && gaps && !(manualBreaks.has(lineIndex) && block.doNotExpandShiftReturn) && !line.includes("\t")
           ? Math.max(0, lineWidth(lineIndex === 0) - (block.endnoteSeparator === undefined ? justificationWidth : Math.round(justificationWidth * 20) / 20)) / gaps : 0;
         const paintMath = (math: DocxMathBox, x: number) => {
           const mathY = y + docxMathRise(math, mathAscent, mathDescent);

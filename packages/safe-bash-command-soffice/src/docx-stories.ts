@@ -884,7 +884,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
           const {spacing, tabStops, direction, alignment} = properties(element), font = styleFonts(element, element);
           const lineSpacing = docxLineSpacing(spacing[2], spacing[3]);
           const before = docxParagraphSpacing(spacing[0]), after = docxParagraphSpacing(spacing[1]);
-          content.parts.push({direction, alignment: alignment === "both" ? "left" : alignment ?? "left", tabStops, ...(before === undefined ? {} : {before}), ...(after === undefined ? {} : {after}), ...(lineSpacing ? {lineSpacing} : {}), paragraphFont: {
+          content.parts.push({direction, alignment: alignment === "center" || alignment === "right" ? alignment : "left", tabStops, ...(before === undefined ? {} : {before}), ...(after === undefined ? {} : {after}), ...(lineSpacing ? {lineSpacing} : {}), paragraphFont: {
             ...(font.size === undefined ? {} : {size: font.size}), bold: font.bold, italic: font.italic,
             sourceFontFamily: fonts.resolve(element, element)
           }});

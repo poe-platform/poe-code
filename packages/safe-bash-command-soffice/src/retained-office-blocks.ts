@@ -304,12 +304,12 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const size = new DataView(header.buffer, header.byteOffset, 4).getUint32(0);
     return JSON.parse(new TextDecoder().decode(await this.storage.read(Number(position) + 4, size))) as OdtListElement["list"];
   }
-  async paragraph(span: SofficeSnapshot, heading: boolean, styles?: SofficeSnapshot, styleOffset = 0, alignment?: "center" | "right" | "both", indent?: DocxIndent, tabStops: DocxTabStop[] = []): Promise<void> {
+  async paragraph(span: SofficeSnapshot, heading: boolean, styles?: SofficeSnapshot, styleOffset = 0, alignment?: "center" | "right" | "both" | "distribute", indent?: DocxIndent, tabStops: DocxTabStop[] = []): Promise<void> {
     let pointer = 0;
     if (styles?.size || alignment || indent || tabStops.length) {
       pointer = this.storage.allocate(64 + tabStops.length * 24);
       const bytes = new Uint8Array(64 + tabStops.length * 24), view = new DataView(bytes.buffer);
-      for (const [field, value] of [styles?.position ?? 0, styles?.size ?? 0, styleOffset, alignment === "center" ? 1 : alignment === "right" ? 2 : alignment === "both" ? 3 : 0, indent?.left ?? 0, indent?.firstLine ?? 0, indent?.right ?? 0, tabStops.length, ...tabStops.flatMap(stop => [stop.position, docxTabAlignments.indexOf(stop.alignment), stop.leader === "dot" ? 1 : 0])].entries()) view.setFloat64(field * 8, value);
+      for (const [field, value] of [styles?.position ?? 0, styles?.size ?? 0, styleOffset, alignment === "center" ? 1 : alignment === "right" ? 2 : alignment === "both" ? 3 : alignment === "distribute" ? 4 : 0, indent?.left ?? 0, indent?.firstLine ?? 0, indent?.right ?? 0, tabStops.length, ...tabStops.flatMap(stop => [stop.position, docxTabAlignments.indexOf(stop.alignment), stop.leader === "dot" ? 1 : 0])].entries()) view.setFloat64(field * 8, value);
       await this.storage.write(pointer, bytes);
     }
     await this.record(heading ? 1 : 0, span.position, span.size, pointer);
@@ -333,11 +333,11 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       await this.blocks.set(block + 3n, BigInt(await this.storage.append(bytes)));
     }
   }
-  async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | "both" | undefined> {
+  async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | "both" | "distribute" | undefined> {
     const pointer = Number(await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4 + 3)));
     if (!pointer) return undefined;
     const bytes = await this.storage.read(pointer + 24, 8), value = new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0);
-    return value === 1 ? "center" : value === 2 ? "right" : value === 3 ? "both" : undefined;
+    return value === 1 ? "center" : value === 2 ? "right" : value === 3 ? "both" : value === 4 ? "distribute" : undefined;
   }
   async indent(snapshot: RetainedTextSnapshot, index: number): Promise<DocxIndent | undefined> {
     const pointer = Number(await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4 + 3)));

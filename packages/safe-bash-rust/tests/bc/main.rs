@@ -4,6 +4,7 @@ mod bc_assignment_expressions;
 mod bc_bessel_negative_order;
 mod bc_comparison;
 mod bc_decimal_addition;
+mod bc_decimal_multiplication;
 mod bc_definition_order;
 mod bc_division;
 mod bc_exponentiation;

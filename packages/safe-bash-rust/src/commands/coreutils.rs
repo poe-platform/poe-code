@@ -7682,6 +7682,25 @@ fn apply_bc_binop(l: &BcVal, r: &BcVal, op: &str, bc: &mut BcEnv) -> BcVal {
             scale,
         };
     }
+    if op == "*"
+        && let (Some(la), Some(ra)) = (&l.coefficient, &r.coefficient)
+    {
+        let raw_scale = l.scale + r.scale;
+        let scale = raw_scale.min(bc.scale.max(l.scale).max(r.scale));
+        let mut digits = big_mul(la, ra);
+        digits.truncate(digits.len().saturating_sub(raw_scale - scale));
+        big_trim(&mut digits);
+        let neg = (l.neg ^ r.neg) && digits != [0];
+        let val = format_big_with_scale(&digits, scale, neg)
+            .parse::<f64>()
+            .unwrap_or(0.0);
+        return BcVal {
+            val,
+            coefficient: Some(digits),
+            neg,
+            scale,
+        };
+    }
     if op == "/"
         && let (Some(la), Some(ra)) = (&l.coefficient, &r.coefficient)
     {
@@ -7739,20 +7758,6 @@ fn apply_bc_binop(l: &BcVal, r: &BcVal, op: &str, bc: &mut BcEnv) -> BcVal {
         && r.scale == 0
     {
         match op {
-            "*" => {
-                let digits = big_mul(la, ra);
-                let neg = l.neg ^ r.neg;
-                let is_zero = digits.len() == 1 && digits[0] == 0;
-                let f = digits
-                    .iter()
-                    .fold(0.0f64, |acc, &d| acc * 10.0 + f64::from(d));
-                return BcVal {
-                    val: if neg && !is_zero { -f } else { f },
-                    coefficient: Some(digits),
-                    neg: neg && !is_zero,
-                    scale: 0,
-                };
-            }
             "%" if bc.scale == 0 => {
                 let (_, rem) = big_div_rem(la, ra);
                 let is_zero = rem.len() == 1 && rem[0] == 0;

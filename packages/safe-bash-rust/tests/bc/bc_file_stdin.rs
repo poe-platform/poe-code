@@ -33,6 +33,13 @@ fn bc_evaluates_files_then_stdin_with_shared_state_and_preserves_files() {
         // Every file and descriptor lives in the in-memory FUSE adapters.
         for (args, program, second, input, expected) in [
             ("program", "2+2\n", "", "3+3\n", "4\n6\n"),
+            (
+                "program",
+                "scale=4;x=1234.56*3.75\nx\n",
+                "",
+                "x/100\n",
+                "4629.6000\n46.2960\n",
+            ),
             ("-l program", "2+2\n", "", "4+4\n", "4\n8\n"),
             (
                 "-l program",

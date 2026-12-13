@@ -71,7 +71,7 @@ export async function appendStoredClip(
   if (!Number.isSafeInteger(count + 1)) throw new RangeError("Clip count overflow");
   const value = "segments" in clip ? clip : { segments: clip, fillRule: "nonzero" as const };
   let path: PdfStoredPath | undefined = "segments" in clip ? clip.storedSegments : undefined;
-  if (!path || path.storage !== storage) {
+  if (!path || path.storage !== storage || path.matrix) {
     const writer = new StoredPathWriter(storage, signal);
     if (path)
       for await (const segment of readStoredPath(path, signal)) await writer.append(segment);

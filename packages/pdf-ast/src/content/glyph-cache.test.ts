@@ -13,10 +13,13 @@ import { readStoredPath } from "./stored-path.js";
 
 it.each([
   { name: "reuses outlines across font switches", text: "/F1 12 Tf (AB) Tj /F2 12 Tf (AB) Tj ".repeat(4), glyphs: 16, compiles: 4 },
+  { name: "shares reflected outlines", text: "/F1 12 Tf -1 0 0 1 100 20 Tm (ABA) Tj", glyphs: 3, compiles: 2 },
+  { name: "shares collapsed outlines", text: "/F1 12 Tf 0 0 0 1 100 20 Tm (ABA) Tj", glyphs: 3, compiles: 2 },
+  { name: "materializes rotated outlines", text: "/F1 12 Tf 0 1 -1 0 100 20 Tm (ABA) Tj", glyphs: 3, compiles: 2, placements: 3 },
   { name: "bounds descriptors across fonts to 128", text: ["F1", "F2"].map(font =>
     `/${font} 12 Tf <${Array.from({ length: 65 }, (_, i) => (i + 33).toString(16)).join("")}> Tj`
   ).join(" ") + " /F2 12 Tf <61> Tj /F1 12 Tf <213c> Tj", glyphs: 133, compiles: 131 }
-])("$name while preserving each font's outline", async ({ text, glyphs, compiles }) => {
+])("$name while preserving each font's outline", async ({ text, glyphs, compiles, placements }) => {
   const document = PdfDocument.create(), page = document.addPage([200, 100]);
   const fonts = cosDict();
   for (const [name, base] of [["F1", "Helvetica"], ["F2", "Helvetica-Bold"]] as const) {
@@ -43,14 +46,17 @@ it.each([
   try {
     const selected = (await retained.pages().next()).value!;
     let index = 0;
+    const positions = new Set<number>();
     for await (const event of selected.evaluateSteps(storage, { imageStorage: backing })) {
       if (event.operation.kind !== "glyph") continue;
       const path = event.operation.value.outline!.storedSegments!, segments = [];
+      positions.add(path.position);
       for await (const segment of readStoredPath(path)) segments.push(segment);
       expect(segments).toEqual(expected[index++]!.outline!.segments);
     }
     expect(index).toBe(glyphs);
     expect(compile).toHaveBeenCalledTimes(compiles);
+    expect(positions.size).toBe(placements ?? compiles);
     expect(widths).toHaveBeenCalledTimes(glyphs);
   } finally {
     compile.mockRestore(); widths.mockRestore();

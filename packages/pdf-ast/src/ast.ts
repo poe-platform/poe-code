@@ -178,6 +178,8 @@ export type PdfPathSegment =
 /** Caller-owned linked path blocks. The backing remains live while consumers replay it. */
 export interface PdfStoredPath {
   readonly kind: "stored-path";
+  /** Placement applied during replay; count still describes the backing records. */
+  readonly matrix?: readonly [number, number, number, number, number, number];
   readonly storage: PdfPixelStorage;
   readonly position: number;
   readonly count: number;

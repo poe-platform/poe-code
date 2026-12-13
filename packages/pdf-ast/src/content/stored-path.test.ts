@@ -162,3 +162,51 @@ it("reuses caller scratch for sequential paths without changing retained geometr
     expect(segments).toEqual(Array.from({ length: 100 }, (_, y) => ({ kind: "line", x: run, y })));
   }
 });
+
+
+it("replays placed paths through captures and clip snapshots with bounded borrowed blocks", async () => {
+  const { StoredOperationsWriter, readStoredOperations } = await import("./stored-operations.js");
+  const { appendStoredClip, readStoredClips } = await import("./stored-clips.js");
+  const f = backing(), writer = new StoredPathWriter(f.storage);
+  const segments: PdfPathSegment[] = [
+    { kind: "move", x: 1, y: 2 },
+    { kind: "line", x: 3, y: 4 },
+    { kind: "cubic", x1: 5, y1: 6, x2: 7, y2: 8, x: 9, y: 10 },
+    { kind: "rect", x: 1, y: 2, width: 4, height: 5 },
+    { kind: "close" }
+  ];
+  for (let i = 0; i < 20; i++) for (const segment of segments) await writer.append(segment);
+  const path = { ...await writer.finish(), matrix: [-2, 0, 0, 3, 10, 20] as const,
+    bounds: [-8, 26, 8, 50] as const };
+  const expected: PdfPathSegment[] = Array.from({ length: 20 }, () => [
+    { kind: "move", x: 8, y: 26 },
+    { kind: "line", x: 4, y: 32 },
+    { kind: "cubic", x1: 0, y1: 38, x2: -4, y2: 44, x: -8, y: 50 },
+    { kind: "move", x: 8, y: 26 },
+    { kind: "line", x: 0, y: 26 },
+    { kind: "line", x: 0, y: 41 },
+    { kind: "line", x: 8, y: 41 },
+    { kind: "close" }, { kind: "close" }
+  ] satisfies PdfPathSegment[]).flat();
+  const capture = new StoredOperationsWriter(f.storage);
+  await capture.append({ kind: "path", value: { segments: [], storedSegments: path, strokeWidth: 0,
+    fillColor: { r: 1, g: 0, b: 0 } } });
+  const clips = await appendStoredClip(f.storage, undefined, { segments: [], storedSegments: path, fillRule: "evenodd" });
+  const captured = (await readStoredOperations(capture.snapshot()).next()).value!;
+  if (captured.kind !== "path") throw new Error("Expected captured path");
+  const clip = (await readStoredClips(clips).next()).value!;
+  expect(clip.fillRule).toBe("evenodd");
+  for (const stored of [path, captured.value.storedSegments!, clip.storedSegments!]) {
+    const actual = [];
+    for await (const segment of readStoredPath(stored)) {
+      await f.storage.read(0, 4096); // Overwrite the capability's borrowed buffer between yields.
+      actual.push(segment);
+    }
+    expect(actual).toEqual(expected);
+  }
+  const controller = new AbortController(), reason = new Error("stop placed path");
+  const replay = readStoredPath(path, controller.signal);
+  await replay.next(); controller.abort(reason);
+  await expect(replay.next()).rejects.toBe(reason);
+  expect(f.peak()).toBeLessThanOrEqual(4096);
+});

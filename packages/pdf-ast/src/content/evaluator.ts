@@ -1,3 +1,5 @@
+import { transformPathSegment, transformPoint } from "./path-transform.js";
+export { transformPathSegment, transformPoint } from "./path-transform.js";
 import type { PdfResourceRequest } from "./stored-dictionary.js";
 import type { StoredTrueTypeFont } from "../fonts/stored-truetype.js";
 import type {StoredCMap} from "../fonts/stored-cmap.js";
@@ -58,10 +60,6 @@ export function multiplyMatrices(m1: Matrix6, m2: Matrix6): Matrix6 {
     m1[4] * m2[0] + m1[5] * m2[2] + m2[4],
     m1[4] * m2[1] + m1[5] * m2[3] + m2[5],
   ];
-}
-
-export function transformPoint(m: Matrix6, x: number, y: number): [number, number] {
-  return [x * m[0] + y * m[2] + m[4], x * m[1] + y * m[3] + m[5]];
 }
 
 interface GraphicsState {
@@ -1097,53 +1095,6 @@ export interface PdfEvaluationShadingRequest {
   readonly clipRect: [number, number, number, number] | undefined;
   readonly stream: PdfCosStream | undefined;
   readonly blendMode: string | undefined;
-}
-
-/** Shared affine path transformation, including reflected rectangle winding. */
-export function transformPathSegment(seg: PdfPathSegment, matrix: Matrix6): PdfPathSegment[] {
-  const hasRotOrShear = Math.abs(matrix[1]) > 1e-6 || Math.abs(matrix[2]) > 1e-6;
-  const transformedSegments: PdfPathSegment[] = [];
-
-  if (seg.kind === "move") {
-    const [x, y] = transformPoint(matrix, seg.x, seg.y);
-    transformedSegments.push({ kind: "move", x, y });
-  } else if (seg.kind === "line") {
-    const [x, y] = transformPoint(matrix, seg.x, seg.y);
-    transformedSegments.push({ kind: "line", x, y });
-  } else if (seg.kind === "cubic") {
-    const [x1, y1] = transformPoint(matrix, seg.x1, seg.y1);
-    const [x2, y2] = transformPoint(matrix, seg.x2, seg.y2);
-    const [x, y] = transformPoint(matrix, seg.x, seg.y);
-    transformedSegments.push({ kind: "cubic", x1, y1, x2, y2, x, y });
-  } else if (seg.kind === "rect") {
-    if (hasRotOrShear || seg.width * matrix[0] < 0 || seg.height * matrix[3] < 0) {
-      const [p0x, p0y] = transformPoint(matrix, seg.x, seg.y);
-      const [p1x, p1y] = transformPoint(matrix, seg.x + seg.width, seg.y);
-      const [p2x, p2y] = transformPoint(matrix, seg.x + seg.width, seg.y + seg.height);
-      const [p3x, p3y] = transformPoint(matrix, seg.x, seg.y + seg.height);
-      transformedSegments.push(
-        { kind: "move", x: p0x, y: p0y },
-        { kind: "line", x: p1x, y: p1y },
-        { kind: "line", x: p2x, y: p2y },
-        { kind: "line", x: p3x, y: p3y },
-        { kind: "close" }
-      );
-    } else {
-      const [x0, y0] = transformPoint(matrix, seg.x, seg.y);
-      const [x1, y1] = transformPoint(matrix, seg.x + seg.width, seg.y + seg.height);
-      transformedSegments.push({
-        kind: "rect",
-        x: Math.min(x0, x1),
-        y: Math.min(y0, y1),
-        width: Math.abs(x1 - x0),
-        height: Math.abs(y1 - y0),
-      });
-    }
-  } else {
-    transformedSegments.push(seg);
-  }
-
-  return transformedSegments;
 }
 
 interface EvaluationFrame {pushed:boolean;hidden:boolean;mcid:number|undefined;actualText:string|PdfStoredBytes|undefined;savedState?:GraphicsState;resourceScope?:boolean}
@@ -2285,10 +2236,20 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                   );
                   const transformedGlyphSegs: PdfPathSegment[] = [];
                   let transformedStoredGlyph: PdfStoredPath | undefined;
-                  if(storedGlyph){
-                    const reply=yield {kind:"transform-path",path:storedGlyph,matrix:textSpaceMatrix,close:false};
-                    if(!reply||!("kind" in reply)||reply.kind!=="stored-path")throw new TypeError("Expected transformed font glyph");
-                    transformedStoredGlyph=reply;
+                  if (storedGlyph) {
+                    // Axis-aligned placements preserve exact control-point bounds.
+                    // Retain the font outline once; apply each placement during replay.
+                    if (textSpaceMatrix[1] === 0 && textSpaceMatrix[2] === 0 &&
+                        textSpaceMatrix.every(Number.isFinite) && storedGlyph.bounds.every(Number.isFinite)) {
+                      const [x0, y0] = transformPoint(textSpaceMatrix, storedGlyph.bounds[0], storedGlyph.bounds[1]);
+                      const [x1, y1] = transformPoint(textSpaceMatrix, storedGlyph.bounds[2], storedGlyph.bounds[3]);
+                      transformedStoredGlyph = { ...storedGlyph, matrix: textSpaceMatrix,
+                        bounds: [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)] };
+                    } else {
+                      const reply = yield { kind: "transform-path", path: storedGlyph, matrix: textSpaceMatrix, close: false };
+                      if (!reply || !("kind" in reply) || reply.kind !== "stored-path") throw new TypeError("Expected transformed font glyph");
+                      transformedStoredGlyph = reply;
+                    }
                   }
                   for (const seg of glyphOutline) {
                     if (seg.kind === "move") {

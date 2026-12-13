@@ -1,3 +1,4 @@
+import { transformPathSegment } from "./path-transform.js";
 import type { PdfPathSegment, PdfPixelStorage, PdfStoredPath } from "../ast.js";
 
 const BLOCK_BYTES = 4096, RECORD_BYTES = 56, RECORDS = Math.floor((BLOCK_BYTES - 8) / RECORD_BYTES);
@@ -81,11 +82,14 @@ export async function* readStoredPathBlocks(path: PdfStoredPath, signal?: AbortS
       signal?.throwIfAborted();
       const at = 8 + i * RECORD_BYTES, kind = kinds[view.getFloat64(at, true)];
       const value = (n: number) => view.getFloat64(at + 8 + n * 8, true);
-      if (kind === "close") yield {kind};
-      else if (kind === "move" || kind === "line") yield {kind,x:value(0),y:value(1)};
-      else if (kind === "rect") yield {kind,x:value(0),y:value(1),width:value(2),height:value(3)};
-      else if (kind === "cubic") yield {kind,x:value(0),y:value(1),x1:value(2),y1:value(3),x2:value(4),y2:value(5)};
+      let segment: PdfPathSegment;
+      if (kind === "close") segment = {kind};
+      else if (kind === "move" || kind === "line") segment = {kind,x:value(0),y:value(1)};
+      else if (kind === "rect") segment = {kind,x:value(0),y:value(1),width:value(2),height:value(3)};
+      else if (kind === "cubic") segment = {kind,x:value(0),y:value(1),x1:value(2),y1:value(3),x2:value(4),y2:value(5)};
       else throw new Error("Invalid PDF path record");
+      if (path.matrix) yield* transformPathSegment(segment, path.matrix);
+      else yield segment;
     }
     }};
     remaining -= count;

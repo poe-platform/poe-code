@@ -504,7 +504,7 @@ it("prepares repeated glyph geometry once while retaining separate placements", 
   const { PdfDocument } = await import("../document.js");
   const { PdfRetainedDocument } = await import("../retained-document.js");
   const { PdfFileSource } = await import("../source.js");
-  const { StoredPathWriter } = await import("../content/stored-path.js");
+  const { StoredPathWriter, readStoredPath } = await import("../content/stored-path.js");
   const { cosDict, cosName, cosStream, dictSet } = await import("../ast.js");
   const doc = PdfDocument.create(), page = doc.addPage([400, 32]);
   const bytes = new Uint8Array(524288); bytes.set(triangleFont().bytes);
@@ -512,6 +512,7 @@ it("prepares repeated glyph geometry once while retaining separate placements", 
     Encoding: cosName("WinAnsiEncoding"), FontDescriptor: cosDict({ FontFile2: doc.cos.allocateObject(cosStream(bytes)) }) }));
   dictSet(page.pageDict, "Resources", cosDict({ Font: cosDict({ F: font }) }));
   page.setRawContentStream(`BT /F 10 Tf 4 8 Td (${"A".repeat(32)}) Tj ET`);
+  const expected = page.evaluateDisplayList().glyphs;
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", doc.save());
   const source = await PdfFileSource.open(fs, "/input"), index = { fs, directory: "/scratch" };
   const retained = await PdfRetainedDocument.open(source, index);
@@ -520,8 +521,13 @@ it("prepares repeated glyph geometry once while retaining separate placements", 
   try {
     const selected = (await retained.pages().next()).value!;
     let count = 0;
-    for await (const event of selected.evaluateSteps(index, { imageStorage: storage })) if (!event.captured && event.operation.kind === "glyph") count++;
+    for await (const event of selected.evaluateSteps(index, { imageStorage: storage })) {
+      if (event.captured || event.operation.kind !== "glyph") continue;
+      const path = event.operation.value.outline!.storedSegments!, segments = [];
+      for await (const segment of readStoredPath(path)) segments.push(segment);
+      expect(segments).toEqual(expected[count++]!.outline!.segments);
+    }
     expect(count).toBe(32);
-    expect(finish).toHaveBeenCalledTimes(33);
+    expect(finish).toHaveBeenCalledTimes(1);
   } finally { finish.mockRestore(); await storage.close(); await retained.close(); await source.close(); await fs.destroy(); }
 });

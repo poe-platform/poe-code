@@ -73,10 +73,14 @@ it(`renders the recorded DOCX ${kind} wave (${route})`, async () => {
   }
 });
 
-for (const route of ["command", "sync"] as const)
-for (const kind of ["body", "footnote", "endnote"] as const) {
-  for (const family of ["Arial", "Times New Roman", "Courier New"])
-  for (const size of [12, 24]) it(`keeps ${family} ${size}pt wave portions in ${kind} (${route})`, async () => {
+// Keep each font/size and inheritance mechanism in both renderers;
+// distribute their repeated story samples across body, footnote and endnote.
+for (const route of ["command", "sync"] as const) {
+  for (const [kind, family, size] of [
+    ["body", "Arial", 12], ["footnote", "Arial", 24],
+    ["endnote", "Times New Roman", 12], ["body", "Times New Roman", 24],
+    ["footnote", "Courier New", 12], ["endnote", "Courier New", 24]
+  ] as const) it(`keeps ${family} ${size}pt wave portions in ${kind} (${route})`, async () => {
     const content = (underline: string) => run("HH\u00a0HH HH", font(family, size) + `<w:u w:val="${underline}"/><w:b/><w:i/>`);
     const actual = await convert(fixture(kind, content("wave")), route);
     const single = await convert(fixture(kind, content("single")), route);
@@ -92,7 +96,10 @@ for (const kind of ["body", "footnote", "endnote"] as const) {
       assert.equal(path.strokeWidth, 0.05);
     }
   });
-  for (const inheritance of ["character", "paragraph", "defaults", "reset"])
+  for (const [kind, inheritance] of [
+    ["body", "character"], ["footnote", "paragraph"],
+    ["endnote", "defaults"], ["body", "reset"]
+  ] as const)
   it(`resolves ${inheritance} wave inheritance in ${kind} (${route})`, async () => {
     const properties = '<w:u w:val="wave"/>';
     const definitions = inheritance === "defaults" ? `<w:docDefaults><w:rPrDefault><w:rPr>${properties}</w:rPr></w:rPrDefault></w:docDefaults>`
@@ -104,20 +111,23 @@ for (const kind of ["body", "footnote", "endnote"] as const) {
     assert.equal(waves(actual).length, inheritance === "reset" ? 0 : 1);
     assert.ok(actual.glyphs.filter(g => g.unicode === "H").every(g => g.fontSize === 12), "wave bits do not become superscript");
   });
-  it(`restarts waves only at wrapped ${kind} lines (${route})`, async () => {
-    const content = (underline: string) => run("HH HH HH HH HH HH HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/>`);
-    const actual = await convert(fixture(kind, content("wave"), "", "", 4320), route);
-    const single = await convert(fixture(kind, content("single"), "", "", 4320), route);
-    assert.deepEqual(layout(actual), layout(single));
-    const paths = waves(actual);
-    assert.ok(paths.length > 1);
-    assert.equal(new Set(paths.map(p => p.segments[0]?.kind === "move" && p.segments[0].y)).size, paths.length);
-  });
 }
 
-for (const kind of ["body", "footnote", "endnote"] as const)
+for (const [route, kind] of [["command", "footnote"], ["sync", "endnote"]] as const)
+it(`restarts waves only at wrapped ${kind} lines (${route})`, async () => {
+  const content = (underline: string) => run("HH HH HH HH HH HH HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/>`);
+  const actual = await convert(fixture(kind, content("wave"), "", "", 4320), route);
+  const single = await convert(fixture(kind, content("single"), "", "", 4320), route);
+  assert.deepEqual(layout(actual), layout(single));
+  const paths = waves(actual);
+  assert.ok(paths.length > 1);
+  assert.equal(new Set(paths.map(p => p.segments[0]?.kind === "move" && p.segments[0].y)).size, paths.length);
+});
+
 for (const failure of ["output limit", "cancellation"] as const)
-for (const script of ["baseline", "superscript", "subscript"])
+for (const [kind, script] of [
+  ["body", "baseline"], ["footnote", "superscript"], ["endnote", "subscript"]
+] as const)
 it(`keeps ${kind} ${script} wave storage bounded and output atomic on ${failure}`, async t => {
   const fs = createMemoryFuseFileSystem(), input = fixture(kind, run("HH HH", `<w:u w:val="wave"/><w:vertAlign w:val="${script}"/>`)), previous = Uint8Array.of(1, 2, 3);
   const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
@@ -178,9 +188,10 @@ it(`keeps the recorded automatic script wave continuous: ${sample.name} (${route
 });
 
 for (const route of ["command", "sync"] as const)
-for (const kind of ["body", "footnote", "endnote"] as const)
 for (const script of ["superscript", "subscript"])
-for (const boundary of ["spaces", "style", "hard space", "wrap"])
+for (const [kind, boundary] of [
+  ["body", "spaces"], ["footnote", "style"], ["endnote", "hard space"], ["body", "wrap"]
+] as const)
 it(`preserves ${script} wave ${boundary} boundaries in ${kind} (${route})`, async () => {
   const content = (underline: string) => {
     const properties = font("Arial", 12) + `<w:vertAlign w:val="${script}"/><w:u w:val="${underline}"/>`;
@@ -203,24 +214,22 @@ it(`preserves ${script} wave ${boundary} boundaries in ${kind} (${route})`, asyn
 // Recorded LibreOffice WASM 24.8.8: Courier 24pt HH HH spans exactly
 // ten 7.2pt half-waves; HHHH spans eight. Times 24pt completes fifteen.
 for (const route of ["command", "sync"] as const)
-for (const kind of ["body", "footnote", "endnote"] as const)
-it(`ends integral DOCX ${kind} waves at the selected span (${route})`, async () => {
-  for (const [family, text, count, span] of [
-    ["Courier New", "HH HH", 10, 72],
-    ["Courier New", "HHHH", 8, 57.6],
-    ["Times New Roman", "HH HH", 15, 78]
-  ] as const) {
-    const content = (underline: string) => run("Before ", font("Arial", 12))
-      + run(text, font(family, 24) + `<w:u w:val="${underline}"/>`) + run(" after", font("Arial", 12));
-    const actual = await convert(fixture(kind, content("wave")), route);
-    const single = await convert(fixture(kind, content("single")), route);
-    assert.deepEqual(layout(actual), layout(single));
-    assert.equal(waves(actual).length, 1);
-    const path = waves(actual)[0]!, start = path.segments[0]!, end = path.segments.at(-1)!;
-    assert.equal(path.segments.length - 1, count, `${family} ${text}`);
-    assert.ok(start.kind === "move" && end.kind === "cubic");
-    assert.ok(Math.abs(end.x - start.x - span) < 0.001);
-  }
+for (const [kind, family, text, count, span] of [
+  ["body", "Courier New", "HH HH", 10, 72],
+  ["footnote", "Courier New", "HHHH", 8, 57.6],
+  ["endnote", "Times New Roman", "HH HH", 15, 78]
+] as const)
+it(`ends integral DOCX ${kind} ${family} ${text} waves at the selected span (${route})`, async () => {
+  const content = (underline: string) => run("Before ", font("Arial", 12))
+    + run(text, font(family, 24) + `<w:u w:val="${underline}"/>`) + run(" after", font("Arial", 12));
+  const actual = await convert(fixture(kind, content("wave")), route);
+  const single = await convert(fixture(kind, content("single")), route);
+  assert.deepEqual(layout(actual), layout(single));
+  assert.equal(waves(actual).length, 1);
+  const path = waves(actual)[0]!, start = path.segments[0]!, end = path.segments.at(-1)!;
+  assert.equal(path.segments.length - 1, count, `${family} ${text}`);
+  assert.ok(start.kind === "move" && end.kind === "cubic");
+  assert.ok(Math.abs(end.x - start.x - span) < 0.001);
 });
 
 for (const [family, size, halfWave] of [

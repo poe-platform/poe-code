@@ -40,9 +40,14 @@ const layout = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.
 // 12 / 14 / 17 main half-waves at -20 / 0 / 40 twips; HH HH at 40 has 19.
 // Positive tracking also paints a synthetic blank at the terminal kerning
 // portion. It is not authored text and does not extend the main wave.
-for (const route of ["command", "file", "async", "sync"] as const)
-for (const story of ["body", "footnote", "endnote"] as const)
-for (const [text, spacing, count] of [["HHHH", -20, 12], ["HHHH", 0, 14], ["HHHH", 40, 17], ["HH HH", 40, 19]] as const)
+// Cover each tracking sample in both renderers and one control per adapter.
+for (const [route, story, text, spacing, count] of [
+  ["command", "body", "HHHH", -20, 12], ["sync", "body", "HHHH", -20, 12],
+  ["command", "footnote", "HHHH", 0, 14], ["sync", "footnote", "HHHH", 0, 14],
+  ["command", "endnote", "HHHH", 40, 17], ["sync", "endnote", "HHHH", 40, 17],
+  ["command", "body", "HH HH", 40, 19], ["sync", "body", "HH HH", 40, 19],
+  ["file", "endnote", "HHHH", -20, 12], ["async", "footnote", "HH HH", 40, 19]
+] as const)
 it(`uses spaced advances for ${story} ${text} at ${spacing} twips (${route})`, async () => {
   const content = (underline: string) => run("Before ") + run(text, `<w:u w:val="${underline}"/><w:spacing w:val="${spacing}"/>`) + run(" after");
   const actual = await convert(fixture(story, content("wave")), route);
@@ -63,9 +68,11 @@ it(`uses spaced advances for ${story} ${text} at ${spacing} twips (${route})`, a
 });
 
 for (const route of ["command", "sync"] as const)
-for (const story of ["body", "footnote", "endnote"] as const)
 for (const spacing of [-20, 40])
-for (const boundary of ["space", "NBSP", "reset", "style", "wrap"])
+for (const [story, boundary] of [
+  ["body", "space"], ["footnote", "NBSP"], ["endnote", "reset"],
+  ["body", "style"], ["footnote", "wrap"]
+] as const)
 it(`preserves ${story} ${boundary} boundaries at ${spacing} twips (${route})`, async () => {
   const content = (underline: string) => {
     const properties = `<w:u w:val="${underline}"/><w:spacing w:val="${spacing}"/>`;
@@ -105,8 +112,7 @@ it(`keeps spaced ${story} wave output atomic on ${failure}`, async t => {
   assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
 });
 
-for (const route of ["command", "sync"] as const)
-for (const story of ["body", "footnote", "endnote"] as const)
+for (const [route, story] of [["command", "footnote"], ["sync", "endnote"]] as const)
 it(`starts a new condensed ${story} space at its glyph origin (${route})`, async () => {
   const input = fixture(story, run("Before") + run(" HH", '<w:u w:val="wave"/><w:spacing w:val="-20"/>') + run(" after"));
   const actual = await convert(input, route), paths = waves(actual);

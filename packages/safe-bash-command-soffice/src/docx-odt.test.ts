@@ -199,7 +199,7 @@ it("preserves basic paragraph, run and table controls with the writer8 filter", 
   assert.ok(content.some(node => attr(node, "background-color")?.toUpperCase() === "#FFFF00"));
 });
 
-for (const fixturePath of ["docx-odt/two-paragraphs", "docx-odt-vertical-merge/merged", "docx-odt-character-outline/outline-1"])
+for (const fixturePath of ["docx-odt/two-paragraphs", "docx-odt-vertical-merge/merged", "docx-odt-character-outline/outline-1", "docx-odt-character-shadow/shadow-1"])
 for (const mode of ["cancel", "budget", "input-budget", "storage", "cancel-storage"] as const) it(`preserves source and destination on ODT ${mode} (${fixturePath})`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("cancelled"), previous = encode("previous");
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/${fixturePath}.docx`, import.meta.url)));

@@ -6300,6 +6300,19 @@ fn detect_text_format(text: &str) -> Option<(&'static str, &'static str)> {
             return Some(("Python script", "text/x-script.python"));
         }
     }
+    let svg = if let Some(xml) = text.strip_prefix("<?xml") {
+        xml.find("<svg").map(|offset| &xml[offset..])
+    } else {
+        Some(text)
+    };
+    if let Some(suffix) = svg.and_then(|text| text.strip_prefix("<svg"))
+        && matches!(
+            suffix.as_bytes().first(),
+            Some(b' ' | b'\t' | b'\r' | b'\n' | b'/' | b'>')
+        )
+    {
+        return Some(("SVG image", "image/svg+xml"));
+    }
     let lower = text.to_ascii_lowercase();
     if lower.starts_with("<?xml")
         && lower

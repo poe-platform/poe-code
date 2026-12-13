@@ -1249,26 +1249,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
     return widths.get(code);
   }
 
-  function* decodeTokenGlyphs(bytes: Uint8Array, font: ResolvedPageFont | undefined): Generator<{ byteLength: number; charCode: number; cid?: number; isSpace: boolean; unicode: string; advance1000: number } | PdfEvaluationRequest, void, PdfEvaluationResult> {
-    const metrics = STANDARD_14_FONTS[normalizeStandard14FontName(font?.baseFont ?? curState().fontName)];
-    const characters = decodeFontCharacters(bytes, font);
-    try {
-      let step = characters.next();
-      while (!step.done) {
-        const item = step.value;
-        if ("kind" in item) { step = characters.next(yield item); continue; }
-        const advance1000 = font
-          ? (yield* fontWidth(font, item.cid ?? item.charCode)) ?? font.defaultWidth
-          : metrics.widthsByCode[item.charCode] ?? metrics.defaultWidth;
-        yield { ...item, advance1000 };
-        step = characters.next();
-      }
-    } finally { characters.return(); }
-  }
-
-  function* decodeTextToken(token: PdfCosString, font: ResolvedPageFont | undefined): ReturnType<typeof decodeTokenGlyphs> {
-    const stored = token.storedBytes;
-    if (!stored) { yield* decodeTokenGlyphs(token.bytes, font); return; }
+  function* decodeStoredTextToken(stored: PdfStoredBytes, font: ResolvedPageFont | undefined): Generator<{ byteLength: number; charCode: number; cid?: number; isSpace: boolean; unicode: string } | PdfEvaluationRequest, void, PdfEvaluationResult> {
     let offset = 0;
     while (offset < stored.byteLength) {
       const length = Math.min(4096, stored.byteLength - offset);
@@ -1277,7 +1258,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
       const bytes = reply.node.bytes;
       if (bytes.length !== length) throw new PdfError("E_PARSE", "Incomplete stored PDF string");
       const final = offset + length === stored.byteLength;
-      const work = decodeTokenGlyphs(bytes, font);
+      const work = decodeFontCharacters(bytes, font);
       let consumed = 0;
       try {
         let step = work.next();
@@ -2124,7 +2105,9 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
 
           function* emitTokenBytes(token: PdfCosString): EvaluationWork {
             const font = yield* selectedFont(st.fontOverride ? [st.fontOverride] : activeFonts, st.fontName);
-            const decoded = decodeTextToken(token, font);
+            const decoded = token.storedBytes
+              ? decodeStoredTextToken(token.storedBytes, font)
+              : decodeFontCharacters(token.bytes, font);
             // Unresolved fonts use the same standard substitute for bounds and advances.
             const metrics = STANDARD_14_FONTS[normalizeStandard14FontName(font?.baseFont ?? st.fontName)];
             const fontAscent = font?.ascent ?? metrics.ascender / 1000;
@@ -2139,7 +2122,9 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
               const totalMatrix = multiplyMatrices(tm, st.ctm);
               const [px, py] = [totalMatrix[4], totalMatrix[5] + st.rise];
               const effectiveFontSize = st.fontSize * Math.hypot(totalMatrix[0], totalMatrix[1]);
-              let advance1000 = item.advance1000;
+              let advance1000 = font
+                ? (yield* fontWidth(font, item.cid ?? item.charCode)) ?? font.defaultWidth
+                : metrics.widthsByCode[item.charCode] ?? metrics.defaultWidth;
               const vertical = font?.verticalMetrics;
               let verticalAdvance = vertical?.advance ?? 0, originX = 0, originY = 0;
               if (vertical) {

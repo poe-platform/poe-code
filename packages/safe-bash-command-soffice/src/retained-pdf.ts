@@ -208,7 +208,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!style.bold, !!style.italic, style.fontFamily);
           const ranges = style.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, style.layoutSize ?? size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning) * scale + value.length * spacing) : [[0, ("tabWidth" in run ? run.tabWidth : undefined) ?? advance + Math.min(0, spacing)]];
           for (const [start, end] of ranges) for (const offset of metrics.offsets) {
-            if ((style.emboss || style.imprint) && (style.underline === 1 || style.underline === true)) await pdf.append(serializeContentAst([docxReliefUnderline(left + run.x + start!, left + run.x + end!, baseline + offset, metrics.width, style.color, style.underlineColor, style.imprint ? -0.3 : 0.3)]));
+            if ((style.emboss || style.imprint) && (style.underline === 1 || style.underline === true)) {
+              await pdf.append(serializeContentAst([docxReliefUnderline(left + run.x + start!, left + run.x + end!, baseline + offset, metrics.width, style.color, style.underlineColor, style.imprint ? -0.3 : 0.3)]));
+              await pdf.append("\n");
+            }
             else await pdf.append(`${underlinePaint} RG\n${metrics.width} w\n${left + run.x + start!} ${baseline + offset} m ${left + run.x + end!} ${baseline + offset} l S\n`);
           }
         }
@@ -794,7 +797,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const {offset, width} = docxSingleUnderline(size, bold, italic, family);
                 const linePaint = underlineColor ? [0, 2, 4].map(i => parseInt(underlineColor.slice(i, i + 2), 16) / 255).join(" ") : textPaint;
                 await pdf.append(`ET\nq\n${matrix} cm\n`);
-                if (emboss || imprint) await pdf.append(serializeContentAst([docxReliefUnderline(startX, runX, runY - offset, width, color, underlineColor, imprint ? -0.3 : 0.3)]));
+                if (emboss || imprint) {
+                  await pdf.append(serializeContentAst([docxReliefUnderline(startX, runX, runY - offset, width, color, underlineColor, imprint ? -0.3 : 0.3)]));
+                  await pdf.append("\n");
+                }
                 else await pdf.append(`${linePaint} RG\n${width} w\n${startX} ${runY - offset} m\n${runX} ${runY - offset} l S\n`);
                 await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               }
@@ -1640,7 +1646,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const lineRight = runRight + (offset < 0 ? Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize)) : 0);
           const lineLeft = offset < 0 ? underlineLeft : runLeft;
           await pdf.append("ET\nq\n");
-          if (offset < 0 && (active.emboss || active.imprint) && active.underline === 1) await pdf.append(serializeContentAst([docxReliefUnderline(lineLeft, lineRight, lineY, thickness, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]));
+          if (offset < 0 && (active.emboss || active.imprint) && active.underline === 1) {
+            await pdf.append(serializeContentAst([docxReliefUnderline(lineLeft, lineRight, lineY, thickness, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]));
+            await pdf.append("\n");
+          }
           else await pdf.append(`${linePaint} RG\n${thickness} w\n${lineLeft} ${lineY} m\n${lineRight} ${lineY} l\nS\n`);
           await pdf.append(`Q\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
         }
@@ -2276,7 +2285,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale) : [[0, underlineAdvance]];
               for (const [start, end] of ranges) for (const offset of metrics.offsets) {
                 const bottom = baseline + offset;
-                if ((run.emboss || run.imprint) && (run.underline === 1 || run.underline === true)) await pdf.append(serializeContentAst([docxReliefUnderline(left + start!, left + end!, bottom, metrics.width, run.color, run.underlineColor, run.imprint ? -0.3 : 0.3)]));
+                if ((run.emboss || run.imprint) && (run.underline === 1 || run.underline === true)) {
+                  await pdf.append(serializeContentAst([docxReliefUnderline(left + start!, left + end!, bottom, metrics.width, run.color, run.underlineColor, run.imprint ? -0.3 : 0.3)]));
+                  await pdf.append("\n");
+                }
                 else await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + start!} ${bottom} m ${left + end!} ${bottom} l S\n`);
               }
             }

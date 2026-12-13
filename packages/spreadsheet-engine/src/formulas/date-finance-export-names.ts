@@ -1,5 +1,7 @@
 /** Released XLSX implementation-status prefixes and OpenFormula renames. */
 export const excelDateFinanceNames = {
+  "EXCEL.XIRR": "XIRR",
+  "XIRR": "_xlfngnumeric.XIRR",
   "EXCEL.AMORLINC": "AMORLINC",
   "AMORLINC": "_xlfngnumeric.AMORLINC",
   "EXCEL.YEARFRAC": "YEARFRAC",

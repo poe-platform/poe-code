@@ -10,6 +10,7 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
   }])),
   ...statisticsFunctionDescriptors,
   ...dateFinanceFunctionDescriptors,
+  "EXCEL.XIRR": dateFinanceFunctionDescriptors.XIRR,
   "EXCEL.AMORLINC": { ...dateFinanceFunctionDescriptors.AMORLINC, signature: "ffffff|f" },
   "EXCEL.DATEDIF": dateFinanceFunctionDescriptors.DATEDIF,
   ...Object.fromEntries(["T.DIST.RT", "T.DIST.2T", "EXCEL.T.INV", "EXCEL.T.INV.2T"].map(name => [name, {

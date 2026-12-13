@@ -208,9 +208,9 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     for (let i = 0; i < xs.length; i++) { h.tick(); const x = xs[i]!; if (x >= 0) positive += x / growth(reinvest, i); else negative += x / growth(finance, i); }
     return positive === 0 || negative === 0 || reinvest <= -1 ? error("#DIV/0!") : numericResult(Math.pow(-positive * growth(reinvest, xs.length) / (negative * (1 + reinvest)), 1 / (xs.length - 1)) - 1);
   },
-  ...Object.fromEntries(["XNPV", "XIRR"].map(name => [name, ((a, h) => {
+  ...Object.fromEntries(["XNPV", "XIRR", "EXCEL.XIRR"].map(name => [name, ((a, h) => {
     const rawValues = collect(a[name === "XNPV" ? 1 : 0]!, h), rawDates = collect(a[name === "XNPV" ? 2 : 1]!, h);
-    if (rawValues.length !== rawDates.length) return error(name === "XIRR" ? "#VALUE!" : "#NUM!");
+    if (rawValues.length !== rawDates.length) return error(name === "XNPV" ? "#NUM!" : "#VALUE!");
     const xs: number[] = [], dates: number[] = [];
     for (let i = 0; i < rawValues.length; i++) {
       const value = rawValues[i]!, date = rawDates[i]!;
@@ -227,12 +227,13 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
       if (d < 0) return error("#NUM!");
       xs.push(x); dates.push(Math.trunc(d));
     }
-    if (!xs.length) return error(name === "XIRR" ? "#VALUE!" : "#NUM!");
+    if (!xs.length) return error(name === "XNPV" ? "#NUM!" : "#VALUE!");
     const f = (r: number) => { let total = 0; for (let i = 0; i < xs.length; i++) { h.tick(); const d = dates[i]! - dates[0]!; if (d < 0) return NaN; total += xs[i]! / growth(r, d / 365); } return total; };
     let result: number;
     if (name === "XNPV") result = f(numberArg(a, 0, h));
     else {
       if (!xs.some(value => value > 0) || !xs.some(value => value < 0)) return error("#NUM!");
+      if (dates.some(date => date < dates[0]!)) return error("#VALUE!");
       const solve = new FinancialGoalSeek(f, h, -1, 1000);
       if (!solve.newton(numberArg(a, 2, h, .1))) {
         solve.point(-1);
@@ -246,6 +247,7 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
       }
       result = solve.root;
     }
+    // Gnumeric reports VALUE on solver failure; Excel uses the numeric NUM error.
     return name === "XIRR" && !Number.isFinite(result) ? error("#VALUE!") : numericResult(result);
   }) satisfies FunctionImplementation])),
   FVSCHEDULE: (a, h) => { let value = numberArg(a, 0, h); for (const cell of collect(a[1]!, h)) { if (cell.kind === "error") return cell; if (cell.kind === "blank") continue; if (cell.kind === "string" || cell.kind === "boolean") return error("#VALUE!"); value *= 1 + numeric(cell)!; } return numericResult(value); },

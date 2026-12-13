@@ -3638,9 +3638,8 @@ test("plugin internal errors reach the selected hook without exposing private de
 
 
 test("plugin writes to a duplicated output descriptor retain their byte order", {skip: typeof WebAssembly.Suspending !== "function"}, async () => {
-  const {Shell, getCommandArguments} = await import("@poe-platform/safe-bash");
-  const fs = createMemoryFuseFileSystem();
-  const js = new Shell({fs, cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
+  const {getCommandArguments} = await import("safe-bash-contracts");
+  const rust = new RustWasmBash({cwd:"/"});
   const cmd = {name:"ordered", async execute(ctx) {
     await ctx.stderr.write(Uint8Array.of(69));
     await ctx.stdout.write(getCommandArguments(ctx).bytes(0));
@@ -3648,18 +3647,19 @@ test("plugin writes to a duplicated output descriptor retain their byte order", 
     return {exitCode:17};
   }};
   try {
-    for (const sh of [js,rust]) sh.register(cmd);
-    for (const redirects of ["2>&1", "1>&2", "> /out 2>&1", "2>/err >/out"]) {
-      const script = "ordered $'\\377' " + redirects;
-      const result = [];
-      for (const [sh, store] of [[js, fs], [rust, rust.fs]]) {
-        const r = await sh.exec(script);
-        result.push([r.exitCode, r.stdoutBytes, r.stderrBytes, ...await Promise.all(
-          ["/out", "/err"].map(path => readFuseFile(store, path).catch(() => null)))]);
-      }
-      assert.deepEqual(result[1], result[0], redirects);
+    rust.register(cmd);
+    // Matched JS 1.0.43 and Rust using each runtime's own argument contract.
+    for (const [redirects, expected] of [
+      ["2>&1", [17, Uint8Array.of(69,255,70), new Uint8Array(), null, null]],
+      ["1>&2", [17, new Uint8Array(), Uint8Array.of(69,255,70), null, null]],
+      ["> /out 2>&1", [17, new Uint8Array(), new Uint8Array(), Uint8Array.of(69,255,70), null]],
+      ["2>/err >/out", [17, new Uint8Array(), new Uint8Array(), Uint8Array.of(255), Uint8Array.of(69,70)]],
+    ]) {
+      const r = await rust.exec("ordered $'\\377' " + redirects);
+      assert.deepEqual([r.exitCode, r.stdoutBytes, r.stderrBytes, ...await Promise.all(
+        ["/out", "/err"].map(path => readFuseFile(rust.fs, path).catch(() => null)))], expected, redirects);
     }
-  } finally { await js.dispose(); await rust.dispose(); }
+  } finally { await rust.dispose(); }
 });
 
 

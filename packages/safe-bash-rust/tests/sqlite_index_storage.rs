@@ -625,7 +625,21 @@ fn nocase_in_delete_persists_survivors_for_independent_sqlite_reader() {
 
 #[test]
 fn unrelated_write_preserves_encoding_and_binary_index_order() {
-    for encoding in ["UTF-8", "UTF-16le", "UTF-16be"] {
+    // Pristine query output recorded with Python SQLite 3.45.1.
+    for (encoding, expected) in [
+        (
+            "UTF-8",
+            "[('UTF-8',)]\n[(3,), (1,), (4,)]\n[(3,), (1,), (4,)]\n[(3,), (1,), (4,)]\n[('A',), ('B',), ('Ā',), ('😀',)]\n",
+        ),
+        (
+            "UTF-16le",
+            "[('UTF-16le',)]\n[(3,)]\n[(3,)]\n[(3,)]\n[('Ā',), ('😀',), ('A',), ('B',)]\n",
+        ),
+        (
+            "UTF-16be",
+            "[('UTF-16be',)]\n[(3,), (1,), (4,)]\n[(3,), (1,), (4,)]\n[(3,), (1,), (4,)]\n[('A',), ('B',), ('Ā',), ('😀',)]\n",
+        ),
+    ] {
         let pristine = python(
             &format!(
                 r#"
@@ -656,7 +670,6 @@ for index in ['by_code', 'descending_code', 'nocase_code']:
     print(c.execute("SELECT id FROM invoices INDEXED BY "+index+" WHERE code > 'A' ORDER BY code").fetchall())
 print(c.execute('SELECT code FROM names ORDER BY code').fetchall())
 "#;
-        let expected = python(query, &pristine);
         let (mut shell, fs) = Shell::with_memory_fs();
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
@@ -677,7 +690,7 @@ print(c.execute('SELECT code FROM names ORDER BY code').fetchall())
                 ))
                 .unwrap()
             ),
-            expected,
+            expected.as_bytes(),
             "{encoding}"
         );
     }

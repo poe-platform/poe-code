@@ -23,7 +23,12 @@ fn python(script: &str, input: &[u8]) -> Vec<u8> {
 
 #[test]
 fn unrelated_write_preserves_encoding_and_export_checkpoint() {
-    for encoding in ["UTF-8", "UTF-16le", "UTF-16be"] {
+    // Pristine query output recorded with Python SQLite 3.45.1.
+    for (encoding, expected) in [
+        ("UTF-8", "[('UTF-8',)]\n[(3,), (1,)]\n"),
+        ("UTF-16le", "[('UTF-16le',)]\n[(3,)]\n"),
+        ("UTF-16be", "[('UTF-16be',)]\n[(3,), (1,)]\n"),
+    ] {
         let pristine = python(
             r#"
 import sqlite3, sys
@@ -47,7 +52,6 @@ print(c.execute("SELECT id FROM invoices WHERE code > 'A' ORDER BY code").fetcha
 assert c.execute('SELECT id,code FROM invoices ORDER BY id').fetchall() == [(1,'Ā'),(2,'A'),(3,'B')]
 assert c.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
 "#;
-        let expected = python(check, &pristine);
         let (mut shell, fs) = Shell::with_memory_fs();
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
@@ -68,7 +72,7 @@ assert c.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
                 &Default::default(),
             ))
             .unwrap();
-            assert_eq!(python(check, &bytes), expected, "{encoding}");
+            assert_eq!(python(check, &bytes), expected.as_bytes(), "{encoding}");
             assert_eq!(&bytes[56..60], &pristine[56..60], "{encoding}");
         }
     }

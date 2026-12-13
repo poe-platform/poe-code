@@ -12,7 +12,6 @@ on:
       - scripts/portable-ere.test.ts
       - scripts/portable-roots.test.ts
       - scripts/portable-runtime-bindings.test.ts
-      - scripts/safe-bash-command-boundaries.test.ts
       - scripts/safe-bash-compression-portable.test.ts
       - scripts/safe-bash-portable-subpaths.test.ts
       - scripts/safe-bash-optional-build.test.ts
@@ -39,7 +38,6 @@ on:
       - tests/integration/media-commands.test.ts
       - tests/integration/overlay-file-commands.test.ts
       - tests/integration/safe-bash-command-exports.test.ts
-      - tests/integration/safe-bash-command-packages.test.ts
       - scripts/package-safe-bash-consumers.test.ts
       - scripts/workerd-safe-bash.test.ts
       - packages/safe-bash/scripts/*.test.mjs
@@ -53,7 +51,6 @@ on:
       - scripts/workerd-package.fixture.ts
       - scripts/pandoc-r2-storage.fixture.mjs
       - scripts/workspace-test-ownership.mjs
-      - scripts/fixtures/command-adapter-statements.ts
       - scripts/fixtures/safe-packages-*
       - vitest.package-scripts.config.ts
       - vitest.config.ts
@@ -73,7 +70,6 @@ on:
       - scripts/portable-ere.test.ts
       - scripts/portable-roots.test.ts
       - scripts/portable-runtime-bindings.test.ts
-      - scripts/safe-bash-command-boundaries.test.ts
       - scripts/safe-bash-compression-portable.test.ts
       - scripts/safe-bash-portable-subpaths.test.ts
       - scripts/safe-bash-optional-build.test.ts
@@ -100,7 +96,6 @@ on:
       - tests/integration/media-commands.test.ts
       - tests/integration/overlay-file-commands.test.ts
       - tests/integration/safe-bash-command-exports.test.ts
-      - tests/integration/safe-bash-command-packages.test.ts
       - scripts/package-safe-bash-consumers.test.ts
       - scripts/workerd-safe-bash.test.ts
       - packages/safe-bash/scripts/*.test.mjs
@@ -114,7 +109,6 @@ on:
       - scripts/workerd-package.fixture.ts
       - scripts/pandoc-r2-storage.fixture.mjs
       - scripts/workspace-test-ownership.mjs
-      - scripts/fixtures/command-adapter-statements.ts
       - scripts/fixtures/safe-packages-*
       - vitest.package-scripts.config.ts
       - vitest.config.ts

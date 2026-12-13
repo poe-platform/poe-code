@@ -43,8 +43,8 @@ test("mixed Arabic fixture renders joined glyphs in WASM visual order with logic
     assert.ok(Math.max(...arabic.map(g => g.matrix[4])) < latin[0]!.matrix[4], "Arabic belongs to the left of the Latin label in an RTL paragraph");
     assert.ok(arabic.every(g => g.fontName.includes("DejaVu")), "Arabic uses a real Arabic font");
   }
-  const placed = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.fontName.includes("DejaVu")).sort((a,b) => a.matrix[4] - b.matrix[4]);
-  const oracle = reference.getPage(0).evaluateDisplayList().glyphs.filter(g => g.fontName.includes("DejaVu")).sort((a,b) => a.matrix[4] - b.matrix[4]);
+  const placed = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => [...g.unicode].some(c => c >= "\u0600" && c <= "\u06ff")).sort((a,b) => a.matrix[4] - b.matrix[4]);
+  const oracle = reference.getPage(0).evaluateDisplayList().glyphs.filter(g => [...g.unicode].some(c => c >= "\u0600" && c <= "\u06ff")).sort((a,b) => a.matrix[4] - b.matrix[4]);
   assert.deepEqual(placed.map(g => g.unicode), oracle.map(g => g.unicode));
   for (let i = 0; i < placed.length; i++) {
     assert.ok(Math.abs(placed[i]!.advanceWidth - oracle[i]!.advanceWidth) < 0.02, "joined glyph advances match WASM");

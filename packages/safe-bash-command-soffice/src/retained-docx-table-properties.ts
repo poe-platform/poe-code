@@ -100,10 +100,10 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     }
     return undefined;
   };
-  const cellAlignment = async (element: OfficeElement) => {
+  const cellProperty = async (element: OfficeElement, name: string) => {
     if (styles) for await (const group of styles.elements(element.open + 1, element.end, ["tcPr", "tblStylePr"])) {
       if (await styles.name(group.name) !== "tcPr") continue;
-      for await (const property of styles.elements(group.open + 1, group.end, ["vAlign"], true)) return await value(styles, property, "val");
+      for await (const property of styles.elements(group.open + 1, group.end, [name], true)) return await value(styles, property, "val");
     }
     return undefined;
   };
@@ -240,6 +240,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     const justifications: (string | undefined)[] = [], afterSpacings: (string | undefined)[] = [], beforeSpacing: (string | undefined)[] = [];
     const topMargins: (string | undefined)[] = [];
     const bottomMargins: (string | undefined)[] = [];
+    const regionalDirections: (string | undefined)[] = [];
     const verticals: (string | undefined)[] = [];
     const leftIndents: (string | undefined)[] = [], firstLineIndents: (string | undefined)[] = [];
     const lines: (string | undefined)[] = [], lineRules: (string | undefined)[] = [];
@@ -258,7 +259,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     let font: OfficeElement | undefined;
     const regionalFonts: (OfficeElement | undefined)[] = [];
     const firstRowBorders: import("./odp-cell-borders.js").OdpCellBorders = {};
-    let fill: OfficeElement | undefined, firstRowShading: OfficeElement | undefined, lastRowShading: OfficeElement | undefined, firstColumnShading: OfficeElement | undefined, lastColumnShading: OfficeElement | undefined, resolvedDirection = false;
+    let fill: OfficeElement | undefined, firstRowShading: OfficeElement | undefined, lastRowShading: OfficeElement | undefined, firstColumnShading: OfficeElement | undefined, lastColumnShading: OfficeElement | undefined;
     for (let visited = 0; style && styles; visited++) {
       context.signal.throwIfAborted();
       if (visited >= count) throw new Error("Invalid DOCX style inheritance cycle");
@@ -285,7 +286,8 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
           italicRegions[region] ??= await toggleProperty(styles, conditional, "i");
           topMargins[region] ??= await cellMargin(conditional, "top");
           bottomMargins[region] ??= await cellMargin(conditional, "bottom");
-          verticals[region] ??= await cellAlignment(conditional);
+          regionalDirections[region] ??= await cellProperty(conditional, "textDirection");
+          verticals[region] ??= await cellProperty(conditional, "vAlign");
           leftMargins[region] ??= await cellMargin(conditional, "left");
           rightMargins[region] ??= await cellMargin(conditional, "right");
           leftIndents[region] ??= await paragraphProperty(conditional, "ind", "left");
@@ -341,7 +343,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       }
       topMargins[0] ??= await cellMargin(style, "top");
       bottomMargins[0] ??= await cellMargin(style, "bottom");
-      verticals[0] ??= await cellAlignment(style);
+      verticals[0] ??= await cellProperty(style, "vAlign");
       // Seed each style before parent inheritance; conditional properties inherit separately.
       wholeLeftIndent ??= await paragraphProperty(style, "ind", "left") ?? defaultLeftIndent;
       wholeFirstLineIndent ??= await paragraphProperty(style, "ind", "firstLine") ?? defaultFirstLineIndent;
@@ -359,16 +361,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       // Document defaults seed each table style before its parent is inherited.
       afterSpacings[0] ??= await paragraphProperty(style, "spacing", "after") ?? defaultAfter;
       wholeJustification ??= await paragraphProperty(style, "jc", "val") ?? defaultAlignment;
-      if (!resolvedDirection) for await (const group of styles.elements(style.open + 1, style.end, ["tcPr", "tblStylePr"])) {
-        if (await styles.name(group.name) !== "tcPr") continue;
-        for await (const property of styles.elements(group.open + 1, group.end, ["textDirection"], true)) {
-          const direction = docxCellDirection(await value(styles, property, "val"));
-          if (direction) await directions.set(BigInt(table.first), direction === "tbRl" ? 1n : 2n);
-          resolvedDirection = true;
-          break;
-        }
-        if (resolvedDirection) break;
-      }
+      regionalDirections[0] ??= await cellProperty(style, "textDirection");
       const inherited = await properties(styles, style);
       indent ??= inherited.indent; alignment ??= inherited.alignment;
       margin ??= inherited.margin; border ??= inherited.border;
@@ -398,7 +391,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     if (fill && styles) await fills.set(BigInt(table.first), await shadingFill(styles, fill));
     const firstRowPaint = Object.keys(firstRowBorders).length ? new TextEncoder().encode(JSON.stringify(firstRowBorders)) : undefined;
     const firstRowPosition = firstRowPaint ? await storage.append(firstRowPaint) : undefined;
-    if ((firstRowPaint || bottomMargins.length || topMargins.length || verticals.length || rightMargins.length || leftMargins.length || regionalStrikes.length || italicRegions.length || firstLineIndents.length || hangingIndents.length || rightIndents.length || leftIndents.length || justifications.length || lines.length || lineRules.length || beforeSpacing.length || afterSpacings.length || regionalUnderlines.length || regionalFonts.length || regionalSizes.length || regionalColors.length || regionalBolds.length || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length || corners.length) && styles) {
+    if ((firstRowPaint || bottomMargins.length || topMargins.length || verticals.length || regionalDirections.length || rightMargins.length || leftMargins.length || regionalStrikes.length || italicRegions.length || firstLineIndents.length || hangingIndents.length || rightIndents.length || leftIndents.length || justifications.length || lines.length || lineRules.length || beforeSpacing.length || afterSpacings.length || regionalUnderlines.length || regionalFonts.length || regionalSizes.length || regionalColors.length || regionalBolds.length || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length || corners.length) && styles) {
       const rows = xml.elements(table.open + 1, table.end, ["tr"]);
       const bandFills: bigint[] = [], columnFills: bigint[] = [], cornerFills: bigint[] = [];
       let index = 0, firstRowFill: bigint | undefined, firstColumnFill: bigint | undefined, lastColumnFill: bigint | undefined;
@@ -415,7 +408,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
           await rowCellBorders.set(BigInt(row.first * 2), BigInt(firstRowPosition!));
           await rowCellBorders.set(BigInt(row.first * 2 + 1), BigInt(firstRowPaint.length));
         }
-        if (regionalStrikes.length || regionalUnderlines.length || regionalFonts.length || italicRegions.length || regionalSizes.length || regionalColors.length || regionalBolds.length || bottomMargins.length || topMargins.length || verticals.length || rightMargins.length || leftMargins.length || firstLineIndents.length || hangingIndents.length || rightIndents.length || leftIndents.length || justifications.length || lines.length || lineRules.length || beforeSpacing.length || afterSpacings.length) {
+        if (regionalStrikes.length || regionalUnderlines.length || regionalFonts.length || italicRegions.length || regionalSizes.length || regionalColors.length || regionalBolds.length || bottomMargins.length || topMargins.length || verticals.length || regionalDirections.length || rightMargins.length || leftMargins.length || firstLineIndents.length || hangingIndents.length || rightIndents.length || leftIndents.length || justifications.length || lines.length || lineRules.length || beforeSpacing.length || afterSpacings.length) {
           const cells = xml.elements(row.open + 1, row.end, ["tc"]);
           let column = 0;
           for (let current = await cells.next(); !current.done; column++) {
@@ -426,6 +419,11 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
             const bottomMargin = docxTableParagraphProperty(bottomMargins, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
             if (topMargin !== undefined) await cellTopMargins.set(BigInt(cell.first), BigInt(Math.round(docxCellMargin(topMargin, top ?? 0) * 20)));
             if (bottomMargin !== undefined) await cellBottomMargins.set(BigInt(cell.first), BigInt(Math.round(docxCellMargin(bottomMargin, bottom ?? 0) * 20)));
+            const direction = docxTableParagraphProperty(regionalDirections, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
+            if (direction !== undefined) {
+              const normalized = docxCellDirection(direction);
+              await directions.set(BigInt(cell.first), normalized === "tbRl" ? 1n : normalized === "btLr" ? 2n : 0n);
+            }
             const vertical = docxTableParagraphProperty(verticals, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
             if (vertical !== undefined) await cellAlignments.set(BigInt(cell.first), vertical === "center" ? 1n : vertical === "bottom" ? 2n : 0n);
             const leftMargin = docxTableParagraphProperty(leftMargins, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);

@@ -1772,7 +1772,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               let colSpan = 1, hideMark = false, verticallyMerged = false;
               const inheritedFill = await tableProperties?.fills.get(BigInt(cell.first)) ?? await tableProperties?.fills.get(BigInt(row.first)) ?? await tableProperties?.fills.get(BigInt(block.first));
               let fill = inheritedFill ? (Number(inheritedFill) - 1).toString(16).padStart(6, "0") : undefined;
-              const inheritedDirection = await tableProperties?.directions.get(BigInt(block.first));
+              const inheritedDirection = await tableProperties?.directions.get(BigInt(cell.first));
               let direction: "tbRl" | "btLr" | undefined = inheritedDirection === 1n ? "tbRl" : inheritedDirection === 2n ? "btLr" : undefined;
               for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
                 if (await xml.name(properties.name) !== "tcPr") break;

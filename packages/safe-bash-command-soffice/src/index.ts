@@ -513,9 +513,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         return Array.from({length: span}, (_, offset) => ({...borders,
           ...((resolvedTable?.bidiVisual ? offset + 1 < span : offset > 0) ? {left: null} : {}), ...((resolvedTable?.bidiVisual ? offset > 0 : offset + 1 < span) ? {right: null} : {})}));
       })) : undefined;
-      const cellDirections = tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
+      const cellDirections = tableRows.map((row, rowIndex) => row.children.filter(child => child.localName === "tc").map((cell, column) => {
         const property = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "textDirection");
-        const value = property ? attribute(property, "val") : resolvedTable?.direction;
+        const value = property ? attribute(property, "val") : resolvedTable?.cellDirections[rowIndex]?.[column];
         return docxCellDirection(value);
       }));
       const rows = tableRows.map((row, rowIndex) => {

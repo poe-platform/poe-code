@@ -81,7 +81,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const bottomMargins: (string | undefined)[] = [];
     const verticals: (string | undefined)[] = [];
     const lines: (string | undefined)[] = [], lineRules: (string | undefined)[] = [];
-    let direction: XmlElement | undefined;
+    const directions: (string | undefined)[] = [];
     let style = definitions.get(attribute(child(child(table, "tblPr"), "tblStyle"), "val") ?? "") ?? fallback;
     for (let visited = 0; style; visited++) {
       if (visited >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
@@ -116,6 +116,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
           if (property) italicRegions[region] ??= [undefined, "1", "true", "on"].includes(attribute(property, "val"));
           topMargins[region] ??= attribute(child(child(child(conditional, "tcPr"), "tcMar"), "top"), "w");
           bottomMargins[region] ??= attribute(child(child(child(conditional, "tcPr"), "tcMar"), "bottom"), "w");
+          directions[region] ??= attribute(child(child(conditional, "tcPr"), "textDirection"), "val");
           verticals[region] ??= attribute(child(child(conditional, "tcPr"), "vAlign"), "val");
           leftIndents[region] ??= attribute(child(child(conditional, "pPr"), "ind"), "left");
           firstLineIndents[region] ??= attribute(child(child(conditional, "pPr"), "ind"), "firstLine");
@@ -170,7 +171,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       const margins = child(child(style, "tcPr"), "tcMar");
       wholeLeftMargin ??= attribute(child(margins, "start") ?? child(margins, "left"), "w");
       wholeRightMargin ??= attribute(child(margins, "end") ?? child(margins, "right"), "w");
-      direction ??= child(child(style, "tcPr"), "textDirection");
+      directions[0] ??= attribute(child(child(style, "tcPr"), "textDirection"), "val");
       const shading = child(child(style, "tcPr"), "shd");
       if (!resolvedFill && shading) { fill = docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
         ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "cell"); resolvedFill = true; }
@@ -229,6 +230,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const paragraphLeftIndents: (string | undefined)[][] = [], paragraphFirstLineIndents: (string | undefined)[][] = [];
     const cellTopMargins: (string | undefined)[][] = [];
     const cellBottomMargins: (string | undefined)[][] = [];
+    const cellDirections: (string | undefined)[][] = [];
     const cellAlignments: (string | undefined)[][] = [];
     const paragraphLineSpacing: (string | undefined)[][][] = [];
     const rowCellBorders: OdpCellBorders[] = [];
@@ -255,6 +257,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       italics.push(cells.map((_, column) => docxTableParagraphProperty(italicRegions, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       cellTopMargins.push(cells.map((_, column) => docxTableParagraphProperty(topMargins, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       cellBottomMargins.push(cells.map((_, column) => docxTableParagraphProperty(bottomMargins, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
+      cellDirections.push(cells.map((_, column) => docxTableParagraphProperty(directions, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       cellAlignments.push(cells.map((_, column) => docxTableParagraphProperty(verticals, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       cellLeftMargins.push(cells.map((_, column) => {
         const value = docxTableParagraphProperty(leftMargins, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1);
@@ -285,7 +288,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     // Writer defaults the table border distance to 0.19 cm when no margin is authored.
     const halfBorder = border ? (docxTableBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"))?.width ?? 0) / 2 : 0;
     const offset = compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(docxCellMargin(attribute(margin, "w"), 190 * 72 / 2540), halfBorder) : halfBorder;
-    return {rowCellBorders, cellBottomMargins, cellTopMargins, cellAlignments, cellRightMargins, cellLeftMargins, paragraphHangingIndents, paragraphRightIndents, strikes, italics, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), direction: attribute(direction, "val"), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
+    return {cellDirections, rowCellBorders, cellBottomMargins, cellTopMargins, cellAlignments, cellRightMargins, cellLeftMargins, paragraphHangingIndents, paragraphRightIndents, strikes, italics, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
       indent: alignment === "center" || alignment === "right" || alignment === "end" ? 0 : docxTableIndent(attribute(indentation, "w"), attribute(indentation, "type")) + offset};
   };
 }

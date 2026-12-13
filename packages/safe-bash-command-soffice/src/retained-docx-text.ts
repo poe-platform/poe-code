@@ -509,6 +509,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const rgb = (inherited >> 17n) & 33554431n;
           color = rgb ? (Number(rgb) - 1).toString(16).padStart(6, "0") : undefined;
         }
+        const inheritedUnderline = Number((inherited >> 48n) & 3n);
+        underline = inheritedUnderline === 3 ? 4 : inheritedUnderline;
         if ((inherited >> 5n) & 2047n) size ??= Number((inherited >> 5n) & 2047n) / 2;
         while (link && !link.done && link.value.end < run.first) link = await links.next();
         const linked = link && !link.done && link.value.first < run.first ? link.value : undefined;
@@ -1179,7 +1181,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     })());
                   }
                   const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
-                  view.setFloat64(0, length); view.setFloat64(8, span.size); view.setFloat64(16, Number(Boolean(properties & 2n))); view.setFloat64(24, Number(Boolean(properties & 4n))); view.setFloat64(72, halfPoints / 2); bytes[89] = family; bytes[87] = Number((properties >> 48n) & 3n); bytes[86] = await noteRuns?.doubleStrikes.get(BigInt(element.name.start)) ? 2 : Number(Boolean(properties & (1n << 42n)));
+                  view.setFloat64(0, length); view.setFloat64(8, span.size); view.setFloat64(16, Number(Boolean(properties & 2n))); view.setFloat64(24, Number(Boolean(properties & 4n))); view.setFloat64(72, halfPoints / 2); bytes[89] = family; bytes[87] = Number((properties >> 48n) & 3n);
+                  if (bytes[87] === 3) bytes[87] = 4;
+                  bytes[86] = await noteRuns?.doubleStrikes.get(BigInt(element.name.start)) ? 2 : Number(Boolean(properties & (1n << 42n)));
                   bytes[86]! |= Number(Boolean(properties & 65536n)) << 7;
                   bytes[90] = Number(Boolean(properties & 16n) && !(properties & 1n));
                   if (bytes[90] && turkishCase) bytes[88]! |= 128;

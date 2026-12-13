@@ -145,7 +145,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const property = pdf && await child(owner, properties, "u");
       if (!property) return undefined;
       const value = await attribute(owner, property, "val");
-      return BigInt(docxRunUnderline(value ? await small(owner.text(value)) : undefined));
+      const kind = docxRunUnderline(value ? await small(owner.text(value)) : undefined);
+      return BigInt(kind === 4 ? 3 : kind);
     };
     const verticalAlign = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
       const property = pdf && await child(owner, properties, "vertAlign");
@@ -156,7 +157,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     };
     // Low five bits hold flags, the next eleven hold half-point size, bit 16
     // holds automatic kerning, bits 17–41 hold RGB + 1, bit 42 holds strike, bits 43–47
-    // hold the highlight palette index + 1, bits 48–49 hold the underline kind,
+    // hold the highlight palette index + 1, bits 48–49 hold the underline kind (3 encodes wave),
     // bits 50–51 hold ordinary vertical alignment, and bits 52–61 hold horizontal scale percent.
     // Bits 62 and 63 hold outline and emboss, independent of size, spacing and scale.
     const paint = async (owner: RetainedXmlDocument, property: RetainedXmlNode, active: bigint) => {

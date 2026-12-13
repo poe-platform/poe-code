@@ -668,7 +668,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         if (run.localName === "hyperlink") uri = hyperlinks.get(attribute(run, "id") ?? "");
         if (run.localName === "r") {
           fontFamily = fonts?.resolve(element, run);
-          ({autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, size, sizeCs, fontFamilyCs, boldCs, italicCs, color, verticalAlign, shading: highlight = false} = styleFonts(element, run)); strike = false; underline = 0; underlineColor = undefined;
+          ({autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, size, sizeCs, fontFamilyCs, boldCs, italicCs, color, verticalAlign, underline, shading: highlight = false} = styleFonts(element, run)); strike = false; underlineColor = undefined;
           for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
             const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
             if (property.localName === "b") bold = enabled;
@@ -1227,7 +1227,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const metrics = single ? {width: single.width, offsets: [single.offset]} : docxDoubleStrike(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
           for (const offset of metrics.offsets) page.drawLine({x1: x, x2: x + width, y1: baseline + offset, y2: baseline + offset, stroke: color, strokeWidth: metrics.width});
         }
-        if ("underline" in run && run.underline) {
+        if ("underline" in run && run.underline === 4) {
+          for (const [left, right] of waveUnderlineRanges(run.text, value => docxRunWidth(value, layoutSize ?? size, !!run.bold, !!run.italic, family, run.autoKerning) * scale))
+            page.drawPath([...docxWaveUnderline(x + left, x + right, baseline, size, !!run.bold, !!run.italic, family)], {stroke: color, strokeWidth: 0.05});
+        } else if ("underline" in run && run.underline) {
           const single = run.underline === 2 ? undefined : docxSingleUnderline(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
           const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
           for (const offset of metrics.offsets) {

@@ -194,7 +194,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             x += docxRunWidth(character, size, !!style.bold, !!style.italic, style.fontFamily) * scale + spacing;
           }
         }
-        if (style.underline) {
+        if (style.underline === 4) {
+          await pdf.append(`${rgb} RG\n`);
+          for (const [start, end] of waveUnderlineRanges(run.text, value => docxRunWidth(value, style.layoutSize ?? size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning) * scale))
+            await pdf.waveUnderline(left + run.x + start, left + run.x + end, baseline, size, !!style.bold, !!style.italic, style.fontFamily);
+        } else if (style.underline) {
           const single = style.underline === 2 ? undefined : docxSingleUnderline(size, !!style.bold, !!style.italic, style.fontFamily);
           const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!style.bold, !!style.italic, style.fontFamily);
           for (const offset of metrics.offsets) {

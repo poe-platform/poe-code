@@ -1126,8 +1126,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const spacing = docxCharacterSpacing("characterSpacing" in run ? run.characterSpacing ?? 0 : 0, size);
         const width = font.widthOfTextAtSize(run.text, size) * scale + spacing * Math.max(0, [...run.text].length - (spacing < 0 ? 1 : 0));
         if ("highlight" in run && run.highlight) {
-          const {ascent, descent} = docxHighlightMetrics(run.escapementSize ?? size, "bold" in run && run.bold, "italic" in run && run.italic, family);
-          const portionBaseline = baseline - (run.escapementSize === undefined ? 0 : run.baselineRise ?? 0);
+          const {ascent, descent: portionDescent} = run.position === undefined
+            ? docxHighlightMetrics(run.escapementSize ?? size, run.bold, run.italic, family)
+            : docxPosition(run.position, size, run.bold, run.italic, family);
+          const descent = portionDescent - (run.position === undefined ? 0 : 0.05);
+          const portionBaseline = run.position !== undefined || run.escapementSize !== undefined ? baselines[index]! : baseline;
           page.drawRect({x, y: portionBaseline - descent, width, height: ascent + descent,
             fill: typeof run.highlight === "string" ? rgb(parseInt(run.highlight.slice(0, 2), 16) / 255, parseInt(run.highlight.slice(2, 4), 16) / 255, parseInt(run.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
         }

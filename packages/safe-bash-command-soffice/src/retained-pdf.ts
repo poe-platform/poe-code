@@ -129,8 +129,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const spacing = docxCharacterSpacing(style.characterSpacing, size);
         const trackingWidth = spacing * Math.max(0, [...run.text].length - (spacing < 0 ? 1 : 0));
         if (style.highlight) {
-          const {ascent, descent} = docxHighlightMetrics(style.escapementSize ?? size, !!style.bold, !!style.italic, style.fontFamily);
-          const portionBaseline = baseline - (style.escapementSize === undefined ? 0 : style.baselineRise ?? 0);
+          const {ascent, descent: portionDescent} = style.position === undefined
+            ? docxHighlightMetrics(style.escapementSize ?? size, !!style.bold, !!style.italic, style.fontFamily)
+            : docxPosition(style.position, size, !!style.bold, !!style.italic, style.fontFamily);
+          const descent = portionDescent - (style.position === undefined ? 0 : 0.05);
+          const portionBaseline = style.position !== undefined || style.escapementSize !== undefined ? baselines[index]! : baseline;
           const width = docxRunWidth(run.text, size, !!style.bold, !!style.italic, style.fontFamily) * scale + trackingWidth;
           const highlight = style.highlight;
           const color = typeof highlight === "string" ? [0, 2, 4].map(offset => parseInt(highlight.slice(offset, offset + 2), 16) / 255).join(" ") : "1 1 0";

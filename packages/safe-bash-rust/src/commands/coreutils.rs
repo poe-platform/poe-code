@@ -13101,34 +13101,31 @@ fn cmd_fold(
             let (name, value) = rest
                 .split_once('=')
                 .map_or((rest, None), |(name, v)| (name, Some(v)));
-            match name {
+            let mut matches = ["width", "bytes", "spaces", "characters"]
+                .into_iter()
+                .filter(|option| !name.is_empty() && option.starts_with(name));
+            let (Some(option), None) = (matches.next(), matches.next()) else {
+                return err_out(&format!("fold: unrecognized option '{a}'\n"), 1);
+            };
+            match option {
                 "width" => {
                     let Some(v) = value.or_else(|| iter.next().map(String::as_str)) else {
                         return err_out("fold: option '--width' requires an argument\n", 1);
                     };
                     widths.push(v);
                 }
-                "bytes" | "spaces" => {
+                "bytes" | "spaces" | "characters" => {
                     if value.is_some() {
                         return err_out(
                             &format!("fold: option '--{name}' does not take an argument\n"),
                             1,
                         );
                     }
-                    if name == "spaces" {
+                    if option == "spaces" {
                         break_spaces = true;
                     } else {
-                        mode = "bytes";
+                        mode = option;
                     }
-                }
-                n if !n.is_empty() && "characters".starts_with(n) => {
-                    if value.is_some() {
-                        return err_out(
-                            &format!("fold: option '--{name}' does not take an argument\n"),
-                            1,
-                        );
-                    }
-                    mode = "characters";
                 }
                 _ => return err_out(&format!("fold: unrecognized option '{a}'\n"), 1),
             }
@@ -25110,7 +25107,7 @@ mod tests {
         let fs = MemoryVfs::new();
         let session = fs.fuse();
         for (options, expected) in [
-            (vec!["--wi=2"], "fold: unrecognized option '--wi=2'\n"),
+            (vec!["--widths=2"], "fold: unrecognized option '--widths=2'\n"),
             (
                 vec!["--ch=2"],
                 "fold: option '--ch' does not take an argument\n",

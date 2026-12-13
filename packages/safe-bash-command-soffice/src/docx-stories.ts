@@ -1,3 +1,5 @@
+import {docxBidiText} from "./docx-bidi.js";
+import {DocxCellLines} from "./docx-cell-lines.js";
 import {shapeDocxStory, type DocxStoryShapedLine} from "./docx-story-bidi.js";
 import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
 import { sameRunBorder } from "./docx-run-border.js";
@@ -23,7 +25,14 @@ import { PdfError } from "@poe-code/pdf-ast";
 
 export interface DocxStoryStyle { fontFamilyCs?: string | undefined; sizeCs?: number | undefined; boldCs?: boolean | undefined; italicCs?: boolean | undefined; turkishCase?: boolean; caps?: boolean; smallCaps?: boolean; border?: DocxRunBorder | undefined; emphasis?: number | undefined; imprint?: boolean; emboss?: boolean; shadow?: boolean; outline?: boolean; horizontalScale?: number | undefined; characterSpacing?: number | undefined; position?: number | undefined; escapementSize?: number | undefined; spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; layoutSize?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
 
+export type StoryBidiStyle = Omit<DocxStoryStyle, "underline" | "bold" | "italic"> & {image?: never; math?: never; start: number; length: number; end: number; bold: boolean; italic: boolean; underline: number};
 export interface DocxStoryLine<Image> {
+  /** Retain paragraph context once, then reshape its wrapped spans when painting. */
+  bidi?: {text: string; styles: StoryBidiStyle[]};
+  bidiSpan?: {start: number; end: number; width: number; x: number};
+  fontAscent?: number;
+  fontDescent?: number;
+  fontHeight?: number;
   shaped?: DocxStoryShapedLine;
   height: number;
   spaceAfter?: number;
@@ -311,6 +320,61 @@ export class DocxStoryLines<Image = never> {
     if (maximum < 11) throw new Error("DOCX header/footer has no usable page width");
     if (firstLine >= maximum) throw new Error("Unsupported DOCX paragraph indent: no text width");
     this.width = firstLine; this.textX = firstLine;
+  }
+  private paragraphText = "";
+  private paragraphStyles: StoryBidiStyle[] = [];
+  private paragraphBytes = 0;
+  private paragraphStyle: DocxStoryStyle | undefined;
+  addParagraphText(text: string, style: DocxStoryStyle = {}): void {
+    if (!text) return;
+    if (this.paragraphText.length + text.length > 65536 || this.paragraphStyles.length >= 65536)
+      throw new RangeError("Word PDF bidi paragraph working limit exceeded");
+    const length = new TextEncoder().encode(text).length;
+    const last = this.paragraphStyles.at(-1);
+    if (last && this.paragraphStyle === style) {last.length += length; last.end += length;}
+    else this.paragraphStyles.push({...style, start: this.paragraphBytes, length, end: this.paragraphBytes + length,
+      bold: !!style.bold, italic: !!style.italic, underline: style.underline === true ? 1 : style.underline || 0});
+    this.paragraphStyle = style;
+    this.paragraphText += text; this.paragraphBytes += length;
+  }
+  endParagraph(signal: AbortSignal): void {
+    const text = this.paragraphText, styles = this.paragraphStyles;
+    const bidi = docxBidiText(text, styles, false, signal);
+    this.paragraphText = ""; this.paragraphStyles = []; this.paragraphBytes = 0; this.paragraphStyle = undefined;
+    if (!bidi) {
+      const bytes = new TextEncoder().encode(text), decoder = new TextDecoder();
+      for (const style of styles) this.add(decoder.decode(bytes.subarray(style.start, style.end)), style);
+      this.endLine(); return;
+    }
+    const firstLine = this.lines.length;
+    let x = this.width, offset = 0;
+    const breaker = new DocxCellLines(this.maximum - this.right - x);
+    const append = (span: {start: number; end: number}) => {
+      const width = this.maximum - this.right - x, shaped = bidi.line(span.start, span.end, width);
+      let ascent = 0, descent = 0, natural = 0;
+      for (const glyph of shaped.glyphs) {
+        const size = glyph.style?.escapementSize ?? glyph.size;
+        const below = Math.round(docxFontDescent(size, false, false, undefined, glyph.font) * 20) / 20;
+        const height = docxFontHeight(size, false, false, undefined, glyph.font);
+        natural = Math.max(natural, height);
+        if (glyph.unicode.trim()) {ascent = Math.max(ascent, height - below); descent = Math.max(descent, below);}
+      }
+      const height = ascent + descent || 15;
+      if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
+      this.lines.push({height, runs: [], fontAscent: ascent, fontDescent: descent, fontHeight: natural,
+        ...(this.lines.length === firstLine ? {bidi: {text, styles}} : {}),
+        bidiSpan: {...span, width, x: x + (width - shaped.width) * (this.alignment === "center" ? 0.5 : this.alignment === "right" ? 1 : 0)}});
+      this.usedHeight += height;
+      x = this.left; breaker.maximum = this.maximum - this.right - x;
+    };
+    for (const character of text) {
+      signal.throwIfAborted();
+      const length = new TextEncoder().encode(character).length;
+      for (const span of breaker.add(character, length, bidi.widthAt(offset))) append(span);
+      offset += length;
+    }
+    append(breaker.finish());
+    this.width = this.textX = this.left;
   }
   setIndent(indent?: DocxIndent): void {
     this.left = indent?.left ?? 0;

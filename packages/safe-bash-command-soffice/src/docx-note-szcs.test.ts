@@ -78,7 +78,7 @@ it(`keeps inherited ${source} complex size dormant in Latin ${kind} (${route})`,
 });
 
 for (const route of ["async", "sync"] as const) for (const kind of ["footnote", "endnote"] as const)
-for (const [text, property] of [["אבג", '<w:szCs w:val="48"/>'], ["سلام", '<w:szCs w:val="48"/>'], ["ABC", '<w:szCs w:val="48"/><w:cs/>'], ["אבג", '<w:bCs/>'], ["אבג", '<w:iCs/>']] as const)
+for (const [text, property] of [["ABC", '<w:szCs w:val="48"/><w:cs/>'], ["אבג", '<w:bCs/>'], ["אבג", '<w:iCs/>']] as const)
 it(`rejects unsupported active note semantics ${text} ${property} (${kind}, ${route})`, async () => {
   const input = note(kind, property, "", text), saved = Uint8Array.of(1, 2, 3), files = new Map([["/input.docx", input], ["/input.pdf", saved]]);
   const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
@@ -110,12 +110,14 @@ it(`preserves szCs source and atomic output on ${failure} (${route})`, async () 
 });
 
 for (const route of ["async", "sync"] as const) for (const kind of ["footnote", "endnote"] as const)
-it(`rejects inherited active complex size in ${kind} (${route})`, async () => {
-  const input = note(kind, "", '<w:docDefaults><w:rPrDefault><w:rPr><w:szCs w:val="48"/></w:rPr></w:rPrDefault></w:docDefaults>', "אבג"), saved = Uint8Array.of(4, 5);
-  const files = new Map([["/input.docx", input], ["/input.pdf", saved]]);
-  const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
-  assert.equal(result.exitCode, 1);
-  assert.deepEqual(files, new Map([["/input.docx", input], ["/input.pdf", saved]]));
+for (const source of ["direct", "inherited"] as const)
+it(`renders ${source} active complex size in ${kind} (${route})`, async () => {
+  const property = '<w:szCs w:val="48"/>';
+  const input = note(kind, source === "direct" ? property : "", source === "inherited" ? `<w:docDefaults><w:rPrDefault><w:rPr>${property}</w:rPr></w:rPrDefault></w:docDefaults>` : "", "אבג");
+  const glyphs = await convert(input, route);
+  const complex = glyphs.filter(g => ["א", "ב", "ג"].includes(g.unicode));
+  assert.equal(complex.length, 3);
+  assert.ok(complex.every(g => g.fontSize === 24 && g.outline?.segments.length));
 });
 
 it("keeps the buffered source and destination intact when Latin note conversion is cancelled", async () => {

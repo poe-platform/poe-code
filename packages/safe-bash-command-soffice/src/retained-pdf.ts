@@ -6,6 +6,7 @@ import { docxTextShadow } from "./docx-shadow.js";
 import {docxEmbossPaths} from "./docx-emboss.js";
 import { rectanglePdfPath } from "./rectangle-pdf-path.js";
 import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
+import {docxBidiText} from "./docx-bidi.js";
 import { docxNoteSeparator, footnoteHeight, footnoteBaselines, type FootnoteLine } from "./docx-footnotes.js";
 import { OdpTableBorderLines } from "./odp-cell-borders.js";
 import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
@@ -27,7 +28,7 @@ import { waveUnderlineRanges, wordUnderlineRanges } from "./docx-underline.js";
 import { docxBidiParagraph } from "./docx-bidi.js";
 import { docxColumnTextWidth } from "./docx-columns.js";
 import { docxImagePdfCrop } from "./docx-image-crop.js";
-import { docxStoryLayout, type DocxStoryStyle } from "./docx-stories.js";
+import { docxStoryLayout, type DocxStoryStyle, type StoryBidiStyle } from "./docx-stories.js";
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { RetainedPlainText } from "./retained-plain.js";
 import { RetainedRtfText } from "./retained-rtf.js";
@@ -122,7 +123,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         signal.throwIfAborted();
         await pdf.append(`q\n${border.stroke.r} ${border.stroke.g} ${border.stroke.b} RG\n${border.strokeWidth} w\n${border.style === "dashed" ? "[8 2.5] 0 d\n0 J\n" : border.style === "dotted" ? "[0.5 1] 0 d\n0 J\n" : ""}${border.x1} ${border.y1} m ${border.x2} ${border.y2} l S\nQ\n`);
       }
+    let noteBidi: ReturnType<typeof docxBidiText<StoryBidiStyle>>;
     for (const [index, line] of pageNotes.entries()) {
+      if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, signal);
+      if (typeof line !== "string" && line.bidiSpan && noteBidi) {
+        const span = line.bidiSpan;
+        await pdf.shapedLine(noteBidi.line(span.start, span.end, span.width), left + span.x, baselines[index]!);
+      }
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
         if (!("text" in run)) continue;
         const style: DocxStoryStyle = run, scale = (style.horizontalScale ?? 100) / 100, size = style.size ?? 11, baseline = baselines[index]! + (style.baselineRise ?? 0);

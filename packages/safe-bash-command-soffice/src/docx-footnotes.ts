@@ -23,7 +23,7 @@ export function formatNoteCounter(number: number, format: string): string {
 
 export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], spacing: DocxLineSpacing | undefined, before: number, after: number, separatorHeight: number, paragraphFont: DocxStoryStyle): FootnoteLine[] {
   return lines.map((line, index) => {
-    let ascent = 0, descent = 0;
+    let ascent = line.fontAscent ?? 0, descent = line.fontDescent ?? 0;
     // Tab spans only paint decoration; they do not change the note line box.
     for (const run of line.runs) if ("text" in run && run.tabWidth === undefined) {
       // Only the taller Noto fallback enlarges the authored note line.
@@ -47,7 +47,11 @@ export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], sp
       natural = docxFontHeight(paragraphFont.size ?? 11, paragraphFont.bold, paragraphFont.italic, paragraphFont.fontFamily);
       descent = docxFontDescent(paragraphFont.size ?? 11, paragraphFont.bold, paragraphFont.italic, paragraphFont.fontFamily);
     }
-    const height = docxLineAdvance(natural, spacing);
+    // Blank fallback portions supply proportional leading, while the visible
+    // portions supply the ascent/descent band and separator reservation.
+    const height = spacing?.rule === "auto" && line.fontHeight
+      ? docxLineAdvance(natural, undefined) + docxLineAdvance(line.fontHeight, spacing) - docxLineAdvance(line.fontHeight, undefined)
+      : docxLineAdvance(natural, spacing);
     const leading = spacing?.rule === "auto" ? height - docxLineAdvance(natural, undefined) : 0;
     // Auto leading sits below the font; exact spacing places the baseline at
     // four fifths of the line box. Minimum spacing grows above the font.
@@ -130,6 +134,8 @@ export function docxNoteSeparator(left: number, width: number, printTop: number,
 
 /** Complex formatting remains dormant only for the supported Western note text. */
 export function validateNoteComplexProperty(text: string, kind: "footnote" | "endnote", property: "bCs" | "iCs" | "szCs"): void {
+  // The shared note shaper retains and applies complex-script size.
+  if (property === "szCs") return;
   for (const char of text) {
     const cp = char.codePointAt(0)!;
     if (cp >= 0x590 && !(cp >= 0x2010 && cp <= 0x2027) && !(cp >= 0x2030 && cp <= 0x205e))

@@ -13,7 +13,7 @@ import { runKerning } from "./pptx-kerning.js";
 import { htmlTableWidths } from "./html-table-widths.js";
 import { htmlTableBorderLines } from "./html-table-border.js";
 import { createTrueTypeFontHandle } from "@poe-code/pdf-ast";
-import { DocxStoryLines } from "./docx-stories.js";
+import { DocxStoryLines, type StoryBidiStyle } from "./docx-stories.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxEmphasisMetrics, docxEmphasisPath, docxWaveUnderline, docxFontDescent, docxHighlightMetrics, docxFontHeight, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
@@ -381,7 +381,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
               const inherited = styleFonts(paragraph, run);
               const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
-              lines.add(text, {color: inherited.color, highlight: inherited.highlight, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily: fonts?.resolve(paragraph, run), ...(size === undefined ? {} : {size})});
+              lines.addParagraphText(text, {color: inherited.color, highlight: inherited.highlight, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily: fonts?.resolve(paragraph, run), ...(size === undefined ? {} : {size})});
             }
           }
           noteLineSpacing = docxLineSpacing(spacing?.[2], spacing?.[3]);
@@ -398,7 +398,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             const directPosition = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "position");
             const position = directPosition ? docxRunPosition(attribute(directPosition, "val") ?? "") : undefined;
             // Endnotes enter body layout: preserve the source size and alignment until measurement.
-            const runMetrics = {border: inherited.border?.style === "thick" || inherited.border?.style === "dotDotDash" || inherited.border?.style === "dotDash" ? undefined : inherited.border, imprint: inherited.imprint, emboss: inherited.emboss, shadow: inherited.shadow, emphasis: inherited.emphasis, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? lines ? {escapementSize: size ?? 11, ...docxScript(size ?? 11, inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily, inherited.emphasis)} : {size: size ?? 12, verticalAlign: inherited.verticalAlign} : {})};
+            const runMetrics = {sizeCs: inherited.sizeCs, fontFamilyCs: inherited.fontFamilyCs, boldCs: inherited.boldCs, italicCs: inherited.italicCs, border: inherited.border?.style === "thick" || inherited.border?.style === "dotDotDash" || inherited.border?.style === "dotDash" ? undefined : inherited.border, imprint: inherited.imprint, emboss: inherited.emboss, shadow: inherited.shadow, emphasis: inherited.emphasis, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? lines ? {escapementSize: size ?? 11, ...docxScript(size ?? 11, inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily, inherited.emphasis)} : {size: size ?? 12, verticalAlign: inherited.verticalAlign} : {})};
             const underline = inherited.underline;
             const highlight = inherited.highlight || inherited.shading;
             for (const node of run.children) {
@@ -409,12 +409,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               if (kind === "endnote" && node.localName === "br" && attribute(node, "type") === "page") { flush(); destination.push({kind: "pageBreak"}); continue; }
               if (node.localName === "br" || node.localName === "cr") {
                 styles.push({start: text.length, end: text.length + 1, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size, ...runMetrics, underline, highlight, color: inherited.color});
-                text += "\n"; lines?.add("\n", {bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, highlight, underline: !!underline, ...(size === undefined ? {} : {size}), ...runMetrics});
+                text += "\n"; lines?.addParagraphText("\n", {bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, highlight, underline: !!underline, ...(size === undefined ? {} : {size}), ...runMetrics});
                 continue;
               }
               if (node.localName === "tab") {
                 styles.push({start: text.length, end: text.length + 1, bold: inherited.bold, italic: inherited.italic, fontFamily, size, ...runMetrics, underline, underlineTab: underline === 1, color: inherited.color});
-                text += "\t"; lines?.add("\t", {bold: inherited.bold, italic: inherited.italic, fontFamily, color: inherited.color, underline: underline === 1, underlineTab: underline === 1, ...(size === undefined ? {} : {size}), ...runMetrics});
+                text += "\t"; lines?.addParagraphText("\t", {bold: inherited.bold, italic: inherited.italic, fontFamily, color: inherited.color, underline: underline === 1, underlineTab: underline === 1, ...(size === undefined ? {} : {size}), ...runMetrics});
                 continue;
               }
               if (node.localName !== "t") continue;
@@ -426,7 +426,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               }
               const value = inherited.caps ? docxDisplayUppercase(node.text.slice(start, end), inherited.turkishCase) : node.text.slice(start, end);
               styles.push({smallCaps: inherited.smallCaps, turkishCase: inherited.turkishCase, preserveSpace: space === "preserve", start: text.length, end: text.length + value.length, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size, ...runMetrics, underline, highlight, color: inherited.color});
-              text += value; lines?.add(value, {smallCaps: inherited.smallCaps, turkishCase: inherited.turkishCase, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, highlight, underline: !!underline, ...(size === undefined ? {} : {size}), ...runMetrics});
+              text += value; lines?.addParagraphText(value, {smallCaps: inherited.smallCaps, turkishCase: inherited.turkishCase, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, highlight, underline: !!underline, ...(size === undefined ? {} : {size}), ...runMetrics});
             }
           }
           if (kind === "endnote") {
@@ -436,7 +436,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               destination.at(-1)!.spaceAfter = docxParagraphSpacing(spacing?.[1]) ?? 0;
             }
           } else if (lines) {
-            text += "\n"; lines.endLine();
+            text += "\n"; lines.endParagraph(new AbortController().signal);
             pendingFootnotes.push(...docxFootnoteParagraph(lines.lines.slice(firstLine), noteLineSpacing,
               docxParagraphSpacing(spacing?.[0]) ?? 0, docxParagraphSpacing(spacing?.[1]) ?? 0, noteSeparatorHeight,
               {...paragraphFont, size: paragraphFont.size ?? 11}));
@@ -1148,7 +1148,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     if (first && typeof first !== "string" && first.separatorHeight)
       page.drawRect(docxNoteSeparator(layout.left, layout.contentWidth, layout.bottom + footnoteHeight(pageNotes) - trailingLeading, first.separatorHeight));
     const baselines = footnoteBaselines(pageNotes, layout.bottom);
-    for (const [index, line] of pageNotes.entries())
+    let noteBidi: ReturnType<typeof docxBidiText<StoryBidiStyle>>;
+    for (const [index, line] of pageNotes.entries()) {
+      if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, new AbortController().signal);
+      if (typeof line !== "string" && line.bidiSpan && noteBidi) {
+        const span = line.bidiSpan;
+        drawDocxBidiLine(doc, page, noteBidi.line(span.start, span.end, span.width), layout.left + span.x, baselines[index]!, 11);
+      }
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
         if (!("text" in run)) continue;
         const size = "size" in run ? run.size ?? 11 : 11, family = "fontFamily" in run ? run.fontFamily : undefined;
@@ -1213,6 +1219,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           page.drawLine({x1: x, x2: x + ("tabWidth" in run ? run.tabWidth ?? width : width), y1: y, y2: y, stroke: color, strokeWidth: metrics.width});
         }
       }
+    }
     for (const [index, line] of pageNotes.entries()) if (typeof line !== "string")
       for (const border of docxStoryBorderLines(line, layout.left, baselines[index]!)) {
         const content = page.getContentAst();

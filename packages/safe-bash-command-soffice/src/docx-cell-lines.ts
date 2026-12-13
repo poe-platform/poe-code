@@ -28,7 +28,7 @@ export class DocxCellLines {
   private emptyAscent = 0;
   private emptyDescent = 0;
   height = 0;
-  constructor(private readonly maximum: number, private readonly spacing?: DocxLineSpacing, private readonly paragraphFontHeight?: number) {}
+  constructor(public maximum: number, private readonly spacing?: DocxLineSpacing, private readonly paragraphFontHeight?: number) {}
   private line(start: number, end: number, width: number, size: number, descent: number) {
     if (!size) {
       size = this.emptyAscent || (this.spacing ? docxParagraphAscent(10) : 10);

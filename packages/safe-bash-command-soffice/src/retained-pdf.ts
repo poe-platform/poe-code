@@ -194,8 +194,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             x += docxRunWidth(character, size, !!style.bold, !!style.italic, style.fontFamily) * scale + spacing;
           }
         }
+        const underlinePaint = style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : rgb;
         if (style.underline === 4) {
-          await pdf.append(`${rgb} RG\n`);
+          await pdf.append(`${underlinePaint} RG\n`);
           for (const [start, end] of waveUnderlineRanges(run.text, value => docxRunWidth(value, style.layoutSize ?? size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning) * scale))
             await pdf.waveUnderline(left + run.x + start, left + run.x + end, baseline, size, !!style.bold, !!style.italic, style.fontFamily);
         } else if (style.underline) {
@@ -203,7 +204,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!style.bold, !!style.italic, style.fontFamily);
           for (const offset of metrics.offsets) {
             const bottom = baseline + offset;
-            await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + run.x} ${bottom} m ${left + run.x + ("tabWidth" in run ? run.tabWidth ?? advance : advance)} ${bottom} l S\n`);
+            await pdf.append(`${underlinePaint} RG\n${metrics.width} w\n${left + run.x} ${bottom} m ${left + run.x + ("tabWidth" in run ? run.tabWidth ?? advance : advance)} ${bottom} l S\n`);
           }
         }
         if (style.strike) {

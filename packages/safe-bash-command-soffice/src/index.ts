@@ -401,7 +401,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             const directPosition = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "position");
             const position = directPosition ? docxRunPosition(attribute(directPosition, "val") ?? "") : undefined;
             // Endnotes enter body layout: preserve the source size and alignment until measurement.
-            const runMetrics = {autoKerning: inherited.autoKerning, sizeCs: inherited.sizeCs, fontFamilyCs: inherited.fontFamilyCs, boldCs: inherited.boldCs, italicCs: inherited.italicCs, border: inherited.border?.style === "thick" || inherited.border?.style === "dotDotDash" || inherited.border?.style === "dotDash" ? undefined : inherited.border, imprint: inherited.imprint, emboss: inherited.emboss, shadow: inherited.shadow, emphasis: inherited.emphasis, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? lines ? {escapementSize: size ?? 11, ...docxScript(size ?? 11, inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily, inherited.emphasis)} : {size: size ?? 12, verticalAlign: inherited.verticalAlign} : {})};
+            const runMetrics = {underlineColor: inherited.underlineColor,autoKerning: inherited.autoKerning, sizeCs: inherited.sizeCs, fontFamilyCs: inherited.fontFamilyCs, boldCs: inherited.boldCs, italicCs: inherited.italicCs, border: inherited.border?.style === "thick" || inherited.border?.style === "dotDotDash" || inherited.border?.style === "dotDash" ? undefined : inherited.border, imprint: inherited.imprint, emboss: inherited.emboss, shadow: inherited.shadow, emphasis: inherited.emphasis, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? lines ? {escapementSize: size ?? 11, ...docxScript(size ?? 11, inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily, inherited.emphasis)} : {size: size ?? 12, verticalAlign: inherited.verticalAlign} : {})};
             const underline = inherited.underline;
             const highlight = inherited.highlight || inherited.shading;
             for (const node of run.children) {
@@ -1227,15 +1227,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const metrics = single ? {width: single.width, offsets: [single.offset]} : docxDoubleStrike(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
           for (const offset of metrics.offsets) page.drawLine({x1: x, x2: x + width, y1: baseline + offset, y2: baseline + offset, stroke: color, strokeWidth: metrics.width});
         }
+        const underlinePaint = "underlineColor" in run ? run.underlineColor : undefined;
+        const underlineStroke = underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : color;
         if ("underline" in run && run.underline === 4) {
           for (const [left, right] of waveUnderlineRanges(run.text, value => docxRunWidth(value, layoutSize ?? size, !!run.bold, !!run.italic, family, run.autoKerning) * scale))
-            page.drawPath([...docxWaveUnderline(x + left, x + right, baseline, size, !!run.bold, !!run.italic, family)], {stroke: color, strokeWidth: 0.05});
+            page.drawPath([...docxWaveUnderline(x + left, x + right, baseline, size, !!run.bold, !!run.italic, family)], {stroke: underlineStroke, strokeWidth: 0.05});
         } else if ("underline" in run && run.underline) {
           const single = run.underline === 2 ? undefined : docxSingleUnderline(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
           const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
           for (const offset of metrics.offsets) {
             const y = baseline + offset;
-            page.drawLine({x1: x, x2: x + ("tabWidth" in run ? run.tabWidth ?? width : width), y1: y, y2: y, stroke: color, strokeWidth: metrics.width});
+            page.drawLine({x1: x, x2: x + ("tabWidth" in run ? run.tabWidth ?? width : width), y1: y, y2: y, stroke: underlineStroke, strokeWidth: metrics.width});
           }
         }
       }
@@ -1745,6 +1747,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const leader = docxTabLeader(tabStops, x - left(), next - left(), () => font.widthOfTextAtSize(".", paintSize));
               const paint = active?.color;
               if (active?.underlineTab && (active.underline === 1 || active.underline === 2)) {
+                const paint = active.underlineColor ?? active.color;
                 const single = active.underline === 1 ? docxSingleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily) : undefined;
                 const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily);
                 for (const offset of metrics.offsets) {

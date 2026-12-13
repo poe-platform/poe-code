@@ -261,6 +261,15 @@ impl Raster {
             cut(self.width, g.width, g.x, gravity.0),
             cut(self.height, g.height, g.y, gravity.1),
         ) {
+            let scale_x = (self.width - sw) as f64 / self.width as f64;
+            let scale_y = (self.height - sh) as f64 / self.height as f64;
+            self.page.width = (scale_x * f64::from(self.page.width) + 0.5).floor() as u32;
+            self.page.height = (scale_y * f64::from(self.page.height) + 0.5).floor() as u32;
+            // ChopImage clones the smaller raster: offsets use the smaller scale,
+            // with half-pixel ties rounded downward, as in CloneImage.
+            let scale = scale_x.min(scale_y);
+            self.page.x = (scale * self.page.x as f64 - 0.5).ceil() as i64;
+            self.page.y = (scale * self.page.y as f64 - 0.5).ceil() as i64;
             self.remap(self.width - sw, self.height - sh, |im, x, y| {
                 im.pixels
                     [(y + usize::from(y >= top) * sh) * im.width + x + usize::from(x >= left) * sw]

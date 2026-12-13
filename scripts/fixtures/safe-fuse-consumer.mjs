@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import * as rootExports from "@poe-platform/safe-fs";
+import * as coreExports from "@poe-platform/safe-fs/core";
 import {
   createMemoryFuseFileSystem,
   FsError,
@@ -9,6 +11,14 @@ import {
   toByteSource,
   writeFuseFile
 } from "@poe-platform/safe-fs/core";
+
+for (const [specifier, exports] of [["@poe-platform/safe-fs", rootExports], ["@poe-platform/safe-fs/core", coreExports]]) {
+  for (const name of ["MemoryFileSystem", "RealFileSystem", "S3FileSystem", "WebDavFileSystem",
+    "MountFileSystem", "ReadOnlyFileSystem", "OverlayFileSystem", "ObjectAuthority",
+    "createHostFileSystem", "scopeFileSystem", "retainFileSystemCleanup", "openFileDescriptor", "compareIdentity", "compareFileVersion"]) {
+    assert.equal(name in exports, false, `Legacy filesystem export: ${specifier} ${name}`);
+  }
+}
 
 const fs = createMemoryFuseFileSystem();
 const encoder = new TextEncoder();

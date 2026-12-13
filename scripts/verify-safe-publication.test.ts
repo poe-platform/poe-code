@@ -186,7 +186,7 @@ describe("public safe-package verification", () => {
   it.each(["safe-bash", "safe-js", "cohort"].flatMap(selectedPackage =>
     (selectedPackage === "cohort"
       ? ["valid", "root filesystem any", "root shell any", "root module any", "toolcraft filesystem any", "installer filesystem any"]
-      : ["valid", "filesystem any", "inode bigint", "handle identity", "consumer filesystem any"])
+      : ["valid", "filesystem any", "inode bigint", "handle identity", "consumer filesystem any", "legacy FileSystem", "legacy FileDescriptor", "legacy FileSystemCapabilities"])
       .map(defect => ({ selectedPackage, defect }))))(
     "type-checks installed declaration safety: $selectedPackage $defect", async ({ selectedPackage, defect }) => {
       const cohort = selectedPackage === "cohort";
@@ -200,6 +200,7 @@ describe("public safe-package verification", () => {
         const filename = join(options.cwd, "consumer.mts");
         const source = await context.files.readFile(filename, "utf8") as string;
         const declarations = `
+          ${defect.startsWith("legacy ") ? `export interface ${defect.slice("legacy ".length)} {}` : ""}
           declare const inode: unique symbol, file: unique symbol, directory: unique symbol;
           type Inode = ${defect === "inode bigint" ? "bigint" : "{ readonly [inode]: true }"};
           type File = { readonly [file]: true };

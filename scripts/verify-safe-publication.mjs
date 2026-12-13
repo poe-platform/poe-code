@@ -497,6 +497,10 @@ ${withPoeCode ? 'export { fs as rootFs, Shell as RootShell, makeFsModule as root
         await files.writeFile(path.join(consumer, "consumer.mts"), `
 import { fs, consumer } from "./types/producer.mjs";
 import { readFuseFile, type FuseFileSystem } from "@poe-platform/safe-fs/core";
+${["@poe-platform/safe-fs", "@poe-platform/safe-fs/core", "@poe-platform/safe-fs/contracts", ...(withPoeCode ? ["poe-code/safe-fs", "poe-code/safe-fs/core"] : [])].flatMap((specifier, index) =>
+  ["FileSystem", "FileDescriptor", "FileSystemCapabilities"].map(name =>
+    `// @ts-expect-error The inode FUSE API must not retain the legacy ${name} export.\ntype Legacy${name}${index} = import(${JSON.stringify(specifier)}).${name};`
+  )).join("\n")}
 ${selectedPackage === "safe-js" ? 'import { run, makeFsModule } from "@poe-platform/safe-js";' : 'import { Shell } from "@poe-platform/safe-bash";'}
 const canonical: FuseFileSystem = fs;
 await readFuseFile(canonical, "/published");

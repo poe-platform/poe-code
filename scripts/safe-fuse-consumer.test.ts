@@ -1,8 +1,22 @@
 import { afterEach, expect, it, vi } from "vitest";
 
 afterEach(() => {
+  vi.doUnmock("@poe-platform/safe-fs");
   vi.doUnmock("@poe-platform/safe-fs/core");
   vi.resetModules();
+});
+
+it.each([
+  ["@poe-platform/safe-fs", "MemoryFileSystem"],
+  ["@poe-platform/safe-fs/core", "scopeFileSystem"],
+  ["@poe-platform/safe-fs/core", "openFileDescriptor"]
+])("rejects the legacy export %s / %s", async (specifier, name) => {
+  vi.doMock(specifier, async importOriginal => ({
+    ...await importOriginal<object>(),
+    [name]: () => {}
+  }));
+  await expect(import("./fixtures/safe-fuse-consumer.mjs"))
+    .rejects.toThrow(`Legacy filesystem export: ${specifier} ${name}`);
 });
 
 it.each([

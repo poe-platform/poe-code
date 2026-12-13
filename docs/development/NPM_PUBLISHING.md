@@ -158,6 +158,10 @@ Private command, contracts and `safe-bash-*-engine` packages must stay bundled;
 the verifier rejects them as separate installed packages or public runtime requirements.
 Linked manifests receive the same dependency and duplicate-runtime checks as regular
 files. Installed links must resolve inside the consumer's `node_modules` tree.
+Installed SafeFS root/core exports must omit the removed path-based filesystem
+classes and helpers. Declaration checks also reject the legacy `FileSystem`,
+`FileDescriptor` and `FileSystemCapabilities` types in SafeFS root/core/contracts
+and the root SDK's filesystem exports when selected.
 The combined check writes through SafeJS, reads
 and removes through Safe Bash, and checks both libraries against the same SafeFS
 instance in strict source and emitted-declaration consumers. A mismatched SafeJS

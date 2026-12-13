@@ -2224,13 +2224,13 @@ fn cmd_readlink(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: 
                         'v' => verbose_mode = "verbose",
                         'q' | 's' => verbose_mode = "quiet",
                         _ => {
-                            return err_out(&format!("readlink: invalid option -- '{ch}'\n"), 2);
+                            return err_out(&format!("readlink: invalid option -- '{ch}'\n"), 1);
                         }
                     }
                 }
             }
             s if s.starts_with("--") => {
-                return err_out(&format!("readlink: unrecognized option '{s}'\n"), 2);
+                return err_out(&format!("readlink: unrecognized option '{s}'\n"), 1);
             }
             _ => {
                 targets.push(a.clone());
@@ -2239,7 +2239,7 @@ fn cmd_readlink(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: 
         }
     }
     if targets.is_empty() {
-        return err_out("readlink: missing operand\n", 2);
+        return err_out("readlink: missing operand\n", 1);
     }
     let mut out = String::new();
     let mut err_buf = String::new();

@@ -106,9 +106,12 @@ fn readlink_prefixes_preserve_last_diagnostic_option() {
 }
 
 #[test]
-fn readlink_rejects_ambiguous_unknown_and_argument_taking_prefixes() {
+fn readlink_returns_status_one_for_invalid_options() {
     let mut shell = shell();
     for option in [
+        "-x",
+        "-nx",
+        "-qZ",
         "--c",
         "--can",
         "--canonicalize-",
@@ -122,7 +125,7 @@ fn readlink_rejects_ambiguous_unknown_and_argument_taking_prefixes() {
         "--canonicalize-e=value",
     ] {
         let result = shell.exec(&format!("readlink {option} /link")).unwrap();
-        assert_ne!(result.exit_code, 0, "{option}: {result:?}");
+        assert_eq!(result.exit_code, 1, "{option}: {result:?}");
         assert_eq!(result.stdout, "", "{option}");
         assert!(!result.stderr.is_empty(), "{option}");
         assert!(!result.used_typescript_bridge);
@@ -148,6 +151,28 @@ fn readlink_preserves_operands_and_option_terminator() {
             ),
             (0, stdout, ""),
             "{args}"
+        );
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
+fn readlink_returns_status_one_for_missing_operands() {
+    let mut shell = shell();
+    for args in [
+        "",
+        "--",
+        "-f",
+        "-q",
+        "--silent",
+        "--canonicalize-existing --",
+    ] {
+        let result = shell.exec(&format!("readlink {args}")).unwrap();
+        assert_eq!(result.exit_code, 1, "{args}: {result:?}");
+        assert_eq!(result.stdout, "", "{args}");
+        assert!(
+            result.stderr.contains("missing operand"),
+            "{args}: {result:?}"
         );
         assert!(!result.used_typescript_bridge);
     }

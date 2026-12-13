@@ -99,7 +99,14 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     }
     const level = await numbering?.resolve(xml, paragraph);
     if (level) {
-      const font = (await properties(level.xml, level.definition)).western
+      let format: string | undefined, text = "";
+      for await (const property of level.xml.elements(level.definition.open + 1, level.definition.end, ["numFmt", "lvlText"], true)) {
+        if (await level.xml.name(property.name) === "numFmt") format = await value(level.xml, property, "val");
+        else text = await value(level.xml, property, "val") ?? "";
+      }
+      // Private-use symbol bullets are normalized to Unicode before rendering.
+      const symbol = format === "bullet" && [...text].some(char => char.codePointAt(0)! >= 0xe000 && char.codePointAt(0)! <= 0xf8ff);
+      const font = symbol ? undefined : (await properties(level.xml, level.definition)).western
         ?? (await inherit(await lookup(level.xml, level.definition, "rStyle"))).western ?? markFont;
       if (font) await markers.set(BigInt(paragraph.first), BigInt(docxFontFamilies.indexOf(font.family) + 1));
     }

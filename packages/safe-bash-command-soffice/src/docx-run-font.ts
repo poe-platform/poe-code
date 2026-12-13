@@ -82,6 +82,10 @@ export class DocxRunFonts {
     const properties = paragraph.children.find(child => child.localName === "pPr");
     const paragraphId = properties?.children.find(child => child.localName === "pStyle")?.attributes.find(attr => attr.localName === "val")?.value;
     const levelId = level.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "rStyle")?.attributes.find(attr => attr.localName === "val")?.value;
+    const format = level.children.find(child => child.localName === "numFmt")?.attributes.find(attr => attr.localName === "val")?.value;
+    const text = level.children.find(child => child.localName === "lvlText")?.attributes.find(attr => attr.localName === "val")?.value ?? "";
+    // Private-use symbol bullets are normalized to Unicode before rendering.
+    if (format === "bullet" && [...text].some(char => char.codePointAt(0)! >= 0xe000 && char.codePointAt(0)! <= 0xf8ff)) return undefined;
     return this.properties(level) ?? this.inherit(levelId ? this.styles.get(levelId) : undefined)
       ?? this.properties(properties) ?? this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph) ?? this.defaults;
   }

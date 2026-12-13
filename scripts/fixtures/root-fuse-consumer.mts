@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import {
   createMemoryFuseFileSystem,
   FsError,
@@ -5,6 +6,7 @@ import {
   readFuseFile,
   removeFusePath,
   renameFusePath,
+  toByteSource,
   writeFuseFile,
   type FuseFileSystem
 } from "poe-code/safe-fs/core";
@@ -111,11 +113,82 @@ try {
   } finally {
     await fs.forget(retained.ino, 1);
   }
+
+  // Publication must preserve history independently of retained writable handles.
+  const original = await publicFs.lookup(fs.root, new TextEncoder().encode("after"));
+  try {
+    assert.ok(original.attr.revision, "FUSE publication requires an opaque revision");
+    assert.ok(fs.publish && publicFs.openSnapshot && publicFs.write, "Missing FUSE publication or snapshot capability");
+    const handle = await publicFs.open(original.ino, { access: "readwrite" });
+    try {
+      const snapshot = await publicFs.openSnapshot(original.ino);
+      try {
+        const published = await fs.publish(fs.root, new TextEncoder().encode("after"), (async function* () {
+          yield new TextEncoder().encode("published ");
+          assert.equal(new TextDecoder().decode(await publicRead(publicFs, "/after")), "replacement",
+            "FUSE publication exposed a partial stream");
+          yield new TextEncoder().encode("contents");
+        })(), {
+          expected: original.attr.revision,
+          backup: { parent: fs.root, name: new TextEncoder().encode("backup"), expected: null }
+        });
+        try {
+          assert.notEqual(published.ino, original.ino, "FUSE publication reused the replaced inode");
+          const backup = await publicFs.lookup(fs.root, new TextEncoder().encode("backup"));
+          try {
+            assert.notEqual(backup.ino, original.ino, "FUSE backup must have an independent inode");
+          } finally {
+            await fs.forget(backup.ino, 1);
+          }
+          assert.equal(new TextDecoder().decode(await publicFs.read(original.ino, handle, 0n, 64)), "replacement");
+          const mutation = new TextEncoder().encode("changed-old");
+          assert.equal(await publicFs.write(original.ino, handle, 0n, mutation), mutation.byteLength);
+          assert.equal(new TextDecoder().decode(await publicFs.read(original.ino, handle, 0n, 64)), "changed-old");
+          assert.equal(new TextDecoder().decode(await publicRead(publicFs, "/backup")), "replacement",
+            "FUSE backup changed through the old retained handle");
+          assert.equal(new TextDecoder().decode(await publicFs.read(original.ino, snapshot, 0n, 64)), "replacement",
+            "FUSE snapshot changed through the old retained handle");
+          await assert.rejects(fs.publish(fs.root, new TextEncoder().encode("after"), toByteSource(new TextEncoder().encode("stale")), {
+            expected: original.attr.revision
+          }), error => error instanceof PublicFsError && error.code === "EAGAIN", "Stale FUSE publication must reject");
+
+          assert.ok(published.attr.revision, "Published FUSE entry requires a revision");
+          const controller = new AbortController();
+          const canceled = new Error("cancel installed publication");
+          let closed = false;
+          await assert.rejects(fs.publish(fs.root, new TextEncoder().encode("after"), (async function* () {
+            try {
+              yield new TextEncoder().encode("partial");
+              controller.abort(canceled);
+              yield new TextEncoder().encode("canceled");
+            } finally {
+              closed = true;
+            }
+          })(), { expected: published.attr.revision, signal: controller.signal }),
+          error => error === canceled, "Canceled FUSE publication must reject");
+          assert.ok(closed, "Canceled FUSE publication did not close its stream");
+          assert.equal(new TextDecoder().decode(await publicRead(publicFs, "/after")), "published contents",
+            "Failed FUSE publication changed committed contents");
+          assert.equal(new TextDecoder().decode(await publicRead(publicFs, "/backup")), "replacement",
+            "Failed FUSE publication changed history");
+        } finally {
+          await publicFs.forget(published.ino, 1);
+        }
+      } finally {
+        await fs.release(original.ino, snapshot);
+      }
+    } finally {
+      await fs.release(original.ino, handle);
+    }
+  } finally {
+    await fs.forget(original.ino, 1);
+  }
+  await removeFusePath(fs, "/backup");
   await removeFusePath(fs, "/shell-created");
   await removeFusePath(fs, "/safejs-created");
   await removeFusePath(fs, "/after");
   await removeFusePath(fs, "/config.json");
-  for (const filename of ["/before", "/after", "/shell-created", "/safejs-before", "/safejs-created", "/config.json"]) {
+  for (const filename of ["/before", "/after", "/backup", "/shell-created", "/safejs-before", "/safejs-created", "/config.json"]) {
     try {
       await readFuseFile(fs, filename);
     } catch (error) {

@@ -12,6 +12,79 @@ it("uses the root shell with the canonical filesystem and retains caller ownersh
   await expect(import("./fixtures/root-fuse-consumer.mts")).resolves.toBeDefined();
 });
 
+it("rejects publication that ignores a stale revision", async () => {
+  vi.doMock("poe-code/safe-fs/core", async importOriginal => {
+    const original = await importOriginal<typeof import("poe-code/safe-fs/core")>();
+    return {
+      ...original,
+      createMemoryFuseFileSystem() {
+        const fs = original.createMemoryFuseFileSystem();
+        const publish = fs.publish!.bind(fs);
+        fs.publish = async (parent, name, source, options) => {
+          const current = await fs.lookup(parent, name);
+          try {
+            return await publish(parent, name, source, { ...options, expected: current.attr.revision! });
+          } finally {
+            await fs.forget(current.ino, 1);
+          }
+        };
+        return fs;
+      }
+    };
+  });
+  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("Stale FUSE publication");
+});
+
+it("rejects publication that aliases the backup to the retained inode", async () => {
+  vi.doMock("poe-code/safe-fs/core", async importOriginal => {
+    const original = await importOriginal<typeof import("poe-code/safe-fs/core")>();
+    return {
+      ...original,
+      createMemoryFuseFileSystem() {
+        const fs = original.createMemoryFuseFileSystem();
+        const publish = fs.publish!.bind(fs);
+        fs.publish = (parent, name, source, options) => publish(parent, name, source, {
+          ...options,
+          ...(options.backup ? { backup: { ...options.backup, rename: true } } : {})
+        });
+        return fs;
+      }
+    };
+  });
+  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("FUSE backup");
+});
+
+it("rejects snapshots that expose later writes to the retained inode", async () => {
+  vi.doMock("poe-code/safe-fs/core", async importOriginal => {
+    const original = await importOriginal<typeof import("poe-code/safe-fs/core")>();
+    return {
+      ...original,
+      createMemoryFuseFileSystem() {
+        const fs = original.createMemoryFuseFileSystem();
+        fs.openSnapshot = ino => fs.open(ino, { access: "read" });
+        return fs;
+      }
+    };
+  });
+  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("FUSE snapshot");
+});
+
+it("rejects publication that ignores cancellation", async () => {
+  vi.doMock("poe-code/safe-fs/core", async importOriginal => {
+    const original = await importOriginal<typeof import("poe-code/safe-fs/core")>();
+    return {
+      ...original,
+      createMemoryFuseFileSystem() {
+        const fs = original.createMemoryFuseFileSystem();
+        const publish = fs.publish!.bind(fs);
+        fs.publish = (parent, name, source, options) => publish(parent, name, source, { ...options, signal: undefined });
+        return fs;
+      }
+    };
+  });
+  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("Canceled FUSE publication");
+});
+
 it("rejects a filesystem that invalidates retained file handles after unlink", async () => {
   vi.doMock("poe-code/safe-fs/core", async importOriginal => {
     const original = await importOriginal<typeof import("poe-code/safe-fs/core")>();

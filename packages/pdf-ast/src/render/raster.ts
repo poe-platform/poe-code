@@ -1135,9 +1135,12 @@ function *fillMaskScanline4x4Steps(
   let work = 0;
   let minY = Infinity;
   let maxY = -Infinity;
+  let minX = Infinity, maxX = -Infinity;
   for (const e of edges) {
     if (!e) { yield; continue; }
     if (++work % 16384 === 0) yield;
+    minX = Math.min(minX, e.x0, e.x1);
+    maxX = Math.max(maxX, e.x0, e.x1);
     if (e.y0 < minY) minY = e.y0;
     if (e.y1 < minY) minY = e.y1;
     if (e.y0 > maxY) maxY = e.y0;
@@ -1145,36 +1148,77 @@ function *fillMaskScanline4x4Steps(
   }
   const startRow = Math.max(0, Math.floor(minY));
   const endRow = Math.min(height - 1, Math.ceil(maxY));
+  const startColumn = Math.max(0, Math.floor(minX));
+  const endColumn = Math.min(width - 1, Math.floor(maxX));
+  if (startRow > endRow || startColumn > endColumn) { mask.fill(0); return; }
   if (!intersect) {
     mask.fill(0);
   } else {
     if (startRow > 0) mask.fill(0, 0, startRow * width);
     if (endRow + 1 < height) mask.fill(0, (endRow + 1) * width, height * width);
   }
-  const rowCounts = new Uint8Array(width);
+  // A closed four-sided axis-aligned contour has one interval per sample.
+  // Preserve inclusive x crossings and half-open y crossings, but fill the
+  // interior in bulk instead of sorting and counting every covered subpixel.
+  if (Array.isArray(edges) && edges.length === 4 &&
+    Number.isFinite(minX) && Number.isFinite(maxX) && Number.isFinite(minY) && Number.isFinite(maxY) &&
+    edges.every((edge: Edge, index: number) => {
+    const next = edges[(index + 1) % 4] as Edge;
+    return edge.x1 === next.x0 && edge.y1 === next.y0 &&
+      (edge.x0 === edge.x1 ? edge.y0 !== edge.y1 && next.y0 === next.y1
+        : edge.y0 === edge.y1 && next.x0 === next.x1);
+  })) {
+    const first = Math.max(0, Math.ceil((minX - 0.125) * 4));
+    const end = Math.min(width * 4, Math.floor((maxX - 0.125) * 4) + 1);
+    if (first >= end) { mask.fill(0); return; }
+    const left = Math.floor(first / 4), right = Math.ceil(end / 4) - 1;
+    for (let py = startRow; py <= endRow; py++) {
+      if (++work % 256 === 0) yield;
+      let rows = 0;
+      for (const offset of SUB_OFFSETS_4X4) if (py + offset >= minY && py + offset < maxY) rows++;
+      const base = py * width, coverage = Math.round(rows / 4 * 255);
+      if (intersect) {
+        mask.fill(0, base, base + left);
+        mask.fill(0, base + right + 1, base + width);
+        if (coverage !== 255) for (let px = left + 1; px < right; px++) {
+          mask[base + px] = Math.round(mask[base + px]! * coverage / 255);
+        }
+      } else mask.fill(coverage, base + left + 1, base + right);
+      for (const px of left === right ? [left] : [left, right]) {
+        const columns = Math.min(end, (px + 1) * 4) - Math.max(first, px * 4);
+        const alpha = Math.round(columns * rows / 16 * 255);
+        mask[base + px] = intersect ? Math.round(mask[base + px]! * alpha / 255) : alpha;
+      }
+    }
+    return;
+  }
+  const columns = endColumn - startColumn + 1;
+  const rowCounts = new Uint8Array(columns);
   const intersections = Array.isArray(edges) && edges.length <= 128 ? new Float64Array(edges.length * 2) : undefined;
-  const deltas = intersections ? undefined : new Float64Array(width * 4);
-  const winding = intersections ? undefined : new Float64Array(width * 4);
+  const deltas = intersections ? undefined : new Float64Array(columns * 4);
+  const winding = intersections ? undefined : new Float64Array(columns * 4);
   let band = edges;
   for (let py = startRow; py <= endRow; py++) {
     if (++work % 256 === 0) yield;
     if ((py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);
-    rowCounts.fill(0, 0, width);
+    rowCounts.fill(0);
     for (let si = 0; si < 4; si++) {
-      if (intersections) computeResidentScanlineCounts(band, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections);
-      else yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas!, winding!, rowCounts);
+      if (intersections) computeResidentScanlineCounts(band, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4);
+      else yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas!, winding!, rowCounts, startColumn * 4);
     }
     const rowBase = py * width;
     if (!intersect) {
-      for (let px = 0; px < width; px++) {
-        const count = rowCounts[px]!;
+      for (let px = startColumn; px <= endColumn; px++) {
+        const count = rowCounts[px - startColumn]!;
         if (count > 0) {
           mask[rowBase + px] = Math.round((count / 16) * 255);
         }
       }
     } else {
-      for (let px = 0; px < width; px++) {
-        const count = rowCounts[px]!;
+      mask.fill(0, rowBase, rowBase + startColumn);
+      mask.fill(0, rowBase + endColumn + 1, rowBase + width);
+      for (let px = startColumn; px <= endColumn; px++) {
+        const count = rowCounts[px - startColumn]!;
         mask[rowBase + px] = count > 0 ? Math.round((mask[rowBase + px]! * Math.round((count / 16) * 255)) / 255) : 0;
       }
     }

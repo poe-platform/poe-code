@@ -53,3 +53,19 @@ it("fills and clips complex paths without collecting projected subpaths or edges
  try{const work=renderDisplayListWindowSteps(scene(segments,"nonzero",true),{x:0,y:0,width:8,height:8},{scale:1});let next=work.next();while(!next.done)next=work.next();result=next.value.data;}finally{Array.prototype.push=push;}
  expect(result?.[3]).toBe(255);
 });
+
+
+it.each([2, 8])("avoids page-wide clip scanline scratch for a %s-column rectangle", (clipWidth) => {
+ const list = scene([{ kind: "rect", x: 2, y: 2, width: 2, height: 2 }], "nonzero", true);
+ const clipped = { ...list, paths: list.paths.map(path => ({ ...path, clipPaths: [{ segments: [{ kind: "rect" as const, x: clipWidth === 8 ? 0 : 2, y: 0, width: clipWidth, height: 8 }], fillRule: "nonzero" as const }] })) };
+ const Native = Uint8Array;
+ vi.stubGlobal("Uint8Array", new Proxy(Native, { construct(target, args) {
+  if (args[0] === list.width) throw new Error("page-wide clip scanline");
+  return Reflect.construct(target, args);
+ } }));
+ try {
+  const actual = renderDisplayListToBitmap(clipped, { scale: 1, transparent: true });
+  expect(actual.data[(4 * 8 + 2) * 4 + 3]).toBe(255);
+  expect(actual.data[(4 * 8 + 1) * 4 + 3]).toBe(0);
+ } finally { vi.unstubAllGlobals(); }
+});

@@ -1,0 +1,146 @@
+[
+  {
+    "size": 8,
+    "text": "HHHH",
+    "spacing": -40,
+    "start": 128.8,
+    "end": 146.7,
+    "ys": [
+      83.75,
+      84.85
+    ],
+    "width": 0.3
+  },
+  {
+    "size": 8,
+    "text": "HHHH",
+    "spacing": -20,
+    "start": 128.8,
+    "end": 147.9,
+    "ys": [
+      83.75,
+      84.85
+    ],
+    "width": 0.3
+  },
+  {
+    "size": 8,
+    "text": "HHHH",
+    "spacing": 0,
+    "start": 128.8,
+    "end": 151.9,
+    "ys": [
+      83.75,
+      84.85
+    ],
+    "width": 0.3
+  },
+  {
+    "size": 8,
+    "text": "HH HH",
+    "spacing": -40,
+    "start": 128.8,
+    "end": 147.6,
+    "ys": [
+      83.75,
+      84.85
+    ],
+    "width": 0.3
+  },
+  {
+    "size": 8,
+    "text": "HH HH",
+    "spacing": -20,
+    "start": 128.8,
+    "end": 149.1,
+    "ys": [
+      83.75,
+      84.85
+    ],
+    "width": 0.3
+  },
+  {
+    "size": 8,
+    "text": "HH HH",
+    "spacing": 0,
+    "start": 128.8,
+    "end": 154.1,
+    "ys": [
+      83.75,
+      84.85
+    ],
+    "width": 0.3
+  },
+  {
+    "size": 12,
+    "text": "HHHH",
+    "spacing": -40,
+    "start": 128.8,
+    "end": 155.4,
+    "ys": [
+      84.15,
+      85.45
+    ],
+    "width": 0.4
+  },
+  {
+    "size": 12,
+    "text": "HHHH",
+    "spacing": -20,
+    "start": 128.8,
+    "end": 159.4,
+    "ys": [
+      84.15,
+      85.45
+    ],
+    "width": 0.4
+  },
+  {
+    "size": 12,
+    "text": "HHHH",
+    "spacing": 0,
+    "start": 128.8,
+    "end": 163.4,
+    "ys": [
+      84.15,
+      85.45
+    ],
+    "width": 0.4
+  },
+  {
+    "size": 12,
+    "text": "HH HH",
+    "spacing": -40,
+    "start": 128.8,
+    "end": 156.8,
+    "ys": [
+      84.15,
+      85.45
+    ],
+    "width": 0.4
+  },
+  {
+    "size": 12,
+    "text": "HH HH",
+    "spacing": -20,
+    "start": 128.8,
+    "end": 161.8,
+    "ys": [
+      84.15,
+      85.45
+    ],
+    "width": 0.4
+  },
+  {
+    "size": 12,
+    "text": "HH HH",
+    "spacing": 0,
+    "start": 128.8,
+    "end": 166.8,
+    "ys": [
+      84.15,
+      85.45
+    ],
+    "width": 0.4
+  }
+]

@@ -2654,19 +2654,23 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             if (active?.uri) page.addLinkAnnotation({uri: active.uri,
               rect: [x, y - size * 0.25, x + advance, y + docxParagraphAscent(size, active.bold, active.italic, active.fontFamily)]});
-            if (active?.underline === 1) {
+            if (active?.underline === 1 || active?.underline === 2) {
               const underlineLeft = x + leadingTracking;
               // Hard-blank portions retain their existing full decoration extent.
               const underlineRight = x + advance + (value.includes("\u00a0") ? 0 : Math.min(0, spacing));
-              const metrics = active.underlineOffset === undefined ? docxSingleUnderline(size, active.bold, active.italic, active.fontFamily) : undefined;
-              const underlineY = y + (metrics ? -metrics.offset : size * active.underlineOffset!);
-              if (active.emboss || active.imprint) page.setContentAst([...page.getContentAst(), docxReliefUnderline(underlineLeft, underlineRight, underlineY, metrics?.width ?? size * 0.05, active.color, active.underlineColor, active.imprint ? -0.3 : 0.3)]);
-              else {
-                const paint = active.underlineColor ?? active.color ?? "000000";
-                page.drawLine({x1: underlineLeft, x2: underlineRight, y1: underlineY, y2: underlineY,
-                  stroke: rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255), strokeWidth: metrics?.width ?? size * 0.05});
+              const single = active.underline === 1 && active.underlineOffset === undefined ? docxSingleUnderline(size, active.bold, active.italic, active.fontFamily) : undefined;
+              const metrics = active.underline === 2 ? docxDoubleUnderline(size, active.bold, active.italic, active.fontFamily)
+                : {width: single?.width ?? size * 0.05, offsets: [single ? -single.offset : size * active.underlineOffset!]};
+              for (const offset of metrics.offsets) {
+                const underlineY = y + offset;
+                if (active.underline === 1 && (active.emboss || active.imprint)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(underlineLeft, underlineRight, underlineY, metrics.width, active.color, active.underlineColor, active.imprint ? -0.3 : 0.3)]);
+                else {
+                  const paint = active.underlineColor ?? active.color ?? "000000";
+                  page.drawLine({x1: underlineLeft, x2: underlineRight, y1: underlineY, y2: underlineY,
+                    stroke: rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255), strokeWidth: metrics.width});
+                }
+                draws++;
               }
-              draws++;
             }
             if (active?.strike) {
               const single = active.strike === "double" ? undefined : (active.fontStrike ? docxFontStrike : docxSingleStrike)(size, active.bold, active.italic, active.fontFamily);

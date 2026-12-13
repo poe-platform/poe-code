@@ -48,6 +48,7 @@ const layout = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.
 const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>`;
 import measurements from "./fixtures/docx-straight-tracking/metrics.json" with {type: "json"};
 import regions from "./fixtures/docx-straight-tracking/regions.json" with {type: "json"};
+import cellDouble from "./fixtures/docx-straight-tracking/cell-double.json" with {type: "json"};
 import compositions from "./fixtures/docx-straight-tracking/compositions.json" with {type: "json"};
 
 async function referenceInput(story: string, style: string, spacing: number) {
@@ -57,6 +58,68 @@ async function referenceInput(story: string, style: string, spacing: number) {
   entries.set(part, new TextEncoder().encode(xml));
   return createStoredZipArchive(Object.fromEntries(entries));
 }
+
+// Recorded Matbee LibreOffice WASM 2.7.2 table double-underline strokes.
+for (const route of ["command", "sync", "file", "async"] as const)
+for (const sample of cellDouble.filter(sample => route === "command" || route === "sync" || sample.size === 12 && sample.text === "HHHH" && sample.spacing === 0))
+it(`paints table double underline ${sample.size}pt ${sample.text} tracking ${sample.spacing} (${route})`, async () => {
+  const entries = readZipArchiveEntries(await referenceInput("table", "double", sample.spacing));
+  const xml = new TextDecoder().decode(entries.get("word/document.xml")).replace(`<w:spacing w:val="${sample.spacing}"/><w:sz w:val="24"/>`, `<w:spacing w:val="${sample.spacing}"/><w:sz w:val="${sample.size * 2}"/>`).replace("HHHH", sample.text);
+  entries.set("word/document.xml", new TextEncoder().encode(xml));
+  const actual = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+  entries.set("word/document.xml", new TextEncoder().encode(xml.replace('<w:u w:val="double"/>', '<w:u w:val="none"/>')));
+  const plain = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+  assert.deepEqual(layout(actual), layout(plain), "decoration preserves glyph positions, faces, sizes and colors");
+  const strokes = actual.paths.filter(path => path.strokeWidth === sample.width);
+  assert.equal(strokes.length, 2);
+  assert.deepEqual(actual.paths.filter(path => !strokes.includes(path)), plain.paths);
+  for (const [index, path] of strokes.entries()) {
+    const start = path.segments[0], end = path.segments.at(-1);
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.equal(start.y, end.y);
+    assert.ok(Math.abs(792 - start.y - sample.ys[index]!) < 0.001);
+    assert.ok(Math.abs(start.x - sample.start) < 0.15);
+    assert.ok(Math.abs(end.x - sample.end) < 0.15, `endpoint ${end.x}, expected ${sample.end}`);
+    assert.equal(path.lineCap ?? 0, 0);
+    assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+  }
+});
+
+// Recorded font-derived stroke centers; all four faces share these metrics.
+for (const route of ["command", "sync"] as const)
+for (const [family, size, offsets, width] of [
+  ["Arial", 12, [0.9, 2.2], 0.4], ["Arial", 24, [1.8, 4.2], 0.8],
+  ["Courier New", 12, [1.4, 2.9], 0.5], ["Courier New", 24, [2.6, 5.9], 1.1],
+  ["Times New Roman", 12, [1, 2.3], 0.4], ["Times New Roman", 24, [1.9, 4.3], 0.8]
+] as const)
+it(`paints table double underline with ${family} ${size}pt faces and wrapping (${route})`, async () => {
+  for (const face of ["", "<w:b/>", "<w:i/>", "<w:b/><w:i/>"]) {
+    const content = (underline: string) => run("Before ", font(family, size))
+      + run("HH HH HH HH HH HH HH HH", font(family, size) + face + `<w:u w:val="${underline}" w:color="12ABCD"/>`)
+      + run("reset", font(family, size) + '<w:rStyle w:val="Underlined"/><w:u w:val="none"/>')
+      + run(" after", font(family, size));
+    const definitions = '<w:style w:type="character" w:styleId="Underlined"><w:rPr><w:u w:val="double"/></w:rPr></w:style>';
+    const actual = await convert(fixture("table", content("double"), definitions, "", 5400), route);
+    const plain = await convert(fixture("table", content("none"), definitions, "", 5400), route);
+    assert.deepEqual(layout(actual), layout(plain));
+    const strokes = actual.paths.filter(path => path.strokeColor && Math.abs(path.strokeColor.g * 255 - 171) < 0.001);
+    assert.ok(new Set(actual.glyphs.filter(g => g.unicode === "H").map(g => g.baselineY)).size > 1);
+    assert.deepEqual(actual.paths.filter(path => !strokes.includes(path)), plain.paths);
+    for (const glyph of actual.glyphs.filter(g => g.unicode.trim())) {
+      const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+      const lines = strokes.filter(path => {
+        const [start, end] = path.segments;
+        return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle && start.y < glyph.baselineY && start.y > glyph.baselineY - size / 2;
+      });
+      assert.equal(lines.length, glyph.unicode === "H" ? 2 : 0, `${face} ${glyph.unicode}`);
+      if (lines.length) assert.deepEqual(lines.map(path => Math.round((glyph.baselineY - (path.segments[0] as {y: number}).y) * 1000) / 1000), offsets);
+      for (const line of lines) {
+        assert.equal(line.strokeWidth, width);
+        assert.deepEqual(Object.values(line.strokeColor!).map(n => Math.round(n * 255)), [18, 171, 205]);
+      }
+    }
+  }
+});
 
 // Recorded Matbee LibreOffice WASM 2.7.2 single-underline intervals in regional stories.
 // Exercise representative spacing/size/text pairs in each renderer, with wrapper smoke cases.
@@ -195,7 +258,7 @@ it(`preserves ${family} ${size}pt layout, spaces and resets in ${story} (${route
     + run(" after", font(family, size));
   const definitions = '<w:style w:type="character" w:styleId="Underlined"><w:rPr><w:u w:val="double"/></w:rPr></w:style>';
   const plain = await convert(fixture(story, content("none"), definitions, "", 5400), route);
-  for (const style of regional ? ["single"] : ["single", "double"]) {
+  for (const style of regional && story !== "table" ? ["single"] : ["single", "double"]) {
     const actual = await convert(fixture(story, content(style), definitions, "", 5400), route);
     assert.deepEqual(layout(actual), layout(plain), "glyphs and adjacent unstyled text do not move");
     const strokes = actual.paths.filter(p => p.strokeColor && Math.abs(p.strokeColor.g * 255 - 171) < 0.001);
@@ -237,7 +300,7 @@ for (const story of ["body", "footnote", "endnote", "table", "header", "footer"]
 for (const failure of ["input limit", "output limit", "cancellation"] as const)
 it(`keeps tracked ${story} source and sentinel output intact on ${failure}`, async t => {
   const regional = story === "table" || story === "header" || story === "footer";
-  const fs = createMemoryFuseFileSystem(), input = fixture(story, run(regional ? "HH HH" : "HH\u00a0HH", `<w:u w:val="${regional ? "single" : "double"}"/><w:spacing w:val="-40"/>`)), original = input.slice(), previous = Uint8Array.of(1, 2, 3);
+  const fs = createMemoryFuseFileSystem(), input = fixture(story, run(regional ? "HH HH" : "HH\u00a0HH", `<w:u w:val="${regional && story !== "table" ? "single" : "double"}"/><w:spacing w:val="-40"/>`)), original = input.slice(), previous = Uint8Array.of(1, 2, 3);
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
   const used = new Set<PagedStorage>(), closed = new Set<PagedStorage>();
   const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write, close = PagedStorage.prototype.close;

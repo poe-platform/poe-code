@@ -916,7 +916,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     await pdf.append(serializeContentAst([docxReliefUnderline(underlineLeft, underlineRight, underlineY, metrics.width, color, underlineColor, imprint ? -0.3 : 0.3)]));
                     await pdf.append("\n");
                   }
-                  else await pdf.append(`${linePaint} RG\n${metrics.width} w\n${underlineLeft + left!} ${underlineY} m\n${underlineLeft + right!} ${underlineY} l S\n`);
+                  // Each word ends with its own negative kern, without shifting the next word.
+                  else await pdf.append(`${linePaint} RG\n${metrics.width} w\n${underlineLeft + left!} ${underlineY} m\n${underlineLeft + right! + (underline === 3 ? Math.min(0, spacing) : 0)} ${underlineY} l S\n`);
                 }
                 await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               }

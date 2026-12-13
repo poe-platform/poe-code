@@ -1,0 +1,14 @@
+[
+  {"size": 8, "text": "HH HH", "spacing": -40, "y": 84.15, "width": 0.4, "intervals": [[128.8, 137.7], [138.7, 147.6]]},
+  {"size": 8, "text": "HH HH", "spacing": 0, "y": 84.15, "width": 0.4, "intervals": [[128.8, 140.3], [142.6, 154.1]]},
+  {"size": 8, "text": "HH HH", "spacing": 40, "y": 84.15, "width": 0.4, "intervals": [[128.8, 144.3], [148.6, 164.1]]},
+  {"size": 8, "text": "HH  HH", "spacing": -40, "y": 84.15, "width": 0.4, "intervals": [[128.8, 137.7], [139.6, 148.5]]},
+  {"size": 8, "text": "HH  HH", "spacing": 0, "y": 84.15, "width": 0.4, "intervals": [[128.8, 140.3], [144.8, 156.3]]},
+  {"size": 8, "text": "HH  HH", "spacing": 40, "y": 84.15, "width": 0.4, "intervals": [[128.8, 144.3], [152.8, 168.3]]},
+  {"size": 12, "text": "HH HH", "spacing": -40, "y": 84.55, "width": 0.6, "intervals": [[128.8, 142.1], [143.45, 156.75]]},
+  {"size": 12, "text": "HH HH", "spacing": 0, "y": 84.55, "width": 0.6, "intervals": [[128.8, 146.1], [149.45, 166.75]]},
+  {"size": 12, "text": "HH HH", "spacing": 40, "y": 84.55, "width": 0.6, "intervals": [[128.8, 150.1], [155.45, 176.75]]},
+  {"size": 12, "text": "HH  HH", "spacing": -40, "y": 84.55, "width": 0.6, "intervals": [[128.8, 142.1], [144.8, 158.1]]},
+  {"size": 12, "text": "HH  HH", "spacing": 0, "y": 84.55, "width": 0.6, "intervals": [[128.8, 146.1], [152.8, 170.1]]},
+  {"size": 12, "text": "HH  HH", "spacing": 40, "y": 84.55, "width": 0.6, "intervals": [[128.8, 150.1], [160.8, 182.1]]}
+]

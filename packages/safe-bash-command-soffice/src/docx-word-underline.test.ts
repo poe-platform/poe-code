@@ -12,7 +12,7 @@ const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr
 type Kind = "body" | "footnote" | "endnote" | "table";
 type Mode = "command" | "sync" | "file" | "async";
 function fixture(kind: Kind, underline: string, scenario = "spaces", shaped = false) {
-  const property = `<w:u w:val="${underline}"/>`;
+  const property = `<w:u w:val="${underline}"/>${scenario === "tracking" ? '<w:spacing w:val="-40"/>' : ""}`;
   const content = scenario === "inheritance" ? run("HH HH", '<w:rStyle w:val="Child"/>') + run("Plain", '<w:rStyle w:val="Child"/><w:u w:val="none"/>')
     : scenario === "tabs" ? run("HH", property) + `<w:r><w:rPr>${property}</w:rPr><w:tab/></w:r>` + run("HH", property)
     : run(scenario === "wrap" ? "HH HH ".repeat(8).trimEnd() : scenario === "spaces" ? "HH  HH\u00a0HH" : "HH HH", property);
@@ -97,7 +97,7 @@ it("keeps shaped word underlines off spaces and uses font metrics", async () => 
 for (const kind of ["footnote", "table"] as const)
 for (const failure of ["input limit", "output limit", "cancel", "publish cancel"] as const)
 it(`preserves word-underlined ${kind} DOCX and existing output on ${failure}`, async t => {
-  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), input = fixture(kind, "words"), previous = Uint8Array.of(1, 2, 3);
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), input = fixture(kind, "words", kind === "table" ? "tracking" : "spaces"), previous = Uint8Array.of(1, 2, 3);
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
   const used = new Set<PagedStorage>(), closed = new Set<PagedStorage>();
   const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write, close = PagedStorage.prototype.close;

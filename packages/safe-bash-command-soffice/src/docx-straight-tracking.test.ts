@@ -51,6 +51,7 @@ import regions from "./fixtures/docx-straight-tracking/regions.json" with {type:
 import storyDouble from "./fixtures/docx-straight-tracking/story-double.json" with {type: "json"};
 import cellDouble from "./fixtures/docx-straight-tracking/cell-double.json" with {type: "json"};
 import cellWords from "./fixtures/docx-straight-tracking/cell-words.json" with {type: "json"};
+import cellWordTracking from "./fixtures/docx-straight-tracking/cell-word-tracking.json" with {type: "json"};
 import compositions from "./fixtures/docx-straight-tracking/compositions.json" with {type: "json"};
 
 async function referenceInput(story: string, style: string, spacing: number) {
@@ -94,6 +95,36 @@ it(`paints table underlines on ${JSON.stringify(text)} in ${color} (${route})`, 
       assert.equal(stroke.lineCap ?? 0, 0);
       assert.deepEqual(Object.values(stroke.strokeColor!), reference.color);
     }
+  }
+});
+
+// Recorded converter 2.7.2 WASM word strokes, including 8pt tracking clamping.
+for (const route of ["command", "sync", "file", "async"] as const)
+for (const sample of cellWordTracking.filter(sample => route === "command" || route === "sync" || sample.size === 12 && sample.text === "HH HH" && sample.spacing === -40))
+it(`paints each table word endpoint at ${sample.size}pt ${JSON.stringify(sample.text)} tracking ${sample.spacing} (${route})`, async () => {
+  const entries = readZipArchiveEntries(await referenceInput("table", "words", sample.spacing));
+  const xml = new TextDecoder().decode(entries.get("word/document.xml"))
+    .replace(`<w:spacing w:val="${sample.spacing}"/><w:sz w:val="24"/>`, `<w:spacing w:val="${sample.spacing}"/><w:sz w:val="${sample.size * 2}"/>`)
+    .replace('<w:u w:val="words"/>', '<w:u w:val="words" w:color="0000FF"/><w:color w:val="FF0000"/>')
+    .replace("HHHH", sample.text);
+  entries.set("word/document.xml", new TextEncoder().encode(xml));
+  const actual = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+  entries.set("word/document.xml", new TextEncoder().encode(xml.replace('w:val="words"', 'w:val="none"')));
+  const plain = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+  assert.deepEqual(layout(actual), layout(plain), "word endpoints preserve glyph layout, font, size and color");
+  const strokes = actual.paths.filter(path => path.strokeColor?.b === 1);
+  assert.deepEqual(actual.paths.filter(path => !strokes.includes(path)), plain.paths);
+  assert.equal(strokes.length, sample.intervals.length);
+  for (const [index, stroke] of strokes.entries()) {
+    const [start, end] = stroke.segments, interval = sample.intervals[index]!;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.equal(start.y, end.y);
+    assert.ok(Math.abs(792 - start.y - sample.y) < 0.001);
+    assert.ok(Math.abs(start.x - interval[0]!) < 0.15);
+    assert.ok(Math.abs(end.x - interval[1]!) < 0.15, `word ${index} endpoint ${end.x}, expected ${interval[1]}`);
+    assert.equal(stroke.strokeWidth, sample.width);
+    assert.equal(stroke.lineCap ?? 0, 0);
+    assert.deepEqual(stroke.strokeColor, {r: 0, g: 0, b: 1});
   }
 });
 
@@ -348,7 +379,7 @@ it(`preserves ${family} ${size}pt layout, spaces and resets in ${story} (${route
     + run(" after", font(family, size));
   const definitions = '<w:style w:type="character" w:styleId="Underlined"><w:rPr><w:u w:val="double"/></w:rPr></w:style>';
   const plain = await convert(fixture(story, content("none"), definitions, "", 5400), route);
-  for (const style of ["single", "double"]) {
+  for (const style of story === "table" ? ["single", "double", "words"] : ["single", "double"]) {
     const actual = await convert(fixture(story, content(style), definitions, "", 5400), route);
     assert.deepEqual(layout(actual), layout(plain), "glyphs and adjacent unstyled text do not move");
     const strokes = actual.paths.filter(p => p.strokeColor && Math.abs(p.strokeColor.g * 255 - 171) < 0.001);
@@ -379,7 +410,8 @@ it(`preserves ${family} ${size}pt layout, spaces and resets in ${story} (${route
       spans.sort((a, b) => a[0]! - b[0]!);
       let right = spans[0]![1]!;
       for (const [start, end] of spans.slice(1)) {
-        assert.ok(start! <= right + 0.001, `wrapped underline gap ${right}..${start}`);
+        if (style === "words") assert.ok(start! > right, `word underlines leave a gap ${right}..${start}`);
+        else assert.ok(start! <= right + 0.001, `wrapped underline gap ${right}..${start}`);
         right = Math.max(right, end!);
       }
     }

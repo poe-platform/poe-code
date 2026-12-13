@@ -2785,7 +2785,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 if (active.underline === 1 && (active.emboss || active.imprint)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(underlineLeft, underlineRight, underlineY, metrics.width, active.color, active.underlineColor, active.imprint ? -0.3 : 0.3)]);
                 else {
                   const paint = active.underlineColor ?? active.color ?? "000000";
-                  page.drawLine({x1: underlineLeft + left!, x2: underlineLeft + right!, y1: underlineY, y2: underlineY,
+                  // Each word ends with its own negative kern, without shifting the next word.
+                  page.drawLine({x1: underlineLeft + left!, x2: underlineLeft + right! + (active.underline === 3 ? Math.min(0, spacing) : 0), y1: underlineY, y2: underlineY,
                     stroke: rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255), strokeWidth: metrics.width});
                 }
                 draws++;

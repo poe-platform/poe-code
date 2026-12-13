@@ -80,7 +80,16 @@ it(`${kind} paints ${color} highlight with exact run bounds and none reset (wrap
     assert.ok(Math.abs(rect[3]! - start.baselineY - 11.25) < 0.002);
     assert.ok(Math.abs(start.baselineY - rect[1]! - 2.5) < 0.002);
     assert.ok(Math.abs(rect[0]! - start.matrix[4]) < 0.002);
-    assert.ok(Math.abs(rect[2]! - end.matrix[4] - end.advanceWidth) < 0.002);
+    const trailingSpace = rect[2]! - end.matrix[4] - end.advanceWidth;
+    if (trailingSpace > 0.002) {
+      // Adjacent backgrounds can paint the wrap space in the same rectangle.
+      assert.equal(kind, "endnote");
+      assert.equal(wrapped, true);
+      assert.equal(end.unicode, "R");
+      assert.notEqual(end, page.glyphs[last - 1]);
+      assert.ok(Math.abs(trailingSpace - 12 * 0.278) < 0.002);
+      wrapSpaces++;
+    } else assert.ok(Math.abs(trailingSpace) < 0.002);
   }
   assert.equal(wrapSpaces, kind === "endnote" && wrapped ? 2 : 0);
   if (kind === "endnote" && wrapped) {

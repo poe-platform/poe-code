@@ -1347,7 +1347,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context, lists);
         outlineLevels = await retainDocxOutline(xml, undefined, storage, context);
         runProperties = await retainDocxRunProperties(xml, undefined, storage, context, !!documentBlocks);
-        fonts = await retainDocxFonts(xml, undefined, storage, context, theme);
+        fonts = await retainDocxFonts(xml, undefined, storage, context, theme, lists);
       }
       if ((markup || documentBlocks) && document && styles) {
         const owner = await open(styles); let styleFailed = true;
@@ -1357,7 +1357,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             tableProperties = await retainDocxTableProperties(xml, owner, storage, context, settings);
             outlineLevels = await retainDocxOutline(xml, owner, storage, context);
             runProperties = await retainDocxRunProperties(xml, owner, storage, context, !!documentBlocks);
-            fonts = await retainDocxFonts(xml, owner, storage, context, theme);
+            fonts = await retainDocxFonts(xml, owner, storage, context, theme, lists);
           }
           for await (const style of owner.elements(0, owner.count, ["style"])) {
             const id = await owner.attribute(style, "styleId"); if (!id?.length) continue;
@@ -1810,6 +1810,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   view.setFloat64(8, prefix.length);
                   const inherited = await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n;
                   view.setFloat64(72, list.size ?? (Number((inherited >> 5n) & 2047n) / 2 || (paragraphHeading ? 18 : 11)));
+                  label[89] = Number(await fonts?.markers.get(BigInt(block.first)) ?? 0n);
                   const bodyStyles = value.styles;
                   value.styles = await retain((async function* () { yield label; if (bodyStyles) yield* read(bodyStyles); })());
                 }

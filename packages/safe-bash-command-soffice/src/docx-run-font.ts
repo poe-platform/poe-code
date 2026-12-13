@@ -78,6 +78,13 @@ export class DocxRunFonts {
     }
     return family;
   }
+  numbering(paragraph: XmlElement, level: XmlElement): DocxFontFamily | undefined {
+    const properties = paragraph.children.find(child => child.localName === "pPr");
+    const paragraphId = properties?.children.find(child => child.localName === "pStyle")?.attributes.find(attr => attr.localName === "val")?.value;
+    const levelId = level.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "rStyle")?.attributes.find(attr => attr.localName === "val")?.value;
+    return this.properties(level) ?? this.inherit(levelId ? this.styles.get(levelId) : undefined)
+      ?? this.properties(properties) ?? this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph) ?? this.defaults;
+  }
   resolve(paragraph: XmlElement, run: XmlElement): DocxFontFamily | undefined {
     const selector = (node: XmlElement, properties: string, name: string) => node.children.find(child => child.localName === properties)?.children.find(child => child.localName === name)?.attributes.find(attr => attr.localName === "val")?.value;
     const paragraphId = selector(paragraph, "pPr", "pStyle"), runId = selector(run, "rPr", "rStyle");

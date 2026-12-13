@@ -1,16 +1,17 @@
+import type { DocxNumbering } from "./retained-docx-numbering.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { docxFontFamilies, docxRunFont, docxThemeFont, type DocxFontFamily } from "./docx-run-font.js";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import type { RetainedSofficeContext } from "./retained-input.js";
 
 /** Retain the rendering family and source-name span per run in caller storage. */
-export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, theme?: OfficeXml): Promise<{runs: IntegerTable; runsCs: IntegerTable; paragraphStyles: IntegerTable} | undefined> {
+export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, theme?: OfficeXml, numbering?: DocxNumbering): Promise<{runs: IntegerTable; runsCs: IntegerTable; paragraphStyles: IntegerTable; markers: IntegerTable} | undefined> {
   let found = false;
   for (const source of [xml, styles]) if (source) {
     for await (const ignored of source.elements(0, source.count, ["rFonts", "lang"], true, true)) { found = true; break; }
   }
-  if (!found) return undefined;
-  const fonts = new IntegerTable(storage), runsCs = new IntegerTable(storage), paragraphStyles = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
+  if (!found && !numbering) return undefined;
+  const markers = new IntegerTable(storage), fonts = new IntegerTable(storage), runsCs = new IntegerTable(storage), paragraphStyles = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const value = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     const range = await owner.attribute(element, name);
     if (!range) return undefined;
@@ -96,6 +97,12 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
       await fonts.set(BigInt(paragraph.first * 3 + 1), BigInt(markFont.source.position));
       await fonts.set(BigInt(paragraph.first * 3 + 2), BigInt(markFont.source.size));
     }
+    const level = await numbering?.resolve(xml, paragraph);
+    if (level) {
+      const font = (await properties(level.xml, level.definition)).western
+        ?? (await inherit(await lookup(level.xml, level.definition, "rStyle"))).western ?? markFont;
+      if (font) await markers.set(BigInt(paragraph.first), BigInt(docxFontFamilies.indexOf(font.family) + 1));
+    }
     for await (const run of xml.elements(paragraph.open + 1, paragraph.end, ["r", "oMath", "oMathPara"])) {
       const resolved = {...paragraphProperties, ...await inherit(await lookup(xml, run, "rStyle") ?? characterStyle), ...await properties(xml, run)};
       const font = resolved.western;
@@ -113,5 +120,5 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
       }
     }
   }
-  return {runs: fonts, runsCs, paragraphStyles};
+  return {runs: fonts, runsCs, paragraphStyles, markers};
 }

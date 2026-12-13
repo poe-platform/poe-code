@@ -201,7 +201,12 @@ and lockfile, resolves independently with `bun install --lockfile-only`, and run
 `bun install --frozen-lockfile` with a separate empty cache. Both installers use
 public npm without credentials; consumers run only after each frozen installation
 succeeds. Both locks must match the verified package versions and archive
-integrities. Every resolved transitive dependency in either lock must
+integrities. Before executing consumers, `npm audit signatures --json
+--include-attestations` authenticates registry signatures and provenance using a
+separate cache. Every selected release must appear in its verified attestations;
+those signed statements must match the downloaded archive, source commit, ref and
+publishing workflow. Bun installs the same verified archive identities from its
+independently resolved lock. Every resolved transitive dependency in either lock must
 come from public npm without embedded credentials; linked dependencies are
 rejected. Bundled dependencies may omit a separate archive URL. Installed package
 manifests are also checked for duplicate SafeFS runtimes and local-path runtime dependencies,

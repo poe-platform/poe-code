@@ -419,6 +419,22 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
           }
         }
         await verifyInstalled(files, consumer, identities.values(), installer);
+        if (installer === "npm") {
+          log("Authenticating registry signatures and provenance attestations with npm");
+          const audit = JSON.parse(await run("npm", ["audit", "signatures", "--json", "--include-attestations",
+            `--prefix=${consumer}`, "--prefer-online", "--fetch-retries=0", "--fetch-timeout=30000",
+            `--registry=${registry}`, `--cache=${path.join(directory, "signature-cache")}`],
+          { cwd: consumer, env, signal, timeout: 120_000 }));
+          if (!Array.isArray(audit.invalid) || audit.invalid.length || !Array.isArray(audit.missing) || audit.missing.length || !Array.isArray(audit.verified)) {
+            throw new Error("Registry signatures or authenticated provenance are missing or invalid");
+          }
+          for (const { name, version, source, workflow } of releases) {
+            const verified = audit.verified.find(item => item.name === name && item.version === version &&
+              item.location === `node_modules/${name}` && (item.registry === registry || item.registry === `${registry}/`));
+            if (!verified) throw new Error(`${name}@${version}: missing authenticated provenance`);
+            verifySource({ attestations: verified.attestationBundles }, identities.get(name), source, sourceRef, workflow);
+          }
+        }
         const cloudflareGuest = cloudflare ? await verifyCloudflareArtifacts(files, path.join(consumer, "node_modules", "@poe-platform/safe-bash")) : undefined;
         await files.writeFile(path.join(consumer, "fuse-consumer.mjs"), await files.readFile(new URL("./fixtures/safe-fuse-consumer.mjs", import.meta.url)));
         const smoke = (withSafeJs ? combinedSmoke : selectedPackage === "safe-js" ? safeJsSmoke : importSmoke) +
@@ -520,7 +536,7 @@ rootFsModule({ adapter: canonical });` : ""}
         }
       }
       signal.throwIfAborted();
-      log(`Verified ${description}: public archives, integrity, provenance source, fresh-cache npm ci and Bun frozen installation, Node and Bun imports and FUSE behavior, strict public types and emitted declarations`);
+      log(`Verified ${description}: public archives, integrity, authenticated provenance source, fresh-cache npm ci and Bun frozen installation, Node and Bun imports and FUSE behavior, strict public types and emitted declarations`);
       return;
     } catch (error) {
       lastFailure = String(error.stdout?.trim() || (error.message ?? error)).slice(0, 2_048);

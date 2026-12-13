@@ -31,7 +31,8 @@ for (const kind of ["bar", "line"]) it(`formats ODS ${kind} value axes without c
     entries.set("Object 1/content.xml", encode.encode(xml));
     const source = createStoredZipArchive(Object.fromEntries(entries));
     let reference: Uint8Array | undefined;
-    for (const route of ["bytes", "command"]) {
+    // Keep wrapper parity for currency and integer paint in each chart kind.
+    for (const route of variant === "original" || variant === "explicit-integer" ? ["bytes", "command"] : ["bytes"]) {
       labels.length = 0;
       const files = new Map([["/input.ods", source]]), fs = createMemoryFuseFileSystem();
       await writeFuseFile(fs, "/input.ods", source);

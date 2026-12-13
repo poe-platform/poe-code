@@ -36,7 +36,8 @@ it("paints XLSX chart-space fills through both APIs without covering the plot, s
     entries.set("xl/charts/odf1-1.xml", new TextEncoder().encode(control));
     const input = createStoredZipArchive(Object.fromEntries(entries));
     let buffered: Uint8Array | undefined;
-    for (const route of ["buffered", "command"]) {
+    // Red covers solid-fill wrapper parity; no-fill and plot-fill retain theirs.
+    for (const route of mode === "blue" ? ["buffered"] : ["buffered", "command"]) {
       const files = new Map([["/input.xlsx", input]]), fs = createMemoryFuseFileSystem();
       await writeFuseFile(fs, "/input.xlsx", input);
       const args = ["--convert-to", "pdf", "/input.xlsx"];

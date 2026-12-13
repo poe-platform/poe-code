@@ -157,6 +157,14 @@ class CosLexerState {
     this.keywordLimit=keywordLimit;
   }
 
+  replayString(start: number, end: number): CosLexerState {
+    // Reuse the already checked window for the second pass. Longer strings
+    // still fetch missing ranges through the retained source's revision checks.
+    const replay = new CosLexerState(this.window, start, end, this.maxTokenBytes, undefined, undefined, "stream");
+    replay.windowStart = this.windowStart;
+    return replay;
+  }
+
   private *byte(position: number): LexWork<number | undefined> {
     if (position < 0 || position >= this.end) return undefined;
     if (position < this.windowStart || position >= this.windowStart + this.window.length) {
@@ -718,15 +726,7 @@ export class CosRangeLexer {
         !Number.isSafeInteger(position + length)
       )
         throw new RangeError("Invalid stored PDF string allocation");
-      const replay = new CosLexerState(
-        new Uint8Array(),
-        token.span.start,
-        token.span.end,
-        this.state.maxTokenBytes,
-        undefined,
-        undefined,
-        "stream"
-      );
+      const replay = this.state.replayString(token.span.start, token.span.end);
       let written = 0;
       await this.run(replay.nextTokenSteps(), async (bytes) => {
         // Malformed recovery selects a decoded prefix. The measuring pass defines

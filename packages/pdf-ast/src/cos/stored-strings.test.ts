@@ -146,3 +146,23 @@ it.each(["abort", "failure"])("preserves final backing-write %s", async (mode) =
   );
   await expect(lexer.nextToken()).rejects.toBe(failure);
 });
+
+it("replays resident string tokens without refetching their checked source window", async () => {
+  const input = new TextEncoder().encode("(first) <7365636f6e64> (third)");
+  let reads = 0, end = 0;
+  const data = new Uint8Array(input.length);
+  const storage = {
+    allocate(length: number) { const at = end; end += length; return at; },
+    async read(at: number, length: number) { return data.slice(at, at + length); },
+    async write(at: number, bytes: Uint8Array) { data.set(bytes, at); }
+  };
+  const lexer = new CosRangeLexer({ size: input.length, chunkBytes: 64,
+    async read(at, length) { reads++; return input.slice(at, at + length); }
+  }, { stringStorage: storage });
+  for (const text of ["first", "second", "third"]) {
+    const token = await lexer.nextToken();
+    if (!token || !("storedBytes" in token) || !token.storedBytes) throw new Error("Expected stored string");
+    expect(new TextDecoder().decode(await storage.read(token.storedBytes.position, token.storedBytes.byteLength))).toBe(text);
+  }
+  expect(reads).toBe(1);
+});

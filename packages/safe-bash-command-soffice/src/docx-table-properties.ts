@@ -3,6 +3,7 @@ import { docxTableIndent } from "./docx-table-indent.js";
 import { docxCellMargin } from "./docx-cell-lines.js";
 import { docxTableBorder, docxTableEdges, type DocxTableBorders } from "./docx-table-borders.js";
 import { docxHorizontalBand, docxTableLook, docxVerticalBand } from "./docx-table-bands.js";
+import { docxTableJustification, docxTableJustificationRegions } from "./docx-table-justification.js";
 import { docxShading } from "./docx-shading.js";
 
 export function docxTableProperties(styles: XmlElement | undefined, compatibilityMode = 0) {
@@ -39,16 +40,22 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     let size: XmlElement | undefined, firstRowSize: XmlElement | undefined;
     let firstRowShading: XmlElement | undefined, lastRowShading: XmlElement | undefined, firstColumnShading: XmlElement | undefined, lastColumnShading: XmlElement | undefined, look = child(properties, "tblLook");
     const bands: (XmlElement | undefined)[] = [], columnBands: (XmlElement | undefined)[] = [];
+    const justifications: (string | undefined)[] = [];
     let direction: XmlElement | undefined;
     let style = definitions.get(attribute(child(child(table, "tblPr"), "tblStyle"), "val") ?? "") ?? fallback;
     for (let visited = 0; style; visited++) {
       if (visited >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
       for (const conditional of style.children.filter(entry => entry.localName === "tblStylePr")) {
+        const region = docxTableJustificationRegions.indexOf(attribute(conditional, "type") ?? "");
+        const justification = child(child(conditional, "pPr"), "jc");
+        if (region >= 0 && justification) justifications[region] ??= attribute(justification, "val") ?? "";
         const band = ["band1Horz", "band2Horz"].indexOf(attribute(conditional, "type") ?? "");
         if (band >= 0) bands[band] ??= child(child(conditional, "tcPr"), "shd");
         const columnBand = ["band1Vert", "band2Vert"].indexOf(attribute(conditional, "type") ?? "");
         if (columnBand >= 0) columnBands[columnBand] ??= child(child(conditional, "tcPr"), "shd");
       }
+      const justification = child(child(style, "pPr"), "jc");
+      if (justification) justifications[0] ??= attribute(justification, "val") ?? "";
       bold ??= child(child(style, "rPr"), "b");
       firstRowBold ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "b");
       size ??= child(child(style, "rPr"), "sz");
@@ -88,6 +95,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const rows = table.children.filter(child => child.localName === "tr");
     const bolds: (boolean | undefined)[] = [];
     const colors: (XmlElement | undefined)[] = [], sizes: (XmlElement | undefined)[] = [];
+    const paragraphAlignments: (string | undefined)[][] = [];
     const fills = rows.map((row, index) => {
       const header = child(child(row, "trPr"), "tblHeader");
       const isHeader = !!header && [undefined, "1", "true", "on"].includes(attribute(header, "val"));
@@ -99,6 +107,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       const band = docxHorizontalBand(mask, index, index === rows.length - 1, isHeader);
       const rowShading = index > 0 && index === rows.length - 1 && lastRow && lastRowShading ? lastRowShading : selected ? firstRowShading : undefined;
       const cells = row.children.filter(child => child.localName === "tc");
+      paragraphAlignments.push(cells.map((_, column) => docxTableJustification(justifications, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       return cells.map((_, column) => {
         const shading = rowShading ?? (column === 0 && firstColumn ? firstColumnShading : undefined) ?? (column > 0 && column === cells.length - 1 && lastColumn ? lastColumnShading : undefined) ?? columnBands[docxVerticalBand(mask, column, column === cells.length - 1)] ?? bands[band];
         return shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
@@ -111,7 +120,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     // Writer defaults the table border distance to 0.19 cm when no margin is authored.
     const halfBorder = border ? (docxTableBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"))?.width ?? 0) / 2 : 0;
     const offset = compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(docxCellMargin(attribute(margin, "w"), 190 * 72 / 2540), halfBorder) : halfBorder;
-    return {sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), direction: attribute(direction, "val"), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
+    return {paragraphAlignments, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), direction: attribute(direction, "val"), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
       indent: alignment === "center" || alignment === "right" || alignment === "end" ? 0 : docxTableIndent(attribute(indentation, "w"), attribute(indentation, "type")) + offset};
   };
 }

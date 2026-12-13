@@ -8,13 +8,14 @@ import { docxTableIndent } from "./docx-table-indent.js";
 import { docxCellMargin } from "./docx-cell-lines.js";
 import { docxTableBorder, docxTableEdges, type DocxTableBorders } from "./docx-table-borders.js";
 import { docxHorizontalBand, docxTableLook, docxVerticalBand } from "./docx-table-bands.js";
+import { docxTableJustification, docxTableJustificationRegions } from "./docx-table-justification.js";
 import { docxShading } from "./docx-shading.js";
 
 export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, settings?: OfficeXml) {
   const colors = new IntegerTable(storage), sizes = new IntegerTable(storage);
   const directions = new IntegerTable(storage), bidiVisuals = new IntegerTable(storage);
   const borders = new IntegerTable(storage), bolds = new IntegerTable(storage);
-  const alignments = new IntegerTable(storage);
+  const alignments = new IntegerTable(storage), paragraphAlignments = new IntegerTable(storage);
   const cellMargins = new IntegerTable(storage);
   const fills = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const key = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<SofficeSnapshot | undefined> => {
@@ -85,6 +86,13 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     }
     return undefined;
   };
+  const justification = async (element: OfficeElement) => {
+    if (styles) for await (const group of styles.elements(element.open + 1, element.end, ["pPr", "tblStylePr"])) {
+      if (await styles.name(group.name) !== "pPr") continue;
+      for await (const property of styles.elements(group.open + 1, group.end, ["jc"], true)) return await value(styles, property, "val") ?? "";
+    }
+    return undefined;
+  };
   const shadingFill = async (owner: OfficeXml, shading: OfficeElement) => {
     let themed = false;
     for (const name of ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"])
@@ -142,6 +150,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     let style = await lookup(xml, table, "tblStyle") ?? fallback;
     let {indent, alignment, margin, border, borders: tableBorders, top, bottom, right, firstRow, lastRow, bidiVisual, look, firstColumn, lastColumn} = await properties(xml, table);
     const bands: (OfficeElement | undefined)[] = [], columnBands: (OfficeElement | undefined)[] = [];
+    const justifications: (string | undefined)[] = [];
     let bold: boolean | undefined, firstRowBold: boolean | undefined;
     let color: OfficeElement | undefined, firstRowColor: OfficeElement | undefined;
     let size: OfficeElement | undefined, firstRowSize: OfficeElement | undefined;
@@ -155,6 +164,11 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       bold ??= await boldProperty(styles, style);
       for await (const conditional of styles.elements(style.open + 1, style.end, ["tblStylePr"])) {
         const type = await value(styles, conditional, "type");
+        const region = docxTableJustificationRegions.indexOf(type ?? "");
+        if (region >= 0 && justifications[region] === undefined) {
+          const alignment = await justification(conditional);
+          if (alignment !== undefined) justifications[region] = alignment;
+        }
         if (type === "firstRow") firstRowBold ??= await boldProperty(styles, conditional);
         if (type === "firstRow") {
           firstRowColor ??= await runProperty(styles, conditional, "color");
@@ -168,6 +182,10 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         if (band >= 0) bands[band] ??= await shading(styles, conditional);
         const columnBand = ["band1Vert", "band2Vert"].indexOf(type ?? "");
         if (columnBand >= 0) columnBands[columnBand] ??= await shading(styles, conditional);
+      }
+      if (justifications[0] === undefined) {
+        const alignment = await justification(style);
+        if (alignment !== undefined) justifications[0] = alignment;
       }
       if (!resolvedDirection) for await (const group of styles.elements(style.open + 1, style.end, ["tcPr", "tblStylePr"])) {
         if (await styles.name(group.name) !== "tcPr") continue;
@@ -192,7 +210,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       style = await lookup(styles, style, "basedOn");
     }
     if (fill && styles) await fills.set(BigInt(table.first), await shadingFill(styles, fill));
-    if ((size || firstRowSize || color || firstRowColor || bold !== undefined || firstRowBold !== undefined || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length) && styles) {
+    if ((justifications.length || size || firstRowSize || color || firstRowColor || bold !== undefined || firstRowBold !== undefined || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length) && styles) {
       const rows = xml.elements(table.open + 1, table.end, ["tr"]);
       const bandFills: bigint[] = [], columnFills: bigint[] = [];
       let index = 0, firstRowFill: bigint | undefined, firstColumnFill: bigint | undefined, lastColumnFill: bigint | undefined;
@@ -204,6 +222,18 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
           if (await xml.name(group.name) !== "trPr") break;
           for await (const property of xml.elements(group.open + 1, group.end, ["tblHeader"], true))
             header = [undefined, "1", "true", "on"].includes(await value(xml, property, "val"));
+        }
+        if (justifications.length) {
+          const cells = xml.elements(row.open + 1, row.end, ["tc"]);
+          let column = 0;
+          for (let current = await cells.next(); !current.done; column++) {
+            const cell = current.value, following = await cells.next();
+            const alignment = docxTableJustification(justifications, look ?? 0x4a0, index, !!next.done, header, column, !!following.done);
+            if (alignment !== undefined) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p", "tbl"])) {
+              if (await xml.name(paragraph.name) === "p") await paragraphAlignments.set(BigInt(paragraph.first), alignment === "center" ? 1n : alignment === "right" ? 2n : alignment === "both" ? 3n : 0n);
+            }
+            current = following;
+          }
         }
         const selectedBold = (index === 0 ? firstRow : header) ? firstRowBold ?? bold : bold;
         if (selectedBold !== undefined) for await (const cell of xml.elements(row.open + 1, row.end, ["tc"]))
@@ -294,5 +324,5 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       await indents.set(BigInt(table.first), BigInt(await storage.append(bytes)));
     }
   }
-  return {sizes, overrideTableStyleFontSize, bolds, colors, fills, indents, alignments, borders, cellMargins, directions, bidiVisuals};
+  return {paragraphAlignments, sizes, overrideTableStyleFontSize, bolds, colors, fills, indents, alignments, borders, cellMargins, directions, bidiVisuals};
 }

@@ -216,7 +216,6 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
   const fonts = pdf ? new DocxRunFonts(styleRoot, fontTheme ? parseXml(new TextDecoder().decode(fontTheme)) : undefined) : undefined;
   const source = new TextDecoder().decode(docXmlBytes);
   const root = parseXml(`<root xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r">${source.startsWith('<?xml') ? source.slice(source.indexOf('?>') + 2) : source}</root>`);
-  const paragraphProperties = docxParagraphProperties(styleRoot, root);
   const settings = entries.get("word/settings.xml");
   const settingsRoot = settings ? parseXml(new TextDecoder().decode(settings)) : undefined;
   const defaultTab = settingsRoot && [...pptxElements(settingsRoot, "defaultTabStop")][0];
@@ -230,7 +229,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
   const sizeCompatibility = settingsRoot && [...pptxElements(settingsRoot, "compatSetting")].find(element =>
     element.attributes.some(attribute => attribute.localName === "name" && attribute.value === "overrideTableStyleFontSizeAndJustification") &&
     element.attributes.some(attribute => attribute.localName === "uri" && attribute.value === "http://schemas.microsoft.com/office/word"));
-  const styleFonts = docxStyleFonts(stylesBytes, pdf, ["1", "true", "on"].includes(sizeCompatibility?.attributes.find(attribute => attribute.localName === "val")?.value ?? ""));
+  const overrideTableStyle = ["1", "true", "on"].includes(sizeCompatibility?.attributes.find(attribute => attribute.localName === "val")?.value ?? "");
+  const paragraphProperties = docxParagraphProperties(styleRoot, root, overrideTableStyle);
+  const styleFonts = docxStyleFonts(stylesBytes, pdf, overrideTableStyle);
   const tableProperties = docxTableProperties(styleRoot, Number(compatibility ? compatibility.attributes.find(attribute => attribute.localName === "val")?.value : 0));
   if (pdf && !pptxElements(root, "chart").next().done)
     throw new Error("Unsupported DOCX chart in PDF export: replace the chart with an image before converting.");
@@ -571,7 +572,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             visit(paragraph);
             if (nested || horizontal) {
               const value = text.slice(first), trim = value.length - value.trimStart().length;
-              const {alignment, spacing, direction} = paragraphProperties(paragraph);
+              const {alignment, spacing, direction} = paragraphProperties(paragraph, undefined, resolvedTable?.paragraphAlignments[rowIndex]?.[column]);
               const font = styleFonts(paragraph, paragraph, resolvedTable?.bolds[rowIndex], resolvedTable?.colors[rowIndex], resolvedTable?.sizes[rowIndex]);
               layout.push({left, top, direction, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph)), ...(nested ? {} : {margins, alignment: alignment === "both" ? undefined : alignment,
                 lineSpacing: docxLineSpacing(spacing[2], spacing[3]) ?? {line: 240, rule: "auto"}, before: docxParagraphSpacing(spacing[0]), after: docxParagraphSpacing(spacing[1])}), text: value.trim(),

@@ -8,7 +8,7 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** Resolve paragraph alignment, indentation, spacing, tab stops and page breaks in bounded storage. */
-export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, numbering?: DocxNumbering) {
+export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, numbering?: DocxNumbering, tableAlignments?: IntegerTable, overrideTableStyleJustification = false) {
   const spacing = new IntegerTable(storage);
   const breaks = new IntegerTable(storage), alignments = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const directions = new IntegerTable(storage), widows = new IntegerTable(storage), tabStops = new IntegerTable(storage);
@@ -119,13 +119,15 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     let enabled = await property(xml, paragraph);
     let rtl = await property(xml, paragraph, "bidi");
     let widowControl = await property(xml, paragraph, "widowControl");
-    let alignment = await justification(xml, paragraph);
+    const directAlignment = await justification(xml, paragraph);
+    let alignment: string | undefined;
     const indent = await indentation(xml, paragraph);
     const styleIndent: (string | undefined)[] = [];
     const paragraphNumbering = await numberingId(xml, paragraph);
     let styleNumbering: string | undefined;
     const paragraphSpacing = await spaces(xml, paragraph);
     let style = await lookup(xml, paragraph, "pStyle") ?? defaultStyle;
+    const isDefaultStyle = style?.first === defaultStyle?.first;
     for (let visited = 0; style && styles; visited++) {
       context.signal.throwIfAborted();
       if (visited >= count) throw new Error("Invalid DOCX style inheritance cycle");
@@ -165,7 +167,11 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     }
     if (widowControl ?? defaultWidows ?? true) await widows.set(BigInt(paragraph.first), 1n);
     if (enabled ?? defaults) await breaks.set(BigInt(paragraph.first), 1n);
-    alignment ??= defaultAlignment;
+    const tableAlignment = await tableAlignments?.get(BigInt(paragraph.first));
+    // Only the default paragraph style's left alignment has the compatibility exception.
+    if (tableAlignment !== undefined && (alignment === undefined || isDefaultStyle && alignment === "left" && !overrideTableStyleJustification))
+      alignment = tableAlignment === 1n ? "center" : tableAlignment === 2n ? "right" : tableAlignment === 3n ? "both" : "left";
+    alignment = directAlignment ?? alignment ?? defaultAlignment;
     if (rtl ?? defaultRtl) {
       await directions.set(BigInt(paragraph.first), 1n);
       // Writer reverses paragraph justification in an RTL context.

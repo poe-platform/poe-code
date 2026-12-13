@@ -2,7 +2,7 @@ import type { XmlElement } from "@poe-code/safe-fs/xml";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 
 /** Resolve paragraph alignment, indentation, spacing, tab stops and paragraph/section page breaks in one style walk. */
-export function docxParagraphProperties(root: XmlElement | undefined, document: XmlElement) {
+export function docxParagraphProperties(root: XmlElement | undefined, document: XmlElement, overrideTableStyleJustification = false) {
   const child = (node: XmlElement | undefined, name: string) => node?.children.find(entry => entry.localName === name);
   const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(entry => entry.localName === name && entry.namespace !== "http://www.w3.org/2000/xmlns/")?.value;
   const property = (node: XmlElement | undefined, name = "pageBreakBefore"): boolean | undefined => {
@@ -65,18 +65,20 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     if (sectionStart && (type === undefined || type === "nextPage")) sectionBreaks.add(sectionStart);
     sectionStart = undefined; afterSection = true;
   }
-  return (paragraph: XmlElement, numberingLevel?: XmlElement): {pageBreakBefore: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; tabStops: DocxTabStop[]} => {
+  return (paragraph: XmlElement, numberingLevel?: XmlElement, tableAlignment?: string): {pageBreakBefore: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; tabStops: DocxTabStop[]} => {
     const stops = new Map<number, DocxTabStop | undefined>();
     inheritTabs(paragraph, stops);
     let enabled = property(paragraph);
     let rtl = property(paragraph, "bidi");
-    let alignment = justification(paragraph);
+    const directAlignment = justification(paragraph);
+    let alignment: string | undefined;
     const indent = indentation(paragraph);
     const styleIndent: (string | undefined)[] = [];
     const paragraphNumbering = attribute(child(child(child(paragraph, "pPr"), "numPr"), "numId"), "val");
     let styleNumbering: string | undefined;
     const spaces = spacing(paragraph);
     let style = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
+    const isDefaultStyle = style === defaultStyle;
     for (let visited = 0; style; visited++) {
       if (visited >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
       inheritTabs(style, stops);
@@ -97,7 +99,9 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     }
     inheritTabs(numberingLevel, stops);
     inheritTabs(defaultTabs, stops);
-    alignment ??= defaultAlignment;
+    // Only the default paragraph style's left alignment has the compatibility exception.
+    if (tableAlignment !== undefined && (alignment === undefined || isDefaultStyle && alignment === "left" && !overrideTableStyleJustification)) alignment = tableAlignment;
+    alignment = directAlignment ?? alignment ?? defaultAlignment;
     rtl ??= defaultRtl;
     if (rtl) alignment = alignment === "right" ? "left" : alignment === undefined || alignment === "left" ? "right" : alignment;
     const levelIndent = indentation(numberingLevel);

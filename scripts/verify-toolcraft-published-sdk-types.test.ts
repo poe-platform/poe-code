@@ -25,6 +25,12 @@ beforeEach(() => {
     ? JSON.stringify([{ filename: path.basename(args[1]) + ".tgz" }]) : "");
   execFileSync.mockImplementation((command: string, args: string[], options: { cwd: string }) => {
     if (command === "tar") return JSON.stringify({ peerDependencies: { "@poe-platform/safe-fs": "^1.0.43" } });
+    if (args[0] === "ci" || args.includes("--frozen-lockfile")) {
+      vol.fromJSON({
+        [path.join(options.cwd, "node_modules/@poe-platform/safe-fs/package.json")]:
+          JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.43" })
+      });
+    }
     if (args.includes("-p")) {
       const config = JSON.parse(String(vol.readFileSync(path.join(options.cwd, args[args.indexOf("-p") + 1]))));
       compiles.push({ cwd: options.cwd, config,
@@ -40,6 +46,50 @@ beforeEach(() => {
 });
 
 afterEach(() => { process.argv = originalArguments; vol.reset(); });
+
+it.each([
+  ["npm", "producer", "@poe-platform/safe-fs"],
+  ["npm", "consumer", "@poe-code/safe-fs"],
+  ["bun", "producer", "@poe-code/safe-fs"],
+  ["bun", "consumer", "@poe-platform/safe-fs"]
+])("rejects an unused duplicate SafeFS in the %s %s named %s", async (installer, stage, name) => {
+  const execute = execFileSync.getMockImplementation()!;
+  let directory = "";
+  execFileSync.mockImplementation((command, args, options) => {
+    const result = execute(command, args, options);
+    if (command === installer && options.cwd.endsWith("/" + stage) &&
+        (args[0] === "ci" || args.includes("--frozen-lockfile"))) {
+      directory = options.cwd;
+      vol.fromJSON({
+        [path.join(directory, "node_modules/toolcraft/dist/node_modules/auth-store/node_modules/@poe-code/safe-fs/package.json")]:
+          JSON.stringify({ name, version: "1.0.0" })
+      });
+    }
+    return result;
+  });
+  await expect(import("./verify-toolcraft-published-sdk-types.mjs")).rejects.toThrow("Duplicate SafeFS runtime:");
+  expect(directory).not.toBe("");
+  expect(compiles.some(({ cwd }) => cwd === directory)).toBe(false);
+  expect(vol.existsSync(directory)).toBe(false);
+});
+
+it("accepts producer and consumer package-store links to the canonical SafeFS runtime", async () => {
+  const execute = execFileSync.getMockImplementation()!;
+  execFileSync.mockImplementation((command, args, options) => {
+    const result = execute(command, args, options);
+    if (args[0] === "ci" || args.includes("--frozen-lockfile")) {
+      const modules = path.join(options.cwd, "node_modules");
+      const canonical = path.join(modules, "@poe-platform/safe-fs");
+      const stored = path.join(modules, ".bun/safe-fs/node_modules/@poe-platform/safe-fs");
+      vol.mkdirSync(path.dirname(stored), { recursive: true });
+      vol.renameSync(canonical, stored);
+      vol.symlinkSync(stored, canonical);
+    }
+    return result;
+  });
+  await expect(import("./verify-toolcraft-published-sdk-types.mjs")).resolves.toBeDefined();
+  expect(new Set(compiles.map(({ cwd }) => cwd)).size).toBe(4);
+});
 
 it("compiles installed producer and consumer declarations without checkout access", async () => {
   await import("./verify-toolcraft-published-sdk-types.mjs");

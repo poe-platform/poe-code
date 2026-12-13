@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -39,6 +39,17 @@ function install(cwd, installer) {
   } else {
     execFileSync("bun", ["install", "--lockfile-only", "--no-cache"], options);
     execFileSync("bun", ["install", "--frozen-lockfile", "--no-cache"], options);
+  }
+  // Public imports and declarations cannot reveal unused bundled filesystem cores.
+  const modules = path.join(cwd, "node_modules");
+  const canonicalFs = realpathSync(path.join(modules, "@poe-platform/safe-fs"));
+  for (const entry of readdirSync(modules, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || entry.name !== "package.json") continue;
+    const dependency = JSON.parse(readFileSync(path.join(entry.parentPath, entry.name), "utf8"));
+    if (dependency.name !== "@poe-platform/safe-fs" && dependency.name !== "@poe-code/safe-fs") continue;
+    if (realpathSync(entry.parentPath) !== canonicalFs) {
+      throw new Error("Duplicate SafeFS runtime: " + entry.parentPath);
+    }
   }
 }
 

@@ -28,6 +28,19 @@ async function convert(input: Uint8Array, route: Route) {
 // Selected fonts recorded from LibreOffice WASM 24.8.8.0, converter 2.7.2.
 for (const route of ["command", "file", "async", "sync"] as const)
 for (const [name, selected] of [
+  ["table-run-regions-next-b-plain", []],
+  ["table-run-regions-next-b-firstRow", [0,1]],
+  ["table-run-regions-next-b-lastRow", [6,7]],
+  ["table-run-regions-next-b-firstCol", [0,2,4,6]],
+  ["table-run-regions-next-b-lastCol", [1,3,5,7]],
+  ["table-run-regions-next-b-band1Horz", [0,1,4,5]],
+  ["table-run-regions-next-b-band2Horz", [2,3,6,7]],
+  ["table-run-regions-next-b-band1Vert", [0,2,4,6]],
+  ["table-run-regions-next-b-band2Vert", [1,3,5,7]],
+  ["table-run-regions-next-b-nwCell", [0]],
+  ["table-run-regions-next-b-neCell", [1]],
+  ["table-run-regions-next-b-swCell", [6]],
+  ["table-run-regions-next-b-seCell", [7]],
   ["table-text-style-next-b-plain", []],
   ["table-text-style-next-b-whole", [0,1,2,3,4,5,6,7]],
   ["table-text-style-next-b-firstRow", [0,1]],
@@ -55,10 +68,10 @@ it(`resolves table-style bold for ${name} (${route})`, async () => {
   });
 });
 
-function authored({base = '<w:rPr><w:b/></w:rPr>', derived = '', look = 'w:val="0620"', paragraph = '', run = '', definitions = '', defaults = '', text = 'Target', header = false} = {}) {
+function authored({base = '<w:rPr><w:b/></w:rPr>', derived = '', look = 'w:val="0620"', paragraph = '', run = '', definitions = '', defaults = '', text = 'Target', header = false, columns = 1, secondTable = false} = {}) {
   const p = (text: string, properties = '', runProperties = '') => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:rPr>${runProperties}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
   return createStoredZipArchive({
-    'word/document.xml': encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${p('Before')}<w:tbl><w:tblPr><w:tblStyle w:val="Derived"/><w:tblLook ${look}/></w:tblPr><w:tblGrid><w:gridCol w:w="1800"/></w:tblGrid>${[0,1,2].map(() => `<w:tr>${header ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}<w:tc>${p(text, paragraph, run)}</w:tc></w:tr>`).join('')}</w:tbl>${p('After')}</w:body></w:document>`),
+    'word/document.xml': encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${p('Before')}<w:tbl><w:tblPr><w:tblStyle w:val="Derived"/><w:tblLook ${look}/></w:tblPr><w:tblGrid>${Array.from({length: columns}, () => '<w:gridCol w:w="1800"/>').join('')}</w:tblGrid>${[0,1,2].map(() => `<w:tr>${header ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${Array.from({length: columns}, () => `<w:tc>${p(text, paragraph, run)}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>${secondTable ? `<w:tbl><w:tr><w:tc>${p('Other')}</w:tc></w:tr></w:tbl>` : ''}${p('After')}</w:body></w:document>`),
     'word/styles.xml': encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${defaults}<w:style w:type="table" w:styleId="Base">${base}</w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived}</w:style>${definitions}</w:styles>`)
   });
 }
@@ -102,10 +115,44 @@ for (const route of ['command', 'sync'] as const) {
   });
 }
 
+const regionBold = (region: string, value = "1") => `<w:tblStylePr w:type="${region}"><w:rPr><w:b w:val="${value}"/></w:rPr></w:tblStylePr>`;
+for (const route of ["command", "sync"] as const)
+for (const [label, options, selected] of [
+  ["inherited column", {base: regionBold("lastCol"), look: 'w:val="0700"'}, [1,3,5]],
+  ["derived conditional reset", {base: regionBold("lastCol"), derived: regionBold("lastCol", "0"), look: 'w:val="0700"'}, []],
+  ["conditional before whole", {derived: regionBold("lastCol", "0"), look: 'w:val="0700"'}, [0,2,4]],
+  ["wholeTable conditional", {base: regionBold("wholeTable")}, [0,1,2,3,4,5]],
+  ["conditional before seeded default", {base: regionBold("lastCol"), defaults: regularDefault, look: 'w:val="0700"'}, [1,3,5]],
+  ["column disabled", {base: regionBold("lastCol"), look: 'w:val="0600"'}, []],
+  ["column explicitly disabled", {base: regionBold("lastCol"), look: 'w:val="0700" w:lastColumn="0"'}, []],
+  ["last row disabled", {base: regionBold("lastRow"), look: 'w:val="0600"'}, []],
+  ["horizontal bands disabled", {base: regionBold("band1Horz") + regionBold("band2Horz"), look: 'w:val="0600"'}, []],
+  ["vertical bands disabled", {base: regionBold("band1Vert") + regionBold("band2Vert"), look: 'w:val="0600"'}, []],
+  ["corner requires both edges", {base: regionBold("seCell"), look: 'w:val="0640"'}, []],
+  ["corner before row and column", {base: regionBold("lastRow") + regionBold("lastCol") + regionBold("seCell", "0"), look: 'w:val="0740"'}, [1,3,4]],
+  ["row before column", {base: regionBold("lastRow", "0") + regionBold("lastCol"), look: 'w:val="0740"'}, [1,3]],
+  ["horizontal before vertical band", {base: regionBold("band1Vert") + regionBold("band1Horz", "0"), look: 'w:val="0000"'}, [2]],
+  ["regional direct reset", {base: regionBold("lastCol"), look: 'w:val="0700"', run: '<w:b w:val="0"/>'}, []],
+  ["regional paragraph reset", {base: regionBold("lastCol"), look: 'w:val="0700"', paragraph: '<w:pStyle w:val="P"/>', definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:b w:val="0"/></w:rPr></w:style>'}, []],
+  ["regional character reset", {base: regionBold("lastCol"), look: 'w:val="0700"', run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:b w:val="0"/></w:rPr></w:style>'}, []],
+  ["regional wrapping", {base: regionBold("lastCol"), look: 'w:val="0700"', text: 'Long words wrap over several lines'}, [1,3,5]]
+] as const)
+it(`resolves ${label} per cell (${route})`, async () => {
+  const pdf = await convert(authored({...options, columns: 2, secondTable: true}), route);
+  const glyphs = Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).evaluateDisplayList().glyphs).flat().filter(g => g.unicode !== ' ');
+  const text = ('text' in options ? options.text : 'Target').split(' ').join('');
+  assert.equal(glyphs.map(g => g.unicode).join(''), `Before${text.repeat(6)}OtherAfter`);
+  const expected = [['Before', false], ...Array.from({length: 6}, (_, cell) => [text, (selected as readonly number[]).includes(cell)] as const), ['OtherAfter', false]] as const;
+  let offset = 0;
+  for (const [value, bold] of expected) for (const _ of value) {
+    assert.equal(glyphs[offset++]?.fontName, bold ? 'Helvetica-Bold' : 'Helvetica', label);
+  }
+});
+
 for (const route of ["command", "file"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps table-style bold bounded and atomic on ${failure} (${route})`, async t => {
-  const input = authored();
+  const input = authored({base: regionBold("lastCol"), look: 'w:val="0700"', columns: 2});
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = new TextEncoder().encode("existing PDF");
   let painted = false, written = 0, largestRead = 0, largestWrite = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;

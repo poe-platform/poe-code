@@ -33,3 +33,14 @@ it.each(["fill", "clip", "stroke"])("preserves scaled cubic geometry when painti
     expect([...bitmap.data.slice(offset, offset + 3)]).toEqual([0, 0, 255]);
   }
 });
+
+it("streams subdivided points without resuming a generator at every recursion level", () => {
+  const prototype = Object.getPrototypeOf(Object.getPrototypeOf((function* () {})())) as Generator;
+  const next = prototype.next; let resumes = 0;
+  prototype.next = function (...args) { resumes++; return next.apply(this, args); };
+  let points: ReturnType<typeof flattenCubic>;
+  try { points = flattenCubic(0, 0, 0, 1000, 1000, 1000, 1000, 0); }
+  finally { prototype.next = next; }
+  expect(points.length).toBeGreaterThan(32);
+  expect(resumes).toBeLessThanOrEqual(points.length + 1);
+});

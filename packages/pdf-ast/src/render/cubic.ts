@@ -17,11 +17,11 @@ export function* flattenCubicPoints(
   x3: number, y3: number, x4: number, y4: number,
 ): Generator<readonly [number, number], void, void> {
   yield [x1, y1];
-  function* subdivide(
-    ax: number, ay: number, bx: number, by: number,
-    cx: number, cy: number, dx: number, dy: number, level: number,
-  ): Generator<readonly [number, number], void, void> {
-    if (level > 16) return;
+  // Depth-first traversal retains only the pending right halves (at most 17).
+  // Yield directly instead of relaying every point through nested generators.
+  const pending: number[] = [];
+  let ax = x1, ay = y1, bx = x2, by = y2, cx = x3, cy = y3, dx = x4, dy = y4, level = 0;
+  for (;;) {
     const abx = (ax + bx) / 2, aby = (ay + by) / 2;
     const bcx = (bx + cx) / 2, bcy = (by + cy) / 2;
     const cdx = (cx + dx) / 2, cdy = (cy + dy) / 2;
@@ -32,11 +32,12 @@ export function* flattenCubicPoints(
     const d2 = Math.abs((bx - dx) * chordY - (by - dy) * chordX);
     const d3 = Math.abs((cx - dx) * chordY - (cy - dy) * chordX);
     const significant2 = d2 > 1e-30, significant3 = d3 > 1e-30;
+    let flat = false;
     if (!significant2 && !significant3) {
       if (Math.abs(ax + cx - 2 * bx) + Math.abs(ay + cy - 2 * by) +
           Math.abs(bx + dx - 2 * cx) + Math.abs(by + dy - 2 * cy) <= 4) {
         yield [midx, midy];
-        return;
+        flat = true;
       }
     } else {
       // The upstream one-control-point and two-control-point cases share
@@ -44,13 +45,21 @@ export function* flattenCubicPoints(
       const distance = (significant2 ? d2 : 0) + (significant3 ? d3 : 0);
       if (distance * distance <= 0.25 * (chordX * chordX + chordY * chordY)) {
         yield [bcx, bcy];
-        return;
+        flat = true;
       }
     }
-    yield* subdivide(ax, ay, abx, aby, abcx, abcy, midx, midy, level + 1);
-    yield* subdivide(midx, midy, bcdx, bcdy, cdx, cdy, dx, dy, level + 1);
-  };
-  yield* subdivide(x1, y1, x2, y2, x3, y3, x4, y4, 0);
+    if (!flat && level < 16) {
+      pending.push(midx, midy, bcdx, bcdy, cdx, cdy, dx, dy, level + 1);
+      bx = abx; by = aby; cx = abcx; cy = abcy; dx = midx; dy = midy; level++;
+    } else {
+      if (!pending.length) break;
+      level = pending.pop()!;
+      dy = pending.pop()!; dx = pending.pop()!;
+      cy = pending.pop()!; cx = pending.pop()!;
+      by = pending.pop()!; bx = pending.pop()!;
+      ay = pending.pop()!; ax = pending.pop()!;
+    }
+  }
   yield [x4, y4];
 }
 

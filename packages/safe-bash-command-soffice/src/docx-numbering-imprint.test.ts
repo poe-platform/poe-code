@@ -120,7 +120,7 @@ function numbered(properties: string, inherited = "", suffix = "nothing", size =
 }
 
 const enabled = '<w:imprint/>', disabled = '<w:imprint w:val="0"/>';
-for (const route of routes) for (const suffix of ["space", "tab", "nothing"])
+for (const route of ["sync", "command"] as const) for (const suffix of ["space", "tab", "nothing"])
 it(`inherits and resets engraving without changing wrapped body geometry: ${suffix} (${route})`, async () => {
   const outputs = [];
   for (const [direct, inherited, override] of [[enabled, "", ""], ["", enabled, ""], [disabled, enabled, ""], [enabled, "", disabled], [disabled, "", ""], ["", "", ""], ['<w:imprint w:val="false"/>', enabled, ""], ['<w:imprint w:val="off"/>', enabled, ""]]) {

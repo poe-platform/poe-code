@@ -154,6 +154,17 @@ async function verifyInstalled(files, consumer, identities) {
       throw new Error(`${identity.name}: installed identity differs from verified public archive`);
     }
   }
+  // Bundled runtimes do not appear in npm's lockfile or necessarily in imports.
+  const modules = path.join(consumer, "node_modules");
+  const canonical = await files.realpath(path.join(modules, "@poe-platform/safe-fs"));
+  for (const entry of await files.readdir(modules, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || entry.name !== "package.json") continue;
+    const manifest = await readInstalledJson(files, path.join(entry.parentPath, entry.name));
+    if (manifest.name !== "@poe-platform/safe-fs" && manifest.name !== "@poe-code/safe-fs") continue;
+    if (await files.realpath(entry.parentPath) !== canonical) {
+      throw new Error(`Duplicate SafeFS runtime: ${entry.parentPath}`);
+    }
+  }
 }
 
 const importSmoke = `

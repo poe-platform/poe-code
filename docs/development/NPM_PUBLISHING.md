@@ -140,7 +140,9 @@ node scripts/verify-safe-publication.mjs --package safe-js \
 ```
 
 This repeats the archive, provenance, fresh-install, import and Cloudflare
-artifact gates without publishing anything. Do not dispatch another release
+artifact gates without publishing anything. Installed package manifests are
+also checked for duplicate SafeFS runtimes, including bundled copies absent
+from npm's lockfile. Do not dispatch another release
 or substitute the current branch tip or registry latest version. Keep consumer
 publication work pending until these checks succeed; an older workflow run
 remains failed even if this independent verification succeeds.

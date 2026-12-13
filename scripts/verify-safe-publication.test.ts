@@ -127,6 +127,11 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash") {
       }
       packages[`node_modules/${item.name}`] = { version: item.version, resolved: item.dist.tarball, integrity: item.dist.integrity };
     }
+    if (selectedPackage === "safe-js") {
+      const directory = join(options.cwd, "node_modules/@poe-platform/safe-fs");
+      await files.mkdir(directory, { recursive: true });
+      await files.writeFile(join(directory, "package.json"), JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.71" }));
+    }
     await files.writeFile(join(options.cwd, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages }));
   });
   const sleep = vi.fn(async () => {});
@@ -375,6 +380,43 @@ describe("public safe-package verification", () => {
     });
     await expect(context.verify()).rejects.toThrow("import failed");
     expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it.each([
+    ["safe-bash", "@poe-platform/safe-fs"],
+    ["safe-bash", "@poe-code/safe-fs"],
+    ["safe-js", "@poe-platform/safe-fs"],
+    ["safe-js", "@poe-code/safe-fs"]
+  ])("rejects a bundled %s filesystem copy identified as %s even when imports succeed", async (selectedPackage, name) => {
+    const context = fixture(false, selectedPackage);
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await install(command, args, options);
+      if (command !== "npm") return;
+      // Bundled package manifests are absent from npm's dependency lock.
+      const directory = join(options.cwd, "node_modules/@poe-platform", selectedPackage, "dist/node_modules/embedded-filesystem");
+      await context.files.mkdir(directory, { recursive: true });
+      await context.files.writeFile(join(directory, "package.json"), JSON.stringify({ name, version }));
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Duplicate SafeFS runtime");
+    expect(context.run).toHaveBeenCalledTimes(1);
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it.each(["safe-bash", "safe-js"])("accepts %s links to the canonical filesystem", async selectedPackage => {
+    const context = fixture(false, selectedPackage);
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await install(command, args, options);
+      if (command !== "npm") return;
+      const modules = join(options.cwd, "node_modules");
+      const directory = join(modules, "@poe-platform", selectedPackage, "dist/node_modules");
+      await context.files.mkdir(directory, { recursive: true });
+      await context.files.symlink(join(modules, "@poe-platform/safe-fs"), join(directory, "embedded-filesystem"));
+    });
+    await context.verify({ maxAttempts: 1 });
+    expect(context.run).toHaveBeenCalledTimes(2);
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 

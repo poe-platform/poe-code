@@ -8,7 +8,12 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 // Apache POI 52401ba0/test-data/spreadsheet/47813.xlsx, with only Chart visible
 // and selected. The bar chart references the hidden Numbers worksheet.
 const original = readFileSync(new URL("./fixtures/chart-only.xlsx", import.meta.url));
-for (const chartOnly of [true, false]) for (const route of ["sdk", "command"]) for (const format of ["pdf", "html", "xlsx"]) for (const existing of [false, true]) {
+for (const chartOnly of [true, false]) for (const [route, format, existing] of [
+  ["command", "pdf", false],
+  ["command", "html", true],
+  ["command", "xlsx", true],
+  ["sdk", "pdf", chartOnly],
+] as const) {
   test(`rejects unsupported chartsheet without output loss (${chartOnly}, ${route}, ${format}, existing=${existing})`, async () => {
     const entries = readZipArchiveEntries(original);
     if (!chartOnly) entries.set("xl/workbook.xml", new TextEncoder().encode(

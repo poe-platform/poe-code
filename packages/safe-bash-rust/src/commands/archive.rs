@@ -3456,6 +3456,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
     #[derive(PartialEq)]
     enum Overwrite {
         Replace,
+        PreserveIdentity,
         Skip,
         Keep,
     }
@@ -4073,7 +4074,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                     "--recursion" => recursion = true,
                     "--skip-old-files" => overwrite = Overwrite::Skip,
                     "--keep-old-files" => overwrite = Overwrite::Keep,
-                    "--overwrite" => overwrite = Overwrite::Replace,
+                    "--overwrite" => overwrite = Overwrite::PreserveIdentity,
                     "--exclude-caches" => exclude_caches = true,
                     "--show-transformed-names" | "--show-stored-names" => show_transformed = true,
                     "--dereference" => dereference = true,
@@ -5344,7 +5345,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             if let Some(st) = &existing
                 && !(is_dir_entry && st.kind == Directory)
             {
-                if overwrite != Overwrite::Replace {
+                if matches!(overwrite, Overwrite::Keep | Overwrite::Skip) {
                     if overwrite == Overwrite::Keep {
                         stderr.push_str(&format!(
                             "tar: {}: Cannot open: File exists\n",
@@ -5417,6 +5418,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                             let options = FusePublicationOptions {
                                 mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &stamp.ancestors, ..Default::default() },
                                 expected: stamp.expected_revision()?,
+                                preserve_identity: overwrite == Overwrite::PreserveIdentity && existing.as_ref().is_some_and(|st| st.kind == File),
                                 mode: Some(entry.mode & permission_mask), atime_ns: times.0.and_then(milliseconds_to_nanoseconds), mtime_ns: times.1.and_then(milliseconds_to_nanoseconds),
                                 max_bytes: Some(entry.content.len() as u64), ..Default::default()
                             };

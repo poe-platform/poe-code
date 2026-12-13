@@ -1,3 +1,4 @@
+import "./tar-overwrite.wasm.test.mjs";
 import "./cp-backup-hardlinks.wasm.test.mjs";
 import "./cp-backup-source-alias.wasm.test.mjs";
 import "./mv-hardlink-revisions.wasm.test.mjs";

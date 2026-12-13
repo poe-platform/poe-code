@@ -103,6 +103,19 @@ it.each(["string", "hex-string", "comment", "whitespace"])("scans resident %s by
   expect(calls).toBeLessThan(512);
 });
 
+it("decodes resident octal escapes without per-digit generator dispatch", () => {
+  const lexer = new CosByteLexer(new TextEncoder().encode("(" + "\\123\\4\\56".repeat(1000) + ")"));
+  const prototype = Object.getPrototypeOf(Object.getPrototypeOf((function* () {})())) as Generator;
+  const next = prototype.next;
+  let calls = 0;
+  prototype.next = function (...args) { calls++; return next.apply(this, args); };
+  let token: CosToken | undefined;
+  try { token = lexer.nextToken(); }
+  finally { prototype.next = next; }
+  expect(token).toMatchObject({ kind: "string", bytes: Uint8Array.from({ length: 3000 }, (_, i) => [83, 4, 46][i % 3]!) });
+  expect(calls).toBeLessThan(32);
+});
+
 it("reads short resident numbers without repeatedly entering byte generators", () => {
   const lexer = new CosByteLexer(new TextEncoder().encode("12 ".repeat(1000)));
   const prototype = Object.getPrototypeOf(Object.getPrototypeOf((function* () {})())) as Generator;

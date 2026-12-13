@@ -545,19 +545,11 @@ class CosLexerState {
           // line continuation
         } else if (esc >= 0x30 && esc <= 0x37) {
           let oct = esc - 0x30;
-          if (
-            this.pos < this.end &&
-            (yield* this.byte(this.pos))! >= 0x30 &&
-            (yield* this.byte(this.pos))! <= 0x37
-          ) {
-            oct = (oct << 3) | ((yield* this.byte(this.pos++))! - 0x30);
-            if (
-              this.pos < this.end &&
-              (yield* this.byte(this.pos))! >= 0x30 &&
-              (yield* this.byte(this.pos))! <= 0x37
-            ) {
-              oct = (oct << 3) | ((yield* this.byte(this.pos++))! - 0x30);
-            }
+          for (let digits = 1; digits < 3 && this.pos < this.end; digits++) {
+            const digit = this.window[this.pos - this.windowStart] ?? (yield* this.byte(this.pos))!;
+            if (digit < 0x30 || digit > 0x37) break;
+            oct = (oct << 3) | (digit - 0x30);
+            this.pos++;
           }
           output = oct & 0xff;
         } else {

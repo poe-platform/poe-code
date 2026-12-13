@@ -188,7 +188,7 @@ impl OverlayFuse {
             let whiteout = self.prepare_whiteout(parent, name, directory, &mut observed, &controls)?;
             let guards = FuseMutationOptions { observations: &observed, ..guards };
             self.observations(&guards)?;
-            let (upper, _) = self.copy_up(parent.id, &controls, &guards).await?;
+            let (upper, _) = self.copy_up(parent.id, &controls, &guards, None).await?;
             let mut observations = self.observations(&guards)?;
             {
                 let mut state = self.shared.state.lock().unwrap();

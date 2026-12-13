@@ -141,15 +141,15 @@ impl OverlayFuse {
                     }, &FuseMutationOptions { operation: controls.clone(), ..Default::default() }).await?;
                     Some(copy_up::Source {
                         fs: self, ino: lower, fh, options: controls.clone(), revision: entry.stat.revision.clone().unwrap(),
-                        size: entry.stat.metadata.size, offset: 0, closed: false,
+                        size: entry.stat.metadata.size, limit: None, offset: 0, closed: false,
                     })
                 } else { None };
                 let link_target = if source_node.upper.is_none() && entry.stat.metadata.kind == VfsEntryKind::Symlink {
                     Some(self.shared.layers[1].readlink(source_node.lower.unwrap(), &controls)?)
                 } else { None };
-                let (upper_target, _) = self.copy_up(destination.id, &controls, &guards).await?;
+                let (upper_target, _) = self.copy_up(destination.id, &controls, &guards, None).await?;
                 let upper_origin = if source_node.upper.is_some() {
-                    Some(self.copy_up(parent.id, &controls, &guards).await?.0)
+                    Some(self.copy_up(parent.id, &controls, &guards, None).await?.0)
                 } else { None };
                 let observations = self.observations(&guards)?;
                 let upper_source = if let Some(upper_source) = source_node.upper {

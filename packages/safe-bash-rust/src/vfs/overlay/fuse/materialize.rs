@@ -171,7 +171,7 @@ impl OverlayFuse {
                 observations,
                 ..*guards
             };
-            self.copy_up(ino.id, controls, &guarded).await?;
+            self.copy_up(ino.id, controls, &guarded, None).await?;
             if stat.metadata.kind != VfsEntryKind::Directory || node.lower.is_none() {
                 continue;
             }

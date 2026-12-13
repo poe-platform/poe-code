@@ -90,9 +90,9 @@ impl OverlayFuse {
             let guards = FuseMutationOptions { observations: &observations, ..guards };
             self.observations(&guards)?;
             let copied_revision = if let Some((_, entry)) = &existing {
-                self.copy_up(entry.ino.id, &controls, &guards).await?.1
+                self.copy_up(entry.ino.id, &controls, &guards, None).await?.1
             } else { None };
-            let (upper, _) = self.copy_up(parent.id, &controls, &guards).await?;
+            let (upper, _) = self.copy_up(parent.id, &controls, &guards, None).await?;
             let expected = match &options.expected {
                 FuseExpected::Any => FuseExpected::Any,
                 FuseExpected::Absent => FuseExpected::Absent,
@@ -170,7 +170,7 @@ impl OverlayFuse {
                 let mut state = self.shared.state.lock().unwrap();
                 (state.allocate()?, state.allocate()?)
             };
-            let (upper, _) = self.copy_up(parent.id, &controls, &Default::default()).await?;
+            let (upper, _) = self.copy_up(parent.id, &controls, &Default::default(), None).await?;
             let created = self.shared.layers[0].create_anonymous(upper, mode, &controls).await?;
             if let Err(reason) = controls.check() {
                 self.record(self.shared.layers[0].release(created.entry.ino, created.fh, &FuseReleaseOptions { discard: true }));

@@ -5,6 +5,66 @@ import { createOverlayFuseFileSystem } from "../../safe-fs/src/fs/overlay/index.
 import { writeFuseFile, readFuseFile } from "../../safe-fs/src/fs/fuse-runtime.js";
 const bytes = (value: string) => new TextEncoder().encode(value);
 
+test("overlay resize copies only the retained prefix within upper limits", async () => {
+  for (const size of [0, 3, 65537, 131075]) {
+    const payload = new Uint8Array(131073).fill(42);
+    const lower = createMemoryFuseFileSystem();
+    await writeFuseFile(lower, "/file", payload);
+    const upper = createMemoryFuseFileSystem({ maxFileBytes: size });
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    const reads: Array<{ offset: bigint; length: number }> = [];
+    const read = lower.read;
+    lower.read = (ino, fh, offset, length, options) => {
+      reads.push({ offset, length });
+      return read(ino, fh, offset, length, options);
+    };
+    try {
+      const file = await fs.lookup(fs.root, bytes("file"));
+      await fs.setattr!(file.ino, { size: BigInt(size) });
+      const copied = Math.min(size, payload.length);
+      if (size < payload.length) {
+        assert.equal(reads.reduce((sum, { length }) => sum + length, 0), copied);
+        assert.ok(reads.every(({ offset, length }) => offset + BigInt(length) <= BigInt(copied)));
+      }
+      const expected = new Uint8Array(size);
+      expected.set(payload.subarray(0, copied));
+      assert.deepEqual(await readFuseFile(fs, "/file"), expected);
+      assert.deepEqual(await readFuseFile(lower, "/file"), payload);
+      await fs.forget(file.ino, 1);
+    } finally { await fs.destroy(); await upper.destroy(); await lower.destroy(); }
+  }
+});
+
+test("overlay resize rejects a changed source even when discarding its suffix", async () => {
+  for (const size of [0n, 3n]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    await writeFuseFile(lower, "/file", bytes("original"));
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    const open = lower.open, read = lower.read;
+    const writer = { ...lower };
+    let changed = false, releases = 0;
+    const release = lower.release;
+    lower.release = async (...args) => { releases++; await release(...args); };
+    lower.open = async (...args) => {
+      const fh = await open(...args);
+      if (size === 0n && !changed) { changed = true; await writeFuseFile(writer, "/file", bytes("changed")); }
+      return fh;
+    };
+    lower.read = async (...args) => {
+      if (size !== 0n && !changed) { changed = true; await writeFuseFile(writer, "/file", bytes("changed")); }
+      return read(...args);
+    };
+    try {
+      const file = await fs.lookup(fs.root, bytes("file"));
+      await assert.rejects(fs.setattr!(file.ino, { size }), { code: "EAGAIN" });
+      await assert.rejects(upper.lookup(upper.root, bytes("file")), { code: "ENOENT" });
+      assert.equal(releases, 1);
+      assert.deepEqual(await readFuseFile(fs, "/file"), bytes("changed"));
+      await fs.forget(file.ino, 1);
+    } finally { await fs.destroy(); await upper.destroy(); await lower.destroy(); }
+  }
+});
+
 test("overlay merges directories and reuses retained lookup identity", async () => {
   const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
   for (const layer of [lower, upper]) {

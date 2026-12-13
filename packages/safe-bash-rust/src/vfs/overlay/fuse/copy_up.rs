@@ -23,6 +23,7 @@ pub(super) struct Source<'a> {
     pub(super) options: FuseOptions<'a>,
     pub(super) revision: FuseRevision,
     pub(super) size: u64,
+    pub(super) limit: Option<u64>,
     pub(super) offset: u64,
     pub(super) closed: bool,
 }
@@ -39,9 +40,14 @@ impl FuseByteSource for Source<'_> {
         let next = (|| {
             self.options.check()?;
             let remaining = self.size.saturating_sub(self.offset);
-            let maximum = remaining.saturating_add(1).min(65_536) as usize;
-            let bytes =
-                self.fs.shared.layers[1].read(self.ino, self.fh, self.offset, maximum, &self.options)?;
+            let maximum = remaining.saturating_add(1)
+                .min(self.limit.map_or(u64::MAX, |limit| limit.saturating_sub(self.offset)))
+                .min(65_536) as usize;
+            // A resize only copies its surviving prefix. Still validate the
+            // retained source revision before publishing, including at size zero.
+            let bytes = if maximum == 0 { Vec::new() } else {
+                self.fs.shared.layers[1].read(self.ino, self.fh, self.offset, maximum, &self.options)?
+            };
             if bytes.len() > maximum {
                 return Err("EIO: oversized overlay source read".into());
             }
@@ -49,7 +55,7 @@ impl FuseByteSource for Source<'_> {
                 self.fs.shared.layers[1].getattr(self.ino, Some(self.fh), &FuseGetattrOptions {
                     operation: self.options.clone(), expected: Some(self.revision.clone()),
                 })?;
-                if self.offset != self.size {
+                if self.offset != self.size.min(self.limit.unwrap_or(self.size)) {
                     return Err("EAGAIN: overlay copy-up source changed".into());
                 }
                 return Ok(None);
@@ -116,6 +122,7 @@ impl OverlayFuse {
         id: u64,
         options: &'a FuseOptions<'a>,
         guards: &'a FuseMutationOptions<'a>,
+        size: Option<u64>,
     ) -> FuseFuture<'a, (FuseInode, Option<FuseRevision>)> {
         Box::pin(async move {
             options.check()?;
@@ -161,7 +168,7 @@ impl OverlayFuse {
                     .await?;
                 let mut source = Source {
                     fs: self, ino: lower, fh, options: options.clone(), revision,
-                    size: before.metadata.size, offset: 0, closed: false,
+                    size: before.metadata.size, limit: size, offset: 0, closed: false,
                 };
                 let stat = self.shared.layers[1].getattr(lower, Some(fh), &FuseGetattrOptions {
                     operation: options.clone(), expected: None,
@@ -185,12 +192,12 @@ impl OverlayFuse {
                     ..Default::default()
                 },
             )?;
-            let (upper_parent, _) = self.copy_up(parent, options, guards).await?;
+            let (upper_parent, _) = self.copy_up(parent, options, guards, None).await?;
             let observations = self.observations(guards)?;
             let copied = match before.metadata.kind {
                 VfsEntryKind::File => {
                     let source = source.unwrap();
-                    let size = source.size;
+                    let size = source.size.min(source.limit.unwrap_or(source.size));
                     self.shared.layers[0]
                         .publish(
                             upper_parent,

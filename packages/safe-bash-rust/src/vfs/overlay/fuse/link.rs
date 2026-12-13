@@ -102,8 +102,8 @@ impl OverlayFuse {
                 };
                 self.origin_destination(origin, &destination)?;
             }
-            let (upper_source, copied) = self.copy_up(ino.id, &controls, &guards).await?;
-            let (upper_parent, _) = self.copy_up(parent.id, &controls, &guards).await?;
+            let (upper_source, copied) = self.copy_up(ino.id, &controls, &guards, None).await?;
+            let (upper_parent, _) = self.copy_up(parent.id, &controls, &guards, None).await?;
             let expected = match &options.expected {
                 FuseExpected::Revision(revision) if original_upper.is_some() => FuseExpected::Revision(revision.clone()),
                 FuseExpected::Revision(_) if existing.as_ref().is_some_and(|(_, entry)| entry.ino == ino) => FuseExpected::Revision(copied.ok_or("ENOTSUP: overlay copied revision unavailable")?),

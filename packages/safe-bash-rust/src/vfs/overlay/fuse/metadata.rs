@@ -73,7 +73,7 @@ impl OverlayFuse {
             self.shared.state.lock().unwrap().copying = attributes.size.is_some();
             let copying = materialize::Copying(self);
             let result = async {
-                let (upper, copied_revision) = self.copy_up(ino.id, &controls, &guards).await?;
+                let (upper, copied_revision) = self.copy_up(ino.id, &controls, &guards, attributes.size).await?;
                 let expected = if options.expected.is_some() && layer == 1 {
                     Some(copied_revision.ok_or("ENOTSUP: overlay upper revisions unavailable")?)
                 } else {

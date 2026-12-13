@@ -640,6 +640,7 @@ struct CallbackFs {
     delegate_unlink: bool,
     special: Option<(safe_bash_rust::vfs::VfsEntryKind, u32)>,
     pages: std::sync::atomic::AtomicUsize,
+    reads: std::sync::Mutex<Vec<(u64, usize)>>,
 }
 impl CallbackFs {
     fn new(inner: safe_bash_rust::vfs::memory::MemoryFuse) -> Self {
@@ -653,6 +654,7 @@ impl CallbackFs {
             delegate_unlink: false,
             special: None,
             pages: Default::default(),
+            reads: Default::default(),
         }
     }
     fn describe(&self, mut stat: FuseStat) -> FuseStat {
@@ -738,6 +740,7 @@ impl FuseFileSystem for CallbackFs {
         size: usize,
         options: &FuseOptions<'_>,
     ) -> Result<Vec<u8>, String> {
+        self.reads.lock().unwrap().push((offset, size));
         self.call("read");
         self.inner.read(ino, fh, offset, size, options)
     }
@@ -1473,6 +1476,62 @@ fn overlay_setattr_copies_lower_and_keeps_old_reader_and_identity() {
     assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/file", &Default::default())).unwrap(), b"original");
     let same = fs.lookup(fs.root(), b"file", &Default::default()).unwrap(); assert_eq!(file.ino, same.ino);
     fs.release(file.ino, fh, &Default::default()).unwrap(); fs.forget(file.ino, 2).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_resize_copies_only_the_retained_prefix_within_upper_limits() {
+    for size in [0, 3, 65_537, 131_075] {
+        let payload = vec![42; 131_073];
+        let lower = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+        seed(&lower.inner, b"/file", &payload);
+        let upper = Arc::new(MemoryVfs::with_limits(safe_bash_rust::vfs::memory::MemoryVfsLimits {
+            max_file_bytes: size,
+            ..Default::default()
+        }).unwrap().fuse());
+        let fs = OverlayFuse::new(lower.clone(), upper).unwrap();
+        let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+        let result = block_on(fs.setattr(file.ino, &FuseAttributes {
+            size: Some(size as u64), ..Default::default()
+        }, None, &Default::default()));
+        assert!(result.is_ok(), "resize to {size}: {result:?}");
+        let copied = size.min(payload.len());
+        let reads = lower.reads.lock().unwrap().clone();
+        if size < payload.len() {
+            assert_eq!(reads.iter().map(|(_, length)| length).sum::<usize>(), copied);
+            assert!(reads.iter().all(|(offset, length)| *offset as usize + length <= copied));
+        }
+        assert_eq!(lower.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
+        let mut expected = payload.clone();
+        expected.resize(size, 0);
+        assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), expected);
+        assert_eq!(block_on(read_fuse_file(&lower.inner, b"/file", &Default::default())).unwrap(), payload);
+        fs.forget(file.ino, 1).unwrap();
+        block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn overlay_resize_rejects_a_changed_source_even_when_discarding_its_suffix() {
+    for size in [0, 3] {
+        let lower = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+        seed(&lower.inner, b"/file", b"original");
+        let upper = Arc::new(MemoryVfs::new().fuse());
+        let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+        let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+        let writer = lower.clone();
+        lower.on(if size == 0 { "opened" } else { "read" }, move || {
+            seed(&writer.inner, b"/file", b"changed");
+        });
+        let error = block_on(fs.setattr(file.ino, &FuseAttributes {
+            size: Some(size), ..Default::default()
+        }, None, &Default::default())).unwrap_err();
+        assert!(error.starts_with("EAGAIN:"), "{error}");
+        assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        assert_eq!(lower.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
+        assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"changed");
+        fs.forget(file.ino, 1).unwrap();
+        block_on(fs.destroy()).unwrap();
+    }
 }
 
 #[test]

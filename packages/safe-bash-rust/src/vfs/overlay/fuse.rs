@@ -1256,7 +1256,7 @@ impl FuseFileSystem for OverlayFuse {
                     }
                 }
                 let (layer, backing) = if open.access.writable() {
-                    (0, self.copy_up(ino.id, &controls, &guards).await?.0)
+                    (0, self.copy_up(ino.id, &controls, &guards, None).await?.0)
                 } else {
                     node.selected()
                 };

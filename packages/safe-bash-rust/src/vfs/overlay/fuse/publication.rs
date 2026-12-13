@@ -265,14 +265,14 @@ impl OverlayFuse {
             let needs_copy = (options.preserve_identity || options.backup.is_some()) && original_upper.is_none();
             self.shared.state.lock().unwrap().copying = true;
             let copying = super::materialize::Copying(self);
-            let (upper, _) = self.copy_up(parent.id, &controls, &guards).await?;
+            let (upper, _) = self.copy_up(parent.id, &controls, &guards, None).await?;
             let copied_revision = if needs_copy {
-                self.copy_up(existing.as_ref().unwrap().1.ino.id, &controls, &guards).await?.1
+                self.copy_up(existing.as_ref().unwrap().1.ino.id, &controls, &guards, None).await?.1
             } else { None };
             // Pin an upper parent even for a lower-only source. Its absence in the
             // upper layer must still hold when the backing publication commits.
             for binding in options.remove {
-                self.copy_up(binding.parent.id, &controls, &guards).await?;
+                self.copy_up(binding.parent.id, &controls, &guards, None).await?;
             }
             let mapped_remove: Vec<_> = {
                 let state = self.shared.state.lock().unwrap();

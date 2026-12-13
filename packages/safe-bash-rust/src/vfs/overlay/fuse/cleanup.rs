@@ -270,8 +270,8 @@ impl OverlayFuse {
             };
             // A lease owns the visible tree without copying its contents: the
             // upper removal plus a conservative marker hides the borrowed lower.
-            let (upper, _) = self.copy_up(ino.id, &controls, &guards).await?;
-            let (upper_parent, _) = self.copy_up(parent.id, &controls, &guards).await?;
+            let (upper, _) = self.copy_up(ino.id, &controls, &guards, None).await?;
+            let (upper_parent, _) = self.copy_up(parent.id, &controls, &guards, None).await?;
             let observations = self.observations(&guards)?;
             let ancestors = [FuseAncestorBinding {
                 parent: upper_parent,

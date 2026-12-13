@@ -309,9 +309,15 @@ fn attachments_are_removed_by_key_and_failed_removals_preserve_destination() {
             .exit_code,
         0
     );
+    // Native QPDF 12.4.2 retains an empty EmbeddedFiles tree after removal.
+    let listing = shell.exec("qpdf out --list-attachments").unwrap();
     assert_eq!(
-        shell.exec("qpdf out --list-attachments").unwrap().stdout,
-        "out has no embedded files\n"
+        (
+            listing.exit_code,
+            listing.stdout.as_str(),
+            listing.stderr.as_str()
+        ),
+        (0, "", "")
     );
 }
 

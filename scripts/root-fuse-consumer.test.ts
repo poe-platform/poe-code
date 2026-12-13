@@ -13,6 +13,40 @@ it("uses the root shell with the canonical filesystem and retains caller ownersh
 });
 
 it.each([
+  ["range", "FUSE stream range start"],
+  ["cancellation", "FUSE stream must preserve cancellation identity"],
+  ["cleanup", "FUSE stream early return must release its handle"],
+  ["backpressure", "FUSE stream must preserve backpressure"]
+] as const)(
+  "rejects installed streaming that loses %s", async (failure, message) => {
+    vi.doMock("poe-code/safe-fs/core", async importOriginal => {
+      const original = await importOriginal<typeof import("poe-code/safe-fs/core")>();
+      return {
+        ...original,
+        readFuseFileStream(...args: Parameters<typeof original.readFuseFileStream>) {
+          const [fs, path, options] = args;
+          const stream = original.readFuseFileStream(fs, path, {
+            ...options,
+            ...(failure === "range" ? { start: 0 } : {}),
+            ...(failure === "cancellation" ? { signal: undefined } : {})
+          });
+          if (failure === "cleanup") stream.return = async value => ({ done: true, value });
+          if (failure === "backpressure") {
+            return (async function* () {
+              const chunks = [];
+              for await (const chunk of stream) chunks.push(chunk);
+              yield* chunks;
+            })();
+          }
+          return stream;
+        }
+      };
+    });
+    await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow(message);
+  }
+);
+
+it.each([
   ["rm /remove-file", "Ordinary rm must remove"],
   ["rm -rf /remove-directory", "Ordinary rm must remove"],
   ["trash-put /trash-file", "Explicit trash must invoke"]

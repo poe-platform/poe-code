@@ -5,6 +5,7 @@ import {
   getFuseRuntimeIdentity,
   mkdirFusePath,
   readFuseFile,
+  readFuseFileStream,
   removeFusePath,
   renameFusePath,
   toByteSource,
@@ -33,6 +34,63 @@ try {
   await renameFusePath(fs, "/before", "/after");
   if (new TextDecoder().decode(await publicRead(publicFs, "/after")) !== "FUSE consumer") {
     throw new Error("Public SafeFS could not read the root consumer's renamed file");
+  }
+  // Observe the installed runtime's actual reads and handle cleanup, so a
+  // buffered implementation cannot pass by returning the right final bytes.
+  const read = publicFs.read;
+  const release = publicFs.release;
+  const reads: number[] = [];
+  let releases = 0;
+  publicFs.read = (...args) => {
+    reads.push(args[3]);
+    return read.call(publicFs, ...args);
+  };
+  publicFs.release = (...args) => {
+    releases++;
+    return release.call(publicFs, ...args);
+  };
+  try {
+    const stream = readFuseFileStream(publicFs, "/after", { start: 1, endExclusive: 5, chunkSize: 2 });
+    try {
+      assert.deepEqual(reads, [], "FUSE stream must acquire lazily");
+      assert.deepEqual((await stream.next()).value, new TextEncoder().encode("US"), "FUSE stream range start");
+      assert.deepEqual(reads, [2], "FUSE stream must preserve backpressure");
+      await writeFuseFile(publicFs, "/after", new TextEncoder().encode("changed"));
+      assert.deepEqual((await stream.next()).value, new TextEncoder().encode("E "), "FUSE snapshot must remain stable during streaming");
+      assert.equal((await stream.next()).done, true, "FUSE stream range end");
+      assert.deepEqual(reads, [2, 2], "FUSE stream must bound positioned reads");
+    } finally {
+      await stream.return(undefined);
+    }
+    await writeFuseFile(publicFs, "/after", new TextEncoder().encode("FUSE consumer"));
+
+    const early = readFuseFileStream(publicFs, "/after", { chunkSize: 2 });
+    let beforeRelease = releases;
+    try {
+      assert.deepEqual((await early.next()).value, new TextEncoder().encode("FU"));
+      beforeRelease = releases;
+    } finally {
+      await early.return(undefined);
+    }
+    assert.equal(releases, beforeRelease + 1, "FUSE stream early return must release its handle");
+
+    const controller = new AbortController();
+    const reason = new Error("cancel installed streaming read");
+    const canceled = readFuseFileStream(publicFs, "/after", { chunkSize: 2, signal: controller.signal });
+    try {
+      assert.deepEqual((await canceled.next()).value, new TextEncoder().encode("FU"));
+      const beforeRead = reads.length;
+      beforeRelease = releases;
+      controller.abort(reason);
+      await assert.rejects(canceled.next(), error => error === reason, "FUSE stream must preserve cancellation identity");
+      assert.equal(reads.length, beforeRead, "Canceled FUSE stream must not read again");
+      assert.equal(releases, beforeRelease + 1, "Canceled FUSE stream must release its handle");
+    } finally {
+      await canceled.return(undefined);
+    }
+  } finally {
+    publicFs.read = read;
+    publicFs.release = release;
   }
   await writeFuseFile(publicFs, "/config.json", new TextEncoder().encode(JSON.stringify({
     consumer: { value: "FUSE consumer" }

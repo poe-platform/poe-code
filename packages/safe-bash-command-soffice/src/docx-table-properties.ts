@@ -37,6 +37,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     let fill: string | undefined, resolvedFill = false;
     let bold: XmlElement | undefined, firstRowBold: XmlElement | undefined;
     let italic: XmlElement | undefined, firstRowItalic: XmlElement | undefined;
+    let strike: XmlElement | undefined, firstRowStrike: XmlElement | undefined;
     let color: XmlElement | undefined, firstRowColor: XmlElement | undefined;
     let size: XmlElement | undefined, firstRowSize: XmlElement | undefined;
     let firstRowShading: XmlElement | undefined, lastRowShading: XmlElement | undefined, firstColumnShading: XmlElement | undefined, lastColumnShading: XmlElement | undefined, look = child(properties, "tblLook");
@@ -59,8 +60,10 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       if (justification) justifications[0] ??= attribute(justification, "val") ?? "";
       bold ??= child(child(style, "rPr"), "b");
       italic ??= child(child(style, "rPr"), "i");
+      strike ??= child(child(style, "rPr"), "strike");
       firstRowBold ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "b");
       firstRowItalic ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "i");
+      firstRowStrike ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "strike");
       size ??= child(child(style, "rPr"), "sz");
       firstRowSize ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "sz");
       color ??= child(child(style, "rPr"), "color");
@@ -98,6 +101,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const rows = table.children.filter(child => child.localName === "tr");
     const bolds: (boolean | undefined)[] = [];
     const italics: (boolean | undefined)[] = [];
+    const strikes: (boolean | undefined)[] = [];
     const colors: (XmlElement | undefined)[] = [], sizes: (XmlElement | undefined)[] = [];
     const paragraphAlignments: (string | undefined)[][] = [];
     const fills = rows.map((row, index) => {
@@ -106,8 +110,10 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       const selected = index === 0 ? firstRow : index < rows.length - 1 && isHeader;
       const selectedBold = selected ? firstRowBold ?? bold : bold;
       const selectedItalic = selected ? firstRowItalic ?? italic : italic;
+      const selectedStrike = selected ? firstRowStrike ?? strike : strike;
       bolds.push(selectedBold ? [undefined, "1", "true", "on"].includes(attribute(selectedBold, "val")) : undefined);
       italics.push(selectedItalic ? [undefined, "1", "true", "on"].includes(attribute(selectedItalic, "val")) : undefined);
+      strikes.push(selectedStrike ? [undefined, "1", "true", "on"].includes(attribute(selectedStrike, "val")) : undefined);
       colors.push(selected ? firstRowColor ?? color : color);
       sizes.push(selected ? firstRowSize ?? size : size);
       const band = docxHorizontalBand(mask, index, index === rows.length - 1, isHeader);
@@ -126,7 +132,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     // Writer defaults the table border distance to 0.19 cm when no margin is authored.
     const halfBorder = border ? (docxTableBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"))?.width ?? 0) / 2 : 0;
     const offset = compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(docxCellMargin(attribute(margin, "w"), 190 * 72 / 2540), halfBorder) : halfBorder;
-    return {italics, paragraphAlignments, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), direction: attribute(direction, "val"), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
+    return {strikes, italics, paragraphAlignments, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), direction: attribute(direction, "val"), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
       indent: alignment === "center" || alignment === "right" || alignment === "end" ? 0 : docxTableIndent(attribute(indentation, "w"), attribute(indentation, "type")) + offset};
   };
 }

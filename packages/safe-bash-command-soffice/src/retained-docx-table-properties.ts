@@ -14,7 +14,7 @@ import { docxShading } from "./docx-shading.js";
 export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, settings?: OfficeXml) {
   const colors = new IntegerTable(storage), sizes = new IntegerTable(storage);
   const directions = new IntegerTable(storage), bidiVisuals = new IntegerTable(storage);
-  const borders = new IntegerTable(storage), bolds = new IntegerTable(storage), italics = new IntegerTable(storage);
+  const borders = new IntegerTable(storage), bolds = new IntegerTable(storage), italics = new IntegerTable(storage), strikes = new IntegerTable(storage);
   const alignments = new IntegerTable(storage), paragraphAlignments = new IntegerTable(storage);
   const cellMargins = new IntegerTable(storage);
   const fills = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
@@ -153,6 +153,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     const justifications: (string | undefined)[] = [];
     let bold: boolean | undefined, firstRowBold: boolean | undefined;
     let italic: boolean | undefined, firstRowItalic: boolean | undefined;
+    let strike: boolean | undefined, firstRowStrike: boolean | undefined;
     let color: OfficeElement | undefined, firstRowColor: OfficeElement | undefined;
     let size: OfficeElement | undefined, firstRowSize: OfficeElement | undefined;
     let fill: OfficeElement | undefined, firstRowShading: OfficeElement | undefined, lastRowShading: OfficeElement | undefined, firstColumnShading: OfficeElement | undefined, lastColumnShading: OfficeElement | undefined, resolvedDirection = false;
@@ -164,6 +165,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       fill ??= await shading(styles, style);
       bold ??= await toggleProperty(styles, style, "b");
       italic ??= await toggleProperty(styles, style, "i");
+      strike ??= await toggleProperty(styles, style, "strike");
       for await (const conditional of styles.elements(style.open + 1, style.end, ["tblStylePr"])) {
         const type = await value(styles, conditional, "type");
         const region = docxTableJustificationRegions.indexOf(type ?? "");
@@ -173,6 +175,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         }
         if (type === "firstRow") firstRowBold ??= await toggleProperty(styles, conditional, "b");
         if (type === "firstRow") firstRowItalic ??= await toggleProperty(styles, conditional, "i");
+        if (type === "firstRow") firstRowStrike ??= await toggleProperty(styles, conditional, "strike");
         if (type === "firstRow") {
           firstRowColor ??= await runProperty(styles, conditional, "color");
           firstRowSize ??= await runProperty(styles, conditional, "sz");
@@ -213,7 +216,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       style = await lookup(styles, style, "basedOn");
     }
     if (fill && styles) await fills.set(BigInt(table.first), await shadingFill(styles, fill));
-    if ((italic !== undefined || firstRowItalic !== undefined || justifications.length || size || firstRowSize || color || firstRowColor || bold !== undefined || firstRowBold !== undefined || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length) && styles) {
+    if ((strike !== undefined || firstRowStrike !== undefined || italic !== undefined || firstRowItalic !== undefined || justifications.length || size || firstRowSize || color || firstRowColor || bold !== undefined || firstRowBold !== undefined || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length) && styles) {
       const rows = xml.elements(table.open + 1, table.end, ["tr"]);
       const bandFills: bigint[] = [], columnFills: bigint[] = [];
       let index = 0, firstRowFill: bigint | undefined, firstColumnFill: bigint | undefined, lastColumnFill: bigint | undefined;
@@ -240,6 +243,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         }
         const selectedBold = (index === 0 ? firstRow : header) ? firstRowBold ?? bold : bold;
         const selectedItalic = (index === 0 ? firstRow : header) ? firstRowItalic ?? italic : italic;
+        const selectedStrike = (index === 0 ? firstRow : header) ? firstRowStrike ?? strike : strike;
         if (selectedBold !== undefined) for await (const cell of xml.elements(row.open + 1, row.end, ["tc"]))
           for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p", "tbl"])) {
             if (await xml.name(paragraph.name) === "p") await bolds.set(BigInt(paragraph.name.start), selectedBold ? 2n : 1n);
@@ -247,6 +251,10 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         if (selectedItalic !== undefined) for await (const cell of xml.elements(row.open + 1, row.end, ["tc"]))
           for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p", "tbl"])) {
             if (await xml.name(paragraph.name) === "p") await italics.set(BigInt(paragraph.name.start), selectedItalic ? 2n : 1n);
+          }
+        if (selectedStrike !== undefined) for await (const cell of xml.elements(row.open + 1, row.end, ["tc"]))
+          for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p", "tbl"])) {
+            if (await xml.name(paragraph.name) === "p") await strikes.set(BigInt(paragraph.name.start), selectedStrike ? 2n : 1n);
           }
         const selectedSize = (index === 0 ? firstRow : header) ? firstRowSize ?? size : size;
         if (selectedSize) {
@@ -332,5 +340,5 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       await indents.set(BigInt(table.first), BigInt(await storage.append(bytes)));
     }
   }
-  return {italics, paragraphAlignments, sizes, overrideTableStyleFontSize, bolds, colors, fills, indents, alignments, borders, cellMargins, directions, bidiVisuals};
+  return {strikes, italics, paragraphAlignments, sizes, overrideTableStyleFontSize, bolds, colors, fills, indents, alignments, borders, cellMargins, directions, bidiVisuals};
 }

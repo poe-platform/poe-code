@@ -71,8 +71,8 @@ export function docxFontAscent(size: number, bold = false, italic = false, famil
   return size * metrics(bold, italic, family).ascent;
 }
 
-export function docxFontDescent(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica"): number {
-  const font = metrics(bold, italic, family);
+export function docxFontDescent(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont): number {
+  const font = metrics(bold, italic, family, resolved);
   return size * (font.height - font.ascent - font.leading);
 }
 

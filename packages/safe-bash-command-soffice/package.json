@@ -25,7 +25,8 @@
     "LICENSE.Noto",
     "LICENSE.Carlito",
     "LICENSE.NotoSerif",
-    "LICENSE.OpenSymbol"
+    "LICENSE.OpenSymbol",
+    "LICENSE.Libertine"
   ],
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",
@@ -72,7 +73,8 @@
         "./LICENSE.Noto",
         "./LICENSE.Carlito",
         "./LICENSE.NotoSerif",
-        "./LICENSE.OpenSymbol"
+        "./LICENSE.OpenSymbol",
+        "./LICENSE.Libertine"
       ]
     },
     "scriptTests": [

@@ -1,3 +1,4 @@
+import { docxCircleFont } from "./docx-circle-font.js";
 import { docxNotoSansFontData } from "./docx-noto-sans-font-data.js";
 import { calcSerifFontData } from "./calc-serif-font-data.js";
 import { decodeWinAnsiByte, measureStandard14TextWidth, cosArray, cosDict, cosName, cosNumber, parseTrueTypeFont, PdfDocument, PdfError, resolvePageFonts, encodeWinAnsiChar, type ParsedTrueTypeFont, type ResolvedPageFont } from "@poe-code/pdf-ast";
@@ -72,6 +73,8 @@ export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold
 /** Standard text, an embedded simple-script font, or the checked Japanese CMap. */
 export function docxPdfFont(character: string, bold: boolean, italic: boolean, family?: DocxFontFamily): ParsedTrueTypeFont | "standard" | "cjk" {
   const cp = character.codePointAt(0)!;
+  const circle = docxCircleFont(cp);
+  if (circle) return circle;
   // Retained table text keeps the same WinAnsi whitespace bytes as the buffered writer.
   if (character === "\n" || character === "\r" || character === "\t") return "standard";
   const unsupported = (): never => { throw new PdfError("E_CAPABILITY", `E_CAPABILITY: Word PDF has no supported font/shaping path for U+${cp.toString(16).toUpperCase().padStart(4, "0")}; use a converter with a font and shaping support for this character, or export to DOCX/text`); };

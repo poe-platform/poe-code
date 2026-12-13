@@ -1,3 +1,4 @@
+import { docxCircleFont } from "./docx-circle-font.js";
 import { formatDocxCounter } from "./retained-docx-numbering.js";
 import type { DocxStoryLine, DocxStoryStyle } from "./docx-stories.js";
 import { docxEmphasisMetrics, docxFontDescent, docxFontHeight, docxPosition } from "./docx-font-height.js";
@@ -7,6 +8,11 @@ export type FootnoteLine = string | (DocxStoryLine<never> & {numbering?: {source
 
 /** Note-only formats extend the shared DOCX list counter formats. */
 export function formatNoteCounter(number: number, format: string): string {
+  if (format === "decimalEnclosedCircle") {
+    // LibreOffice circles 1–50; larger counters keep their decimal spelling.
+    if (number < 1 || number > 50) return String(number);
+    return String.fromCharCode(number + (number <= 20 ? 0x245f : number <= 35 ? 0x323c : 0x328d));
+  }
   if (format === "decimalZero") return String(number).padStart(2, "0");
   if (number <= 0 || format !== "chicago") return formatDocxCounter(number, format);
   const length = Math.ceil(number / 4);
@@ -20,13 +26,18 @@ export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], sp
     let ascent = 0, descent = 0;
     // Tab spans only paint decoration; they do not change the note line box.
     for (const run of line.runs) if ("text" in run && run.tabWidth === undefined) {
-      const height = docxFontHeight(run.escapementSize ?? run.size ?? 11, run.bold, run.italic, run.fontFamily);
-      const below = Math.round(docxFontDescent(run.escapementSize ?? run.size ?? 11, run.bold, run.italic, run.fontFamily) * 20) / 20;
-      const offset = run.position ? docxPosition(run.position, run.size ?? 11, run.bold, run.italic, run.fontFamily) : undefined;
-      const emphasis = run.emphasis ? docxEmphasisMetrics(run.emphasis, run.escapementSize ?? run.size ?? 11, run.bold, run.italic, run.fontFamily) : undefined;
-      const clearance = run.border ? run.border.width + run.border.space : 0;
-      ascent = Math.max(ascent, (offset?.ascent ?? emphasis?.ascent ?? height - below) + clearance);
-      descent = Math.max(descent, (offset?.descent ?? emphasis?.descent ?? below) + clearance);
+      // Only the taller Noto fallback enlarges the authored note line.
+      let fallback;
+      for (const char of run.text) if (char.codePointAt(0)! > 0x3000 && (fallback = docxCircleFont(char.codePointAt(0)!))) break;
+      for (const resolved of fallback ? [undefined, fallback] : [undefined]) {
+        const height = docxFontHeight(run.escapementSize ?? run.size ?? 11, run.bold, run.italic, run.fontFamily, resolved);
+        const below = Math.round(docxFontDescent(run.escapementSize ?? run.size ?? 11, run.bold, run.italic, run.fontFamily, resolved) * 20) / 20;
+        const offset = run.position ? docxPosition(run.position, run.size ?? 11, run.bold, run.italic, run.fontFamily) : undefined;
+        const emphasis = run.emphasis ? docxEmphasisMetrics(run.emphasis, run.escapementSize ?? run.size ?? 11, run.bold, run.italic, run.fontFamily) : undefined;
+        const clearance = run.border ? run.border.width + run.border.space : 0;
+        ascent = Math.max(ascent, (offset?.ascent ?? emphasis?.ascent ?? height - below) + clearance);
+        descent = Math.max(descent, (offset?.descent ?? emphasis?.descent ?? below) + clearance);
+      }
     }
     // Different runs can supply the tallest ascent and deepest descent.
     let natural = ascent + descent;
@@ -63,7 +74,7 @@ export function validateNoteElement(name: string, kind: "footnote" | "endnote", 
 }
 
 export function validateNoteSetting(name: string, value: string | undefined, kind: "footnote" | "endnote"): void {
-  if (name === "numFmt" && ["decimal", "decimalZero", "upperRoman", "lowerRoman", "upperLetter", "lowerLetter", "chicago"].includes(value ?? "")) return;
+  if (name === "numFmt" && ["decimal", "decimalZero", "decimalEnclosedCircle", "upperRoman", "lowerRoman", "upperLetter", "lowerLetter", "chicago"].includes(value ?? "")) return;
   if (name === "numStart") {
     if (!value || !Array.from(value).every(char => char >= "0" && char <= "9") || !Number.isSafeInteger(Number(value)) || Number(value) > 2147483647)
       throw new Error(`Invalid DOCX ${kind} starting number`);

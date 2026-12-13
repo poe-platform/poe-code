@@ -1,3 +1,4 @@
+import { docxCircleFont } from "./docx-circle-font.js";
 import {docxMathRise, docxMathSize} from "./docx-math.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
 import {sameRunBorder, type DocxRunBorder} from "./docx-run-border.js";
@@ -36,7 +37,7 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
     const decoder = new TextDecoder();
     for await (const bytes of blocks.streamBlock(snapshot, block)) {
       signal.throwIfAborted();
-      if ([...decoder.decode(bytes, {stream: true})].some(char => isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!))) { needed = true; break; }
+      if ([...decoder.decode(bytes, {stream: true})].some(char => char.codePointAt(0)! > 0x3000 && docxCircleFont(char.codePointAt(0)!) || isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!))) { needed = true; break; }
       await yieldTurn(signal);
     }
   }
@@ -63,7 +64,7 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
 export function docxBidiText<T extends Pick<Style, "math" | "citationSize" | "footnoteReference" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
   let needed = direction === "rtl";
-  for (const char of text) if (isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
+  for (const char of text) if (char.codePointAt(0)! > 0x3000 && docxCircleFont(char.codePointAt(0)!) || isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
   if (!needed) return undefined;
   if (text.length > 65536) throw new RangeError("Word PDF bidi paragraph working limit exceeded");
   if (styles.length > 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
@@ -105,13 +106,16 @@ export function docxBidiText<T extends Pick<Style, "math" | "citationSize" | "fo
       const codePoint = character.codePointAt(0)!;
       if (!control(codePoint) && !font.getGlyphId(codePoint) && character.trim()) throw new PdfError("E_CAPABILITY", `Word PDF has no supported font for U+${codePoint.toString(16).toUpperCase()}`);
     }
+    // The tall circled-number fallback owns the reference line band and rise.
+    const circle = cp > 0x3000 ? docxCircleFont(cp) : undefined;
+    const citation = circle && style?.citationSize !== undefined ? rtfSuperscript(style.citationSize, false, false, "Noto Sans") : undefined;
     const size = attached?.size ?? docxScript((complex ? style?.sizeCs : undefined) ?? style?.size ?? (heading ? 18 : 11), style?.verticalAlign, bold, italic, style?.fontFamily).size * (display !== char ? 0.8 : 1);
     // Writer synthesizes complex-script italic on the regular Arabic face.
     const skew = complex && !hebrew && style?.italicCs ? 0.3462535606 : 0;
     // Rendered capitals may expand; every rendered code unit keeps
     // its authored UTF-8 offset for style selection and line wrapping.
     indices.set(byte, rendered.length);
-    for (let j = 0; j < display.length; j++) {byteOffsets.push(byte); selected.push({font, style, size, skew, complexScript});}
+    for (let j = 0; j < display.length; j++) {byteOffsets.push(byte); selected.push({font, style, size, skew, complexScript, ...(citation ? {citationSize: style!.citationSize!, baselineRise: citation.baselineRise} : {})});}
     rendered += display;
     if (rendered.length > 65536) throw new RangeError("Word PDF bidi paragraph working limit exceeded");
     byte += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4; i += char.length;

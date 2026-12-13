@@ -15,3 +15,9 @@ Command handlers can read optional `context.argv0` for the zeroth argument ident
 Shared file-output and descriptor helpers preserve shell output budgets and invocation cleanup when command packages write virtual files. Managed cancellation controls share the same waiter registry with the shell. `subscribeAbort(signal, callback)` shares a listener across pending operations and returns an unsubscribe function; it rejects already-aborted signals and releases the listener after the final unsubscribe or abort.
 
 `InputByteBudget` counts cumulative reads, retains failures caught by file probes, and yields while consuming streams. Its `run` method applies the budget to a command context while preserving host input budgets and cancellation.
+
+`CommandContext.memoryBudget` optionally supplies shared live working-memory
+admission. Call `reserve(bytes)` before allocating; it throws when admission
+fails and otherwise returns a release callback. Retire reservations on success,
+failure and cancellation. Forward the same budget through nested invocations.
+This cooperative contract accounts participating allocations, not process RSS.

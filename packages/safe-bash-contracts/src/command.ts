@@ -306,6 +306,10 @@ export interface CommandContext {
   /** Synchronously checks the owning execution budget; propagate its thrown reason unchanged. */
   readonly checkBudget?: () => void;
   readonly inputBudget?: { readonly maxBytes: number; check(totalBytes: number): void };
+  /** Shared live working-memory admission. Reserve before allocation; call the
+   * returned release when storage retires, including failure and cancellation.
+   * Nested commands retain the same owning invocation's budget. */
+  readonly memoryBudget?: { reserve(bytes: number): () => void };
   readonly invoke?: CommandInvoker;
   readonly registerCleanup?: (cleanup: InvocationCleanup) => void;
 }

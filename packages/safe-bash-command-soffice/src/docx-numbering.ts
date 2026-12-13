@@ -22,7 +22,7 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
     styles.set(id, style);
     if (["1", "true", "on"].includes(attribute(style, "default") ?? "")) defaultStyle = style;
   }
-  return (paragraph: XmlElement): {marker: string; definition: XmlElement} | undefined => {
+  return (paragraph: XmlElement): {marker: string; suffix: string; definition: XmlElement} | undefined => {
     let id: string | undefined, levelValue: string | undefined;
     const inherit = (element: XmlElement) => {
       const properties = child(child(element, "pPr"), "numPr");
@@ -69,6 +69,7 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
       marker = marker.replaceAll(placeholder, formatDocxCounter(value, property(referenced, "numFmt") ?? ""));
     }
     if (format === "bullet" && [...marker].some(char => char.codePointAt(0)! >= 0xe000 && char.codePointAt(0)! <= 0xf8ff)) marker = "•";
-    return {marker: format === "none" ? "" : marker, definition};
+    const suffix = property(definition, "suff");
+    return {marker: format === "none" ? "" : marker, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t", definition};
   };
 }

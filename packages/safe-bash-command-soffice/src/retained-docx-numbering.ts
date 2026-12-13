@@ -136,7 +136,7 @@ export class DocxNumbering {
     if (!definition) return;
     return {key, instance, level, definitions, starts, definition, xml: this.xml};
   }
-  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; size: number | undefined } | undefined> {
+  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; suffix: string; size: number | undefined } | undefined> {
     const resolved = await this.resolve(owner, paragraph);
     if (!resolved) return;
     const {key, instance, level, definitions, starts, definition} = resolved;
@@ -166,7 +166,8 @@ export class DocxNumbering {
     if (format === "none") marker = "";
     const properties = await this.child(this.xml, definition, "rPr");
     const size = properties && await this.property(this.xml, properties, "sz");
-    return { id: instance.position, level, ordered, number: counts[level]!, marker,
+    const suffix = await this.value(this.xml, await this.property(this.xml, definition, "suff"));
+    return { id: instance.position, level, ordered, number: counts[level]!, marker, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t",
       size: size ? docxRunSize(await this.value(this.xml, size)) : undefined };
   }
 }

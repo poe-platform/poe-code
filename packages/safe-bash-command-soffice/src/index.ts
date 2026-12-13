@@ -39,7 +39,7 @@ import { isBinaryWordInput } from "./binary-word.js";
 import { DocxRunFonts, docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import { docxParagraphProperties } from "./docx-paragraph-properties.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
-import { addDocxTabStop, nextDocxTab, docxTabLeader, type DocxTabStop } from "./docx-tab-stops.js";
+import { nextDocxTab, docxTabLeader, type DocxTabStop } from "./docx-tab-stops.js";
 import { docxIndent } from "./docx-indent.js";
 import { docxLineSpacing, docxLineAdvance } from "./docx-line-spacing.js";
 import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
@@ -613,13 +613,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const lineSpacing = docxLineSpacing(spacing?.[2], spacing?.[3]);
       const keep = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "keepLines");
       const keepLines = !!keep && [undefined, "1", "true", "on"].includes(attribute(keep, "val"));
-      const tabStops: DocxTabStop[] = [];
-      if (pdf) for (const tab of element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "tabs")?.children ?? [])
-        if (tab.localName === "tab") addDocxTabStop(tabStops, attribute(tab, "val"), attribute(tab, "pos"), attribute(tab, "leader"));
+      const tabStops: DocxTabStop[] = pdf ? properties?.tabStops ?? [] : [];
+      if (pdf && list?.marker && list.suffix === "\t" && !tabStops.length) tabStops.push({position: 36, alignment: "left"});
       const keepNext = pdf && element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "keepNext");
       const firstBlock = blocks.length;
       const marker = list?.marker;
-      let text = marker ? marker + " " : ""; pendingFootnotes = [];
+      let text = marker ? marker + (pdf ? list!.suffix : " ") : ""; pendingFootnotes = [];
       let styles: NonNullable<DocBlock["styles"]> = marker ? [{start: 0, end: text.length, ...styleFonts(element, element), fontFamily: fonts?.resolve(element, element)}] : [];
       const labelSize = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "sz");
       if (marker && labelSize) styles[0]!.size = docxRunSize(attribute(labelSize, "val") ?? "");

@@ -62,7 +62,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
         if (await owner.name(tabs.name) !== "tabs") continue;
         for await (const tab of owner.elements(tabs.open + 1, tabs.end, ["tab"], true)) {
           context.signal.throwIfAborted();
-          const alignment = await value(owner, tab, "val");
+          const valueAlignment = await value(owner, tab, "val"), alignment = valueAlignment === "num" ? "left" : valueAlignment;
           const position = (await value(owner, tab, "pos"))?.trim();
           const digits = position?.startsWith("-") ? position.slice(1) : position;
           if (!digits || [...digits].some(char => char < "0" || char > "9") || !Number.isSafeInteger(Number(position)))
@@ -131,6 +131,8 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       for (let index = 0; index < paragraphSpacing.length; index++) paragraphSpacing[index] ??= inheritedSpacing[index];
       style = await lookup(styles, style, "basedOn");
     }
+    const list = await numbering?.resolve(xml, paragraph);
+    if (list) await inheritTabs(list.xml, list.definition, stops);
     for (const [position, alignment] of defaultTabs) if (!stops.has(position)) {
       if (stops.size >= 64) throw new Error("Unsupported DOCX tab stops: more than 64 stops");
       stops.set(position, alignment);
@@ -154,7 +156,6 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       // Writer reverses paragraph justification in an RTL context.
       alignment = alignment === "right" ? "left" : alignment === undefined || alignment === "left" ? "right" : alignment;
     }
-    const list = await numbering?.resolve(xml, paragraph);
     if (list) {
       const inherited = await indentation(list.xml, list.definition);
       if (indent[1] !== undefined || indent[2] !== undefined) { inherited[1] = undefined; inherited[2] = undefined; }

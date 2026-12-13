@@ -38,7 +38,7 @@ async function convert(input: Uint8Array, route: Route, success = true) {
 }
 
 function document(start: number, items = [[1, 0], [1, 0], [1, 0]], text = "Item", width = 12240) {
-  const level = (index: number, format: string, value: number, template: string) => `<w:lvl w:ilvl="${index}"><w:start w:val="${value}"/><w:numFmt w:val="${format}"/><w:lvlText w:val="${template}"/></w:lvl>`;
+  const level = (index: number, format: string, value: number, template: string) => `<w:lvl w:ilvl="${index}"><w:start w:val="${value}"/><w:numFmt w:val="${format}"/><w:lvlText w:val="${template}"/><w:suff w:val="space"/></w:lvl>`;
   const body = items.map(([id, level]) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="${id}"/></w:numPr></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`).join("");
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     ...docxMetadata,

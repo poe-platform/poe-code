@@ -22,7 +22,7 @@ for (const format of ["txt", "html", "pdf"]) it(`preserves real Pandoc DOCX bull
   const fileOutput = await readFuseFile(fs, `/out/input.${format}`);
   if (format === "pdf") assert.equal(PdfDocument.load(fileOutput).extractText(), PdfDocument.load(output).extractText());
   else assert.deepEqual(fileOutput, output);
-  const text = format === "pdf" ? PdfDocument.load(output).extractText() : new TextDecoder().decode(output);
+  const text = format === "pdf" ? PdfDocument.load(output).extractText().split("\n").filter(Boolean).join(" ") : new TextDecoder().decode(output);
   if (format === "html") {
     assert.ok(text.includes("<ul>\n<li>Apple</li>\n<li>Banana</li>\n</ul>"), text);
     assert.ok(text.includes('<ol start="1">\n<li value="1">Plan</li>\n<li value="2">Execute</li>\n</ol>'), text);
@@ -40,7 +40,7 @@ for (const format of ["txt", "html", "pdf"]) it(`preserves DOCX starts, nesting,
   const result = await runSofficeCli(["--convert-to", format, "/input.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const output = files.get(`/input.${format}`)!;
-  const text = format === "pdf" ? PdfDocument.load(output).extractText() : new TextDecoder().decode(output);
+  const text = format === "pdf" ? PdfDocument.load(output).extractText().split("\n").filter(Boolean).join(" ") : new TextDecoder().decode(output);
   if (format === "html") {
     assert.ok(text.includes('<ol start="4">\n<li value="4">First<ol start="1">'), text);
     assert.ok(text.includes('</ol>\n<p>Break</p>\n<ol start="6">'), text);
@@ -65,7 +65,7 @@ for (const name of ["direct", "style", "inherited"]) for (const format of ["txt"
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(files.get("/input.docx"), original);
   const output = files.get(`/input.${format}`)!;
-  const text = format === "pdf" ? PdfDocument.load(output).extractText() : new TextDecoder().decode(output);
+  const text = format === "pdf" ? PdfDocument.load(output).extractText().split("\n").filter(Boolean).join(" ") : new TextDecoder().decode(output);
   if (format === "html") assert.ok(text.includes('<ol start="7">\n<li value="7">First</li>\n<li value="8">Second</li>\n</ol>'), text);
   else for (const item of ["7. First", "8. Second"]) assert.ok(text.includes(item), text);
 });

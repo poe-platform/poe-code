@@ -33,7 +33,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
       const position = Number(value) / 20;
       if (stops.has(position)) continue;
       if (stops.size >= 64) throw new Error("Unsupported DOCX tab stops: more than 64 stops");
-      const alignment = attribute(tab, "val"), leader = attribute(tab, "leader");
+      const valueAlignment = attribute(tab, "val"), alignment = valueAlignment === "num" ? "left" : valueAlignment, leader = attribute(tab, "leader");
       stops.set(position, alignment === "left" || alignment === "right" || alignment === "center" || alignment === "decimal"
         ? {position, alignment, leader: leader === "dot" ? "dot" : leader === "underscore" || leader === "heavy" ? "underscore" : undefined} : undefined);
     }
@@ -87,6 +87,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
       for (let index = 0; index < spaces.length; index++) spaces[index] ??= inheritedSpacing[index];
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
     }
+    inheritTabs(numberingLevel, stops);
     inheritTabs(defaultTabs, stops);
     alignment ??= defaultAlignment;
     rtl ??= defaultRtl;

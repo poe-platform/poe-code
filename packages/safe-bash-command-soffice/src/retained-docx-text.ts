@@ -19,7 +19,6 @@ import { retainDocxOutline } from "./retained-docx-outline.js";
 import { readDocxTabStops, retainDocxParagraphProperties } from "./retained-docx-paragraph-properties.js";
 import { retainDocxFonts } from "./retained-docx-fonts.js";
 import { docxFontFamilies, docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
-import { addDocxTabStop, type DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxIndent } from "./docx-indent.js";
 import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
 import { docxRunSize, docxRunPosition } from "./docx-run-size.js";
@@ -1740,22 +1739,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
           indent = {left: view.getFloat64(0), firstLine: view.getFloat64(8), right: view.getFloat64(16)};
         }
-        const tabStops: DocxTabStop[] = [];
-        if (documentBlocks) for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"])) {
-          for await (const tabs of xml.elements(properties.open + 1, properties.end, ["tabs"])) {
-            for await (const tab of xml.elements(tabs.open + 1, tabs.end, ["tab"], true)) {
-              const attribute = async (name: string) => {
-                const range = await xml.attribute(tab, name);
-                if (!range) return undefined;
-                if (range.length > 64) throw new Error("Invalid DOCX tab stops");
-                let value = "";
-                for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
-                return value;
-              };
-              addDocxTabStop(tabStops, await attribute("val"), await attribute("pos"), await attribute("leader"));
-            }
-          }
-        }
+        const tabStops = documentBlocks ? await readDocxTabStops(storage, Number(await paragraphProperties?.tabStops.get(BigInt(block.first)) ?? -1n)) : [];
+        if (documentBlocks && paragraphList?.marker && paragraphList.suffix === "\t" && !tabStops.length)
+          tabStops.push({position: 36, alignment: "left"});
         const justification = await paragraphProperties?.alignments.get(BigInt(block.first));
         const alignment = justification === 1n ? "center" : justification === 2n ? "right" : justification === 3n ? "both" : undefined;
         if (await paragraphProperties?.breaks.get(BigInt(block.first))) await documentBlocks!.addPageBreak(true);
@@ -1814,22 +1800,22 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           } else {
             await closeLists();
             if (value.size || value.comments?.size || list || plainText) {
-              const marked = list?.marker ? await retain((async function* () { yield encoder.encode(list.marker + " "); yield* read(value); })()) : value;
+              const prefix = encoder.encode(list?.marker ? list.marker + (documentBlocks ? list.suffix : " ") : "");
+              const marked = prefix.length ? await retain((async function* () { yield prefix; yield* read(value); })()) : value;
               if (documentBlocks) {
                 if (list?.marker) {
-                  const prefixLength = encoder.encode(list.marker + " ").length;
                   const label = new Uint8Array(120), view = new DataView(label.buffer);
                   // Body styles keep their existing prefix shift; the label starts before it.
-                  view.setFloat64(0, -prefixLength);
-                  view.setFloat64(8, prefixLength);
+                  view.setFloat64(0, -prefix.length);
+                  view.setFloat64(8, prefix.length);
                   const inherited = await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n;
                   view.setFloat64(72, list.size ?? (Number((inherited >> 5n) & 2047n) / 2 || (paragraphHeading ? 18 : 11)));
                   const bodyStyles = value.styles;
                   value.styles = await retain((async function* () { yield label; if (bodyStyles) yield* read(bodyStyles); })());
                 }
                 await documentBlocks.addFootnotes(segmentNotes);
-                if (value.comments?.size) await comments.attach(documentBlocks.snapshot().count, value.comments, (list?.marker ? encoder.encode(list.marker + " ").length : 0), marked.size);
-                await documentBlocks.paragraph(marked, paragraphHeading, value.styles, (list?.marker ? encoder.encode(list.marker + " ").length : 0), alignment, indent, tabStops);
+                if (value.comments?.size) await comments.attach(documentBlocks.snapshot().count, value.comments, prefix.length, marked.size);
+                await documentBlocks.paragraph(marked, paragraphHeading, value.styles, prefix.length, alignment, indent, tabStops);
                 if (indent) indent = {...indent, firstLine: 0};
               }
               else await addBlock(marked, await heading(block), false, block);

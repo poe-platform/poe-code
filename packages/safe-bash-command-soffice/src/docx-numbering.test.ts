@@ -9,7 +9,7 @@ import { docxDocumentPrefix, docxDocumentSuffix, docxMetadata } from "./docx-par
 
 const encoder = new TextEncoder();
 function level(index: number, format: string, start: number, template = `%${index + 1}.`) {
-  return `<w:lvl w:ilvl="${index}"><w:start w:val="${start}"/><w:numFmt w:val="${format}"/><w:lvlText w:val="${template}"/></w:lvl>`;
+  return `<w:lvl w:ilvl="${index}"><w:start w:val="${start}"/><w:numFmt w:val="${format}"/><w:lvlText w:val="${template}"/><w:suff w:val="space"/></w:lvl>`;
 }
 function document(levels: string, overrides = "", items = [0, 0]) {
   const body = items.map((index, item) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="${index}"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Item${item + 1}</w:t></w:r></w:p>`).join("");

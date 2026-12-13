@@ -1,10 +1,11 @@
 //! ToUnicode character and range mappings for simple and Identity-H fonts.
+use crate::commands::archive::pdf_reader::Tokens;
 use super::super::super::{Cursor, Value};
 use std::collections::BTreeMap;
 
 pub(super) fn read(
     bytes: &[u8],
-    tokens: &mut usize,
+    tokens: &mut Tokens,
     remaining_bytes: &mut usize,
 ) -> Option<BTreeMap<u16, String>> {
     let mut cursor = Cursor(bytes);
@@ -132,7 +133,7 @@ pub(super) fn read(
 
 #[cfg(test)]
 mod tests {
-    use super::read;
+    use super::{Tokens, read};
     fn cmap(body: &str) -> Vec<u8> {
         format!("begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange {body} endcmap")
             .into_bytes()
@@ -141,7 +142,7 @@ mod tests {
     fn bfchar_decodes_sequences_surrogates_and_full_u16_codes() {
         let map = read(
             &cmap("3 beginbfchar <0001> <00660069> <0100> <D83DDE00> <FFFF> <03A9> endbfchar"),
-            &mut 1000,
+            &mut Tokens::new(1000),
             &mut 4096,
         )
         .unwrap();
@@ -152,12 +153,12 @@ mod tests {
     #[test]
     fn simple_font_ranges_support_sequences_arrays_and_later_overrides() {
         let source = b"begincmap 1 begincodespacerange <00> <FF> endcodespacerange 2 beginbfrange <61> <63> <0041> <66> <68> [<00660069> <D83DDE00> <03C0>] endbfrange 1 beginbfchar <63> <005A> endbfchar endcmap";
-        let map = read(source, &mut 1000, &mut 4096).unwrap();
+        let map = read(source, &mut Tokens::new(1000), &mut 4096).unwrap();
         assert_eq!(
             [0x61, 0x62, 0x63, 0x66, 0x67, 0x68].map(|code| map[&code].as_str()),
             ["A", "B", "Z", "fi", "😀", "π"]
         );
-        let map = read(&cmap("1 beginbfrange <00FE> <0100> <00FE> endbfrange 1 beginbfchar <00FF> <0041> endbfchar"), &mut 1000, &mut 4096).unwrap();
+        let map = read(&cmap("1 beginbfrange <00FE> <0100> <00FE> endbfrange 1 beginbfchar <00FF> <0041> endbfchar"), &mut Tokens::new(1000), &mut 4096).unwrap();
         assert_eq!(
             [0xfe, 0xff, 0x100].map(|code| map[&code].as_str()),
             ["þ", "A", "Ā"]
@@ -178,12 +179,12 @@ mod tests {
             "1 beginbfrange <0001> <0002> [<0041>] endbfrange",
             "1 beginbfchar <0001> <0041> endbfchar /Other usecmap",
         ] {
-            assert!(read(&cmap(body), &mut 1000, &mut 4096).is_none(), "{body}");
+            assert!(read(&cmap(body), &mut Tokens::new(1000), &mut 4096).is_none(), "{body}");
         }
         assert!(
             read(
                 b"begincmap 1 beginbfchar <0001> <0041> endbfchar endcmap",
-                &mut 1000,
+                &mut Tokens::new(1000),
                 &mut 4096
             )
             .is_none()
@@ -192,9 +193,9 @@ mod tests {
     #[test]
     fn cmap_tokens_and_retained_unicode_are_bounded() {
         let source = cmap("1 beginbfchar <0001> <0041> endbfchar");
-        assert!(read(&source, &mut 5, &mut 4096).is_none());
-        assert!(read(&source, &mut 1000, &mut 99).is_none());
-        assert!(read(&source, &mut 1000, &mut 100).is_some());
-        assert!(read(&source[..source.len() - 1], &mut 1000, &mut 4096).is_none());
+        assert!(read(&source, &mut Tokens::new(5), &mut 4096).is_none());
+        assert!(read(&source, &mut Tokens::new(1000), &mut 99).is_none());
+        assert!(read(&source, &mut Tokens::new(1000), &mut 100).is_some());
+        assert!(read(&source[..source.len() - 1], &mut Tokens::new(1000), &mut 4096).is_none());
     }
 }

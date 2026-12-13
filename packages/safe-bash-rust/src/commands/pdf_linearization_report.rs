@@ -52,7 +52,7 @@ fn object_spans(source:&mut PageSource<'_>,header:usize)->Option<BTreeMap<usize,
 }
 
 fn length_next(source:&mut PageSource<'_>,spans:&BTreeMap<usize,(usize,usize,usize)>,first:usize,count:usize,input:&str,warnings:&mut String)->Option<usize> {
-    source.objects.tokens=source.objects.tokens.checked_sub(count)?;
+    source.objects.tokens.consume(count)?;
     let mut length=0usize;
     for number in first..first.checked_add(count)? {
         if let Some(&(start,_,end))=spans.get(&number){length=length.checked_add(end.checked_sub(start)?)?;}

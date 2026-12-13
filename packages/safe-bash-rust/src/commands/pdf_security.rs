@@ -275,7 +275,7 @@ impl<'a> Objects<'a> {
         if depth > 64 {
             return None;
         }
-        self.tokens = self.tokens.checked_sub(1)?;
+        self.tokens.consume(1)?;
         match v {
             Value::Ref(id) => {
                 plain.insert(id);

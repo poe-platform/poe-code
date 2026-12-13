@@ -1,3 +1,4 @@
+use crate::commands::archive::pdf_reader::Tokens;
 // Rebuild the reachable object graph so page extraction does not retain sibling pages.
 use super::{ObjectId, Objects, Value, index, pdf_rewrite::set, pdf_rotation::Rotation};
 use std::collections::{BTreeMap, BTreeSet};
@@ -577,7 +578,7 @@ impl PageOutput {
     }
 
     fn edit_field(&mut self, number: usize, edit: impl FnOnce(&mut super::Dict<'_>) -> Option<()>) -> Option<()> {
-        let mut tokens = self.limit;
+        let mut tokens = Tokens::new(self.limit);
         let Value::Dict(mut entries) = super::Cursor(&self.bodies[number - 1]).value(0, &mut tokens, true)? else { return None };
         edit(&mut entries)?;
         let mut body = Vec::new();

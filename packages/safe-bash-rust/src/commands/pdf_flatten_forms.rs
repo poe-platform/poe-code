@@ -357,7 +357,7 @@ impl<'a> Fill<'_, 'a> {
                 }
                 continue;
             };
-            self.objects.tokens = self.objects.tokens.checked_sub(1).ok_or(LIMIT)?;
+            self.objects.tokens.consume(1).ok_or(LIMIT)?;
             let Some((r, Value::Dict(d))) = self.resolve(&node) else {
                 continue;
             };

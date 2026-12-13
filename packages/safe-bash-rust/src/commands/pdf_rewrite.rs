@@ -1,3 +1,4 @@
+use crate::commands::archive::pdf_reader::Tokens;
 // Save a classic PDF with its object numbers intact and a flat page tree.
 use super::{
     Value,
@@ -48,7 +49,7 @@ pub(super) fn write_stream(out:&mut Vec<u8>,mut dict:Value,bytes:&[u8],mode:Opti
     Ok(())
 }
 
-pub(super) fn compress_unfiltered_body(body: &[u8], limit: usize, tokens: &mut usize) -> Result<Option<Vec<u8>>, String> {
+pub(super) fn compress_unfiltered_body(body: &[u8], limit: usize, tokens: &mut Tokens) -> Result<Option<Vec<u8>>, String> {
     let mut cursor = super::Cursor(body);
     let mut dict = cursor.value(0, tokens, true).ok_or(INVALID)?;
     cursor.skip();
@@ -62,7 +63,7 @@ pub(super) fn compress_unfiltered_body(body: &[u8], limit: usize, tokens: &mut u
     Ok(Some(out))
 }
 
-fn normalize_content(data: &[u8], tokens: &mut usize) -> Result<Vec<u8>, String> {
+fn normalize_content(data: &[u8], tokens: &mut Tokens) -> Result<Vec<u8>, String> {
     if !data.contains(&b'\r') { return Ok(data.to_vec()); }
     fn text(data: &[u8], out: &mut Vec<u8>) {
         let mut cr = false;
@@ -281,6 +282,11 @@ pub(in super::super) fn rewrite(
     limit: usize,
 ) -> Result<Vec<u8>, String> {
     let (mut objects, mut trailer) = index(bytes,edits.password,edits.qpdf)?;
+    #[cfg(test)]
+    if let Some(limit) = super::TEST_REWRITE_TOKEN_LIMIT.get() {
+        objects.tokens = Tokens::new(limit);
+    }
+    let result = (|| {
     objects.preserve_hex = !edits.selections.is_empty();
     let root = trailer
         .get(b"Root")
@@ -815,6 +821,8 @@ pub(in super::super) fn rewrite(
         return p.finish(out, dense_rows, &trailer_entries, limit);
     }
     finish_classic(out, dense_rows, &trailer_entries, root.0, generate && !edits.normalize_content, limit, None)
+    })();
+    if objects.tokens.exceeded { Err(super::TOKEN_LIMIT.into()) } else { result }
 }
 
 #[path = "pdf_qdf.rs"]
@@ -856,7 +864,7 @@ impl Packed {
         &mut self,
         number: usize,
         body: &[u8],
-        tokens: &mut usize,
+        tokens: &mut Tokens,
         limit: usize,
     ) -> Result<Option<usize>, String> {
         // Only ordinary generation-zero values are eligible. Object bodies

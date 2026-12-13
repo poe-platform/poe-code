@@ -184,7 +184,7 @@ impl<'a> PageSource<'a> {
                 let mut stack: Vec<_> = dict.get(b"A").cloned().into_iter().collect();
                 let mut seen = BTreeSet::new();
                 while let Some(raw) = stack.pop() {
-                    obj.tokens = obj.tokens.checked_sub(1).ok_or(INVALID)?;
+                    obj.tokens.consume(1).ok_or(INVALID)?;
                     if raw.reference().is_some_and(|reference| !seen.insert(reference)) { continue; }
                     let Some(action) = obj.resolve(&raw) else { continue; };
                     if let Value::Array(actions) = action {

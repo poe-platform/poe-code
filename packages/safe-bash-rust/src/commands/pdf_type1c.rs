@@ -1,4 +1,5 @@
 //! Simple Type1C text labels. CFF outlines remain owned by the renderer.
+use crate::commands::archive::pdf_reader::Tokens;
 use super::{Objects, Value, text};
 use std::collections::BTreeMap;
 #[path = "pdf_glyph_names.rs"]
@@ -26,9 +27,9 @@ struct Index<'a> {
     count: usize,
 }
 impl<'a> Index<'a> {
-    fn read(reader: &mut Reader<'a>, tokens: &mut usize) -> Option<Self> {
+    fn read(reader: &mut Reader<'a>, tokens: &mut Tokens) -> Option<Self> {
         let count = reader.number(2)?;
-        *tokens = tokens.checked_sub(count + 1)?;
+        tokens.consume(count + 1)?;
         if count == 0 {
             return Some(Self {
                 offsets: &[],
@@ -108,7 +109,7 @@ fn glyph_name(name: &str) -> Option<String> {
 }
 fn label(name: &str, objects: &mut Objects<'_>) -> Option<String> {
     // Bound both glyph-name work and UTF-8 expansion before allocating.
-    objects.tokens = objects.tokens.checked_sub(name.len() + 1)?;
+    objects.tokens.consume(name.len() + 1)?;
     objects.remaining_bytes = objects
         .remaining_bytes
         .checked_sub(name.len().checked_mul(4)?)?;
@@ -135,7 +136,7 @@ fn embedded<'a>(bytes: &'a [u8], objects: &mut Objects<'_>) -> Option<[&'a str; 
     let mut count = 0;
     let (mut charset_at, mut encoding_at, mut charstrings_at) = (0, 0, None);
     while !dict.0.is_empty() {
-        objects.tokens = objects.tokens.checked_sub(1)?;
+        objects.tokens.consume(1)?;
         let byte = dict.number(1)?;
         let value = match byte {
             28 => Some(i32::from(i16::from_be_bytes(
@@ -144,7 +145,7 @@ fn embedded<'a>(bytes: &'a [u8], objects: &mut Objects<'_>) -> Option<[&'a str; 
             29 => Some(i32::from_be_bytes(dict.take(4)?.try_into().ok()?)),
             30 => {
                 loop {
-                    objects.tokens = objects.tokens.checked_sub(1)?;
+                    objects.tokens.consume(1)?;
                     let byte = dict.number(1)?;
                     if byte >> 4 == 15 || byte & 15 == 15 {
                         break;
@@ -197,7 +198,7 @@ fn embedded<'a>(bytes: &'a [u8], objects: &mut Objects<'_>) -> Option<[&'a str; 
     if glyphs == 0 {
         return None;
     }
-    objects.tokens = objects.tokens.checked_sub(glyphs)?;
+    objects.tokens.consume(glyphs)?;
     objects.remaining_bytes = objects
         .remaining_bytes
         .checked_sub(glyphs.checked_mul(2)?)?;
@@ -234,12 +235,12 @@ fn embedded<'a>(bytes: &'a [u8], objects: &mut Objects<'_>) -> Option<[&'a str; 
             }
         }
     }
-    let name = |sid: u16, tokens: &mut usize| -> Option<&'a str> {
+    let name = |sid: u16, tokens: &mut Tokens| -> Option<&'a str> {
         if let Some(name) = names::STRINGS.get(usize::from(sid)) {
             return Some(name);
         }
         let bytes = strings.get(usize::from(sid) - names::STRINGS.len())?;
-        *tokens = tokens.checked_sub(bytes.len())?;
+        tokens.consume(bytes.len())?;
         std::str::from_utf8(bytes).ok()
     };
     let mut result = [""; 256];
@@ -249,7 +250,7 @@ fn embedded<'a>(bytes: &'a [u8], objects: &mut Objects<'_>) -> Option<[&'a str; 
         } else {
             &names::EXPERT
         };
-        objects.tokens = objects.tokens.checked_sub(glyphs.checked_mul(256)?)?;
+        objects.tokens.consume(glyphs.checked_mul(256)?)?;
         for sid in &charset {
             let name = name(*sid, &mut objects.tokens)?;
             if let Some(code) = predefined.iter().position(|entry| *entry == name) {
@@ -263,7 +264,7 @@ fn embedded<'a>(bytes: &'a [u8], objects: &mut Objects<'_>) -> Option<[&'a str; 
         let mut gid = 1;
         match format & 127 {
             0 => {
-                objects.tokens = objects.tokens.checked_sub(count)?;
+                objects.tokens.consume(count)?;
                 for _ in 0..count {
                     let code = r.number(1)?;
                     result[code] = name(*charset.get(gid)?, &mut objects.tokens)?;
@@ -277,7 +278,7 @@ fn embedded<'a>(bytes: &'a [u8], objects: &mut Objects<'_>) -> Option<[&'a str; 
                     if first + left > 255 {
                         return None;
                     }
-                    objects.tokens = objects.tokens.checked_sub(left + 1)?;
+                    objects.tokens.consume(left + 1)?;
                     for entry in &mut result[first..=first + left] {
                         *entry = name(*charset.get(gid)?, &mut objects.tokens)?;
                         gid += 1;
@@ -288,7 +289,7 @@ fn embedded<'a>(bytes: &'a [u8], objects: &mut Objects<'_>) -> Option<[&'a str; 
         }
         if format & 128 != 0 {
             let count = r.number(1)?;
-            objects.tokens = objects.tokens.checked_sub(count.checked_mul(glyphs)?)?;
+            objects.tokens.consume(count.checked_mul(glyphs)?)?;
             for _ in 0..count {
                 let code = r.number(1)?;
                 let sid = r.number(2)? as u16;
@@ -377,7 +378,7 @@ mod tests {
         assert_eq!(map[&4], "");
         for limit in [0, 1, 10] {
             let mut objects = Objects::new(&[]);
-            objects.tokens = limit;
+            objects.tokens = Tokens::new(limit);
             assert!(read(CFF, None, &mut objects).is_none());
         }
         for limit in [0, 5, 256 * 96] {
@@ -424,7 +425,7 @@ mod tests {
             &[0, 2, 1, 1, 3, 2, 14],
         ] {
             assert!(
-                Index::read(&mut Reader(bytes), &mut 100).is_none(),
+                Index::read(&mut Reader(bytes), &mut Tokens::new(100)).is_none(),
                 "{bytes:?}"
             );
         }

@@ -44,7 +44,7 @@ pub(super) fn scan<'a>(
         } else {
             continue;
         };
-        objects.tokens = objects.tokens.checked_sub(1)?;
+        objects.tokens.consume(1)?;
         let start = candidate.0.len();
         let value = candidate.value(0, &mut objects.tokens, false);
         probes = probes.checked_sub(start - candidate.0.len())?;

@@ -366,10 +366,7 @@ impl<'a> PageSource<'a> {
                 }
             }
         }
-        self.objects.tokens = self
-            .objects
-            .tokens
-            .checked_sub(characters + choices.len())?;
+        self.objects.tokens.consume(characters + choices.len())?;
         if kind == b"/Tx" && flags & 8192 != 0 {
             text = "*".repeat(text.encode_utf16().count());
         }
@@ -432,7 +429,7 @@ impl<'a> PageSource<'a> {
         if count > 65536. {
             return None;
         }
-        self.objects.tokens = self.objects.tokens.checked_sub(count as usize)?;
+        self.objects.tokens.consume(count as usize)?;
         let relief = style == b"/B" || style == b"/I";
         let border = if relief {
             border_width.max(0.).min(w / 4.).min(h / 4.)

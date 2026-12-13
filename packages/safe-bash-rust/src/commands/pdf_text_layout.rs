@@ -236,7 +236,7 @@ impl<'a> Resources<'a> {
                                     match next {
                                         Value::Array(entries) => {
                                             if usize::from(first) + entries.len() > 65536 { return None; }
-                                            objects.tokens = objects.tokens.checked_sub(entries.len())?;
+                                            objects.tokens.consume(entries.len())?;
                                             objects.remaining_bytes=objects.remaining_bytes.checked_sub(entries.len().checked_mul(64)?)?;
                                             for (i, value) in entries.iter().enumerate() {
                                                 let width = objects.resolve(value)?.number()?;
@@ -247,7 +247,7 @@ impl<'a> Resources<'a> {
                                         last => {
                                             let last = cid_number(&last)?;
                                             let count = usize::from(last.checked_sub(first)?) + 1;
-                                            objects.tokens = objects.tokens.checked_sub(count)?;
+                                            objects.tokens.consume(count)?;
                                             objects.remaining_bytes=objects.remaining_bytes.checked_sub(count.checked_mul(64)?)?;
                                             let width = objects.resolve(values.next()?)?.number()?;
                                             if !width.is_finite() { return None; }

@@ -234,8 +234,7 @@ impl<'a> LayerState<'a> {
                                         let mut i = 1;
                                         let alias = loop {
                                             let s = format!("{original}_qap{i}");
-                                            o.tokens =
-                                                o.tokens.checked_sub(dst.len()).ok_or(LARGE)?;
+                                            o.tokens.consume(dst.len()).ok_or(LARGE)?;
                                             if !dst.iter().any(|(k, _)| pdf_string::name(k) == s) {
                                                 break s;
                                             }

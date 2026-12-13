@@ -1,3 +1,4 @@
+use crate::commands::archive::pdf_reader::Tokens;
 // PDFtk keeps the original drawing streams separate so that graphics state,
 // fonts, links and images remain usable after applying an overlay or underlay.
 use super::super::{
@@ -452,7 +453,7 @@ pub(super) fn qpdf_name(
     let replacement = encode_name(new);
     let mut out = Vec::new();
     let mut cursor = super::super::Cursor(bytes);
-    let mut tokens = bytes.len();
+    let mut tokens = Tokens::new(bytes.len());
     while !cursor.0.is_empty() {
         let before = cursor.0;
         cursor.skip();

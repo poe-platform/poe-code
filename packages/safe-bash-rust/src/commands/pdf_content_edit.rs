@@ -1,10 +1,11 @@
+use crate::commands::archive::pdf_reader::Tokens;
 use super::super::{Cursor, Dict, Value, pdf_rewrite::encode};
 use std::io::Write;
 const BAD: &str = "invalid PDF content stream";
 const LARGE: &str = "PDF output byte limit exceeded";
 // Binary image data can itself contain " EI". For unfiltered images start
 // looking for the terminator only after the last expected scanline.
-pub(in super::super) fn inline<'a>(c: &mut Cursor<'a>, tokens: &mut usize) -> Result<(Dict<'a>, &'a [u8]), String> {
+pub(in super::super) fn inline<'a>(c: &mut Cursor<'a>, tokens: &mut Tokens) -> Result<(Dict<'a>, &'a [u8]), String> {
     let mut dict: Dict = vec![];
     loop {
         let key = c.word().ok_or(BAD)?;
@@ -136,7 +137,7 @@ fn arity(op: &[u8]) -> Option<usize> {
     })
 }
 
-fn content_value<'a>(c: &mut Cursor<'a>, tokens: &mut usize) -> Option<Value<'a>> {
+fn content_value<'a>(c: &mut Cursor<'a>, tokens: &mut Tokens) -> Option<Value<'a>> {
     // The compatibility lexer accepts adjacent operators such as BT/F1 and
     // TjETQ. Stop as soon as a known keyword cannot be extended.
     let known = |w: &[u8]| {
@@ -157,7 +158,7 @@ fn content_value<'a>(c: &mut Cursor<'a>, tokens: &mut usize) -> Option<Value<'a>
     };
     for n in 1..=c.0.len().min(5) {
         if known(&c.0[..n]) && c.0.get(..n + 1).is_none_or(|w| !known(w)) {
-            *tokens = tokens.checked_sub(1)?;
+            tokens.consume(1)?;
             let (w, rest) = c.0.split_at(n);
             c.0 = rest;
             return Some(Value::Word(w.into()));
@@ -190,7 +191,7 @@ fn formatted(n: f64) -> String {
 pub(super) fn serialize_content(
     data: &[u8],
     isolated: bool,
-    tokens: &mut usize,
+    tokens: &mut Tokens,
     limit: usize,
     mut image: impl FnMut(&Dict<'_>, &[u8]) -> Result<Option<String>, String>,
 ) -> Result<Vec<u8>, String> {
@@ -488,7 +489,7 @@ mod tests {
         ] {
             assert_eq!(
                 String::from_utf8(
-                    serialize_content(input.as_bytes(), true, &mut 4096, 65536, |_, _| Ok(None))
+                    serialize_content(input.as_bytes(), true, &mut Tokens::new(4096), 65536, |_, _| Ok(None))
                         .unwrap()
                 )
                 .unwrap(),
@@ -505,7 +506,7 @@ mod tests {
             b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00", b"\x12\xff\x00\xd9\xff\xd0\x34\xff\xd9"].concat();
         let stream = [b"/F /DCT ID ".as_slice(), &jpeg, b" \r\nEI Q"].concat();
         let mut c = Cursor(&stream);
-        assert_eq!(inline(&mut c, &mut 128).unwrap().1, jpeg);
+        assert_eq!(inline(&mut c, &mut Tokens::new(128)).unwrap().1, jpeg);
         assert_eq!(c.word(), Some(b"Q".as_slice()));
     }
 
@@ -524,7 +525,7 @@ mod tests {
             let dict = format!("/W 10 /H 1 /CS /RGB /BPC 8 /F {filter} ID ");
             let stream = [dict.as_bytes(),payload,b" \r\nEI Q"].concat();
             let mut c = Cursor(&stream);
-            assert_eq!(inline(&mut c, &mut 128).unwrap().1, payload, "{filter}");
+            assert_eq!(inline(&mut c, &mut Tokens::new(128)).unwrap().1, payload, "{filter}");
             assert_eq!(c.word(),Some(b"Q".as_slice()));
         }
     }

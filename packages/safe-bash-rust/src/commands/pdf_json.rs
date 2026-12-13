@@ -1,3 +1,5 @@
+#[cfg(test)]
+use crate::commands::archive::pdf_reader::Tokens;
 // qpdf's JSON reports describe indexed COS objects, including unreferenced ones.
 use super::super::pdf_string;
 use super::{ObjectId, Objects, PageSource, Value};
@@ -627,7 +629,7 @@ impl<'a> PageSource<'a> {
             if depth > 64 { return None; }
             let mut rows = Vec::new();
             while let Some(reference) = node {
-                objects.tokens = objects.tokens.checked_sub(1)?;
+                objects.tokens.consume(1)?;
                 if reference.reference().is_some_and(|id| !seen.insert(id)) { break; }
                 let Some(value) = objects.resolve(&reference) else { break };
                 let action = value.get(b"A").and_then(|v| objects.resolve(v));
@@ -721,7 +723,7 @@ impl<'a> Objects<'a> {
         let named=self.named_destinations(catalog)?;
         let mut seen = BTreeSet::new();
         while let Some((v,level)) = stack.pop() {
-            self.tokens = self.tokens.checked_sub(1)?;
+            self.tokens.consume(1)?;
             if v.reference().is_some_and(|r| !seen.insert(r)) {
                 continue;
             }
@@ -756,7 +758,7 @@ impl<'a> Objects<'a> {
         while let Some(parent) = chain.last()?.get(b"Parent") {
             if parent.reference().is_some_and(|id| !seen.insert(id)) { break; }
             if chain.len() >= 64 { return None; }
-            self.tokens = self.tokens.checked_sub(1)?;
+            self.tokens.consume(1)?;
             let Some(parent @ Value::Dict(_)) = self.resolve(parent) else { break; };
             chain.push(parent);
         }
@@ -895,7 +897,7 @@ mod schema_tests {
         let bytes = include_bytes!("../../../safe-bash-command-qpdf/src/fixtures/compressed-pages.pdf");
         for token_limit in [true, false] {
             let mut source = PageSource::qpdf_inspection(bytes, "").unwrap();
-            if token_limit { source.objects.tokens = 0; }
+            if token_limit { source.objects.tokens = Tokens::new(0); }
             else { source.objects.remaining_bytes = 0; }
             let mut value = Value::Dict(vec![(b"Valid".as_slice().into(), Value::Ref((3, 0)))]);
             assert!(source.objects.normalize_json_value(&mut value).is_none());
@@ -905,7 +907,7 @@ mod schema_tests {
 
     #[test]
     fn native_qpdf_json_name_bytes_and_order() {
-        let value = super::super::super::Cursor(b"<< /A#ff /A#ff /A! 1 /A#20 2 >>").value(0, &mut 100, true).unwrap();
+        let value = super::super::super::Cursor(b"<< /A#ff /A#ff /A! 1 /A#20 2 >>").value(0, &mut Tokens::new(100), true).unwrap();
         assert_eq!(json::stringify(&cos(&value, 1)), r#"{"/A#20":2,"/A!":1,"/A#ff":"/A#ff"}"#);
         assert_eq!(json::stringify(&cos(&value, 2)), r#"{"/A ":2,"/A!":1,"n:/A#ff":"n:/A#ff"}"#);
     }

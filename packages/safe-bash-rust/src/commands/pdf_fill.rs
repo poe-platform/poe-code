@@ -1,3 +1,5 @@
+#[cfg(test)]
+use crate::commands::archive::pdf_reader::Tokens;
 #[path = "pdf_flatten_forms.rs"]
 mod pdf_flatten_forms;
 use super::{
@@ -88,7 +90,7 @@ impl<'a> Fill<'_, 'a> {
     fn inherited_attr(&mut self, d: &Dict<'a>, key: &[u8]) -> Result<Option<Value<'a>>, String> {
         let mut parent = None;
         for _ in 0..=64 {
-            self.objects.tokens = self.objects.tokens.checked_sub(1).ok_or(LIMIT)?;
+            self.objects.tokens.consume(1).ok_or(LIMIT)?;
             let node = parent.as_ref().unwrap_or(d);
             if let Some(value) = self.attr(node, key) {
                 return Ok(Some(value));
@@ -307,7 +309,7 @@ impl<'a> Fill<'_, 'a> {
         }
         if let Some(Value::Array(options)) = self.attr(d, b"Opt") {
             for (index, (option, kid)) in options.iter().zip(kids).enumerate() {
-                self.objects.tokens = self.objects.tokens.checked_sub(1).ok_or(LIMIT)?;
+                self.objects.tokens.consume(1).ok_or(LIMIT)?;
                 let Some((_, option @ Value::String { .. })) = self.resolve(option) else {
                     continue;
                 };
@@ -329,7 +331,7 @@ impl<'a> Fill<'_, 'a> {
             }
         }
         for (index, kid) in kids.iter().enumerate() {
-            self.objects.tokens = self.objects.tokens.checked_sub(1).ok_or(LIMIT)?;
+            self.objects.tokens.consume(1).ok_or(LIMIT)?;
             if let Some((_, Value::Dict(widget))) = self.resolve(kid)
                 && let Some(normal) = self.normal_states(&widget)
                 && let Some((key, _)) = normal
@@ -459,7 +461,7 @@ impl<'a> Fill<'_, 'a> {
         if depth > 64 {
             return Err("PDF form field depth limit exceeded".into());
         }
-        self.objects.tokens = self.objects.tokens.checked_sub(1).ok_or(LIMIT)?;
+        self.objects.tokens.consume(1).ok_or(LIMIT)?;
         let Some((id, Value::Dict(mut d))) = self.resolve(node) else {
             return Ok(false);
         };
@@ -933,7 +935,7 @@ mod tests {
             fill.inherited_attr(&field, b"DA").err().as_deref(),
             Some("PDF form field depth limit exceeded")
         );
-        fill.objects.tokens = 1;
+        fill.objects.tokens = Tokens::new(1);
         assert_eq!(
             fill.inherited_attr(&field, b"DR").err().as_deref(),
             Some(LIMIT)

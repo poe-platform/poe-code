@@ -1,4 +1,6 @@
 //! Invert a simple font's encoding while keeping its original PDF resource.
+#[cfg(test)]
+use crate::commands::archive::pdf_reader::Tokens;
 use super::{Objects, Value, pdf_string};
 #[path = "pdf_form_encodings.rs"]
 mod encodings;
@@ -187,7 +189,7 @@ mod tests {
 
     fn font(body: &[u8]) -> Result<FormFont, String> {
         let dict = super::super::Cursor(body)
-            .value(0, &mut 4096, true)
+            .value(0, &mut Tokens::new(4096), true)
             .unwrap();
         FormFont::read(&mut Objects::new(b""), &dict)
     }

@@ -1,3 +1,4 @@
+use crate::commands::archive::pdf_reader::Tokens;
 // QDF keeps stream lengths in adjacent objects so text edits can be repaired.
 use super::super::{Cursor, Objects, Value};
 use super::{INVALID, TOO_LARGE, encode};
@@ -78,7 +79,7 @@ fn comments(value: &Value<'_>, objects: &BTreeMap<usize, Object<'_>>, seen: &mut
 }
 
 pub(super) fn finish(out: Vec<u8>, rows: BTreeMap<usize, (u8, usize, usize)>, trailer: &[u8], limit: usize) -> Result<Vec<u8>, String> {
-    let mut tokens = 1_000_000;
+    let mut tokens = Tokens::new(1_000_000);
     let mut reader = Objects::new(&out);
     let mut objects = BTreeMap::new();
     let mut numbers = BTreeMap::new();

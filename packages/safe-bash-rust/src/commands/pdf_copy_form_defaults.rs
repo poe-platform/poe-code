@@ -1,3 +1,4 @@
+use crate::commands::archive::pdf_reader::Tokens;
 use super::super::{
     Cursor,
     pdf_rewrite::{encode, set},
@@ -12,7 +13,7 @@ type ResourceNames = BTreeMap<Vec<u8>, BTreeMap<String, String>>;
 fn appearance(
     value: Value<'_>,
     names: &ResourceNames,
-    tokens: &mut usize,
+    tokens: &mut Tokens,
 ) -> Option<Value<'static>> {
     let Value::String { bytes, hex } = value else {
         return Some(value.into_owned());

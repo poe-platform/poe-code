@@ -36,7 +36,7 @@ impl<'a> Objects<'a> {
         {
             // Keep the logical root repair in the same object map used by
             // page repair, so every inspection path sees it without rewriting bytes.
-            self.tokens = self.tokens.checked_sub(1)?;
+            self.tokens.consume(1)?;
             fields.retain(|(key, _)| key.as_ref() != b"Type");
             set(fields, b"Type", Value::Word(b"/Catalog".as_slice().into()));
             self.remaining_bytes = self.remaining_bytes.checked_sub(
@@ -123,7 +123,7 @@ impl<'a> Objects<'a> {
 
     fn repair_page_node(&mut self, node: &mut Value<'a>, source: Source, inherited: &[(Vec<u8>, Value<'a>)], depth: usize, state: &mut Repair<'a, '_>) -> Option<()> {
         if depth > 100 { return None; }
-        self.tokens = self.tokens.checked_sub(1)?;
+        self.tokens.consume(1)?;
         let kind = node.get(b"Type").cloned().and_then(|value| self.resolve(&value));
         let Value::Dict(fields) = node else { return None; };
         if kind.as_ref().and_then(Value::word) != Some(b"/Pages") {

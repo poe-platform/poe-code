@@ -1,3 +1,4 @@
+use crate::commands::archive::pdf_reader::Tokens;
 // PDFtk accepts FDF, XFDF, a field report, or simple name=value lines.
 use super::{Cursor, Value, pdf_fields::text};
 use std::{
@@ -213,7 +214,7 @@ fn fdf(
     let mut cur = Cursor(bytes);
     let mut roots = Vec::new();
     let mut ids = BTreeMap::new();
-    let mut tokens = bytes.len() + 1;
+    let mut tokens = Tokens::new(bytes.len() + 1);
     loop {
         cur.skip();
         if cur.0.is_empty() {
@@ -231,7 +232,7 @@ fn fdf(
                 }
                 roots.push((id, v));
             }
-        } else if tokens == 0 {
+        } else if tokens.remaining == 0 {
             return Err("PDF form data limit exceeded".into());
         } else {
             cur.byte();

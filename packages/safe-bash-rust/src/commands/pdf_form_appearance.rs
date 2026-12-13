@@ -1,3 +1,4 @@
+use crate::commands::archive::pdf_reader::Tokens;
 // Draw editable form text in the widget's local coordinate system.
 use super::{
     Cursor, Value,
@@ -24,7 +25,7 @@ pub(super) fn appearance(
     let mut automatic = false;
     let mut color = String::new();
     let mut cursor = Cursor(da.as_bytes());
-    let mut tokens = da.len() + 1;
+    let mut tokens = Tokens::new(da.len() + 1);
     let mut previous = std::collections::VecDeque::<Value>::new();
     while !cursor.0.is_empty() {
         let Some(v) = cursor.value(0, &mut tokens, false) else {

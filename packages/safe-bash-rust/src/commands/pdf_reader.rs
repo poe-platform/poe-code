@@ -197,6 +197,33 @@ fn uint(s: &[u8]) -> Option<usize> {
     std::str::from_utf8(s).ok()?.parse().ok()
 }
 
+const TOKEN_LIMIT: &str = "PDF parser token limit exceeded";
+
+#[derive(Clone, Copy)]
+struct Tokens {
+    remaining: usize,
+    exceeded: bool,
+}
+
+impl Tokens {
+    fn new(remaining: usize) -> Self {
+        Self { remaining, exceeded: false }
+    }
+
+    fn consume(&mut self, count: usize) -> Option<()> {
+        match self.remaining.checked_sub(count) {
+            Some(remaining) if !self.exceeded => {
+                self.remaining = remaining;
+                Some(())
+            }
+            _ => {
+                self.exceeded = true;
+                None
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Cursor<'a>(&'a [u8]);
 
@@ -272,8 +299,8 @@ impl<'a> Cursor<'a> {
         Some(b)
     }
 
-    fn value(&mut self, depth: usize, tokens: &mut usize, preserve_hex: bool) -> Option<Value<'a>> {
-        *tokens = tokens.checked_sub(1)?;
+    fn value(&mut self, depth: usize, tokens: &mut Tokens, preserve_hex: bool) -> Option<Value<'a>> {
+        tokens.consume(1)?;
         if depth > 64 {
             return None;
         }
@@ -416,7 +443,7 @@ fn text(bytes: &[u8]) -> String {
         .collect()
 }
 
-fn content_text(bytes: &[u8], tokens: &mut usize) -> Option<String> {
+fn content_text(bytes: &[u8], tokens: &mut Tokens) -> Option<String> {
     let mut c = Cursor(bytes);
     let mut last: Option<Value<'_>> = None;
     let mut out = String::new();
@@ -521,7 +548,7 @@ struct Objects<'a> {
     xref: BTreeMap<ObjectId, (Location, usize)>, // location and newest-revision traversal order
     streams: BTreeMap<usize, ObjectStream<'a>>,
     loading: BTreeSet<usize>,
-    tokens: usize,
+    tokens: Tokens,
     remaining_bytes: usize,
     preserve_hex: bool,
     decode_error: Option<String>,
@@ -530,6 +557,11 @@ struct Objects<'a> {
     recovery_diagnostics: Vec<(String, String)>,
     warned_objects: BTreeSet<ObjectId>,
     recovered_streams: BTreeSet<usize>,
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_REWRITE_TOKEN_LIMIT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
 
 impl<'a> Objects<'a> {
@@ -544,7 +576,7 @@ impl<'a> Objects<'a> {
             xref: BTreeMap::new(),
             streams: BTreeMap::new(),
             loading: BTreeSet::new(),
-            tokens: 1_000_000,
+            tokens: Tokens::new(1_000_000),
             remaining_bytes: crate::budget::ShellLimits::default().max_input_bytes,
             preserve_hex: false,
             decode_error: None,
@@ -567,7 +599,7 @@ impl<'a> Objects<'a> {
         }
         let count = uint(dict.get(b"N")?.word()?)?;
         let first = uint(dict.get(b"First")?.word()?)?;
-        self.tokens = self.tokens.checked_sub(count)?;
+        self.tokens.consume(count)?;
         self.remaining_bytes = self
             .remaining_bytes
             .checked_sub(count.checked_mul(std::mem::size_of::<(usize, usize)>())?)?;
@@ -595,7 +627,7 @@ impl<'a> Objects<'a> {
 
     fn object(&mut self, id: ObjectId) -> Option<(Value<'a>, Cursor<'a>)> {
         if let Some(value) = self.repaired.get(&id) {
-            self.tokens = self.tokens.checked_sub(1)?;
+            self.tokens.consume(1)?;
             return Some((value.clone(), Cursor(b"endobj")));
         }
         let (mut v, c) = self.stored_object(id)?;
@@ -610,7 +642,7 @@ impl<'a> Objects<'a> {
 
     fn recovery_warning(&mut self, id: ObjectId, context: String, message: String) -> Option<()> {
         if !self.warned_objects.contains(&id) {
-            self.tokens = self.tokens.checked_sub(1)?;
+            self.tokens.consume(1)?;
             self.remaining_bytes = self.remaining_bytes.checked_sub(context.len() + message.len() + std::mem::size_of::<(ObjectId, String, String)>() * 2)?;
             self.warned_objects.insert(id);
             self.recovery_diagnostics.push((context, message));
@@ -653,7 +685,7 @@ impl<'a> Objects<'a> {
         };
         let bytes = self.bytes;
         let preserve_hex = self.preserve_hex;
-        let parse = |offset, tokens: &mut usize| {
+        let parse = |offset, tokens: &mut Tokens| {
             let mut c = Cursor(bytes.get(offset..)?);
             if c.object_header()? != id {
                 return None;
@@ -870,7 +902,7 @@ impl<'a> Objects<'a> {
                 }
                 let first = uint(first)?;
                 let count = uint(c.word()?)?;
-                self.tokens = self.tokens.checked_sub(count)?;
+                self.tokens.consume(count)?;
                 for id in first..first.checked_add(count)? {
                     let pos = uint(c.word()?)?;
                     let generation = uint(c.word()?)?;
@@ -921,7 +953,7 @@ impl<'a> Objects<'a> {
                 .try_fold(0usize, |v, &b| v.checked_mul(256)?.checked_add(b.into()))
         };
         for (first, count) in ranges {
-            self.tokens = self.tokens.checked_sub(count)?;
+            self.tokens.consume(count)?;
             for id in first..first.checked_add(count)? {
                 let ty = if a == 0 { 1 } else { field(a)? };
                 let pos = field(b)?;
@@ -1032,7 +1064,7 @@ pub(super) fn is_linearized(bytes: &[u8]) -> bool {
     let Some(header) = bytes[..bytes.len().min(1024)].windows(5).position(|w| w == b"%PDF-") else { return false; };
     let mut cursor = Cursor(&bytes[header..]);
     if cursor.object_header().is_none() { return false; }
-    let Some(dict) = cursor.value(0, &mut bytes.len(), false) else { return false; };
+    let Some(dict) = cursor.value(0, &mut Tokens::new(bytes.len()), false) else { return false; };
     cursor.word() == Some(b"endobj")
         && dict.get(b"Linearized").and_then(Value::number).is_some_and(|n| n.floor() == 1.)
         && dict.get(b"L").and_then(Value::number) == Some((bytes.len() - header) as f64)
@@ -1187,7 +1219,7 @@ fn strict_index(bytes: &[u8], qpdf: bool) -> Option<(Objects<'_>, Value<'_>)> {
     let mut revisions = BTreeSet::new();
     let mut latest = Vec::new();
     while revisions.insert(offset) {
-        objects.tokens = objects.tokens.checked_sub(1)?;
+        objects.tokens.consume(1)?;
         let mut record = |id, location| {
             let order = rows.len();
             let row = rows.entry(id).or_insert((offset, order, location));
@@ -1429,6 +1461,10 @@ fn read_pages<'a>(bytes: &[u8], objects: &mut Objects<'a>, trailer: Value<'a>) -
 }
 
 #[cfg(test)]
+#[path = "pdf_token_limit_tests.rs"]
+mod token_limit_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1559,7 +1595,7 @@ mod tests {
         let bytes = b"stream\nx\rendstream junk endstream % comment\r\n endobj";
         let dict = Value::Dict(vec![]);
         let mut objects = Objects {
-            tokens: 100,
+            tokens: Tokens::new(100),
             remaining_bytes: 15,
             ..Objects::new(bytes)
         };
@@ -1633,7 +1669,7 @@ mod tests {
             );
             let bytes = [head.as_bytes(), data, b"\nendstream endobj"].concat();
             let mut objects = Objects {
-                tokens: 1000,
+                tokens: Tokens::new(1000),
                 remaining_bytes: 2048,
                 ..Objects::new(&bytes)
             };
@@ -1647,7 +1683,7 @@ mod tests {
             BT 1 0 0 1 50 108 Tm (two) Tj ET
             BT 1 0 0 1 50 84 Tm (three) Tj 0 -12 Td (four) Tj ET";
         assert_eq!(
-            content_text(stream, &mut 1000).unwrap(),
+            content_text(stream, &mut Tokens::new(1000)).unwrap(),
             "one\ntwo\n\nthree\nfour"
         );
     }

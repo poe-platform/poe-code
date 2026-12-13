@@ -5,6 +5,46 @@ import { createOverlayFuseFileSystem } from "../../safe-fs/src/fs/overlay/index.
 import { writeFuseFile, readFuseFile } from "../../safe-fs/src/fs/fuse-runtime.js";
 const bytes = (value: string) => new TextEncoder().encode(value);
 
+for (const layer of ["upper", "lower", "mixed"] as const) {
+  test(`overlay bounds ${layer} backing pages for a large caller limit`, async () => {
+    const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+    for (let index = 0; index < 300; index++) {
+      const path = `/file${index.toString().padStart(3, "0")}`;
+      await writeFuseFile(layer === "upper" ? upper : lower, path, bytes("lower"));
+      if (layer === "mixed" && index < 100) await writeFuseFile(upper, path, bytes("upper"));
+    }
+    const fs = createOverlayFuseFileSystem({ upper, lower });
+    const dh = await fs.opendir(fs.root);
+    const reads = [0, 0], releases = [0, 0];
+    for (const [index, backing] of [upper, lower].entries()) {
+      const read = backing.readdir, release = backing.releasedir;
+      backing.readdir = async (...args) => {
+        assert.ok(args[3] <= 128, `backing page requested ${args[3]} entries`);
+        if (args[3]) reads[index]!++;
+        return read(...args);
+      };
+      backing.releasedir = async (...args) => { releases[index]!++; await release(...args); };
+    }
+    try {
+      const page = await fs.readdir(fs.root, dh, 0n, Number.MAX_SAFE_INTEGER);
+      assert.equal(page.eof, true);
+      assert.deepEqual(page.entries, Array.from({ length: 300 }, (_, index) => ({
+        name: bytes(`file${index.toString().padStart(3, "0")}`), type: "file", nextOffset: BigInt(index + 1),
+      })));
+      assert.deepEqual(reads, layer === "upper" ? [3, 1] : [1, 3]);
+      const replay = await fs.readdir(fs.root, dh, 90n, 150);
+      assert.equal(replay.eof, false);
+      assert.deepEqual(replay.entries, page.entries.slice(90, 240));
+      assert.deepEqual(await fs.readdir(fs.root, dh, 300n, 0), { entries: [], eof: false });
+      assert.deepEqual(await fs.readdir(fs.root, dh, 300n, Number.MAX_SAFE_INTEGER), { entries: [], eof: true });
+    } finally {
+      await fs.releasedir(fs.root, dh);
+      await fs.destroy(); await upper.destroy(); await lower.destroy();
+      assert.deepEqual(releases, [1, 1]);
+    }
+  });
+}
+
 for (const layer of ["upper", "lower"] as const) {
   for (const maximum of [1, 10]) {
     test(`overlay rejects a zero ${layer} continuation cookie with ${maximum}-entry pages`, async () => {

@@ -42,6 +42,22 @@ it("overlay pulls native pages lazily and closes early without retaining the dir
   expect(pulls).toBe(1); expect(closed).toHaveBeenCalledOnce();
 });
 
+it("overlay bounds backing reads even when the caller allows an unlimited page", async () => {
+  const { fs, upper } = fixture();
+  await writeFuseFile(upper, "/file", bytes("value"));
+  const read = upper.readdir.bind(upper);
+  vi.spyOn(upper, "readdir").mockImplementation((...args) => {
+    expect(args[3]).toBeLessThanOrEqual(128);
+    return read(...args);
+  });
+  const dh = await fs.opendir(fs.root);
+  try {
+    expect(await fs.readdir(fs.root, dh, 0n, Number.MAX_SAFE_INTEGER)).toEqual({
+      entries: [{ name: bytes("file"), type: "file", nextOffset: 1n }], eof: true,
+    });
+  } finally { await fs.releasedir(fs.root, dh); }
+});
+
 it("overlay cancellation while filtering the last shadowed entry does not issue cookies", async () => {
   const { fs, upper, lower } = fixture();
   for (const layer of [upper, lower]) await writeFuseFile(layer, "/shared", bytes("value"));

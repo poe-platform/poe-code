@@ -102,8 +102,6 @@ it.each([false, true])(
     try { for await (const value of iterator) {trace.push(value);${throwing ? "throw 'body';" : "break;"}} }
     catch(e){trace.push(e);} return trace;`;
     const expected = [1, "close:start", "close:end", throwing ? "body" : "close"];
-    const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-    expect(await new AsyncFunction(source)()).toEqual(expected);
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   }
 );

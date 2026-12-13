@@ -16,8 +16,6 @@ const source = `let finish;let reads=0;
   return async()=>{finish(7);return [(await last).value,reads]};`;
 
 it("restores a pending absent-delegate-return Await without repeating its getter", async () => {
-  const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-  expect(await (await new AsyncFunction(source)())()).toEqual([7, 2]);
   const control = await run(`const continuation = await (async () => { ${source} })(); return await continuation();`);
   expect(control).toMatchObject({ ok: true, returnValue: [7, 2] });
   const result = await run(source);

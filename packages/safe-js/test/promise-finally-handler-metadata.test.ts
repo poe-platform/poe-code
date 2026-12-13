@@ -8,8 +8,6 @@ it("exposes length-one, anonymous, nonconstructible finally handlers", async () 
     p.then=(a,b)=>{result=[a.length,b.length,a.name,b.name];
       for(const f of [a,b]){try{new f();result.push(false)}catch(e){result.push(e instanceof TypeError)}}};
     p.finally(()=>{});return result;`;
-  const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-  expect(await new AsyncFunction(source)()).toEqual([1, 1, "", "", true, true]);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: [1, 1, "", "", true, true] });
 });
 

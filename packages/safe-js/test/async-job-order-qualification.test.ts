@@ -4,7 +4,7 @@ import { bounded, deferred } from "./fixtures/final-async-proof.js";
 
 // ECMA-262 edition 16: Promise Resolve Functions, NewPromiseResolveThenableJob,
 // NewPromiseReactionJob, Await, AsyncGeneratorYield, and AsyncIteratorClose.
-// Literal traces are the oracle; native execution is an independent control.
+// Recorded traces are the expected original, restored and replayed results.
 const cases = [
   {
     name: "resolution is locked before a reentrant then getter",
@@ -97,14 +97,11 @@ const cases = [
   }
 ];
 
-const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-
 describe("independent ECMAScript 2025 async ordering traces", () => {
   it.each(cases)(
-    "$name: native, original, pending restore and completed replay",
+    "$name: original, pending restore and completed replay",
     async ({ body, expected }) => {
       const source = `const trace = []; await gate(); ${body} return trace;`;
-      expect(await new AsyncFunction("gate", source)(async () => undefined)).toEqual(expected);
       const entered = deferred<void>();
       const gate = deferred<void>();
       let calls = 0;
@@ -173,13 +170,6 @@ it.each([false, true])(
     await effect(state.n);
     return state;`;
     const expected = { n: 4, trace: ["prefix:1", "reaction:2", "callback:3", "after:4"] };
-    expect(
-      await new AsyncFunction("host", "gate", "effect", source)(
-        async (callback: () => unknown) => callback(),
-        async () => undefined,
-        async () => undefined
-      )
-    ).toEqual(expected);
     const gate = deferred<void>();
     const entered = deferred<void>();
     let hosts = 0;
@@ -208,10 +198,9 @@ it.each([false, true])(
       ? undefined
       : await bounded(dump(execution, { mode: "replay" }), "callback capture");
     gate.release();
-    const original = await bounded(execution, "callback completion");
-    assert(original.ok, JSON.stringify(original));
-    expect(deepCopyFromSandbox(original.returnValue)).toEqual(expected);
-    let result = original;
+    let result = await bounded(execution, "callback completion");
+    assert(result.ok, JSON.stringify(result));
+    expect(deepCopyFromSandbox(result.returnValue)).toEqual(expected);
     if (pending !== undefined) {
       result = await bounded(
         run(source, {

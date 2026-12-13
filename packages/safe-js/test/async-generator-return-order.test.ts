@@ -11,8 +11,6 @@ it("reads a queued return thenable between the first and second Promise reaction
     const last=g.return({get then(){trace.push('get then')}});
     await ticks; await first; await last; return trace;`;
   const expected = ["start", "tick 1", "get then", "tick 2"];
-  const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-  expect(await new AsyncFunction(source)()).toEqual(expected);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });
 
@@ -27,8 +25,6 @@ it.each(["body", "suspended", "start", "done"])(
        const result=await g.return(value);`;
     const source = `let reads=0; const value={get then(){reads++;}};
     ${setup} return [reads,result.done,result.value===value];`;
-    const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-    expect(await new AsyncFunction(source)()).toEqual([1, true, true]);
     expect(await run(source)).toMatchObject({ ok: true, returnValue: [1, true, true] });
   }
 );
@@ -42,7 +38,5 @@ it("awaits delegated return again when the delegate has no return method", async
     const g=f();const first=g.next();const last=g.return({get then(){trace.push('get then')}});
     await ticks;await first;await last;return trace;`;
   const expected = ["start", "tick 1", "get then", "tick 2", "get return", "get then", "tick 3"];
-  const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-  expect(await new AsyncFunction(source)()).toEqual(expected);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });

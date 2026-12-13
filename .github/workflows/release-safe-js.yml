@@ -22,7 +22,16 @@ on:
       - vitest.config.ts
       - scripts/workspace-test-ownership.mjs
       - scripts/record-fs-conformance.ts
-      - scripts/fixtures/safe-packages-*
+      - scripts/fixtures/safe-packages-js-only.mjs
+      - scripts/fixtures/safe-packages-realms.mjs
+      - scripts/fixtures/safe-packages-retained.mjs
+      - scripts/fixtures/safe-packages-date.mjs
+      - scripts/fixtures/safe-packages-object.mjs
+      - scripts/fixtures/safe-packages-indexed.mjs
+      - scripts/fixtures/safe-packages-named.mjs
+      - scripts/fixtures/safe-packages-named-mutations.mjs
+      - scripts/fixtures/safe-packages-console-override.mjs
+      - scripts/fixtures/safe-packages-callback-phases.mjs
       - .github/workflows/release-safe.yml
       - eslint.config.js
       - scripts/guard-package-dist.mjs
@@ -54,7 +63,16 @@ on:
       - vitest.config.ts
       - scripts/workspace-test-ownership.mjs
       - scripts/record-fs-conformance.ts
-      - scripts/fixtures/safe-packages-*
+      - scripts/fixtures/safe-packages-js-only.mjs
+      - scripts/fixtures/safe-packages-realms.mjs
+      - scripts/fixtures/safe-packages-retained.mjs
+      - scripts/fixtures/safe-packages-date.mjs
+      - scripts/fixtures/safe-packages-object.mjs
+      - scripts/fixtures/safe-packages-indexed.mjs
+      - scripts/fixtures/safe-packages-named.mjs
+      - scripts/fixtures/safe-packages-named-mutations.mjs
+      - scripts/fixtures/safe-packages-console-override.mjs
+      - scripts/fixtures/safe-packages-callback-phases.mjs
       - .github/workflows/release-safe.yml
       - package.json
       - package-lock.json

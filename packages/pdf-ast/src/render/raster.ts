@@ -926,14 +926,15 @@ function* cacheScanlineBandSteps(edges: Iterable<Edge | undefined>, y: number): 
 }
 
 /** Resident paths have at most 128 edges and never need to suspend. */
-function computeResidentScanlineCounts(edges: Iterable<Edge | undefined>, scanY: number,
+function computeResidentScanlineCounts(edges: readonly Edge[], scanY: number,
   fillRule: "nonzero" | "evenodd", rowCounts: Uint8Array, intersections: Float64Array, sampleOffset = 0): void {
   const samples = rowCounts.length * 4;
   // Preserve the original small-path threshold and crossing order even when
   // larger outlines are cached. Stable sorting keeps coincident crossings
   // in path order, including inclusive interval ends.
   let count = 0;
-  for (const edge of edges as Edge[]) {
+  for (let i = 0; i < edges.length; i++) {
+    const edge = edges[i]!;
     if ((edge.y0 <= scanY && edge.y1 > scanY) || (edge.y1 <= scanY && edge.y0 > scanY)) {
       const x = edge.x0 + ((scanY - edge.y0) / (edge.y1 - edge.y0)) * (edge.x1 - edge.x0);
       let at = count;
@@ -1164,7 +1165,7 @@ function *fillEdgesScanline4x4Steps(
     }
     rowCounts.fill(0);
     for (let si = 0; si < 4; si++) {
-      if (intersections) computeResidentScanlineCounts(band, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4);
+      if (intersections) computeResidentScanlineCounts(active!, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4);
       else yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas!, winding!, rowCounts, startColumn * 4);
     }
     // Splash retains faint coverage for collapsed axis-aligned fill subpaths. Apply it to
@@ -1275,7 +1276,7 @@ function *fillMaskScanline4x4Steps(
     }
     rowCounts.fill(0);
     for (let si = 0; si < 4; si++) {
-      if (intersections) computeResidentScanlineCounts(band, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4);
+      if (intersections) computeResidentScanlineCounts(active!, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4);
       else yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas!, winding!, rowCounts, startColumn * 4);
     }
     const rowBase = py * width;

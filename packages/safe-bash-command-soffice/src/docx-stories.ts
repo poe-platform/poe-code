@@ -299,6 +299,7 @@ export function docxStoryTarget(kind: string, type: string | undefined, target: 
 /** Lines are bounded by the physical page, even when XML text arrives in chunks. */
 export class DocxStoryLines<Image = never> {
   readonly lines: DocxStoryLine<Image>[] = [];
+  direction: "ltr" | "rtl" = "ltr";
   alignment: "left" | "center" | "right" | "both" = "left";
   doNotExpandShiftReturn = false;
   lineSpacing: DocxLineSpacing | undefined;
@@ -339,7 +340,7 @@ export class DocxStoryLines<Image = never> {
   }
   endParagraph(signal: AbortSignal): void {
     const text = this.paragraphText, styles = this.paragraphStyles;
-    const bidi = docxBidiText(text, styles, false, signal);
+    const bidi = docxBidiText(text, styles, false, signal, this.direction);
     this.paragraphText = ""; this.paragraphStyles = []; this.paragraphBytes = 0; this.paragraphStyle = undefined;
     if (!bidi) {
       const bytes = new TextEncoder().encode(text), decoder = new TextDecoder();

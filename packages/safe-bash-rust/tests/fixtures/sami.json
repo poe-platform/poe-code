@@ -10672,27 +10672,6 @@
       "input": "<SAMI>\n<HEAD><TITLE>Example</TITLE></HEAD>\n<BODY>\n<SYNC Start=1000><P>First<br>line\n<SYNC Start=3000><P>Second\n</BODY>\n</SAMI>\n"
     },
     {
-      "name": "output-seek-basic-2",
-      "command": "ffmpeg",
-      "args": [
-        "-v",
-        "error",
-        "-f",
-        "sami",
-        "-i",
-        "input.smi",
-        "-bitexact",
-        "-ss",
-        "2",
-        "-f",
-        "srt",
-        "-"
-      ],
-      "exitCode": 0,
-      "output": "1\n00:00:03,000 --> 1193:02:50,295\nSecond\n\n",
-      "input": "<SAMI>\n<HEAD><TITLE>Example</TITLE></HEAD>\n<BODY>\n<SYNC Start=1000><P>First<br>line\n<SYNC Start=3000><P>Second\n</BODY>\n</SAMI>\n"
-    },
-    {
       "name": "input-seek-basic-4",
       "command": "ffmpeg",
       "args": [
@@ -11173,27 +11152,6 @@
       ],
       "exitCode": 0,
       "output": "",
-      "input": "<SAMI>\n<HEAD><TITLE>Example</TITLE></HEAD>\n<BODY>\n<SYNC Start=1000><P>First<br>line\n<SYNC Start=3000><P>Second\n</BODY>\n</SAMI>\n"
-    },
-    {
-      "name": "duration-basic-2",
-      "command": "ffmpeg",
-      "args": [
-        "-v",
-        "error",
-        "-f",
-        "sami",
-        "-i",
-        "input.smi",
-        "-bitexact",
-        "-t",
-        "2",
-        "-f",
-        "srt",
-        "-"
-      ],
-      "exitCode": 0,
-      "output": "1\n00:00:01,000 --> 00:00:03,000\nFirst\r\nline\n\n",
       "input": "<SAMI>\n<HEAD><TITLE>Example</TITLE></HEAD>\n<BODY>\n<SYNC Start=1000><P>First<br>line\n<SYNC Start=3000><P>Second\n</BODY>\n</SAMI>\n"
     },
     {

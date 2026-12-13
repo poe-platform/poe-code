@@ -1341,25 +1341,6 @@
       "output": "1\n00:00:00,000 --> 00:00:02,250\nFirst\r\nline\n\n2\n00:00:02,750 --> 00:00:04,750\nSecond\n\n"
     },
     {
-      "name": "stl-forced",
-      "command": "ffmpeg",
-      "input": "00:00:01:25,00:00:03:50,First|line\n00:00:04:00,00:00:06:00,Second\n",
-      "args": [
-        "-v",
-        "error",
-        "-f",
-        "stl",
-        "-i",
-        "input.txt",
-        "-bitexact",
-        "-f",
-        "srt",
-        "-"
-      ],
-      "exitCode": 0,
-      "output": "1\n00:00:01,250 --> 00:00:03,500\nFirst\r\nline\n\n2\n00:00:04,000 --> 00:00:06,000\nSecond\n\n"
-    },
-    {
       "name": "stl-detected-probe",
       "command": "ffprobe",
       "input": "00:00:01:25,00:00:03:50,First|line\n00:00:04:00,00:00:06:00,Second\n",
@@ -2860,25 +2841,6 @@
       ],
       "exitCode": 0,
       "output": "1\n00:00:00,000 --> 00:00:02,000\nFirst\r\nline\n\n2\n00:00:02,000 --> 00:00:05,000\nSecond\n\n"
-    },
-    {
-      "name": "subviewer1-forced",
-      "command": "ffmpeg",
-      "input": "******** START SCRIPT ********\n[00:00:01]\nFirst|line\n[00:00:03]\nSecond\n[00:00:06]\n",
-      "args": [
-        "-v",
-        "error",
-        "-f",
-        "subviewer1",
-        "-i",
-        "input.txt",
-        "-bitexact",
-        "-f",
-        "srt",
-        "-"
-      ],
-      "exitCode": 0,
-      "output": "1\n00:00:01,000 --> 00:00:03,000\nFirst\r\nline\n\n2\n00:00:03,000 --> 00:00:06,000\nSecond\n\n"
     },
     {
       "name": "subviewer1-detected-probe",

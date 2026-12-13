@@ -1,8 +1,26 @@
+import type { XmlElement } from "@poe-code/safe-fs/xml";
 import { docxPortionTracking } from "./docx-run-size.js";
 import { cosArray, cosNumber, type PdfPage, type PdfRgbColor, type PdfPathSegment, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
 import { docxSingleUnderline, docxWaveUnderline } from "./docx-font-height.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 import { docxRunColor } from "./docx-color.js";
+
+/** Keep an explicit auto/theme paint as a reset; a kind-only override inherits paint. */
+export function docxUnderlinePaint(node: XmlElement | undefined): XmlElement | undefined {
+  return node?.attributes.some(entry => ["color", "themeColor", "themeTint", "themeShade"].includes(entry.localName)) ? node : undefined;
+}
+
+export function inheritDocxUnderline(node: XmlElement | undefined, base: XmlElement | undefined): XmlElement | undefined {
+  if (!node) return base;
+  if (docxUnderlinePaint(node) || !base) return node;
+  return {...node, attributes: [...node.attributes, ...base.attributes.filter(entry => ["color", "themeColor", "themeTint", "themeShade"].includes(entry.localName))]};
+}
+
+/** Bit 30 marks an unspecified paint while walking styles; resolved values retain the existing layout. */
+export function inheritRetainedDocxUnderline(node: bigint | undefined, base: bigint): bigint {
+  if (node === undefined) return base;
+  return node & (1n << 30n) ? (node & (31n << 25n)) | (base & ((1n << 30n) | ((1n << 25n) - 1n))) : node;
+}
 
 /** The underline kind and its optional paint are independent run properties. */
 export function docxRunUnderline(value: string | undefined): number {

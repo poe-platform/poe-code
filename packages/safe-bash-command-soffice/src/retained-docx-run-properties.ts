@@ -7,7 +7,7 @@ import { openRetainedXmlDocument, type RetainedXmlDocument, type RetainedXmlNode
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { OfficeXml, SpanMap } from "./retained-office-xml.js";
 import { docxRunSize, docxRunSpacing, docxRunScale } from "./docx-run-size.js";
-import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
+import { docxRunUnderline, docxRunUnderlineColor, inheritRetainedDocxUnderline } from "./docx-underline.js";
 import { docxRunStrike } from "./docx-strike.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
@@ -180,7 +180,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const paint = await attribute(owner, property, "color");
       const themed = !!(await attribute(owner, property, "themeColor") || await attribute(owner, property, "themeTint") || await attribute(owner, property, "themeShade"));
       const color = kind ? docxRunUnderlineColor(paint ? await small(owner.text(paint)) : undefined, themed) : undefined;
-      return BigInt(kind) << 25n | (color === undefined ? 0n : BigInt(parseInt(color, 16) + 1));
+      return BigInt(kind) << 25n | (!paint && !themed ? 1n << 30n : color === undefined ? 0n : BigInt(parseInt(color, 16) + 1));
     };
     const verticalAlign = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
       const property = pdf && await child(owner, properties, "vertAlign");
@@ -243,7 +243,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (await rotation(definitions, properties)) defaults |= 1n << 50n;
       defaults |= (await horizontalScale(definitions, properties) ?? 0n) << 52n;
       defaults |= (await verticalAlign(definitions, properties) ?? 0n) << 48n;
-      defaultUnderline = await underline(definitions, properties) ?? 0n;
+      defaultUnderline = inheritRetainedDocxUnderline(await underline(definitions, properties), 0n);
       if (await kerning(definitions, properties)) defaults |= 65536n;
       const color = pdf && await child(definitions, properties, "color");
       if (color) defaults = await paint(definitions, color, defaults);
@@ -302,7 +302,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         inheritedSpacing ??= await tracking(definitions, properties);
         inheritedAlignment ??= await verticalAlign(definitions, properties);
         inheritedSize ??= await size(definitions, properties);
-        inheritedUnderline ??= await underline(definitions, properties);
+        const parentUnderline = await underline(definitions, properties);
+        if (parentUnderline !== undefined) inheritedUnderline = inheritRetainedDocxUnderline(inheritedUnderline, parentUnderline);
         inheritedKerning ??= await kerning(definitions, properties);
         // Word run properties in styles toggle the inherited value; direct
         // formatting below assigns it, including an explicit false reset.
@@ -329,7 +330,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (inheritedRotation !== undefined) active = inheritedRotation ? active | (1n << 50n) : active & ~(1n << 50n);
       if (inheritedScale !== undefined) active = (active & ~(1023n << 52n)) | (inheritedScale << 52n);
       if (inheritedAlignment !== undefined) active = (active & ~(3n << 48n)) | (inheritedAlignment << 48n);
-      if (inheritedUnderline !== undefined) activeUnderline = inheritedUnderline;
+      activeUnderline = inheritRetainedDocxUnderline(inheritedUnderline, activeUnderline);
       if (inheritedKerning !== undefined) active = inheritedKerning ? active | 65536n : active & ~65536n;
       return {inheritedEmphasis, inheritedShading, inheritedDoubleStrike, inheritedUnderline, inheritedSize, boldDefined, italicDefined, smallCapsDefined, capsDefined, strikeDefined, embossDefined, outlineDefined, shadowDefined, imprintDefined, activeBrackets: inheritedBrackets ?? activeBrackets, activeUnderline, activeBoldCs, activeItalicCs, activeSizeCs: inheritedSizeCs ?? activeSizeCs, activeTurkish: inheritedTurkish ?? activeTurkish, active: inheritedSize === undefined ? active : (active & ~(2047n << 5n)) | (inheritedSize << 5n), activeSpacing: inheritedSpacing ?? activeSpacing, activeShadow, activeImprint, activeEmphasis: inheritedEmphasis ?? activeEmphasis, activeShading: inheritedShading ?? activeShading, activeBorder: inheritedBorder ?? activeBorder, activeDoubleStrike: inheritedDoubleStrike ?? activeDoubleStrike};
     };
@@ -382,7 +383,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         activeShading = inherited.inheritedShading ?? (pdf ? await tableShadings?.get(BigInt(node.name.start)) : undefined) ?? defaultShading;
         const tableDoubleStrike = pdf ? await tableDoubleStrikes?.get(BigInt(node.name.start)) : undefined;
         activeDoubleStrike = inherited.inheritedDoubleStrike ?? (tableDoubleStrike === undefined ? defaultDoubleStrike : tableDoubleStrike === 2n);
-        activeUnderline = inherited.inheritedUnderline ?? (pdf ? await tableUnderlines?.get(BigInt(node.name.start)) : undefined) ?? defaultUnderline;
+        activeUnderline = inheritRetainedDocxUnderline(inherited.inheritedUnderline, (pdf ? await tableUnderlines?.get(BigInt(node.name.start)) : undefined) ?? defaultUnderline);
         const tableSize = pdf ? await tableSizes?.get(BigInt(node.name.start)) : undefined;
         // Match Writer's compatibility exception only for the default paragraph style.
         const isDefault = paragraphStyle && defaultStyle && definitions!.reference(paragraphStyle) === definitions!.reference(defaultStyle);
@@ -458,7 +459,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const directKerning = await kerning(document, properties);
         if (directKerning !== undefined) active = directKerning ? active | 65536n : active & ~65536n;
         const directUnderline = await underline(document, properties);
-        if (directUnderline !== undefined) activeUnderline = directUnderline;
+        activeUnderline = inheritRetainedDocxUnderline(directUnderline, activeUnderline);
         const directSize = await size(document, properties);
         if (directSize !== undefined) active = (active & ~(2047n << 5n)) | (directSize << 5n);
         for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n], ["strike", 1n << 42n], ["outline", pdf ? 1n << 62n : 0n], ["emboss", pdf ? 1n << 63n : 0n]] as const) {

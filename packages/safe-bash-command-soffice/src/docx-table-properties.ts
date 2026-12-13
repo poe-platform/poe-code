@@ -1,3 +1,4 @@
+import { docxUnderlinePaint, inheritDocxUnderline } from "./docx-underline.js";
 import type { OdpCellBorders } from "./odp-cell-borders.js";
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 import { docxTableIndent } from "./docx-table-indent.js";
@@ -94,6 +95,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const regionalHighlights: (XmlElement | undefined)[] = [];
     let underline: XmlElement | undefined;
     const regionalUnderlines: (XmlElement | undefined)[] = [];
+    const regionalUnderlineColors: (XmlElement | undefined)[] = [];
+    let underlineColor: XmlElement | undefined;
     let font: XmlElement | undefined;
     const regionalFonts: (XmlElement | undefined)[] = [];
     const firstRowBorders: OdpCellBorders = {};
@@ -137,7 +140,11 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
         if (region >= 0) regionalScales[region] ??= child(child(conditional, "rPr"), "w");
         if (region >= 0) regionalSpacings[region] ??= child(child(conditional, "rPr"), "spacing");
         if (region >= 0) regionalHighlights[region] ??= child(child(conditional, "rPr"), "highlight");
-        if (region >= 0) regionalUnderlines[region] ??= child(child(conditional, "rPr"), "u");
+        if (region >= 0) {
+          const property = child(child(conditional, "rPr"), "u");
+          regionalUnderlines[region] ??= property;
+          regionalUnderlineColors[region] ??= docxUnderlinePaint(property);
+        }
         if (region >= 0) regionalFonts[region] ??= child(child(conditional, "rPr"), "rFonts");
         if (region >= 0) regionalBolds[region] ??= child(child(conditional, "rPr"), "b");
         if (region >= 0) regionalDoubleStrikes[region] ??= child(child(conditional, "rPr"), "dstrike");
@@ -209,6 +216,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       characterSpacing ??= child(child(style, "rPr"), "spacing") ?? child(child(child(defaults, "rPrDefault"), "rPr"), "spacing");
       highlight ??= child(child(style, "rPr"), "highlight") ?? child(child(child(defaults, "rPrDefault"), "rPr"), "highlight");
       underline ??= child(child(style, "rPr"), "u") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "u");
+      underlineColor ??= docxUnderlinePaint(child(child(style, "rPr"), "u")) ?? docxUnderlinePaint(child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "u"));
       bold ??= child(child(style, "rPr"), "b") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "b");
       italic ??= child(child(style, "rPr"), "i") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "i");
       smallCapsProperty ??= child(child(style, "rPr"), "smallCaps") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "smallCaps");
@@ -274,6 +282,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     if (bold !== undefined) regionalBolds[0] ??= bold;
     if (color !== undefined) regionalColors[0] ??= color;
     if (underline !== undefined) regionalUnderlines[0] ??= underline;
+    regionalUnderlineColors[0] ??= underlineColor;
     const bolds: (boolean | undefined)[][] = [];
     const italics: (boolean | undefined)[][] = [];
     const smallCaps: (boolean | undefined)[][] = [];
@@ -344,7 +353,9 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       scales.push(cells.map((_, column) => docxTableParagraphProperty(regionalScales, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       spacings.push(cells.map((_, column) => docxTableParagraphProperty(regionalSpacings, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       highlights.push(cells.map((_, column) => docxTableParagraphProperty(regionalHighlights, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
-      underlines.push(cells.map((_, column) => docxTableParagraphProperty(regionalUnderlines, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
+      underlines.push(cells.map((_, column) => inheritDocxUnderline(
+        docxTableParagraphProperty(regionalUnderlines, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1),
+        docxTableParagraphProperty(regionalUnderlineColors, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1))));
       fonts.push(cells.map((_, column) => docxTableParagraphProperty(regionalFonts, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       sizes.push(cells.map((_, column) => docxTableParagraphProperty(regionalSizes, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       colors.push(cells.map((_, column) => docxTableParagraphProperty(regionalColors, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));

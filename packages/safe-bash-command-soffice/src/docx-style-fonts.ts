@@ -3,7 +3,7 @@ import { docxNoteHighlight } from "./docx-highlight.js";
 import { docxRunColor } from "./docx-color.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { docxRunSize, docxRunSpacing, docxRunScale } from "./docx-run-size.js";
-import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
+import { docxRunUnderline, docxRunUnderlineColor, inheritDocxUnderline } from "./docx-underline.js";
 import { docxRunStrike } from "./docx-strike.js";
 
 function word(node: XmlElement, name: string): boolean {
@@ -104,7 +104,17 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     const background = shading && ["clear", "solid", "nil"].includes(shadingKind) && !(shadingKind !== "solid" && shadingColor === "auto") ? docxRunColor(shadingColor, false) : undefined;
     const highlight = pdf ? child(properties, "highlight") ?? inheritedProperty(paragraphStyle, "highlight") ?? tableHighlight : undefined;
     const doubleStrike = pdf ? child(properties, "dstrike") ?? inheritedProperty(characterStyle, "dstrike") ?? inheritedProperty(paragraphStyle, "dstrike") ?? tableDoubleStrike ?? child(defaults, "dstrike") : undefined;
-    const underline = pdf ? child(properties, "u") ?? inheritedProperty(characterStyle, "u") ?? inheritedProperty(paragraphStyle, "u") ?? tableUnderline ?? child(defaults, "u") : undefined;
+    const inheritedUnderline = (style: XmlElement | undefined) => {
+      let result: XmlElement | undefined;
+      for (let count = 0; style; count++) {
+        if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
+        result = inheritDocxUnderline(result, child(child(style, "rPr"), "u"));
+        style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
+      }
+      return result;
+    };
+    const underline = pdf ? inheritDocxUnderline(child(properties, "u"), inheritDocxUnderline(inheritedUnderline(characterStyle),
+      inheritDocxUnderline(inheritedUnderline(paragraphStyle), inheritDocxUnderline(tableUnderline, child(defaults, "u"))))) : undefined;
     const spacing = pdf ? child(properties, "spacing") ?? inheritedProperty(characterStyle, "spacing") ?? inheritedProperty(paragraphStyle, "spacing") ?? tableSpacing ?? child(defaults, "spacing") : undefined;
     const kern = pdf ? child(properties, "kern") ?? inheritedProperty(characterStyle, "kern") ?? inheritedProperty(paragraphStyle, "kern") ?? child(defaults, "kern") : undefined;
     const threshold = kern ? Number(attribute(kern, "val") ?? "") : 0;

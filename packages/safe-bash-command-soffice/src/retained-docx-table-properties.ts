@@ -58,6 +58,11 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     for await (const bytes of owner.xml.value(range, true)) text += new TextDecoder().decode(bytes);
     return text;
   };
+  const underlineColor = async (node: OfficeElement | undefined) => {
+    if (styles && node) for (const name of ["color", "themeColor", "themeTint", "themeShade"])
+      if (await styles.attribute(node, name)) return node;
+    return undefined;
+  };
   let compatibilityMode = 0, overrideTableStyleFontSize = false;
   if (settings) for await (const setting of settings.elements(0, settings.count, ["compatSetting"], true)) {
     if (await value(settings, setting, "name") === "compatibilityMode" && await value(settings, setting, "uri") === "http://schemas.microsoft.com/office/word")
@@ -310,6 +315,8 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     const regionalHighlights: (OfficeElement | undefined)[] = [];
     let underline: OfficeElement | undefined;
     const regionalUnderlines: (OfficeElement | undefined)[] = [];
+    const regionalUnderlineColors: (OfficeElement | undefined)[] = [];
+    let wholeUnderlineColor: OfficeElement | undefined;
     let font: OfficeElement | undefined;
     const regionalFonts: (OfficeElement | undefined)[] = [];
     const firstRowBorders: import("./odp-cell-borders.js").OdpCellBorders = {};
@@ -328,6 +335,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       characterSpacing ??= await runProperty(styles, style, "spacing") ?? defaultSpacing;
       highlight ??= await runProperty(styles, style, "highlight") ?? defaultHighlight;
       underline ??= await runProperty(styles, style, "u") ?? defaultUnderline;
+      wholeUnderlineColor ??= await underlineColor(await runProperty(styles, style, "u")) ?? await underlineColor(defaultUnderline);
       // Document defaults seed each style before its parent is inherited.
       font ??= await runProperty(styles, style, "rFonts") ?? defaultFont;
       wholeLeftMargin ??= await cellMargin(style, "left");
@@ -380,7 +388,11 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         if (region >= 0) regionalScales[region] ??= await runProperty(styles, conditional, "w");
         if (region >= 0) regionalSpacings[region] ??= await runProperty(styles, conditional, "spacing");
         if (region >= 0) regionalHighlights[region] ??= await runProperty(styles, conditional, "highlight");
-        if (region >= 0) regionalUnderlines[region] ??= await runProperty(styles, conditional, "u");
+        if (region >= 0) {
+          const property = await runProperty(styles, conditional, "u");
+          regionalUnderlines[region] ??= property;
+          regionalUnderlineColors[region] ??= await underlineColor(property);
+        }
         if (region >= 0) regionalFonts[region] ??= await runProperty(styles, conditional, "rFonts");
         if (region >= 0) regionalBolds[region] ??= await toggleProperty(styles, conditional, "b");
         if (region >= 0) regionalDoubleStrikes[region] ??= await toggleProperty(styles, conditional, "dstrike");
@@ -479,6 +491,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     if (bold !== undefined) regionalBolds[0] ??= bold;
     if (color !== undefined) regionalColors[0] ??= color;
     if (underline !== undefined) regionalUnderlines[0] ??= underline;
+    regionalUnderlineColors[0] ??= wholeUnderlineColor;
     if (size !== undefined) regionalSizes[0] ??= size;
     if (fill && styles) await fills.set(BigInt(table.first), await shadingFill(styles, fill));
     const firstRowPaint = Object.keys(firstRowBorders).length ? new TextEncoder().encode(JSON.stringify(firstRowBorders)) : undefined;
@@ -565,10 +578,11 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
             let underlinePaint: bigint | undefined;
             if (selectedUnderline) {
               const kind = docxRunUnderline(await value(styles, selectedUnderline, "val"));
+              const paint = docxTableParagraphProperty(regionalUnderlineColors, look, index, !!next.done, header, column, !!following.done);
               let themed = false;
               for (const name of ["themeColor", "themeTint", "themeShade"])
-                if (await styles.attribute(selectedUnderline, name)) themed = true;
-              const color = kind ? docxRunUnderlineColor(await value(styles, selectedUnderline, "color"), themed) : undefined;
+                if (paint && await styles.attribute(paint, name)) themed = true;
+              const color = kind ? docxRunUnderlineColor(paint ? await value(styles, paint, "color") : undefined, themed) : undefined;
               underlinePaint = BigInt(kind) << 25n | (color === undefined ? 0n : BigInt(parseInt(color, 16) + 1));
             }
             const selectedBold = docxTableParagraphProperty(regionalBolds, look, index, !!next.done, header, column, !!following.done);

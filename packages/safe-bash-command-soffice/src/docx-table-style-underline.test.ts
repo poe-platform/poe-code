@@ -246,3 +246,35 @@ it(`keeps table underlines bounded and atomic on ${failure} (${route})`, async t
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally { await backing.destroy(); }
 });
+
+for (const route of ["command", "sync"] as const)
+it(`inherits underline RGB independently of conditional kind (${route})`, async () => {
+  for (const [region, look, cells] of regions.filter(([name]) => ["firstRow", "band1Horz", "firstCol"].includes(name))) {
+    for (const conditional of ['<w:u w:val="single"/>', "", underline("single", "0000FF"), underline("single", "008800"), underline("none"), underline("single", "auto")]) {
+      const input = authored({region, columns: 2, look: `w:val="${look}"`, base: underline("single", "0000FF"), conditional});
+      const selected = conditional.includes('"none"') ? null : conditional.includes('"008800"') ? [0,136,0] : conditional.includes('"auto"') ? [0,0,0] : [0,0,255];
+      assert.deepEqual(paints(await convert(input, route)), expected([
+        ["Outside", null], ...Array.from({length: 8}, (_, cell): [string, number[] | null] =>
+          [cell < 2 ? "Table" : "Body", (cells as readonly number[]).includes(cell) ? selected : [0,0,255]]), ["After", null]
+      ]));
+    }
+  }
+});
+for (const route of ["command", "sync"] as const)
+it(`inherits underline color through nested styles and direct kind overrides (${route})`, async () => {
+  const input = authored({conditional: '<w:u w:val="single"/>',
+    derived: '<w:rPr><w:u w:val="single"/></w:rPr><w:tblStylePr w:type="firstRow"><w:rPr><w:u w:val="single"/></w:rPr></w:tblStylePr>',
+    content: run("Inherited", '<w:u w:val="single"/>') + run("Auto", underline("single", "auto")) + run("Off", '<w:u w:val="none"/>')});
+  assert.deepEqual(paints(await convert(input, route)), expected([["Outside", null], ["Inherited", [0,102,153]], ["Auto", [0,0,0]], ["Off", null], ["BodyBodyBody", [0,102,153]], ["After", null]]));
+});
+
+for (const route of ["file", "async"] as const)
+it(`preserves kind-only table underline inheritance through ${route}`, async () => {
+  const input = authored({conditional: '<w:u w:val="single"/>'});
+  assert.deepEqual(paints(await convert(input, route)), expected([["Outside", null], ["TableBodyBodyBody", [0,102,153]], ["After", null]]));
+});
+for (const route of ["command", "sync"] as const)
+it(`uses text color when no underline layer specifies RGB (${route})`, async () => {
+  const input = authored({base: '<w:u w:val="single"/>', conditional: '<w:u w:val="single"/>'});
+  assert.deepEqual(paints(await convert(input, route)), expected([["Outside", null], ["TableBodyBodyBody", [0,0,0]], ["After", null]]));
+});

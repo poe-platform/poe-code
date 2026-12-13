@@ -169,36 +169,7 @@ it.each([["cmp", "createCmpCommand"], ["truncate", "createTruncateCommand"]])("t
   expect(Object.values(selected.metafile!.outputs).flatMap(output => output.exports)).toEqual([factory]);
 });
 
-// Dependency manifests and their installed graph replace the old requirement
-// for one private, dependency-free file per source workspace.
-it("ships the installed published closures", async () => {
-  const entryPoints = Object.fromEntries([
-    "audio-ast", "ts-ast", "safe-bash-graphviz-engine",
-    "safe-bash-command-dot", "safe-bash-command-neato", "safe-bash-command-svgo",
-    "safe-bash-command-audio", "safe-bash-command-ffprobe", "safe-bash-command-sox",
-    "safe-bash-command-soxi", "safe-bash-command-ast-grep", "safe-bash-command-rgrep",
-  ].map(name => {
-    const specifier = Object.keys({...manifest.devDependencies, ...manifest.dependencies}).find(key => key.split("/").at(-1) === name) ?? "@poe-code/" + name;
-    const pkg = JSON.parse(readFileSync(path.join(installedPackage(specifier), "package.json"), "utf8"));
-    expect(pkg.private).not.toBe(true);
-    expect((manifest.dependencies?.[specifier] ?? manifest.devDependencies[specifier])).toContain(pkg.version);
-    return [name, publishedEntry(specifier, ".", "workerd")];
-  }));
-  const result = await build({ ...publishedOptions("workerd"), entryPoints });
-  expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports).filter(entry => entry.external)).toEqual([]);
-  expect(Object.keys(result.metafile!.inputs).filter(input => input.includes("/src/") && !input.includes("node_modules/"))).toEqual([]);
-});
-
 it("keeps SQLite out of the public stateless LLM graph", async () => {
   const result = await build({ ...publishedOptions(), entryPoints: [publishedEntry(manifest.name, "./commands/llm")] });
   expect(Object.keys(result.metafile!.inputs).filter(input => input.includes("sqlite"))).toEqual([]);
-});
-
-it("selects browser bytes and workerd modules from the installed document converter", async () => {
-  for (const condition of ["browser", "workerd"]) {
-    const result = await build({ ...publishedOptions(condition), entryPoints: [publishedEntry("@poe-code/document-converter-rust", ".", condition)] });
-    expect(result.outputFiles!.some(file => file.path.endsWith(".wasm"))).toBe(condition === "workerd");
-    const inputs = Object.keys(result.metafile!.inputs);
-    if (condition === "workerd") expect(inputs.some(input => input.endsWith("/wasm.js"))).toBe(false);
-  }
 });

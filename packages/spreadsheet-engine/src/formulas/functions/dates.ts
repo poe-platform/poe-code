@@ -301,6 +301,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
   ...Object.fromEntries(["WORKDAY", "EXCEL.WORKDAY", "NETWORKDAYS", "EXCEL.NETWORKDAYS", "WORKDAY.INTL", "NETWORKDAYS.INTL"].map(name => [name, ((a, h) => {
     const international = name.endsWith(".INTL"), network = name.includes("NETWORKDAYS");
     const excelNetwork = network && name !== "NETWORKDAYS";
+    const excelLeapDay = name !== "WORKDAY" && name !== "NETWORKDAYS" && h.book.dateSystem !== "1904";
     if (scalarArg(a, 0, h).kind === "boolean" || scalarArg(a, 1, h).kind === "boolean") return error("#VALUE!");
     const start = Math.floor(numberArg(a, 0, h) + (network || international ? 0 : 0.5 / 86400)), input = numberArg(a, 1, h);
     const end = Math.floor(input);
@@ -309,7 +310,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
       const firstDay = excelNetwork ? 0 : 1;
       if (start < firstDay || end < firstDay || start > lastDay || end > lastDay) return error("#NUM!");
     }
-    if (!excelNetwork && (!serialDate(start, h) || network && !serialDate(end, h))) return error("#VALUE!");
+    if (!excelNetwork && ((!serialDate(start, h) && !(excelLeapDay && start === 60)) || network && !serialDate(end, h))) return error("#VALUE!");
     if (!network && Math.abs(input) > 1073741823) return error("#NUM!");
     const weekend: number[] = [];
     if (international) {
@@ -344,7 +345,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
       if (value.kind === "error") return value;
       const n = numberArg([value], 0, h), d = serialDate(Math.trunc(n), h);
       if (n < 0) return error(network ? "#NUM!" : "#VALUE!");
-      if (!d && !(excelNetwork && h.book.dateSystem !== "1904" && Math.trunc(n) === 60)) return error("#VALUE!");
+      if (!d && !(excelLeapDay && Math.trunc(n) === 60)) return error("#VALUE!");
       holidays.add(Math.trunc(n));
     }
     if (network) {
@@ -360,9 +361,21 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
       for (const holiday of holidays) { h.tick(); const day = calendarDay(holiday); if (day >= first && day <= last && weekend[(day + offset) % 7] === 0) result--; }
       return numericResult(start > end ? -result : result);
     }
+    let remaining = Math.abs(Math.trunc(input)); const step = input < 0 ? -1 : 1;
+    if (excelLeapDay) {
+      // Count Excel serials directly: 60 is Wednesday, 1900-02-29.
+      // Native WORKDAY and the 1904 calendar retain Gregorian arithmetic below.
+      let day = start;
+      const weekday = () => ((day + 6) % 7 + 7) % 7;
+      if (remaining) while (weekend[weekday()] !== 0) { h.tick(); day -= step; }
+      while (remaining) {
+        h.tick(); day += step;
+        if (weekend[weekday()] === 0 && !holidays.has(day)) remaining--;
+      }
+      return day < 0 || day > dateSerial(gregorian(9999, 12, 31), h) ? error("#NUM!") : numericResult(day);
+    }
     const date = serialDate(start, h)!;
     const working = (d: Date) => weekend[d.getUTCDay()] === 0 && !holidays.has(dateSerial(d, h));
-    let remaining = Math.abs(Math.trunc(input)); const step = input < 0 ? -1 : 1;
     // Excel accepts unchanged serial zero; native WORKDAY retains its Gregorian year bound.
     if (name !== "WORKDAY" && start === 0 && remaining === 0) return numericResult(0);
     if (weekend.every(n => n !== 0) && remaining) return error("#VALUE!");

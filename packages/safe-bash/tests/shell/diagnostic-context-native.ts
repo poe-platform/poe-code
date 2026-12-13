@@ -7,7 +7,7 @@ import { Shell } from "../../src/shell/index.js";
 import type { DiagnosticContextCase } from "./diagnostic-context-cases.js";
 
 export interface ContextObservation { stdout: string; stderr: string; status: number; files: Record<string, string> }
-export interface ContextReference { profiles: { name: string; executable: string; sha256: string; version: string; rows: { name: string; expected: ContextObservation }[] }[] }
+export interface ContextReference { profiles: { name: string; version: string; rows: { name: string; expected: ContextObservation }[] }[] }
 export async function virtualContext(fixture: DiagnosticContextCase): Promise<ContextObservation> {
   const fs = createMemoryFuseFileSystem();
   for (const [name, text] of Object.entries(fixture.files ?? {})) await writeFuseFile(fs, `/${name}`, Buffer.from(text));

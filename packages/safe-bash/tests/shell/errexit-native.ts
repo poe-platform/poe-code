@@ -8,7 +8,7 @@ import { quote } from "./invocation-closure-native.js";
 import type { ErrexitCase } from "./errexit-cases.js";
 
 export interface ErrexitObservation { stdout: string; stderr: string; status: number; marker: string | null }
-export interface ErrexitReference { profiles: { name: string; executable: string; sha256: string; version: string; rows: { name: string; mode: "bash" | "sh"; observation: ErrexitObservation }[] }[] }
+export interface ErrexitReference { profiles: { name: string; version: string; rows: { name: string; mode: "bash" | "sh"; observation: ErrexitObservation }[] }[] }
 export async function virtualErrexit(fixture: ErrexitCase, mode: "bash" | "sh"): Promise<ErrexitObservation> {
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/work");

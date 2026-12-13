@@ -10,7 +10,7 @@ import type { SubstringCase } from "./substring-cases.js";
 
 export const substringLocales = ["C", "en_US.UTF-8"] as const;
 export interface SubstringObservation { stdout: string; stderr: string; status: number; files: Record<string, string> }
-export interface SubstringReference { profiles: { name: string; executable: string; sha256: string; version: string; locales: { locale: string; control: string; rows: { name: string; expected: SubstringObservation }[] }[] }[] }
+export interface SubstringReference { profiles: { name: string; version: string; locales: { locale: string; control: string; rows: { name: string; expected: SubstringObservation }[] }[] }[] }
 export async function virtualSubstring(fixture: SubstringCase, locale: string): Promise<SubstringObservation> {
   const fs = createMemoryFuseFileSystem();
   for (const [name, text] of Object.entries(fixture.files ?? {})) await writeFuseFile(fs, `/${name}`, Buffer.from(text));

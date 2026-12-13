@@ -55,15 +55,17 @@ it(`inherits table first-line indentation and wrapping: ${name} (${route})`, asy
   }
 });
 
-function authored(paragraph = "", styles = "", firstLine = "360", derived = "") {
+function authored(paragraph = "", styles = "", firstLine = "360", derived = "", region = "") {
   const ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const indent = `<w:pPr><w:ind w:firstLine="${firstLine}"/></w:pPr>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="${ns}"><w:body><w:tbl><w:tblPr><w:tblStyle w:val="Child"/><w:tblCellMar><w:left w:w="0"/><w:right w:w="0"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:tc><w:p><w:pPr>${paragraph}</w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>Before</w:t><w:br/><w:t>After</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:sectPr><w:pgMar w:left="1800"/></w:sectPr></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles xmlns:w="${ns}"><w:style w:type="table" w:styleId="Base"><w:pPr><w:ind w:firstLine="${firstLine}"/></w:pPr></w:style><w:style w:type="table" w:styleId="Child"><w:basedOn w:val="Base"/>${derived}</w:style>${styles}</w:styles>`),
+    "word/styles.xml": encode(`<w:styles xmlns:w="${ns}"><w:style w:type="table" w:styleId="Base">${region ? `<w:tblStylePr w:type="${region}">${indent}</w:tblStylePr>` : indent}</w:style><w:style w:type="table" w:styleId="Child"><w:basedOn w:val="Base"/>${derived}</w:style>${styles}</w:styles>`),
     "word/numbering.xml": encode(`<w:numbering xmlns:w="${ns}"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:pPr><w:ind w:left="720" w:firstLine="180"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`)
   });
 }
 const style = '<w:style w:type="paragraph" w:styleId="P"><w:pPr><w:ind w:firstLine="180"/></w:pPr></w:style>';
+const defaults = '<w:docDefaults><w:pPrDefault><w:pPr><w:ind w:firstLine="0"/></w:pPr></w:pPrDefault></w:docDefaults>';
 const numbering = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>';
 for (const route of ["command", "sync"] as const) {
   for (const [name, paragraph, styles, first, continuation, derived] of [
@@ -73,7 +75,7 @@ for (const route of ["command", "sync"] as const) {
     ["partial direct left", '<w:ind w:left="120"/>', "", 114, 96, ""],
     ["paragraph style", '<w:pStyle w:val="P"/>', style, 99, 90, ""],
     ["paragraph hanging", '<w:pStyle w:val="P"/>', '<w:style w:type="paragraph" w:styleId="P"><w:pPr><w:ind w:hanging="120"/></w:pPr></w:style>', 84, 90, ""],
-    ["document defaults", "", '<w:docDefaults><w:pPrDefault><w:pPr><w:ind w:firstLine="720"/></w:pPr></w:pPrDefault></w:docDefaults>', 108, 90, ""],
+    ["document defaults", "", '<w:docDefaults><w:pPrDefault><w:pPr><w:ind w:firstLine="720"/></w:pPr></w:pPrDefault></w:docDefaults>', 126, 90, ""],
     ["numbering", numbering, "", 135, 126, ""]
   ] as const) it(`preserves table first-line precedence: ${name} (${route})`, async () => {
     const page = (await convert(authored(paragraph, styles, "360", derived), route))!;
@@ -82,13 +84,18 @@ for (const route of ["command", "sync"] as const) {
     assert.equal((name === "numbering" ? page.glyphs[0]! : before).matrix[4], first);
     assert.equal(after.matrix[4], continuation);
   });
+  for (const region of ["wholeTable", "firstRow"]) it(`inherits conditional first-line indentation over document defaults: ${region} (${route})`, async () => {
+    const page = (await convert(authored("", defaults, "360", '<w:tblPr><w:tblLook w:firstRow="1"/></w:tblPr>', region), route))!;
+    assert.equal(page.glyphs[0]!.matrix[4], 108);
+    assert.equal(page.glyphs.find(g => g.unicode === "A")!.matrix[4], 90);
+  });
   for (const value of ["bad", "-1", "90000"]) it(`rejects unusable table first-line indentation atomically: ${value} (${route})`, async () => {
     await convert(authored("", "", value), route, true);
   });
 }
 for (const route of ["file", "async"] as const) it(`exposes table first-line indentation through ${route}`, async () => {
-  const page = (await convert(authored(), route))!;
-  assert.equal(page.glyphs[0]!.matrix[4], 108);
+  const page = (await convert(authored("", defaults), route))!;
+  assert.equal(page.glyphs[0]!.matrix[4], 90);
   assert.equal(page.glyphs.find(g => g.unicode === "A")!.matrix[4], 90);
   await convert(authored("", "", "bad"), route, true);
 });
@@ -96,7 +103,7 @@ for (const route of ["file", "async"] as const) it(`exposes table first-line ind
 for (const route of ["command", "file"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps table first-line indentation bounded and atomic on ${failure} (${route})`, async t => {
-  const input = authored();
+  const input = authored("", defaults);
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = encode("existing PDF");
   let painted = false, largestRead = 0, largestWrite = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;

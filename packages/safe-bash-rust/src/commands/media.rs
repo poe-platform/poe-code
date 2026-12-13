@@ -13020,7 +13020,7 @@ fn cmd_magick(
         Rotate(f64, [u8; 4]),
         Perspective([f64; 9], bool, magick_perspective::VirtualPixel, [u8; 4]),
         Resize(&'a str, Kernel),
-        Negate([bool; 4], bool),
+        Negate(Option<[bool; 4]>, bool),
         Threshold(f64),
         ClipThreshold(f64, bool),
         Gray,
@@ -13292,10 +13292,7 @@ fn cmd_magick(
                 i += 1;
             }
             "-negate" | "+negate" => {
-                ops.push(PixelOp::Negate(
-                    channels.unwrap_or([true, true, true, false]),
-                    arg == "+negate",
-                ));
+                ops.push(PixelOp::Negate(channels, arg == "+negate"));
                 i += 1;
             }
             "+clone" | "-clone" | "+duplicate" | "-duplicate" | "+delete" | "-delete" | "+swap"
@@ -13654,7 +13651,7 @@ fn cmd_magick(
                     if arg == "-emboss" { 128. } else { 0. },
                 ));
                 if charcoal {
-                    ops.push(PixelOp::Negate([true, true, true, false], false));
+                    ops.push(PixelOp::Negate(Some([true, true, true, false]), false));
                     ops.push(PixelOp::Gray);
                 }
                 i += 1;
@@ -13965,8 +13962,9 @@ fn cmd_magick(
                         image.resize(size, *kernel, budget.limits.max_input_bytes)?
                     }
                     PixelOp::Negate(ch, only_gray) => {
+                        let ch = ch.unwrap_or([true, true, true, image.alpha]);
                         for p in &mut image.pixels {
-                            magick_color::negate(p, *ch, *only_gray);
+                            magick_color::negate(p, ch, *only_gray);
                         }
                     }
                     PixelOp::Threshold(value) => image.threshold(*value),
@@ -14265,7 +14263,7 @@ fn cmd_magick(
                     .get("__color")
                     .and_then(|c| parse_color(c).ok())
                     .unwrap_or([255; 4]);
-                magick_color::negate(&mut pixel, *ch, *only_gray);
+                magick_color::negate(&mut pixel, ch.unwrap_or([true; 4]), *only_gray);
                 let [r, g, b, _] = pixel;
                 meta.exif
                     .insert("__color".into(), format!("#{r:02x}{g:02x}{b:02x}"));
@@ -23605,11 +23603,11 @@ mod media_unit_tests {
                 "abf3cf94708e8ee82506870e8354390382be14f16b33ddf2f3e9e3622d1b748b",
             ),
             (
-                "in.png -negate -size 2x3 gradient:red-blue o.gif",
+                "in.png -channel RGB -negate -size 2x3 gradient:red-blue o.gif",
                 "63ae09a10fca395e14c5051d63ab96eeb3bdc841ecbc092bf4fbc6d2dde2a9b9",
             ),
             (
-                "in.png -negate -size 2x3 gradient:red-blue o.png",
+                "in.png -channel RGB -negate -size 2x3 gradient:red-blue o.png",
                 "8f85bd376a62b797bddcd07ac18ac7b66f762d2fe06d6465d3789f986a5992f9",
             ),
             (
@@ -23677,7 +23675,7 @@ mod media_unit_tests {
                 "c6aeb9a1436d4ef0213e711dcc6fdf7a97630d8b13dbe3774011389d1ab29748",
             ),
             (
-                "-size 3x2 xc:red -size 2x3 xc:blue -append -negate o.png",
+                "-size 3x2 xc:red -size 2x3 xc:blue -append -channel RGB -negate o.png",
                 "32357843f38301d372a0394248862737e5108e2da062b72ebe8a9e53e58e1dab",
             ),
             (
@@ -23685,11 +23683,11 @@ mod media_unit_tests {
                 "aa64399ebe5b3fef0485c80a49f3fbbe5d684f8b674f5f92783a9504240ba0b2",
             ),
             (
-                "in.png -negate -size 2x3 gradient:red-blue -append o.png",
+                "in.png -channel RGB -negate -size 2x3 gradient:red-blue -append o.png",
                 "e7d4984171ee22605e084b35f05bd7e7e4d54bb04c7950a9677d4bb441ba0fb4",
             ),
             (
-                "in.png -negate -size 2x3 gradient:red-blue +append -resize 6x4! o.png",
+                "in.png -channel RGB -negate -size 2x3 gradient:red-blue +append -resize 6x4! o.png",
                 "af79c3e670a3915ed9b263a9c896ed342393022f9b2c5cebdd6b0d94e962ab53",
             ),
             (
@@ -23729,7 +23727,7 @@ mod media_unit_tests {
                 "cce1f339796edb25ed9b05af29c6a95f49d50be3e2b8c7760bb6eac553978b4c",
             ),
             (
-                "-size 4x2 -negate in.png -negate o.png",
+                "-size 4x2 -negate in.png -channel RGB -negate o.png",
                 "156ba92057991d7eaba9f9a53040154aa3bf1c2bc820786892cc31fd9ecd3948",
             ),
             (
@@ -23866,6 +23864,52 @@ mod media_unit_tests {
                 hash,
                 "{cmd}"
             );
+        }
+    }
+
+    #[test]
+    fn magick_negate_defaults_to_existing_alpha() {
+        let fs = MemoryVfs::new().fuse();
+        for alpha in [true, false] {
+            let mut pixels = vec![[255, 0, 0, 128], [50, 100, 150, 255], [80, 80, 80, 64]];
+            if !alpha {
+                for pixel in &mut pixels { pixel[3] = 255; }
+            }
+            let input = png_pixels::Raster {
+                quantum: None, resolution: Default::default(),
+                width: 3, height: 1, alpha, gray: false,
+                density: 72, orientation: None, pixels: pixels.clone(),
+            }.png();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.png", &input, &Default::default())).unwrap();
+            for (options, rgb, negate_alpha, gray_only) in [
+                ("-negate", true, true, false),
+                ("-channel RGB +channel -negate", true, true, false),
+                ("+negate", true, true, true),
+                ("-channel RGB +channel +negate", true, true, true),
+                ("-channel RGB -negate", true, false, false),
+                ("-channel RGBA -negate", true, true, false),
+                ("-channel Alpha -negate", false, true, false),
+            ] {
+                // Explicit alpha activation on RGB inputs is a separate behavior.
+                if !alpha && options.contains("-channel") && !options.contains("+channel") && negate_alpha {
+                    continue;
+                }
+                let mut args = vec!["input.png"];
+                args.extend(options.split_whitespace());
+                args.push("out.png");
+                let result = cmd_media_doc("magick", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
+                assert_eq!(result.exit_code, 0, "{options}: {}", result.stderr);
+                let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap();
+                let output = png_pixels::Raster::decode(&bytes, 4096).unwrap();
+                let mut expected = pixels.clone();
+                for (index, pixel) in expected.iter_mut().enumerate() {
+                    if gray_only && index != 2 { continue; }
+                    if rgb { for value in &mut pixel[..3] { *value = 255 - *value; } }
+                    if alpha && negate_alpha { pixel[3] = 255 - pixel[3]; }
+                }
+                assert_eq!(output.pixels, expected, "alpha={alpha}, {options}");
+                assert_eq!(output.alpha, alpha, "alpha={alpha}, {options}");
+            }
         }
     }
 
@@ -24024,7 +24068,7 @@ mod media_unit_tests {
         let run = |dest: &str| {
             cmd_media_doc(
                 "convert",
-                &media_args(&["-size", "7x5", "xc:red", "-negate", dest]),
+                &media_args(&["-size", "7x5", "xc:red", "-channel", "RGB", "-negate", dest]),
                 "",
                 "/",
                 &fs, &crate::ExecutionBudget::default(),

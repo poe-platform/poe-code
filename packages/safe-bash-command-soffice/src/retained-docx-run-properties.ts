@@ -271,6 +271,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       let inheritedSizeCs: bigint | undefined;
       let inheritedTurkish: boolean | undefined;
       let inheritedDoubleStrike: boolean | undefined;
+      let characterStrike: boolean | "double" | undefined;
       let inheritedBorder: bigint | undefined;
       let inheritedShading: bigint | undefined;
       let inheritedEmphasis: number | undefined;
@@ -291,7 +292,13 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const italicCs = pdf && await child(definitions, properties, "iCs");
         if (italicCs && await enabled(definitions, italicCs)) activeItalicCs = !activeItalicCs;
         inheritedTurkish ??= await turkish(definitions, properties);
-        inheritedDoubleStrike ??= await doubleStrike(definitions, properties);
+        const styleDoubleStrike = await doubleStrike(definitions, properties);
+        inheritedDoubleStrike ??= styleDoubleStrike;
+        if (pdf && !paragraph && characterStrike === undefined) {
+          const single = await child(definitions, properties, "strike");
+          if (styleDoubleStrike !== undefined) characterStrike = styleDoubleStrike ? "double" : false;
+          else if (single) characterStrike = await enabled(definitions, single);
+        }
         inheritedBorder ??= await runBorder(definitions, properties);
         inheritedShading ??= await runShading(definitions, properties);
         const shadow = pdf && await child(definitions, properties, "shadow");
@@ -344,6 +351,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (background) { active = await highlight(definitions, background, active); highlighted = true; }
         style = await lookup(definitions, await child(definitions, style, "basedOn"));
       }
+      // An explicit character reset clears inherited single strike after toggles.
+      if (characterStrike === false) active &= ~(1n << 42n);
       // Character case replaces the paragraph mode; retain positive style toggles.
       if (inheritedCase !== undefined) active &= ~17n | inheritedCase;
       // Character relief replaces the paragraph mode; retain positive style toggles.
@@ -474,7 +483,9 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (italicCs) activeItalicCs = await enabled(document, italicCs);
         activeSizeCs = await size(document, properties, "szCs") ?? activeSizeCs;
         activeTurkish = await turkish(document, properties) ?? activeTurkish;
-        activeDoubleStrike = await doubleStrike(document, properties) ?? activeDoubleStrike;
+        const directDoubleStrike = await doubleStrike(document, properties);
+        if (directDoubleStrike === false) active &= ~(1n << 42n);
+        activeDoubleStrike = directDoubleStrike ?? activeDoubleStrike;
         activeBorder = await runBorder(document, properties) ?? activeBorder;
         activeShading = await runShading(document, properties) ?? activeShading;
         const shadow = pdf && await child(document, properties, "shadow");

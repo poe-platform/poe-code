@@ -77,9 +77,23 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
       }
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
     }
+    let characterStrike: boolean | "double" | undefined;
+    for (let style = pdf ? characterStyle : undefined, count = 0; style; count++) {
+      if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
+      const properties = child(style, "rPr"), single = child(properties, "strike"), double = child(properties, "dstrike");
+      if (single || double) {
+        characterStrike = double ? docxRunStrike("dstrike", attribute(double, "val")) : enabled(single!);
+        break;
+      }
+      style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
+    }
     const resolve = (name: string) => {
       const fallback = child(defaults, name), direct = child(properties, name);
       const inherited = inherit(characterStyle, name, inherit(paragraphStyle, name, fallback ? enabled(fallback) : false));
+      if (pdf && name === "strike") {
+        if (direct) return enabled(direct);
+        if (child(properties, "dstrike") || characterStrike === false) return false;
+      }
       // Case tags share one mode, but enabled styles still toggle the same property.
       if (name === "caps" || name === "smallCaps") {
         if (direct) return enabled(direct);

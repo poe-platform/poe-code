@@ -841,21 +841,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               } else { runX += await pdf.text(chunk, bold, size, italic, family) * scale; previousSpacing = 0; previousCharacter = chunk.at(-1)!; }
               if (outlined && !emboss && !imprint) await pdf.append(`0 Tr\n${textPaint} rg\n`);
               if (emboss || imprint) await pdf.append(`${textPaint} rg\n`);
-              if (underline === 1 || underline === 2) {
+              if (underline === 1 || underline === 2 || underline === 3) {
                 const underlineLeft = startX + leadingTracking;
                 // Hard-blank portions retain their existing full decoration extent.
                 const underlineRight = runX + (chunk.includes("\u00a0") ? 0 : Math.min(0, spacing));
-                const single = underline === 1 ? docxSingleUnderline(size, bold, italic, family) : undefined;
+                const single = underline !== 2 ? docxSingleUnderline(size, bold, italic, family) : undefined;
                 const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, bold, italic, family);
+                const ranges = underline === 3 ? wordUnderlineRanges(chunk, value => docxRunWidth(value, size, bold, italic, family) * scale + docxTextTracking(value, spacing)) : [[0, underlineRight - underlineLeft]];
                 const linePaint = underlineColor ? [0, 2, 4].map(i => parseInt(underlineColor.slice(i, i + 2), 16) / 255).join(" ") : textPaint;
                 await pdf.append(`ET\nq\n${matrix} cm\n`);
-                for (const offset of metrics.offsets) {
+                for (const [left, right] of ranges) for (const offset of metrics.offsets) {
                   const underlineY = runY + (underline === 2 ? rise : 0) + offset;
                   if (underline === 1 && (emboss || imprint)) {
                     await pdf.append(serializeContentAst([docxReliefUnderline(underlineLeft, underlineRight, underlineY, metrics.width, color, underlineColor, imprint ? -0.3 : 0.3)]));
                     await pdf.append("\n");
                   }
-                  else await pdf.append(`${linePaint} RG\n${metrics.width} w\n${underlineLeft} ${underlineY} m\n${underlineRight} ${underlineY} l S\n`);
+                  else await pdf.append(`${linePaint} RG\n${metrics.width} w\n${underlineLeft + left!} ${underlineY} m\n${underlineLeft + right!} ${underlineY} l S\n`);
                 }
                 await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               }

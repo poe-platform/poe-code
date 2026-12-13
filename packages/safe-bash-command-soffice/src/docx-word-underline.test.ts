@@ -1,24 +1,26 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { RetainedPdf } from "./retained-pdf-storage.js";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
-type Kind = "body" | "footnote" | "endnote";
+type Kind = "body" | "footnote" | "endnote" | "table";
 type Mode = "command" | "sync" | "file" | "async";
 function fixture(kind: Kind, underline: string, scenario = "spaces", shaped = false) {
   const property = `<w:u w:val="${underline}"/>`;
   const content = scenario === "inheritance" ? run("HH HH", '<w:rStyle w:val="Child"/>') + run("Plain", '<w:rStyle w:val="Child"/><w:u w:val="none"/>')
     : scenario === "tabs" ? run("HH", property) + `<w:r><w:rPr>${property}</w:rPr><w:tab/></w:r>` + run("HH", property)
     : run(scenario === "wrap" ? "HH HH ".repeat(8).trimEnd() : scenario === "spaces" ? "HH  HH\u00a0HH" : "HH HH", property);
-  const paragraph = `<w:p><w:pPr>${shaped ? "<w:bidi/>" : ""}</w:pPr>${kind === "body" ? "" : `<w:r><w:${kind}Ref/></w:r>`}${content}</w:p>`;
+  const paragraph = `<w:p><w:pPr>${shaped ? "<w:bidi/>" : ""}</w:pPr>${kind === "body" || kind === "table" ? "" : `<w:r><w:${kind}Ref/></w:r>`}${content}</w:p>`;
   return createStoredZipArchive(Object.fromEntries(Object.entries({
-    "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body>${kind === "body" ? paragraph : `<w:p>${run("Body")}<w:r><w:${kind}Reference w:id="1"/></w:r></w:p>`}<w:sectPr><w:pgSz w:w="6120" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
+    "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body>${kind === "table" ? `<w:tbl><w:tblPr><w:tblW w:w="3240" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="3240"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="3240" w:type="dxa"/></w:tcPr>${paragraph}</w:tc></w:tr></w:tbl>` : kind === "body" ? paragraph : `<w:p>${run("Body")}<w:r><w:${kind}Reference w:id="1"/></w:r></w:p>`}<w:sectPr><w:pgSz w:w="6120" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
     "word/styles.xml": `<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Base"><w:rPr>${property}</w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`,
-    ...(kind === "body" ? {} : {
+    ...(kind === "body" || kind === "table" ? {} : {
       "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
       [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${namespace}"><w:${kind} w:id="1">${paragraph}</w:${kind}></w:${kind}s>`
     })
@@ -58,7 +60,7 @@ function checkWords(actual: Awaited<ReturnType<typeof convert>>) {
     for (const stroke of strokes) assert.equal(stroke.strokeWidth, 0.6);
   }
 }
-for (const mode of ["command", "sync"] as const) for (const kind of ["body", "footnote", "endnote"] as const)
+for (const mode of ["command", "sync"] as const) for (const kind of ["body", "footnote", "endnote", "table"] as const)
 for (const scenario of ["simple", "spaces", "tabs", "wrap", "inheritance"])
 it(`renders DOCX word-only underlines in ${kind}: ${scenario} (${mode})`, async () => {
   const actual = await convert(fixture(kind, "words", scenario), mode), single = await convert(fixture(kind, "single", scenario), mode);
@@ -81,7 +83,7 @@ it(`renders DOCX word-only underlines in ${kind}: ${scenario} (${mode})`, async 
     assert.ok(single.paths.some(p => {const [start, end] = p.segments; return start?.kind === "move" && end?.kind === "line" && start.x < space.matrix[4] + space.advanceWidth / 2 && end.x > space.matrix[4] + space.advanceWidth / 2 && Math.abs(start.y - space.baselineY + 1.3) < 0.01;}));
   }
 });
-for (const mode of ["file", "async"] as const) for (const kind of ["body", "footnote", "endnote"] as const)
+for (const mode of ["file", "async"] as const) for (const kind of ["body", "footnote", "endnote", "table"] as const)
 it(`preserves DOCX word underlines through ${mode}: ${kind}`, async () => {
   const input = fixture(kind, "words");
   assert.deepEqual(await convert(input, mode), await convert(input, "command"));
@@ -92,19 +94,35 @@ it("keeps shaped word underlines off spaces and uses font metrics", async () => 
   assert.deepEqual(layout(actual), layout(single));
   checkWords(actual);
 });
-for (const failure of ["input limit", "output limit", "cancel"] as const)
-it(`preserves word-underlined DOCX and existing output on ${failure}`, async () => {
-  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), input = fixture("footnote", "words"), previous = Uint8Array.of(1, 2, 3);
+for (const kind of ["footnote", "table"] as const)
+for (const failure of ["input limit", "output limit", "cancel", "publish cancel"] as const)
+it(`preserves word-underlined ${kind} DOCX and existing output on ${failure}`, async t => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), input = fixture(kind, "words"), previous = Uint8Array.of(1, 2, 3);
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
+  const used = new Set<PagedStorage>(), closed = new Set<PagedStorage>();
+  const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write, close = PagedStorage.prototype.close;
+  t.mock.method(PagedStorage.prototype, "close", async function(this: PagedStorage) { await close.call(this); closed.add(this); });
+  t.mock.method(PagedStorage.prototype, "read", async function(this: PagedStorage, position: number, size: number) { used.add(this); assert.ok(size <= 16384); return read.call(this, position, size); });
+  t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) { used.add(this); assert.ok(bytes.length <= 16384); return write.call(this, position, bytes); });
   const reason = new Error("cancel word underline PDF");
+  let painted = false;
+  const append = RetainedPdf.prototype.append;
+  if (failure === "cancel") t.mock.method(RetainedPdf.prototype, "append", async function(this: RetainedPdf, value: string | Uint8Array) {
+    if (typeof value === "string" && value.includes(" l") && value.includes(" RG")) { painted = true; controller.abort(reason); }
+    await append.call(this, value);
+  });
   const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});
   await assert.rejects(async () => command.execute({command: "soffice", cwd: "/", env: {},
-    fs: {...fs, async publish(...args) {controller.abort(reason); return fs.publish!(...args);}},
+    fs: failure === "publish cancel" ? {...fs, async publish(...args) {controller.abort(reason); return fs.publish!(...args);}} : fs,
     ...createCommandArguments(["--convert-to", "pdf", "/input.docx"]), signal: controller.signal,
     stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}}),
-    error => failure === "cancel" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
+    error => failure.endsWith("cancel") ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
+  if (failure === "cancel") assert.ok(painted);
+  for (const storage of used) assert.ok(closed.has(storage), "temporary backing closes on failure");
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
   assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
+  await fs.destroy();
 });
 
 for (const mode of ["command", "sync"] as const) for (const alignment of ["baseline", "superscript", "subscript"])

@@ -1,0 +1,318 @@
+[
+  {
+    "text": "HHHH",
+    "style": "single",
+    "color": "default",
+    "lines": [
+      {
+        "y": 84.55,
+        "width": 0.6,
+        "color": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "intervals": [
+          [
+            128.8,
+            163.4
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "text": "HHHH",
+    "style": "single",
+    "color": "blue",
+    "lines": [
+      {
+        "y": 84.55,
+        "width": 0.6,
+        "color": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "intervals": [
+          [
+            128.8,
+            163.4
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "text": "HHHH",
+    "style": "words",
+    "color": "default",
+    "lines": [
+      {
+        "y": 84.55,
+        "width": 0.6,
+        "color": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "intervals": [
+          [
+            128.8,
+            163.4
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "text": "HHHH",
+    "style": "words",
+    "color": "blue",
+    "lines": [
+      {
+        "y": 84.55,
+        "width": 0.6,
+        "color": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "intervals": [
+          [
+            128.8,
+            163.4
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "text": "HHHH",
+    "style": "none",
+    "color": "default",
+    "lines": []
+  },
+  {
+    "text": "HHHH",
+    "style": "none",
+    "color": "blue",
+    "lines": []
+  },
+  {
+    "text": "HH HH",
+    "style": "single",
+    "color": "default",
+    "lines": [
+      {
+        "y": 84.55,
+        "width": 0.6,
+        "color": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "intervals": [
+          [
+            128.8,
+            166.8
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "text": "HH HH",
+    "style": "single",
+    "color": "blue",
+    "lines": [
+      {
+        "y": 84.55,
+        "width": 0.6,
+        "color": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "intervals": [
+          [
+            128.8,
+            166.8
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "text": "HH HH",
+    "style": "words",
+    "color": "default",
+    "lines": [
+      {
+        "y": 84.55,
+        "width": 0.6,
+        "color": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "intervals": [
+          [
+            128.8,
+            146.1
+          ],
+          [
+            149.45,
+            166.75
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "text": "HH HH",
+    "style": "words",
+    "color": "blue",
+    "lines": [
+      {
+        "y": 84.55,
+        "width": 0.6,
+        "color": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "intervals": [
+          [
+            128.8,
+            146.1
+          ],
+          [
+            149.45,
+            166.75
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "text": "HH HH",
+    "style": "none",
+    "color": "default",
+    "lines": []
+  },
+  {
+    "text": "HH HH",
+    "style": "none",
+    "color": "blue",
+    "lines": []
+  },
+  {
+    "text": "HH  HH",
+    "style": "single",
+    "color": "default",
+    "lines": [
+      {
+        "y": 84.55,
+        "width": 0.6,
+        "color": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "intervals": [
+          [
+            128.8,
+            170.1
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "text": "HH  HH",
+    "style": "single",
+    "color": "blue",
+    "lines": [
+      {
+        "y": 84.55,
+        "width": 0.6,
+        "color": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "intervals": [
+          [
+            128.8,
+            170.1
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "text": "HH  HH",
+    "style": "words",
+    "color": "default",
+    "lines": [
+      {
+        "y": 84.55,
+        "width": 0.6,
+        "color": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "intervals": [
+          [
+            128.8,
+            146.1
+          ],
+          [
+            152.8,
+            170.1
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "text": "HH  HH",
+    "style": "words",
+    "color": "blue",
+    "lines": [
+      {
+        "y": 84.55,
+        "width": 0.6,
+        "color": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "intervals": [
+          [
+            128.8,
+            146.1
+          ],
+          [
+            152.8,
+            170.1
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "text": "HH  HH",
+    "style": "none",
+    "color": "default",
+    "lines": []
+  },
+  {
+    "text": "HH  HH",
+    "style": "none",
+    "color": "blue",
+    "lines": []
+  }
+]

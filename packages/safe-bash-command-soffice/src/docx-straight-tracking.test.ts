@@ -49,6 +49,7 @@ const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:
 import measurements from "./fixtures/docx-straight-tracking/metrics.json" with {type: "json"};
 import regions from "./fixtures/docx-straight-tracking/regions.json" with {type: "json"};
 import cellDouble from "./fixtures/docx-straight-tracking/cell-double.json" with {type: "json"};
+import cellWords from "./fixtures/docx-straight-tracking/cell-words.json" with {type: "json"};
 import compositions from "./fixtures/docx-straight-tracking/compositions.json" with {type: "json"};
 
 async function referenceInput(story: string, style: string, spacing: number) {
@@ -58,6 +59,36 @@ async function referenceInput(story: string, style: string, spacing: number) {
   entries.set(part, new TextEncoder().encode(xml));
   return createStoredZipArchive(Object.fromEntries(entries));
 }
+
+// Recorded Matbee LibreOffice WASM 2.7.2 table word-underline strokes and controls.
+for (const route of ["command", "sync", "file", "async"] as const)
+for (const sample of cellWords.filter(sample => route === "command" || route === "sync" || sample.text === "HH  HH" && sample.style === "words" && sample.color === "blue"))
+it(`paints table ${sample.style} underline on ${JSON.stringify(sample.text)} in ${sample.color} (${route})`, async () => {
+  const entries = readZipArchiveEntries(await referenceInput("table", sample.style, 0));
+  const xml = new TextDecoder().decode(entries.get("word/document.xml"))
+    .replace(`<w:u w:val="${sample.style}"/>`, `<w:u w:val="${sample.style}"${sample.color === "blue" ? ' w:color="0000FF"' : ""}/><w:color w:val="FF0000"/>`)
+    .replace("HHHH", sample.text);
+  entries.set("word/document.xml", new TextEncoder().encode(xml));
+  const actual = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+  entries.set("word/document.xml", new TextEncoder().encode(xml.replace(`w:val="${sample.style}"`, 'w:val="none"')));
+  const plain = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+  assert.deepEqual(layout(actual), layout(plain), "underline preserves all glyph positions, faces, sizes and colors");
+  const strokes = actual.paths.filter(path => path.strokeWidth === 0.6);
+  assert.deepEqual(actual.paths.filter(path => !strokes.includes(path)), plain.paths);
+  const expected = sample.lines.flatMap(line => line.intervals.map(interval => ({...line, interval})));
+  assert.equal(strokes.length, expected.length);
+  for (const [index, stroke] of strokes.entries()) {
+    const reference = expected[index]!, [start, end] = stroke.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.equal(start.y, end.y);
+    assert.ok(Math.abs(792 - start.y - reference.y) < 0.001);
+    assert.ok(Math.abs(start.x - reference.interval[0]!) < 0.15);
+    assert.ok(Math.abs(end.x - reference.interval[1]!) < 0.15);
+    assert.equal(stroke.strokeWidth, reference.width);
+    assert.equal(stroke.lineCap ?? 0, 0);
+    assert.deepEqual(Object.values(stroke.strokeColor!), reference.color);
+  }
+});
 
 // Recorded Matbee LibreOffice WASM 2.7.2 table double-underline strokes.
 for (const route of ["command", "sync", "file", "async"] as const)

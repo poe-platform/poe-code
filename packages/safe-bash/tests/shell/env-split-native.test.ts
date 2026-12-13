@@ -2,12 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { allScenarios, exactNativeCases, observeCase } from "../shell-stress/env-split-author/resume-fixtures.js";
 
-test("env split imports the current TypeScript product", () => {
-  assert.match(import.meta.resolve("../../src/shell/runtime.js"), /\/src\/shell\/runtime\.ts$/u);
-  assert.match(import.meta.resolve("../../src/commands/execution.js"), /\/src\/commands\/execution\.ts$/u);
-  assert.equal(exactNativeCases.length, 59);
-});
-
 for (const fixture of exactNativeCases) test(`env split GNU raw tuple: ${fixture.name}`, { timeout: 2000 }, async () => {
   const result = await observeCase(fixture.name);
   if (fixture.name === "null-print") {

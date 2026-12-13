@@ -533,8 +533,8 @@ describe("obscure op, gh, sqlite3, genuine compression codecs, timeout/sleep, cs
           "1",
           "2",
           "425a68",
-          "1,Exporter lag,CLOSED",
-          "2,Memory cap,OPEN",
+          '1,"Exporter lag",CLOSED',
+          '2,"Memory cap",OPEN',
         ].join("\n")
       );
     });

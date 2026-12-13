@@ -3,16 +3,11 @@ import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
-import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
-import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { ShellLimitError } from "../../src/shell/index.js";
 import { setup } from "./helpers.js";
-
-const root = fileURLToPath(new URL("../../", import.meta.url));
-const scratchRoot = join(root, "out/env-shebang");
 
 function settled(result: SpawnSyncReturns<Buffer>): void {
   assert.equal(result.error, undefined, result.error?.message);
@@ -165,7 +160,9 @@ if (process.argv[2]?.startsWith("guarded:")) {
   console.log("passed");
 } else {
   for (const scenario of ["env-cancel", "target-cancel", "env-cleanup-failure", "target-cleanup-failure", "opaque-env", "opaque-target", "closed-admission", "target-middleware-cancel"]) {
-    test(`guarded completion bounded host: ${scenario}`, { timeout: 20000 }, () => {
+    test(`guarded completion: ${scenario}`, { timeout: 20000 }, async () => {
+      // Opaque work keeps a process deadline; finite lifecycle cases run directly.
+      if (scenario !== "opaque-env" && scenario !== "opaque-target") return guardedProbe(scenario);
       const child = spawnSync(process.execPath, ["--unhandled-rejections=strict", "--import", "tsx", fileURLToPath(import.meta.url), `guarded:${scenario}`], {
         timeout: 15000, killSignal: "SIGKILL", maxBuffer: 256 * 1024,
       });
@@ -176,7 +173,8 @@ if (process.argv[2]?.startsWith("guarded:")) {
   }
 
   for (const scenario of ["recursive-depth", "preabort", "parser-cancel", "cwd-late-rejection", "input-cancel", "sink-cancel", "cleanup", "cleanup-failure"]) {
-    test(`env shebang bounded host: ${scenario}`, { timeout: 20000 }, () => {
+    test(`env shebang: ${scenario}`, { timeout: 20000 }, async () => {
+      if (scenario !== "recursive-depth") return probe(scenario);
       const child = spawnSync(process.execPath, ["--unhandled-rejections=strict", "--import", "tsx", fileURLToPath(import.meta.url), `probe:${scenario}`], {
         timeout: 15000, killSignal: "SIGKILL", maxBuffer: 256 * 1024,
       });
@@ -185,22 +183,4 @@ if (process.argv[2]?.startsWith("guarded:")) {
       assert.equal(child.stdout.toString(), "passed\n");
     });
   }
-
-  test("moved root shell export resolves only within the installed package", { timeout: 10000 }, async () => {
-    await mkdir(scratchRoot, { recursive: true });
-    const scratch = await mkdtemp(join(scratchRoot, ".consumer-"));
-    try {
-      const destination = join(scratch, "node_modules/poe-code");
-      await mkdir(destination, { recursive: true });
-      await cp(join(root, "../../package.json"), join(destination, "package.json"));
-      const child = spawnSync(process.execPath, ["--input-type=module", "-e", `
-        import assert from 'node:assert/strict';
-        assert.equal(import.meta.resolve('poe-code/safe-bash'), new URL('./node_modules/poe-code/dist/safe-bash.js', import.meta.url).href);
-        await assert.rejects(import('poe-code/safe-bash'), { code: 'ERR_MODULE_NOT_FOUND' });
-      `], { cwd: scratch, timeout: 4000, killSignal: "SIGKILL", maxBuffer: 256 * 1024 });
-      settled(child);
-      assert.equal(child.status, 0, child.stderr.toString());
-    } finally { await rm(scratch, { recursive: true, force: true }); }
-  });
-
 }

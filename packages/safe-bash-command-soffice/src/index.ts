@@ -634,7 +634,6 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       let columnWidths: number[] | undefined;
       const properties = element.children.find(child => child.localName === "tblPr");
       if (pdf) {
-        const fixed = properties?.children.some(child => child.localName === "tblLayout" && attribute(child, "type") === "fixed");
         const geometry = new DocxTableWidths();
         for (const width of properties?.children.filter(child => child.localName === "tblW") ?? []) geometry.add("tblW", attribute(width, "w"), attribute(width, "type"));
         for (const width of element.children.find(child => child.localName === "tblGrid")?.children ?? [])
@@ -643,7 +642,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           const width = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "tcW");
           if (width) geometry.add("tcW", attribute(width, "w"), attribute(width, "type"));
         }
-        columnWidths = geometry.finish(cellColSpans[0]?.reduce((sum, span) => sum + span, 0) ?? 0, fixed ? undefined : contentWidth);
+        columnWidths = geometry.finish(cellColSpans[0]?.reduce((sum, span) => sum + span, 0) ?? 0, contentWidth);
         if (columnWidths && cellColSpans.some(row => row.reduce((sum, span) => sum + span, 0) !== columnWidths!.length)) throw new Error("Unsupported DOCX fixed table grid");
       }
       const borders = resolvedTable?.borders;

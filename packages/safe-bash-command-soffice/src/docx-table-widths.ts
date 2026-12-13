@@ -18,16 +18,15 @@ export class DocxTableWidths {
     }
   }
 
-  finish(columns: number, availableWidth?: number): number[] | undefined {
+  finish(columns: number, availableWidth: number): number[] | undefined {
     const widths = this.grid.length ? this.grid : this.cells;
-    if (!widths.length && !this.total && availableWidth !== undefined) return undefined;
+    if (!widths.length && !this.total) return undefined;
     if (columns < 1 || columns > 63 || widths.length && widths.length !== columns)
       throw new Error("Unsupported DOCX fixed table grid");
     if (!widths.length) {
-      if (!this.total) throw new Error("Missing DOCX fixed table widths");
-      return Array<number>(columns).fill(this.total / columns);
+      return Array<number>(columns).fill(this.total! / columns);
     }
     const sum = widths.reduce((sum, width) => sum + width, 0);
-    return widths.map(width => width * (this.total ?? (this.grid.length ? sum : availableWidth ?? sum)) / sum);
+    return widths.map(width => width * (this.total ?? (this.grid.length ? sum : availableWidth)) / sum);
   }
 }

@@ -1645,7 +1645,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         await closeLists();
         const table = new RetainedSpans(storage, signal); let rows = 0;
         const geometry = documentBlocks ? new DocxTableWidths() : undefined;
-        let fixed = false, columnWidths: number[] | undefined;
+        let columnWidths: number[] | undefined;
         const tableAttribute = async (element: OfficeElement, name: string) => {
           const range = await xml.attribute(element, name);
           if (!range) return undefined;
@@ -1663,8 +1663,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           for await (const properties of xml.elements(block.open + 1, block.end, ["tblPr", "tr"])) {
             if (await xml.name(properties.name) === "tr") break;
-            for await (const layout of xml.elements(properties.open + 1, properties.end, ["tblLayout"], true))
-              if (await tableAttribute(layout, "type") === "fixed") fixed = true;
             for await (const width of xml.elements(properties.open + 1, properties.end, ["tblW"], true))
               geometry.add("tblW", await tableAttribute(width, "w"), await tableAttribute(width, "type"));
           }
@@ -1861,7 +1859,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           if (documentBlocks) {
             if (geometry) {
-              if (!previousRow) columnWidths = geometry.finish(cells, fixed ? undefined :
+              if (!previousRow) columnWidths = geometry.finish(cells,
                 docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins).contentWidth);
               if (columnWidths && cells !== columnWidths.length) throw new Error("Unsupported DOCX fixed table grid");
             }

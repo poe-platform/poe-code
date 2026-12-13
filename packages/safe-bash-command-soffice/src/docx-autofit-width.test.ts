@@ -81,13 +81,14 @@ for (const type of ["auto", "pct", "nil"]) it(`does not interpret ${type} table 
 
 // Recorded gridless WASM separators are x=210 for a 360pt table and x=234
 // for the default 432pt table, starting at x=90. Later rows omit usable tcW.
-for (const route of ["command", "sync"]) for (const layout of ["", "autofit"]) for (const grid of [undefined, []])
+for (const route of ["command", "sync"]) for (const layout of ["", "autofit", "fixed"]) for (const grid of [undefined, []])
 for (const total of [360, undefined]) it(`preserves gridless cell ratios (${route}, ${layout || "omitted"}, grid=${grid ? "empty" : "absent"}, total=${total})`, async () => {
   check((await convert(fixture(layout, grid, total), route))!, total ? [120, 240] : [144, 288]);
 });
 
 for (const route of ["async", "file"]) it(`preserves gridless ratios through ${route}`, async () => {
   check((await convert(fixture("autofit", undefined, 360), route))!, [120, 240]);
+  check((await convert(fixture("fixed", undefined), route))!, [144, 288]);
 });
 
 for (const route of ["command", "sync"]) for (const cells of [[0, 0], [undefined, undefined]])
@@ -103,7 +104,7 @@ it(`rejects incomplete cell ratios without inventing equal columns (${route}, ${
 for (const failure of ["input limit", "output limit", "cancel"] as const)
 it(`preserves gridless source and existing output on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = fixture("autofit", undefined, 360), previous = new TextEncoder().encode("Existing PDF"), reason = new Error("cancel gridless table PDF");
+  const input = fixture("fixed", undefined), previous = new TextEncoder().encode("Existing PDF"), reason = new Error("cancel gridless table PDF");
   try {
     await writeFuseFile(fs, "/input.docx", input);
     await writeFuseFile(fs, "/input.pdf", previous);

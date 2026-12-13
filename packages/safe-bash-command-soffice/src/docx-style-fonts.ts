@@ -53,7 +53,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     }
     return size;
   };
-  return (paragraph: XmlElement, run: XmlElement, tableBold?: boolean, tableColor?: XmlElement, tableSize?: string, tableItalic?: boolean, tableStrike?: boolean, tableUnderline?: XmlElement, automaticColor = "000000", tableDoubleStrike?: XmlElement, tableShadow?: boolean, tableSmallCaps?: boolean, tableOutline?: boolean, tableVerticalAlign?: XmlElement, tableCaps?: boolean, tableSpacing?: XmlElement, tableScale?: XmlElement, tableHighlight?: XmlElement, tableHidden?: boolean, tableImprint?: boolean, tableEmboss?: boolean, tableShading?: XmlElement) => {
+  return (paragraph: XmlElement, run: XmlElement, tableBold?: boolean, tableColor?: XmlElement, tableSize?: string, tableItalic?: boolean, tableStrike?: boolean, tableUnderline?: XmlElement, automaticColor = "000000", tableDoubleStrike?: XmlElement, tableShadow?: boolean, tableSmallCaps?: boolean, tableOutline?: boolean, tableVerticalAlign?: XmlElement, tableCaps?: boolean, tableSpacing?: XmlElement, tableScale?: XmlElement, tableHighlight?: XmlElement, tableHidden?: boolean, tableImprint?: boolean, tableEmboss?: boolean, tableShading?: XmlElement, tableEmphasis?: XmlElement) => {
     const paragraphStyle = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
     const properties = child(run, "rPr");
     const characterStyle = definitions.get(attribute(child(properties, "rStyle"), "val") ?? "");
@@ -107,7 +107,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     const kern = pdf ? child(properties, "kern") ?? inheritedProperty(characterStyle, "kern") ?? inheritedProperty(paragraphStyle, "kern") ?? child(defaults, "kern") : undefined;
     const threshold = kern ? Number(attribute(kern, "val") ?? "") : 0;
     if (kern && (!attribute(kern, "val")?.trim() || !Number.isInteger(threshold) || threshold < 0)) throw new Error("Invalid DOCX kerning threshold");
-    const emphasis = pdf ? child(properties, "em") ?? inheritedProperty(characterStyle, "em") ?? inheritedProperty(paragraphStyle, "em") ?? child(defaults, "em") : undefined;
+    const emphasis = pdf ? child(properties, "em") ?? inheritedProperty(characterStyle, "em") ?? inheritedProperty(paragraphStyle, "em") ?? tableEmphasis ?? child(defaults, "em") : undefined;
     const scale = pdf ? child(properties, "w") ?? inheritedProperty(characterStyle, "w") ?? inheritedProperty(paragraphStyle, "w") ?? tableScale ?? child(defaults, "w") : undefined;
     const eastAsianLayout = pdf ? child(properties, "eastAsianLayout") ?? inheritedProperty(characterStyle, "eastAsianLayout") ?? inheritedProperty(paragraphStyle, "eastAsianLayout") ?? child(defaults, "eastAsianLayout") : undefined;
     const alignment = child(properties, "vertAlign") ?? inheritedProperty(characterStyle, "vertAlign") ?? inheritedProperty(paragraphStyle, "vertAlign") ?? tableVerticalAlign ?? child(defaults, "vertAlign");

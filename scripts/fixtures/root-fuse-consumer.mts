@@ -24,7 +24,8 @@ import { trashCommands } from "@poe-platform/safe-bash/commands/trash";
 import { makeFsModule, run } from "poe-code/safe-js/core";
 import { createConfigStore, defineScope } from "poe-code/config";
 
-const fs: FuseFileSystem = createMemoryFuseFileSystem();
+export { Shell, makeFsModule };
+export const fs: FuseFileSystem = createMemoryFuseFileSystem();
 const publicFs: PublicFileSystem = fs;
 try {
   if (FsError !== PublicFsError || getFuseRuntimeIdentity(fs) !== publicRuntimeIdentity(publicFs)) {

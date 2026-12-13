@@ -308,14 +308,30 @@ function runFuseConsumerSmoke(sdkProjectDir: string): boolean {
   writeFileSync(path.join(sdkProjectDir, "tsconfig.json"), JSON.stringify({
     compilerOptions: {
       module: "NodeNext", target: "ES2022", strict: true,
-      noEmitOnError: true, types: ["node"]
+      noEmitOnError: true, types: ["node"], declaration: true, declarationDir: "types"
     },
     files: ["root-fuse-consumer.mts"]
+  }));
+  writeFileSync(path.join(sdkProjectDir, "declaration-consumer.mts"), `
+import { fs, Shell, makeFsModule } from "./types/root-fuse-consumer.mjs";
+import { createMemoryFuseFileSystem, type FuseFileSystem } from "@poe-platform/safe-fs/core";
+const publicFs: FuseFileSystem = fs;
+const rootFs: typeof fs = createMemoryFuseFileSystem();
+new Shell({ fs: publicFs });
+makeFsModule({ adapter: rootFs });
+`);
+  writeFileSync(path.join(sdkProjectDir, "tsconfig.declarations.json"), JSON.stringify({
+    compilerOptions: {
+      module: "NodeNext", target: "ES2022", strict: true, noEmit: true, types: ["node"]
+    },
+    files: ["declaration-consumer.mts"]
   }));
   // The JavaScript compiler obeys Node's filesystem permissions; the native compiler does not.
   for (const [label, binary, args] of [
     ["FUSE consumer types", process.execPath, ["--permission", "--allow-fs-read=" + sdkProjectDir, "--allow-fs-write=" + sdkProjectDir,
       path.join(sdkProjectDir, "node_modules/typescript/bin/tsc6"), "-p", "tsconfig.json"]],
+    ["FUSE emitted consumer declarations", process.execPath, ["--permission", "--allow-fs-read=" + sdkProjectDir,
+      path.join(sdkProjectDir, "node_modules/typescript/bin/tsc6"), "-p", "tsconfig.declarations.json"]],
     ["FUSE consumer Node runtime", process.execPath, ["--permission", "--allow-fs-read=" + sdkProjectDir, path.join(sdkProjectDir, "root-fuse-consumer.mjs")]],
     ["FUSE consumer Bun runtime", "bun", [path.join(sdkProjectDir, "root-fuse-consumer.mjs")]]
   ] as const) {

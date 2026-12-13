@@ -274,6 +274,46 @@ describe("packed smoke build selection", () => {
     }
   });
 
+  it("checks a second consumer against emitted FUSE declarations in both installations", async () => {
+    await import("./smoke-test.js");
+    for (const installer of ["npm", "bun"]) {
+      const directory = `/smoke-owned/sdk/${installer}`;
+      const producer = JSON.parse(String(volume.readFileSync(directory + "/tsconfig.json", "utf8")));
+      expect(producer.compilerOptions).toMatchObject({ declaration: true, declarationDir: "types", strict: true });
+      const consumer = JSON.parse(String(volume.readFileSync(directory + "/tsconfig.declarations.json", "utf8")));
+      expect(consumer.files).toEqual(["declaration-consumer.mts"]);
+      expect(consumer.compilerOptions).toMatchObject({ strict: true, noEmit: true });
+      expect(consumer.compilerOptions.skipLibCheck).not.toBe(true);
+      expect(String(volume.readFileSync(directory + "/declaration-consumer.mts", "utf8")))
+        .toContain('from "./types/root-fuse-consumer.mjs"');
+      expect(spawnSync).toHaveBeenCalledWith(process.execPath,
+        ["--permission", "--allow-fs-read=" + directory,
+          directory + "/node_modules/typescript/bin/tsc6", "-p", "tsconfig.declarations.json"],
+        expect.objectContaining({ cwd: directory }));
+    }
+  });
+
+  it.each([1, null])("rejects unusable emitted FUSE declarations with compiler status %s", async status => {
+    spawnSync.mockImplementation((_binary: string, args: string[]) => ({
+      status: args.includes("tsconfig.declarations.json") ? status : 0,
+      stdout: "", stderr: args.includes("tsconfig.declarations.json")
+        ? "Consumer declaration cannot resolve its filesystem type" : ""
+    }));
+    await import("./smoke-test.js");
+    expect(process.exitCode).toBe(1);
+    for (const installer of ["npm", "bun"]) {
+      expect(spawnSync).toHaveBeenCalledWith(process.execPath,
+        expect.arrayContaining(["tsconfig.declarations.json"]),
+        expect.objectContaining({ cwd: `/smoke-owned/sdk/${installer}` }));
+      expect(spawnSync).not.toHaveBeenCalledWith(process.execPath,
+        expect.arrayContaining([`/smoke-owned/sdk/${installer}/root-fuse-consumer.mjs`]), expect.anything());
+    }
+    const { rmSync } = await import("node:fs");
+    for (const directory of ["pack", "sdk"]) {
+      expect(rmSync).toHaveBeenCalledWith("/smoke-owned/" + directory, { recursive: true, force: true });
+    }
+  });
+
   it.each([false, true])("stages the publication and builds only when prebuilt=%s is false", async prebuilt => {
     const stop = new Error("packing observed");
     execSync.mockImplementation(command => {

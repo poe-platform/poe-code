@@ -394,14 +394,19 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
           return {font, id, unicode, size, style: outer.style, skew: outer.skew, index: first.first,
             x: 0, y: 0, actualText: "", advance: font.getAdvanceWidthUnits(id) * scale, combineMetrics};
         });
-        for (const glyph of glyphs) glyph.x += open!.advance;
+        const ascent = docxParagraphAscent(size, false, false, undefined, font);
+        const height = docxFontHeight(size, false, false, undefined, font);
+        // Writer pads the first inner row by half the bracket's excess height
+        // in whole twips, then paints both rows from the expanded outer ascent.
+        const padding = Math.max(0, Math.floor(Math.round((height - heights[0]! - heights[1]!) * 20) / 2)) / 20;
+        const rise = Math.max(0, ascent - combineMetrics.ascent) - padding;
+        for (const glyph of glyphs) { glyph.x += open!.advance; glyph.y += rise; }
         close!.x = open!.advance + width;
         close!.index = runs[end - 1]!.end - 1;
         width += open!.advance + close!.advance;
         glyphs.unshift(open!); glyphs.push(close!);
-        const ascent = docxParagraphAscent(size, false, false, undefined, font);
         combineMetrics.ascent = Math.max(combineMetrics.ascent, ascent);
-        combineMetrics.descent = Math.max(combineMetrics.descent, docxFontHeight(size, false, false, undefined, font) - ascent);
+        combineMetrics.descent = Math.max(heights[0]! + heights[1]!, height) - combineMetrics.ascent;
       }
       const last = runs[end - 1]!;
       for (let j = first.first; j < last.end; j++) selected[j]!.combineMetrics = combineMetrics;

@@ -8,6 +8,7 @@ import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import measurements from "./fixtures/docx-combine-brackets/metrics.json" with {type: "json"};
+import fontMeasurements from "./fixtures/docx-combine-brackets/font-metrics.json" with {type: "json"};
 
 type Route = "command" | "file" | "async" | "sync";
 async function convert(input: Uint8Array, route: Route) {
@@ -30,9 +31,20 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 // Glyph vectors recorded from LibreOffice WASM 24.8.8; no reference runtime in tests.
-for (const route of ["command", "file", "async", "sync"] as const) for (const sample of measurements)
-it(`combined character brackets: ${sample.name} (${route})`, async () => {
-  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-combine-brackets/${sample.name}.docx`, import.meta.url)));
+for (const route of ["command", "file", "async", "sync"] as const) for (const sample of [...measurements, ...fontMeasurements])
+it(`combined character brackets: ${sample.name}${"bracket" in sample ? `-${sample.bracket}` : ""} (${route})`, async () => {
+  const directory = "bracket" in sample ? "docx-combine" : "docx-combine-brackets";
+  let input: Uint8Array = new Uint8Array(await readFile(new URL(`./fixtures/${directory}/${sample.name}.docx`, import.meta.url)));
+  if ("bracket" in sample) {
+    const entries = readZipArchiveEntries(input);
+    const story = sample.name.split("-")[3]!;
+    const part = story === "body" ? "word/document.xml" : `word/${story}s.xml`;
+    const xml = new TextDecoder().decode(entries.get(part)!);
+    assert.ok(xml.includes('<w:eastAsianLayout w:combine="1"/>'));
+    entries.set(part, new TextEncoder().encode(xml.replace('<w:eastAsianLayout w:combine="1"/>',
+      `<w:eastAsianLayout w:combine="1" w:combineBrackets="${sample.bracket}"/>`)));
+    input = createStoredZipArchive(Object.fromEntries(entries));
+  }
   const glyphs = (await convert(input, route)).filter(g => g.unicode.trim());
   const expected = sample.glyphs.filter(g => g.text.trim());
   assert.equal(glyphs.map(g => g.unicode).join(""), expected.map(g => g.text).join(""));

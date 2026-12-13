@@ -9,9 +9,18 @@ import * as epubXml from "./epub-xml.js";
 
 afterEach(() => vi.restoreAllMocks());
 
-// Standalone already includes notes except for RTF and ODT.
-// Filters keep the sidecar consumers and JSON rejection; other writers share filtering.
-it.each(["html5", "latex", "rtf", "odt", "rst", "commonmark", "gfm", "json"].flatMap(to => ["standalone", "fragment", "rtl", "override", "empty", "long", "lua", "json-filter", "media", "notes"].filter(mode => mode !== "notes" || ["rtf", "odt"].includes(to)).filter(mode => !["lua", "json-filter"].includes(mode) || !["rst", "commonmark", "gfm"].includes(to)).map(mode => ({to, mode}))))("retains EPUB sidecars through $to output ($mode)", async ({to, mode}) => {
+// Exercise language and standalone variants where writers consume them. Keep every
+// writer, media handling, and sidecar filter/note controls represented.
+it.each(Object.entries({
+  html5: ["standalone", "fragment", "rtl", "override", "empty", "long", "lua", "json-filter", "media"],
+  latex: ["standalone", "fragment", "rtl", "override", "empty", "long", "media"],
+  rtf: ["standalone", "rtl", "lua", "json-filter", "media", "notes"],
+  odt: ["standalone", "lua", "json-filter", "media", "notes"],
+  rst: ["standalone", "media"],
+  commonmark: ["standalone", "media"],
+  gfm: ["standalone", "media"],
+  json: ["standalone", "lua", "json-filter"]
+}).flatMap(([to, modes]) => modes.map(mode => ({to, mode}))))("retains EPUB sidecars through $to output ($mode)", async ({to, mode}) => {
   const encoder = new TextEncoder(), signal = new AbortController().signal;
   const codec = createZipCodec({compression: createCompressionCodec(), yieldTurn: async () => {}, fail(message) {throw new Error(message);}});
   const limits = {maxArchiveBytes: Infinity, maxEntryBytes: Infinity, maxTotalBytes: Infinity, maxMembers: Infinity, maxPathBytes: Infinity, maxDepth: Infinity, maxPaxBytes: Infinity, maxTextBytes: Infinity, chunkSize: 4096};

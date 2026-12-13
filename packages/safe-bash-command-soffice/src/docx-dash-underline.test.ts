@@ -41,15 +41,17 @@ const dashes = (display: Awaited<ReturnType<typeof convert>>) => display.paths.f
 const layout = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, matrix: g.matrix.map(n => Math.round(n * 1e6) / 1e6)}));
 const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>`;
 
+for (const underline of ["dash", "dotDotDash"] as const) {
 for (const route of ["command", "sync", "file", "async"] as const)
 for (const kind of ["body", "footnote", "endnote"] as const)
-it(`renders recorded ${kind} dash (${route})`, async () => {
+it(`renders recorded ${kind} ${underline} (${route})`, async () => {
   const input = async (value: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-dash-underline/underline-pattern-next-${kind}-${value}.docx`, import.meta.url)));
-  const actual = await convert(await input("dash"), route), single = await convert(await input("single"), route);
+  const actual = await convert(await input(underline), route), single = await convert(await input("single"), route);
   assert.deepEqual(layout(actual), layout(single));
   assert.equal(dashes(actual).length, 1);
   const path = dashes(actual)[0]!;
-  assert.deepEqual(path.dashArray, [2.4, 1.2]);
+  assert.deepEqual(path.dashArray, underline === "dash" ? [2.4, 1.2] : [2.4, 1.2, 0.6, 1.2, 0.6, 1.2]);
+  assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
   assert.equal(path.dashPhase ?? 0, 0);
   assert.equal(path.lineCap ?? 0, 0);
   assert.equal(path.strokeWidth, 0.6);
@@ -64,16 +66,29 @@ it(`renders recorded ${kind} dash (${route})`, async () => {
 
 for (const route of ["command", "sync"] as const)
 for (const kind of ["body", "footnote", "endnote"] as const)
-for (const family of ["Arial", "Times New Roman", "Courier New"])
+for (const family of ["Arial", "Times New Roman", "Courier New", "DejaVu Sans"])
 for (const size of [12, 24])
-it(`paints ${family} ${size}pt ${kind} dash portions (${route})`, async () => {
+it(`paints ${family} ${size}pt ${kind} ${underline} portions (${route})`, async () => {
   const content = (value: string) => run("Before ", font(family, size)) + run("HH\u00a0HH HH", font(family, size) + `<w:u w:val="${value}" w:color="0080FF"/><w:b/><w:i/>`) + run(" after", font(family, size));
-  const actual = await convert(fixture(kind, content("dash")), route), single = await convert(fixture(kind, content("single")), route);
+  const actual = await convert(fixture(kind, content(underline)), route), single = await convert(fixture(kind, content("single")), route);
   assert.deepEqual(layout(actual), layout(single));
   assert.equal(dashes(actual).length, 3);
-  const solid = single.paths.find(p => p.strokeColor?.b === 1 && p.strokeColor.r === 0)!;
-  for (const path of dashes(actual)) {
-    assert.deepEqual(path.dashArray, [4 * solid.strokeWidth!, 2 * solid.strokeWidth!]);
+  const solids = single.paths.filter(p => p.strokeColor?.b === 1 && p.strokeColor.r === 0);
+  const solid = solids[0]!;
+  assert.deepEqual(Object.values(solid.strokeColor!).map(n => Math.round(n * 255)), [0, 128, 255]);
+  const portions = dashes(actual);
+  const first = portions[0]!.segments[0]!, last = portions.at(-1)!.segments[1]!;
+  assert.ok(first.kind === "move" && last.kind === "line");
+  assert.ok(solid.segments[0]!.kind === "move" && solid.segments[1]!.kind === "line");
+  assert.ok(Math.abs(first.x - solid.segments[0]!.x) < 0.002);
+  const solidEnd = solids.at(-1)!.segments[1]!;
+  assert.ok(solidEnd.kind === "line");
+  assert.ok(Math.abs(last.x - solidEnd.x) < 0.002);
+  for (const path of portions) {
+    const start = path.segments[0]!;
+    assert.ok(start.kind === "move");
+    assert.equal(start.y, solid.segments[0]!.y);
+    assert.deepEqual(path.dashArray, (underline === "dash" ? [4, 2] : [4, 2, 1, 2, 1, 2]).map(n => n * solid.strokeWidth!));
     assert.equal(path.strokeWidth, solid.strokeWidth);
     assert.deepEqual(path.strokeColor, solid.strokeColor);
     assert.equal(path.dashPhase ?? 0, 0);
@@ -83,8 +98,8 @@ it(`paints ${family} ${size}pt ${kind} dash portions (${route})`, async () => {
 for (const route of ["command", "sync"] as const)
 for (const kind of ["body", "footnote", "endnote"] as const) {
   for (const inheritance of ["character", "paragraph", "defaults", "reset"])
-  it(`resolves ${inheritance} dash inheritance in ${kind} (${route})`, async () => {
-    const properties = '<w:u w:val="dash"/>';
+  it(`resolves ${inheritance} ${underline} inheritance in ${kind} (${route})`, async () => {
+    const properties = `<w:u w:val="${underline}"/>`;
     const definitions = inheritance === "defaults" ? `<w:docDefaults><w:rPrDefault><w:rPr>${properties}</w:rPr></w:rPrDefault></w:docDefaults>`
       : `<w:style w:type="${inheritance === "paragraph" ? "paragraph" : "character"}" w:styleId="Base"><w:rPr>${properties}</w:rPr></w:style><w:style w:type="${inheritance === "paragraph" ? "paragraph" : "character"}" w:styleId="Target"><w:basedOn w:val="Base"/></w:style>`;
     const paragraph = inheritance === "paragraph" ? '<w:pStyle w:val="Target"/>' : "";
@@ -94,9 +109,9 @@ for (const kind of ["body", "footnote", "endnote"] as const) {
     assert.equal(dashes(actual).length, inheritance === "reset" ? 0 : 1);
     assert.ok(actual.glyphs.filter(g => g.unicode === "H").every(g => g.fontSize === 12), "dash bits do not become superscript");
   });
-  it(`restarts dashes only at wrapped ${kind} lines (${route})`, async () => {
+  it(`restarts ${underline} only at wrapped ${kind} lines (${route})`, async () => {
     const content = (underline: string) => run("HH HH HH HH HH HH HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/>`);
-    const actual = await convert(fixture(kind, content("dash"), "", "", 4320), route);
+    const actual = await convert(fixture(kind, content(underline), "", "", 4320), route);
     const single = await convert(fixture(kind, content("single"), "", "", 4320), route);
     assert.deepEqual(layout(actual), layout(single));
     const paths = dashes(actual);
@@ -108,8 +123,8 @@ for (const kind of ["body", "footnote", "endnote"] as const) {
 for (const kind of ["body", "footnote", "endnote"] as const)
 for (const failure of ["output limit", "cancellation"] as const)
 for (const script of ["baseline", "superscript", "subscript"])
-it(`keeps ${kind} ${script} dash storage bounded and output atomic on ${failure}`, async t => {
-  const fs = createMemoryFuseFileSystem(), input = fixture(kind, run("HH HH", `<w:u w:val="dash"/><w:vertAlign w:val="${script}"/>`)), previous = Uint8Array.of(1, 2, 3);
+it(`keeps ${kind} ${script} ${underline} storage bounded and output atomic on ${failure}`, async t => {
+  const fs = createMemoryFuseFileSystem(), input = fixture(kind, run("HH HH", `<w:u w:val="${underline}"/><w:vertAlign w:val="${script}"/>`)), previous = Uint8Array.of(1, 2, 3);
   const used = new Set<PagedStorage>(), closed = new Set<PagedStorage>();
   const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write, close = PagedStorage.prototype.close;
   t.mock.method(PagedStorage.prototype, "close", async function(this: PagedStorage) {
@@ -148,12 +163,12 @@ it(`keeps ${kind} ${script} dash storage bounded and output atomic on ${failure}
 
 for (const kind of ["body", "footnote", "endnote"] as const)
 for (const script of ["baseline", "superscript", "subscript"])
-it(`keeps dash, ${script}, scale and outline independent in ${kind}`, async () => {
+it(`keeps ${underline}, ${script}, scale and outline independent in ${kind}`, async () => {
   for (const scale of [50, 600]) {
     const content = (underline: string) => run("HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/><w:vertAlign w:val="${script}"/><w:w w:val="${scale}"/>`);
-    const actual = await convert(fixture(kind, content("dash")), "command");
+    const actual = await convert(fixture(kind, content(underline)), "command");
     const single = await convert(fixture(kind, content("single")), "command");
-    const sync = await convert(fixture(kind, content("dash")), "sync");
+    const sync = await convert(fixture(kind, content(underline)), "sync");
     assert.deepEqual(layout(actual), layout(single));
     const syncSingle = await convert(fixture(kind, content("single")), "sync");
     assert.deepEqual(layout(sync), layout(syncSingle));
@@ -162,6 +177,8 @@ it(`keeps dash, ${script}, scale and outline independent in ${kind}`, async () =
     assert.deepEqual(dashes(actual).map(p => p.strokeWidth), dashes(sync).map(p => p.strokeWidth));
   }
 });
+
+}
 
 it("continues rejecting unsupported DOCX underline kinds", () => {
   for (const value of ["invalid", "thick", "longDash", "dashHeavy"])

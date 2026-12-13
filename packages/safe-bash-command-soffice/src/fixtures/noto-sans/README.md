@@ -14,3 +14,8 @@ The `noto-bold-*` inputs and PDFs from the same WASM reference cover direct
 bold, inherited bold, and explicit bold reset. Tests compare real bold outlines,
 advances, baseline and size on all four conversion routes, with separate
 adjacent-twip wrapping and atomic publication failure checks.
+
+The `noto-face-next-bolditalic-*` inputs and PDFs cover direct and inherited
+bold-italic and an explicit reset to regular. The matching real face is
+Noto Sans BoldItalic v2.015, from the archive pinned by that LibreOffice revision.
+Tests compare every outline coordinate and the text metrics on all four routes.

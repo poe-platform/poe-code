@@ -87,7 +87,9 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       beforeSpacing[0] ??= attribute(spacing, "before") ?? defaultBefore;
       lines[0] ??= attribute(spacing, "line") ?? (rule === "auto" ? "240" : undefined);
       lineRules[0] ??= rule;
-      afterSpacings[0] ??= attribute(child(child(style, "pPr"), "spacing"), "after");
+      // Document defaults seed each table style before its parent is inherited.
+      afterSpacings[0] ??= attribute(spacing, "after")
+        ?? attribute(child(child(child(child(styles, "docDefaults"), "pPrDefault"), "pPr"), "spacing"), "after");
       const justification = child(child(style, "pPr"), "jc");
       if (justification) justifications[0] ??= attribute(justification, "val") ?? "";
       underline ??= child(child(style, "rPr"), "u");

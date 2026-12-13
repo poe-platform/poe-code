@@ -48,17 +48,17 @@ it(`inherits table paragraph after-spacing: ${name} (${route})`, async () => {
 });
 
 const spacing = (value: string) => `<w:pPr><w:spacing w:after="${value}"/></w:pPr>`;
-function authored({normal = "", paragraph = "", direct = "", derived = "", whole = "360"} = {}) {
+function authored({normal = "", paragraph = "", direct = "", derived = "", whole = "360", defaults = "120"} = {}) {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns}><w:body><w:tbl><w:tblPr><w:tblStyle w:val="Derived"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc>${["Cell", "Next"].map(text => `<w:p><w:pPr>${paragraph ? '<w:pStyle w:val="Para"/>' : ""}${direct ? `<w:spacing w:after="${direct}"/>` : ""}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`).join("")}</w:tc></w:tr></w:tbl></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="24"/></w:rPr></w:rPrDefault><w:pPrDefault>${spacing("120")}</w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal">${normal ? spacing(normal) : ""}</w:style><w:style w:type="paragraph" w:styleId="ParaBase">${paragraph ? spacing(paragraph) : ""}</w:style><w:style w:type="paragraph" w:styleId="Para"><w:basedOn w:val="ParaBase"/></w:style><w:style w:type="table" w:styleId="Base">${whole ? spacing(whole) : ""}</w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived ? spacing(derived) : ""}</w:style></w:styles>`)
+    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="24"/></w:rPr></w:rPrDefault><w:pPrDefault>${defaults ? spacing(defaults) : ""}</w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal">${normal ? spacing(normal) : ""}</w:style><w:style w:type="paragraph" w:styleId="ParaBase">${paragraph ? spacing(paragraph) : ""}</w:style><w:style w:type="paragraph" w:styleId="Para"><w:basedOn w:val="ParaBase"/></w:style><w:style w:type="table" w:styleId="Base">${whole ? spacing(whole) : ""}</w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived ? spacing(derived) : ""}</w:style></w:styles>`)
   });
 }
 for (const route of ["command", "sync"] as const)
-for (const options of [{}, {normal: "0"}, {normal: "240"}, {paragraph: "0"}, {paragraph: "480"}, {direct: "0"}, {direct: "600"}, {derived: "0"}, {derived: "720"}, {whole: ""}])
+for (const options of [{}, {normal: "0"}, {normal: "240"}, {paragraph: "0"}, {paragraph: "480"}, {direct: "0"}, {direct: "600"}, {derived: "0"}, {derived: "720"}, {whole: ""}, {defaults: ""}, {defaults: "0"}, {defaults: "360"}])
 it(`preserves after-spacing inheritance and resets ${JSON.stringify(options)} (${route})`, async () => {
-  const expected = options.direct || options.paragraph || options.normal || options.derived || options.whole || (options.whole === "" ? "120" : "360");
+  const expected = options.direct || options.paragraph || options.normal || options.derived || ("defaults" in options ? options.defaults || options.whole || "360" : "120");
   assert.deepEqual(await convert(authored(options), route), await convert(authored({...options, direct: expected}), route));
 });
 

@@ -29,31 +29,35 @@ async function convert(input: Uint8Array, mode: typeof modes[number]) {
   return PdfDocument.load(command ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!);
 }
 
-for (const mode of modes) if (mode !== "libreoffice") for (const [name, properties, first, continuation, page] of [
-  ["absent", "", 0, 0, 0],
-  ["neutral", '<w:ind w:left="0" w:firstLine="0" w:hanging="0"/>', 0, 0, 0],
-  ["left", '<w:ind w:left="1440"/>', 72, 72, 0],
-  ["first line", '<w:ind w:firstLine="720"/>', 36, 0, 0],
-  ["hanging", '<w:ind w:left="720" w:hanging="720"/>', 0, 36, 0],
-  ["hanging overrides first line", '<w:ind w:left="720" w:firstLine="1440" w:hanging="720"/>', 0, 36, 0],
-  ["page break", '<w:pageBreakBefore/>', 0, 0, 1],
-  ["indented page break", '<w:ind w:left="1440" w:firstLine="720"/><w:pageBreakBefore/>', 108, 72, 1]
-] as const) it(`preserves DOCX ${name} paragraph geometry (${mode})`, async () => {
-  const control = await convert(fixture(""), mode), pdf = await convert(fixture(properties), mode);
-  assert.equal(pdf.pageCount, page + 1);
-  const controlGlyphs = control.getPage(0).evaluateDisplayList().glyphs;
-  const before = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.baselineY === 720);
-  assert.deepEqual(before, controlGlyphs.filter(g => g.baselineY === 720));
-  const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
-  for (const [character, delta, y] of [["T", first, 702.35], ["C", continuation, 689.7]] as const) {
-    const actual = glyphs.find(g => g.unicode === character)!;
-    const expected = controlGlyphs.find(g => g.unicode === character)!;
-    assert.ok(actual, character);
-    assert.equal(actual.matrix[4] - expected.matrix[4], delta);
-    assert.ok(Math.abs(actual.baselineY - (y + page * 17.65)) < 0.002);
-  }
-  assert.deepEqual(glyphs.filter(g => Math.abs(g.baselineY - (672.05 + page * 17.65)) < 0.002).map(g => [g.unicode, g.matrix[4]]), controlGlyphs.filter(g => Math.abs(g.baselineY - 672.05) < 0.002).map(g => [g.unicode, g.matrix[4]]));
-  assert.equal(Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).evaluateDisplayList().glyphs.map(g => g.unicode).join("")).join(""), controlGlyphs.map(g => g.unicode).join(""));
+for (const mode of modes) if (mode !== "libreoffice")
+it(`preserves DOCX paragraph geometry against one unindented control (${mode})`, async t => {
+  const control = await convert(fixture(""), mode);
+  for (const [name, properties, first, continuation, page] of [
+    ["absent", "", 0, 0, 0],
+    ["neutral", '<w:ind w:left="0" w:firstLine="0" w:hanging="0"/>', 0, 0, 0],
+    ["left", '<w:ind w:left="1440"/>', 72, 72, 0],
+    ["first line", '<w:ind w:firstLine="720"/>', 36, 0, 0],
+    ["hanging", '<w:ind w:left="720" w:hanging="720"/>', 0, 36, 0],
+    ["hanging overrides first line", '<w:ind w:left="720" w:firstLine="1440" w:hanging="720"/>', 0, 36, 0],
+    ["page break", '<w:pageBreakBefore/>', 0, 0, 1],
+    ["indented page break", '<w:ind w:left="1440" w:firstLine="720"/><w:pageBreakBefore/>', 108, 72, 1]
+  ] as const) await t.test(`preserves DOCX ${name} paragraph geometry (${mode})`, async () => {
+    const pdf = await convert(fixture(properties), mode);
+    assert.equal(pdf.pageCount, page + 1);
+    const controlGlyphs = control.getPage(0).evaluateDisplayList().glyphs;
+    const before = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.baselineY === 720);
+    assert.deepEqual(before, controlGlyphs.filter(g => g.baselineY === 720));
+    const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
+    for (const [character, delta, y] of [["T", first, 702.35], ["C", continuation, 689.7]] as const) {
+      const actual = glyphs.find(g => g.unicode === character)!;
+      const expected = controlGlyphs.find(g => g.unicode === character)!;
+      assert.ok(actual, character);
+      assert.equal(actual.matrix[4] - expected.matrix[4], delta);
+      assert.ok(Math.abs(actual.baselineY - (y + page * 17.65)) < 0.002);
+    }
+    assert.deepEqual(glyphs.filter(g => Math.abs(g.baselineY - (672.05 + page * 17.65)) < 0.002).map(g => [g.unicode, g.matrix[4]]), controlGlyphs.filter(g => Math.abs(g.baselineY - 672.05) < 0.002).map(g => [g.unicode, g.matrix[4]]));
+    assert.equal(Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).evaluateDisplayList().glyphs.map(g => g.unicode).join("")).join(""), controlGlyphs.map(g => g.unicode).join(""));
+  });
 });
 
 for (const mode of modes) it(`uses the remaining paragraph width when wrapping (${mode})`, async () => {

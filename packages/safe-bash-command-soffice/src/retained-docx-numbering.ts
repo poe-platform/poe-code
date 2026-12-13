@@ -138,7 +138,7 @@ export class DocxNumbering {
     if (!definition) return;
     return {key, instance, level, definitions, starts, definition, xml: this.xml};
   }
-  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; strike: boolean | undefined; underline: number; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
+  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; caps: boolean | undefined; turkishCase: boolean | undefined; strike: boolean | undefined; underline: number; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
     const resolved = await this.resolve(owner, paragraph);
     if (!resolved) return;
     const {key, instance, level, definitions, starts, definition} = resolved;
@@ -167,6 +167,8 @@ export class DocxNumbering {
     }
     if (format === "none") marker = "";
     const properties = await this.child(this.xml, definition, "rPr");
+    const caps = properties && await this.child(this.xml, properties, "caps");
+    const language = properties && await this.child(this.xml, properties, "lang");
     const underline = properties && await this.child(this.xml, properties, "u");
     const strike = properties && await this.child(this.xml, properties, "strike");
     const strikeValue = strike && await this.xml.attribute(strike, "val");
@@ -180,6 +182,8 @@ export class DocxNumbering {
     const alignment = await this.value(this.xml, await this.property(this.xml, definition, "lvlJc"));
     return { id: instance.position, level, ordered, number: counts[level]!, marker, alignment, strike: strike ? docxRunStrike("strike", strikeValue ? await this.value(this.xml, strikeValue) : undefined) === true : undefined, italic: italic ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(italic, "val"))) : undefined, color, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t",
       underline: underline && ["", "single"].includes(await this.value(this.xml, await this.xml.attribute(underline, "val"))) ? 1 : 0,
+      caps: caps ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(caps, "val"))) : undefined,
+      turkishCase: language ? (await this.value(this.xml, await this.xml.attribute(language, "val"))).toLowerCase().split("-")[0] === "tr" : undefined,
       size: size ? docxRunSize(await this.value(this.xml, size)) : undefined,
       bold: bold ? !["0", "false", "off"].includes(await this.value(this.xml, await this.xml.attribute(bold, "val"))) : undefined };
   }

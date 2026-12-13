@@ -1104,7 +1104,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         // not force the last word to wrap; the next gap owns that advance.
         const trackingAdvance = previousCharacter && !bidi ? Math.max(0, measureSpacing(previousStyle?.characterSpacing, previousFitSize))
           + (tracking < 0 && previousStyle?.characterSpacing === active?.characterSpacing ? tracking : 0) : 0;
-        const kernUnits = bodyFit ? (kern + trackingAdvance) * unitScale : Math.round((kern + trackingAdvance) * unitScale);
+        const markerAdvance = active && position + bytes === active.start + active.length ? active.markerAdvance ?? 0 : 0;
+        const kernUnits = markerAdvance * unitScale + (bodyFit ? (kern + trackingAdvance) * unitScale : Math.round((kern + trackingAdvance) * unitScale));
         const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
         const trackingAdjustment = bodyFit && alignment && previousCharacter && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
           + (paintTracking < 0 && previousStyle?.characterSpacing === active?.characterSpacing ? paintTracking : 0) - trackingAdvance) * unitScale : 0;
@@ -1941,6 +1942,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if ((active?.underline || active?.strike) && !active.math && !active.image) {
               const rise = active.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
               await decorate(active, runLeft, x, rise, paint, range.space || active.underline === 3);
+            }
+            if (active?.markerAdvance && end === active.start + active.length) {
+              x += active.markerAdvance;
+              await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
             }
             if (link) link.right = x;
             offset = end;

@@ -1861,7 +1861,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           } else {
             await closeLists();
             if (value.size || value.comments?.size || list || plainText) {
-              const prefix = encoder.encode(list?.marker ? list.marker + (documentBlocks ? list.suffix : " ") : "");
+              const inherited = await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n;
+              const marker = documentBlocks && list?.marker && (list.caps ?? Boolean(inherited & 1n))
+                ? docxDisplayUppercase(list.marker, list.turkishCase ?? Boolean(await runProperties?.turkishCase.get(BigInt(block.name.start)))) : list?.marker;
+              const prefix = encoder.encode(marker ? marker + (documentBlocks ? list!.suffix : " ") : "");
               const marked = prefix.length ? await retain((async function* () { yield prefix; yield* read(value); })()) : value;
               if (documentBlocks) {
                 if (list?.marker) {
@@ -1869,7 +1872,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   // Body styles keep their existing prefix shift; the label starts before it.
                   view.setFloat64(0, -prefix.length);
                   view.setFloat64(8, prefix.length);
-                  const inherited = await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n;
                   view.setFloat64(24, Number(list.italic ?? Boolean(inherited & 4n)));
                   view.setFloat64(16, Number(list.bold ?? Boolean(inherited & 2n)));
                   view.setFloat64(72, list.size ?? (Number((inherited >> 5n) & 2047n) / 2 || (paragraphHeading ? 18 : 11)));
@@ -1883,9 +1885,26 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   if (list.alignment === "center" || list.alignment === "right" || list.alignment === "end") {
                     // Align the label and its space suffix, then resume the original
                     // paragraph indent on wrapped lines. Tabs retain their own stops.
-                    const text = list.marker + (list.suffix === " " ? " " : "");
+                    const text = marker! + (list.suffix === " " ? " " : "");
                     const width = [...text].reduce((sum, char) => sum + docxRunWidth(char, view.getFloat64(72), !!view.getFloat64(16), !!view.getFloat64(24), docxFontFamilies[label[89]! - 1]), 0);
                     indent = {...indent, left: indent?.left ?? 0, firstLine: (indent?.firstLine ?? 0) - width / (list.alignment === "center" ? 2 : 1)};
+                  }
+                  // Writer measures the label advance with the first body run's casing,
+                  // while painting the level's independently resolved capitals.
+                  if (list.suffix !== "\t") {
+                    let bodyCaps = Boolean(inherited & 1n), bodyTurkish = Boolean(await runProperties?.turkishCase.get(BigInt(block.name.start)));
+                    for await (const run of xml.elements(block.open + 1, block.end, ["t"], true)) {
+                      bodyCaps = Boolean((await runProperties?.runs.get(BigInt(run.name.start)) ?? inherited) & 1n);
+                      bodyTurkish = Boolean(await runProperties?.turkishCase.get(BigInt(run.name.start)));
+                      break;
+                    }
+                    const measured = bodyCaps ? docxDisplayUppercase(list.marker, bodyTurkish) : list.marker;
+                    if (measured !== marker) {
+                      const family = docxFontFamilies[label[89]! - 1];
+                      const advance = docxRunWidth(measured, view.getFloat64(72), !!view.getFloat64(16), !!view.getFloat64(24), family)
+                        - docxRunWidth(marker!, view.getFloat64(72), !!view.getFloat64(16), !!view.getFloat64(24), family);
+                      label[119] = 4; view.setFloat64(48, advance);
+                    }
                   }
                   const bodyStyles = value.styles;
                   value.styles = await retain((async function* () { yield label; if (bodyStyles) yield* read(bodyStyles); })());

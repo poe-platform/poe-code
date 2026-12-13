@@ -626,7 +626,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       if (pdf && list?.marker && list.suffix === "\t" && !tabStops.length) tabStops.push({position: 36, alignment: "left"});
       const keepNext = pdf && element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "keepNext");
       const firstBlock = blocks.length;
-      const marker = list?.marker;
+      const labelCase = pdf && list ? styleFonts(element, list.definition) : undefined;
+      const marker = list?.marker && labelCase?.caps ? docxDisplayUppercase(list.marker, labelCase.turkishCase) : list?.marker;
       let text = marker ? marker + (pdf ? list!.suffix : " ") : ""; pendingFootnotes = [];
       let styles: NonNullable<DocBlock["styles"]> = marker ? [{start: 0, end: text.length, ...styleFonts(element, element), fontFamily: fonts?.numbering(element, list!.definition)}] : [];
       if (pdf && marker) styles[0]!.italic = styleFonts(element, list!.definition).italic;
@@ -642,6 +643,15 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       if (pdf && marker && labelStrike) styles[0]!.strike = docxRunStrike("strike", attribute(labelStrike, "val"));
       const labelBold = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "b");
       if (marker && labelBold) styles[0]!.bold = !["0", "false", "off"].includes(attribute(labelBold, "val") ?? "");
+      if (pdf && marker && list!.suffix !== "\t") {
+        const body = styleFonts(element, [...pptxElements(element, "r")][0] ?? element);
+        const measured = body.caps ? docxDisplayUppercase(list!.marker, body.turkishCase) : list!.marker;
+        if (measured !== marker) {
+          const label = styles[0]!, size = label.size ?? (kind === "heading" ? 18 : 11);
+          label.markerAdvance = docxRunWidth(measured, size, label.bold, label.italic, label.fontFamily)
+            - docxRunWidth(marker, size, label.bold, label.italic, label.fontFamily);
+        }
+      }
       const labelAlignment = list?.definition.children.find(entry => entry.localName === "lvlJc");
       const labelAdjust = labelAlignment && attribute(labelAlignment, "val");
       if (pdf && marker && (labelAdjust === "center" || labelAdjust === "right" || labelAdjust === "end")) {
@@ -1432,6 +1442,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const measureScript = !block.pagePosition && active?.verticalAlign ? docxFitWidth : measureFit;
           const fitSize = (!block.pagePosition && !active?.math ? script.layoutSize : script.size) * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
           const tracking = measureSpacing(active?.characterSpacing, fitSize);
+          const markerAdvance = active && offset + char.length === active.end ? active.markerAdvance ?? 0 : 0;
           const trackingAdvance = bidi ? 0 : Math.max(0, measureSpacing(previousSpacing, previousFitSize))
             + (tracking < 0 && previousSpacing === active?.characterSpacing ? tracking : 0);
           const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
@@ -1454,7 +1465,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (!whitespace) { gapPaintAdjustment = 0; space = 0; gap = tabStops && line.endsWith("\t") ? " " : ""; gapBorder = measuredBorder; }
             else if (!sameRunBorder(gapBorder, measuredBorder)) gapBorder = undefined;
             if (!whitespace || active?.preserveSpace || tabStops && block.defaultTabStop !== undefined) {
-              const advance = bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : sized ? (measureScript(" ", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + trackingAdvance + (active?.spaceExpansion ?? 0)) * unitScale : columns ? docxColumnTextWidth(" ", heading) : 1;
+              const advance = bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : sized ? (measureScript(" ", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + trackingAdvance + markerAdvance + (active?.spaceExpansion ?? 0)) * unitScale : columns ? docxColumnTextWidth(" ", heading) : 1;
               space += bodyFit || !block.pagePosition && active?.verticalAlign ? advance : Math.ceil(advance);
               gapPaintAdjustment += glyphAdjustment + trackingAdjustment;
               gap += " ";
@@ -1469,6 +1480,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (afterSpace) { space += trackingAdvance * unitScale; gapPaintAdjustment += trackingAdjustment; }
             whitespace = false;
             let next = bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : active?.image ? Math.ceil((active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0)) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? ((measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + (afterSpace ? 0 : trackingAdvance)) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
+            next += markerAdvance * unitScale;
             if (!bodyFit && (block.pagePosition || !active?.verticalAlign)) next = Math.ceil(next);
             if (math && next > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
             const clearance = measuredBorder ? measuredBorder.width + measuredBorder.space : 0;
@@ -1817,6 +1829,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               x += advance;
               if (runBox) runBox.right = x - Math.max(0, tracking);
+              if (active && offset + 1 === active.end) x += active.markerAdvance ?? 0;
             }
             offset = text.indexOf(word, offset);
             const limit = offset + word.length;
@@ -1939,6 +1952,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   if (runBox) runBox.right = x - Math.max(0, tracking);
                 }
               }
+              if (active && end === active.end) x += active.markerAdvance ?? 0;
               if (link) link.right = x;
               offset = end;
             }

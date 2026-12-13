@@ -3,7 +3,7 @@ import { WORK_QUANTUM } from "../cooperative.js";
 import { functionDescriptors } from "./function-descriptors.js";
 import { snapshotRuntimeFunctions } from "./runtime-functions.js";
 import { SsconvertError, type CapabilityContext, type Diagnostic } from "../contracts.js";
-import { MAX_SHEET_SIZE, snapshotWorkbook, type Cell, type CellValue, type FormulaGroup, type Sheet, type Workbook } from "@poe-code/spreadsheet-ast";
+import { DEFAULT_SHEET_SIZE, MAX_SHEET_SIZE, snapshotWorkbook, type Cell, type CellValue, type FormulaGroup, type Sheet, type Workbook } from "@poe-code/spreadsheet-ast";
 import { foldSheetName } from "@poe-code/spreadsheet-ast/case-fold";
 import type { FormulaNode, ParsePosition } from "./ast.js";
 import { parseExpression } from "./parser.js";
@@ -43,6 +43,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
   // Imported groups can describe cells absent from sparse storage. Admit before allocation.
   let cellCount = input.sheets.reduce((sum, sheet) => sum + sheet.cells.length, 0);
   const originals = new Map(input.sheets.map(sheet => [sheet.id, new Map(sheet.cells.map(cell => [`${cell.row}:${cell.column}`, cell]))]));
+  const ownedGroups = new Map<FormulaGroup, { range: FormulaGroup["range"] }>();
   const book: Workbook = { ...input, sheets: input.sheets.map(sheet => {
     const cells = new Map(sheet.cells.map(cell => [`${cell.row}:${cell.column}`, cell]));
     for (const group of sheet.formulaGroups ?? []) {
@@ -52,6 +53,8 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
       if (area > context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert formula group limit exceeded");
       for (let row = group.range.startRow; row <= group.range.endRow; row++) for (let column = group.range.startColumn; column <= group.range.endColumn; column++) {
         tick(); const key = `${row}:${column}`, previous = cells.get(key);
+        // A user edit removes group ownership, even inside the former spill.
+        if (group.dynamic && previous && previous.formulaGroup !== group.id) continue;
         if (!previous && ++cellCount > context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert formula group limit exceeded");
         cells.set(key, { ...previous, row, column, value: previous?.value ?? blank, formulaGroup: group.id,
           formula: group.kind === "shared" ? translateFormulaGroup(group, { sheet: sheet.id, row, column }, context) : group.expression,
@@ -59,12 +62,17 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
           formulaDirty: dirty });
       }
     }
-    return { ...sheet, cells: [...cells.values()] };
+    return { ...sheet, cells: [...cells.values()], ...(sheet.formulaGroups ? {
+      formulaGroups: sheet.formulaGroups.map(group => {
+        const owned = { ...group }; ownedGroups.set(owned, owned); return owned;
+      })
+    } : {}) };
   }) };
   const indexes = new Map<Sheet, Map<string, Cell>>();
   const fetchedCells = new Set<Cell>();
   for (const sheet of [...book.sheets, ...book.detachedSheets ?? []]) indexes.set(sheet, new Map(sheet.cells.map(cell => [`${cell.row}:${cell.column}`, cell])));
   const results = new Map<Cell, CellValue>(), visiting = new Set<Cell>();
+  const spillCells = new Set<Cell>();
   const iterationResults: { cell: Cell; change: number }[] = [];
   const functionEmptyValues = new WeakSet<Value>();
   // A non-invoked closure is an invalid cell value. Keep its callable metadata
@@ -875,8 +883,73 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     return book.fullPrecision === false && value.kind === "number" && format
       ? { ...value, value: precisionAsDisplayed(value.value, format, { book, context, tick }) } : value;
   }
+  function spill(group: FormulaGroup, sheet: Sheet, anchor: Cell, output: Matrix): void {
+    const index = indexes.get(sheet)!, oldRange = group.range;
+    const rows = output.rows.length, columns = output.rows[0]?.length ?? 0;
+    if (rows * columns > context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+    const range = { ...oldRange, endRow: oldRange.startRow + rows - 1, endColumn: oldRange.startColumn + columns - 1 };
+    const size = sheet.size ?? DEFAULT_SHEET_SIZE;
+    // Occupancy is a dependency too: removing a blocker must retry this spill.
+    dynamicCells.add(anchor);
+    trackRange({ kind: "range", sheets: [sheet], firstRow: range.startRow, lastRow: Math.min(range.endRow, size.rows - 1),
+      firstColumn: range.startColumn, lastColumn: Math.min(range.endColumn, size.columns - 1) });
+    let blocked = range.endRow >= size.rows || range.endColumn >= size.columns;
+    for (const merge of sheet.merges ?? []) {
+      tick();
+      if (merge.startRow <= range.endRow && merge.endRow >= range.startRow && merge.startColumn <= range.endColumn && merge.endColumn >= range.startColumn) blocked = true;
+    }
+    for (let row = range.startRow; !blocked && row <= range.endRow; row++) for (let column = range.startColumn; column <= range.endColumn; column++) {
+      tick(); const cell = index.get(`${row}:${column}`);
+      if (cell && cell !== anchor && cell.formulaGroup !== group.id &&
+        (cell.formulaGroup || cell.formula || cell.value.kind !== "blank" || cell.cachedResult && cell.cachedResult.kind !== "blank")) { blocked = true; break; }
+    }
+    const nextRange = blocked ? { ...oldRange, endRow: oldRange.startRow, endColumn: oldRange.startColumn } : range;
+    // Retain formatting on vacated positions, but drop generated values and formulas.
+    for (const cell of index.values()) {
+      tick();
+      if (cell === anchor || cell.formulaGroup !== group.id ||
+        cell.row <= nextRange.endRow && cell.column <= nextRange.endColumn) continue;
+      const { formula: ignoredFormula, formulaGroup: ignoredGroup, formulaDirty: ignoredDirty,
+        cachedResult: ignoredCache, displayedText: ignoredText, richText: ignoredRichText, ...retained } = cell;
+      const empty: Cell = { ...retained, value: blank };
+      index.set(`${cell.row}:${cell.column}`, empty); spillCells.add(empty); results.set(cell, blank);
+    }
+    for (let row = nextRange.startRow; row <= nextRange.endRow; row++) for (let column = nextRange.startColumn; column <= nextRange.endColumn; column++) {
+      tick(); const key = `${row}:${column}`, previous = index.get(key);
+      if (!previous && ++cellCount > context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert formula group limit exceeded");
+      const cell: Cell = previous?.formulaGroup === group.id ? previous : { ...previous, row, column, value: blank,
+        formula: group.expression, formulaGroup: group.id, arrayStringLiterals: group.arrayStringLiterals ?? false };
+      const raw = blocked ? error("#SPILL!") : output.rows[row - range.startRow]![column - range.startColumn]!;
+      const value = displayedPrecision(cell, raw.kind === "blank" && !functionEmptyValues.has(raw) ? numericResult(0) : raw);
+      results.set(cell, value); pending.add(cell); index.set(key, cell);
+      expressions.set(cell, expressions.get(anchor)!); arrayKeys.set(cell, `${sheet.id}:${group.id}`);
+    }
+    ownedGroups.get(group)!.range = nextRange;
+    // Include consumers of newly occupied or vacated cells, even if no cell existed
+    // there when the static graph was built. Propagate only through their dependents.
+    const changed: Cell[] = [];
+    for (const [cell, reference] of dependencyRanges) {
+      tick();
+      if (cell.formulaGroup === group.id && sheet.cells.includes(cell) || !reference.sheets.includes(sheet)) continue;
+      if ([oldRange, range].some(area => area.startRow <= reference.lastRow && area.endRow >= reference.firstRow &&
+        area.startColumn <= reference.lastColumn && area.endColumn >= reference.firstColumn)) changed.push(cell);
+    }
+    const invalidated = new Set<Cell>();
+    for (let i = 0; i < changed.length; i++) {
+      const cell = changed[i]!; tick();
+      if (invalidated.has(cell) || visiting.has(cell)) continue;
+      invalidated.add(cell); pending.add(cell); results.delete(cell); cleared.delete(cell);
+      const key = arrayKeys.get(cell); if (key) matrices.delete(key);
+      for (const dependent of graph.dependents.get(cell) ?? []) changed.push(dependent);
+    }
+  }
   function* calculate(cell: Cell, sheet: Sheet): Calculation {
     tick();
+    const arrayGroup = sheet.formulaGroups?.find(group => group.dynamic && group.id === cell.formulaGroup);
+    if (arrayGroup && (cell.row !== arrayGroup.range.startRow || cell.column !== arrayGroup.range.startColumn)) {
+      const anchor = indexes.get(sheet)!.get(`${arrayGroup.range.startRow}:${arrayGroup.range.startColumn}`);
+      if (anchor && pending.has(anchor)) yield { steps: calculate(anchor, sheet), depth };
+    }
     const cached = results.get(cell); if (cached) return cached;
     if (cleared.has(cell)) return currentValues.get(cell) ?? cell.cachedResult ?? cell.value;
     if (!cell.formula || !pending.has(cell) && !tablePending.has(cell)) {
@@ -912,6 +985,12 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         let value = group ? matrices.get(key) : undefined;
         if (!value) { onEvaluate?.(position); value = yield { steps: evaluateSteps(() => evaluate(node, position, Boolean(group))), depth }; if (group) matrices.set(key, value); }
         const evaluated = value;
+        if (group?.dynamic) {
+          const output = (yield { steps: evaluateSteps(() => matrix(evaluated)), depth }) as Matrix;
+          spill(group, sheet, cell, output);
+          result = results.get(cell)!;
+          break;
+        }
         const next = (yield { steps: evaluateSteps(() => {
           const output = group ? matrix(evaluated) : undefined;
           return output ? output.rows[output.rows.length === 1 ? 0 : cell.row - position.row]?.[(output.rows[0]?.length ?? 0) === 1 ? 0 : cell.column - position.column] ?? error("#N/A") : scalar(evaluated, position);
@@ -953,6 +1032,11 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
   for (let index = 0; index < queue.length; index++) for (const dependent of graph.dependents.get(queue[index]!) ?? []) {
     tick(); if (!pending.has(dependent)) { pending.add(dependent); queue.push(dependent); }
   }
+  // Establish dirty spill extents before consumers of previously empty positions.
+  if (!cellEvaluation) for (const sheet of book.sheets) for (const group of sheet.formulaGroups ?? []) if (group.dynamic) {
+    const anchor = indexes.get(sheet)!.get(`${group.range.startRow}:${group.range.startColumn}`);
+    if (anchor && pending.has(anchor)) yield* calculateSteps(anchor, sheet);
+  }
   // All traversal order is invocation-local; source sheet/cell order is preserved.
   if (cellEvaluation) {
     const selected = cellEvaluation.target;
@@ -976,8 +1060,9 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
       dependencies.push({ dynamic: true, dependent, precedent: { sheet: precedent.id, startRow: range.firstRow, endRow: range.lastRow, startColumn: range.firstColumn, endColumn: range.lastColumn } });
     }
   }
-  return snapshotWorkbook({ ...book, ...(dependencies.length || book.dependencies ? { dependencies } : {}), sheets: book.sheets.map(sheet => ({ ...sheet, cells: sheet.cells.filter(cell =>
-    pending.has(cell) || fetchedCells.has(cell) || originals.get(sheet.id)!.has(`${cell.row}:${cell.column}`)).map(cell => {
+  return snapshotWorkbook({ ...book, ...(dependencies.length || book.dependencies ? { dependencies } : {}), sheets: book.sheets.map(sheet => ({ ...sheet, cells: [...indexes.get(sheet)!.values()].filter(cell =>
+    spillCells.has(cell) || pending.has(cell) || fetchedCells.has(cell) || originals.get(sheet.id)!.has(`${cell.row}:${cell.column}`)).map(cell => {
+    if (spillCells.has(cell)) return cell;
     const original = originals.get(sheet.id)!.get(`${cell.row}:${cell.column}`);
     const result = results.get(cell);
     if (cellEvaluation && cell.formula && pending.has(cell) && !result) return { ...original ?? cell, formulaDirty: true };

@@ -59,7 +59,7 @@
     "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.11",
+    "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.16",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.20",
     "linebreak": "^1.1.0",

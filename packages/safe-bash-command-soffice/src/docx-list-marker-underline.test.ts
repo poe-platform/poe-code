@@ -88,7 +88,7 @@ function document(suffix = "space", decoration = "single", color?: string) {
   });
 }
 
-for (const decoration of ["single", "double", "words"]) for (const route of routes) for (const suffix of ["space", "nothing", "tab"]) it(`preserves level inheritance, resets, multilevel counters and wrapping with ${decoration} ${suffix} (${route})`, async () => {
+for (const decoration of ["single", "double", "words"]) for (const route of ["sync", "command"] as const) for (const suffix of ["space", "nothing", "tab"]) it(`preserves level inheritance, resets, multilevel counters and wrapping with ${decoration} ${suffix} (${route})`, async () => {
   const pdf = await convert(document(suffix, decoration), route), {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
   assert.equal(pdf.pageCount, 1);
   const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
@@ -153,7 +153,7 @@ for (const decoration of ["double", "words"]) for (const failure of ["input limi
 
 // Compact measurements from the supplied LibreOffice WASM 24.8.8.0.0 PDFs
 // (@matbee/libreoffice-converter 2.7.2); no reference process runs in tests.
-for (const decoration of ["double", "words"]) for (const route of routes) for (const suffix of ["space", "tab", "nothing"]) it(`matches recorded ${decoration} numbering paint and unchanged controls with ${suffix} (${route})`, async () => {
+for (const decoration of ["double", "words"]) for (const route of ["sync", "command"] as const) for (const suffix of ["space", "tab", "nothing"]) it(`matches recorded ${decoration} numbering paint and unchanged controls with ${suffix} (${route})`, async () => {
   const directory = decoration === "words" ? "docx-list-word-underline" : "docx-list-double-underline";
   const reference = JSON.parse(readFileSync(new URL(`./fixtures/${directory}/wasm.json`, import.meta.url), "utf8")) as Record<string, {glyphs: [string, number, number, number][]; strokes: number[][]}>;
   const load = (style: string) => new Uint8Array(readFileSync(new URL(`./fixtures/${directory}/${style}-${suffix}.docx`, import.meta.url)));
@@ -189,7 +189,7 @@ for (const decoration of ["double", "words"]) for (const route of routes) for (c
   for (const stroke of strokes) assert.ok(recorded.strokes.some(([width, x, y, end]) => width === stroke[0] && Math.abs(y! - stroke[2]!) < 0.001 && stroke[1]! >= x! - 0.15 && stroke[3]! <= end! + 0.15), "no paint outside label and suffix");
 });
 
-for (const route of routes) for (const decoration of ["single", "double", "wave", "words"]) for (const suffix of ["space", "tab", "nothing"]) it(`keeps numbering ${decoration} underline paint independent with ${suffix} (${route})`, async () => {
+for (const route of ["sync", "command"] as const) for (const decoration of ["single", "double", "wave", "words"]) for (const suffix of ["space", "tab", "nothing"]) it(`keeps numbering ${decoration} underline paint independent with ${suffix} (${route})`, async () => {
   const control = (await convert(document(suffix, decoration, ""), route)).getPage(0).evaluateDisplayList();
   assert.ok(control.paths.length > 0, "omitted color retains the label underline");
   for (const path of control.paths) assert.deepEqual(path.strokeColor ?? path.fillColor, {r: 1, g: 0, b: 0}, "omitted color follows red labels, not green paragraph underline");

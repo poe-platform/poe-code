@@ -1,16 +1,26 @@
-import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { Budget, createRealm, run } from "../../core.js";
 import { dump } from "../../dump.js";
 
+// Native number receiver observations recorded with Node.js 26.15.0.
 describe("number method receivers", () => {
-  for (const method of ["toString", "toFixed", "toPrecision", "toExponential"]) {
-    it.each(["2.5", "-0", "NaN", "Infinity", "-Infinity"])(
+  for (const [method, formatted, zero] of [
+    ["toString", "10.1", "0"],
+    ["toFixed", "2.50", "0.00"],
+    ["toPrecision", "2.5", "0.0"],
+    ["toExponential", "2.50e+0", "0.00e+0"]
+  ] as const) {
+    it.each([
+      ["2.5", formatted],
+      ["-0", zero],
+      ["NaN", "NaN"],
+      ["Infinity", "Infinity"],
+      ["-Infinity", "-Infinity"]
+    ] as const)(
       `${method} uses the number supplied through call, apply, and bind: %s`,
-      async (receiver) => {
+      async (receiver, expected) => {
         const source = `const method=(1).${method}; return [method.call(${receiver},2),method.apply(${receiver},[2]),method.bind(${receiver},2)(),method.bind(${receiver}).call(9,2)];`;
-        const expected = runInNewContext(`(()=>{${source}})()`, {}, { timeout: 1000 });
-        expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
+        expect(await run(source)).toMatchObject({ ok: true, returnValue: [expected, expected, expected, expected] });
       }
     );
 
@@ -27,8 +37,7 @@ describe("number method receivers", () => {
         catch(error) { errors.push(error.name); }
         return [errors,coercions];
       `;
-      const expected = runInNewContext(`(()=>{${source}})()`, {}, { timeout: 1000 });
-      expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
+      expect(await run(source)).toMatchObject({ ok: true, returnValue: [["TypeError", "TypeError", "TypeError", "TypeError", "TypeError", "TypeError", "TypeError", "TypeError", "TypeError", "TypeError"], 0] });
     });
 
     it(`${method} validates the receiver after argument evaluation but before argument conversion`, async () => {
@@ -38,8 +47,7 @@ describe("number method receivers", () => {
         try { method.call({},argument()); } catch(error){events.push(error.name)}
         return events;
       `;
-      const expected = runInNewContext(`(()=>{${source}})()`, {}, { timeout: 1000 });
-      expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
+      expect(await run(source)).toMatchObject({ ok: true, returnValue: ["evaluated", "TypeError"] });
     });
   }
 

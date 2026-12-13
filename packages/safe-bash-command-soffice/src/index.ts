@@ -530,13 +530,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           const nested = pdf && cell.children.some(child => child.localName === "tbl");
           const horizontal = pdf && !cellDirections[rowIndex]![column] && ![...pptxElements(cell, "drawing")].length &&
             ![...pptxElements(cell, "textDirection")].some(direction => attribute(direction, "val") !== "lrTb");
-          const margins: [number, number] = [resolvedTable?.left ?? 5.4, resolvedTable?.right ?? 5.4];
-          for (const [owner, container, name] of [[element, "tblPr", "tblCellMar"], [cell, "tcPr", "tcMar"]] as const) {
-            const properties = owner.children.find(child => child.localName === container)?.children.find(child => child.localName === name);
-            for (const edge of properties?.children ?? []) {
-              const index = ["left", "start"].includes(edge.localName) ? 0 : ["right", "end"].includes(edge.localName) ? 1 : undefined;
-              if (index !== undefined) margins[index] = docxCellMargin(attribute(edge, "w"), margins[index]);
-            }
+          const margins: [number, number] = [resolvedTable?.cellLeftMargins[rowIndex]?.[column] ?? resolvedTable?.left ?? 5.4, resolvedTable?.right ?? 5.4];
+          const cellMargins = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "tcMar");
+          for (const edge of cellMargins?.children ?? []) {
+            const index = ["left", "start"].includes(edge.localName) ? 0 : ["right", "end"].includes(edge.localName) ? 1 : undefined;
+            if (index !== undefined) margins[index] = docxCellMargin(attribute(edge, "w"), margins[index]);
           }
           for (const {paragraph, left, top} of nested || horizontal ? docxCellParagraphs(cell) : [...pptxElements(cell, "p")].map(paragraph => ({paragraph, left: 0, top: 0}))) {
             const first = text.length, firstStyle = spans.length;
@@ -588,7 +586,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const rowTopBorders = cellBorders?.map((row, index) => row.reduce((width, cell, column) => Math.max(width,
         resolveDocxTableBorder(resolvedTable?.borders[index === 0 ? "top" : "insideH"], cell.top, cellBorders[index - 1]?.[column]?.bottom)?.width ?? 0), 0));
       const cellVerticals = tableRows.map((row, rowIndex) => row.children.filter(child => child.localName === "tc").map((cell, cellIndex) => {
-        const vertical: DocxCellVertical = {top: docxCellMargin(resolvedTable?.cellTopMargins[rowIndex]?.[cellIndex], resolvedTable?.top ?? 0), bottom: resolvedTable?.bottom ?? 0, left: resolvedTable?.left ?? 5.4, right: resolvedTable?.right ?? 5.4};
+        const vertical: DocxCellVertical = {top: docxCellMargin(resolvedTable?.cellTopMargins[rowIndex]?.[cellIndex], resolvedTable?.top ?? 0), bottom: resolvedTable?.bottom ?? 0, left: resolvedTable?.cellLeftMargins[rowIndex]?.[cellIndex] ?? resolvedTable?.left ?? 5.4, right: resolvedTable?.right ?? 5.4};
         const alignment = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "vAlign");
         const value = alignment ? attribute(alignment, "val") : resolvedTable?.cellAlignments[rowIndex]?.[cellIndex];
         if (value === "center" || value === "bottom") vertical.alignment = value;

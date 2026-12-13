@@ -214,8 +214,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         (await document.keepNext(snapshot, block) ? ' fo:keep-with-next="always"' : "") + (await document.keepLines(snapshot, block) ? ' fo:keep-together="always"' : "") +
         (pageBreak ? ' fo:break-before="page"' : "");
       const paragraphStyle = await style("paragraph", `<style:paragraph-properties ${properties}/>`, changed ? "Page" : "");
-      const heading = await document.isHeading(snapshot, block), tag = heading ? "text:h" : "text:p";
-      await append(body, `<${tag} text:style-name="${paragraphStyle}"${heading ? ' text:outline-level="1"' : ""}>`);
+      const outline = await document.outline(snapshot, block), tag = outline ? "text:h" : "text:p";
+      await append(body, `<${tag} text:style-name="${paragraphStyle}"${outline ? ` text:outline-level="${outline.level}"` : ""}>`);
       if (image) await picture(body, image);
       else if (!pageBreak) await styledText(body, document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block));
       await append(body, `</${tag}>`);

@@ -42,7 +42,7 @@ import { isBinaryWordInput } from "./binary-word.js";
 import { DocxRunFonts, docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import { docxParagraphProperties } from "./docx-paragraph-properties.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
-import { nextDocxTab, docxTabLeader, docxHyphenLeaderSpacing, type DocxTabStop } from "./docx-tab-stops.js";
+import { nextDocxTab, docxTabLeader, docxTabLeaderSpacing, type DocxTabStop } from "./docx-tab-stops.js";
 import { docxIndent } from "./docx-indent.js";
 import { docxLineSpacing, docxLineAdvance } from "./docx-line-spacing.js";
 import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
@@ -2008,10 +2008,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               if (leader) {
                 page.drawText(leader, {x, y: y + rise, size: paintSize, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
-                if ((leader[0] === "·" || leader[0] === "_") || leader[0] === "-" && leader.length > 1) {
-                  const spacing = (leader[0] === "·" || leader[0] === "_") ? (next - x) / leader.length - font.widthOfTextAtSize(leader[0]!, paintSize)
-                    : docxHyphenLeaderSpacing(leader.length, next - x, paintSize, font.widthOfTextAtSize("-", paintSize),
-                      docxFitWidth("-", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
+                if (leader[0] === "_" || (leader[0] === "-" || leader[0] === "·") && leader.length > 1) {
+                  const spacing = leader[0] === "_" ? (next - x) / leader.length - font.widthOfTextAtSize(leader[0], paintSize)
+                    : docxTabLeaderSpacing(leader.length, next - x, paintSize, font.widthOfTextAtSize(leader[0]!, paintSize),
+                      docxFitWidth(leader[0]!, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
                   const content = page.getContentAst(), drawing = content.pop()!;
                   content.push({kind: "graphics-group", ops: [
                     {kind: "text-object", commands: [{kind: "char-spacing", charSpace: spacing}]}, drawing

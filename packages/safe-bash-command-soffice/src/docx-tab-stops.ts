@@ -41,7 +41,7 @@ export function docxTabLeader(stops: readonly DocxTabStop[], position: number, e
 }
 
 /** Writer stretches between glyph origins without scaling the last glyph. */
-export function docxHyphenLeaderSpacing(count: number, gap: number, size: number, glyphWidth: number, lastWidth: number): number {
+export function docxTabLeaderSpacing(count: number, gap: number, size: number, glyphWidth: number, lastWidth: number): number {
   if (count < 2) return 0;
   // The portion has whole-twip width; ignore floating-point error at a twip boundary.
   const advance = (Math.trunc(gap * 20 + 1e-7) / 20 - lastWidth) / (count - 1);

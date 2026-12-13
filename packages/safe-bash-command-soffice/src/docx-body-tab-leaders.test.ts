@@ -33,6 +33,9 @@ async function convert(input: Uint8Array, route: typeof routes[number]) {
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
     const pdf = PdfDocument.load(route === "sync" || route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
     assert.equal(pdf.pageCount, 1);
+    for (const line of new TextDecoder().decode(pdf.getPage(0).getRawContentStream()).split("\n")) {
+      if (line.endsWith(" Tc")) assert.ok([...line.slice(0, -3)].every(char => "0123456789.+-".includes(char)), `PDF spacing must be a decimal: ${line}`);
+    }
     return pdf.getPage(0).evaluateDisplayList().glyphs;
   } finally {await fs.destroy();}
 }
@@ -64,7 +67,7 @@ for (const route of routes) for (const [font, alignment, count, dotCount, unders
     }
     const last = fill.at(-1)!;
     assert.ok(gapEnd - last.matrix[4] - last.advanceWidth < last.advanceWidth + 0.011);
-    if (leader === "middleDot" || character === "_") for (let index = 1; index < fill.length; index++)
+    if (character === "_") for (let index = 1; index < fill.length; index++)
       near(fill[index]!.matrix[4] - fill[index - 1]!.matrix[4], (gapEnd - gapStart) / expected);
   }
 });
@@ -98,7 +101,7 @@ for (const route of routes) for (const [size, alignment, stop, expected] of [
 
 // Individual glyph origins recorded from Matbee LibreOffice WASM 2.7.2.
 // Wider 24pt gaps expose missing stretch even when the character count is right.
-for (const route of ["sync", "file"] as const) for (const [font, alignment, size, stop, count, first, advance, baseline] of [
+for (const route of ["sync", "file"] as const) for (const [leader, character] of [["hyphen", "-"], ["middleDot", "·"]] as const) for (const [font, alignment, size, stop, count, first, advance, baseline] of [
   ["Arial", "left", 12, 144, 28, 120.7, 4.032, 708.75],
   ["Arial", "right", 12, 144, 22, 120.7, 4.020, 708.75],
   ["Courier New", "left", 12, 144, 15, 126, 7.2, 710],
@@ -111,13 +114,13 @@ for (const route of ["sync", "file"] as const) for (const [font, alignment, size
   ["Courier New", "left", 24, 240, 11, 162, 15.336, 700],
   ["Courier New", "right", 24, 144, 1, 162, 0, 700],
   ["Courier New", "right", 24, 240, 7, 162, 15.984, 700]
-] as const) it(`distributes ${size}pt ${font} hyphens across a ${stop}pt ${alignment} tab (${route})`, async () => {
-  const input = (leader: string) => document(paragraph(run("Alpha\tBeta", font, size), tab(stop * 20, alignment, leader)));
-  const plain = await convert(input("none"), route), glyphs = await convert(input("hyphen"), route);
-  const fill = glyphs.filter(g => g.unicode === "-");
+] as const) it(`distributes ${size}pt ${font} ${leader} leaders across a ${stop}pt ${alignment} tab (${route})`, async () => {
+  const input = (fill: string) => document(paragraph(run("Alpha\tBeta", font, size), tab(stop * 20, alignment, fill)));
+  const plain = await convert(input("none"), route), glyphs = await convert(input(leader), route);
+  const fill = glyphs.filter(g => g.unicode === character);
   assert.equal(fill.length, count);
   const appearance = (items: typeof glyphs) => items.map(g => [g.unicode, g.matrix, g.fontName, g.fontSize, g.color, g.baselineY]);
-  assert.deepEqual(appearance(glyphs.filter(g => g.unicode !== "-")), appearance(plain));
+  assert.deepEqual(appearance(glyphs.filter(g => g.unicode !== character)), appearance(plain));
   for (const [index, glyph] of fill.entries()) {
     near(glyph.matrix[4], first + index * advance, 0.05);
     near(glyph.baselineY, baseline);
@@ -128,9 +131,9 @@ for (const route of ["sync", "file"] as const) for (const [font, alignment, size
   }
 });
 
-for (const route of ["async", "command"] as const) it(`preserves wide-tab hyphen geometry (${route})`, async () => {
-  const glyphs = await convert(document(paragraph(run("Alpha\tBeta", "Courier New", 24), tab(4800))), route);
-  const fill = glyphs.filter(g => g.unicode === "-");
+for (const route of ["async", "command"] as const) for (const [leader, character] of [["hyphen", "-"], ["middleDot", "·"]] as const) it(`preserves wide-tab ${leader} geometry (${route})`, async () => {
+  const glyphs = await convert(document(paragraph(run("Alpha\tBeta", "Courier New", 24), tab(4800, "left", leader))), route);
+  const fill = glyphs.filter(g => g.unicode === character);
   assert.equal(fill.length, 11);
   for (const [index, glyph] of fill.entries()) near(glyph.matrix[4], 162 + index * 15.336);
   near(glyphs.find(g => g.unicode === "B")!.matrix[4], 330);

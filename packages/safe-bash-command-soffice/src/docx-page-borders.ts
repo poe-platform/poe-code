@@ -1,11 +1,12 @@
 import { docxTableBorder } from "./docx-table-borders.js";
 
 export const docxPageEdges = ["top", "left", "bottom", "right"] as const;
-export type DocxPageBorders = Partial<Record<typeof docxPageEdges[number], {width: number; color: string; space: number}>> & {bounds?: Record<typeof docxPageEdges[number], number>};
+export type DocxPageBorders = Partial<Record<typeof docxPageEdges[number], {width: number; color: string; space: number}>> & {offsetFrom?: "page" | "text"; bounds?: Record<typeof docxPageEdges[number], number>};
 
-export function validateDocxPageBorders(offset: string | undefined, display: string | undefined): void {
-  if (offset !== "page" || (display !== undefined && display !== "allPages"))
+export function validateDocxPageBorders(offset: string | undefined, display: string | undefined): "page" | "text" {
+  if ((offset !== undefined && offset !== "page" && offset !== "text") || (display !== undefined && display !== "allPages"))
     throw new Error("Unsupported DOCX page border positioning or display");
+  return offset ?? "text";
 }
 
 export function docxPageBorder(style: string | undefined, size: string | undefined, color: string | undefined, space: string | undefined) {
@@ -16,10 +17,18 @@ export function docxPageBorder(style: string | undefined, size: string | undefin
   return {...border, space: Number(space ?? 0)};
 }
 
-export function* docxPageBorderLines(borders: DocxPageBorders | undefined, width: number, height: number) {
+export function* docxPageBorderLines(borders: DocxPageBorders | undefined, width: number, height: number, margins?: Record<typeof docxPageEdges[number], number>) {
   if (!borders) return;
-  const left = borders.bounds?.left ?? borders.left?.space ?? 0, right = width - (borders.bounds?.right ?? borders.right?.space ?? 0);
-  const bottom = borders.bounds?.bottom ?? borders.bottom?.space ?? 0, top = height - (borders.bounds?.top ?? borders.top?.space ?? 0);
+  let left = borders.bounds?.left ?? borders.left?.space ?? 0, right = width - (borders.bounds?.right ?? borders.right?.space ?? 0);
+  let bottom = borders.bounds?.bottom ?? borders.bottom?.space ?? 0, top = height - (borders.bounds?.top ?? borders.top?.space ?? 0);
+  if (borders.offsetFrom === "text") {
+    // Text-relative borders extend outward from the body by spacing plus their
+    // full thickness; the existing line placement then uses the stroke center.
+    left = (margins?.left ?? 54) - (borders.left ? borders.left.space + borders.left.width : 0);
+    right = width - (margins?.right ?? 54) + (borders.right ? borders.right.space + borders.right.width : 0);
+    bottom = (margins?.bottom ?? 54) - (borders.bottom ? borders.bottom.space + borders.bottom.width : 0);
+    top = height - (margins?.top ?? 72) + (borders.top ? borders.top.space + borders.top.width : 0);
+  }
   for (const edge of docxPageEdges) {
     const border = borders[edge];
     if (!border) continue;

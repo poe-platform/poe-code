@@ -796,8 +796,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
         for await (const border of xml.elements(section.open + 1, section.end, ["pgBorders"], true)) {
           if (documentBlocks.pageBorders || sectionCount !== 1) throw new Error("Unsupported DOCX page borders in multiple sections");
-          validateDocxPageBorders(await value(xml, border, "offsetFrom"), await value(xml, border, "display"));
-          documentBlocks.pageBorders = {};
+          documentBlocks.pageBorders = {offsetFrom: validateDocxPageBorders(await value(xml, border, "offsetFrom"), await value(xml, border, "display"))};
           for (const edge of docxPageEdges) {
             let seen = false;
             for await (const side of xml.elements(border.open + 1, border.end, [edge], true)) {

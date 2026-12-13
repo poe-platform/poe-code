@@ -279,8 +279,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
   let pageBorders: DocxPageBorders | undefined;
   if (pdf) for (const border of pptxElements(root, "pgBorders")) {
     if (pageBorders || [...pptxElements(root, "sectPr")].length !== 1) throw new Error("Unsupported DOCX page borders in multiple sections");
-    validateDocxPageBorders(attribute(border, "offsetFrom"), attribute(border, "display"));
-    pageBorders = {};
+    pageBorders = {offsetFrom: validateDocxPageBorders(attribute(border, "offsetFrom"), attribute(border, "display"))};
     for (const edge of docxPageEdges) {
       const sides = border.children.filter(child => child.localName === edge);
       if (sides.length > 1) throw new Error("Invalid duplicate DOCX page border");
@@ -1329,7 +1328,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const page = doc.addPage([width, height]);
     if (pageBackground) page.drawRect({x: 0, y: 0, width, height,
       fill: rgb(Number.parseInt(pageBackground.slice(0, 2), 16) / 255, Number.parseInt(pageBackground.slice(2, 4), 16) / 255, Number.parseInt(pageBackground.slice(4, 6), 16) / 255)});
-    for (const line of docxPageBorderLines(pageBorders, width, height)) page.drawLine(line);
+    for (const line of docxPageBorderLines(pageBorders, width, height, currentSize.margins ?? stories?.margins)) page.drawLine(line);
     return page;
   };
   let page = addPage();

@@ -329,6 +329,28 @@ try {
             "FUSE backup collision changed committed contents");
           assert.equal(new TextDecoder().decode(await publicRead(publicFs, "/backup")), "replacement",
             "FUSE backup collision changed history");
+
+          let competed = false;
+          await assert.rejects(fs.publish(fs.root, new TextEncoder().encode("after"), (async function* () {
+            yield new TextEncoder().encode("losing partial");
+            const winner = await fs.publish!(fs.root, new TextEncoder().encode("after"),
+              toByteSource(new TextEncoder().encode("winning contents")), { expected: published.attr.revision! });
+            await publicFs.forget(winner.ino, 1);
+            competed = true;
+            yield new TextEncoder().encode(" losing remainder");
+          })(), {
+            expected: published.attr.revision,
+            backup: { parent: fs.root, name: new TextEncoder().encode("raced-backup"), expected: null }
+          }), error => error instanceof PublicFsError && error.code === "EAGAIN",
+          "FUSE publication race must recheck the revision at commit");
+          assert.ok(competed, "FUSE publication race did not consume the competing producer");
+          assert.equal(new TextDecoder().decode(await publicRead(publicFs, "/after")), "winning contents",
+            "FUSE publication race changed the winning contents");
+          assert.equal(new TextDecoder().decode(await publicRead(publicFs, "/backup")), "replacement",
+            "FUSE publication race changed existing history");
+          await assert.rejects(publicRead(publicFs, "/raced-backup"),
+            error => error instanceof PublicFsError && error.code === "ENOENT",
+            "FUSE publication race created history");
         } finally {
           await publicFs.forget(published.ino, 1);
         }

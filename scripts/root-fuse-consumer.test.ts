@@ -210,6 +210,46 @@ it("rejects snapshots that expose later writes to the retained inode", async () 
   await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("FUSE snapshot");
 });
 
+it.each(["overwrite winner", "change winner", "create history", "change history", "replace error"])(
+  "rejects publication races that %s", async failure => {
+    vi.doMock("poe-code/safe-fs/core", async importOriginal => {
+      const original = await importOriginal<typeof import("poe-code/safe-fs/core")>();
+      return {
+        ...original,
+        createMemoryFuseFileSystem() {
+          const fs = original.createMemoryFuseFileSystem();
+          const publish = fs.publish!.bind(fs);
+          fs.publish = async (parent, name, source, options) => {
+            if (new TextDecoder().decode(options.backup?.name) !== "raced-backup") {
+              return publish(parent, name, source, options);
+            }
+            if (failure === "overwrite winner") {
+              const chunks = [];
+              for await (const chunk of source) chunks.push(chunk);
+              const current = await fs.lookup(parent, name);
+              try {
+                return await publish(parent, name, (async function* () { yield* chunks; })(),
+                  { ...options, expected: current.attr.revision! });
+              } finally { await fs.forget(current.ino, 1); }
+            }
+            try {
+              return await publish(parent, name, source, options);
+            } catch (error) {
+              if (failure === "replace error") throw new original.FsError("EIO");
+              await original.writeFuseFile(fs,
+                failure === "change winner" ? "/after" : failure === "change history" ? "/backup" : "/raced-backup",
+                new TextEncoder().encode("lost race"));
+              throw error;
+            }
+          };
+          return fs;
+        }
+      };
+    });
+    await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("FUSE publication race");
+  }
+);
+
 it("rejects publication that ignores cancellation", async () => {
   vi.doMock("poe-code/safe-fs/core", async importOriginal => {
     const original = await importOriginal<typeof import("poe-code/safe-fs/core")>();

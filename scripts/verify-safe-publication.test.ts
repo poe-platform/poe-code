@@ -27,6 +27,9 @@ const safeJsSource = "ce653e7789d6e8ab83e9d76c277fc750ba6b4d46";
 const toolcraftVersion = "1.0.10";
 const toolcraftSource = "b04cb266e2ac50d2afcf19cdbbad8e5bbf2ff692";
 const toolcraftNames = ["toolcraft", "toolcraft-schema", "toolcraft-openapi"];
+const terminalPilotVersion = "1.0.9";
+const terminalPilotSource = "4fcf5d2c94142083cf1a4c9454a921bf10471076";
+const terminalPilotNames = ["terminal-pilot", "terminal-pilot-mcp"];
 
   async function artifacts(files = createFsFromVolume(new Volume()).promises, root = "/consumer/node_modules/@poe-platform/safe-bash") {
     const adapter = "dist/node_modules/@poe-code/safe-playwright-cloudflare";
@@ -88,14 +91,19 @@ describe("published Cloudflare artifacts", () => {
   });
 });
 
-function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs = false, withToolcraft = false) {
+function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs = false, withToolcraft = false, withTerminalPilot = false) {
   const names = selectedPackage === "safe-js" ? ["@poe-platform/safe-js"] : ["@poe-platform/safe-fs", "@poe-platform/safe-bash"];
   if (withSafeJs) names.push("@poe-platform/safe-js");
   if (withToolcraft) names.push(...toolcraftNames);
+  if (withTerminalPilot) names.push(...terminalPilotNames);
   const fixturePath = fileURLToPath(new URL("./fixtures/safe-fuse-consumer.mjs", import.meta.url));
-  const files = createFsFromVolume(Volume.fromJSON({ [fixturePath]: readFileSync(fixturePath, "utf8") })).promises;
+  const terminalFixture = fileURLToPath(new URL("../packages/terminal-pilot/scripts/fuse-consumer.mts", import.meta.url));
+  const files = createFsFromVolume(Volume.fromJSON({
+    [fixturePath]: readFileSync(fixturePath, "utf8"),
+    [terminalFixture]: readFileSync(terminalFixture, "utf8")
+  })).promises;
   const metadata = names.map(name => {
-    const releaseVersion = toolcraftNames.includes(name) ? toolcraftVersion : withSafeJs && name === "@poe-platform/safe-js" ? safeJsVersion : version;
+    const releaseVersion = terminalPilotNames.includes(name) ? terminalPilotVersion : toolcraftNames.includes(name) ? toolcraftVersion : withSafeJs && name === "@poe-platform/safe-js" ? safeJsVersion : version;
     return {
       name, version: releaseVersion,
       repository: { type: "git", url: `git+${repository}.git`, directory: `packages/${name.split("/").at(-1)}` },
@@ -112,8 +120,8 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
     subject: [{ name: `pkg:npm/${name.replace("@", "%40")}@${version}`, digest: { sha512: digest.toString("hex") } }],
     predicateType: "https://slsa.dev/provenance/v1",
     predicate: { buildDefinition: {
-      externalParameters: { workflow: { repository, path: toolcraftNames.includes(name) ? ".github/workflows/release-toolcraft.yml" : ".github/workflows/release-safe.yml", ref: "refs/heads/main" } },
-      resolvedDependencies: [{ uri: `git+${repository}@refs/heads/main`, digest: { gitCommit: toolcraftNames.includes(name) ? toolcraftSource : withSafeJs && name === "@poe-platform/safe-js" ? safeJsSource : source } }]
+      externalParameters: { workflow: { repository, path: terminalPilotNames.includes(name) ? ".github/workflows/release-terminal-pilot.yml" : toolcraftNames.includes(name) ? ".github/workflows/release-toolcraft.yml" : ".github/workflows/release-safe.yml", ref: "refs/heads/main" } },
+      resolvedDependencies: [{ uri: `git+${repository}@refs/heads/main`, digest: { gitCommit: terminalPilotNames.includes(name) ? terminalPilotSource : toolcraftNames.includes(name) ? toolcraftSource : withSafeJs && name === "@poe-platform/safe-js" ? safeJsSource : source } }]
     } }
   }));
   const fetch = vi.fn(async (url: string, _options?: RequestInit) => {
@@ -165,13 +173,120 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
   const sleep = vi.fn(async () => {});
   const log = vi.fn();
   return { metadata, statements, files, fetch, run, sleep, log,
-    verify: (overrides = {}) => verifyPublication({ package: selectedPackage, version, source, withSafeJs: withSafeJs ? `${safeJsVersion}@${safeJsSource}` : undefined, withToolcraft: withToolcraft ? `${toolcraftVersion}@${toolcraftSource}` : undefined, workDir: "/out", maxAttempts: 2, retryDelayMs: 1, ...overrides }, {
+    verify: (overrides = {}) => verifyPublication({ package: selectedPackage, version, source, withSafeJs: withSafeJs ? `${safeJsVersion}@${safeJsSource}` : undefined, withToolcraft: withToolcraft ? `${toolcraftVersion}@${toolcraftSource}` : undefined, withTerminalPilot: withTerminalPilot ? `${terminalPilotVersion}@${terminalPilotSource}` : undefined, workDir: "/out", maxAttempts: 2, retryDelayMs: 1, ...overrides }, {
       files: files as unknown as typeof import("node:fs/promises"), fetch, run,
       sleep: sleep as unknown as typeof import("node:timers/promises").setTimeout, log
     }) };
 }
 
 describe("public safe-package verification", () => {
+  it.each(["npm", "bun"])("builds TerminalPilot native dependencies during the frozen %s install only", async installer => {
+    const context = fixture(false, "safe-bash", false, false, true);
+    await context.verify({ maxAttempts: 1 });
+    const calls = context.run.mock.calls.filter(([command, args]) => command === installer && (command === "npm" || args[0] === "install"));
+    const resolution = calls.find(([, args]) => args.includes(installer === "npm" ? "--package-lock-only" : "--lockfile-only"))!;
+    const installation = calls.find(([, args]) => args.includes(installer === "npm" ? "ci" : "--frozen-lockfile"))!;
+    expect(resolution[1]).toContain("--ignore-scripts");
+    expect(installation[1]).not.toContain("--ignore-scripts");
+    expect(installation[2].env.HOME).toBe(join(installation[2].cwd, "../home"));
+  });
+
+  it("verifies TerminalPilot and MCP with the safe trio and Toolcraft in both installed layouts", async () => {
+    const context = fixture(false, "safe-bash", true, true, true);
+    const execute = context.run.getMockImplementation()!;
+    const checked: string[] = [];
+    context.run.mockImplementation(async (command, args, options) => {
+      await execute(command, args, options);
+      if (args.includes("--package-lock-only")) {
+        for (const name of terminalPilotNames) expect(args).toContain(`${name}@${terminalPilotVersion}`);
+      }
+      if (args.at(-1) === "producer.mts") {
+        const text = await context.files.readFile(join(options.cwd, "producer.mts"), "utf8");
+        expect(text).toContain('from "./terminal-pilot-consumer.mjs"');
+        expect(text).toContain("new Shell({ fs: services.terminalPilotInstaller.fs })");
+      }
+      if (args.at(-1) === "consumer.mts") {
+        const text = await context.files.readFile(join(options.cwd, "consumer.mts"), "utf8");
+        expect(text).toContain('import { services, terminalPilotGroup } from "./types/producer.mjs"');
+        expect(text).toContain('const installerFs: FuseFileSystem = services.terminalPilotInstaller.fs');
+        expect(text).toContain('defineGroup({ name: "consumer", children: [terminalPilotGroup] })');
+      }
+      if (args.at(-1) === join(options.cwd, "terminal-pilot-consumer.mts")) {
+        const text = await context.files.readFile(join(options.cwd, "terminal-pilot-consumer.mts"), "utf8");
+        expect(text).toContain('from "terminal-pilot-mcp"');
+        expect(text).toContain('children: [install, uninstall, mcpGroup]');
+        expect(text).toContain("await install.handler(");
+        expect(text).toContain("await uninstall.handler(");
+        if (command === "bun") expect(args).toEqual(["--no-install", "--no-env-file", join(options.cwd, "terminal-pilot-consumer.mts")]);
+        else expect(args).toEqual(["--permission", "--allow-fs-read=" + options.cwd, "--allow-addons", join(options.cwd, "terminal-pilot-consumer.mts")]);
+        expect(options.env).not.toHaveProperty("NODE_OPTIONS");
+        checked.push(command === "bun" ? "bun" : "node");
+      }
+    });
+    await context.verify({ maxAttempts: 1 });
+    expect(checked).toEqual(["node", "bun", "node", "bun"]);
+    for (const name of terminalPilotNames) expect(context.fetch).toHaveBeenCalledWith(`${registry}/${name}/${terminalPilotVersion}`, expect.anything());
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it.each(terminalPilotNames.flatMap(name => ["workflow", "source"].map(field => ({ name, field }))))(
+    "rejects $name provenance with the wrong $field", async ({ name, field }) => {
+      const context = fixture(false, "safe-bash", false, false, true);
+      const statement = context.statements[context.metadata.findIndex(item => item.name === name)];
+      if (field === "workflow") statement.predicate.buildDefinition.externalParameters.workflow.path = ".github/workflows/release-safe.yml";
+      else statement.predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit = source;
+      await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("provenance");
+      expect(context.run).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["npm", "bun"].flatMap(installer => ["runtime", "producer.mts", "consumer.mts"].map(stage => ({ installer, stage }))))(
+    "rejects TerminalPilot $stage failures in the $installer installation and cleans up", async ({ installer, stage }) => {
+      const context = fixture(false, "safe-bash", false, false, true);
+      const execute = context.run.getMockImplementation()!;
+      let currentInstaller = "npm";
+      context.run.mockImplementation(async (command, args, options) => {
+        await execute(command, args, options);
+        if (args.includes("--frozen-lockfile")) currentInstaller = "bun";
+        const target = stage === "runtime" ? join(options.cwd, "terminal-pilot-consumer.mts") : stage;
+        if (currentInstaller === installer && args.at(-1) === target) throw new Error("TerminalPilot consumer failed");
+      });
+      await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("TerminalPilot consumer failed");
+      expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
+      expect(await context.files.readdir("/out")).toEqual([]);
+    }
+  );
+
+  it.each(["npm", "bun"])("rejects a SafeFS core bundled inside TerminalPilot in the %s installation", async installer => {
+    const context = fixture(false, "safe-bash", false, false, true);
+    const execute = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await execute(command, args, options);
+      if (command === installer && (args[0] === "ci" || args.includes("--frozen-lockfile"))) {
+        const directory = join(options.cwd, "node_modules/terminal-pilot/dist/node_modules/@poe-code/safe-fs");
+        await context.files.mkdir(directory, { recursive: true });
+        await context.files.writeFile(join(directory, "package.json"), JSON.stringify({ name: "@poe-platform/safe-fs", version }));
+      }
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Duplicate SafeFS runtime");
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it.each(["", terminalPilotVersion, `${terminalPilotVersion}@main`, `latest@${terminalPilotSource}`, `${terminalPilotVersion}@${terminalPilotSource}@extra`])(
+    "rejects a non-exact TerminalPilot selection %s before registry access", async withTerminalPilot => {
+      const context = fixture();
+      await expect(context.verify({ withTerminalPilot })).rejects.toThrow();
+      expect(context.fetch).not.toHaveBeenCalled();
+      expect(context.run).not.toHaveBeenCalled();
+    }
+  );
+
+  it("requires the SafeFS/Bash pair for the TerminalPilot consumer", async () => {
+    const context = fixture(false, "safe-js");
+    await expect(context.verify({ withTerminalPilot: `${terminalPilotVersion}@${terminalPilotSource}` })).rejects.toThrow("requires the SafeFS/Safe Bash release");
+    expect(context.fetch).not.toHaveBeenCalled();
+  });
+
   it("verifies the published Toolcraft cohort with the shared SafeFS runtime and types", async () => {
     const context = fixture(false, "safe-bash", true, true);
     const execute = context.run.getMockImplementation()!;

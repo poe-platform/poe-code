@@ -167,6 +167,20 @@ Strict source and emitted-declaration consumers also pass the same filesystem
 and plugin between Toolcraft and Safe Bash. Duplicate bundled SafeFS runtimes or
 incompatible peer resolution fail verification.
 
+Add `--with-terminal-pilot <exact-version>@<40-character-commit>` to include the
+matching `terminal-pilot` and `terminal-pilot-mcp` release. Their provenance must
+identify `release-terminal-pilot.yml`, the supplied source and `--source-ref`.
+The verifier reuses TerminalPilot's installed FUSE fixture to compose its public
+commands with Toolcraft, install and remove local/global skills, read them through
+canonical SafeFS and check that the caller's filesystem stays usable. It also
+composes the MCP group, then checks installer filesystem interchange with Safe
+Bash and command composition through strict source and emitted declarations.
+Frozen installs permit lifecycle scripts for TerminalPilot's native dependencies;
+lock resolution still skips them. Node and Bun execute the fixture in each independently installed layout. Node
+permits native addons for TerminalPilot; its JavaScript and compiler filesystem
+access remains confined to the consumer. This option can be combined with
+`--with-safe-js` and `--with-toolcraft` to check all these packages together.
+
 This repeats the archive, provenance, fresh-install, import and Cloudflare
 artifact gates without publishing anything. npm first resolves a lockfile with
 `--package-lock-only`, then installs it with `npm ci` using a separate empty

@@ -318,7 +318,7 @@ try {
 }
 `;
 
-export async function verifyPublication({ package: selectedPackage = "safe-bash", version, source, sourceRef = "refs/heads/main", withSafeJs, withToolcraft, workDir, cloudflare = false, maxAttempts = 180, retryDelayMs = 10_000, timeoutMs = 2_400_000 }, {
+export async function verifyPublication({ package: selectedPackage = "safe-bash", version, source, sourceRef = "refs/heads/main", withSafeJs, withToolcraft, withTerminalPilot, workDir, cloudflare = false, maxAttempts = 180, retryDelayMs = 10_000, timeoutMs = 2_400_000 }, {
   files = fs, fetch = globalThis.fetch, run = runCommand, sleep = delay, log = console.log
 } = {}) {
   if (selectedPackage !== "safe-bash" && selectedPackage !== "safe-js") throw new Error("Package must be safe-bash or safe-js");
@@ -327,7 +327,8 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
     .map(name => ({ name: `@poe-platform/${name}`, version, source, workflow: ".github/workflows/release-safe.yml" }));
   for (const [option, selection, names, workflow] of [
     ["withSafeJs", withSafeJs, ["@poe-platform/safe-js"], ".github/workflows/release-safe.yml"],
-    ["withToolcraft", withToolcraft, ["toolcraft", "toolcraft-schema", "toolcraft-openapi"], ".github/workflows/release-toolcraft.yml"]
+    ["withToolcraft", withToolcraft, ["toolcraft", "toolcraft-schema", "toolcraft-openapi"], ".github/workflows/release-toolcraft.yml"],
+    ["withTerminalPilot", withTerminalPilot, ["terminal-pilot", "terminal-pilot-mcp"], ".github/workflows/release-terminal-pilot.yml"]
   ]) {
     if (selection === undefined) continue;
     if (selectedPackage !== "safe-bash" || typeof selection !== "string" || selection.split("@").length !== 2) {
@@ -401,7 +402,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
         { cwd: consumer, env, signal, timeout: 120_000 });
       for (const installer of ["npm", "bun"]) {
         if (installer === "npm") {
-          await run("npm", ["ci", ...args, `--cache=${path.join(directory, "install-cache")}`],
+          await run("npm", ["ci", ...args.filter(arg => !withTerminalPilot || arg !== "--ignore-scripts"), `--cache=${path.join(directory, "install-cache")}`],
             { cwd: consumer, env, signal, timeout: 120_000 });
         } else {
           await files.rm(path.join(consumer, "node_modules"), { recursive: true, force: true });
@@ -410,7 +411,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
             `registry=${registry}\n@poe-platform:registry=${registry}\n@poe-code:registry=${registry}\n`);
           log("Resolving an independent public Bun lock before a fresh-cache frozen installation");
           for (const stage of ["--lockfile-only", "--frozen-lockfile"]) {
-            await run("bun", ["install", stage, "--ignore-scripts", "--no-cache", `--registry=${registry}`], {
+            await run("bun", ["install", stage, ...(withTerminalPilot && stage === "--frozen-lockfile" ? [] : ["--ignore-scripts"]), "--no-cache", `--registry=${registry}`], {
               cwd: consumer, env: { ...env, BUN_INSTALL_CACHE_DIR: path.join(directory, `bun${stage}-cache`) },
               signal, timeout: 120_000
             });
@@ -436,6 +437,19 @@ assert.equal(typeof restoreBrowserProfile, "function");
 assert.equal(typeof checkpointBrowserProfile, "function");
 `], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
         await run("bun", ["--no-install", "--no-env-file", "--eval", smoke], { cwd: consumer, env, signal, timeout: 30_000 });
+        if (withTerminalPilot) {
+          await files.writeFile(path.join(consumer, "terminal-pilot-consumer.mts"),
+            await files.readFile(new URL("../packages/terminal-pilot/scripts/fuse-consumer.mts", import.meta.url), "utf8") + `
+import { createTerminalPilotMCPGroup } from "terminal-pilot-mcp";
+const mcpGroup = createTerminalPilotMCPGroup();
+export const terminalPilotGroup = defineGroup({
+  name: "published", children: [install, uninstall, mcpGroup]
+});
+assert.equal(terminalPilotGroup.children.length, 3);
+assert.ok(mcpGroup.children.length > 0);
+assert.ok(mcpGroup.children.every(command => command.scope?.includes("mcp")));
+`);
+        }
         await files.writeFile(path.join(consumer, "producer.mts"), `
 import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 ${selectedPackage === "safe-js" ? 'import { makeFsModule } from "@poe-platform/safe-js";' : 'import { Shell } from "@poe-platform/safe-bash";'}
@@ -451,6 +465,9 @@ export const toolcraftPlugin = toolcraftCommands(defineGroup({ name: "published"
   defineApiCommand({ name: "read", params: S.Object({}), handler: ({ fs }) => fs.readFile("/published") })
 ] }));
 new Shell({ fs: toolcraftFs }).use(toolcraftPlugin);` : ""}
+${withTerminalPilot ? `import { services } from "./terminal-pilot-consumer.mjs";
+export { services, terminalPilotGroup } from "./terminal-pilot-consumer.mjs";
+if (services.terminalPilotInstaller?.fs) new Shell({ fs: services.terminalPilotInstaller.fs });` : ""}
 `);
         await files.writeFile(path.join(consumer, "consumer.mts"), `
 import { fs, consumer } from "./types/producer.mjs";
@@ -461,6 +478,13 @@ await readFuseFile(canonical, "/published");
 ${selectedPackage === "safe-js" ? 'await run("return 1", { modules: { fs: consumer } });' : 'const shell: Shell = consumer;\nawait shell.exec("pwd");\nnew Shell({ fs: canonical });'}
 ${withSafeJs ? 'import { run, makeFsModule } from "@poe-platform/safe-js";\nimport { fsModule } from "./types/producer.mjs";\nawait run("return 1", { modules: { fs: fsModule } });\nmakeFsModule({ adapter: canonical });' : ""}
 ${withToolcraft ? 'import { toolcraftFs, toolcraftPlugin } from "./types/producer.mjs";\nconst toolcraftCanonical: FuseFileSystem = toolcraftFs;\nawait readFuseFile(toolcraftCanonical, "/published");\nnew Shell({ fs: toolcraftFs }).use(toolcraftPlugin);' : ""}
+${withTerminalPilot ? `import { services, terminalPilotGroup } from "./types/producer.mjs";
+import { defineGroup } from "toolcraft";
+if (!services.terminalPilotInstaller?.fs) throw new Error("Missing installer filesystem");
+const installerFs: FuseFileSystem = services.terminalPilotInstaller.fs;
+const installer: typeof services = { terminalPilotInstaller: { fs: canonical } };
+new Shell({ fs: installerFs });
+defineGroup({ name: "consumer", children: [terminalPilotGroup] });` : ""}
 `);
         await files.rm(path.join(consumer, "types"), { recursive: true, force: true });
         const compile = ["--permission", "--allow-fs-read=" + consumer, "--allow-fs-write=" + consumer,
@@ -471,6 +495,12 @@ ${withToolcraft ? 'import { toolcraftFs, toolcraftPlugin } from "./types/produce
           { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
         await run(process.execPath, [...compile, "--noEmit", "consumer.mts"],
           { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
+        if (withTerminalPilot) {
+          const fixture = path.join(consumer, "terminal-pilot-consumer.mts");
+          await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--allow-addons", fixture],
+            { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
+          await run("bun", ["--no-install", "--no-env-file", fixture], { cwd: consumer, env, signal, timeout: 30_000 });
+        }
       }
       signal.throwIfAborted();
       log(`Verified ${description}: public archives, integrity, provenance source, fresh-cache npm ci and Bun frozen installation, Node and Bun imports and FUSE behavior, strict public types and emitted declarations`);
@@ -496,9 +526,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       cloudflare: { type: "boolean", default: false },
       "with-safe-js": { type: "string" },
       "with-toolcraft": { type: "string" },
+      "with-terminal-pilot": { type: "string" },
       attempts: { type: "string", default: "180" }, "timeout-ms": { type: "string", default: "2400000" }
     } });
-    await verifyPublication({ package: values.package, version: values.version, source: values.source, sourceRef: values["source-ref"], withSafeJs: values["with-safe-js"], withToolcraft: values["with-toolcraft"], cloudflare: values.cloudflare, workDir: values["work-dir"] ?? "out/safe-publication",
+    await verifyPublication({ package: values.package, version: values.version, source: values.source, sourceRef: values["source-ref"], withSafeJs: values["with-safe-js"], withToolcraft: values["with-toolcraft"], withTerminalPilot: values["with-terminal-pilot"], cloudflare: values.cloudflare, workDir: values["work-dir"] ?? "out/safe-publication",
       maxAttempts: Number(values.attempts), timeoutMs: Number(values["timeout-ms"]) });
   } catch (error) {
     console.error(String(error.message ?? error).slice(0, 4_096));

@@ -80,7 +80,7 @@ fn comments(value: &Value<'_>, objects: &BTreeMap<usize, Object<'_>>, seen: &mut
 
 pub(super) fn finish(out: Vec<u8>, rows: BTreeMap<usize, (u8, usize, usize)>, trailer: &[u8], limit: usize) -> Result<Vec<u8>, String> {
     let mut tokens = Tokens::new(1_000_000);
-    let mut reader = Objects::new(&out);
+    let mut reader = Objects::new(&out, &Default::default());
     let mut objects = BTreeMap::new();
     let mut numbers = BTreeMap::new();
     let mut next = 1usize;

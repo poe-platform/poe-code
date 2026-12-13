@@ -56,7 +56,7 @@ pub(super) fn compress_unfiltered_body(body: &[u8], limit: usize, tokens: &mut T
     if !cursor.0.starts_with(b"stream") || dict.get(b"Filter").or_else(|| dict.get(b"F")).is_some() {
         return Ok(None);
     }
-    let data = super::Objects::new(body).stream(&dict, cursor).ok_or(INVALID)?;
+    let data = super::Objects::new(body, &Default::default()).stream(&dict, cursor).ok_or(INVALID)?;
     if let Value::Dict(fields) = &mut dict { fields.retain(|(key, _)| key.as_ref() != b"Length"); }
     let mut out = Vec::new();
     write_stream(&mut out, dict, data, Some(true), limit)?;
@@ -280,8 +280,9 @@ pub(in super::super) fn rewrite(
     copies: &[attachments::CopyAttachments],
     mut read: impl FnMut(&str) -> Option<Vec<u8>>,
     limit: usize,
+    limits: &crate::ShellLimits,
 ) -> Result<Vec<u8>, String> {
-    let (mut objects, mut trailer) = index(bytes,edits.password,edits.qpdf)?;
+    let (mut objects, mut trailer) = index(bytes,edits.password,edits.qpdf, limits)?;
     #[cfg(test)]
     if let Some(limit) = super::TEST_REWRITE_TOKEN_LIMIT.get() {
         objects.tokens = Tokens::new(limit);
@@ -726,11 +727,13 @@ pub(in super::super) fn rewrite(
         let body_start = out.len();
         if let Some(mut body) = changed.remove(&id) {
             if content_streams.contains(&id) {
-                let mut reader = super::Objects::new(&body);
+                let mut reader = super::Objects::new(&body, limits);
+                reader.remaining_bytes = objects.remaining_bytes;
                 let mut c = super::Cursor(&body);
                 let mut dict = c.value(0, &mut objects.tokens, true).ok_or(INVALID)?;
                 let raw = reader.stream(&dict, c).ok_or(INVALID)?;
                 let data = reader.decode(&dict, raw.into()).ok_or(INVALID)?;
+                objects.remaining_bytes = reader.remaining_bytes;
                 let data = normalize_content(&data, &mut objects.tokens)?;
                 let mut normalized = Vec::new();
                 if let Value::Dict(fields) = &mut dict { fields.retain(|(key, _)| key.as_ref() != b"Length"); }
@@ -973,12 +976,12 @@ mod pruning_tests {
         let input = write_xref(bytes, rows, b"/Root 10 0 R\n", 1 << 20).unwrap();
         for split_pages in [None, Some(1)] {
             let edits = PageEdits { qpdf: true, qdf: true, split_pages, ..Default::default() };
-            let expected = rewrite(&input, &edits, &[], &[], &[], |_| None, 1 << 20).unwrap();
+            let expected = rewrite(&input, &edits, &[], &[], &[], |_| None, 1 << 20, &Default::default()).unwrap();
             assert!(expected.len() < 2048);
-            let output = rewrite(&input, &edits, &[], &[], &[], |_| None, expected.len()).unwrap();
+            let output = rewrite(&input, &edits, &[], &[], &[], |_| None, expected.len(), &Default::default()).unwrap();
             assert_eq!(output, expected);
-            assert!(rewrite(&input, &edits, &[], &[], &[], |_| None, expected.len() - 1).is_err());
-            let (mut objects, _) = index(&output, "", true).unwrap();
+            assert!(rewrite(&input, &edits, &[], &[], &[], |_| None, expected.len() - 1, &Default::default()).is_err());
+            let (mut objects, _) = index(&output, "", true, &Default::default()).unwrap();
             assert!(objects.xref.len() < 10);
             let ids = objects.xref.keys().copied().collect::<Vec<_>>();
             let streams = ids.into_iter().filter_map(|id| objects.decoded_stream(id).map(|data| data.into_owned())).collect::<Vec<_>>();
@@ -1025,8 +1028,8 @@ mod pruning_tests {
                 &[], &[AddAttachment {
                     path: "replacement".into(), key: "two".into(), filename: "new.bin".into(),
                     description: String::new(), replace: true,
-                }], &[], |_| Some(b"new".to_vec()), 1 << 20).unwrap();
-            let (mut objects, _) = index(&output, "", true).unwrap();
+                }], &[], |_| Some(b"new".to_vec()), 1 << 20, &Default::default()).unwrap();
+            let (mut objects, _) = index(&output, "", true, &Default::default()).unwrap();
             assert!(!objects.xref.contains_key(&(5, 0)));
             assert_eq!(objects.xref.contains_key(&(4, 0)), shared);
             if shared { assert_eq!(objects.decoded_stream((4, 0)).unwrap().as_ref(), b"old"); }
@@ -1042,8 +1045,8 @@ mod pruning_tests {
             for trailer_root in [false, true] {
                 let input = fixture(false, trailer_root);
                 let output = rewrite(&input, &PageEdits { qpdf, ..Default::default() },
-                    &[], &[], &[], |_| None, 1 << 20).unwrap();
-                let (mut objects, _) = index(&output, "", true).unwrap();
+                    &[], &[], &[], |_| None, 1 << 20, &Default::default()).unwrap();
+                let (mut objects, _) = index(&output, "", true, &Default::default()).unwrap();
                 assert_eq!(objects.xref.contains_key(&(10, 0)), !qpdf);
                 for id in 7..=9 { assert_eq!(objects.xref.contains_key(&(id, 0)), !qpdf || trailer_root); }
                 if !qpdf || trailer_root { assert_eq!(objects.decoded_stream((9, 0)).unwrap().as_ref(), b"app"); }
@@ -1057,7 +1060,7 @@ mod pruning_tests {
     fn qpdf_pruning_retains_the_linearization_marker() {
         let input = fixture(false, false);
         let output = rewrite(&input, &PageEdits { qpdf: true, linearize: true, ..Default::default() },
-            &[], &[], &[], |_| None, 1 << 20).unwrap();
+            &[], &[], &[], |_| None, 1 << 20, &Default::default()).unwrap();
         assert!(output.windows(b"/Linearized 1".len()).any(|bytes| bytes == b"/Linearized 1"));
     }
 
@@ -1070,8 +1073,8 @@ mod pruning_tests {
             let edits = PageEdits { qpdf: true, qdf, linearize, generate_object_streams, ..Default::default() };
             let mut bytes = fixture(false, true);
             for _ in 0..2 {
-                bytes = rewrite(&bytes, &edits, &[], &[], &[], |_| None, 1 << 20).unwrap();
-                let (mut objects, trailer) = index(&bytes, "", true).unwrap();
+                bytes = rewrite(&bytes, &edits, &[], &[], &[], |_| None, 1 << 20, &Default::default()).unwrap();
+                let (mut objects, trailer) = index(&bytes, "", true, &Default::default()).unwrap();
                 let root = trailer.get(b"ApplicationData").unwrap();
                 let first = objects.resolve(root).unwrap();
                 let second = objects.resolve(first.get(b"Next").unwrap()).unwrap();

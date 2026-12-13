@@ -88,7 +88,7 @@ impl CopyAttachments {
         bytes: &[u8],
         mut visit: impl FnMut(String, String, &[u8]) -> Result<(), String>,
     ) -> Result<(), String> {
-        let (mut src, trailer) = index(bytes, &self.password, false).map_err(|error| {
+        let (mut src, trailer) = index(bytes, &self.password, false, &Default::default()).map_err(|error| {
             if error == super::PASSWORD {
                 format!("{}: invalid password", self.path)
             } else {

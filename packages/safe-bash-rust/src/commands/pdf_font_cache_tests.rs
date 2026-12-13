@@ -47,7 +47,7 @@ fn resources(entries: &[(&str, usize)]) -> Value<'static> {
     )])
 }
 fn objects<'a>(bytes: &'a [u8], offsets: &[usize]) -> Objects<'a> {
-    let mut objects = Objects::new(bytes);
+    let mut objects = Objects::new(bytes, &Default::default());
     for (i, &offset) in offsets.iter().enumerate() {
         objects.xref.insert((i + 1, 0), (Location::File(offset), 0));
     }

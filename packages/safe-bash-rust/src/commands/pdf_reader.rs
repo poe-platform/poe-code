@@ -565,7 +565,7 @@ thread_local! {
 }
 
 impl<'a> Objects<'a> {
-    fn new(bytes: &'a [u8]) -> Self {
+    fn new(bytes: &'a [u8], limits: &crate::ShellLimits) -> Self {
         Self {
             bytes,
             qpdf: false,
@@ -577,7 +577,11 @@ impl<'a> Objects<'a> {
             streams: BTreeMap::new(),
             loading: BTreeSet::new(),
             tokens: Tokens::new(1_000_000),
-            remaining_bytes: crate::budget::ShellLimits::default().max_input_bytes,
+            remaining_bytes: if limits.max_memory_bytes == 0 {
+                limits.max_input_bytes
+            } else {
+                limits.max_input_bytes.min(limits.max_memory_bytes)
+            },
             preserve_hex: false,
             decode_error: None,
             recovered_trailer: None,
@@ -712,7 +716,7 @@ impl<'a> Objects<'a> {
                 (String::new(), "Attempting to reconstruct cross-reference table".into()),
             ]);
             let mut offsets = BTreeMap::new();
-            let mut scanner = Objects::new(bytes);
+            let mut scanner = Objects::new(bytes, &Default::default());
             scanner.tokens = self.tokens;
             scanner.remaining_bytes = self.remaining_bytes;
             let scanned = pdf_repair::scan(&mut scanner, self.qpdf, |id, at| { offsets.insert(id, at); });
@@ -1016,12 +1020,12 @@ pub(super) const NO_ROOT: &str = "unable to find /Root dictionary";
 pub(super) const NO_TRAILER: &str = "unable to find trailer dictionary while recovering damaged file";
 pub(super) fn encryption_status(bytes: &[u8], password: &str) -> Result<bool, &'static str> {
     header_version(bytes).ok_or("Invalid PDF header: missing %PDF- signature")?;
-    let (objects, _) = index(bytes, password, true)?;
+    let (objects, _) = index(bytes, password, true, &Default::default())?;
     Ok(objects.security.is_some())
 }
 
-fn index<'a>(bytes: &'a [u8], password: &str, qpdf: bool) -> Result<(Objects<'a>, Value<'a>), &'static str> {
-    if let Some((mut objects, trailer)) = strict_index(bytes, qpdf) {
+fn index<'a>(bytes: &'a [u8], password: &str, qpdf: bool, limits: &crate::ShellLimits) -> Result<(Objects<'a>, Value<'a>), &'static str> {
+    if let Some((mut objects, trailer)) = strict_index(bytes, qpdf, limits) {
         objects.qpdf = qpdf;
         objects.authenticate(&trailer, password)?;
         objects.offset_repair = OffsetRepair::OnError;
@@ -1037,7 +1041,7 @@ fn index<'a>(bytes: &'a [u8], password: &str, qpdf: bool) -> Result<(Objects<'a>
             return Err(NO_ROOT);
         }
     }
-    let (mut objects, trailer) = pdf_repair::recover(bytes, Some(password), qpdf)?;
+    let (mut objects, trailer) = pdf_repair::recover(bytes, Some(password), qpdf, limits)?;
     let root = trailer
         .get(b"Root")
         .and_then(Value::reference)
@@ -1049,12 +1053,12 @@ fn index<'a>(bytes: &'a [u8], password: &str, qpdf: bool) -> Result<(Objects<'a>
 }
 
 fn unauthenticated_index(bytes: &[u8]) -> Result<(Objects<'_>, Value<'_>), &'static str> {
-    if let Some((mut objects, trailer)) = strict_index(bytes, true) {
+    if let Some((mut objects, trailer)) = strict_index(bytes, true, &Default::default()) {
         objects.qpdf = true;
         objects.offset_repair = OffsetRepair::OnError;
         Ok((objects, trailer))
     } else {
-        pdf_repair::recover(bytes, None, true)
+        pdf_repair::recover(bytes, None, true, &Default::default())
     }
 }
 
@@ -1102,7 +1106,7 @@ pub(super) fn recovery_warnings(bytes: &[u8], password: &str, input: &str, inspe
         // the original password to report its final error. Reuse the bounded
         // candidate set without rescanning the damaged file for each encoding.
         let candidates = pdf_security::password_encodings::candidates(&crate::vfs::stream_string_to_bytes(password)).len();
-        let mut scanner = Objects::new(bytes);
+        let mut scanner = Objects::new(bytes, &Default::default());
         // Preserve bounded scan diagnostics even when no trailer can be recovered.
         let _ = pdf_repair::scan(&mut scanner, true, |_, _| {});
         let mut warnings = reconstruction;
@@ -1206,13 +1210,13 @@ pub(super) fn recovery_warnings(bytes: &[u8], password: &str, input: &str, inspe
     warnings
 }
 
-fn strict_index(bytes: &[u8], qpdf: bool) -> Option<(Objects<'_>, Value<'_>)> {
+fn strict_index<'a>(bytes: &'a [u8], qpdf: bool, limits: &crate::ShellLimits) -> Option<(Objects<'a>, Value<'a>)> {
     // PDF offsets start at the header, even when the file has a leading prefix.
     let header = bytes[..bytes.len().min(1024)]
         .windows(5)
         .position(|w| w == b"%PDF-")?;
     let mut offset = last_xref(bytes)?.checked_add(header)?;
-    let mut objects = Objects::new(bytes);
+    let mut objects = Objects::new(bytes, limits);
     // Keep the first traversal position for inspection, but the last row
     // in that revision determines the object's generation, offset or deletion.
     let mut rows = BTreeMap::new();
@@ -1298,7 +1302,7 @@ pub(super) fn read(
     bytes: &[u8],
     password: &str,
 ) -> Result<(PdfDoc, Option<pdf_security::Security>), &'static str> {
-    let (mut objects, trailer) = index(bytes, password, false)?;
+    let (mut objects, trailer) = index(bytes, password, false, &Default::default())?;
     let doc = read_pages(bytes, &mut objects, trailer).ok_or("Invalid PDF object graph")?;
     Ok((doc, objects.security))
 }
@@ -1475,7 +1479,7 @@ mod tests {
         let Json::String(pdf) = fixture.get("cases").unwrap().get("bad-row.pdf").unwrap().get("pdf").unwrap() else { panic!() };
         let bytes = crate::commands::archive::base64_decode(&String::from_utf16_lossy(pdf)).unwrap();
         for qpdf in [false, true] {
-            let (mut objects, _) = index(&bytes, "", qpdf).unwrap();
+            let (mut objects, _) = index(&bytes, "", qpdf, &Default::default()).unwrap();
             assert!(objects.object((8, 0)).is_some());
             assert_eq!(objects.xref.contains_key(&(99, 0)), qpdf);
             if qpdf {
@@ -1491,13 +1495,13 @@ mod tests {
         bytes.extend_from_slice(b"2 0 obj << /Type /Pages /Count 0 /Kids [] >> endobj\n");
         let xref = bytes.len();
         bytes.extend_from_slice(format!("xref\n0 3\n0000000000 65535 f \n0000000009 00000 n \n{pages:010} 00000 n \ntrailer << /Size 3 >>\nstartxref\n{xref}\n%%EOF\n").as_bytes());
-        assert!(index(&bytes, "", false).is_ok(), "non-qpdf repair still discovers the catalog");
-        assert_eq!(index(&bytes, "", true).err(), Some(NO_ROOT));
+        assert!(index(&bytes, "", false, &Default::default()).is_ok(), "non-qpdf repair still discovers the catalog");
+        assert_eq!(index(&bytes, "", true, &Default::default()).err(), Some(NO_ROOT));
         assert_eq!(encryption_status(&bytes, ""), Err(NO_ROOT));
         assert_eq!(recovery_warnings(&bytes, "", "in.pdf", RecoveryInspection::Index), "");
         let damaged = b"%PDF-1.4\ngarbage";
-        assert_eq!(index(damaged, "", false).err(), Some(NO_CATALOG));
-        assert_eq!(index(damaged, "", true).err(), Some(NO_TRAILER));
+        assert_eq!(index(damaged, "", false, &Default::default()).err(), Some(NO_CATALOG));
+        assert_eq!(index(damaged, "", true, &Default::default()).err(), Some(NO_TRAILER));
     }
 
     #[test]
@@ -1530,7 +1534,7 @@ mod tests {
     #[test]
     fn repairing_one_offset_reconstructs_membership_but_zero_offsets_stay_null() {
         let bytes = b"%PDF-1.7\n8 0 obj << /Type /Page >> endobj\n99 0 obj << /Type /Catalog >> endobj\n";
-        let mut objects = Objects::new(bytes);
+        let mut objects = Objects::new(bytes, &Default::default());
         objects.qpdf = true;
         objects.offset_repair = OffsetRepair::OnError;
         objects.xref.insert((8, 0), (Location::File(1), 0));
@@ -1538,7 +1542,7 @@ mod tests {
         assert!(matches!(objects.object((8, 0)), Some((Value::Dict(_), _))));
         assert!(objects.xref.contains_key(&(99, 0)));
         assert!(matches!(objects.object((10, 0)), Some((Value::Word(v), _)) if v.as_ref() == b"null"));
-        let mut objects = Objects::new(bytes);
+        let mut objects = Objects::new(bytes, &Default::default());
         objects.qpdf = true;
         objects.offset_repair = OffsetRepair::OnError;
         objects.xref.insert((8, 0), (Location::File(0), 0));
@@ -1556,7 +1560,7 @@ mod tests {
             include_bytes!("../../../pdf-ast/src/fixtures/qpdf-prefixed-unindexed.pdf").as_slice(),
             include_bytes!("../../../pdf-ast/src/fixtures/qpdf-prefixed-linearized.pdf").as_slice(),
         ] {
-            let (mut objects, trailer) = strict_index(bytes, false).expect("header-relative xref");
+            let (mut objects, trailer) = strict_index(bytes, false, &Default::default()).expect("header-relative xref");
             let expected = read(&bytes[14..], "").unwrap().0;
             let actual = read_pages(bytes, &mut objects, trailer).unwrap();
             assert_eq!(actual.pages.len(), 1);
@@ -1579,7 +1583,7 @@ mod tests {
                         b"Length".as_slice().into(),
                         Value::Word(raw_length.as_bytes().into()),
                     )]);
-                    let mut objects = Objects::new(&bytes);
+                    let mut objects = Objects::new(&bytes, &Default::default());
                     assert_eq!(
                         objects.stream(&dict, Cursor(&bytes)),
                         Some(if length == payload.len() { payload.as_slice() } else { b" \t\0\r\nBYTES\n" }),
@@ -1597,7 +1601,7 @@ mod tests {
         let mut objects = Objects {
             tokens: Tokens::new(100),
             remaining_bytes: 15,
-            ..Objects::new(bytes)
+            ..Objects::new(bytes, &Default::default())
         };
         assert!(objects.stream(&dict, Cursor(bytes)).is_none());
         assert!(objects.recovered_streams.is_empty());
@@ -1639,7 +1643,7 @@ mod tests {
                 header.len(),
                 header.len() + payload.len()
             );
-            let mut objects = Objects::new(body.as_bytes());
+            let mut objects = Objects::new(body.as_bytes(), &Default::default());
             objects.xref.insert((7, 0), (Location::File(0), 0));
             objects.xref.insert(
                 (number, 0),
@@ -1671,7 +1675,7 @@ mod tests {
             let mut objects = Objects {
                 tokens: Tokens::new(1000),
                 remaining_bytes: 2048,
-                ..Objects::new(&bytes)
+                ..Objects::new(&bytes, &Default::default())
             };
             assert!(objects.xref_revision(0, &mut |_, _| {}).is_none());
         }
@@ -1688,3 +1692,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "pdf_byte_limit_tests.rs"]
+mod byte_limit_tests;

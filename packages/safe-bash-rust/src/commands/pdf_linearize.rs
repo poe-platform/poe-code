@@ -63,7 +63,7 @@ fn append(out: &mut Vec<u8>, data: &[u8], limit: usize) -> Result<(),String> {
 pub(in super::super) fn finish_classic(out:Vec<u8>, rows:Vec<(u8,usize,usize)>, trailer:&[u8], root:usize, generate:bool, limit:usize, mut encrypt:Option<&mut super::super::pdf_encrypt::EncryptObject<'_>>) -> Result<Vec<u8>,String> {
     if !out.windows(11).any(|w|w==b"/Linearized") { return write_xref(out,rows,trailer,limit); }
     let mut objects=BTreeMap::new(); let mut tokens = Tokens::new(1_000_000);
-    let mut reader=Objects::new(&out); let mut marker=false;
+    let mut reader=Objects::new(&out, &Default::default()); let mut marker=false;
     for (id,&(ty,offset,_)) in rows.iter().enumerate().filter(|(_,r)|r.0==1) {
         let _=ty;
         let mut cursor=Cursor(out.get(offset..).ok_or(INVALID)?);

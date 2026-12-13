@@ -371,18 +371,18 @@ mod tests {
     ];
     #[test]
     fn cff_work_and_retained_labels_obey_pdf_budgets() {
-        let mut objects = Objects::new(&[]);
+        let mut objects = Objects::new(&[], &Default::default());
         let map = read(CFF, None, &mut objects).unwrap();
         assert_eq!(map[&2], "fi");
         assert_eq!(map[&3], "fl");
         assert_eq!(map[&4], "");
         for limit in [0, 1, 10] {
-            let mut objects = Objects::new(&[]);
+            let mut objects = Objects::new(&[], &Default::default());
             objects.tokens = Tokens::new(limit);
             assert!(read(CFF, None, &mut objects).is_none());
         }
         for limit in [0, 5, 256 * 96] {
-            let mut objects = Objects::new(&[]);
+            let mut objects = Objects::new(&[], &Default::default());
             objects.remaining_bytes = limit;
             assert!(read(CFF, None, &mut objects).is_none());
         }

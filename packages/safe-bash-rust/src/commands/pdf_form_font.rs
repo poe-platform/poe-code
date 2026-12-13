@@ -191,7 +191,7 @@ mod tests {
         let dict = super::super::Cursor(body)
             .value(0, &mut Tokens::new(4096), true)
             .unwrap();
-        FormFont::read(&mut Objects::new(b""), &dict)
+        FormFont::read(&mut Objects::new(b"", &Default::default()), &dict)
     }
 
     #[test]

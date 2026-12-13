@@ -17,7 +17,7 @@ pub(in super::super) struct PreservedEncryption {
 
 impl PreservedEncryption {
     pub(in super::super) fn read(bytes: &[u8], password: &str) -> Result<Option<Self>, String> {
-        let (mut objects, trailer) = super::index(bytes, password, true)?;
+        let (mut objects, trailer) = super::index(bytes, password, true, &Default::default())?;
         let Some(mut security) = objects.security.take() else { return Ok(None); };
         let mut dictionary = objects.resolve_encryption(trailer.get(b"Encrypt").cloned().ok_or("invalid PDF encryption")?, &mut Default::default(), 0)
             .ok_or("invalid PDF encryption")?.into_owned();
@@ -82,7 +82,7 @@ fn write_encrypted(
 ) -> Result<Vec<u8>, String> {
     let invalid = "invalid PDF object graph";
     let large = "PDF output byte limit exceeded";
-    let (mut objects, trailer) = strict_index(bytes, false).ok_or(invalid)?;
+    let (mut objects, trailer) = strict_index(bytes, false, &Default::default()).ok_or(invalid)?;
     objects.preserve_hex = true;
     // The shared layout writer assigns final object numbers before encryption.
     let linearized = objects.object((1, 0)).is_some_and(|(value, mut cursor)| {

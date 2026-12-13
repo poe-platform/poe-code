@@ -161,7 +161,7 @@ fn qpdf_encryption_typed_crypt_parameters_default_to_identity() {
         .get("r6-empty-params")
         .unwrap();
     let input = base64_decode(&text(case.get("pdf").unwrap())).unwrap();
-    let (mut objects, _) = super::super::index(&input, "reader", true).unwrap();
+    let (mut objects, _) = super::super::index(&input, "reader", true, &Default::default()).unwrap();
     let (mut dict, cursor) = objects.object((6, 0)).unwrap();
     let Value::Dict(entries) = &mut dict else {
         panic!()

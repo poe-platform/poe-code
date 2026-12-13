@@ -119,7 +119,7 @@ fn qpdf_token_limit_reports_resource_failure_without_publishing() {
         &Default::default(),
     ))
     .unwrap();
-    let (mut objects, trailer) = super::index(&output, "", true).unwrap();
+    let (mut objects, trailer) = super::index(&output, "", true, &Default::default()).unwrap();
     let root = trailer.get(b"Root").unwrap().reference().unwrap();
     assert!(
         objects

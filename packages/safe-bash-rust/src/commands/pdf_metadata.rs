@@ -2,7 +2,7 @@ use super::{Value, strict_index, last_xref, pdf_copy::literal, pdf_string::decod
 use std::io::Write;
 
 pub(in super::super) fn xml_metadata(bytes: &[u8], password: &str) -> Option<String> {
-    let (mut objects, trailer) = super::index(bytes, password, false).ok()?;
+    let (mut objects, trailer) = super::index(bytes, password, false, &Default::default()).ok()?;
     let catalog = objects.object(trailer.get(b"Root")?.reference()?)?.0;
     let Some((Some(id), mut dict, Some(cursor))) = catalog
         .get(b"Metadata")
@@ -51,7 +51,7 @@ pub(in super::super) fn edit_info(
     if !bytes.starts_with(b"%PDF-") {
         return Err("Invalid PDF header".into());
     }
-    let (mut objects, trailer) = strict_index(bytes, false).filter(|(_, trailer)| trailer.get(b"Encrypt").is_none()).ok_or(invalid)?;
+    let (mut objects, trailer) = strict_index(bytes, false, &Default::default()).filter(|(_, trailer)| trailer.get(b"Encrypt").is_none()).ok_or(invalid)?;
     let root = trailer
         .get(b"Root")
         .and_then(Value::reference)

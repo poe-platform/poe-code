@@ -8551,7 +8551,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                             &add_atts,
                             &copy_atts,
                             read,
-                            limit,
+                            limit, &budget.limits,
                         )
                         .map_err(|e| {
                             if matches!(
@@ -8684,7 +8684,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                                     &[],
                                     &[],
                                     |_| None,
-                                    remaining,
+                                    remaining, &budget.limits,
                                 ) {
                                     Ok(bytes) => bytes,
                                     Err(e) => return err_out(&format!("qpdf: {e}\n"), 2),
@@ -9476,7 +9476,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                 password,
                 ..output_edits
             };
-            match pdf_reader::rewrite(bytes, &edits, &[], &[], &[], |_| None, limit) {
+            match pdf_reader::rewrite(bytes, &edits, &[], &[], &[], |_| None, limit, &budget.limits) {
                 Ok(bytes) => write_pdftk_output(bytes, output.unwrap_or("-")),
                 Err(e) => err_out(&format!("Error: {e}\n"), 1),
             }
@@ -9488,7 +9488,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                     password,
                     ..output_edits
                 };
-                match pdf_reader::rewrite(bytes, &edits, &[], &[], &[], |_| None, limit) {
+                match pdf_reader::rewrite(bytes, &edits, &[], &[], &[], |_| None, limit, &budget.limits) {
                     Ok(bytes) => bytes,
                     Err(e) => return err_out(&format!("Error: {e}\n"), 1),
                 }
@@ -9562,7 +9562,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                     update: Some(&update),
                     ..output_edits
                 };
-                match pdf_reader::rewrite(bytes, &edits, &[], &[], &[], |_| None, limit) {
+                match pdf_reader::rewrite(bytes, &edits, &[], &[], &[], |_| None, limit, &budget.limits) {
                     Ok(bytes) => bytes,
                     Err(e) => return err_out(&format!("Error: {e}\n"), 1),
                 }
@@ -9612,7 +9612,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                             compress_streams,
                             ..Default::default()
                         };
-                        match pdf_reader::rewrite(&bytes, &edits, &[], &[], &[], |_| None, limit) {
+                        match pdf_reader::rewrite(&bytes, &edits, &[], &[], &[], |_| None, limit, &budget.limits) {
                             Ok(v) => v,
                             Err(e) => return err_out(&format!("Error: {e}\n"), 1),
                         }
@@ -9692,7 +9692,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                     attachment_page: page,
                     ..output_edits
                 };
-                match pdf_reader::rewrite(bytes, &edits, &[], &[], &[], read, limit) {
+                match pdf_reader::rewrite(bytes, &edits, &[], &[], &[], read, limit, &budget.limits) {
                     Ok(bytes) => bytes,
                     Err(e) => return err_out(&format!("Error: {e}\n"), 1),
                 }
@@ -9761,7 +9761,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                     stamp: Some((&stamp, is_multi, is_stamp)),
                     ..output_edits
                 };
-                return match pdf_reader::rewrite(bytes, &edits, &[], &[], &[], |_| None, limit) {
+                return match pdf_reader::rewrite(bytes, &edits, &[], &[], &[], |_| None, limit, &budget.limits) {
                     Ok(bytes) => write_pdftk_output(bytes, output.unwrap_or("-")),
                     Err(e) if e == "PDF output byte limit exceeded" => {
                         err_out(&format!("Error: {e}\n"), 1)
@@ -9824,7 +9824,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                         page_rotations: &rotations,
                         ..output_edits
                     };
-                    match pdf_reader::rewrite(bytes, &edits, &[], &[], &[], |_| None, limit) {
+                    match pdf_reader::rewrite(bytes, &edits, &[], &[], &[], |_| None, limit, &budget.limits) {
                         Ok(bytes) => bytes,
                         Err(e) => return err_out(&format!("Error: {e}\n"), 1),
                     }
@@ -9880,7 +9880,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                     || need_appearances
                     || compress_streams.is_some()
                 {
-                    match pdf_reader::rewrite(&bytes, &output_edits, &[], &[], &[], |_| None, limit)
+                    match pdf_reader::rewrite(&bytes, &output_edits, &[], &[], &[], |_| None, limit, &budget.limits)
                     {
                         Ok(bytes) => bytes,
                         Err(e) => return err_out(&format!("Error: {e}\n"), 1),

@@ -918,7 +918,7 @@ mod tests {
     #[test]
     fn inherited_appearance_attributes_bound_parent_cycles_and_work() {
         let field = vec![(b"Parent".as_slice().into(), Value::Ref((1, 0)))];
-        let mut objects = Objects::new(b"");
+        let mut objects = Objects::new(b"", &Default::default());
         let mut bodies = BTreeMap::new();
         let mut fill = Fill {
             objects: &mut objects,
@@ -967,7 +967,7 @@ mod tests {
                 };
                 let updates = pdf_form_data::parse(data.as_bytes(), 4096).unwrap();
                 assert_eq!(updates.len(), 1);
-                let mut objects = Objects::new(b"");
+                let mut objects = Objects::new(b"", &Default::default());
                 let mut bodies = BTreeMap::new();
                 let mut fill = Fill {
                     objects: &mut objects,
@@ -1062,7 +1062,7 @@ mod tests {
                     "<xfdf><fields><field name=\"field\"><value>{value}</value></field></fields></xfdf>"
                 );
                 let updates = pdf_form_data::parse(data.as_bytes(), 4096).unwrap();
-                let mut objects = Objects::new(b"");
+                let mut objects = Objects::new(b"", &Default::default());
                 let mut bodies = BTreeMap::new();
                 let mut fill = Fill {
                     objects: &mut objects,
@@ -1104,7 +1104,7 @@ mod tests {
 
     #[test]
     fn list_choices_charge_repeated_indirect_labels_before_drawing() {
-        let mut objects = Objects::new(b"");
+        let mut objects = Objects::new(b"", &Default::default());
         let mut bodies = BTreeMap::new();
         let mut fill = Fill {
             objects: &mut objects,

@@ -6117,6 +6117,9 @@ fn cmd_envsubst(
             return Ok(err_out(&format!("envsubst: invalid option '{a}'\n"), 1));
         }
         operands.push(a.clone());
+        if env.contains_key("POSIXLY_CORRECT") {
+            end_opts = true;
+        }
     }
     if version {
         return Ok(ok_out(

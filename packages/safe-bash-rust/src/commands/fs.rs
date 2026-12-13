@@ -2267,7 +2267,7 @@ fn cmd_readlink(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: 
                     out.push_str(term);
                 }
                 Err(e) => {
-                    if verbose_mode == "verbose" {
+                    if verbose_mode == "verbose" || env.contains_key("POSIXLY_CORRECT") {
                         err_buf.push_str(&format!("readlink: {e}\n"));
                     }
                     exit_code = 1;
@@ -2285,7 +2285,7 @@ fn cmd_readlink(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: 
                     out.push_str(term);
                 }
                 Err(msg) => {
-                    if verbose_mode == "verbose" {
+                    if verbose_mode == "verbose" || env.contains_key("POSIXLY_CORRECT") {
                         err_buf.push_str(&format!("readlink: {msg}\n"));
                     }
                     exit_code = 1;

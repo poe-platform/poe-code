@@ -46,9 +46,6 @@ pub async fn open_fuse_output_checked<'a>(
     options: &OpenFuseOutputOptions<'_>,
     check: impl Fn(FuseInode, Option<&FuseEntry>) -> Result<Option<u32>, String>,
 ) -> Result<OpenedFuseFile<'a>, String> {
-    if options.sync && !fs.supports_fsync() {
-        return Err("ENOTSUP: synchronization unavailable".into());
-    }
     let controls = &options.resolution.operation;
     controls.check()?;
     if options.mode.is_some_and(|mode| mode > 0o7777) {
@@ -62,6 +59,9 @@ pub async fn open_fuse_output_checked<'a>(
         || options.flag == FuseCreateFlag::Write && options.access == FuseAccess::Read
     {
         return Err("EINVAL: invalid output acquisition options".into());
+    }
+    if options.sync && !fs.supports_fsync() {
+        return Err("ENOTSUP: synchronization unavailable".into());
     }
     let resolution = ResolveFusePathOptions {
         operation: controls.clone(),

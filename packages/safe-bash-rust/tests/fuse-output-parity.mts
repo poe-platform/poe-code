@@ -18,6 +18,33 @@ for (const row of readFileSync(new URL("./fixtures/fuse-output.tsv", import.meta
   } finally { await fs.destroy(); }
 });
 
+test("output admission precedes optional synchronization", async () => {
+  for (const scenario of ["cancel", "mode", "unsupported"]) {
+    const raw = createMemoryFuseFileSystem();
+    await writeFuseFile(raw, "/file", bytes("original"));
+    const fs = { ...raw };
+    delete fs.fsync;
+    let acquisitions = 0;
+    fs.open = async (...args) => { acquisitions++; return raw.open(...args); };
+    fs.create = async (...args) => { acquisitions++; return raw.create!(...args); };
+    const controller = new AbortController();
+    const reason = new Error("caller cancelled output");
+    if (scenario === "cancel") controller.abort(reason);
+    try {
+      for (const path of ["/file", "/missing"]) {
+        await assert.rejects(openFuseFile(fs, path, {
+          flag: "w", synchronization: "all", signal: controller.signal,
+          ...(scenario === "mode" ? { mode: 0o10000 } : {}),
+        }), error => scenario === "cancel" ? error === reason
+          : error instanceof FsError && error.code === (scenario === "mode" ? "EINVAL" : "ENOTSUP"));
+      }
+      assert.deepEqual(await readFuseFile(raw, "/file"), bytes("original"));
+      await assert.rejects(raw.lookup(raw.root, bytes("missing")), { code: "ENOENT" });
+      assert.equal(acquisitions, 0);
+    } finally { await raw.destroy(); }
+  }
+});
+
 test("invalid output modes preserve contents and do not create", async () => {
   for (const mode of [0o10000, 0o100644, 0xffffffff]) {
     for (const flag of ["w", "a", "wx", "ax"] as const) {

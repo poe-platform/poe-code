@@ -6,6 +6,53 @@ use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
+fn output_admission_precedes_optional_synchronization() {
+    for scenario in ["cancel", "budget", "mode", "unsupported"] {
+        let storage = MemoryVfs::new();
+        let mut fs = PartialFs::new(&storage);
+        fs.sync_supported = false;
+        run_fuse_future(write_fuse_file(&storage.fuse(), b"/file", b"original", &Default::default())).unwrap();
+        let cancel = safe_bash_rust::CancellationToken::new();
+        if scenario == "cancel" { cancel.cancel(); }
+        let check = || Err("EFBIG: caller budget exhausted".to_owned());
+        let options = OpenFuseOutputOptions {
+            sync: true,
+            mode: (scenario == "mode").then_some(0o10000),
+            resolution: ResolveFusePathOptions {
+                operation: FuseOptions {
+                    cancel: Some(&cancel),
+                    check: (scenario == "budget").then_some(&check),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        for path in [b"/file".as_slice(), b"/missing"] {
+            let error = match fuse_async::block_on(open_fuse_output(&fs, path, &options)) {
+                Ok(mut file) => {
+                    file.release(&Default::default()).unwrap();
+                    panic!("{scenario} unexpectedly acquired output");
+                }
+                Err(error) => error,
+            };
+            let expected = match scenario {
+                "cancel" => "ECANCELED:",
+                "budget" => "EFBIG: caller budget exhausted",
+                "mode" => "EINVAL:",
+                _ => "ENOTSUP:",
+            };
+            assert!(error.starts_with(expected), "{scenario}: {error}");
+        }
+        assert_eq!(run_fuse_future(read_fuse_file(&storage.fuse(), b"/file", &Default::default())).unwrap(), b"original");
+        assert!(stat_fuse_path(&storage.fuse(), b"/missing", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        assert!(fs.creation_modes.lock().unwrap().is_empty());
+        assert!(fs.synchronizations.lock().unwrap().is_empty());
+        assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 0);
+    }
+}
+
+#[test]
 fn invalid_output_modes_preserve_contents_and_do_not_create() {
     for mode in [0o10000, 0o100644, u32::MAX] {
         for flag in [FuseCreateFlag::Write, FuseCreateFlag::Append, FuseCreateFlag::WriteExclusive, FuseCreateFlag::AppendExclusive] {

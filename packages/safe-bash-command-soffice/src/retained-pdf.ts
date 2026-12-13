@@ -1595,7 +1595,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const finishWave = async () => {
         if (!wave) return;
         const {active, left, right, rise, paint} = wave;
-        await pdf.append(`ET\nq\n${paint} RG\n`);
+        const color = active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
+        await pdf.append(`ET\nq\n${color} RG\n`);
         await pdf.waveUnderline(left, right, y + rise, docxScript(active.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size, active.bold ?? heading, !!active.italic, active.fontFamily);
         await pdf.append(`Q\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
         wave = undefined;

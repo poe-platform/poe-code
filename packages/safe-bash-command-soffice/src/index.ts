@@ -661,6 +661,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       if (pdf && marker) {
         const value = labelUnderline && attribute(labelUnderline, "val");
         styles[0]!.underline = value === "words" ? 3 : value === "double" ? 2 : value === "wave" ? 4 : labelUnderline && [undefined, "single"].includes(value) ? 1 : 0;
+        styles[0]!.underlineColor = labelUnderline && styles[0]!.underline ? docxRunUnderlineColor(attribute(labelUnderline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(labelUnderline, name) !== undefined)) : undefined;
         styles[0]!.underlineTab = styles[0]!.underline === 1 || value === "double" || value === "wave";
       }
       const labelBold = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "b");
@@ -1725,7 +1726,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const finishWave = () => {
             if (!wave) return;
             const {style, left, right, size, rise, paint} = wave;
-            page.drawPath([...docxWaveUnderline(left, right, y + rise, size, style.bold, !!style.italic, style.fontFamily)], {stroke: paint, strokeWidth: 0.05});
+            const color = style.underlineColor;
+            page.drawPath([...docxWaveUnderline(left, right, y + rise, size, style.bold, !!style.italic, style.fontFamily)], {stroke: color ? rgb(parseInt(color.slice(0, 2), 16) / 255, parseInt(color.slice(2, 4), 16) / 255, parseInt(color.slice(4, 6), 16) / 255) : paint, strokeWidth: 0.05});
             wave = undefined;
           };
           const addWave = (style: typeof styles[number], left: number, right: number, size: number, rise: number, paint: ReturnType<typeof rgb>) => {

@@ -77,14 +77,14 @@ for (const route of routes) for (const name of ["plain", "paragraph", "level", "
   }
 });
 
-function document(suffix = "space", decoration = "single") {
+function document(suffix = "space", decoration = "single", color?: string) {
   const namespace = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-  const level = (index: number, underline: string) => `<w:lvl w:ilvl="${index}"><w:numFmt w:val="decimal"/><w:lvlText w:val="${index ? "%1.%2)" : "%1)"}"/><w:suff w:val="${suffix}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="28"/>${underline}</w:rPr></w:lvl>`;
+  const level = (index: number, underline: string) => `<w:lvl w:ilvl="${index}"><w:numFmt w:val="decimal"/><w:lvlText w:val="${index ? "%1.%2)" : "%1)"}"/><w:suff w:val="${suffix}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="28"/>${color === undefined ? "" : '<w:color w:val="FF0000"/>'}${underline}</w:rPr></w:lvl>`;
   const paragraph = (id: number, index = 0) => `<w:p><w:pPr><w:pStyle w:val="Child"/><w:numPr><w:numId w:val="${id}"/><w:ilvl w:val="${index}"/></w:numPr></w:pPr><w:r><w:rPr><w:u w:val="none"/></w:rPr><w:t>Body words wrap onto another line and END</w:t></w:r></w:p>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${namespace}><w:body>${paragraph(1)}${paragraph(1, 1)}${paragraph(1, 1)}${paragraph(1)}${paragraph(1, 1)}${paragraph(2)}${paragraph(3)}<w:sectPr><w:pgSz w:w="5760" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${namespace}><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:u w:val="single"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`),
-    "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1">${level(0, `<w:u w:val="${decoration}"/>`)}${level(1, decoration === "single" ? '<w:u/>' : `<w:u w:val="${decoration}"/>`)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="9"/></w:lvlOverride></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0">${level(0, '<w:u w:val="none"/>')}</w:lvlOverride></w:num><w:num w:numId="3"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0">${level(0, '')}</w:lvlOverride></w:num></w:numbering>`)
+    "word/styles.xml": encode(`<w:styles ${namespace}><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:u w:val="single"${color === undefined ? "" : ' w:color="00FF00"'}/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`),
+    "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1">${level(0, `<w:u w:val="${decoration}"${color ? ` w:color="${color}"` : ""}/>`)}${level(1, decoration === "single" && color === undefined ? '<w:u/>' : `<w:u w:val="${decoration}"${color ? ` w:color="${color}"` : ""}/>`)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="9"/></w:lvlOverride></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0">${level(0, '<w:u w:val="none"/>')}</w:lvlOverride></w:num><w:num w:numId="3"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0">${level(0, '')}</w:lvlOverride></w:num></w:numbering>`)
   });
 }
 
@@ -127,7 +127,7 @@ for (const decoration of ["single", "double", "words"]) for (const route of rout
 });
 
 for (const decoration of ["double", "words"]) for (const failure of ["input limit", "output limit", "cancel"] as const) it(`preserves ${decoration} underlined-list source and existing PDF on ${failure}`, async t => {
-  const input = document("space", decoration), previous = encode("saved PDF"), fs = createMemoryFuseFileSystem();
+  const input = document("space", decoration, "0000FF"), previous = encode("saved PDF"), fs = createMemoryFuseFileSystem();
   const controller = new AbortController(), reason = new Error("cancel numbering underline");
   let cancelled = false;
   if (failure === "cancel") {
@@ -187,4 +187,16 @@ for (const decoration of ["double", "words"]) for (const route of routes) for (c
     assert.ok(Math.abs(right - end!) < 0.15);
   }
   for (const stroke of strokes) assert.ok(recorded.strokes.some(([width, x, y, end]) => width === stroke[0] && Math.abs(y! - stroke[2]!) < 0.001 && stroke[1]! >= x! - 0.15 && stroke[3]! <= end! + 0.15), "no paint outside label and suffix");
+});
+
+for (const route of routes) for (const decoration of ["single", "double", "wave", "words"]) for (const suffix of ["space", "tab", "nothing"]) it(`keeps numbering ${decoration} underline paint independent with ${suffix} (${route})`, async () => {
+  const control = (await convert(document(suffix, decoration, ""), route)).getPage(0).evaluateDisplayList();
+  assert.ok(control.paths.length > 0, "omitted color retains the label underline");
+  for (const path of control.paths) assert.deepEqual(path.strokeColor ?? path.fillColor, {r: 1, g: 0, b: 0}, "omitted color follows red labels, not green paragraph underline");
+  for (const color of ["0000FF", "000000"]) {
+    const page = (await convert(document(suffix, decoration, color), route)).getPage(0).evaluateDisplayList();
+    assert.deepEqual(page.glyphs, control.glyphs, "color preserves glyphs, counters, wrapping and baselines");
+    assert.deepEqual(page.paths.map(path => [path.segments, path.strokeWidth]), control.paths.map(path => [path.segments, path.strokeWidth]), "color preserves decoration extents and level resets");
+    for (const path of page.paths) assert.deepEqual(path.strokeColor ?? path.fillColor, {r: 0, g: 0, b: color === "0000FF" ? 1 : 0});
+  }
 });

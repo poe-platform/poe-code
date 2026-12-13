@@ -139,6 +139,23 @@ node scripts/verify-safe-publication.mjs --package safe-js \
   --source <original-safe-js-40-character-commit>
 ```
 
+To verify all three libraries in one installed consumer, add an independently
+published SafeJS version and source to the matching SafeFS/Safe Bash check:
+
+```sh
+node scripts/verify-safe-publication.mjs \
+  --version <exact-safe-fs-and-bash-version> \
+  --source <safe-fs-and-bash-40-character-commit> \
+  --with-safe-js <exact-safe-js-version>@<safe-js-40-character-commit>
+```
+
+Each archive is checked against its own version, source and integrity; the
+`--source-ref` applies to all three. Ordinary npm and Bun resolution must produce
+one canonical SafeFS runtime. The combined check writes through SafeJS, reads
+and removes through Safe Bash, and checks both libraries against the same SafeFS
+instance in strict source and emitted-declaration consumers. A mismatched SafeJS
+filesystem dependency fails verification; the verifier never overrides its pin.
+
 This repeats the archive, provenance, fresh-install, import and Cloudflare
 artifact gates without publishing anything. npm first resolves a lockfile with
 `--package-lock-only`, then installs it with `npm ci` using a separate empty

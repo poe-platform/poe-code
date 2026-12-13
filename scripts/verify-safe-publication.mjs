@@ -264,15 +264,47 @@ try {
 }
 `;
 
-export async function verifyPublication({ package: selectedPackage = "safe-bash", version, source, sourceRef = "refs/heads/main", workDir, cloudflare = false, maxAttempts = 180, retryDelayMs = 10_000, timeoutMs = 2_400_000 }, {
+const combinedSmoke = importSmoke + `
+import { run, makeFsModule } from "@poe-platform/safe-js";
+const fs = safeFs.createMemoryFuseFileSystem();
+try {
+  const shell = new safeBash.Shell({ fs }).use(safeBash.standardCommands());
+  const result = await run('import * as fs from "fs"; await fs.writeFile("/shared", "SafeJS"); return await fs.readFile("/shared", "utf8");', {
+    modules: { fs: makeFsModule({ adapter: fs }) }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.returnValue, "SafeJS");
+  const read = await shell.exec("cat /shared");
+  assert.equal(read.exitCode, 0, read.stderr);
+  assert.equal(read.stdout, "SafeJS");
+  const removed = await shell.exec("rm /shared");
+  assert.equal(removed.exitCode, 0, removed.stderr);
+  await assert.rejects(safeFs.readFuseFile(fs, "/shared"), error => error instanceof safeFs.FsError && error.code === "ENOENT");
+} finally {
+  await fs.destroy();
+}
+`;
+
+export async function verifyPublication({ package: selectedPackage = "safe-bash", version, source, sourceRef = "refs/heads/main", withSafeJs, workDir, cloudflare = false, maxAttempts = 180, retryDelayMs = 10_000, timeoutMs = 2_400_000 }, {
   files = fs, fetch = globalThis.fetch, run = runCommand, sleep = delay, log = console.log
 } = {}) {
   if (selectedPackage !== "safe-bash" && selectedPackage !== "safe-js") throw new Error("Package must be safe-bash or safe-js");
   if (cloudflare && selectedPackage !== "safe-bash") throw new Error("Cloudflare verification requires the SafeFS/Safe Bash release");
-  const packageNames = (selectedPackage === "safe-js" ? ["safe-js"] : ["safe-fs", "safe-bash"]).map(name => `@poe-platform/${name}`);
-  const versionParts = typeof version === "string" ? version.split(".") : [];
-  if (versionParts.length !== 3 || versionParts.some(part => !Number.isSafeInteger(Number(part)) || Number(part) < 0 || String(Number(part)) !== part)) throw new Error("An exact stable version is required");
-  if (typeof source !== "string" || source.length !== 40 || [...source].some(character => !"0123456789abcdef".includes(character))) throw new Error("An exact source commit is required");
+  const releases = (selectedPackage === "safe-js" ? ["safe-js"] : ["safe-fs", "safe-bash"])
+    .map(name => ({ name: `@poe-platform/${name}`, version, source }));
+  if (withSafeJs !== undefined) {
+    if (selectedPackage !== "safe-bash" || typeof withSafeJs !== "string" || withSafeJs.split("@").length !== 2) {
+      throw new Error("withSafeJs requires the SafeFS/Safe Bash release and an exact version@source");
+    }
+    const [version, source] = withSafeJs.split("@");
+    releases.push({ name: "@poe-platform/safe-js", version, source });
+  }
+  for (const { version, source } of releases) {
+    const versionParts = typeof version === "string" ? version.split(".") : [];
+    if (versionParts.length !== 3 || versionParts.some(part => !Number.isSafeInteger(Number(part)) || Number(part) < 0 || String(Number(part)) !== part)) throw new Error("An exact stable version is required");
+    if (typeof source !== "string" || source.length !== 40 || [...source].some(character => !"0123456789abcdef".includes(character))) throw new Error("An exact source commit is required");
+  }
+  const description = releases.map(({ name, version, source }) => `${name}@${version} from ${source}`).join(" + ");
   if (typeof sourceRef !== "string" ||
       !(sourceRef.startsWith("refs/heads/") || sourceRef.startsWith("refs/tags/")) ||
       sourceRef.includes("..") || sourceRef.includes("@{") ||
@@ -292,8 +324,8 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
     let directory;
     try {
       signal.throwIfAborted();
-      log(`Verifying ${packageNames.join(" + ")} ${version} from ${source}, attempt ${attempt}/${maxAttempts}`);
-      for (const name of packageNames) {
+      log(`Verifying ${description}, attempt ${attempt}/${maxAttempts}`);
+      for (const { name, version, source } of releases) {
         const metadata = JSON.parse((await readRegistry(`${registry}/${encodeURIComponent(name)}/${version}`, { maxBytes: 1_048_576, signal }, fetch)).toString("utf8"));
         const identity = metadataIdentity(metadata, name, version);
         if (identities.has(name) && JSON.stringify(identities.get(name)) !== JSON.stringify(identity)) throw new Error(`${name}: public archive identity changed during propagation`);
@@ -328,7 +360,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
         `--registry=${registry}`];
       log("Resolving a public npm lockfile before a fresh-cache frozen installation");
       await run("npm", ["install", "--package-lock-only", "--save-exact", ...args,
-        `--cache=${path.join(directory, "resolution-cache")}`, ...packageNames.map(name => `${name}@${version}`)],
+        `--cache=${path.join(directory, "resolution-cache")}`, ...releases.map(({ name, version }) => `${name}@${version}`)],
         { cwd: consumer, env, signal, timeout: 120_000 });
       for (const installer of ["npm", "bun"]) {
         if (installer === "npm") {
@@ -350,7 +382,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
         await verifyInstalled(files, consumer, identities.values(), installer);
         const cloudflareGuest = cloudflare ? await verifyCloudflareArtifacts(files, path.join(consumer, "node_modules", "@poe-platform/safe-bash")) : undefined;
         await files.writeFile(path.join(consumer, "fuse-consumer.mjs"), await files.readFile(new URL("./fixtures/safe-fuse-consumer.mjs", import.meta.url)));
-        const smoke = (selectedPackage === "safe-js" ? safeJsSmoke : importSmoke) + '\nawait import("./fuse-consumer.mjs");';
+        const smoke = (withSafeJs ? combinedSmoke : selectedPackage === "safe-js" ? safeJsSmoke : importSmoke) + '\nawait import("./fuse-consumer.mjs");';
         await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--input-type=module", "--eval", smoke], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
         if (cloudflare) await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--input-type=module", "--eval", `
 import assert from "node:assert/strict";
@@ -371,6 +403,7 @@ import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 ${selectedPackage === "safe-js" ? 'import { makeFsModule } from "@poe-platform/safe-js";' : 'import { Shell } from "@poe-platform/safe-bash";'}
 export const fs = createMemoryFuseFileSystem();
 export const consumer = ${selectedPackage === "safe-js" ? "makeFsModule({ adapter: fs })" : "new Shell({ fs })"};
+${withSafeJs ? 'import { makeFsModule } from "@poe-platform/safe-js";\nexport const fsModule = makeFsModule({ adapter: fs });' : ""}
 `);
         await files.writeFile(path.join(consumer, "consumer.mts"), `
 import { fs, consumer } from "./types/producer.mjs";
@@ -379,6 +412,7 @@ ${selectedPackage === "safe-js" ? 'import { run } from "@poe-platform/safe-js";'
 const canonical: FuseFileSystem = fs;
 await readFuseFile(canonical, "/published");
 ${selectedPackage === "safe-js" ? 'await run("return 1", { modules: { fs: consumer } });' : 'const shell: Shell = consumer;\nawait shell.exec("pwd");\nnew Shell({ fs: canonical });'}
+${withSafeJs ? 'import { run, makeFsModule } from "@poe-platform/safe-js";\nimport { fsModule } from "./types/producer.mjs";\nawait run("return 1", { modules: { fs: fsModule } });\nmakeFsModule({ adapter: canonical });' : ""}
 `);
         await files.rm(path.join(consumer, "types"), { recursive: true, force: true });
         const compile = ["--permission", "--allow-fs-read=" + consumer, "--allow-fs-write=" + consumer,
@@ -391,7 +425,7 @@ ${selectedPackage === "safe-js" ? 'await run("return 1", { modules: { fs: consum
           { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
       }
       signal.throwIfAborted();
-      log(`Verified ${packageNames.join(" + ")} ${version} from ${source}: public archives, integrity, provenance source, fresh-cache npm ci and Bun frozen installation, Node and Bun imports and FUSE behavior, strict public types and emitted declarations`);
+      log(`Verified ${description}: public archives, integrity, provenance source, fresh-cache npm ci and Bun frozen installation, Node and Bun imports and FUSE behavior, strict public types and emitted declarations`);
       return;
     } catch (error) {
       lastFailure = String(error.stdout?.trim() || (error.message ?? error)).slice(0, 2_048);
@@ -412,9 +446,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       package: { type: "string", default: "safe-bash" },
       version: { type: "string" }, source: { type: "string" }, "source-ref": { type: "string", default: "refs/heads/main" }, "work-dir": { type: "string" },
       cloudflare: { type: "boolean", default: false },
+      "with-safe-js": { type: "string" },
       attempts: { type: "string", default: "180" }, "timeout-ms": { type: "string", default: "2400000" }
     } });
-    await verifyPublication({ package: values.package, version: values.version, source: values.source, sourceRef: values["source-ref"], cloudflare: values.cloudflare, workDir: values["work-dir"] ?? "out/safe-publication",
+    await verifyPublication({ package: values.package, version: values.version, source: values.source, sourceRef: values["source-ref"], withSafeJs: values["with-safe-js"], cloudflare: values.cloudflare, workDir: values["work-dir"] ?? "out/safe-publication",
       maxAttempts: Number(values.attempts), timeoutMs: Number(values["timeout-ms"]) });
   } catch (error) {
     console.error(String(error.message ?? error).slice(0, 4_096));

@@ -22,6 +22,8 @@ const archive = Buffer.from("the exact published archive");
 const digest = createHash("sha512").update(archive).digest();
 const integrity = `sha512-${digest.toString("base64")}`;
 const names = ["safe-fs", "safe-bash"].map(name => `@poe-platform/${name}`);
+const safeJsVersion = "1.0.107";
+const safeJsSource = "ce653e7789d6e8ab83e9d76c277fc750ba6b4d46";
 
   async function artifacts(files = createFsFromVolume(new Volume()).promises, root = "/consumer/node_modules/@poe-platform/safe-bash") {
     const adapter = "dist/node_modules/@poe-code/safe-playwright-cloudflare";
@@ -83,30 +85,35 @@ describe("published Cloudflare artifacts", () => {
   });
 });
 
-function fixture(cloudflare = false, selectedPackage = "safe-bash") {
+function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs = false) {
   const names = selectedPackage === "safe-js" ? ["@poe-platform/safe-js"] : ["@poe-platform/safe-fs", "@poe-platform/safe-bash"];
+  if (withSafeJs) names.push("@poe-platform/safe-js");
   const fixturePath = fileURLToPath(new URL("./fixtures/safe-fuse-consumer.mjs", import.meta.url));
   const files = createFsFromVolume(Volume.fromJSON({ [fixturePath]: readFileSync(fixturePath, "utf8") })).promises;
-  const metadata = names.map(name => ({
-    name, version,
-    repository: { type: "git", url: `git+${repository}.git`, directory: `packages/${name.split("/")[1]}` },
-    dist: {
-      tarball: `${registry}/${name}/-/${name.split("/")[1]}-${version}.tgz`,
-      integrity,
-      attestations: { url: `${registry}/-/npm/v1/attestations/${encodeURIComponent(name)}@${version}` }
-    }
-  }));
-  const statements = names.map(name => ({
+  const metadata = names.map(name => {
+    const releaseVersion = withSafeJs && name === "@poe-platform/safe-js" ? safeJsVersion : version;
+    return {
+      name, version: releaseVersion,
+      repository: { type: "git", url: `git+${repository}.git`, directory: `packages/${name.split("/")[1]}` },
+      dist: {
+        tarball: `${registry}/${name}/-/${name.split("/")[1]}-${releaseVersion}.tgz`,
+        integrity,
+        attestations: { url: `${registry}/-/npm/v1/attestations/${encodeURIComponent(name)}@${releaseVersion}` }
+      }
+    };
+  });
+  const metadataUrls = metadata.map(({ name, version }) => `${registry}/${encodeURIComponent(name)}/${version}`);
+  const statements = metadata.map(({ name, version }) => ({
     _type: "https://in-toto.io/Statement/v1",
     subject: [{ name: `pkg:npm/${name.replace("@", "%40")}@${version}`, digest: { sha512: digest.toString("hex") } }],
     predicateType: "https://slsa.dev/provenance/v1",
     predicate: { buildDefinition: {
       externalParameters: { workflow: { repository, path: ".github/workflows/release-safe.yml", ref: "refs/heads/main" } },
-      resolvedDependencies: [{ uri: `git+${repository}@refs/heads/main`, digest: { gitCommit: source } }]
+      resolvedDependencies: [{ uri: `git+${repository}@refs/heads/main`, digest: { gitCommit: withSafeJs && name === "@poe-platform/safe-js" ? safeJsSource : source } }]
     } }
   }));
   const fetch = vi.fn(async (url: string, _options?: RequestInit) => {
-    const index = names.findIndex(name => url === `${registry}/${encodeURIComponent(name)}/${version}`);
+    const index = metadataUrls.indexOf(url);
     if (index !== -1) return Response.json(metadata[index]);
     const provenanceIndex = metadata.findIndex(item => url === item.dist.attestations.url);
     if (provenanceIndex !== -1) return Response.json({ attestations: [{
@@ -118,7 +125,7 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash") {
   });
   const run = vi.fn(async (command: string, args: string[], options: { cwd: string; env: Record<string, string>; timeout: number }) => {
     if (command !== "npm" && !(command === "bun" && args[0] === "install")) return;
-    const packages: Record<string, unknown> = { "": { dependencies: Object.fromEntries(names.map(name => [name, version])) } };
+    const packages: Record<string, unknown> = { "": { dependencies: Object.fromEntries(metadata.map(({ name, version }) => [name, version])) } };
     for (const item of metadata) {
       packages[`node_modules/${item.name}`] = { version: item.version, resolved: item.dist.tarball, integrity: item.dist.integrity };
     }
@@ -154,13 +161,97 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash") {
   const sleep = vi.fn(async () => {});
   const log = vi.fn();
   return { metadata, statements, files, fetch, run, sleep, log,
-    verify: (overrides = {}) => verifyPublication({ package: selectedPackage, version, source, workDir: "/out", maxAttempts: 2, retryDelayMs: 1, ...overrides }, {
+    verify: (overrides = {}) => verifyPublication({ package: selectedPackage, version, source, withSafeJs: withSafeJs ? `${safeJsVersion}@${safeJsSource}` : undefined, workDir: "/out", maxAttempts: 2, retryDelayMs: 1, ...overrides }, {
       files: files as unknown as typeof import("node:fs/promises"), fetch, run,
       sleep: sleep as unknown as typeof import("node:timers/promises").setTimeout, log
     }) };
 }
 
 describe("public safe-package verification", () => {
+  it("verifies independently versioned SafeJS alongside the matching SafeFS/Bash pair", async () => {
+    const context = fixture(false, "safe-bash", true);
+    const execute = context.run.getMockImplementation()!;
+    const checked: string[] = [];
+    context.run.mockImplementation(async (command, args, options) => {
+      await execute(command, args, options);
+      if (args.includes("--package-lock-only")) {
+        expect(args).toContain(`@poe-platform/safe-js@${safeJsVersion}`);
+      }
+      if (args.includes("--eval")) {
+        expect(args.at(-1)).toContain('from "@poe-platform/safe-js"');
+        expect(args.at(-1)).toContain("new safeBash.Shell({ fs })");
+        expect(args.at(-1)).toContain("makeFsModule({ adapter: fs })");
+        checked.push(command === "bun" ? "bun" : "node");
+      }
+      if (args.at(-1) === "producer.mts") {
+        const text = await context.files.readFile(join(options.cwd, "producer.mts"), "utf8");
+        expect(text).toContain("new Shell({ fs })");
+        expect(text).toContain("export const fsModule = makeFsModule({ adapter: fs })");
+      }
+      if (args.at(-1) === "consumer.mts") {
+        const text = await context.files.readFile(join(options.cwd, "consumer.mts"), "utf8");
+        expect(text).toContain('import { fsModule } from "./types/producer.mjs"');
+        expect(text).toContain("modules: { fs: fsModule }");
+      }
+    });
+    await context.verify({ maxAttempts: 1 });
+    expect(checked).toEqual(["node", "bun", "node", "bun"]);
+    expect(context.fetch).toHaveBeenCalledWith(`${registry}/${encodeURIComponent("@poe-platform/safe-js")}/${safeJsVersion}`, expect.anything());
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it("rejects a combined SafeJS release whose provenance matches only the Bash source", async () => {
+    const context = fixture(false, "safe-bash", true);
+    context.statements[2].predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit = source;
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("provenance");
+    expect(context.run).not.toHaveBeenCalled();
+  });
+
+  it.each(["runtime", "producer.mts", "consumer.mts"])("rejects combined %s failures and cleans the installed consumer", async stage => {
+    const context = fixture(false, "safe-bash", true);
+    const execute = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await execute(command, args, options);
+      if (stage === "runtime" ? args.includes("--eval") : args.at(-1) === stage) {
+        throw new Error("Combined filesystem contract failed");
+      }
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Combined filesystem contract failed");
+    expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it.each([
+    "", safeJsVersion, `${safeJsVersion}@main`, `latest@${safeJsSource}`,
+    `${safeJsVersion}@${safeJsSource}@extra`
+  ])("rejects a non-exact combined SafeJS selection %s before accessing the registry", async withSafeJs => {
+    const context = fixture();
+    await expect(context.verify({ withSafeJs })).rejects.toThrow();
+    expect(context.fetch).not.toHaveBeenCalled();
+    expect(context.run).not.toHaveBeenCalled();
+  });
+
+  it("does not combine SafeJS with another SafeJS release", async () => {
+    const context = fixture(false, "safe-js");
+    await expect(context.verify({ withSafeJs: `${safeJsVersion}@${safeJsSource}` })).rejects.toThrow("requires the SafeFS/Safe Bash release");
+    expect(context.fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(["npm", "bun"])("rejects duplicate SafeFS brought by SafeJS into the combined %s install", async installer => {
+    const context = fixture(false, "safe-bash", true);
+    const execute = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await execute(command, args, options);
+      if (command === installer && (args[0] === "ci" || args.includes("--frozen-lockfile"))) {
+        const directory = join(options.cwd, "node_modules/@poe-platform/safe-js/node_modules/@poe-platform/safe-fs");
+        await context.files.mkdir(directory, { recursive: true });
+        await context.files.writeFile(join(directory, "package.json"), JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.71" }));
+      }
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Duplicate SafeFS runtime");
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
   it("reports installed compiler diagnostics when verification fails", async () => {
     const context = fixture();
     const install = context.run.getMockImplementation()!;

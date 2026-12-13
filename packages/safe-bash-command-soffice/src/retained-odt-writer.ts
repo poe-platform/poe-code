@@ -128,6 +128,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
                 (active.fontFamily ? ` fo:font-family="${escape(active.sourceFontFamily ?? (active.fontFamily === "Courier" ? "Liberation Mono" : active.fontFamily === "Times-Roman" ? "Liberation Serif" : active.fontFamily === "Helvetica" ? "Liberation Sans" : active.fontFamily))}"` : "") +
                 (size ? ` fo:font-size="${size}pt"` : "") + (active.color ? ` fo:color="#${active.color}"` : "") +
                 (active.highlight ? ' fo:background-color="#FFFF00"' : "") + (active.underline ? ` style:text-underline-style="${active.underline === 4 ? "wave" : active.underline === 5 ? "dotted" : active.underline === 6 ? "dash" : "solid"}" style:text-underline-type="${active.underline === 2 ? "double" : "single"}"` : "") +
+                (active.underline === 3 ? ' style:text-underline-mode="skip-white-space"' : "") +
                 (active.strike ? ' style:text-line-through-style="solid"' + (active.strike === "double" ? ' style:text-line-through-type="double"' : "") : "") + (active.smallCaps ? ' fo:font-variant="small-caps"' : "") +
                 (active.verticalAlign || repeatedEndnote ? ` style:text-position="${repeatedEndnote || active.verticalAlign === "superscript" ? "super" : "sub"} 58%"` : "");
               const name = await style("text", `<style:text-properties ${properties}/>`);

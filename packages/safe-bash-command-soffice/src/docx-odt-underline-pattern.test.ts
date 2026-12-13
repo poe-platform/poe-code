@@ -42,8 +42,8 @@ function inspect(output: Uint8Array) {
 }
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM ODT properties for these
-// unchanged DOCX inputs: dotted/dash/wave, solid single/double, and no underline.
-for (const [name, expected] of [["dotted", "dotted"], ["dash", "dash"], ["wave", "wave"], ["single", "solid"], ["double", "solid"], ["plain", "none"]] as const)
+// unchanged DOCX inputs: dotted/dash/wave, solid single/double, word-only, and no underline.
+for (const [name, expected] of [["words", "solid"], ["dotted", "dotted"], ["dash", "dash"], ["wave", "wave"], ["single", "solid"], ["double", "solid"], ["plain", "none"]] as const)
 it(`preserves the supplied ${name} underline in ODT`, async () => {
   const input = fixture(name), original = input.slice(), files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
@@ -54,14 +54,15 @@ it(`preserves the supplied ${name} underline in ODT`, async () => {
   assert.ok(runs.length);
   for (const run of runs) {
     assert.equal(run.underline, expected);
+    assert.equal(attr(run.properties, "text-underline-mode"), name === "words" ? "skip-white-space" : undefined);
     assert.equal(run.type, name === "plain" ? undefined : name === "double" ? "double" : "single");
     assert.equal(attr(run.properties, "font-size"), "12pt");
     assert.equal(attr(run.properties, "font-family"), "Arial");
   }
 });
 
-for (const route of ["file", "command"] as const) it(`preserves dotted underline through the ${route} route`, async () => {
-  const fs = createMemoryFuseFileSystem(), input = fixture("dotted"), original = input.slice();
+for (const route of ["file", "command"] as const) it(`preserves word-only underline through the ${route} route`, async () => {
+  const fs = createMemoryFuseFileSystem(), input = fixture("words"), original = input.slice();
   await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", encode("previous"));
   const args = ["--headless", "--convert-to", "odt:writer8", "/source.docx"];
   const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(decode(bytes));}};
@@ -70,20 +71,20 @@ for (const route of ["file", "command"] as const) it(`preserves dotted underline
   });
   assert.equal(result.exitCode, 0);
   assert.deepEqual(await readFuseFile(fs, "/source.docx"), original);
-  assert.deepEqual(inspect(await readFuseFile(fs, "/source.odt")).map(({text, underline}) => ({text, underline})), [{text: "Mix Ab12 Word", underline: "dotted"}]);
+  assert.deepEqual(inspect(await readFuseFile(fs, "/source.odt")).map(({text, underline, properties}) => ({text, underline, mode: attr(properties, "text-underline-mode")})), [{text: "Mix Ab12 Word", underline: "solid", mode: "skip-white-space"}]);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
 });
 
 it("keeps underline patterns within mixed runs and streamed table-cell text", async () => {
-  const label = "café ".repeat(4000);
-  const cases = [["Before ", "none"], [label, "wave"], ["Dots", "dotted"], ["Dashes", "dash"], [" After", "none"]] as const;
+  const label = " café  🙂 ".repeat(2000);
+  const cases = [["Before ", "none"], [label, "words"], ["Waves", "wave"], ["Dots", "dotted"], ["Dashes", "dash"], [" After", "none"]] as const;
   const input = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tr><w:tc><w:p>${cases.map(([text, underline]) => `<w:r><w:rPr><w:u w:val="${underline}"/><w:b/><w:i/><w:color w:val="123456"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("")}</w:p></w:tc></w:tr></w:tbl></w:body></w:document>`)});
   const original = input.slice(), files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(input, original);
   const runs = inspect(files.get("/source.odt")!);
-  assert.deepEqual(runs.map(({text, underline}) => [text, underline]), cases);
+  assert.deepEqual(runs.map(({text, underline, properties}) => [text, attr(properties, "text-underline-mode") === "skip-white-space" ? "words" : underline]), cases);
   for (const run of runs) {
     for (const [name, value] of [["font-weight", "bold"], ["font-style", "italic"], ["color", "#123456"]]) assert.equal(attr(run.properties, name!), value);
   }
@@ -91,7 +92,7 @@ it("keeps underline patterns within mixed runs and streamed table-cell text", as
 
 for (const mode of ["input limit", "output limit", "cancel"] as const) it(`preserves underlined input and output sentinel on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = fixture("dotted"), saved = encode("previous");
+  const input = fixture("words"), saved = encode("previous");
   await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", saved);
   const filesystem = new Proxy(fs, {get(target, key) {
     if (key === "publish" && mode === "cancel") return async (...args: Parameters<NonNullable<typeof fs.publish>>) => {controller.abort(failure); return target.publish!(...args);};

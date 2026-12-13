@@ -182,7 +182,8 @@ export async function writeStoredRecord(
 ): Promise<number> {
   signal?.throwIfAborted();
   let length = encodeSmall(value, storage, first.subarray(16)), work = 0;
-  if (!length) for (const bytes of encode(value, storage, first.subarray(16))) {
+  // Streaming yields reuse their scratch; keep it separate from accumulated bytes.
+  if (!length) for (const bytes of encode(value, storage)) {
     // Resolved capability promises alone do not let abort timers run.
     work += bytes.length;
     if (work >= 65536) { await new Promise<void>(resolve => setTimeout(resolve, 0)); work = 0; }

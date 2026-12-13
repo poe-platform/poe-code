@@ -363,3 +363,69 @@ it("falls back from bounded capture recursion without losing fields", async () =
   const position = await writeStoredRecord(storage, input);
   expect((await readStoredRecord(storage, position)).value).toEqual(input);
 });
+
+
+it.each([...Array.from({ length: 21 }, (_, i) => 4060 + i), 4096])(
+  "round trips compact arrays at the first capture boundary (%i elements)", async length => {
+    const storage = backing(length + 32);
+    const value = Array(length).fill(0);
+    const position = await writeStoredRecord(storage, value);
+    expect((await readStoredRecord(storage, position)).value).toEqual(value);
+  }
+);
+
+
+it.each([null, true, 0, 1, -42, -0, 0.5, "glyph", "\ud800tail", new Uint8Array([0, 255]), { value: [false, 1] }])(
+  "preserves byte-buffer boundaries before %j", async tail => {
+    for (let length = 4038; length <= 4072; length++) {
+      const storage = backing(16384);
+      // Reads may borrow one page and invalidate it on the next read.
+      const read = storage.read, borrowed = new Uint8Array(4096);
+      storage.read = async (...args) => {
+        borrowed.fill(255);
+        const bytes = await read(...args);
+        borrowed.set(bytes);
+        return borrowed.subarray(0, bytes.length);
+      };
+      const input = [new Uint8Array(length).fill(123), tail, { storage }];
+      const position = await writeStoredRecord(storage, input, 42);
+      const decoded = await readStoredRecord<unknown[]>(storage, position);
+      expect(decoded).toEqual({ value: input, next: 42 });
+      expect((decoded.value[2] as { storage: PdfPixelStorage }).storage).toBe(storage);
+      // Force the replay path and compare exact bytes, including the header.
+      const streamed = await writeStoredRecord(storage, input, 42, undefined, new Uint8Array(2048));
+      const header = await read(position, 16);
+      const size = new DataView(header.buffer, header.byteOffset, header.byteLength).getFloat64(8, true) + 16;
+      for (let at = 0; at < size; at += 4096) {
+        const count = Math.min(4096, size - at);
+        expect(await read(position + at, count)).toEqual(await read(streamed + at, count));
+      }
+    }
+  }
+);
+
+it("bounds fallback scratch independently of capture size", async () => {
+  const storage = backing(131072), input = new Uint8Array(65536), native = Uint8Array;
+  const allocations: number[] = [];
+  vi.stubGlobal("Uint8Array", new Proxy(native, { construct(target, args) {
+    if (typeof args[0] === "number") allocations.push(args[0]);
+    return Reflect.construct(target, args);
+  } }));
+  let position: number;
+  try {
+    position = await writeStoredRecord(storage, input);
+    expect(Math.max(...allocations)).toBeLessThanOrEqual(4096);
+    expect(allocations.reduce((sum, size) => sum + size, 0)).toBeLessThanOrEqual(3 * 4096);
+  } finally { vi.unstubAllGlobals(); }
+  expect((await readStoredRecord(storage, position!)).value).toEqual(input);
+});
+
+it("does not write past a rejected capture quota and can reuse its scratch afterward", async () => {
+  const storage = backing(4096), first = new Uint8Array(4096);
+  const write = vi.spyOn(storage, "write");
+  await expect(writeStoredRecord(storage, new Uint8Array(4096), -1, undefined, first)).rejects.toThrow("Expanded capture payload");
+  expect(write).not.toHaveBeenCalled();
+  const value = Array(4064).fill(0);
+  const position = await writeStoredRecord(storage, value, -1, undefined, first);
+  expect((await readStoredRecord(storage, position)).value).toEqual(value);
+});

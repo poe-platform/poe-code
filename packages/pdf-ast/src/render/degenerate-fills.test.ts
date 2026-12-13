@@ -69,7 +69,7 @@ it("keeps compound fills identical in synchronous and asynchronous windows", asy
   expect(streamed.data.some(value => value === 223)).toBe(true);
 });
 
-it("stops subdividing curves once a subpath cannot be axis-aligned and collapsed", () => {
+it("subdivides curves once for both ordinary and collapsed fill coverage", () => {
   const page = PdfDocument.create().addPage([32, 32]);
   page.setRawContentStream("0 g 2 2 m 2 10 l 10 10 l 14 14 18 8 24 2 c h 3 27 m 9 27 15 27 21 27 c h f");
   const flatten = vi.spyOn(cubic, "flattenCubicPoints");
@@ -78,6 +78,6 @@ it("stops subdividing curves once a subpath cannot be axis-aligned and collapsed
     // The following subpath still needs collapsed coverage after the ordinary curve.
     expect(bitmap.data[(5 * 32 + 12) * 4]).toBe(223);
     expect(bitmap.data[(4 * 32 + 12) * 4]).toBe(255);
-    expect(flatten).toHaveBeenCalledTimes(3);
+    expect(flatten).toHaveBeenCalledTimes(2);
   } finally { flatten.mockRestore(); }
 });

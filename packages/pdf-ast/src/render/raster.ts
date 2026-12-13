@@ -664,22 +664,31 @@ function *projectStrokeSubpaths(segments: readonly PdfPathSegment[], pageHeight:
 
 /** Replayable fill geometry. Only the current segment and cubic subdivision
  * stack are resident; each scanline can traverse edges without a path copy. */
-function screenFillEdges(segments: readonly PdfPathSegment[], toScreen: (x: number, y: number) => StrokePoint, stored?: PdfStoredPath, input?: RasterImageInput, degenerateOnly = false): Iterable<Edge | undefined> {
+function screenFillEdges(segments: readonly PdfPathSegment[], toScreen: (x: number, y: number) => StrokePoint, stored?: PdfStoredPath, input?: RasterImageInput, degenerateOnly = false, collapsed?: Edge[]): Iterable<Edge | undefined> {
   return { *[Symbol.iterator]() {
     let current: StrokePoint = [0, 0], first: StrokePoint | undefined;
     let points = 0;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, work = 0;
     function* edge(a: StrokePoint, b: StrokePoint): Generator<Edge | undefined> {
-      if (!degenerateOnly) { yield { x0: a[0], y0: a[1], x1: b[0], y1: b[1] }; return; }
-      if (++work % 16384 === 0) yield;
-      minX = Math.min(minX, a[0], b[0]); maxX = Math.max(maxX, a[0], b[0]);
-      minY = Math.min(minY, a[1], b[1]); maxY = Math.max(maxY, a[1], b[1]);
+      if (degenerateOnly || collapsed) {
+        if (++work % 16384 === 0) yield;
+        // Once a subpath spans both axes it cannot become collapsed later.
+        if (!(minX < maxX && minY < maxY)) {
+          minX = Math.min(minX, a[0], b[0]); maxX = Math.max(maxX, a[0], b[0]);
+          minY = Math.min(minY, a[1], b[1]); maxY = Math.max(maxY, a[1], b[1]);
+        }
+      }
+      if (!degenerateOnly) yield { x0: a[0], y0: a[1], x1: b[0], y1: b[1] };
     }
     function* finish(): Generator<Edge> {
       // Only axis-aligned collapsed subpaths need minimum coverage here.
       // Sloping edges already participate in the scanline crossing algorithm.
-      if (degenerateOnly && ((minX === maxX && minY < maxY) || (minY === maxY && minX < maxX))) {
-        yield { x0: minX, y0: minY, x1: maxX, y1: maxY };
+      if ((minX === maxX && minY < maxY) || (minY === maxY && minX < maxX)) {
+        const edge = { x0: minX, y0: minY, x1: maxX, y1: maxY };
+        if (degenerateOnly) yield edge;
+        // Match the existing small-edge cache limit. The extra entry marks
+        // overflow; complex paths retain the bounded replay route.
+        else if (collapsed && collapsed.length <= 128) collapsed.push(edge);
       }
       minX = minY = Infinity; maxX = maxY = -Infinity;
     }
@@ -1490,11 +1499,12 @@ function *renderDisplayListLayerSteps(
     }
     let operation = original.kind === "glyph" ? { kind: "path" as const, value: glyphPaint(original.value) } : original;
     let fillEdges: Iterable<Edge | undefined> | undefined;
+    const collapsed: Edge[] = [];
     let outlineEdges: Iterable<Edge | undefined> | undefined;
     const strokeMode = options.thinLineMode === "shape" ? "none" : options.thinLineMode;
     if (operation.kind === "path") {
       const path = operation.value;
-      if (path.fillColor) fillEdges = yield* cacheEdgesSteps(screenFillEdges(path.segments, toScreen, path.storedSegments, images), path.storedSegments?.storage, images);
+      if (path.fillColor) fillEdges = yield* cacheEdgesSteps(screenFillEdges(path.segments, toScreen, path.storedSegments, images, false, collapsed), path.storedSegments?.storage, images);
       if (path.strokeColor) outlineEdges = yield* cacheEdgesSteps(strokeEdges(strokeContourPoints(path, displayList.height, scale, originX, originY, offsetX, offsetY, images, strokeMode)), path.storedSegments?.storage, images);
       if ((!fillEdges || Array.isArray(fillEdges)) && (!outlineEdges || Array.isArray(outlineEdges))) {
         // Cull using actual fill and stroke outlines, including caps and joins,
@@ -1589,7 +1599,7 @@ function *renderDisplayListLayerSteps(
         const edges = fillEdges!;
         const clipScreen: [number, number, number, number] | undefined = path.clipRect ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scale - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scale - offsetY] : undefined;
         (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, transferColor(options.cairoSolidColors ? cairoColor(path.fillColor) : path.fillColor, path.transferMaps), shapeOnly ? 1 : path.fillAlpha ?? 1, path.fillRule ?? "nonzero", clipScreen, (original.kind === "glyph" ? aaTxt : aaVec), path.blendMode, clipMask, groupAlpha, undefined, undefined,
-          screenFillEdges(path.segments, toScreen, path.storedSegments, images, true), original.kind === "glyph" && !aaTxt));
+          Array.isArray(edges) && collapsed.length <= 128 ? collapsed : screenFillEdges(path.segments, toScreen, path.storedSegments, images, true), original.kind === "glyph" && !aaTxt));
       }
       if (path.strokeColor) {
         const strokeAlpha = shapeOnly ? 1 : path.strokeAlpha ?? 1;

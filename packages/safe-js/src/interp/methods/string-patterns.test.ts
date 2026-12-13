@@ -1,4 +1,3 @@
-import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { run } from "../../core.js";
 import { Budget } from "../budget.js";
@@ -10,33 +9,51 @@ import { nextRegExpIterator } from "./regexp-iterator.js";
 
 const methods = ["search", "match", "matchAll"] as const;
 
+// Expected values recorded with Node.js 26.15.0 (V8 14.6.202.34-node.58).
 describe.each(methods)("String.%s pattern construction", method => {
   it.each([
-    "'t'", "'[a-z]+'", "'(t)(x)?'", "'missing'", "''", "undefined", "null",
-    "123", "true", "false", "['t']", "[]",
-    "{toString(){seen.push('string');return 't'}}",
-    "{toString(){seen.push('string');return {}},valueOf(){seen.push('value');return 't'}}",
-    "Object.create({toString(){seen.push('inherited');return 't'}})",
-    "{toString:7,valueOf(){seen.push('value');return 't'}}",
-    "{async toString(){seen.push('string');return 'ignored'},valueOf(){seen.push('value');return 't'}}",
-    "{toString(){throw marker}}", "{toString(){return {}},valueOf(){return {}}}", "'['"
-  ])("matches native pattern input %s", async pattern => {
+    ["'t'", {search: [2, []], match: [[["t"], 2, " Otter 123 null true false "], []], matchAll: [[[["t"], 2, " Otter 123 null true false "], [["t"], 3, " Otter 123 null true false "], [["t"], 16, " Otter 123 null true false "]], []]}],
+    ["'[a-z]+'", {search: [2, []], match: [[["tter"], 2, " Otter 123 null true false "], []], matchAll: [[[["tter"], 2, " Otter 123 null true false "], [["null"], 11, " Otter 123 null true false "], [["true"], 16, " Otter 123 null true false "], [["false"], 21, " Otter 123 null true false "]], []]}],
+    ["'(t)(x)?'", {search: [2, []], match: [[["t", "t", undefined], 2, " Otter 123 null true false "], []], matchAll: [[[["t", "t", undefined], 2, " Otter 123 null true false "], [["t", "t", undefined], 3, " Otter 123 null true false "], [["t", "t", undefined], 16, " Otter 123 null true false "]], []]}],
+    ["'missing'", {search: [-1, []], match: [null, []], matchAll: [[], []]}],
+    ["''", {search: [0, []], match: [[[""], 0, " Otter 123 null true false "], []], matchAll: [[[[""], 0, " Otter 123 null true false "], [[""], 1, " Otter 123 null true false "], [[""], 2, " Otter 123 null true false "], [[""], 3, " Otter 123 null true false "], [[""], 4, " Otter 123 null true false "], [[""], 5, " Otter 123 null true false "], [[""], 6, " Otter 123 null true false "], [[""], 7, " Otter 123 null true false "], [[""], 8, " Otter 123 null true false "], [[""], 9, " Otter 123 null true false "], [[""], 10, " Otter 123 null true false "], [[""], 11, " Otter 123 null true false "], [[""], 12, " Otter 123 null true false "], [[""], 13, " Otter 123 null true false "], [[""], 14, " Otter 123 null true false "], [[""], 15, " Otter 123 null true false "], [[""], 16, " Otter 123 null true false "], [[""], 17, " Otter 123 null true false "], [[""], 18, " Otter 123 null true false "], [[""], 19, " Otter 123 null true false "], [[""], 20, " Otter 123 null true false "], [[""], 21, " Otter 123 null true false "], [[""], 22, " Otter 123 null true false "], [[""], 23, " Otter 123 null true false "], [[""], 24, " Otter 123 null true false "], [[""], 25, " Otter 123 null true false "], [[""], 26, " Otter 123 null true false "], [[""], 27, " Otter 123 null true false "]], []]}],
+    ["undefined", {search: [0, []], match: [[[""], 0, " Otter 123 null true false "], []], matchAll: [[[[""], 0, " Otter 123 null true false "], [[""], 1, " Otter 123 null true false "], [[""], 2, " Otter 123 null true false "], [[""], 3, " Otter 123 null true false "], [[""], 4, " Otter 123 null true false "], [[""], 5, " Otter 123 null true false "], [[""], 6, " Otter 123 null true false "], [[""], 7, " Otter 123 null true false "], [[""], 8, " Otter 123 null true false "], [[""], 9, " Otter 123 null true false "], [[""], 10, " Otter 123 null true false "], [[""], 11, " Otter 123 null true false "], [[""], 12, " Otter 123 null true false "], [[""], 13, " Otter 123 null true false "], [[""], 14, " Otter 123 null true false "], [[""], 15, " Otter 123 null true false "], [[""], 16, " Otter 123 null true false "], [[""], 17, " Otter 123 null true false "], [[""], 18, " Otter 123 null true false "], [[""], 19, " Otter 123 null true false "], [[""], 20, " Otter 123 null true false "], [[""], 21, " Otter 123 null true false "], [[""], 22, " Otter 123 null true false "], [[""], 23, " Otter 123 null true false "], [[""], 24, " Otter 123 null true false "], [[""], 25, " Otter 123 null true false "], [[""], 26, " Otter 123 null true false "], [[""], 27, " Otter 123 null true false "]], []]}],
+    ["null", {search: [11, []], match: [[["null"], 11, " Otter 123 null true false "], []], matchAll: [[[["null"], 11, " Otter 123 null true false "]], []]}],
+    ["123", {search: [7, []], match: [[["123"], 7, " Otter 123 null true false "], []], matchAll: [[[["123"], 7, " Otter 123 null true false "]], []]}],
+    ["true", {search: [16, []], match: [[["true"], 16, " Otter 123 null true false "], []], matchAll: [[[["true"], 16, " Otter 123 null true false "]], []]}],
+    ["false", {search: [21, []], match: [[["false"], 21, " Otter 123 null true false "], []], matchAll: [[[["false"], 21, " Otter 123 null true false "]], []]}],
+    ["['t']", {search: [2, []], match: [[["t"], 2, " Otter 123 null true false "], []], matchAll: [[[["t"], 2, " Otter 123 null true false "], [["t"], 3, " Otter 123 null true false "], [["t"], 16, " Otter 123 null true false "]], []]}],
+    ["[]", {search: [0, []], match: [[[""], 0, " Otter 123 null true false "], []], matchAll: [[[[""], 0, " Otter 123 null true false "], [[""], 1, " Otter 123 null true false "], [[""], 2, " Otter 123 null true false "], [[""], 3, " Otter 123 null true false "], [[""], 4, " Otter 123 null true false "], [[""], 5, " Otter 123 null true false "], [[""], 6, " Otter 123 null true false "], [[""], 7, " Otter 123 null true false "], [[""], 8, " Otter 123 null true false "], [[""], 9, " Otter 123 null true false "], [[""], 10, " Otter 123 null true false "], [[""], 11, " Otter 123 null true false "], [[""], 12, " Otter 123 null true false "], [[""], 13, " Otter 123 null true false "], [[""], 14, " Otter 123 null true false "], [[""], 15, " Otter 123 null true false "], [[""], 16, " Otter 123 null true false "], [[""], 17, " Otter 123 null true false "], [[""], 18, " Otter 123 null true false "], [[""], 19, " Otter 123 null true false "], [[""], 20, " Otter 123 null true false "], [[""], 21, " Otter 123 null true false "], [[""], 22, " Otter 123 null true false "], [[""], 23, " Otter 123 null true false "], [[""], 24, " Otter 123 null true false "], [[""], 25, " Otter 123 null true false "], [[""], 26, " Otter 123 null true false "], [[""], 27, " Otter 123 null true false "]], []]}],
+    ["{toString(){seen.push('string');return 't'}}", {search: [2, ["string"]], match: [[["t"], 2, " Otter 123 null true false "], ["string"]], matchAll: [[[["t"], 2, " Otter 123 null true false "], [["t"], 3, " Otter 123 null true false "], [["t"], 16, " Otter 123 null true false "]], ["string"]]}],
+    ["{toString(){seen.push('string');return {}},valueOf(){seen.push('value');return 't'}}", {search: [2, ["string", "value"]], match: [[["t"], 2, " Otter 123 null true false "], ["string", "value"]], matchAll: [[[["t"], 2, " Otter 123 null true false "], [["t"], 3, " Otter 123 null true false "], [["t"], 16, " Otter 123 null true false "]], ["string", "value"]]}],
+    ["Object.create({toString(){seen.push('inherited');return 't'}})", {search: [2, ["inherited"]], match: [[["t"], 2, " Otter 123 null true false "], ["inherited"]], matchAll: [[[["t"], 2, " Otter 123 null true false "], [["t"], 3, " Otter 123 null true false "], [["t"], 16, " Otter 123 null true false "]], ["inherited"]]}],
+    ["{toString:7,valueOf(){seen.push('value');return 't'}}", {search: [2, ["value"]], match: [[["t"], 2, " Otter 123 null true false "], ["value"]], matchAll: [[[["t"], 2, " Otter 123 null true false "], [["t"], 3, " Otter 123 null true false "], [["t"], 16, " Otter 123 null true false "]], ["value"]]}],
+    ["{async toString(){seen.push('string');return 'ignored'},valueOf(){seen.push('value');return 't'}}", {search: [2, ["string", "value"]], match: [[["t"], 2, " Otter 123 null true false "], ["string", "value"]], matchAll: [[[["t"], 2, " Otter 123 null true false "], [["t"], 3, " Otter 123 null true false "], [["t"], 16, " Otter 123 null true false "]], ["string", "value"]]}],
+    ["{toString(){throw marker}}", {search: [true, undefined, []], match: [true, undefined, []], matchAll: [true, undefined, []]}],
+    ["{toString(){return {}},valueOf(){return {}}}", {search: [false, "TypeError", []], match: [false, "TypeError", []], matchAll: [false, "TypeError", []]}],
+    ["'['", {search: [false, "SyntaxError", []], match: [false, "SyntaxError", []], matchAll: [false, "SyntaxError", []]}]
+  ])("matches native pattern input %s", async (pattern, results) => {
     const source = `const seen=[];const marker={id:1};const pattern=${pattern};
       try{const result=' Otter 123 null true false '.${method}(pattern);
         return [${method === "search" ? "result" : method === "match" ? "result===null?null:[Array.from(result),result.index,result.input]" : "Array.from(result).map(match=>[Array.from(match),match.index,match.input])"},seen]}
       catch(error){return [error===marker,error.name,seen]}`;
-    const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
+    const expected = results[method];
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 
-  it.each(["direct", "call", "apply", "bind"])("constructs through %s invocation", async invocation => {
+  it.each([
+    ["direct", {search: [1, ["pattern"]], match: [["t"], ["pattern"]], matchAll: [[Object.assign(["t"], {index: 1, input: "Otter", groups: undefined}), Object.assign(["t"], {index: 2, input: "Otter", groups: undefined})], ["pattern"]]}],
+    ["call", {search: [1, ["pattern"]], match: [["t"], ["pattern"]], matchAll: [[Object.assign(["t"], {index: 1, input: "Otter", groups: undefined}), Object.assign(["t"], {index: 2, input: "Otter", groups: undefined})], ["pattern"]]}],
+    ["apply", {search: [1, ["pattern"]], match: [["t"], ["pattern"]], matchAll: [[Object.assign(["t"], {index: 1, input: "Otter", groups: undefined}), Object.assign(["t"], {index: 2, input: "Otter", groups: undefined})], ["pattern"]]}],
+    ["bind", {search: [1, ["pattern"]], match: [["t"], ["pattern"]], matchAll: [[Object.assign(["t"], {index: 1, input: "Otter", groups: undefined}), Object.assign(["t"], {index: 2, input: "Otter", groups: undefined})], ["pattern"]]}]
+  ])("constructs through %s invocation", async (invocation, results) => {
     const call = invocation === "direct" ? `'Otter'.${method}(pattern)`
       : invocation === "call" ? "saved.call('Otter',pattern)"
       : invocation === "apply" ? "saved.apply('Otter',[pattern])"
       : "saved.bind('Otter',pattern)()";
     const source = `const seen=[];const pattern={toString(){seen.push('pattern');return 't'}};
       const saved='lookup'.${method};const result=${call};return [${method === "search" ? "result" : "result===null?null:Array.from(result)"},seen]`;
-    const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
+    const expected = results[method];
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 
@@ -45,29 +62,33 @@ describe.each(methods)("String.%s pattern construction", method => {
       const pattern={toString(){seen.push(this===pattern?'pattern':'wrong');return 't'}};
       const result='lookup'.${method}.call(receiver,pattern);
       return [${method === "search" ? "result" : "Array.from(result)"},seen]`;
-    const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
+    const expected = {search: [1, ["receiver", "pattern"]], match: [["t"], ["receiver", "pattern"]], matchAll: [[Object.assign(["t"], {index: 1, input: "Otter", groups: undefined}), Object.assign(["t"], {index: 2, input: "Otter", groups: undefined})], ["receiver", "pattern"]]}[method];
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 
   it("rejects null before invoking the pattern hook", async () => {
     const source = `const seen=[];const pattern={toString(){seen.push('pattern');return 't'}};
       try{'lookup'.${method}.call(null,pattern)}catch(error){return [error.name,seen]}`;
-    const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
+    const expected = {search: ["TypeError", []], match: ["TypeError", []], matchAll: ["TypeError", []]}[method];
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 
   it("uses intrinsic construction despite a shadowed RegExp binding", async () => {
     const source = `const RegExp=()=>{throw 'shadowed'};const result='Otter'.${method}('t');
       return ${method === "search" ? "result" : "Array.from(result)"}`;
-    const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
+    const expected = {search: 1, match: ["t"], matchAll: [Object.assign(["t"], {index: 1, input: "Otter", groups: undefined}), Object.assign(["t"], {index: 2, input: "Otter", groups: undefined})]}[method];
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 
-  it.each(["/t/g", "/t/gi", "/t/"])("preserves existing regex input %s", async pattern => {
+  it.each([
+    ["/t/g", {search: [1, 2], match: [["t", "t"], 0], matchAll: [[Object.assign(["t"], {index: 2, input: "Otter", groups: undefined})], 2]}],
+    ["/t/gi", {search: [1, 2], match: [["t", "t"], 0], matchAll: [[Object.assign(["t"], {index: 2, input: "Otter", groups: undefined})], 2]}],
+    ["/t/", {search: [1, 2], match: [["t"], 2], matchAll: ["TypeError", 2]}]
+  ])("preserves existing regex input %s", async (pattern, results) => {
     const source = `const pattern=${pattern};pattern.lastIndex=2;
       try{const result='Otter'.${method}(pattern);return [${method === "search" ? "result" : "result===null?null:Array.from(result)"},pattern.lastIndex]}
       catch(error){return [error.name,pattern.lastIndex]}`;
-    const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
+    const expected = results[method];
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 });

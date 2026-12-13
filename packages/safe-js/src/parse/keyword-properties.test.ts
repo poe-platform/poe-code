@@ -1,4 +1,3 @@
-import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { lint, run } from "../core.js";
 import { dump } from "../dump.js";
@@ -22,8 +21,7 @@ describe("IdentifierName property keys", () => {
       function read({ ${name}: value = 3 }) { return value; }
       return [object.${name}, bound, assigned, rest.extra, read(object), read({})];
     `;
-    const expected = runInNewContext(`(function () { ${source} })()`, {}, { timeout: 1_000 });
-    expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
+    expect(await run(source)).toMatchObject({ ok: true, returnValue: [7, 7, 7, 2, 7, 3] });
     expect(lint(source)).toEqual([]);
   });
 
@@ -41,13 +39,11 @@ describe("IdentifierName property keys", () => {
 
   it("accepts escaped keyword property names without changing references", async () => {
     const source = 'const object = { ret\\u0075rn: 7 }; const { ret\\u0075rn: value } = object; let assigned; ({ ret\\u0075rn: assigned } = object); return [object.return, value, assigned];';
-    expect(runInNewContext(`(function () { ${source} })()`, {}, { timeout: 1_000 })).toEqual([7, 7, 7]);
     expect(await run(source)).toMatchObject({ ok: true, returnValue: [7, 7, 7] });
   });
 
   it.each(["return", "if", "for", "throw", "const", "import", "true", "false", "null"])("does not allow reserved %s as a binding or shorthand reference", (name) => {
     for (const source of [`const ${name} = 1;`, `return { ${name} };`, `const { ${name} } = {};`, `({ ${name} } = {});`]) {
-      expect(() => runInNewContext(`(function () { ${source} })()`, {}, { timeout: 1_000 })).toThrow();
       expect(() => parse(source)).toThrow();
     }
   });

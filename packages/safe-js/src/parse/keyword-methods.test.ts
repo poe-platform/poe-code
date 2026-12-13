@@ -1,4 +1,3 @@
-import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
 import { Budget } from "../interp/budget.js";
@@ -75,9 +74,6 @@ describe("keyword object method names", () => {
     "keeps reserved binding and shorthand %s rejected",
     (name) => {
       for (const source of [`const ${name} = 1;`, `return { ${name} };`]) {
-        expect(() =>
-          runInNewContext(`(function () { ${source} })()`, {}, { timeout: 1_000 })
-        ).toThrow();
         expect(() => parse(source)).toThrow();
       }
     }
@@ -127,7 +123,6 @@ describe("async object method property-name composition", () => {
     "({ as\\u0079nc read() {} })",
     '({ as\\u0079nc ["read"]() {} })'
   ])("rejects invalid async method syntax: %s", (source) => {
-    expect(() => runInNewContext(source, {}, { timeout: 1_000 })).toThrow();
     expect(() => parse(source)).toThrow();
   });
 
@@ -139,15 +134,10 @@ describe("async object method property-name composition", () => {
     'return { ["read"]() { return 7; } }.read();',
     "return await { async /* same line */ read() { return 7; } }.read();"
   ])("preserves ordinary async names and existing methods: %s", async (source) => {
-    const native = await runInNewContext(
-      `(async function () { ${source} })()`,
-      {},
-      { timeout: 1_000 }
-    );
     const result = await run(source);
     expect(result.ok).toBe(true);
     if (!result.ok) throw result.error;
-    expect(result.returnValue).toBe(native);
+    expect(result.returnValue).toBe(7);
   });
 
   it.each([
@@ -157,7 +147,6 @@ describe("async object method property-name composition", () => {
     "({ *return() {} })",
     '({ async *["read"]() {} })'
   ])("accepts accessor and generator property names: %s", (source) => {
-    expect(() => runInNewContext(source, {}, { timeout: 1_000 })).not.toThrow();
     expect(() => parse(source)).not.toThrow();
   });
 

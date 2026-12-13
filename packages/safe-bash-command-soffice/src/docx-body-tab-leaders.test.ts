@@ -9,7 +9,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 const encode = (text: string) => new TextEncoder().encode(text);
 const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const tab = (position = 2880, alignment = "left", leader = "hyphen") => `<w:tab w:val="${alignment}" w:pos="${position}" w:leader="${leader}"/>`;
-const run = (text: string, font = "Arial") => `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="24"/></w:rPr><w:t>${text.split("\t").join("</w:t><w:tab/><w:t>")}</w:t></w:r>`;
+const run = (text: string, font = "Arial", size = 12) => `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="${size * 2}"/></w:rPr><w:t>${text.split("\t").join("</w:t><w:tab/><w:t>")}</w:t></w:r>`;
 const paragraph = (runs: string, stops = "", style = "") => `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}<w:tabs>${stops}</w:tabs><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>${runs}</w:p>`;
 const document = (body: string, styles = "") => createStoredZipArchive({
   "word/document.xml": encode(`<w:document ${ns}><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
@@ -70,6 +70,46 @@ for (const route of ["sync", "file"] as const) for (const [font, alignment, coun
   }
 });
 
+// Individual glyph origins recorded from Matbee LibreOffice WASM 2.7.2.
+// Wider 24pt gaps expose missing stretch even when the character count is right.
+for (const route of ["sync", "file"] as const) for (const [font, alignment, size, stop, count, first, advance, baseline] of [
+  ["Arial", "left", 12, 144, 28, 120.7, 4.032, 708.75],
+  ["Arial", "right", 12, 144, 22, 120.7, 4.020, 708.75],
+  ["Courier New", "left", 12, 144, 15, 126, 7.2, 710],
+  ["Courier New", "right", 12, 144, 11, 126, 7.2, 710],
+  ["Arial", "left", 24, 144, 10, 151.4, 8.256, 697.45],
+  ["Arial", "left", 24, 240, 22, 151.4, 8.112, 697.45],
+  ["Arial", "right", 24, 144, 4, 151.4, 8.4, 697.45],
+  ["Arial", "right", 24, 240, 16, 151.4, 8.064, 697.45],
+  ["Courier New", "left", 24, 144, 5, 162, 14.4, 700],
+  ["Courier New", "left", 24, 240, 11, 162, 15.336, 700],
+  ["Courier New", "right", 24, 144, 1, 162, 0, 700],
+  ["Courier New", "right", 24, 240, 7, 162, 15.984, 700]
+] as const) it(`distributes ${size}pt ${font} hyphens across a ${stop}pt ${alignment} tab (${route})`, async () => {
+  const input = (leader: string) => document(paragraph(run("Alpha\tBeta", font, size), tab(stop * 20, alignment, leader)));
+  const plain = await convert(input("none"), route), glyphs = await convert(input("hyphen"), route);
+  const fill = glyphs.filter(g => g.unicode === "-");
+  assert.equal(fill.length, count);
+  const appearance = (items: typeof glyphs) => items.map(g => [g.unicode, g.matrix, g.fontName, g.fontSize, g.color, g.baselineY]);
+  assert.deepEqual(appearance(glyphs.filter(g => g.unicode !== "-")), appearance(plain));
+  for (const [index, glyph] of fill.entries()) {
+    near(glyph.matrix[4], first + index * advance, 0.05);
+    near(glyph.baselineY, baseline);
+    assert.equal(glyph.fontSize, size);
+    assert.equal(glyph.fontName, font === "Arial" ? "LiberationSans" : "LiberationMono");
+    assert.deepEqual(glyph.matrix.slice(0, 4), plain[0]!.matrix.slice(0, 4));
+    assert.deepEqual(glyph.color, plain[0]!.color);
+  }
+});
+
+for (const route of ["async", "command"] as const) it(`preserves wide-tab hyphen geometry (${route})`, async () => {
+  const glyphs = await convert(document(paragraph(run("Alpha\tBeta", "Courier New", 24), tab(4800))), route);
+  const fill = glyphs.filter(g => g.unicode === "-");
+  assert.equal(fill.length, 11);
+  for (const [index, glyph] of fill.entries()) near(glyph.matrix[4], 162 + index * 15.336);
+  near(glyphs.find(g => g.unicode === "B")!.matrix[4], 330);
+});
+
 for (const route of routes) for (const [leader, character] of [["hyphen", "-"], ["middleDot", "·"]] as const) it(`inherits ${leader} stops and resets adjacent none/dot stops without leakage (${route})`, async () => {
   const styles = `<w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:tabs>${tab(1440, "left", leader)}</w:tabs></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>`;
   const body = paragraph(run("A\tB"), "", "Child")
@@ -87,7 +127,7 @@ for (const route of routes) for (const [leader, character] of [["hyphen", "-"], 
   }
 });
 
-for (const failure of ["none", "input limit", "output limit", "storage", "cancel publication", "too many stops"] as const) it(`keeps middle-dot conversion bounded and atomic on ${failure}`, async t => {
+for (const leader of ["hyphen", "middleDot"] as const) for (const failure of ["none", "input limit", "output limit", "storage", "cancel publication", "too many stops"] as const) it(`keeps ${leader} conversion bounded and atomic on ${failure}`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController();
   let largestRead = 0, largestWrite = 0, painted = false, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
@@ -99,7 +139,7 @@ for (const failure of ["none", "input limit", "output limit", "storage", "cancel
     if (new TextDecoder().decode(bytes).endsWith(" Tc\n")) {
       painted = true;
       await this.prepare();
-      if (failure === "storage") throw new Error("middle-dot storage failed");
+      if (failure === "storage") throw new Error(`${leader} storage failed`);
     }
     return write.call(this, position, bytes);
   });
@@ -114,7 +154,7 @@ for (const failure of ["none", "input limit", "output limit", "storage", "cancel
     }
   };
   try {
-    const input = document(paragraph(run("Alpha\tBeta"), Array.from({length: failure === "too many stops" ? 65 : 1}, (_, i) => tab(2880 + i, "left", "middleDot")).join("")));
+    const input = document(paragraph(run("Alpha\tBeta"), Array.from({length: failure === "too many stops" ? 65 : 1}, (_, i) => tab(2880 + i, "left", leader)).join("")));
     const previous = encode("previous PDF");
     await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
     const operation = runSofficeFileCli(["--convert-to", "pdf", "/input.docx"], {filesystem: fs, signal: controller.signal,
@@ -123,7 +163,7 @@ for (const failure of ["none", "input limit", "output limit", "storage", "cancel
     else if (failure === "input limit" || failure === "output limit") await assert.rejects(operation, RangeError);
     else assert.equal((await operation).exitCode, failure === "none" ? 0 : 1);
     if (failure !== "input limit" && failure !== "too many stops") {
-      assert.ok(painted, "middle-dot painting reached");
+      assert.ok(painted, `${leader} painting reached`);
       assert.ok(opened > 0, "caller-owned storage used");
     }
     assert.equal(scratch.size, 0, "temporary handles released");

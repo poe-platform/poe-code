@@ -1,6 +1,6 @@
-import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile, removeFusePath, renameFusePath, statFusePath, resolveFuseParent, openFuseFile } from '@poe-code/safe-fs/runtime-core';
-import { BytePath } from '@poe-code/safe-fs/contracts';
-import { openRealFuseFileSystem } from '@poe-code/safe-fs/node';
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile, removeFusePath, renameFusePath, statFusePath, resolveFuseParent, openFuseFile } from '@poe-platform/safe-fs/runtime-core';
+import { BytePath } from '@poe-platform/safe-fs/contracts';
+import { openRealFuseFileSystem } from '@poe-platform/safe-fs/node';
 import {randomUUID}from'node:crypto';import {posix as path}from'node:path';import {native}from'./native.js';
 const uploadState=new WeakMap();
 function nativeBytes(bytes){return Buffer.isBuffer(bytes)?bytes:Buffer.from(bytes.buffer,bytes.byteOffset,bytes.byteLength);}

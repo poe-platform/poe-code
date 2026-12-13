@@ -62,7 +62,8 @@ mutation and rollback order, ordered ignore rules, SHA-256 content state, size
 admission, conflict checks and remote-deletion candidates. Node executes builtin
 filesystem operations and keeps payload buffers outside retained native state.
 Local and remote filesystems use the native FUSE interface from
-`@poe-code/safe-fs`. Default filesystem sessions close after each transfer;
+`@poe-platform/safe-fs`, shared with the caller through a peer dependency.
+Default filesystem sessions close after each transfer;
 caller-supplied sessions stay open. Binary contents are preserved during upload
 and download. Generated archives are ordinary `Uint8Array` values; Buffer views
 are confined to the native hashing and archive boundary.

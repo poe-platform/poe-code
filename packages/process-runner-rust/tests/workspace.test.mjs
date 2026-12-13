@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { posix as path } from 'node:path';
-import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/fs/memory';
-import { mkdirFusePath, readFuseDirectory, readFuseFile, removeFusePath, resolveFusePath, statFusePath, symlinkFusePath, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
+import { createMemoryFuseFileSystem } from '@poe-platform/safe-fs/fs/memory';
+import { mkdirFusePath, readFuseDirectory, readFuseFile, removeFusePath, resolveFusePath, statFusePath, symlinkFusePath, writeFuseFile } from '@poe-platform/safe-fs/runtime-core';
 import * as own from '../dist/workspace-transfer.js';
 import * as sdk from "@poe-code/process-runner/workspace-transfer";
 

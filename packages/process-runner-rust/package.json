@@ -31,7 +31,8 @@
     "memfs": "4.56.10",
     "ignore": "5.3.2",
     "mcp-oauth-rust": "*",
-    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
+    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "files": [
     "dist",
@@ -48,7 +49,7 @@
     "url": "git+https://github.com/poe-platform/poe-code.git",
     "directory": "packages/process-runner-rust"
   },
-  "dependencies": {
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+  "peerDependencies": {
+    "@poe-platform/safe-fs": "^1.0.43"
   }
 }

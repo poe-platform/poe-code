@@ -668,13 +668,14 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     return width ? {width, height: Number(await this.notesPageSizes.get(BigInt(key + 1))) / 20} : undefined;
   }
   async pageSizeAt(snapshot: RetainedTextSnapshot, index: number): Promise<DocxPageSize> {
-    const key = (snapshot.firstBlock + index) * 11;
+    const key = (snapshot.firstBlock + index) * 12;
     const size: DocxPageSize = {width: Number(await this.pageSizes.get(BigInt(key))) / 20, height: Number(await this.pageSizes.get(BigInt(key + 1))) / 20};
     if (await this.pageSizes.get(BigInt(key + 2))) {
       size.margins = {top: 0, bottom: 0, left: 0, right: 0, header: 0, footer: 0};
       for (const [offset, name] of docxMarginNames.entries()) size.margins[name] = Number(await this.pageSizes.get(BigInt(key + 3 + offset))) / 20;
     }
     size.sectionIndex = Number(await this.pageSizes.get(BigInt(key + 9)));
+    if (await this.pageSizes.get(BigInt(key + 11))) size.sectionType = "oddPage";
     const orientation = await this.pageSizes.get(BigInt(key + 10));
     if (orientation) size.orientation = orientation === 2n ? "landscape" : "portrait";
     return size;
@@ -703,16 +704,17 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       this.pageNumberStart = undefined;
     }
     for (const [offset, value] of [kind, first, length, columns].entries()) await this.blocks.set(BigInt(this.count * 4 + offset), BigInt(value));
-    await this.pageSizes.set(BigInt(this.count * 11), BigInt(Math.round(this.pageSize.width * 20)));
-    await this.pageSizes.set(BigInt(this.count * 11 + 1), BigInt(Math.round(this.pageSize.height * 20)));
+    await this.pageSizes.set(BigInt(this.count * 12), BigInt(Math.round(this.pageSize.width * 20)));
+    await this.pageSizes.set(BigInt(this.count * 12 + 1), BigInt(Math.round(this.pageSize.height * 20)));
     if (this.pageSize.margins) {
-      await this.pageSizes.set(BigInt(this.count * 11 + 2), 1n);
+      await this.pageSizes.set(BigInt(this.count * 12 + 2), 1n);
       for (const [offset, name] of docxMarginNames.entries())
-        await this.pageSizes.set(BigInt(this.count * 11 + 3 + offset), BigInt(Math.round(this.pageSize.margins[name] * 20)));
+        await this.pageSizes.set(BigInt(this.count * 12 + 3 + offset), BigInt(Math.round(this.pageSize.margins[name] * 20)));
     }
-    await this.pageSizes.set(BigInt(this.count * 11 + 9), BigInt(this.pageSize.sectionIndex ?? 0));
+    await this.pageSizes.set(BigInt(this.count * 12 + 9), BigInt(this.pageSize.sectionIndex ?? 0));
     if (this.pageSize.orientation)
-      await this.pageSizes.set(BigInt(this.count * 11 + 10), this.pageSize.orientation === "landscape" ? 2n : 1n);
+      await this.pageSizes.set(BigInt(this.count * 12 + 10), this.pageSize.orientation === "landscape" ? 2n : 1n);
+    if (this.pageSize.sectionType === "oddPage") await this.pageSizes.set(BigInt(this.count * 12 + 11), 1n);
     this.count++;
   }
   async isHeading(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {

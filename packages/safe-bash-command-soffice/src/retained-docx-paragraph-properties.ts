@@ -248,7 +248,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     if (!section) continue;
     let type: string | undefined;
     for await (const setting of xml.elements(section.open + 1, section.end, ["type"], true)) type = await value(xml, setting, "val");
-    if (sectionStart !== undefined && (type === undefined || type === "nextPage")) await breaks.set(BigInt(sectionStart), 1n);
+    if (sectionStart !== undefined && (type === undefined || type === "nextPage" || type === "oddPage")) await breaks.set(BigInt(sectionStart), 1n);
     sectionStart = undefined; afterSection = true;
   }
   return {breaks, alignments, indents, spacing, directions, widows, tabStops};

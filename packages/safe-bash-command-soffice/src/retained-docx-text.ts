@@ -718,6 +718,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (value === "landscape" || value === "portrait") dimensions.orientation = value;
       }
     }
+    if (section) for await (const type of xml.elements(section.open + 1, section.end, ["type"], true)) {
+      const range = await xml.attribute(type, "val");
+      if (!range || range.length > 64) continue;
+      let value = "";
+      for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+      if (value === "oddPage") dimensions.sectionType = "oddPage";
+    }
     dimensions.sectionIndex = sectionIndex;
     return dimensions;
   };

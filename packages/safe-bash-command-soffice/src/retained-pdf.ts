@@ -47,10 +47,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   title: string | { position: number; size: number } | undefined, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable, footnotePass = 0): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
   const { signal } = context, wordBorders = new IntegerTable(storage), paintAdjustments = new IntegerTable(storage), words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
   const retainGaps = !(text instanceof RetainedPlainText);
-  let exportNotes = true, losslessImages = true, imageQuality = 90, maxImageResolution = 0;
+  let skipEmptyPages = true, exportNotes = true, losslessImages = true, imageQuality = 90, maxImageResolution = 0;
   if (filterOptions?.trim().startsWith("{")) {
     try {
       const options = JSON.parse(filterOptions);
+      const skip = options.IsSkipEmptyPages?.value ?? options.IsSkipEmptyPages;
+      skipEmptyPages = skip !== false && skip !== "false";
       const compression = options.UseLosslessCompression;
       const lossless = compression && typeof compression === "object" ? compression.value : compression;
       losslessImages = lossless !== false && lossless !== "false";
@@ -311,6 +313,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       else if (pageBreak === "always" || y !== layout.top || column) await finishPage();
     }
     if (dimensions && (dimensions.sectionIndex ?? 0) !== sectionIndex) {
+      if (!measuring && dimensions.sectionType === "oddPage") {
+        if (y !== layout.top || column) await finishPage();
+        if (pageNumber % 2 === 0) {
+          // The parity page advances numbering even when it is omitted from the PDF.
+          if (!skipEmptyPages) {
+            await pdf.finishPage({width, height});
+            page++;
+          }
+          pageNumber++;
+        }
+      }
       const atTop = y === layout.top && column === 0;
       const bottom = Math.min(columnBottom, y);
       const previousColumns = stories?.columnGap;
@@ -2313,6 +2326,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   for (let page = 1; stories && page <= pdf.pageCount; page++) {
     signal.throwIfAborted();
     const {width, height} = (await pdf.pageSize(page - 1))!;
+    if (!await sectionPages.get(BigInt(page))) continue;
     const number = Number(await pageNumbers.get(BigInt(page)));
     const pageNumberFormat = docxPageNumberFormats[Number(await pageNumberFormats.get(BigInt(page)))]!;
     const size = await text.pageSizeAt?.(snapshot, Number(await pageBlocks.get(BigInt(page))));
@@ -2325,6 +2339,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   }
   let imageSection: number | undefined;
   if (stories || text.pageBackground || text.pageBackgroundAt) await pdf.decoratePages(async (page, total) => {
+    if (!await sectionPages.get(BigInt(page))) return;
     let {width, height} = (await pdf.pageSize(page - 1))!;
     const block = Number(await pageBlocks.get(BigInt(page)));
     if (await text.notesPageSizeAt?.(snapshot, block)) {

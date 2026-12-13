@@ -1279,7 +1279,7 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
   return slides;
 }
 
-function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, tagged = false, twipSpacing = false, renumberFootnotes}: {renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: DocxPageBorders | undefined; tagged?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
+function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, tagged = false, skipEmptyPages = true, twipSpacing = false, renumberFootnotes}: {renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: DocxPageBorders | undefined; tagged?: boolean; skipEmptyPages?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
   const embeddedFonts = new Map<Uint8Array, ReturnType<typeof doc.embedFont>>();
   let cjkFont: ReturnType<typeof doc.embedFont> | undefined;
@@ -1517,6 +1517,24 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (!measuring && (block.kind === "pageBreak" || y !== layout.top || column)) { finishNotes(); finishColumnSeparators(); pageFootnoteCount = 0; page = addPage(); y = layout.top; column = 0; previousAfter = 0; previousLeading = 0; }
     }
     if (size && (size.sectionIndex ?? 0) !== sectionIndex) {
+      if (!measuring && size.sectionType === "oddPage") {
+        if (y !== layout.top || column) {
+          finishNotes(); finishColumnSeparators(); pageFootnoteCount = 0;
+          page = addPage(); y = layout.top; column = 0; previousAfter = 0; previousLeading = 0;
+        }
+        if ((doc.pageCount + pageNumberOffset) % 2 === 0) {
+          if (skipEmptyPages) {
+            pageNumberOffset++;
+            pageNumbers[doc.pageCount - 1] = doc.pageCount + pageNumberOffset;
+          } else {
+            // Replace the prepared page with a truly empty parity page.
+            doc.removePage(doc.pageCount - 1);
+            doc.addPage([width, height]);
+            sectionPages[doc.pageCount - 1] = 0;
+            page = addPage(); y = layout.top;
+          }
+        }
+      }
       const atTop = y === layout.top && column === 0;
       const bottom = Math.min(columnBottom, y);
       const previousColumns = stories?.columnGap;
@@ -2890,21 +2908,23 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     if (footnotePass >= 16) throw new Error("DOCX footnote numbering did not converge");
     yield;
     return yield* renderBlocksToPdf(renumberFootnotes(footnoteNumbers), title,
-      {width, height, pageBackground, stories: storySections, pageBorders, tagged, twipSpacing, renumberFootnotes}, doc.pageCount, footnotePass + 1);
+      {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, renumberFootnotes}, doc.pageCount, footnotePass + 1);
   }
   // Re-measure fields with enough digits for the complete page span, including numbering restarts.
   if (hasPageFields && doc.pageCount > storyPageCount)
-    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, twipSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
+    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
   for (let index = 0; stories && index < doc.pageCount; index++) {
+    if (!sectionPages[index]) continue;
     const page = doc.getPage(index), number = pageNumbers[index]!, pageNumberFormat = pageNumberFormats[index]!;
     const stories = storySections?.[pageSections[index]!];
     const before = docxStoryLayout(page.width, page.height, stories, index + 1, storyPageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     const after = docxStoryLayout(page.width, page.height, stories, index + 1, doc.pageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     if (after.top < before.top || after.bottom > before.bottom)
-      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, twipSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
+      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
   }
   if (stories) for (let index = 0; index < doc.pageCount; index++) {
+    if (!sectionPages[index]) continue;
     yield;
     const page = doc.getPage(index);
     const stories = storySections?.[pageSections[index]!];
@@ -3749,8 +3769,14 @@ function* runSofficeSteps(
         const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf") : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf") : undefined;
         const blocks = docx?.blocks ?? parseOdtBlocks(inputBytes, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)));
         if (targetExt === "pdf") {
+          let skipEmptyPages = true;
+          try {
+            const option = JSON.parse(filterOpts ?? "{}").IsSkipEmptyPages;
+            const value = option?.value ?? option;
+            skipEmptyPages = value !== false && value !== "false";
+          } catch { /* Malformed filters retain the default PDF export settings. */ }
           outBytes = yield* renderBlocksToPdf(blocks, stem, {...docx,
-            tagged: useTaggedPdf(filterOpts)});
+            skipEmptyPages, tagged: useTaggedPdf(filterOpts)});
         } else if (targetExt === "html") {
           outBytes = renderBlocksToHtml(blocks, stem);
         } else if (targetExt === "docx") {

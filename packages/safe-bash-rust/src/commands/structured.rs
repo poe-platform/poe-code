@@ -5582,6 +5582,35 @@ fn cmd_yq(
 
     let is_stdin_only = files.is_empty() || (files.len() == 1 && files[0] == "-");
 
+    use crate::vfs::fuse::{FuseGetattrOptions, FuseMutationOptions, FuseOptions, FusePublicationOptions};
+    use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future};
+    let operation = FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
+    let mut inplace_target = if inplace {
+        let full = resolve_posix_path(cwd, &files[0]);
+        let capture = (|| -> Result<_, String> {
+            let target = resolve_fuse_publication_target(
+                fs, &crate::vfs::stream_string_to_bytes(&full), &budget.fuse_path_options(&full)?,
+            )?;
+            let source = target.entry.as_ref().ok_or_else(|| format!("open {}: no such file or directory", files[0]))?;
+            if source.stat.metadata.kind != crate::vfs::VfsEntryKind::File
+                || source.stat.metadata.nlink != Some(1)
+            {
+                return Err("in-place update requires a singly linked regular file".into());
+            }
+            target.expected_revision()?;
+            if !fs.getattr(target.parent, None, &FuseGetattrOptions {
+                operation: operation.clone(), expected: None,
+            })?.atomic_publication {
+                return Err("in-place update requires atomic FUSE publication".into());
+            }
+            Ok(target)
+        })();
+        match capture {
+            Ok(target) => Some(target),
+            Err(error) => return err_out(&format!("Error: {error}\n"), 1),
+        }
+    } else { None };
+
     let mut docs = Vec::new();
     let mut doc_metas = Vec::new();
     let mut input_error = None;
@@ -5625,6 +5654,11 @@ fn cmd_yq(
         for (f_idx, f) in files.iter().enumerate() {
             let s = if f == "-" {
                 stdin.to_string()
+            } else if f_idx == 0 && let Some(target) = &inplace_target {
+                match super::read_observed_file(fs, budget, target.entry.as_ref().unwrap(), &operation) {
+                    Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+                    Err(error) => return err_out(&format!("Error: {error}\n"), 1),
+                }
             } else {
                 match read_yq_file(f) {
                     Ok(content) => content,
@@ -5670,12 +5704,30 @@ fn cmd_yq(
     {
         return err_out(&format!("Error: {error}\n"), 1);
     }
-    let finish_output = |stdout: String| BuiltinOutcome {
-        stdout,
-        stderr: input_error
-            .as_ref()
-            .map_or_else(String::new, |error| format!("Error: {error}\n")),
-        exit_code: i32::from(input_error.is_some()),
+    let mut finish_output = |stdout: String| {
+        if let Some(mut target) = inplace_target.take() {
+            let options = FusePublicationOptions {
+                mutation: FuseMutationOptions { operation: operation.clone(), ancestors: &target.ancestors, ..Default::default() },
+                expected: target.entry.as_ref().unwrap().stat.revision.clone(),
+                mode: Some(target.entry.as_ref().unwrap().stat.metadata.mode & 0o7777),
+                ..Default::default()
+            };
+            let published = budget.add_output_bytes(stdout.len()).and_then(|()| {
+                let published = run_fuse_future(fs.publish(target.parent, &target.name,
+                    Box::new(super::FuseBytesSource::new(stdout.as_bytes())), &options))?;
+                fs.forget(published.entry.ino, 1)
+            });
+            return published.and(target.forget()).map_or_else(
+                |error| err_out(&format!("Error: {error}\n"), 1), |_| ok_out(""),
+            );
+        }
+        BuiltinOutcome {
+            stdout,
+            stderr: input_error
+                .as_ref()
+                .map_or_else(String::new, |error| format!("Error: {error}\n")),
+            exit_code: i32::from(input_error.is_some()),
+        }
     };
 
     if docs.is_empty() && input_format.as_deref() == Some("json") {
@@ -5765,11 +5817,6 @@ fn cmd_yq(
                     exit_code: 1,
                 };
             }
-        }
-        if inplace && let Some(first_file) = files.first() {
-            let full = resolve_posix_path(cwd, first_file);
-            let _ = write_operand(fs, budget, &full, outcome.stdout.as_bytes(), FuseCreateFlag::Write);
-            return ok_out("");
         }
         return finish_output(outcome.stdout);
     }
@@ -6010,11 +6057,6 @@ fn cmd_yq(
             stderr: "Error: no matches found\n".to_string(),
             exit_code: 1,
         };
-    }
-    if inplace && let Some(first_file) = files.first() {
-        let full = resolve_posix_path(cwd, first_file);
-        let _ = write_operand(fs, budget, &full, final_out.as_bytes(), FuseCreateFlag::Write);
-        return ok_out("");
     }
     finish_output(final_out)
     })();

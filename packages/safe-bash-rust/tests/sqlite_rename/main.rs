@@ -1,0 +1,13 @@
+mod sqlite_rename_check;
+mod sqlite_rename_collision;
+mod sqlite_rename_destination;
+mod sqlite_rename_external_trigger;
+mod sqlite_rename_foreign_key;
+mod sqlite_rename_foreign_keys;
+mod sqlite_rename_generated;
+mod sqlite_rename_index;
+mod sqlite_rename_parent_key;
+mod sqlite_rename_references;
+mod sqlite_rename_table_schema;
+mod sqlite_rename_trigger;
+mod sqlite_rename_view;

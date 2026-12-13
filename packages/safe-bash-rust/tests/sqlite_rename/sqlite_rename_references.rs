@@ -4,7 +4,7 @@ use safe_bash_rust::{ExecOptions, Shell};
 #[test]
 fn sqlite_table_rename_rewrites_bound_references() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-sqlite3/src/rename-reference-cases.json"),
+        include_bytes!("../../../safe-bash-command-sqlite3/src/rename-reference-cases.json"),
         Default::default(),
     )
     .unwrap() else {

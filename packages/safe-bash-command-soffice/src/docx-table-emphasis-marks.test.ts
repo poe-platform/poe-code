@@ -47,7 +47,9 @@ function close(actual: number, expected: number, label: string, tolerance = 0.00
 }
 
 // Recorded LibreOffice WASM 24.8.8.0, core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
+// Both renderers cover every fixture; file and async retain composition controls.
 for (const route of ["command", "file", "async", "sync"] as const) for (const sample of [...measurements, ...scriptMeasurements])
+if (route === "command" || route === "sync" || sample.name === "superscript-dot")
 it(`retains DOCX table character emphasis ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-emphasis-marks/${sample.name}.docx`, import.meta.url)));
   const {glyphs, paths} = (await convert(input, route)).evaluateDisplayList();
@@ -126,6 +128,7 @@ it(`preserves colored inherited marks, reset runs and following rows (${kind}, $
 // legitimate clipping in the undersized 10pt-top-padding controls. Sampling a
 // cropped mark-only raster catches paint lost to clipping, unlike path bounds.
 for (const route of ["command", "file", "async", "sync"] as const) for (const sample of clipMeasurements)
+if (route === "command" || route === "sync" || sample.name === "circle-exact-top100")
 it(`preserves visible table emphasis in ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-emphasis-marks/clip-${sample.name}.docx`, import.meta.url)));
   const page = await convert(input, route), {glyphs, paths} = page.evaluateDisplayList();

@@ -184,7 +184,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${part.alignment}"/>`);
         await append(masters, `</text:p><text:p text:style-name="${name}">`);
       } else if ("text" in part) {
-        const name = await style("text", `<style:text-properties fo:font-weight="${part.bold ? "bold" : "normal"}"${part.color ? ` fo:color="#${part.color}"` : ""}/>`);
+        const name = await style("text", `<style:text-properties fo:font-weight="${part.bold ? "bold" : "normal"}" fo:font-style="${part.italic ? "italic" : "normal"}"${part.color ? ` fo:color="#${part.color}"` : ""}/>`);
         await append(masters, `<text:span text:style-name="${name}">${text(part.text)}</text:span>`);
       }
       else if ("field" in part) await append(masters, part.field === "PAGE" ? '<text:page-number text:select-page="current">1</text:page-number>' : "<text:page-count>1</text:page-count>");

@@ -7,11 +7,13 @@ on:
     paths:
       - packages/safe-js/test/**
       - packages/safe-js/src/**/*.test.ts
+      - packages/safe-js/src/interp/fixtures/**
       - .github/workflows/ci-github-safe-js.yml
   pull_request:
     paths:
       - packages/safe-js/test/**
       - packages/safe-js/src/**/*.test.ts
+      - packages/safe-js/src/interp/fixtures/**
       - .github/workflows/ci-github-safe-js.yml
 permissions:
   contents: read

@@ -156,6 +156,8 @@ home and cache, using the same exact package versions. Generated files, manifest
 changes and lifecycle state from npm cannot carry over into the Bun check.
 Private command, contracts and `safe-bash-*-engine` packages must stay bundled;
 the verifier rejects them as separate installed packages or public runtime requirements.
+Linked manifests receive the same dependency and duplicate-runtime checks as regular
+files. Installed links must resolve inside the consumer's `node_modules` tree.
 The combined check writes through SafeJS, reads
 and removes through Safe Bash, and checks both libraries against the same SafeFS
 instance in strict source and emitted-declaration consumers. A mismatched SafeJS

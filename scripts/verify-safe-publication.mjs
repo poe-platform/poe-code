@@ -207,7 +207,13 @@ async function verifyInstalled(files, consumer, identities, installer) {
   const modules = path.join(consumer, "node_modules");
   const canonical = await files.realpath(path.join(modules, "@poe-platform/safe-fs"));
   for (const entry of await files.readdir(modules, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile() || entry.name !== "package.json") continue;
+    if (entry.isSymbolicLink()) {
+      const target = await files.realpath(path.join(entry.parentPath, entry.name));
+      if (target !== modules && !target.startsWith(`${modules}${path.sep}`)) {
+        throw new Error(`Installed link escapes node_modules: ${entry.parentPath}/${entry.name}`);
+      }
+    }
+    if ((!entry.isFile() && !entry.isSymbolicLink()) || entry.name !== "package.json") continue;
     const manifest = await readInstalledJson(files, path.join(entry.parentPath, entry.name));
     for (const field of ["dependencies", "optionalDependencies", "peerDependencies"]) {
       for (const [name, specifier] of Object.entries(manifest[field] ?? {})) {

@@ -1279,10 +1279,64 @@ describe("public safe-package verification", () => {
       const directory = join(modules, "@poe-platform", selectedPackage, "dist/node_modules");
       await context.files.mkdir(directory, { recursive: true });
       await context.files.symlink(join(modules, "@poe-platform/safe-fs"), join(directory, "embedded-filesystem"));
+      await context.files.symlink(modules, join(directory, "cycle"));
+      await context.files.writeFile(join(directory, "cli.mjs"), "export {};\n");
+      await context.files.mkdir(join(modules, ".bin"));
+      await context.files.symlink(`../@poe-platform/${selectedPackage}/dist/node_modules/cli.mjs`, join(modules, ".bin/cli"));
       return output;
     });
     await context.verify({ maxAttempts: 1 });
     expect(context.run).toHaveBeenCalledTimes(10);
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it.each(["npm", "bun"])("rejects a %s filesystem hidden behind a linked manifest", async installer => {
+    const context = fixture();
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      const output = await install(command, args, options);
+      if (command !== installer || args[0] !== "install") return output;
+      const modules = join(options.cwd, "node_modules");
+      const directory = join(modules, "@poe-platform/safe-bash/dist/embedded-filesystem");
+      await context.files.mkdir(directory, { recursive: true });
+      await context.files.symlink(join(modules, "@poe-platform/safe-fs/package.json"), join(directory, "package.json"));
+      return output;
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Duplicate SafeFS runtime");
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it.each(["npm", "bun"])("rejects a %s bundled dependency linked outside the installed tree", async installer => {
+    const context = fixture();
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      const output = await install(command, args, options);
+      if (command !== installer || args[0] !== "install") return output;
+      const directory = join(options.cwd, "node_modules-checkout");
+      await context.files.mkdir(directory, { recursive: true });
+      await context.files.writeFile(join(directory, "package.json"), JSON.stringify({ name: names[0], version }));
+      await context.files.symlink(directory, join(options.cwd, "node_modules/@poe-platform/safe-bash/embedded-filesystem"));
+      return output;
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Installed link escapes node_modules");
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it("rejects a local runtime dependency hidden behind a linked helper manifest", async () => {
+    const context = fixture();
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      const output = await install(command, args, options);
+      if (command !== "npm" || args[0] !== "install") return output;
+      const directory = join(options.cwd, "node_modules/@poe-platform/safe-bash/dist/helper");
+      await context.files.mkdir(directory, { recursive: true });
+      await context.files.writeFile(join(directory, "manifest.json"), JSON.stringify({
+        name: "helper", dependencies: { filesystem: "file:../checkout" }
+      }));
+      await context.files.symlink("manifest.json", join(directory, "package.json"));
+      return output;
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Local runtime dependency");
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 

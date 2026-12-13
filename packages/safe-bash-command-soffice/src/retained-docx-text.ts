@@ -847,11 +847,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           for await (const setting of xml.elements(section.open + 1, section.end, ["titlePg"], true)) {
             if (!["0", "false", "off"].includes(await value(xml, setting, "val") ?? "")) stories.titlePage = true;
           }
+          stories.gutter = 0;
           const margins: DocxStories["margins"] = {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36};
           for await (const margin of xml.elements(section.open + 1, section.end, ["pgMar"], true)) {
-            if (columnGap !== undefined && docxStoryMargin(await value(xml, margin, "gutter"), 0)) throw new Error("Unsupported DOCX columns with a gutter");
             for (const name of Object.keys(margins) as (keyof DocxStories["margins"])[])
               margins[name] = docxStoryMargin(await value(xml, margin, name), margins[name]);
+            stories.gutter = docxStoryMargin(await value(xml, margin, "gutter"), 0);
           }
           stories.margins = margins;
           const seen = new Set<string>();

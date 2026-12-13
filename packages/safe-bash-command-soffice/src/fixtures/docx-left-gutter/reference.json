@@ -1,0 +1,310 @@
+{
+  "column-limits-next-gutter-0-rtl0-c1-wrap": [
+    [
+      {
+        "text": "Row 001. One two three four five six seven eight nine ten eleven twelve thirteen ",
+        "y": 705.6,
+        "x": 90.1
+      },
+      {
+        "text": "fourteen.",
+        "y": 687.6,
+        "x": 90.1
+      }
+    ]
+  ],
+  "column-limits-next-gutter-0-rtl0-c1": [
+    [
+      {
+        "text": "Row 001.",
+        "y": 705.6,
+        "x": 90.1
+      }
+    ]
+  ],
+  "column-limits-next-gutter-0-rtl0-c2-wrap": [
+    [
+      {
+        "text": "Row 001. One two three four five six ",
+        "y": 705.6,
+        "x": 90.1
+      },
+      {
+        "text": "seven eight nine ten eleven twelve ",
+        "y": 687.6,
+        "x": 90.1
+      },
+      {
+        "text": "thirteen fourteen.",
+        "y": 669.6,
+        "x": 90.1
+      },
+      {
+        "text": "Row 002. One two three four five six ",
+        "y": 705.6,
+        "x": 324.1
+      },
+      {
+        "text": "seven eight nine ten eleven twelve ",
+        "y": 687.6,
+        "x": 324.1
+      },
+      {
+        "text": "thirteen fourteen.",
+        "y": 669.6,
+        "x": 324.1
+      }
+    ]
+  ],
+  "column-limits-next-gutter-0-rtl0-c2": [
+    [
+      {
+        "text": "Row 001.Row 002.",
+        "y": 705.6,
+        "x": 90.1
+      }
+    ]
+  ],
+  "column-limits-next-gutter-0-rtl0-c3-wrap": [
+    [
+      {
+        "text": "Row 001. One two ",
+        "y": 705.6,
+        "x": 90.1
+      },
+      {
+        "text": "three four five six ",
+        "y": 687.6,
+        "x": 90.1
+      },
+      {
+        "text": "seven eight nine ten ",
+        "y": 669.6,
+        "x": 90.1
+      },
+      {
+        "text": "eleven twelve thirteen ",
+        "y": 651.6,
+        "x": 90.1
+      },
+      {
+        "text": "fourteen.",
+        "y": 633.6,
+        "x": 90.1
+      },
+      {
+        "text": "Row 002. One two ",
+        "y": 705.6,
+        "x": 246.1
+      },
+      {
+        "text": "three four five six ",
+        "y": 687.6,
+        "x": 246.1
+      },
+      {
+        "text": "seven eight nine ten ",
+        "y": 669.6,
+        "x": 246.1
+      },
+      {
+        "text": "eleven twelve thirteen ",
+        "y": 651.6,
+        "x": 246.1
+      },
+      {
+        "text": "fourteen.",
+        "y": 633.6,
+        "x": 246.1
+      },
+      {
+        "text": "Row 003. One two ",
+        "y": 705.6,
+        "x": 402.1
+      },
+      {
+        "text": "three four five six ",
+        "y": 687.6,
+        "x": 402.1
+      },
+      {
+        "text": "seven eight nine ten ",
+        "y": 669.6,
+        "x": 402.1
+      },
+      {
+        "text": "eleven twelve thirteen ",
+        "y": 651.6,
+        "x": 402.1
+      },
+      {
+        "text": "fourteen.",
+        "y": 633.6,
+        "x": 402.1
+      }
+    ]
+  ],
+  "column-limits-next-gutter-0-rtl0-c3": [
+    [
+      {
+        "text": "Row 001.Row 002.Row 003.",
+        "y": 705.6,
+        "x": 90.1
+      }
+    ]
+  ],
+  "column-limits-next-gutter-400-rtl0-c1-wrap": [
+    [
+      {
+        "text": "Row 001. One two three four five six seven eight nine ten eleven twelve ",
+        "y": 705.6,
+        "x": 110.1
+      },
+      {
+        "text": "thirteen fourteen.",
+        "y": 687.6,
+        "x": 110.1
+      }
+    ]
+  ],
+  "column-limits-next-gutter-400-rtl0-c1": [
+    [
+      {
+        "text": "Row 001.",
+        "y": 705.6,
+        "x": 110.1
+      }
+    ]
+  ],
+  "column-limits-next-gutter-400-rtl0-c2-wrap": [
+    [
+      {
+        "text": "Row 001. One two three four five ",
+        "y": 705.6,
+        "x": 110.1
+      },
+      {
+        "text": "six seven eight nine ten eleven ",
+        "y": 687.6,
+        "x": 110.1
+      },
+      {
+        "text": "twelve thirteen fourteen.",
+        "y": 669.6,
+        "x": 110.1
+      },
+      {
+        "text": "Row 002. One two three four five ",
+        "y": 705.6,
+        "x": 334.1
+      },
+      {
+        "text": "six seven eight nine ten eleven ",
+        "y": 687.6,
+        "x": 334.1
+      },
+      {
+        "text": "twelve thirteen fourteen.",
+        "y": 669.6,
+        "x": 334.1
+      }
+    ]
+  ],
+  "column-limits-next-gutter-400-rtl0-c2": [
+    [
+      {
+        "text": "Row 001.Row 002.",
+        "y": 705.6,
+        "x": 110.1
+      }
+    ]
+  ],
+  "column-limits-next-gutter-400-rtl0-c3-wrap": [
+    [
+      {
+        "text": "Row 001. One two ",
+        "y": 705.6,
+        "x": 110.1
+      },
+      {
+        "text": "three four five six ",
+        "y": 687.6,
+        "x": 110.1
+      },
+      {
+        "text": "seven eight nine ten ",
+        "y": 669.6,
+        "x": 110.1
+      },
+      {
+        "text": "eleven twelve ",
+        "y": 651.6,
+        "x": 110.1
+      },
+      {
+        "text": "thirteen fourteen.",
+        "y": 633.6,
+        "x": 110.1
+      },
+      {
+        "text": "Row 002. One two ",
+        "y": 705.6,
+        "x": 259.4
+      },
+      {
+        "text": "three four five six ",
+        "y": 687.6,
+        "x": 259.4
+      },
+      {
+        "text": "seven eight nine ten ",
+        "y": 669.6,
+        "x": 259.4
+      },
+      {
+        "text": "eleven twelve ",
+        "y": 651.6,
+        "x": 259.4
+      },
+      {
+        "text": "thirteen fourteen.",
+        "y": 633.6,
+        "x": 259.4
+      },
+      {
+        "text": "Row 003. One two ",
+        "y": 705.6,
+        "x": 408.7
+      },
+      {
+        "text": "three four five six ",
+        "y": 687.6,
+        "x": 408.7
+      },
+      {
+        "text": "seven eight nine ten ",
+        "y": 669.6,
+        "x": 408.7
+      },
+      {
+        "text": "eleven twelve ",
+        "y": 651.6,
+        "x": 408.7
+      },
+      {
+        "text": "thirteen fourteen.",
+        "y": 633.6,
+        "x": 408.7
+      }
+    ]
+  ],
+  "column-limits-next-gutter-400-rtl0-c3": [
+    [
+      {
+        "text": "Row 001.Row 002.Row 003.",
+        "y": 705.6,
+        "x": 110.1
+      }
+    ]
+  ]
+}

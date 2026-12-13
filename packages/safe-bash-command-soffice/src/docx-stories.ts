@@ -49,6 +49,7 @@ export interface DocxStories<Image = Uint8Array> {
   columnCount?: number;
   columnSeparator?: boolean;
   columnRtl?: boolean;
+  gutter?: number;
   titlePage?: boolean;
   first?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean; footerPresent?: boolean };
   even?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean; footerPresent?: boolean };
@@ -696,7 +697,8 @@ export class DocxStoryLines<Image = never> {
 export function docxStoryLayout<Image>(width: number, height: number, stories?: DocxStories<Image>, page = 1, total = 1, pageNumber = page, margins = stories?.margins, sectionPage = page, pageNumberFormat = "decimal", signal?: AbortSignal) {
   if (!stories || !margins) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, baselineInset: 0, bottom: 54, headerY: 0, footerY: 0, header: [], footer: []};
   const selected = sectionPage === 1 && stories.titlePage !== false && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
-  const storyWidth = width - margins.left - margins.right;
+  const left = margins.left + (stories.gutter ?? 0);
+  const storyWidth = width - left - margins.right;
   const contentWidth = stories.columns?.[0]?.width ?? (stories.columnGap === undefined ? storyWidth : (storyWidth - stories.columnGap * ((stories.columnCount ?? 2) - 1)) / (stories.columnCount ?? 2));
   if (stories.columns && (stories.columns.length !== stories.columnCount ||
       Math.abs(stories.columns.reduce((sum, column, index) => sum + column.width + (index + 1 < stories.columns!.length ? column.gap : 0), 0) - storyWidth) > 0.05))
@@ -809,7 +811,7 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     + (stories.footerDescent === undefined ? 8 : 0) : 3);
   if (top - bottom < 26 || header.length && headerY > height || footer.length && footerY > height)
     throw new Error("DOCX header/footer leaves no usable body area");
-  return {left: margins.left, contentWidth, top, baselineInset, bottom, headerY, footerY, header, footer};
+  return {left, contentWidth, top, baselineInset, bottom, headerY, footerY, header, footer};
 }
 
 const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.localName === name)?.value;
@@ -886,7 +888,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
     for (const name of Object.keys(margins) as (keyof DocxStories["margins"])[])
       margins[name] = docxStoryMargin(margin && attribute(margin, name), margins[name]);
     stories.margins = margins;
-    if (columnGap !== undefined && docxStoryMargin(margin && attribute(margin, "gutter"), 0)) throw new Error("Unsupported DOCX columns with a gutter");
+    stories.gutter = docxStoryMargin(margin && attribute(margin, "gutter"), 0);
     const seen = new Set<string>();
     for (const reference of references) {
       const kind = reference.localName === "headerReference" ? "header" : "footer";

@@ -764,7 +764,9 @@ impl FuseFileSystem for CallbackFs {
         options: &FuseOptions<'_>,
     ) -> Result<FuseDirectoryPage, String> {
         if maximum == 0 {
-            return self.inner.readdir(ino, dh, offset, maximum, options);
+            let page = self.inner.readdir(ino, dh, offset, maximum, options)?;
+            self.call("directory_probed");
+            return Ok(page);
         }
         self.call("readdir");
         let calls = self.pages.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -781,7 +783,9 @@ impl FuseFileSystem for CallbackFs {
                 eof: false,
             });
         }
-        self.inner.readdir(ino, dh, offset, maximum, options)
+        let page = self.inner.readdir(ino, dh, offset, maximum, options)?;
+        self.call("directory_read");
+        Ok(page)
     }
     fn releasedir(&self, ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String> {
         self.call("releasedir");
@@ -814,6 +818,61 @@ impl FuseFileSystem for CallbackFs {
         readlink(ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
 
         access(ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String>;
+    }
+}
+
+#[test]
+fn overlay_directory_reads_recheck_admission_without_issuing_cookies() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    for stage in ["probe", "empty", "entries", "shadow"] {
+        for revoked_layer in ["upper", "lower"] {
+            if stage == "shadow" && revoked_layer == "lower" { continue; }
+            for budget in [false, true] {
+                let lower = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+                let upper = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+                for layer in [&lower, &upper] {
+                    let dir = block_on(layer.inner.mkdir(layer.root(), b"dir", None, &Default::default())).unwrap();
+                    layer.forget(dir.entry.ino, 1).unwrap();
+                    if stage != "empty" { seed(&layer.inner, b"/dir/shared", b"value"); }
+                }
+                let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+                let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+                let dh = fs.opendir(dir.ino, &Default::default()).unwrap();
+                let cancel = safe_bash_rust::CancellationToken::new();
+                let denied = Arc::new(AtomicBool::new(false));
+                let token = cancel.clone();
+                let revoked = denied.clone();
+                let layer = if revoked_layer == "upper" { &upper } else { &lower };
+                layer.on(match stage {
+                    "probe" => "directory_probed", "shadow" => "lookup", _ => "directory_read",
+                }, move || {
+                    if budget { revoked.store(true, Ordering::Relaxed); } else { token.cancel(); }
+                });
+                let check = || if denied.load(Ordering::Relaxed) {
+                    Err("EINTR: directory budget revoked".to_owned())
+                } else { Ok(()) };
+                let result = fs.readdir(dir.ino, dh, 0, if stage == "probe" { 0 } else { 10 },
+                    &FuseOptions { cancel: Some(&cancel), check: Some(&check), ..Default::default() });
+                let expected = if budget { "EINTR: directory budget revoked" } else { "ECANCELED: filesystem operation cancelled" };
+                assert!(result.as_ref().is_err_and(|reason| reason == expected),
+                    "{stage}, {revoked_layer}, budget={budget}: {result:?}");
+                assert!(fs.readdir(dir.ino, dh, 1, 10, &Default::default()).unwrap_err().starts_with("EINVAL:"));
+                let page = fs.readdir(dir.ino, dh, 0, 10, &Default::default()).unwrap();
+                assert!(page.eof);
+                assert_eq!(page.entries.len(), usize::from(stage != "empty"));
+                if let Some(entry) = page.entries.first() {
+                    assert_eq!(entry.name, b"shared");
+                    assert_eq!(entry.cookie, 1);
+                }
+                fs.releasedir(dir.ino, dh).unwrap();
+                fs.forget(dir.ino, 1).unwrap();
+                block_on(fs.destroy()).unwrap();
+                for layer in [&lower, &upper] {
+                    assert_eq!(layer.directory_releases.load(Ordering::Relaxed), 1);
+                    block_on(layer.destroy()).unwrap();
+                }
+            }
+        }
     }
 }
 

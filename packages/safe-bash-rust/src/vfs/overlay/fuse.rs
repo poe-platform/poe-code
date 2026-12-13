@@ -557,6 +557,7 @@ impl OverlayFuse {
             };
             let remaining = (maximum - entries.len()).min(128);
             let page = self.shared.layers[cursor.phase].readdir(ino, dh, cursor.offset, remaining, options)?;
+            options.check()?;
             if page.entries.len() > remaining || page.entries.is_empty() && !page.eof {
                 return Err("EIO: invalid overlay backing directory page".into());
             }
@@ -584,6 +585,7 @@ impl OverlayFuse {
                 cursor.next_layer();
             }
         }
+        options.check()?;
         Ok(entries)
     }
 }
@@ -1736,6 +1738,7 @@ impl FuseFileSystem for OverlayFuse {
         for (layer, backing) in held.layers.iter().enumerate() {
             if let Some((ino, dh)) = backing {
                 self.shared.layers[layer].readdir(*ino, *dh, 0, 0, options)?;
+                options.check()?;
             }
         }
         if offset > held.high_water {

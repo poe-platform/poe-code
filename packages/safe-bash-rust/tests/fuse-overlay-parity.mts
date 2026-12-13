@@ -5,6 +5,46 @@ import { createOverlayFuseFileSystem } from "../../safe-fs/src/fs/overlay/index.
 import { writeFuseFile, readFuseFile } from "../../safe-fs/src/fs/fuse-runtime.js";
 const bytes = (value: string) => new TextEncoder().encode(value);
 
+for (const stage of ["probe", "empty", "entries", "shadow"] as const) {
+  for (const revokedLayer of ["upper", "lower"] as const) {
+    if (stage === "shadow" && revokedLayer === "lower") continue;
+    test(`overlay directory ${stage} rejects cancellation from ${revokedLayer} without issuing cookies`, async () => {
+      const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+      if (stage !== "empty") for (const layer of [lower, upper]) await writeFuseFile(layer, "/shared", bytes("value"));
+      const fs = createOverlayFuseFileSystem({ lower, upper });
+      const controller = new AbortController();
+      const backing = revokedLayer === "upper" ? upper : lower;
+      const read = backing.readdir, lookup = backing.lookup;
+      const dh = await fs.opendir(fs.root);
+      if (stage === "shadow") {
+        backing.lookup = async (...args) => {
+          const entry = await lookup(...args);
+          controller.abort(false);
+          return entry;
+        };
+      } else {
+        backing.readdir = async (...args) => {
+          const page = await read(...args);
+          if ((args[3] === 0) === (stage === "probe")) controller.abort(false);
+          return page;
+        };
+      }
+      try {
+        await assert.rejects(fs.readdir(fs.root, dh, 0n, stage === "probe" ? 0 : 10, { signal: controller.signal }), reason => reason === false);
+        backing.readdir = read; backing.lookup = lookup;
+        await assert.rejects(fs.readdir(fs.root, dh, 1n, 10), { code: "EINVAL" });
+        const page = await fs.readdir(fs.root, dh, 0n, 10);
+        assert.equal(page.eof, true);
+        assert.deepEqual(page.entries.map(entry => [entry.name, entry.nextOffset]), stage === "empty" ? [] : [[bytes("shared"), 1n]]);
+      } finally {
+        backing.readdir = read; backing.lookup = lookup;
+        await fs.releasedir(fs.root, dh);
+        await fs.destroy(); await upper.destroy(); await lower.destroy();
+      }
+    });
+  }
+}
+
 for (const revokedLayer of ["upper", "lower"] as const) {
   test(`overlay retires acquired directories after ${revokedLayer} cancels admission`, async () => {
     const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();

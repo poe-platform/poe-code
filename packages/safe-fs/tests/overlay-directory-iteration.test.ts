@@ -42,6 +42,26 @@ it("overlay pulls native pages lazily and closes early without retaining the dir
   expect(pulls).toBe(1); expect(closed).toHaveBeenCalledOnce();
 });
 
+it("overlay cancellation while filtering the last shadowed entry does not issue cookies", async () => {
+  const { fs, upper, lower } = fixture();
+  for (const layer of [upper, lower]) await writeFuseFile(layer, "/shared", bytes("value"));
+  const controller = new AbortController(), lookup = upper.lookup.bind(upper);
+  const intercepted = vi.spyOn(upper, "lookup").mockImplementation(async (...args) => {
+    const entry = await lookup(...args);
+    controller.abort(false);
+    return entry;
+  });
+  const dh = await fs.opendir(fs.root);
+  try {
+    await expect(fs.readdir(fs.root, dh, 0n, 10, { signal: controller.signal })).rejects.toBe(false);
+    intercepted.mockRestore();
+    await expect(fs.readdir(fs.root, dh, 1n, 10)).rejects.toMatchObject({ code: "EINVAL" });
+    const page = await fs.readdir(fs.root, dh, 0n, 10);
+    expect(page.eof).toBe(true);
+    expect(page.entries).toEqual([{ name: bytes("shared"), type: "file", nextOffset: 1n }]);
+  } finally { await fs.releasedir(fs.root, dh); }
+});
+
 it.each(["upper", "lower"] as const)("overlay batches a 128-entry page from %s and replays issued offsets", async layer => {
   const { fs, upper, lower } = fixture(), backing = layer === "upper" ? upper : lower;
   for (let index = 0; index < 256; index++) await writeFuseFile(backing, `/file${index}`, new Uint8Array());

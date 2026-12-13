@@ -631,6 +631,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       }
       if (page.eof) { cursor.phase++; cursor.offset = cursor.anchor = cursor.distance = 0n; cursor.window = 1n; }
     }
+    options.signal?.throwIfAborted();
     return result;
   };
   const invalidate = (): void => { generation++; visibilityGeneration++; };

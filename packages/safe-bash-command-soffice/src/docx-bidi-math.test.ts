@@ -4,7 +4,7 @@ import {test} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli, createStoredZipArchive} from "./index.js";
+import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli, createStoredZipArchive, readZipArchiveEntries} from "./index.js";
 import {docxBidiText} from "./docx-bidi.js";
 import reference from "./fixtures/docx-bidi-math/wasm-metrics.json" with {type: "json"};
 
@@ -124,4 +124,21 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) test(`bare RTL equatio
   const pdf = PdfDocument.load(files.get("/input.pdf")!);
   const text = pdf.extractPages({mode: "raw", wordBreakThreshold: Infinity}).flatMap(p => p.blocks.flatMap(b => b.lines.map(l => l.text))).join("");
   assert.equal(text.trim(), "12345");
+});
+
+for (const convert of [runSofficeCliSync, runSofficeCli]) test(`equations and pictures share bidi object placement (${convert.name})`, async () => {
+  const source = new Uint8Array(readFileSync(new URL("./fixtures/docx-bidi-image/bidi-image-arabic-rtl.docx", import.meta.url)));
+  const entries = Object.fromEntries(readZipArchiveEntries(source));
+  const xml = new TextDecoder().decode(entries["word/document.xml"]);
+  entries["word/document.xml"] = new TextEncoder().encode(xml.replace("</w:p>", '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>12345</m:t></m:r></m:oMath></w:p>'));
+  const input = createStoredZipArchive(entries), files = new Map([["/input.docx", input]]);
+  const result = await convert(args, files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {images, glyphs} = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList();
+  assert.equal(images.length, 1);
+  const digits = glyphs.filter(g => "12345".includes(g.unicode));
+  assert.equal(digits.map(g => g.unicode).join(""), "12345");
+  assert.ok(digits.every(g => g.outline && g.fontSize === 12));
+  assert.ok(digits.at(-1)!.matrix[4] + 6 <= images[0]!.matrix[4]!, "RTL equation clears the preceding picture");
+  assert.deepEqual(files.get("/input.docx"), input);
 });

@@ -5,7 +5,7 @@ import {test} from "node:test";
 import {PdfDocument, encodePng} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import {docxBidiText} from "./docx-bidi.js";
 import reference from "./fixtures/docx-bidi-image/wasm-metrics.json" with {type: "json"};
 
@@ -107,7 +107,8 @@ for (const route of ["async", "sync"] as const) test(`keeps tall objects on thei
 
 for (const failure of ["none", "output limit", "storage limit", "cancel storage", "cancel publication"] as const)
 test(`bidi pictures preserve bounded storage and atomic output: ${failure}`, async () => {
-  const input = wrappedPictures(), fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF");
+  // Force backing-store IO beyond both published and current retained caches.
+  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(wrappedPictures())), "padding.bin": new Uint8Array(9 * 1024 * 1024)}), fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF");
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", saved);
   const controller = new AbortController(), stopped = new Error(failure);
   const scratch = new Set<unknown>(); let created = 0, closed = 0, writes = 0, largest = 0;
@@ -139,8 +140,6 @@ test(`bidi pictures preserve bounded storage and atomic output: ${failure}`, asy
     assert.ok(largest > 0 && largest <= 16384);
     fs.read = read;
     assert.equal(PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().images.length, 2);
-  } else if (failure === "storage limit") {
-    assert.equal((await run()).exitCode, 1);
   } else await assert.rejects(run, failure === "output limit" ? /limit/i : (error: unknown) => error === stopped);
   fs.read = read;
   assert.ok(created > 0); assert.equal(closed, created);

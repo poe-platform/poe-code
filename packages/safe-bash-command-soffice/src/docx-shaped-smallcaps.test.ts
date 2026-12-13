@@ -100,9 +100,9 @@ test("small-caps shaping preserves bounded working sets and cancellation", () =>
 for (const storage of ["small input", "forced spill"] as const)
 for (const failure of ["output limit", "cancel publication"] as const) test(`mixed small caps preserve atomic output on ${failure} (${storage})`, async () => {
   const source = await fixture("direct");
-  // A stored, unreferenced member exceeds the 1 MiB input cache without changing the document.
+  // A stored, unreferenced member exceeds the published 4 MiB and current 8 MiB caches.
   const input = storage === "forced spill" ? createStoredZipArchive({
-    ...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(1100 * 1024)
+    ...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(9 * 1024 * 1024)
   }) : source;
   const fs = createMemoryFuseFileSystem(), saved = encode("previous PDF");
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", saved);

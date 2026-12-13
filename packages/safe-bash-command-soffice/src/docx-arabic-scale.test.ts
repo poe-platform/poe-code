@@ -96,11 +96,11 @@ for (const route of ["command", "file", "async", "sync"] as const) test(`mixed A
 });
 
 for (const failure of ["output limit", "cancel publication"] as const) test(`mixed Arabic scaling preserves storage on ${failure}`, async () => {
-  // An unused stored member forces input retention beyond the 1 MiB cache,
+  // An unused stored member exceeds both the published 4 MiB and current 8 MiB caches,
   // independently of the fonts and PDF objects allocated during conversion.
   const input = createStoredZipArchive({
     ...Object.fromEntries(readZipArchiveEntries(await fixture("direct"))),
-    "unused.bin": new Uint8Array(1100 * 1024)
+    "unused.bin": new Uint8Array(9 * 1024 * 1024)
   }), fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF");
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", saved);
   const controller = new AbortController(), cancelled = new Error("cancel scaling publication");

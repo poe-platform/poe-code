@@ -10340,396 +10340,508 @@ function lookupCmap(ranges, unicode) {
     glyphId: gid
   };
 }
-function* cffResolved(value) { return value instanceof Promise ? yield value : value; }
-function* cffIndexValue(index, key) { return yield* cffResolved(Array.isArray(index) ? index[key] : index?.get(key)); }
+function cffIndexValue(index, key) {
+  return Array.isArray(index) ? index[key] : index?.get(key);
+}
 function* compileCharString(charStringCode, cmds, font, glyphId) {
   cmds.depth = (cmds.depth ?? 0) + 1;
-  if (cmds.streaming && cmds.depth > cmds.maxDepth) { cmds.onFrameAllocation?.(4096); cmds.maxDepth = cmds.depth; }
+  if (cmds.streaming && cmds.depth > cmds.maxDepth) {
+    cmds.onFrameAllocation?.(4096);
+    cmds.maxDepth = cmds.depth;
+  }
   try {
-  cmds.onAllocation?.(512);
-  function* moveTo(x2, y2) {
-    if (firstPoint) {
-      cmds.add(DrawOPS.lineTo, firstPoint);
-    }
-    firstPoint = [x2, y2];
-    cmds.add(DrawOPS.moveTo, [x2, y2]);
-    if (cmds.streaming) { yield cmds.getPath(); cmds.cmds.length = 0; }
-  }
-  function* lineTo(x2, y2) {
-    cmds.add(DrawOPS.lineTo, [x2, y2]);
-    if (cmds.streaming) { yield cmds.getPath(); cmds.cmds.length = 0; }
-  }
-  function* bezierCurveTo(x1, y1, x2, y2, x3, y3) {
-    cmds.add(DrawOPS.curveTo, [x1, y1, x2, y2, x3, y3]);
-    if (cmds.streaming) { yield cmds.getPath(); cmds.cmds.length = 0; }
-  }
-  const stack = cmds.createStack?.(cmds.depth) ?? [];
-  function* pushOperand(value) {
-    if (!Array.isArray(stack)) { yield* cffResolved(stack.push(value)); return; }
-    if (cmds.streaming && stack.length + 1 > cmds.maxOperands) { cmds.onFrameAllocation?.(16); cmds.maxOperands = stack.length + 1; }
-    stack.push(value);
-  }
-  function* readOperand(method) {
-    return Array.isArray(stack) ? stack[method]() : yield* cffResolved(stack[method]());
-  }
-  let x = 0, y = 0;
-  let stems = 0;
-  let firstPoint = null;
-  function* parse(code, depth = 0) {
-    if (cmds.streaming && depth > cmds.maxSubrDepth) { cmds.onFrameAllocation?.(256); cmds.maxSubrDepth = depth; }
-    cmds.onAllocation?.(256 + code.length * 16);
-    const view = ArrayBuffer.isView(code) ? new DataView(code.buffer, code.byteOffset, code.byteLength) : null;
-    let i = 0;
-    while (i < code.length) {
-      if (cmds.createStack && ++cmds.work % 4096 === 0) {
-        yield new Promise(resolve => setTimeout(resolve, 0));
+    let moveTo = function(x2, y2) {
+      if (firstPoint) {
+        cmds.add(DrawOPS.lineTo, firstPoint);
       }
-      let stackClean = false;
-      let v = (ArrayBuffer.isView(code) ? code[i++] : (yield* cffResolved(code.byte(i++))));
-      let xa, xb, ya, yb, y1, y2, y3, n, subrCode;
-      switch (v) {
-        case 1:
-          stems += stack.length >> 1;
-          stackClean = true;
-          break;
-        case 3:
-          stems += stack.length >> 1;
-          stackClean = true;
-          break;
-        case 4:
-          y += (yield* readOperand("pop"));
-          yield* moveTo(x, y);
-          stackClean = true;
-          break;
-        case 5:
-          while (stack.length > 0) {
-            x += (yield* readOperand("shift"));
-            y += (yield* readOperand("shift"));
-            yield* lineTo(x, y);
-          }
-          break;
-        case 6:
-          while (stack.length > 0) {
-            x += (yield* readOperand("shift"));
-            yield* lineTo(x, y);
-            if (stack.length === 0) {
-              break;
+      firstPoint = [x2, y2];
+      cmds.add(DrawOPS.moveTo, [x2, y2]);
+    }, lineTo = function(x2, y2) {
+      cmds.add(DrawOPS.lineTo, [x2, y2]);
+    }, bezierCurveTo = function(x1, y1, x2, y2, x3, y3) {
+      cmds.add(DrawOPS.curveTo, [x1, y1, x2, y2, x3, y3]);
+    }, pushOperand = function(value) {
+      if (!Array.isArray(stack)) return stack.push(value);
+      if (cmds.streaming && stack.length + 1 > cmds.maxOperands) {
+        cmds.onFrameAllocation?.(16);
+        cmds.maxOperands = stack.length + 1;
+      }
+      stack.push(value);
+    };
+    cmds.onAllocation?.(512);
+    const stack = cmds.createStack?.(cmds.depth) ?? [];
+    let x = 0, y = 0;
+    let stems = 0;
+    let firstPoint = null;
+    function* parse(code, depth = 0) {
+      let value;
+      if (cmds.streaming && depth > cmds.maxSubrDepth) {
+        cmds.onFrameAllocation?.(256);
+        cmds.maxSubrDepth = depth;
+      }
+      cmds.onAllocation?.(256 + code.length * 16);
+      const view = ArrayBuffer.isView(code) ? new DataView(code.buffer, code.byteOffset, code.byteLength) : null;
+      let i = 0;
+      while (i < code.length) {
+        if (cmds.createStack && ++cmds.work % 4096 === 0) {
+          yield new Promise((resolve) => setTimeout(resolve, 0));
+        }
+        let stackClean = false;
+        let v = ArrayBuffer.isView(code) ? code[i++] : (value = code.byte(i++), value instanceof Promise ? yield value : value);
+        let xa, xb, ya, yb, y1, y2, y3, n, subrCode;
+        switch (v) {
+          case 1:
+            stems += stack.length >> 1;
+            stackClean = true;
+            break;
+          case 3:
+            stems += stack.length >> 1;
+            stackClean = true;
+            break;
+          case 4:
+            y += (value = stack.pop(), value instanceof Promise ? yield value : value);
+            moveTo(x, y);
+            if (cmds.streaming) {
+              yield cmds.getPath();
+              cmds.cmds.length = 0;
             }
-            y += (yield* readOperand("shift"));
-            yield* lineTo(x, y);
-          }
-          break;
-        case 7:
-          while (stack.length > 0) {
-            y += (yield* readOperand("shift"));
-            yield* lineTo(x, y);
-            if (stack.length === 0) {
-              break;
-            }
-            x += (yield* readOperand("shift"));
-            yield* lineTo(x, y);
-          }
-          break;
-        case 8:
-          while (stack.length > 0) {
-            xa = x + (yield* readOperand("shift"));
-            ya = y + (yield* readOperand("shift"));
-            xb = xa + (yield* readOperand("shift"));
-            yb = ya + (yield* readOperand("shift"));
-            x = xb + (yield* readOperand("shift"));
-            y = yb + (yield* readOperand("shift"));
-            yield* bezierCurveTo(xa, ya, xb, yb, x, y);
-          }
-          break;
-        case 10:
-          n = (yield* readOperand("pop"));
-          subrCode = null;
-          if (font.isCFFCIDFont) {
-            const fdIndex = (yield* cffResolved(font.fdSelect.getFDIndex(glyphId)));
-            if (fdIndex >= 0 && fdIndex < font.fdArray.length) {
-              const fontDict = (yield* cffIndexValue(font.fdArray, fdIndex));
-              let subrs;
-              if (fontDict.privateDict?.subrsIndex) {
-                subrs = fontDict.privateDict.subrsIndex.objects;
+            stackClean = true;
+            break;
+          case 5:
+            while (stack.length > 0) {
+              x += (value = stack.shift(), value instanceof Promise ? yield value : value);
+              y += (value = stack.shift(), value instanceof Promise ? yield value : value);
+              lineTo(x, y);
+              if (cmds.streaming) {
+                yield cmds.getPath();
+                cmds.cmds.length = 0;
               }
-              if (subrs) {
-                n += getSubroutineBias(subrs);
-                subrCode = yield* cffIndexValue(subrs, n);
+            }
+            break;
+          case 6:
+            while (stack.length > 0) {
+              x += (value = stack.shift(), value instanceof Promise ? yield value : value);
+              lineTo(x, y);
+              if (cmds.streaming) {
+                yield cmds.getPath();
+                cmds.cmds.length = 0;
+              }
+              if (stack.length === 0) {
+                break;
+              }
+              y += (value = stack.shift(), value instanceof Promise ? yield value : value);
+              lineTo(x, y);
+              if (cmds.streaming) {
+                yield cmds.getPath();
+                cmds.cmds.length = 0;
+              }
+            }
+            break;
+          case 7:
+            while (stack.length > 0) {
+              y += (value = stack.shift(), value instanceof Promise ? yield value : value);
+              lineTo(x, y);
+              if (cmds.streaming) {
+                yield cmds.getPath();
+                cmds.cmds.length = 0;
+              }
+              if (stack.length === 0) {
+                break;
+              }
+              x += (value = stack.shift(), value instanceof Promise ? yield value : value);
+              lineTo(x, y);
+              if (cmds.streaming) {
+                yield cmds.getPath();
+                cmds.cmds.length = 0;
+              }
+            }
+            break;
+          case 8:
+            while (stack.length > 0) {
+              xa = x + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              ya = y + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              xb = xa + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              yb = ya + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              y = yb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              bezierCurveTo(xa, ya, xb, yb, x, y);
+              if (cmds.streaming) {
+                yield cmds.getPath();
+                cmds.cmds.length = 0;
+              }
+            }
+            break;
+          case 10:
+            n = (value = stack.pop(), value instanceof Promise ? yield value : value);
+            subrCode = null;
+            if (font.isCFFCIDFont) {
+              const fdIndex = (value = font.fdSelect.getFDIndex(glyphId), value instanceof Promise ? yield value : value);
+              if (fdIndex >= 0 && fdIndex < font.fdArray.length) {
+                const fontDict = (value = cffIndexValue(font.fdArray, fdIndex), value instanceof Promise ? yield value : value);
+                let subrs;
+                if (fontDict.privateDict?.subrsIndex) {
+                  subrs = fontDict.privateDict.subrsIndex.objects;
+                }
+                if (subrs) {
+                  n += getSubroutineBias(subrs);
+                  subrCode = (value = cffIndexValue(subrs, n), value instanceof Promise ? yield value : value);
+                }
+              } else {
+                warn("Invalid fd index for glyph index.");
               }
             } else {
-              warn("Invalid fd index for glyph index.");
+              subrCode = (value = cffIndexValue(font.subrs, n + font.subrsBias), value instanceof Promise ? yield value : value);
             }
-          } else {
-            subrCode = (yield* cffIndexValue(font.subrs, n + font.subrsBias));
-          }
-          if (subrCode) {
-            yield* parse(subrCode, depth + 1);
-          }
-          break;
-        case 11:
-          return;
-        case 12:
-          v = (ArrayBuffer.isView(code) ? code[i++] : (yield* cffResolved(code.byte(i++))));
-          switch (v) {
-            case 34:
-              xa = x + (yield* readOperand("shift"));
-              xb = xa + (yield* readOperand("shift"));
-              y1 = y + (yield* readOperand("shift"));
-              x = xb + (yield* readOperand("shift"));
-              yield* bezierCurveTo(xa, y, xb, y1, x, y1);
-              xa = x + (yield* readOperand("shift"));
-              xb = xa + (yield* readOperand("shift"));
-              x = xb + (yield* readOperand("shift"));
-              yield* bezierCurveTo(xa, y1, xb, y, x, y);
-              break;
-            case 35:
-              xa = x + (yield* readOperand("shift"));
-              ya = y + (yield* readOperand("shift"));
-              xb = xa + (yield* readOperand("shift"));
-              yb = ya + (yield* readOperand("shift"));
-              x = xb + (yield* readOperand("shift"));
-              y = yb + (yield* readOperand("shift"));
-              yield* bezierCurveTo(xa, ya, xb, yb, x, y);
-              xa = x + (yield* readOperand("shift"));
-              ya = y + (yield* readOperand("shift"));
-              xb = xa + (yield* readOperand("shift"));
-              yb = ya + (yield* readOperand("shift"));
-              x = xb + (yield* readOperand("shift"));
-              y = yb + (yield* readOperand("shift"));
-              yield* bezierCurveTo(xa, ya, xb, yb, x, y);
-              (yield* readOperand("pop"));
-              break;
-            case 36:
-              xa = x + (yield* readOperand("shift"));
-              y1 = y + (yield* readOperand("shift"));
-              xb = xa + (yield* readOperand("shift"));
-              y2 = y1 + (yield* readOperand("shift"));
-              x = xb + (yield* readOperand("shift"));
-              yield* bezierCurveTo(xa, y1, xb, y2, x, y2);
-              xa = x + (yield* readOperand("shift"));
-              xb = xa + (yield* readOperand("shift"));
-              y3 = y2 + (yield* readOperand("shift"));
-              x = xb + (yield* readOperand("shift"));
-              yield* bezierCurveTo(xa, y2, xb, y3, x, y);
-              break;
-            case 37:
-              const x0 = x, y0 = y;
-              xa = x + (yield* readOperand("shift"));
-              ya = y + (yield* readOperand("shift"));
-              xb = xa + (yield* readOperand("shift"));
-              yb = ya + (yield* readOperand("shift"));
-              x = xb + (yield* readOperand("shift"));
-              y = yb + (yield* readOperand("shift"));
-              yield* bezierCurveTo(xa, ya, xb, yb, x, y);
-              xa = x + (yield* readOperand("shift"));
-              ya = y + (yield* readOperand("shift"));
-              xb = xa + (yield* readOperand("shift"));
-              yb = ya + (yield* readOperand("shift"));
-              x = xb;
-              y = yb;
-              if (Math.abs(x - x0) > Math.abs(y - y0)) {
-                x += (yield* readOperand("shift"));
-              } else {
-                y += (yield* readOperand("shift"));
+            if (subrCode) {
+              yield* parse(subrCode, depth + 1);
+            }
+            break;
+          case 11:
+            return;
+          case 12:
+            v = ArrayBuffer.isView(code) ? code[i++] : (value = code.byte(i++), value instanceof Promise ? yield value : value);
+            switch (v) {
+              case 34:
+                xa = x + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                xb = xa + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                y1 = y + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                bezierCurveTo(xa, y, xb, y1, x, y1);
+                if (cmds.streaming) {
+                  yield cmds.getPath();
+                  cmds.cmds.length = 0;
+                }
+                xa = x + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                xb = xa + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                bezierCurveTo(xa, y1, xb, y, x, y);
+                if (cmds.streaming) {
+                  yield cmds.getPath();
+                  cmds.cmds.length = 0;
+                }
+                break;
+              case 35:
+                xa = x + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                ya = y + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                xb = xa + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                yb = ya + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                y = yb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                bezierCurveTo(xa, ya, xb, yb, x, y);
+                if (cmds.streaming) {
+                  yield cmds.getPath();
+                  cmds.cmds.length = 0;
+                }
+                xa = x + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                ya = y + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                xb = xa + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                yb = ya + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                y = yb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                bezierCurveTo(xa, ya, xb, yb, x, y);
+                if (cmds.streaming) {
+                  yield cmds.getPath();
+                  cmds.cmds.length = 0;
+                }
+                value = stack.pop(), value instanceof Promise ? yield value : value;
+                break;
+              case 36:
+                xa = x + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                y1 = y + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                xb = xa + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                y2 = y1 + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                bezierCurveTo(xa, y1, xb, y2, x, y2);
+                if (cmds.streaming) {
+                  yield cmds.getPath();
+                  cmds.cmds.length = 0;
+                }
+                xa = x + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                xb = xa + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                y3 = y2 + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                bezierCurveTo(xa, y2, xb, y3, x, y);
+                if (cmds.streaming) {
+                  yield cmds.getPath();
+                  cmds.cmds.length = 0;
+                }
+                break;
+              case 37:
+                const x0 = x, y0 = y;
+                xa = x + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                ya = y + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                xb = xa + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                yb = ya + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                y = yb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                bezierCurveTo(xa, ya, xb, yb, x, y);
+                if (cmds.streaming) {
+                  yield cmds.getPath();
+                  cmds.cmds.length = 0;
+                }
+                xa = x + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                ya = y + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                xb = xa + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                yb = ya + (value = stack.shift(), value instanceof Promise ? yield value : value);
+                x = xb;
+                y = yb;
+                if (Math.abs(x - x0) > Math.abs(y - y0)) {
+                  x += (value = stack.shift(), value instanceof Promise ? yield value : value);
+                } else {
+                  y += (value = stack.shift(), value instanceof Promise ? yield value : value);
+                }
+                bezierCurveTo(xa, ya, xb, yb, x, y);
+                if (cmds.streaming) {
+                  yield cmds.getPath();
+                  cmds.cmds.length = 0;
+                }
+                break;
+              default:
+                throw new FormatError(`unknown operator: 12 ${v}`);
+            }
+            break;
+          case 14:
+            if (stack.length >= 4) {
+              const achar = (value = stack.pop(), value instanceof Promise ? yield value : value);
+              const bchar = (value = stack.pop(), value instanceof Promise ? yield value : value);
+              y = (value = stack.pop(), value instanceof Promise ? yield value : value);
+              x = (value = stack.pop(), value instanceof Promise ? yield value : value);
+              cmds.save();
+              cmds.translate(x, y);
+              let cmap = lookupCmap(
+                font.cmap,
+                String.fromCharCode(font.glyphNameMap[StandardEncoding[achar]])
+              );
+              yield* compileCharString(
+                (value = cffIndexValue(font.glyphs, cmap.glyphId), value instanceof Promise ? yield value : value),
+                cmds,
+                font,
+                cmap.glyphId
+              );
+              cmds.restore();
+              cmap = lookupCmap(
+                font.cmap,
+                String.fromCharCode(font.glyphNameMap[StandardEncoding[bchar]])
+              );
+              yield* compileCharString(
+                (value = cffIndexValue(font.glyphs, cmap.glyphId), value instanceof Promise ? yield value : value),
+                cmds,
+                font,
+                cmap.glyphId
+              );
+            }
+            return;
+          case 18:
+            stems += stack.length >> 1;
+            stackClean = true;
+            break;
+          case 19:
+            stems += stack.length >> 1;
+            i += stems + 7 >> 3;
+            stackClean = true;
+            break;
+          case 20:
+            stems += stack.length >> 1;
+            i += stems + 7 >> 3;
+            stackClean = true;
+            break;
+          case 21:
+            y += (value = stack.pop(), value instanceof Promise ? yield value : value);
+            x += (value = stack.pop(), value instanceof Promise ? yield value : value);
+            moveTo(x, y);
+            if (cmds.streaming) {
+              yield cmds.getPath();
+              cmds.cmds.length = 0;
+            }
+            stackClean = true;
+            break;
+          case 22:
+            x += (value = stack.pop(), value instanceof Promise ? yield value : value);
+            moveTo(x, y);
+            if (cmds.streaming) {
+              yield cmds.getPath();
+              cmds.cmds.length = 0;
+            }
+            stackClean = true;
+            break;
+          case 23:
+            stems += stack.length >> 1;
+            stackClean = true;
+            break;
+          case 24:
+            while (stack.length > 2) {
+              xa = x + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              ya = y + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              xb = xa + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              yb = ya + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              y = yb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              bezierCurveTo(xa, ya, xb, yb, x, y);
+              if (cmds.streaming) {
+                yield cmds.getPath();
+                cmds.cmds.length = 0;
               }
-              yield* bezierCurveTo(xa, ya, xb, yb, x, y);
-              break;
-            default:
-              throw new FormatError(`unknown operator: 12 ${v}`);
-          }
-          break;
-        case 14:
-          if (stack.length >= 4) {
-            const achar = (yield* readOperand("pop"));
-            const bchar = (yield* readOperand("pop"));
-            y = (yield* readOperand("pop"));
-            x = (yield* readOperand("pop"));
-            cmds.save();
-            cmds.translate(x, y);
-            let cmap = lookupCmap(
-              font.cmap,
-              String.fromCharCode(font.glyphNameMap[StandardEncoding[achar]])
-            );
-            yield* compileCharString(
-              (yield* cffIndexValue(font.glyphs, cmap.glyphId)),
-              cmds,
-              font,
-              cmap.glyphId
-            );
-            cmds.restore();
-            cmap = lookupCmap(
-              font.cmap,
-              String.fromCharCode(font.glyphNameMap[StandardEncoding[bchar]])
-            );
-            yield* compileCharString(
-              (yield* cffIndexValue(font.glyphs, cmap.glyphId)),
-              cmds,
-              font,
-              cmap.glyphId
-            );
-          }
-          return;
-        case 18:
-          stems += stack.length >> 1;
-          stackClean = true;
-          break;
-        case 19:
-          stems += stack.length >> 1;
-          i += stems + 7 >> 3;
-          stackClean = true;
-          break;
-        case 20:
-          stems += stack.length >> 1;
-          i += stems + 7 >> 3;
-          stackClean = true;
-          break;
-        case 21:
-          y += (yield* readOperand("pop"));
-          x += (yield* readOperand("pop"));
-          yield* moveTo(x, y);
-          stackClean = true;
-          break;
-        case 22:
-          x += (yield* readOperand("pop"));
-          yield* moveTo(x, y);
-          stackClean = true;
-          break;
-        case 23:
-          stems += stack.length >> 1;
-          stackClean = true;
-          break;
-        case 24:
-          while (stack.length > 2) {
-            xa = x + (yield* readOperand("shift"));
-            ya = y + (yield* readOperand("shift"));
-            xb = xa + (yield* readOperand("shift"));
-            yb = ya + (yield* readOperand("shift"));
-            x = xb + (yield* readOperand("shift"));
-            y = yb + (yield* readOperand("shift"));
-            yield* bezierCurveTo(xa, ya, xb, yb, x, y);
-          }
-          x += (yield* readOperand("shift"));
-          y += (yield* readOperand("shift"));
-          yield* lineTo(x, y);
-          break;
-        case 25:
-          while (stack.length > 6) {
-            x += (yield* readOperand("shift"));
-            y += (yield* readOperand("shift"));
-            yield* lineTo(x, y);
-          }
-          xa = x + (yield* readOperand("shift"));
-          ya = y + (yield* readOperand("shift"));
-          xb = xa + (yield* readOperand("shift"));
-          yb = ya + (yield* readOperand("shift"));
-          x = xb + (yield* readOperand("shift"));
-          y = yb + (yield* readOperand("shift"));
-          yield* bezierCurveTo(xa, ya, xb, yb, x, y);
-          break;
-        case 26:
-          if (stack.length % 2) {
-            x += (yield* readOperand("shift"));
-          }
-          while (stack.length > 0) {
-            xa = x;
-            ya = y + (yield* readOperand("shift"));
-            xb = xa + (yield* readOperand("shift"));
-            yb = ya + (yield* readOperand("shift"));
-            x = xb;
-            y = yb + (yield* readOperand("shift"));
-            yield* bezierCurveTo(xa, ya, xb, yb, x, y);
-          }
-          break;
-        case 27:
-          if (stack.length % 2) {
-            y += (yield* readOperand("shift"));
-          }
-          while (stack.length > 0) {
-            xa = x + (yield* readOperand("shift"));
-            ya = y;
-            xb = xa + (yield* readOperand("shift"));
-            yb = ya + (yield* readOperand("shift"));
-            x = xb + (yield* readOperand("shift"));
-            y = yb;
-            yield* bezierCurveTo(xa, ya, xb, yb, x, y);
-          }
-          break;
-        case 28:
-          yield* pushOperand((view ? view.getInt16(i) : (yield code.int(i, 2))));
-          i += 2;
-          break;
-        case 29:
-          n = (yield* readOperand("pop")) + font.gsubrsBias;
-          subrCode = (yield* cffIndexValue(font.gsubrs, n));
-          if (subrCode) {
-            yield* parse(subrCode, depth + 1);
-          }
-          break;
-        case 30:
-          while (stack.length > 0) {
-            xa = x;
-            ya = y + (yield* readOperand("shift"));
-            xb = xa + (yield* readOperand("shift"));
-            yb = ya + (yield* readOperand("shift"));
-            x = xb + (yield* readOperand("shift"));
-            y = yb + (stack.length === 1 ? (yield* readOperand("shift")) : 0);
-            yield* bezierCurveTo(xa, ya, xb, yb, x, y);
-            if (stack.length === 0) {
-              break;
             }
-            xa = x + (yield* readOperand("shift"));
-            ya = y;
-            xb = xa + (yield* readOperand("shift"));
-            yb = ya + (yield* readOperand("shift"));
-            y = yb + (yield* readOperand("shift"));
-            x = xb + (stack.length === 1 ? (yield* readOperand("shift")) : 0);
-            yield* bezierCurveTo(xa, ya, xb, yb, x, y);
-          }
-          break;
-        case 31:
-          while (stack.length > 0) {
-            xa = x + (yield* readOperand("shift"));
-            ya = y;
-            xb = xa + (yield* readOperand("shift"));
-            yb = ya + (yield* readOperand("shift"));
-            y = yb + (yield* readOperand("shift"));
-            x = xb + (stack.length === 1 ? (yield* readOperand("shift")) : 0);
-            yield* bezierCurveTo(xa, ya, xb, yb, x, y);
-            if (stack.length === 0) {
-              break;
+            x += (value = stack.shift(), value instanceof Promise ? yield value : value);
+            y += (value = stack.shift(), value instanceof Promise ? yield value : value);
+            lineTo(x, y);
+            if (cmds.streaming) {
+              yield cmds.getPath();
+              cmds.cmds.length = 0;
             }
-            xa = x;
-            ya = y + (yield* readOperand("shift"));
-            xb = xa + (yield* readOperand("shift"));
-            yb = ya + (yield* readOperand("shift"));
-            x = xb + (yield* readOperand("shift"));
-            y = yb + (stack.length === 1 ? (yield* readOperand("shift")) : 0);
-            yield* bezierCurveTo(xa, ya, xb, yb, x, y);
-          }
-          break;
-        default:
-          if (v < 32) {
-            throw new FormatError(`unknown operator: ${v}`);
-          }
-          if (v < 247) {
-            yield* pushOperand(v - 139);
-          } else if (v < 251) {
-            yield* pushOperand((v - 247) * 256 + (ArrayBuffer.isView(code) ? code[i++] : (yield* cffResolved(code.byte(i++)))) + 108);
-          } else if (v < 255) {
-            yield* pushOperand(-(v - 251) * 256 - (ArrayBuffer.isView(code) ? code[i++] : (yield* cffResolved(code.byte(i++)))) - 108);
-          } else {
-            yield* pushOperand((view ? view.getInt32(i) : (yield code.int(i, 4))) / 65536);
-            i += 4;
-          }
-          break;
-      }
-      if (stackClean) {
-        stack.length = 0;
+            break;
+          case 25:
+            while (stack.length > 6) {
+              x += (value = stack.shift(), value instanceof Promise ? yield value : value);
+              y += (value = stack.shift(), value instanceof Promise ? yield value : value);
+              lineTo(x, y);
+              if (cmds.streaming) {
+                yield cmds.getPath();
+                cmds.cmds.length = 0;
+              }
+            }
+            xa = x + (value = stack.shift(), value instanceof Promise ? yield value : value);
+            ya = y + (value = stack.shift(), value instanceof Promise ? yield value : value);
+            xb = xa + (value = stack.shift(), value instanceof Promise ? yield value : value);
+            yb = ya + (value = stack.shift(), value instanceof Promise ? yield value : value);
+            x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+            y = yb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+            bezierCurveTo(xa, ya, xb, yb, x, y);
+            if (cmds.streaming) {
+              yield cmds.getPath();
+              cmds.cmds.length = 0;
+            }
+            break;
+          case 26:
+            if (stack.length % 2) {
+              x += (value = stack.shift(), value instanceof Promise ? yield value : value);
+            }
+            while (stack.length > 0) {
+              xa = x;
+              ya = y + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              xb = xa + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              yb = ya + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              x = xb;
+              y = yb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              bezierCurveTo(xa, ya, xb, yb, x, y);
+              if (cmds.streaming) {
+                yield cmds.getPath();
+                cmds.cmds.length = 0;
+              }
+            }
+            break;
+          case 27:
+            if (stack.length % 2) {
+              y += (value = stack.shift(), value instanceof Promise ? yield value : value);
+            }
+            while (stack.length > 0) {
+              xa = x + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              ya = y;
+              xb = xa + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              yb = ya + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              y = yb;
+              bezierCurveTo(xa, ya, xb, yb, x, y);
+              if (cmds.streaming) {
+                yield cmds.getPath();
+                cmds.cmds.length = 0;
+              }
+            }
+            break;
+          case 28:
+            value = pushOperand(view ? view.getInt16(i) : yield code.int(i, 2)), value instanceof Promise ? yield value : value;
+            i += 2;
+            break;
+          case 29:
+            n = (value = stack.pop(), value instanceof Promise ? yield value : value) + font.gsubrsBias;
+            subrCode = (value = cffIndexValue(font.gsubrs, n), value instanceof Promise ? yield value : value);
+            if (subrCode) {
+              yield* parse(subrCode, depth + 1);
+            }
+            break;
+          case 30:
+            while (stack.length > 0) {
+              xa = x;
+              ya = y + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              xb = xa + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              yb = ya + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              y = yb + (stack.length === 1 ? (value = stack.shift(), value instanceof Promise ? yield value : value) : 0);
+              bezierCurveTo(xa, ya, xb, yb, x, y);
+              if (cmds.streaming) {
+                yield cmds.getPath();
+                cmds.cmds.length = 0;
+              }
+              if (stack.length === 0) {
+                break;
+              }
+              xa = x + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              ya = y;
+              xb = xa + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              yb = ya + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              y = yb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              x = xb + (stack.length === 1 ? (value = stack.shift(), value instanceof Promise ? yield value : value) : 0);
+              bezierCurveTo(xa, ya, xb, yb, x, y);
+              if (cmds.streaming) {
+                yield cmds.getPath();
+                cmds.cmds.length = 0;
+              }
+            }
+            break;
+          case 31:
+            while (stack.length > 0) {
+              xa = x + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              ya = y;
+              xb = xa + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              yb = ya + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              y = yb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              x = xb + (stack.length === 1 ? (value = stack.shift(), value instanceof Promise ? yield value : value) : 0);
+              bezierCurveTo(xa, ya, xb, yb, x, y);
+              if (cmds.streaming) {
+                yield cmds.getPath();
+                cmds.cmds.length = 0;
+              }
+              if (stack.length === 0) {
+                break;
+              }
+              xa = x;
+              ya = y + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              xb = xa + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              yb = ya + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
+              y = yb + (stack.length === 1 ? (value = stack.shift(), value instanceof Promise ? yield value : value) : 0);
+              bezierCurveTo(xa, ya, xb, yb, x, y);
+              if (cmds.streaming) {
+                yield cmds.getPath();
+                cmds.cmds.length = 0;
+              }
+            }
+            break;
+          default:
+            if (v < 32) {
+              throw new FormatError(`unknown operator: ${v}`);
+            }
+            if (v < 247) {
+              value = pushOperand(v - 139), value instanceof Promise ? yield value : value;
+            } else if (v < 251) {
+              value = pushOperand((v - 247) * 256 + (ArrayBuffer.isView(code) ? code[i++] : (value = code.byte(i++), value instanceof Promise ? yield value : value)) + 108), value instanceof Promise ? yield value : value;
+            } else if (v < 255) {
+              value = pushOperand(-(v - 251) * 256 - (ArrayBuffer.isView(code) ? code[i++] : (value = code.byte(i++), value instanceof Promise ? yield value : value)) - 108), value instanceof Promise ? yield value : value;
+            } else {
+              value = pushOperand((view ? view.getInt32(i) : yield code.int(i, 4)) / 65536), value instanceof Promise ? yield value : value;
+              i += 4;
+            }
+            break;
+        }
+        if (stackClean) {
+          stack.length = 0;
+        }
       }
     }
+    yield* parse(charStringCode);
+  } finally {
+    cmds.depth--;
   }
-  yield* parse(charStringCode);
-  } finally { cmds.depth--; }
 }
 var Commands = class {
   constructor(onAllocation) {
@@ -10853,11 +10965,12 @@ var Type2Compiled = class extends CompiledFont {
   *glyphCommands(code, glyphId, onAllocation, createStack) {
     onAllocation?.(16384);
     if (!code?.length) return;
-    if ((ArrayBuffer.isView(code) ? code[0] : (yield* cffResolved(code.byte(0)))) === 14) return;
+    let value;
+    if ((ArrayBuffer.isView(code) ? code[0] : (value = code.byte(0), value instanceof Promise ? yield value : value)) === 14) return;
     let matrix = this.fontMatrix;
     if (this.isCFFCIDFont) {
-      const index = yield* cffResolved(this.fdSelect.getFDIndex(glyphId));
-      if (index >= 0 && index < this.fdArray.length) matrix = (yield* cffIndexValue(this.fdArray, index)).getByName("FontMatrix") || FONT_IDENTITY_MATRIX;
+      const index = (value = this.fdSelect.getFDIndex(glyphId), value instanceof Promise ? yield value : value);
+      if (index >= 0 && index < this.fdArray.length) matrix = (value = cffIndexValue(this.fdArray, index), value instanceof Promise ? yield value : value).getByName("FontMatrix") || FONT_IDENTITY_MATRIX;
     }
     assert(isNumberArray(matrix, 6), "Expected a valid fontMatrix.");
     const cmds = new Commands();

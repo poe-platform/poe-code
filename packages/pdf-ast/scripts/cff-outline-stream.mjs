@@ -6,24 +6,27 @@ export function streamCffOutlines(source) {
       ? source.indexOf("\nvar Commands = class", start)
       : source.indexOf("\nclass Commands", start);
   if (start < 0 || end < start) throw new Error("CFF outline source markers changed");
+  // Immediate reads stay in this frame; only a real Promise suspends it.
+  // Delegating a generator for every operand inflates cold JIT compilation.
+  const resolved = expression => `(value = ${expression}, value instanceof Promise ? yield value : value)`;
   let parser = source.slice(start, end);
+  for (const expression of ["view.getInt16(i)", "v - 139", "(v - 247) * 256 + code[i++] + 108", "-(v - 251) * 256 - code[i++] - 108", "view.getInt32(i) / 65536"]) {
+    parser = parser.replaceAll(`stack.push(${expression});`, `${resolved(`pushOperand(${expression})`)};`);
+  }
   parser = parser.replace("function compileCharString(", "function* compileCharString(")
-    .replace("  function parse(code) {", "  function* parse(code, depth = 0) {\n    if (cmds.streaming && depth > cmds.maxSubrDepth) { cmds.onFrameAllocation?.(256); cmds.maxSubrDepth = depth; }")
+    .replace("  function parse(code) {", "  function* parse(code, depth = 0) {\n    let value;\n    if (cmds.streaming && depth > cmds.maxSubrDepth) { cmds.onFrameAllocation?.(256); cmds.maxSubrDepth = depth; }")
     .replaceAll("parse(subrCode);", "yield* parse(subrCode, depth + 1);")
     .replaceAll("            compileCharString(", "            yield* compileCharString(")
     .replace("  parse(charStringCode);", "  yield* parse(charStringCode);")
-    .replaceAll("stack.push(", "yield* pushOperand(")
-    .replaceAll("stack.pop()", '(yield* readOperand("pop"))')
-    .replaceAll("stack.shift()", '(yield* readOperand("shift"))')
+    .replaceAll("stack.pop()", resolved("stack.pop()"))
+    .replaceAll("stack.shift()", resolved("stack.shift()"))
     .replace("  const stack = [];", `  const stack = cmds.createStack?.(cmds.depth) ?? [];
-  function* pushOperand(value) {
-    if (!Array.isArray(stack)) { yield* cffResolved(stack.push(value)); return; }
+  function pushOperand(value) {
+    if (!Array.isArray(stack)) return stack.push(value);
     if (cmds.streaming && stack.length + 1 > cmds.maxOperands) { cmds.onFrameAllocation?.(16); cmds.maxOperands = stack.length + 1; }
     stack.push(value);
   }
-  function* readOperand(method) {
-    return Array.isArray(stack) ? stack[method]() : yield* cffResolved(stack[method]());
-  }`);
+`);
   // Subroutines and seac share this budget, even when they emit no drawing
   // commands. Only caller-backed execution is asynchronous.
   parser = parser.replace("    while (i < code.length) {", `    while (i < code.length) {
@@ -31,32 +34,23 @@ export function streamCffOutlines(source) {
         yield new Promise(resolve => setTimeout(resolve, 0));
       }`);
   parser = parser.replace("const view = new DataView(code.buffer, code.byteOffset, code.byteLength);", "const view = ArrayBuffer.isView(code) ? new DataView(code.buffer, code.byteOffset, code.byteLength) : null;")
-    .replaceAll("code[i++]", "(ArrayBuffer.isView(code) ? code[i++] : (yield* cffResolved(code.byte(i++))))")
+    .replaceAll("code[i++]", `(ArrayBuffer.isView(code) ? code[i++] : ${resolved("code.byte(i++)")})`)
     .replaceAll("view.getInt16(i)", "(view ? view.getInt16(i) : (yield code.int(i, 2)))")
     .replaceAll("view.getInt32(i)", "(view ? view.getInt32(i) : (yield code.int(i, 4)))");
-  parser = parser.replaceAll("font.fdSelect.getFDIndex(glyphId)", "(yield* cffResolved(font.fdSelect.getFDIndex(glyphId)))")
-    .replaceAll("font.fdArray[fdIndex]", "(yield* cffIndexValue(font.fdArray, fdIndex))")
-    .replaceAll("font.subrs[n + font.subrsBias]", "(yield* cffIndexValue(font.subrs, n + font.subrsBias))")
-    .replaceAll("font.gsubrs[n]", "(yield* cffIndexValue(font.gsubrs, n))")
-    .replaceAll("font.glyphs[cmap.glyphId]", "(yield* cffIndexValue(font.glyphs, cmap.glyphId))")
-    .replaceAll("subrCode = subrs[n];", "subrCode = yield* cffIndexValue(subrs, n);");
-  for (const name of ["moveTo", "lineTo", "bezierCurveTo"]) {
-    const start = parser.indexOf("  function " + name + "("),
-      nextFunction = parser.indexOf("\n  function ", start + 1),
-      end = nextFunction < 0 ? parser.indexOf("\n  const stack", start) : nextFunction;
-    if (start < 0 || end < start) throw new Error("CFF drawing helper changed: " + name);
-    let helper = parser.slice(start, end);
-    const close = helper.lastIndexOf("}");
-    helper = helper.slice(0, close) + "  if (cmds.streaming) { yield cmds.getPath(); cmds.cmds.length = 0; }\n  " + helper.slice(close);
-    helper = helper.replace("function " + name, "function* " + name);
-    parser = parser.slice(0, start) + helper + parser.slice(end);
-    parser = parser.replaceAll("    " + name + "(", "    yield* " + name + "(");
-  }
+  parser = parser.replaceAll("font.fdSelect.getFDIndex(glyphId)", resolved("font.fdSelect.getFDIndex(glyphId)"))
+    .replaceAll("font.fdArray[fdIndex]", resolved("cffIndexValue(font.fdArray, fdIndex)"))
+    .replaceAll("font.subrs[n + font.subrsBias]", resolved("cffIndexValue(font.subrs, n + font.subrsBias)"))
+    .replaceAll("font.gsubrs[n]", resolved("cffIndexValue(font.gsubrs, n)"))
+    .replaceAll("font.glyphs[cmap.glyphId]", resolved("cffIndexValue(font.glyphs, cmap.glyphId)"))
+    .replaceAll("subrCode = subrs[n];", `subrCode = ${resolved("cffIndexValue(subrs, n)")};`);
+  parser = parser.split("\n").map(line => {
+    if (!["moveTo", "lineTo", "bezierCurveTo"].some(name => line.trimStart().startsWith(name + "("))) return line;
+    return line + "\n" + line.slice(0, line.indexOf(line.trimStart())) + "if (cmds.streaming) { yield cmds.getPath(); cmds.cmds.length = 0; }";
+  }).join("\n");
   // Separate seac invocations have their own operand stack, but share commands.
   const body = parser.indexOf("{\n") + 2, close = parser.lastIndexOf("}");
   parser = parser.slice(0, body) + "  cmds.depth = (cmds.depth ?? 0) + 1;\n  if (cmds.streaming && cmds.depth > cmds.maxDepth) { cmds.onFrameAllocation?.(4096); cmds.maxDepth = cmds.depth; }\n  try {\n" + parser.slice(body, close) + "  } finally { cmds.depth--; }\n" + parser.slice(close);
-  source = source.slice(0, start) + `function* cffResolved(value) { return value instanceof Promise ? yield value : value; }
-function* cffIndexValue(index, key) { return yield* cffResolved(Array.isArray(index) ? index[key] : index?.get(key)); }
+  source = source.slice(0, start) + `function cffIndexValue(index, key) { return Array.isArray(index) ? index[key] : index?.get(key); }
 ` + parser + source.slice(end);
   const marker = "    compileCharString(code, cmds, this, glyphId);";
   if (!source.includes(marker)) throw new Error("CFF compiler source marker changed");
@@ -64,11 +58,12 @@ function* cffIndexValue(index, key) { return yield* cffResolved(Array.isArray(in
   const method = `  *glyphCommands(code, glyphId, onAllocation, createStack) {
     onAllocation?.(16384);
     if (!code?.length) return;
-    if ((ArrayBuffer.isView(code) ? code[0] : (yield* cffResolved(code.byte(0)))) === 14) return;
+    let value;
+    if ((ArrayBuffer.isView(code) ? code[0] : ${resolved("code.byte(0)")}) === 14) return;
     let matrix = this.fontMatrix;
     if (this.isCFFCIDFont) {
-      const index = yield* cffResolved(this.fdSelect.getFDIndex(glyphId));
-      if (index >= 0 && index < this.fdArray.length) matrix = (yield* cffIndexValue(this.fdArray, index)).getByName("FontMatrix") || FONT_IDENTITY_MATRIX;
+      const index = ${resolved("this.fdSelect.getFDIndex(glyphId)")};
+      if (index >= 0 && index < this.fdArray.length) matrix = ${resolved("cffIndexValue(this.fdArray, index)")}.getByName("FontMatrix") || FONT_IDENTITY_MATRIX;
     }
     assert(isNumberArray(matrix, 6), "Expected a valid fontMatrix.");
     const cmds = new Commands();
@@ -81,8 +76,10 @@ function* cffIndexValue(index, key) { return yield* cffResolved(Array.isArray(in
     cmds.onFrameAllocation = onAllocation;
     cmds.transform(matrix.slice());
     yield* compileCharString(code, cmds, this, glyphId);
-    cmds.add(DrawOPS.closePath);
-    yield cmds.getPath();
+    if (cmds.hasPoints) {
+      cmds.add(DrawOPS.closePath);
+      yield cmds.getPath();
+    }
   }
 `;
   const at = source.indexOf("  compileGlyphImpl(code, cmds, glyphId) {", source.indexOf("class Type2Compiled") >= 0 ? source.indexOf("class Type2Compiled") : source.indexOf("var Type2Compiled"));

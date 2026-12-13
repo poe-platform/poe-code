@@ -2,7 +2,7 @@ import { createByteCodec } from "@poe-code/compression";
 import { PdfFileSource } from "../source.js";
 import type { PdfIndexStorage } from "./object-index.js";
 
-/** Encode with the ordinary writer's codec while staging only on caller storage. */
+/** Encode with the ordinary writer's codec; keep one bounded window and spill to caller storage. */
 export async function stageDeflatedPdf(input: AsyncIterable<Uint8Array>, storage: PdfIndexStorage, signal: AbortSignal, maxBytes = Infinity): Promise<PdfFileSource> {
   async function* compressed() {
     const codec = createByteCodec({ direction: "encode", format: "zlib", chunkSize: 16384 });
@@ -16,5 +16,5 @@ export async function stageDeflatedPdf(input: AsyncIterable<Uint8Array>, storage
       signal.throwIfAborted(); yield* codec.push(new Uint8Array(), true);
     } finally { codec.close(); }
   }
-  return PdfFileSource.fromStream(storage.fs, storage.directory, compressed(), { signal, maxInputBytes: maxBytes });
+  return PdfFileSource.fromDecodedStream(storage.fs, storage.directory, compressed(), { signal, maxInputBytes: maxBytes });
 }

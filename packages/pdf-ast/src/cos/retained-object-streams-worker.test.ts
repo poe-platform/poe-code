@@ -32,7 +32,7 @@ beforeAll(async () => {
   expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports.filter(entry => !entry.path.endsWith(".wasm")))).toEqual([]);
   worker = workerdBundle(bundle, "export default api.default;");
 });
-it("generates growing object streams in Workerd with external caller storage", async () => {
+it("keeps small generated object streams resident in Workerd", async () => {
  const backing=new Map<string,Uint8Array>();
  const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,...worker,serviceBindings:{BACKING:async(request:Request)=>{
   const url=new URL(request.url),at=Number(url.searchParams.get("at")),key=url.pathname;
@@ -46,7 +46,7 @@ it("generates growing object streams in Workerd with external caller storage", a
    if (response.status !== 200) throw new Error(await response.text());
    const result = await response.json() as { bytes: number; handles: number; closed: number; writes: number; reads: number; peak: number; files: number; nodeGlobals: boolean };
    expect(result.bytes).toBeGreaterThan(count); expect(result.peak).toBeLessThanOrEqual(65536);
-   expect(result.handles).toBeGreaterThan(0); expect(result.closed).toBe(result.handles);
-   expect(result.writes).toBeGreaterThan(0); expect(result.reads).toBeGreaterThan(0); expect(result.files).toBe(0); expect(result.nodeGlobals).toBe(false); expect(backing.size).toBe(0);
+   expect(result.handles).toBe(0); expect(result.closed).toBe(result.handles);
+   expect(result.writes).toBe(0); expect(result.reads).toBe(0); expect(result.files).toBe(0); expect(result.nodeGlobals).toBe(false); expect(backing.size).toBe(0);
  } } finally { await runtime.dispose(); }
 }, 15000);

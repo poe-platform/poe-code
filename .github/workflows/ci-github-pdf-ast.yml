@@ -36,6 +36,9 @@ on:
       - packages/safe-bash-command-pdfimages/src/**
       - packages/safe-bash-e2e/fixtures/inline-lzw.pdf
       - packages/safe-bash-command-qpdf/src/**
+      - scripts/pdf-compression-staging.test.ts
+      - scripts/pdf-jpx-alpha.test.ts
+      - packages/safe-bash-command-pdftoppm/src/**
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -71,6 +74,9 @@ on:
       - packages/safe-bash-command-pdfimages/src/**
       - packages/safe-bash-e2e/fixtures/inline-lzw.pdf
       - packages/safe-bash-command-qpdf/src/**
+      - scripts/pdf-compression-staging.test.ts
+      - scripts/pdf-jpx-alpha.test.ts
+      - packages/safe-bash-command-pdftoppm/src/**
   workflow_dispatch: {}
 permissions:
   contents: read

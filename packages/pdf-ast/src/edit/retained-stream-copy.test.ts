@@ -7,7 +7,8 @@ import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
 import { copyRetainedPagesChunks } from "./retained-page-copy.js";
 
-it.each([16, 32])("copies %i retained catalog streams without staging each payload twice", async count => {
+it.each([16, 32].flatMap(count => [false, true].map(compressStreams => ({ count, compressStreams }))))
+  ("copies $count retained catalog streams with compressStreams=$compressStreams without per-stream staging", async ({ count, compressStreams }) => {
   const document = PdfDocument.create();
   document.setTitle("Retained stream metadata");
   document.addPage();
@@ -23,7 +24,7 @@ it.each([16, 32])("copies %i retained catalog streams without staging each paylo
   const created = vi.spyOn(fs, "createAnonymous"), reads = vi.spyOn(fs, "read"), writes = vi.spyOn(fs, "write"), attributes = vi.spyOn(fs, "getattr");
   try {
     const chunks = [];
-    for await (const bytes of copyRetainedPagesChunks(retained, [0], storage, { preserveCatalog: true })) chunks.push(bytes);
+    for await (const bytes of copyRetainedPagesChunks(retained, [0], storage, { preserveCatalog: true, compressStreams })) chunks.push(bytes);
     const counts = { created: created.mock.calls.length, read: reads.mock.calls.length, write: writes.mock.calls.length, getattr: attributes.mock.calls.length };
     const output = PdfDocument.load(new Uint8Array(Buffer.concat(chunks)));
     expect(output.getPageCount()).toBe(1);
@@ -35,7 +36,10 @@ it.each([16, 32])("copies %i retained catalog streams without staging each paylo
       for (const [index, reference] of copied.items.entries()) {
         const stream = output.cos.resolve(reference);
         expect(stream?.kind).toBe("stream");
-        if (stream?.kind === "stream") expect(output.cos.decodeStream(stream)).toEqual(payloads[index]);
+        if (stream?.kind === "stream") {
+          expect(output.cos.decodeStream(stream)).toEqual(payloads[index]);
+          if (compressStreams) expect(dictGet(stream.dict, "Filter")).toMatchObject({ kind: "name", decoded: "FlateDecode" });
+        }
       }
     }
     // These payloads fit the existing storage budget. More streams must not

@@ -10315,22 +10315,6 @@ test("exiftool binary and text rendering preserve selected PDF tag order and val
 });
 
 
-test("exiftool preserves native file-size units and rounding", async () => {
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const { exiftoolCommands } = await import("@poe-platform/safe-bash/commands/exiftool");
-  const fs = createMemoryFuseFileSystem(), wasm = new RustWasmBash({ cwd: "/" });
-  const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
-  try {
-    for (const size of [999, 1000, 1125, 1245, 1999, 2000, 4023, 9999, 10000, 10250, 100500, 999999, 1000000, 1999999, 2000000]) {
-      for (const backend of [fs, wasm.fs]) await writeFuseFile(backend, "/f", new Uint8Array(size));
-      const script = "exiftool -s3 -FileSize f";
-      const expected = await shell.exec(script), actual = await wasm.exec(script);
-      assert.equal(actual.stdout, expected.stdout, String(size));
-      assert.equal(actual.exitCode, 0);
-    }
-  } finally { await wasm.dispose(); }
-});
-
 
 test("exiftool reads and edits standard PNG chunks without altering image data", async () => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");

@@ -11670,42 +11670,45 @@ where
         None
     };
 
-    let parsed_items: Vec<(String, usize)> = match delim_mode {
+    let mut parsed_items = Vec::new();
+    let mut exit_code = 0;
+    match delim_mode {
         XargsDelimMode::Null => {
-            parse_xargs_delimited_items(input_str, '\0', batch_mode == XargsBatchMode::Replace)
+            parsed_items = parse_xargs_delimited_items(
+                input_str,
+                '\0',
+                batch_mode == XargsBatchMode::Replace,
+            );
         }
         XargsDelimMode::Custom(d) => {
-            parse_xargs_delimited_items(input_str, d, batch_mode == XargsBatchMode::Replace)
+            parsed_items = parse_xargs_delimited_items(
+                input_str,
+                d,
+                batch_mode == XargsBatchMode::Replace,
+            );
         }
         XargsDelimMode::Whitespace => {
-            match parse_xargs_whitespace_items(
+            if let Err(msg) = parse_xargs_whitespace_items(
                 input_str,
                 batch_mode == XargsBatchMode::Replace,
                 batch_mode == XargsBatchMode::MaxLines,
                 eof_marker.as_deref(),
+                &mut parsed_items,
             ) {
-                Ok(v) => v,
-                Err(msg) => {
-                    err.push_str(&format!("xargs: {msg}\n"));
-                    return BuiltinOutcome {
-                        stdout: out,
-                        stderr: err,
-                        exit_code: 1,
-                    };
-                }
+                err.push_str(&format!("xargs: {msg}\n"));
+                exit_code = 1;
             }
         }
-    };
+    }
 
     if parsed_items.is_empty() {
-        if no_run_if_empty || batch_mode == XargsBatchMode::Replace {
+        if exit_code != 0 || no_run_if_empty || batch_mode == XargsBatchMode::Replace {
             return BuiltinOutcome {
                 stdout: out,
                 stderr: err,
-                exit_code: 0,
+                exit_code,
             };
         }
-        let mut exit_code = 0;
         if let Some(abort_code) = run_batch(&cmd_words, &mut out, &mut err, &mut exit_code) {
             exit_code = abort_code;
         }
@@ -11716,7 +11719,6 @@ where
         };
     }
 
-    let mut exit_code = 0;
     match batch_mode {
         XargsBatchMode::Replace => {
             let repl = replace_str.as_deref().unwrap_or("{}");
@@ -11873,8 +11875,8 @@ fn parse_xargs_whitespace_items(
     replace_mode: bool,
     line_mode: bool,
     eof_marker: Option<&str>,
-) -> Result<Vec<(String, usize)>, String> {
-    let mut out: Vec<(String, usize)> = Vec::new();
+    out: &mut Vec<(String, usize)>,
+) -> Result<(), String> {
     let mut token = String::new();
     let mut in_token = false;
     let mut quote: Option<char> = None;
@@ -11935,7 +11937,7 @@ fn parse_xargs_whitespace_items(
                 quote = None;
                 in_token = true;
             } else if ch == '\n' {
-                return Err("unmatched quote".to_string());
+                break;
             } else {
                 token.push(ch);
                 in_token = true;
@@ -11965,11 +11967,11 @@ fn parse_xargs_whitespace_items(
             }
             if flush_line(
                 &mut line_tokens,
-                &mut out,
+                out,
                 &mut line_id,
                 &mut line_has_blank,
             ) {
-                return Ok(out);
+                return Ok(());
             }
             continue;
         }
@@ -11994,10 +11996,7 @@ fn parse_xargs_whitespace_items(
         line_has_blank = false;
     }
 
-    if quote.is_some() {
-        return Err("unmatched quote".to_string());
-    }
-    if in_token {
+    if quote.is_none() && in_token {
         if !replace_mode || !token.is_empty() {
             line_tokens.push(token);
         }
@@ -12005,11 +12004,15 @@ fn parse_xargs_whitespace_items(
     line_has_blank = false;
     let _ = flush_line(
         &mut line_tokens,
-        &mut out,
+        out,
         &mut line_id,
         &mut line_has_blank,
     );
-    Ok(out)
+    if quote.is_some() {
+        Err("unmatched quote".to_string())
+    } else {
+        Ok(())
+    }
 }
 
 #[cfg(test)]

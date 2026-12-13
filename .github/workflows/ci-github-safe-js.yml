@@ -8,12 +8,22 @@ on:
       - packages/safe-js/test/**
       - packages/safe-js/src/**/*.test.ts
       - packages/safe-js/src/interp/fixtures/**
+      - packages/safe-js/scripts/run-sharded-unit-tests.mjs
+      - packages/safe-js/scripts/unit-config-helper.mjs
+      - packages/safe-js/vitest.config.ts
+      - scripts/safe-js-sharded-unit-tests.test.ts
+      - scripts/record-fs-conformance.test.ts
       - .github/workflows/ci-github-safe-js.yml
   pull_request:
     paths:
       - packages/safe-js/test/**
       - packages/safe-js/src/**/*.test.ts
       - packages/safe-js/src/interp/fixtures/**
+      - packages/safe-js/scripts/run-sharded-unit-tests.mjs
+      - packages/safe-js/scripts/unit-config-helper.mjs
+      - packages/safe-js/vitest.config.ts
+      - scripts/safe-js-sharded-unit-tests.test.ts
+      - scripts/record-fs-conformance.test.ts
       - .github/workflows/ci-github-safe-js.yml
 permissions:
   contents: read

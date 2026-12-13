@@ -1,5 +1,6 @@
 import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-output";
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { checkPageTree } from "./check-page-tree.js";
 import { reachableFormFields, checkPageWidgets } from "./check-widgets.js";
 import { encryptionReport } from "./encryption-report.js";
 import { QpdfInvalidDocument, retainedQpdfDocumentError } from "./document-validation.js";
@@ -280,6 +281,17 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
       let version = document.crossReference.version;
       if (options.check) {
+        const tree = checkPageTree(document.crossReference.rootRef, document.depthLimit);
+        let branch = tree.next(), turns = 0;
+        while (!branch.done) {
+          signal.throwIfAborted();
+          if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+          const request = branch.value;
+          branch = tree.next(request?.kind === "array-item"
+            ? await document.readArrayItem(request.items, request.position)
+            : (await document.lookup(request))?.value);
+        }
+        if (branch.value) return await diagnostic(`qpdf: ${inputName ?? "empty"}: ${branch.value}\n`);
         const fields = reachableFormFields(document.crossReference.rootRef, onWarning);
         let field = fields.next();
         while (!field.done) { signal.throwIfAborted(); field = fields.next((await document.lookup(field.value))?.value); }

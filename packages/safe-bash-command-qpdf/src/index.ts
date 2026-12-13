@@ -9,6 +9,7 @@ import { linearizationAssignments } from "./linearization-assignments.js";
 import { checkLinearization } from "./linearization-check.js";
 import { linearizationReport } from "./linearization-report.js";
 import { encryptionReport } from "./encryption-report.js";
+import { checkPageTree } from "./check-page-tree.js";
 import { qpdfDocumentError } from "./document-validation.js";
 import { qpdfJsonField } from "./json-acroform.js";
 import { qpdfJsonOutlines } from "./json-outlines.js";
@@ -1495,6 +1496,14 @@ function* executeQpdfCli(
   }
 
   if (check) {
+    const tree = checkPageTree(baseDoc.cos.rootRef, Infinity);
+    let branch = tree.next();
+    while (!branch.done) {
+      yield;
+      if (branch.value?.kind === "array-item") throw new Error("Unexpected stored page tree in buffered document");
+      branch = tree.next(baseDoc.cos.resolve(branch.value));
+    }
+    if (branch.value) return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile ?? "empty"}: ${branch.value}\n` };
     const fields = reachableFormFields(baseDoc.cos.rootRef, onWarning);
     let field = fields.next();
     while (!field.done) { yield; field = fields.next(baseDoc.cos.resolve(field.value)); }

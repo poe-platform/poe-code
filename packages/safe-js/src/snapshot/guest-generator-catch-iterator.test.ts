@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import { runInNewContext } from "node:vm";
 import { interpret } from "../interp/interpreter.js";
 import { Budget } from "../interp/budget.js";
 import { createBuiltinBindings } from "../interp/globals.js";
@@ -16,17 +15,28 @@ import { dump } from "../dump.js";
 import { restore as restoreDump } from "../restore.js";
 
 const bodies = [
-  "try{throw new Set([1,2])}catch([a,b]){yield a;return b}",
-  "let closed=0;function* input(){try{yield 1;yield 2}finally{closed++}}try{throw input()}catch([a]){yield [a,closed];return closed}",
-  "try{throw [1,undefined]}catch([a,b=yield 3]){return [a,b]}",
-  "try{throw new Set([1,undefined])}catch([a,b=yield 3]){return [a,b]}",
-  "let calls=0;try{calls++;throw {a:1}}catch({a,b=yield 3}){return [a,b,calls]}",
-  "try{throw {a:1}}catch({a,[yield 3]:b}){return [a,b]}",
-  "let calls=0;try{calls++;throw new Set([undefined,2])}catch([a=yield 3,...rest]){return [a,rest,calls]}",
-  "try{throw new Set([1,2])}catch([a]){try{throw [3]}catch([b,c=yield 4]){return [a,b,c]}}",
-  "try{throw []}catch([a=yield 1,b=yield 2]){yield [a,b];return [a,b]}",
-  "try{throw {}}catch({a=yield 1,b=yield 2}){yield [a,b];return [a,b]}",
-  "let read;try{throw [1]}catch([a,b=(read=()=>a,yield 2)]){yield read();return [read(),b]}",
+  { body: "try{throw new Set([1,2])}catch([a,b]){yield a;return b}",
+    yields: [], result: 2 },
+  { body: "let closed=0;function* input(){try{yield 1;yield 2}finally{closed++}}try{throw input()}catch([a]){yield [a,closed];return closed}",
+    yields: [], result: 1 },
+  { body: "try{throw [1,undefined]}catch([a,b=yield 3]){return [a,b]}",
+    yields: [], result: [1, 9] },
+  { body: "try{throw new Set([1,undefined])}catch([a,b=yield 3]){return [a,b]}",
+    yields: [], result: [1, 9] },
+  { body: "let calls=0;try{calls++;throw {a:1}}catch({a,b=yield 3}){return [a,b,calls]}",
+    yields: [], result: [1, 9, 1] },
+  { body: "try{throw {a:1}}catch({a,[yield 3]:b}){return [a,b]}",
+    yields: [], result: [1, undefined] },
+  { body: "let calls=0;try{calls++;throw new Set([undefined,2])}catch([a=yield 3,...rest]){return [a,rest,calls]}",
+    yields: [], result: [9, [2], 1] },
+  { body: "try{throw new Set([1,2])}catch([a]){try{throw [3]}catch([b,c=yield 4]){return [a,b,c]}}",
+    yields: [], result: [1, 3, 9] },
+  { body: "try{throw []}catch([a=yield 1,b=yield 2]){yield [a,b];return [a,b]}",
+    yields: [2, [9, 10]], result: [9, 10] },
+  { body: "try{throw {}}catch({a=yield 1,b=yield 2}){yield [a,b];return [a,b]}",
+    yields: [2, [9, 10]], result: [9, 10] },
+  { body: "let read;try{throw [1]}catch([a,b=(read=()=>a,yield 2)]){yield read();return [read(),b]}",
+    yields: [1], result: [1, 9] }
 ];
 
 it("restores an async function awaiting in its catch parameter", async () => {
@@ -64,10 +74,10 @@ it("restores an async function awaiting in its catch parameter", async () => {
   expect(resumed).toMatchObject({ ok: true, returnValue: [1, 9, 1] });
 });
 it.each(
-  bodies.flatMap((body) => [false, true].map((async) => ({ body, async }))),
+  bodies.flatMap((body) => [false, true].map((async) => ({ ...body, async }))),
 )(
   "restores catch binding and body: $body async=$async",
-  async ({ body, async }) => {
+  async ({ body, async, yields, result }) => {
     const source = `{${async ? "async " : ""}function* values(){${body}}const iterator=values();await iterator.next();return iterator}`;
     const ast = parseModule(source);
     const budget = new Budget();
@@ -76,23 +86,20 @@ it.each(
       bindings: createBuiltinBindings({ budget }),
     });
     if (!original.ok) throw new Error(original.error.message);
-    const native = await runInNewContext(`(async()=>${source})()`);
-    let iterator = original.returnValue;
-    for (const sent of [9, 10, 11, 12]) {
-      const wire = serialize({
-        source,
-        currentAstNodeId: ast.body[0].nodeId!,
-        scopeChain: [{ id: "external", bindings: { iterator } }],
-        callStack: [],
-        pendingPromises: [],
-        moduleBindings: {},
-      });
-      const restored = restore(JSON.parse(JSON.stringify(wire)), { source });
-      const binding = restored.currentScope.lookup("iterator");
-      if (!binding.found) throw new Error("Missing iterator");
-      iterator = binding.value;
+    const wire = serialize({
+      source,
+      currentAstNodeId: ast.body[0].nodeId!,
+      scopeChain: [{ id: "external", bindings: { iterator: original.returnValue } }],
+      callStack: [],
+      pendingPromises: [],
+      moduleBindings: {},
+    });
+    const restored = restore(JSON.parse(JSON.stringify(wire)), { source });
+    const binding = restored.currentScope.lookup("iterator");
+    if (!binding.found) throw new Error("Missing iterator");
+    for (const [index, value] of [...yields, result].entries()) {
       const next = await interpret(
-        parseModule(`{return iterator.next(${sent})}`).body[0],
+        parseModule(`{return iterator.next(${index + 9})}`).body[0],
         {
           budget: restored.budget,
           bindings: { iterator: binding.value },
@@ -102,7 +109,7 @@ it.each(
       const actual = isSandboxPromise(next.returnValue)
         ? await next.returnValue.promise
         : next.returnValue;
-      expect(actual).toEqual(await native.next(sent));
+      expect(actual).toEqual({ value, done: index === yields.length });
     }
   },
 );

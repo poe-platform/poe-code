@@ -231,16 +231,29 @@ fn with_rename_backup<T>(
     // Staging can change the source revision through either hard-link alias.
     // Guard all three bindings before staging, then use the retained inode's
     // new revision only for the aliases affected by that rename.
-    let entries = [
-        FuseEntryBinding { parent: source.parent, name: source.name.clone(), expected: expected_revision(Some(original))? },
+    let binding = FuseEntryBinding { parent: source.parent, name: source.name.clone(), expected: expected_revision(Some(original))? };
+    let mut entries = vec![
         FuseEntryBinding { parent: target.parent, name: target.name.clone(), expected: expected_revision(Some(old))? },
         FuseEntryBinding { parent: backup.parent, name: backup.name.clone(), expected: expected_revision(backup.entry.as_ref())? },
     ];
-    let mut ancestors = parent_bindings(source).to_vec();
-    ancestors.extend_from_slice(parent_bindings(target));
+    let mut ancestors = parent_bindings(target).to_vec();
     ancestors.extend_from_slice(parent_bindings(backup));
+    // The source may belong to another mount; retain its condition across cores.
+    let mut boundaries = Vec::new();
+    let observations = match source_observations(fs, &binding, parent_bindings(source), &mut boundaries) {
+        Ok(guards) => {
+            ancestors.append(&mut boundaries);
+            guards
+        }
+        Err(error) if error.starts_with("ENOTSUP:") => {
+            entries.push(binding);
+            ancestors.extend_from_slice(parent_bindings(source));
+            Vec::new()
+        }
+        Err(error) => return Err(error),
+    };
     run_fuse_future(fs.rename(target.parent, &target.name, backup.parent, &backup.name, &FuseRenameOptions {
-        mutation: FuseMutationOptions { operation: controls.clone(), entries: &entries, ancestors: &ancestors, ..Default::default() },
+        mutation: FuseMutationOptions { operation: controls.clone(), entries: &entries, ancestors: &ancestors, observations: &observations },
         ..Default::default()
     }))?;
     let cleanup = FuseOptions::default();
@@ -7445,10 +7458,11 @@ mod tests {
         assert_eq!(contents(dest.as_ref(), "/dest").unwrap(), b"old");
         assert!(!metadata(dest.as_ref(), "/dest~", false).is_ok());
         fixture_mode(root.as_ref(), "/peer", 0o640).unwrap();
-        let moved = mv(&["/peer", "/mnt/dest"]);
+        let moved = mv(&["-b", "/peer", "/mnt/dest"]);
         assert_eq!(moved.exit_code, 0, "{}", moved.stderr);
         assert!(!metadata(root.as_ref(), "/peer", false).is_ok());
         assert_eq!(contents(dest.as_ref(), "/dest").unwrap(), b"source");
+        assert_eq!(contents(dest.as_ref(), "/dest~").unwrap(), b"old");
         assert_eq!(contents(dest.as_ref(), "/old-link").unwrap(), b"old");
         assert_eq!(
             metadata(dest.as_ref(), "/dest", true).unwrap().mode & 0o777,

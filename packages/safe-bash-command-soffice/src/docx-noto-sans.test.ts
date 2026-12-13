@@ -8,12 +8,12 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeFileCli, runSofficeCliSync, runSofficeCli, createStoredZipArchive } from "./index.js";
 
 async function convert(input: Uint8Array, route: "command" | "file" | "sync" | "async") {
-  const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
+  const args = ["--headless", "--convert-to", "pdf", "/input.docx"], original = input.slice();
   if (route === "sync" || route === "async") {
     const files = new Map([["/input.docx", input]]);
     const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(files.get("/input.docx"), input);
+    assert.deepEqual(files.get("/input.docx"), original);
     return PdfDocument.load(files.get("/input.pdf")!);
   }
   const fs = createMemoryFuseFileSystem();
@@ -25,7 +25,7 @@ async function convert(input: Uint8Array, route: "command" | "file" | "sync" | "
       : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, signal: new AbortController().signal,
         ...createCommandArguments(args), stdin: toByteSource(""), ...sinks });
     assert.equal(result.exitCode, 0, stderr);
-    assert.equal(Buffer.compare(await readFuseFile(fs, "/input.docx"), input), 0);
+    assert.equal(Buffer.compare(await readFuseFile(fs, "/input.docx"), original), 0);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
     return PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
   } finally { await fs.destroy(); }
@@ -53,12 +53,18 @@ for (const name of ["family-arial", "family-direct", "family-inherited", "family
       assert.ok(Math.abs(glyph.advanceWidth - oracle.advanceWidth) < 0.025);
       if (!glyph.unicode.trim()) continue;
       assert.ok(glyph.outline && oracle.outline);
-      const bounds = (g: typeof glyph) => {
-        const xs = g.outline!.segments.flatMap(s => ["x", "x1", "x2"].flatMap(k => k in s ? [(s as unknown as Record<string, number>)[k]! - g.matrix[4]] : []));
-        const ys = g.outline!.segments.flatMap(s => ["y", "y1", "y2"].flatMap(k => k in s ? [(s as unknown as Record<string, number>)[k]! - g.baselineY] : []));
-        return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-      };
-      bounds(glyph).forEach((bound, j) => assert.ok(Math.abs(bound - bounds(oracle)[j]!) < 0.002, `outline ${glyph.unicode} bound ${j}`));
+      assert.equal(glyph.outline.segments.length, oracle.outline.segments.length);
+      for (const [index, segment] of glyph.outline.segments.entries()) {
+        const oracleSegment = oracle.outline.segments[index]!;
+        assert.equal(segment.kind, oracleSegment.kind);
+        for (const coordinate of ["x", "x1", "x2", "y", "y1", "y2"]) {
+          if (!(coordinate in segment)) continue;
+          const axis = coordinate.startsWith("x") ? 4 : 5;
+          const actualCoordinate = (segment as unknown as Record<string, number>)[coordinate]! - glyph.matrix[axis]!;
+          const expectedCoordinate = (oracleSegment as unknown as Record<string, number>)[coordinate]! - oracle.matrix[axis]!;
+          assert.ok(Math.abs(actualCoordinate - expectedCoordinate) < 0.002, `outline ${glyph.unicode} segment ${index} ${coordinate}`);
+        }
+      }
     }
   });
 }

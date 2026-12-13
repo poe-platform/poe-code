@@ -1,6 +1,8 @@
-These six public synthetic DOCX inputs and reference PDFs isolate explicit
+These public synthetic DOCX inputs and reference PDFs isolate explicit
 Noto Sans regular selection: direct, inherited, 8pt, 12pt, 24pt, Arial control,
-and a direct Arial override of inherited Noto Sans.
+and a direct Arial override of inherited Noto Sans. The `noto-face-next-italic-*`
+fixtures cover direct italic, inherited Normal-style italic, and an explicit
+italic reset to regular at 12pt, preserving “HH ii MW 123”.
 
 PDFs were recorded using actual LibreOffice WASM 24.8.8.0.0 through
 `@matbee/libreoffice-converter@2.7.2`, wrapper revision

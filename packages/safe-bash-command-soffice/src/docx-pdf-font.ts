@@ -20,7 +20,7 @@ let japanese: ResolvedPageFont | undefined;
 
 export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold" | keyof typeof docxItalicUnicodeFontData, family?: DocxFontFamily): ParsedTrueTypeFont {
   if (family === "Noto Sans") {
-    if (style !== "Regular" && style !== "Bold" && style !== "BoldItalic") throw new Error("Unsupported DOCX Noto Sans face: this simple-script style is not supported");
+    if (style !== "Regular" && style !== "Bold" && style !== "Italic" && style !== "BoldItalic") throw new Error("Unsupported DOCX Noto Sans face: this simple-script style is not supported");
     const key = `${family}${style}`;
     let font = fonts.get(key);
     if (!font) {

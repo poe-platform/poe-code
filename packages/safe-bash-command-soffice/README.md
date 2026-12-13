@@ -62,7 +62,7 @@ wrapping width. Nested block margins add; an explicit zero retains the parent ma
 HTML paragraphs with `page-break-before:always` start at the normal top margin on a
 new PDF page; `auto` clears the break, and an initial break adds no blank page.
 Asynchronous DOCX conversion preserves bullet and decimal list markers in TXT and PDF,
-and emits nested HTML lists with their starting numbers. DOCX-to-ODT conversion keeps numbered lists editable, including starting values, nesting, and continuation, without inserting numbers into item text. DOCX PDF list labels retain
+and emits nested HTML lists with their starting numbers. DOCX-to-ODT conversion keeps numbered and Unicode bullet lists editable, including numbered starting values and continuation, nesting, bullet symbols, and label formatting, without inserting labels into item text. DOCX PDF list labels retain
 paragraph and default text colors, with numbering-level overrides and automatic black resets.
 Numbering highlights inherit paragraph styles, support level overrides and `none` resets,
 and cover labels and space suffixes while leaving tab gaps unpainted.

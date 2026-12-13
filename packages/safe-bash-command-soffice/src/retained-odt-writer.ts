@@ -176,6 +176,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     while (lists.length > depth) await append(body, `</text:${lists.pop()!.item}></text:list>`);
   };
   const openList = async (block: number, list: NonNullable<Awaited<ReturnType<RetainedOfficeBlocks["docxList"]>>>) => {
+    const bullet = list.format === "bullet";
     await closeLists(list.level + 1);
     if (lists.some(active => active.id !== list.id)) await closeLists(0);
     const counterKey = BigInt((list.id * 9 + list.level) * 2 + 1);
@@ -183,7 +184,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     await previousLists.set(counterKey, BigInt(list.number));
     if (lists.length === list.level + 1) {
       const active = lists.at(-1)!;
-      await append(body, `</text:${active.item}><text:list-item${list.number !== active.number + 1 ? ` text:start-value="${list.number}"` : ""}>`);
+      await append(body, `</text:${active.item}><text:list-item${!bullet && list.number !== active.number + 1 ? ` text:start-value="${list.number}"` : ""}>`);
       active.number = list.number; active.item = "list-item";
       return;
     }
@@ -203,9 +204,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const level = lists.length + 1, name = `List${++serial}`, key = BigInt((list.id * 9 + level - 1) * 2);
       const previous = await previousLists.get(key);
       await previousLists.set(key, BigInt(serial));
-      await append(styles, `<text:list-style style:name="${name}"><text:list-level-style-number text:level="${level}" text:style-name="${markerStyle}" style:num-format="${formats[list.format] ?? "1"}" style:num-prefix="${escape(prefix)}" style:num-suffix="${escape(suffix)}"${list.format.endsWith("Letter") ? ' style:num-letter-sync="true"' : ""} text:display-levels="${displayed}" text:start-value="${list.number}"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment" fo:text-align="${list.alignment === "center" ? "center" : list.alignment === "right" || list.alignment === "end" ? "right" : "left"}"><style:list-level-label-alignment text:label-followed-by="${list.suffix === "\t" ? "listtab" : list.suffix === " " ? "space" : "nothing"}" text:list-tab-stop-position="${tab}pt" fo:margin-left="${indent.left}pt" fo:text-indent="${indent.firstLine}pt"/></style:list-level-properties></text:list-level-style-number></text:list-style>`);
+      const tag = bullet ? "text:list-level-style-bullet" : "text:list-level-style-number";
+      const properties = bullet ? `text:bullet-char="${escape(list.template)}"` : `style:num-format="${formats[list.format] ?? "1"}" style:num-prefix="${escape(prefix)}" style:num-suffix="${escape(suffix)}"${list.format.endsWith("Letter") ? ' style:num-letter-sync="true"' : ""} text:display-levels="${displayed}" text:start-value="${list.number}"`;
+      await append(styles, `<text:list-style style:name="${name}"><${tag} text:level="${level}" text:style-name="${markerStyle}" ${properties}><style:list-level-properties text:list-level-position-and-space-mode="label-alignment" fo:text-align="${list.alignment === "center" ? "center" : list.alignment === "right" || list.alignment === "end" ? "right" : "left"}"><style:list-level-label-alignment text:label-followed-by="${list.suffix === "\t" ? "listtab" : list.suffix === " " ? "space" : "nothing"}" text:list-tab-stop-position="${tab}pt" fo:margin-left="${indent.left}pt" fo:text-indent="${indent.firstLine}pt"/></style:list-level-properties></${tag}></text:list-style>`);
       const item = level === list.level + 1 ? "list-item" : "list-header";
-      await append(body, `<text:list xml:id="${name}" text:style-name="${name}"${previous === undefined ? "" : ` text:continue-list="List${previous}"`}><text:${item}${item === "list-item" && (previousNumber === undefined || BigInt(list.number) !== previousNumber + 1n) ? ` text:start-value="${list.number}"` : ""}>`);
+      await append(body, `<text:list xml:id="${name}" text:style-name="${name}"${bullet || previous === undefined ? "" : ` text:continue-list="List${previous}"`}><text:${item}${!bullet && item === "list-item" && (previousNumber === undefined || BigInt(list.number) !== previousNumber + 1n) ? ` text:start-value="${list.number}"` : ""}>`);
       lists.push({id: list.id, number: list.number, item});
     }
   };

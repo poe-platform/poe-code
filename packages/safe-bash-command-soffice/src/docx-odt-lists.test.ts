@@ -37,8 +37,9 @@ function inspect(output: Uint8Array) {
 }
 // Recorded LibreOffice WASM 2.7.2 output: one editable decimal list, start 27,
 // three items with no literal number prefixes. Reread pixels and glyph positions match.
-const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-numbered-list/source.docx", import.meta.url)));
-function verify(output: Uint8Array) {
+const numberedInput = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-numbered-list/source.docx", import.meta.url)));
+const bulletInput = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-bullet-list/source.docx", import.meta.url)));
+function verify(output: Uint8Array, bullet = false) {
   const content = inspect(output), body = content.find(node => node.localName === "text")!;
   assert.deepEqual(body.children.map(node => node.localName), ["list"]);
   const list = body.children[0]!;
@@ -46,6 +47,20 @@ function verify(output: Uint8Array) {
   assert.deepEqual(list.children.map(text), ["Item 1", "Item 2", "Item 3"]);
   const style = content.find(node => node.localName === "list-style" && attr(node, "name") === attr(list, "style-name"))!;
   const level = style.children[0]!;
+  if (bullet) {
+    assert.equal(level.localName, "list-level-style-bullet");
+    assert.equal(attr(level, "bullet-char"), "•");
+    assert.equal(attr(level, "level"), "1");
+    assert.ok(!content.some(node => attr(node, "start-value") || attr(node, "continue-list")));
+    const marker = content.find(node => node.localName === "style" && attr(node, "name") === attr(level, "style-name"))!.children[0]!;
+    assert.equal(attr(marker, "font-family"), "Arial");
+    assert.equal(attr(marker, "font-size"), "11pt");
+    const alignment = [...elements(level)].find(node => node.localName === "list-level-label-alignment")!;
+    assert.equal(attr(alignment, "label-followed-by"), "space");
+    assert.equal(attr(alignment, "margin-left"), "36pt");
+    assert.equal(attr(alignment, "text-indent"), "-18pt");
+    return;
+  }
   assert.equal(level.localName, "list-level-style-number");
   assert.equal(attr(level, "num-format"), "1");
   assert.equal(attr(level, "num-suffix"), ".");
@@ -53,7 +68,10 @@ function verify(output: Uint8Array) {
   assert.equal(attr(list.children[0]!, "start-value") ?? attr(level, "start-value"), "27");
 }
 
-for (const route of ["async", "file", "command"] as const) it(`preserves an editable DOCX numbered list in ODT (${route})`, async () => {
+// The bullet source independently records one structured list with three items
+// in LibreOffice WASM 2.7.2, with U+2022, Arial, and a space after each label.
+for (const bullet of [false, true]) for (const route of ["async", "file", "command"] as const) it(`preserves an editable DOCX ${bullet ? "bullet" : "numbered"} list in ODT (${route})`, async () => {
+  const input = bullet ? bulletInput : numberedInput;
   const original = input.slice(), saved = encode("previous"), fs = createMemoryFuseFileSystem();
   const files = new Map([["/source.docx", input], ["/source.odt", saved]]);
   await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", saved);
@@ -64,13 +82,14 @@ for (const route of ["async", "file", "command"] as const) it(`preserves an edit
   });
   assert.equal(result.exitCode, 0);
   assert.deepEqual(route === "async" ? files.get("/source.docx") : await readFuseFile(fs, "/source.docx"), original);
-  verify(route === "async" ? files.get("/source.odt")! : await readFuseFile(fs, "/source.odt"));
+  verify(route === "async" ? files.get("/source.odt")! : await readFuseFile(fs, "/source.odt"), bullet);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
   await fs.destroy();
 });
 
-for (const mode of ["success", "input limit", "output limit", "storage", "publish", "cancel"] as const) it(`bounds numbered-list ODT I/O and preserves output atomically on ${mode}`, async () => {
+for (const mode of ["success", "input limit", "output limit", "storage", "publish", "cancel"] as const) it(`bounds list ODT I/O and preserves output atomically on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), saved = encode("previous");
+  const input = bulletInput;
   const source = mode === "storage" || mode === "success" ? createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(input)), "word/padding.bin": new Uint8Array(9 * 1024 * 1024)}) : input;
   await writeFuseFile(fs, "/source.docx", source); await writeFuseFile(fs, "/source.odt", saved);
   const handles = new Set<unknown>();
@@ -108,7 +127,7 @@ for (const mode of ["success", "input limit", "output limit", "storage", "publis
   if (mode === "success") {
     assert.equal((await operation).exitCode, 0);
     assert.ok(chunks > 0);
-    verify(await readFuseFile(fs, "/source.odt"));
+    verify(await readFuseFile(fs, "/source.odt"), true);
   } else {
     await assert.rejects(operation, error => mode === "input limit" || mode === "output limit" ? error instanceof RangeError : error === failure);
     assert.deepEqual(await readFuseFile(fs, "/source.odt"), saved);
@@ -156,4 +175,36 @@ it("retains list identity, nested restarts, overrides and paragraph controls", a
   assert.equal(attr(properties, "margin-top"), "6pt");
   assert.equal(attr(properties, "margin-bottom"), "4pt");
   assert.ok(content.some(node => attr(node, "font-weight") === "bold"));
+});
+
+
+it("keeps Unicode bullet definitions, label formatting, nesting and surrounding text", async () => {
+  const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const paragraph = (label: string, level?: number) => `<w:p><w:pPr>${level === undefined ? "" : `<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="1"/></w:numPr>`}</w:pPr><w:r><w:t>${label}</w:t></w:r></w:p>`;
+  const source = createStoredZipArchive({
+    "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body>${paragraph("Before")}${paragraph("First", 0)}${paragraph("Nested", 1)}${paragraph("Second", 0)}${paragraph("Between")}${paragraph("Third", 0)}${paragraph("After")}</w:body></w:document>`),
+    "word/numbering.xml": encode(`<w:numbering xmlns:w="${w}"><w:abstractNum w:abstractNumId="0">${["•", "▪"].map((bullet, level) => `<w:lvl w:ilvl="${level}"><w:numFmt w:val="bullet"/><w:lvlText w:val="${bullet}"/><w:suff w:val="${level ? "nothing" : "tab"}"/><w:pPr><w:ind w:left="${720 * (level + 1)}" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:b/><w:i/><w:sz w:val="28"/><w:color w:val="204080"/></w:rPr></w:lvl>`).join("")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`)
+  });
+  const files = new Map([["/source.docx", source]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const content = inspect(files.get("/source.odt")!), body = content.find(node => node.localName === "text")!;
+  assert.deepEqual(body.children.map(node => node.localName), ["p", "list", "p", "list", "p"]);
+  assert.deepEqual(content.filter(node => node.localName === "p").map(text), ["Before", "First", "Nested", "Second", "Between", "Third", "After"]);
+  assert.deepEqual(body.children[1]!.children.map(node => node.localName), ["list-item", "list-item"]);
+  assert.equal(body.children[1]!.children[0]!.children[1]!.localName, "list");
+  const levels = content.filter(node => node.localName === "list-level-style-bullet");
+  assert.deepEqual(levels.map(node => attr(node, "bullet-char")), ["•", "▪", "•"]);
+  assert.deepEqual(levels.map(node => attr(node, "level")), ["1", "2", "1"]);
+  assert.ok(!content.some(node => attr(node, "start-value") || attr(node, "continue-list")));
+  for (const level of levels) {
+    const marker = content.find(node => node.localName === "style" && attr(node, "name") === attr(level, "style-name"))!.children[0]!;
+    assert.equal(attr(marker, "font-family"), "Arial");
+    assert.equal(attr(marker, "font-size"), "14pt");
+    assert.equal(attr(marker, "font-weight"), "bold");
+    assert.equal(attr(marker, "font-style"), "italic");
+    assert.equal(attr(marker, "color")?.toLowerCase(), "#204080");
+    const alignment = [...elements(level)].find(node => node.localName === "list-level-label-alignment")!;
+    assert.equal(attr(alignment, "label-followed-by"), attr(level, "level") === "1" ? "listtab" : "nothing");
+  }
 });

@@ -2157,8 +2157,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const prefix = encoder.encode(marker ? marker + (documentBlocks ? list!.suffix : " ") : "");
               const marked = prefix.length ? await retain((async function* () { yield prefix; yield* read(value); })()) : value;
               if (documentBlocks) {
-                if (list?.ordered) await documentBlocks.setDocxList({
-                  id: list.id, level: list.level, number: list.number, format: list.format, template: list.template,
+                if (list && (list.ordered || list.format === "bullet")) await documentBlocks.setDocxList({
+                  id: list.id, level: list.level, number: list.number, format: list.format, template: list.format === "bullet" ? marker! : list.template,
                   suffix: list.suffix, alignment: list.alignment, prefixBytes: prefix.length, indent
                 });
                 if (list?.marker) {

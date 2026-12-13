@@ -1,0 +1,178 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import { PagedStorage } from "@poe-code/safe-fs/storage";
+import { RetainedPdf } from "./retained-pdf-storage.js";
+import reference from "./fixtures/docx-numbering-wave/metrics.json" with {type: "json"};
+
+const encode = (text: string) => new TextEncoder().encode(text);
+const routes = ["sync", "async", "file", "command"] as const;
+async function convert(input: Uint8Array, route: typeof routes[number]) {
+  const original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/doc.docx", input]]);
+  const args = ["--headless", "--convert-to", "pdf", "/doc.docx"];
+  let stderr = "";
+  const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }}};
+  try {
+    await writeFuseFile(fs, "/doc.docx", input);
+    const read = fs.read.bind(fs), write = fs.write!.bind(fs);
+    fs.read = async (...args) => { assert.ok(args[3] <= 16384, "bounded backing reads"); return read(...args); };
+    fs.write = async (...args) => { assert.ok(args[3].length <= 16384, "bounded backing writes"); return write(...args); };
+    const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
+      : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
+      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+        signal: new AbortController().signal, stdin: toByteSource(""), ...io});
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    fs.read = read; fs.write = write;
+    assert.deepEqual(input, original);
+    assert.deepEqual(await readFuseFile(fs, "/doc.docx"), original);
+    const retained = route === "file" || route === "command";
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), retained ? ["doc.docx", "doc.pdf"] : ["doc.docx"]);
+    return PdfDocument.load(retained ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!);
+  } finally { await fs.destroy(); }
+}
+
+// Recorded LibreOffice WASM 24.8.8 / converter 2.7.2, core
+// d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. No reference runtime in tests.
+for (const route of routes) for (const sample of reference)
+it(`preserves recorded numbering decorations: ${sample.name} (${route})`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-numbering-wave/${sample.name}.docx`, import.meta.url)));
+  const pdf = await convert(input, route);
+  assert.equal(pdf.pageCount, 1);
+  const {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
+  const ink = glyphs.filter(g => g.unicode.trim());
+  assert.equal(ink.length, sample.glyphs.length);
+  for (const [index, glyph] of ink.entries()) {
+    const expected = sample.glyphs[index]!;
+    assert.equal(glyph.unicode, expected.text);
+    assert.equal(glyph.fontName, expected.font);
+    assert.equal(glyph.fontSize, expected.size);
+    assert.ok(Math.abs(glyph.matrix[4] - expected.x) < 0.15);
+    assert.ok(Math.abs(glyph.baselineY - expected.y) < 0.001);
+  }
+  const waves = paths.filter(path => path.segments[1]?.kind === "cubic");
+  assert.equal(waves.length, sample.waves.length);
+  if (sample.name.includes("-none-")) assert.equal(paths.length, 0);
+  if (sample.name.includes("-single-")) assert.ok(paths.length > 0);
+  for (const [index, path] of waves.entries()) {
+    const expected = sample.waves[index]!, start = path.segments[0]!;
+    assert.ok(start.kind === "move");
+    assert.ok(Math.abs(start.x - expected.x) < 0.15);
+    assert.ok(Math.abs(start.y - expected.y) < 0.001);
+    assert.equal(path.strokeWidth, 0.05);
+    assert.equal(path.segments.length - 1, expected.curves);
+    for (const [index, curve] of path.segments.slice(1).entries()) {
+      assert.ok(curve.kind === "cubic");
+      assert.ok(Math.abs(curve.x1 - start.x - index * expected.halfWave) < 0.001);
+      assert.ok(Math.abs(curve.y1 - start.y) < 0.001);
+      assert.ok(Math.abs(curve.x2 - start.x - (index + 0.5) * expected.halfWave) < 0.001);
+      assert.ok(Math.abs(curve.y2 - start.y - (index % 2 ? -expected.height : expected.height)) < 0.001);
+      assert.ok(Math.abs(curve.x - start.x - (index + 1) * expected.halfWave) < 0.001);
+      assert.ok(Math.abs(curve.y - start.y) < 0.001);
+    }
+  }
+});
+
+function document(suffix = "space", underline = "wave") {
+  const namespace = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const level = (index: number, underline: string) => `<w:lvl w:ilvl="${index}"><w:numFmt w:val="decimal"/><w:lvlText w:val="${index ? "A %1.%2)" : "A %1)"}"/><w:suff w:val="${suffix}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="28"/>${underline}</w:rPr></w:lvl>`;
+  const paragraph = (id: number, index = 0) => `<w:p><w:pPr><w:pStyle w:val="Child"/><w:numPr><w:numId w:val="${id}"/><w:ilvl w:val="${index}"/></w:numPr></w:pPr><w:r><w:rPr><w:u w:val="none"/></w:rPr><w:t>Body words wrap onto another line and END</w:t></w:r></w:p>`;
+  return createStoredZipArchive({
+    "word/document.xml": encode(`<w:document ${namespace}><w:body>${paragraph(1)}${paragraph(1, 1)}${paragraph(1, 1)}${paragraph(1)}${paragraph(1, 1)}${paragraph(2)}${paragraph(3)}<w:sectPr><w:pgSz w:w="5760" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
+    "word/styles.xml": encode(`<w:styles ${namespace}><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:u w:val="single"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`),
+    "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1">${level(0, `<w:u w:val="${underline}"/>`)}${level(1, `<w:u w:val="${underline}"/>`)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="9"/></w:lvlOverride></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0">${level(0, '<w:u w:val="none"/>')}</w:lvlOverride></w:num><w:num w:numId="3"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0">${level(0, '')}</w:lvlOverride></w:num></w:numbering>`)
+  });
+}
+
+
+for (const route of ["command", "sync"] as const)
+for (const suffix of ["space", "tab", "nothing"])
+it(`keeps wave levels, resets, counters and wrapped body separate (${suffix}, ${route})`, async () => {
+  const pdf = await convert(document(suffix), route), control = await convert(document(suffix, "single"), route);
+  assert.equal(pdf.pageCount, 1);
+  const {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
+  const layout = (pdf: PdfDocument) => pdf.getPage(0).evaluateDisplayList().glyphs.map(g => [g.unicode, g.fontName, g.fontSize, g.matrix.map(n => Math.round(n * 1e6) / 1e6)]);
+  assert.deepEqual(layout(pdf), layout(control));
+  const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
+  const markers = lines.filter(line => line.some(g => g.unicode === ")"));
+  assert.equal(markers.length, 7);
+  const expected = ["A 9)", "A 9.1)", "A 9.2)", "A 10)", "A 10.1)", "A 1)", "A 1)"];
+  const waves = paths.filter(path => path.segments[1]?.kind === "cubic");
+  assert.equal(waves.length, suffix === "tab" ? 10 : 5);
+  for (const [index, line] of markers.entries()) {
+    const label = line.slice(0, line.findIndex(g => g.unicode === ")") + 1);
+    assert.equal(label.map(g => g.unicode).join(""), expected[index]);
+    assert.ok(label.every(g => g.fontSize === 14 && g.fontName === "LiberationMono"));
+    // Selected Courier face: 4.2pt half-waves at 14pt, 2.2pt below baseline.
+    const strokes = waves.filter(path => path.segments[0]?.kind === "move" && Math.abs(path.segments[0].y - label[0]!.baselineY + 2.2) < 0.001);
+    assert.equal(strokes.length, index < 5 ? suffix === "tab" ? 2 : 1 : 0);
+    for (const path of strokes) {
+      const start = path.segments[0]!, curve = path.segments[1]!;
+      assert.ok(start.kind === "move" && curve.kind === "cubic");
+      assert.ok(Math.abs(curve.x - start.x - 4.2) < 0.001);
+      assert.equal(path.strokeWidth, 0.05);
+    }
+  }
+  assert.ok(lines.length > markers.length);
+  for (const line of lines.filter(line => !markers.includes(line)))
+    assert.ok(!paths.some(path => path.segments.some(segment => "y" in segment && Math.abs(segment.y - line[0]!.baselineY) < 3)), "wrapped body stays undecorated");
+});
+
+for (const route of ["command", "file"] as const)
+for (const failure of ["input limit", "output limit", "storage failure", "cancel paint", "cancel publication"] as const)
+it(`keeps numbered waves bounded and atomic on ${failure} (${route})`, async t => {
+  const input = document("tab"), saved = encode("existing PDF"), fs = createMemoryFuseFileSystem();
+  const controller = new AbortController(), stopped = new Error(failure);
+  const scratch = new Set<unknown>(); let created = 0, closed = 0, curves = 0, failedStorage = false;
+  const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), read = fs.read.bind(fs), write = fs.write!.bind(fs), publish = fs.publish!.bind(fs);
+  try {
+    await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", saved);
+    fs.createAnonymous = async (...args) => { const entry = await createAnonymous(...args); scratch.add(entry.fh); created++; return entry; };
+    fs.release = async (...args) => { if (scratch.delete(args[1])) closed++; return release(...args); };
+    fs.read = async (...args) => { assert.ok(args[3] <= 16384); return read(...args); };
+    fs.write = async (...args) => {
+      assert.ok(args[3].length <= 16384);
+      return write(...args);
+    };
+    if (failure === "storage failure") {
+      const write = PagedStorage.prototype.write;
+      let writes = 0;
+      t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
+        assert.ok(bytes.length <= 16384);
+        if (++writes === 8) { failedStorage = true; throw stopped; }
+        return write.call(this, position, bytes);
+      });
+    }
+    if (failure === "cancel paint") {
+      const append = RetainedPdf.prototype.append;
+      t.mock.method(RetainedPdf.prototype, "append", async function(this: RetainedPdf, value: string | Uint8Array) {
+        if (typeof value === "string" && value.endsWith(" c\n") && ++curves === 1) controller.abort(stopped);
+        await append.call(this, value);
+      });
+    }
+    fs.publish = async (parent, name, chunks, options) => publish(parent, name, (async function* () {
+      for await (const bytes of chunks) {
+        assert.ok(bytes.length <= 16384);
+        if (failure === "cancel publication") controller.abort(stopped);
+        yield bytes;
+      }
+    })(), options);
+    const limits = failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {};
+    const args = ["--convert-to", "pdf", "/doc.docx"], io = {stdout: {async write() {}}, stderr: {async write() {}}};
+    const operation = async () => route === "file" ? runSofficeFileCli(args, {filesystem: fs, signal: controller.signal, limits, ...io})
+      : createSofficeCommand({limits}).execute({fs, signal: controller.signal, command: "soffice", cwd: "/", env: {}, ...createCommandArguments(args), stdin: toByteSource(""), ...io});
+    if (failure === "storage failure") {
+      assert.notEqual((await operation()).exitCode, 0);
+      assert.equal(failedStorage, true);
+    } else await assert.rejects(operation, error => failure.endsWith("limit") ? error instanceof Error && error.message.toLowerCase().includes("limit") : error === stopped);
+    if (failure === "cancel paint") assert.equal(curves, 1);
+    assert.equal(closed, created);
+    fs.read = read;
+    assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), saved);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
+  } finally { await fs.destroy(); }
+});

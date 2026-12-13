@@ -651,8 +651,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       if (pdf && marker && labelColor) styles[0]!.color = docxRunColor(attribute(labelColor, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(labelColor, name) !== undefined));
       const labelUnderline = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "u");
       // A paragraph underline belongs to the body, not its generated label.
-      if (pdf && marker) styles[0]!.underline = labelUnderline && attribute(labelUnderline, "val") === "words" ? 3 : labelUnderline && attribute(labelUnderline, "val") === "double" ? 2 : labelUnderline && [undefined, "single"].includes(attribute(labelUnderline, "val")) ? 1 : 0;
-      if (pdf && marker) styles[0]!.underlineTab = styles[0]!.underline === 2;
+      if (pdf && marker) {
+        const value = labelUnderline && attribute(labelUnderline, "val");
+        styles[0]!.underline = value === "words" ? 3 : value === "double" ? 2 : value === "wave" ? 4 : labelUnderline && [undefined, "single"].includes(value) ? 1 : 0;
+        styles[0]!.underlineTab = value === "double" || value === "wave";
+      }
       const labelStrike = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "strike");
       if (pdf && marker && labelStrike) styles[0]!.strike = docxRunStrike("strike", attribute(labelStrike, "val"));
       const labelBold = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "b");
@@ -1780,6 +1783,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               font = runFont(active?.fontFamily, active?.bold ?? heading, active?.italic);
               const leader = docxTabLeader(tabStops, x - left(), next - left(), () => font.widthOfTextAtSize(".", paintSize));
               const paint = active?.color;
+              if (active?.underlineTab && active.underline === 4) {
+                finishWave();
+                const paint = active.underlineColor ?? active.color;
+                addWave(active, x, next, paintSize, rise, paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color);
+                finishWave();
+              }
               if (active?.underlineTab && (active.underline === 1 || active.underline === 2)) {
                 const paint = active.underlineColor ?? active.color;
                 const single = active.underline === 1 ? docxSingleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily) : undefined;

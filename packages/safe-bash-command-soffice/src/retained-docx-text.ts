@@ -1900,7 +1900,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   if (color) label.set(encoder.encode(color), 80);
                   // Numbering underline comes from the level, never the paragraph.
                   label[87] = list.underline;
-                  if (list.underline === 2) label[88]! |= 8;
+                  if (list.underline === 2 || list.underline === 4) label[88]! |= 8;
                   label[86] = Number(list.strike ?? Boolean(inherited & (1n << 42n)));
                   label[89] = Number(await fonts?.markers.get(BigInt(block.first)) ?? 0n);
                   const smallCaps = (list.smallCaps ?? Boolean(inherited & 16n)) && !(list.caps ?? Boolean(inherited & 1n));

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError } from "../../../src/contracts/index.js";
-import { SortRecordBudget } from "../../../src/commands/sort-admission.js";
+import { FsError } from "safe-bash-contracts";
+import { SortRecordBudget } from "./sort-admission.js";
 
 function isBufferLimit(error: unknown): boolean {
   return error instanceof FsError && error.code === "EFBIG" && error.message.includes("sort buffer limit exceeded");

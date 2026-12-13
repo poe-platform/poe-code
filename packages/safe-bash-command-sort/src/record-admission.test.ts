@@ -1,10 +1,10 @@
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, toByteSource, type ByteSource } from "../../../src/contracts/index.js";
-import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
-import { textCommands } from "../../../src/commands/text.js";
-import { SortRecordBudget } from "../../../src/commands/sort-admission.js";
+import { FsError, toByteSource, type ByteSource } from "safe-bash-contracts";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createSortCommand } from "./index.js";
+import { SortRecordBudget } from "./sort-admission.js";
 
 const originalAdmit = SortRecordBudget.prototype.admit;
 const originalUint8Array = Uint8Array;
@@ -39,7 +39,7 @@ for (const args of [[], ["-c"]]) test(`sort ${args.join(" ")} does not copy late
 
 async function execute(args: readonly string[], stdin: ByteSource, fs = createMemoryFuseFileSystem(), signal = new AbortController().signal) {
   const stdout: Buffer[] = [], stderr: Buffer[] = [];
-  const definition = textCommands().find(command => command.name === "sort")!;
+  const definition = createSortCommand();
   const result = await definition.execute({
     command: "sort", args, stdin, fs: fs, signal, cwd: "/", env: {},
     stdout: { async write(bytes) { stdout.push(Buffer.from(bytes)); } },

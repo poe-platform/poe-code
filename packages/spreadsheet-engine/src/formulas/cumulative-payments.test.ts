@@ -39,7 +39,11 @@ it.each(["CUMIPMT", "CUMPRINC"])("includes only integer payment periods within %
       [2, 2, `=${payment(2)}`],
       [1.5, 1.9, "=0"]
     ] as const) {
-      expect(calculate(`=${name}(.01,12,120000,${start},${end},${timing})`)).toEqual(calculate(expected));
+      const value = calculate(expected);
+      if (value.kind !== "number") throw new Error("Expected numeric payment");
+      expect(calculate(`=${name}(.01,12,120000,${start},${end},${timing})`)).toEqual({
+        kind: "number", value: expect.closeTo(value.value, 8)
+      });
     }
     for (const [start, end] of [[.5, 3], [3, 2], [1, 13]]) {
       expect(calculate(`=${name}(.01,12,120000,${start},${end},${timing})`)).toEqual({ kind: "error", value: "#NUM!" });

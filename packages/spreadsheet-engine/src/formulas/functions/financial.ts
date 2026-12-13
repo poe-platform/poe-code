@@ -172,8 +172,19 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
   ...Object.fromEntries(["CUMIPMT", "CUMPRINC"].map(name => [name, ((a, h) => {
     const r = numberArg(a, 0, h), n = numberArg(a, 1, h), pv = numberArg(a, 2, h), start = numberArg(a, 3, h), end = numberArg(a, 4, h), t = numberArg(a, 5, h);
     if (r <= 0 || n <= 0 || pv <= 0 || start < 1 || end < start || end > n || (t !== 0 && t !== 1)) return error("#NUM!");
-    let total = 0; const pmt = payment(r, n, pv, 0, t);
-    for (let per = Math.ceil(start); per <= end; per++) { h.tick(); const ipmt = interest(r, per, n, pv, 0, t); total += name === "CUMIPMT" ? ipmt : pmt - ipmt; }
+    // Discount from the end of the loan: growing balances minus payments lose
+    // the principal to cancellation. expm1 also preserves interest near zero rates.
+    const logRate = Math.log1p(r), discount = -Math.expm1(-n * logRate);
+    const principal = -pv * (r / (1 + r) / discount);
+    const pmt = -pv * (r / (1 + r * t) / discount);
+    let total = 0;
+    for (let per = Math.ceil(start); per <= end; per++) {
+      h.tick();
+      if (t === 1 && per === 1) { total += name === "CUMIPMT" ? 0 : pmt; continue; }
+      total += name === "CUMIPMT"
+        ? pmt * -Math.expm1((per - 1 - n) * logRate)
+        : principal * Math.exp((per - n) * logRate) / (1 + r * t);
+    }
     return numericResult(total);
   }) satisfies FunctionImplementation])),
   // ISPMT uses zero-based arithmetic periods without loan bounds or truncation.

@@ -129,6 +129,55 @@ it.each([
   }
 });
 
+it.each([
+  ["overwrite history", "FUSE backup race must reject"],
+  ["change contents", "FUSE backup race changed committed contents"],
+  ["change history", "FUSE backup race changed competing history"],
+  ["replace error", "FUSE backup race must reject"],
+  ["skip producer", "FUSE backup race did not consume the competing producer"]
+] as const)("rejects backup races that %s", async (failure, message) => {
+  const destroyed: ReturnType<typeof vi.fn>[] = [];
+  vi.doMock("@poe-platform/safe-fs/core", async importOriginal => {
+    const original = await importOriginal<typeof import("@poe-platform/safe-fs/core")>();
+    return {
+      ...original,
+      createMemoryFuseFileSystem() {
+        const fs = original.createMemoryFuseFileSystem();
+        const destroy = vi.fn(fs.destroy.bind(fs));
+        destroyed.push(destroy);
+        fs.destroy = destroy;
+        const publish = fs.publish!.bind(fs);
+        fs.publish = async (parent, name, source, options) => {
+          if (new TextDecoder().decode(options.backup?.name) !== "raced-history") {
+            return publish(parent, name, source, options);
+          }
+          if (failure === "skip producer") throw new original.FsError("EEXIST");
+          try {
+            return await publish(parent, name, source, options);
+          } catch (error) {
+            if (failure === "replace error") throw new original.FsError("EIO");
+            if (failure === "overwrite history") {
+              const backup = await fs.lookup(parent, options.backup!.name);
+              try {
+                return await publish(parent, name, original.toByteSource(new TextEncoder().encode("lost race")), {
+                  ...options, backup: { ...options.backup!, expected: backup.attr.revision! }
+                });
+              } finally { await fs.forget(backup.ino, 1); }
+            }
+            await original.writeFuseFile(fs, failure === "change contents" ? "/file" : "/raced-history",
+              new TextEncoder().encode("lost race"));
+            throw error;
+          }
+        };
+        return fs;
+      }
+    };
+  });
+  await expect(import("./fixtures/safe-fuse-consumer.mjs")).rejects.toThrow(message);
+  expect(destroyed).toHaveLength(2);
+  for (const destroy of destroyed) expect(destroy).toHaveBeenCalledOnce();
+});
+
 it("exercises the public FUSE contract and destroys its filesystem", async () => {
   const destroy = vi.fn();
   vi.doMock("@poe-platform/safe-fs/core", async importOriginal => {

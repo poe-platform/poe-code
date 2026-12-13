@@ -146,6 +146,26 @@ try {
             "Failed FUSE publication changed committed contents");
           assert.equal(decoder.decode(await readFuseFile(fs, "/history")), "original",
             "Failed FUSE publication changed history");
+
+          let competed = false;
+          await assert.rejects(fs.publish(fs.root, encoder.encode("file"), (async function* () {
+            yield encoder.encode("losing partial");
+            await writeFuseFile(fs, "/raced-history", encoder.encode("competing history"));
+            competed = true;
+            yield encoder.encode(" losing remainder");
+          })(), {
+            expected: published.attr.revision,
+            backup: { parent: fs.root, name: encoder.encode("raced-history"), expected: null }
+          }), error => error instanceof FsError && error.code === "EEXIST",
+          "FUSE backup race must reject");
+          assert.ok(competed, "FUSE backup race did not consume the competing producer");
+          assert.equal(decoder.decode(await readFuseFile(fs, "/file")), "published contents",
+            "FUSE backup race changed committed contents");
+          assert.equal(decoder.decode(await readFuseFile(fs, "/raced-history")), "competing history",
+            "FUSE backup race changed competing history");
+          assert.equal(decoder.decode(await readFuseFile(fs, "/history")), "original",
+            "FUSE backup race changed existing history");
+          await removeFusePath(fs, "/raced-history");
         } finally {
           await fs.forget(published.ino, 1);
         }

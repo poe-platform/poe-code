@@ -218,6 +218,9 @@ conditional atomic publication, independent snapshots/history, failed-stream
 rollback, read/publication cancellation with error identity and stream cleanup,
 and handle/path cleanup. Canceled reads must stop pulling bytes; canceled
 publication must preserve committed contents and history without creating a backup.
+If another writer creates the backup while replacement bytes are streaming, the
+publication must reject with `EEXIST`, preserving the committed file, existing
+history and the competing backup.
 The fixture resolves only consumer-installed
 packages, with Node filesystem permissions denying checkout access. Bun execution
 disables automatic installation and dotenv loading. Each installed layout also

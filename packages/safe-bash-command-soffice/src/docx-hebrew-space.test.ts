@@ -34,8 +34,10 @@ function appearance(bytes: Uint8Array, name: keyof typeof reference) {
   }
 }
 
+// Sync and file cover both renderers; shared wrappers retain LTR and RTL space controls.
 for (const route of ["command", "file", "async", "sync"] as const)
 for (const name of Object.keys(reference) as (keyof typeof reference)[])
+if (route === "sync" || route === "file" || name === "ltr-size24" || name === "rtl-size24")
 test(`Hebrew neutral space matches WASM: ${name} (${route})`, async () => {
   const input = await fixture(name), original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);
   try {

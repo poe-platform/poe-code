@@ -58,8 +58,11 @@ function appearance(bytes: Uint8Array, name: keyof typeof reference) {
   }
 }
 
+// Sync and file cover both renderers; shared wrappers retain the original fallback control.
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const name of Object.keys(reference) as (keyof typeof reference)[]) test(`neutral CTL defaults match WASM: ${name} (${route})`, async () => {
+for (const name of Object.keys(reference) as (keyof typeof reference)[])
+if (route === "sync" || route === "file" || name === "original")
+test(`neutral CTL defaults match WASM: ${name} (${route})`, async () => {
   const input = fixture(name), original = input.slice();
   if (route === "async" || route === "sync") {
     const files = new Map([["/input.docx", input]]);

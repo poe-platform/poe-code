@@ -35,8 +35,10 @@ function appearance(bytes: Uint8Array, name: keyof typeof reference) {
   }
 }
 
+// Sync and file cover both renderers; shared wrappers retain Hebrew and Arabic wrap controls.
 for (const route of ["command", "file", "async", "sync"] as const)
 for (const name of Object.keys(reference) as (keyof typeof reference)[])
+if (route === "sync" || route === "file" || name === "bidi-space-fit-hebrew-434" || name === "bidi-space-fit-arabic-416")
 test(`Wrapped RTL space fits the line: ${name} (${route})`, async () => {
   const input = await fixture(name), original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);
   try {

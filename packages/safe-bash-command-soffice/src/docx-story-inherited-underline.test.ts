@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {it} from "node:test";
+import {PdfDocument} from "@poe-code/pdf-ast";
+import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
+import reference from "./fixtures/docx-story-inherited-underline/metrics.json" with {type: "json"};
+
+const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixtures/docx-story-inherited-underline/${name}.docx`, import.meta.url)));
+async function convert(input: Uint8Array, route: "command" | "file" | "sync" | "async", format = "pdf") {
+  const original = input.slice(), args = ["--headless", "--convert-to", format, "/input.docx"];
+  if (route === "sync" || route === "async") {
+    const files = new Map([["/input.docx", input]]);
+    const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(files.get("/input.docx"), original);
+    return files.get(`/input.${format}`)!;
+  }
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/input.docx", input);
+    const read = fs.read.bind(fs), write = fs.write!.bind(fs);
+    fs.read = async (...args) => {assert.ok(args[3] <= 16384); return read(...args);};
+    fs.write = async (...args) => {assert.ok(args[3].length <= 16384); return write(...args);};
+    let stderr = "";
+    const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}};
+    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
+      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+        signal: new AbortController().signal, stdin: toByteSource(""), ...io});
+    assert.equal(result.exitCode, 0, stderr);
+    fs.read = read; fs.write = write;
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", `input.${format}`]);
+    return await readFuseFile(fs, `/input.${format}`);
+  } finally {await fs.destroy();}
+}
+const close = (actual: number, expected: number, tolerance = 0.2) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} vs ${expected}`);
+// Recorded @matbee/libreoffice-converter 2.7.2 WASM: header/footer ×
+// single/double/words × direct/character/paragraph/defaults/basedOn/none.
+for (const sample of reference) it(`retains inherited story underline: ${sample.name}`, async () => {
+  const input = fixture(sample.name), pdf = PdfDocument.load(await convert(input, "file"));
+  assert.equal(pdf.pageCount, 1);
+  const page = pdf.getPage(0), display = page.evaluateDisplayList();
+  const lines: {y: number; width: number; color: number[]; intervals: number[][]}[] = [];
+  for (const path of display.paths) {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    close(start.y, end.y, 0.001);
+    const y = page.height - start.y, color = [path.strokeColor!.r, path.strokeColor!.g, path.strokeColor!.b];
+    let line = lines.find(line => Math.abs(line.y - y) < 0.001 && Math.abs(line.width - path.strokeWidth) < 0.001 && line.color.every((value, i) => value === color[i]));
+    if (!line) {line = {y, width: path.strokeWidth, color, intervals: []}; lines.push(line);}
+    line.intervals.push([start.x, end.x]);
+  }
+  assert.equal(lines.length, sample.lines.length);
+  for (const expected of sample.lines) {
+    const actual = lines.find(line => Math.abs(line.y - expected.y) < 0.001);
+    assert.ok(actual, JSON.stringify(expected));
+    close(actual.width, expected.width, 0.001);
+    assert.deepEqual(actual.color, expected.color);
+    // Writer coalesces adjacent run strokes; compare the same painted intervals.
+    const merged: number[][] = [];
+    for (const interval of actual.intervals.sort((a, b) => a[0]! - b[0]!)) {
+      const previous = merged.at(-1);
+      if (previous && interval[0]! <= previous[1]! + 0.001) previous[1] = Math.max(previous[1]!, interval[1]!);
+      else merged.push([...interval]);
+    }
+    assert.equal(merged.length, expected.intervals.length);
+    for (const [i, interval] of merged.entries()) {
+      close(interval[0]!, expected.intervals[i]![0]!);
+      close(interval[1]!, expected.intervals[i]![1]!);
+    }
+  }
+  const buffered = PdfDocument.load(await convert(input, "sync")).getPage(0).evaluateDisplayList();
+  // Buffered and retained writers emit the body and stories in different orders.
+  const [actualGlyphs, expectedGlyphs] = [display, buffered].map(result => [...result.glyphs].sort((a, b) => b.baselineY - a.baselineY || a.matrix[4] - b.matrix[4]));
+  assert.equal(actualGlyphs!.length, expectedGlyphs!.length);
+  for (const [i, glyph] of actualGlyphs!.entries()) {
+    const expected = expectedGlyphs![i]!;
+    assert.deepEqual([glyph.unicode, glyph.fontName, glyph.fontSize, glyph.color], [expected.unicode, expected.fontName, expected.fontSize, expected.color]);
+    glyph.matrix.forEach((value, index) => close(value, expected.matrix[index]!, 0.000001));
+    close(glyph.advanceWidth, expected.advanceWidth, 0.000001);
+  }
+});
+for (const route of ["command", "async"] as const) for (const name of ["header-words-chain", "footer-double-paragraph", "header-single-reset"])
+it(`preserves inherited story underline through ${route}: ${name}`, async () => {
+  const input = fixture(`story-underline-inheritance-${name}`);
+  const actual = PdfDocument.load(await convert(input, route)).getPage(0).evaluateDisplayList();
+  const expected = PdfDocument.load(await convert(input, "file")).getPage(0).evaluateDisplayList();
+  assert.deepEqual(actual, expected);
+});
+
+const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
+function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
+function text(node: XmlElement): string {
+  if (node.localName === "s") return " ".repeat(Number(attr(node, "c") ?? 1));
+  return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
+}
+// Recorded WASM ODT controls: Alpha/Gamma inherit single; Beta explicitly resets it.
+for (const kind of ["header", "footer"]) for (const source of ["char", "parent", "para"])
+it(`preserves inherited ODT ${kind} underline from ${source} with a direct reset`, async () => {
+  const input = fixture(`odt-story-format-returned-${kind}-underline-${source}`);
+  const parts = readZipArchiveEntries(await convert(input, "file", "odt"));
+  const nodes = [...elements(parseXml(new TextDecoder().decode(parts.get("styles.xml")), {retainContent: true}))];
+  const story = nodes.find(node => node.localName === kind);
+  assert.ok(story);
+  const spans = [...elements(story)].filter(node => node.localName === "span");
+  const runs = spans.map(span => {
+    const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"));
+    const properties = style?.children.find(node => node.localName === "text-properties");
+    assert.ok(properties);
+    return {text: text(span), underline: attr(properties, "text-underline-style"), type: attr(properties, "text-underline-type")};
+  });
+  assert.deepEqual(runs.map(run => run.text.trim()), ["Alpha", "Beta", "Gamma"]);
+  assert.deepEqual(runs.map(run => [run.underline, run.type]), [["solid", "single"], ["none", undefined], ["solid", "single"]]);
+});

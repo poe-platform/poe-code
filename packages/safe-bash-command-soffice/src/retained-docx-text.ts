@@ -1068,7 +1068,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                           const rgb = (inherited >> 17n) & 33554431n;
                           style.color = rgb ? ((Number(rgb) - 1) & 0xffffff).toString(16).padStart(6, "0") : undefined;
                         }
-                        const underlineColor = (await storyRuns?.underlines.get(BigInt(element.name.start)) ?? 0n) & 33554431n;
+                        const underline = await storyRuns?.underlines.get(BigInt(element.name.start)) ?? 0n;
+                        style.underline = Number(underline >> 25n);
+                        const underlineColor = underline & 33554431n;
                         style.underlineColor = underlineColor ? (Number(underlineColor) - 1).toString(16).padStart(6, "0") : undefined;
                         style.boldCs = Boolean(await storyRuns?.boldsCs.get(BigInt(element.name.start)));
                         style.italicCs = Boolean(await storyRuns?.italicsCs.get(BigInt(element.name.start)));

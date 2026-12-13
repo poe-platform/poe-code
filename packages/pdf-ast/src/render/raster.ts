@@ -14,7 +14,7 @@ import { operationEffects, readStoredOperations } from "../content/stored-operat
 import { readStoredClips } from "../content/stored-clips.js";
 import { storedStrokeDash } from "./stored-dash.js";
 import { StoredStrokePoints } from "./stored-stroke-points.js";
-import { readStoredPath } from "../content/stored-path.js";
+import { readStoredPathBlocks } from "../content/stored-path.js";
 import { prepareRetainedImageSampler } from "./retained-image-sampling.js";
 import { createTiffHeader, encodePackBitsRowSteps } from "./tiff-stream.js";
 import { jpegEncodingProgram } from "./jpeg-stream.js";
@@ -588,21 +588,13 @@ interface Edge {
 function* pathSegments(segments: readonly PdfPathSegment[], stored: PdfStoredPath | undefined, input: RasterImageInput | undefined): Generator<PdfPathSegment | undefined> {
   if (!stored) { yield* segments; return; }
   if (!input) throw new Error("Stored PDF paths require the asynchronous raster driver");
-  const source = readStoredPath(stored, input.signal);
-  let remaining = stored.count;
-  while (remaining > 0) {
-    const batch: PdfPathSegment[] = [];
-    const count = Math.min(64, remaining);
-    input.pathRequest = async () => {
-      for (let i = 0; i < count; i++) {
-        const next = await source.next();
-        if (next.done) throw new Error("Incomplete stored PDF path");
-        batch.push(next.value);
-      }
-    };
+  const source = readStoredPathBlocks(stored, input.signal);
+  for (;;) {
+    let next: IteratorResult<Iterable<PdfPathSegment>> | undefined;
+    input.pathRequest = async () => { next = await source.next(); };
     yield;
-    yield* batch;
-    remaining -= count;
+    if (next!.done) return;
+    yield* next!.value;
   }
 }
 
@@ -906,27 +898,35 @@ function* cacheScanlineBandSteps(edges: Iterable<Edge | undefined>, y: number): 
  * crossings left of each sample, then replay exact ties in original edge order.
  * Scratch is bounded independently of path complexity. */
 function* computeSubScanlineCountsSteps(edges: Iterable<Edge | undefined>, scanY: number,
-  fillRule: "nonzero" | "evenodd", deltas: Float64Array, winding: Float64Array, rowCounts: Uint8Array): Generator<void, void, void> {
+  fillRule: "nonzero" | "evenodd", deltas: Float64Array, winding: Float64Array, rowCounts: Uint8Array, intersections: Float64Array | undefined, sampleOffset = 0): Generator<void, void, void> {
   const samples = winding.length;
-  if (Array.isArray(edges) && edges.length <= 128) {
+  if (intersections) {
     // Preserve the original small-path threshold and crossing order even when
     // larger outlines are cached. Stable sorting keeps coincident crossings
     // in path order, including inclusive interval ends.
-    const crossings: { x: number; direction: number }[] = [];
+    let count = 0;
     for (const edge of edges as Edge[]) {
       if ((edge.y0 <= scanY && edge.y1 > scanY) || (edge.y1 <= scanY && edge.y0 > scanY)) {
-        crossings.push({ x: edge.x0 + ((scanY - edge.y0) / (edge.y1 - edge.y0)) * (edge.x1 - edge.x0), direction: edge.y0 < edge.y1 ? 1 : -1 });
+        const x = edge.x0 + ((scanY - edge.y0) / (edge.y1 - edge.y0)) * (edge.x1 - edge.x0);
+        let at = count;
+        while (at && x < intersections[(at - 1) * 2]!) {
+          intersections[at * 2] = intersections[(at - 1) * 2]!;
+          intersections[at * 2 + 1] = intersections[(at - 1) * 2 + 1]!;
+          at--;
+        }
+        intersections[at * 2] = x;
+        intersections[at * 2 + 1] = edge.y0 < edge.y1 ? 1 : -1;
+        count++;
       }
     }
-    crossings.sort((a, b) => a.x - b.x);
     let value = 0, start = 0;
-    for (const crossing of crossings) {
-      const before = value;
-      value = fillRule === "evenodd" ? 1 - value : value + crossing.direction;
-      if (before === 0 && value !== 0) start = crossing.x;
+    for (let at = 0; at < count; at++) {
+      const x = intersections[at * 2]!, before = value;
+      value = fillRule === "evenodd" ? 1 - value : value + intersections[at * 2 + 1]!;
+      if (before === 0 && value !== 0) start = x;
       else if (before !== 0 && value === 0) {
-        const first = Math.max(0, Math.ceil((start - 0.125) * 4));
-        const end = Math.min(samples, Math.floor((crossing.x - 0.125) * 4) + 1);
+        const first = Math.max(0, Math.ceil((start - 0.125) * 4) - sampleOffset);
+        const end = Math.min(samples, Math.floor((x - 0.125) * 4) + 1 - sampleOffset);
         for (let index = first; index < end;) {
           const count = Math.min(end - index, 4 - index % 4);
           rowCounts[index >>> 2] = rowCounts[index >>> 2]! + count;
@@ -943,7 +943,7 @@ function* computeSubScanlineCountsSteps(edges: Iterable<Edge | undefined>, scanY
     if (++work % 16384 === 0) yield;
     if (!((edge.y0 <= scanY && edge.y1 > scanY) || (edge.y1 <= scanY && edge.y0 > scanY))) continue;
     const x = edge.x0 + ((scanY - edge.y0) / (edge.y1 - edge.y0)) * (edge.x1 - edge.x0);
-    const index = Math.max(0, Math.floor((x - 0.125) * 4) + 1);
+    const index = Math.max(0, Math.floor((x - 0.125) * 4) + 1 - sampleOffset);
     if (index < samples) deltas[index] = deltas[index]! + (fillRule === "evenodd" || edge.y0 < edge.y1 ? 1 : -1);
   }
   let value = 0;
@@ -956,7 +956,7 @@ function* computeSubScanlineCountsSteps(edges: Iterable<Edge | undefined>, scanY
     if (++work % 16384 === 0) yield;
     if (!((edge.y0 <= scanY && edge.y1 > scanY) || (edge.y1 <= scanY && edge.y0 > scanY))) continue;
     const x = edge.x0 + ((scanY - edge.y0) / (edge.y1 - edge.y0)) * (edge.x1 - edge.x0);
-    const index = (x - 0.125) * 4;
+    const index = (x - 0.125) * 4 - sampleOffset;
     if (!Number.isInteger(index) || index < 0 || index >= samples) continue;
     const before = winding[index]!;
     if (fillRule === "evenodd" ? before % 2 === 0 : before === 0) rowCounts[index >>> 2] = rowCounts[index >>> 2]! + 1;
@@ -1051,10 +1051,8 @@ function *fillEdgesScanline4x4Steps(
   for (const e of edges) {
     if (!e) { yield; continue; }
     if (++work % 16384 === 0) yield;
-    if (thinLineShape !== undefined) {
-      minX = Math.min(minX, e.x0, e.x1);
-      maxX = Math.max(maxX, e.x0, e.x1);
-    }
+    minX = Math.min(minX, e.x0, e.x1);
+    maxX = Math.max(maxX, e.x0, e.x1);
     if (e.y0 < minY) minY = e.y0;
     if (e.y1 < minY) minY = e.y1;
     if (e.y0 > maxY) maxY = e.y0;
@@ -1072,17 +1070,23 @@ function *fillEdgesScanline4x4Steps(
   const clipMaxY = clipScreen ? Math.min(height - 1, Math.ceil(clipScreen[3]) - 1) : height - 1;
   const startRow = Math.max(clipMinY, Math.floor(minY));
   const endRow = Math.min(clipMaxY, Math.ceil(maxY));
-  if (startRow > endRow) return;
+  const startColumn = Math.max(clipMinX, Math.floor(minX));
+  const endColumn = Math.min(clipMaxX, Math.floor(maxX));
+  if (startRow > endRow || startColumn > endColumn) return;
 
-  const rowCounts = new Uint8Array(width);
-  const deltas = new Float64Array(width * 4), winding = new Float64Array(width * 4);
+  // Keep absolute subpixel arithmetic (including inclusive crossing ties), but
+  // allocate and scan only columns the outline can paint.
+  const columns = endColumn - startColumn + 1;
+  const rowCounts = new Uint8Array(columns);
+  const deltas = new Float64Array(columns * 4), winding = new Float64Array(columns * 4);
+  const intersections = Array.isArray(edges) && edges.length <= 128 ? new Float64Array(edges.length * 2) : undefined;
   let band = edges;
   for (let py = startRow; py <= endRow; py++) {
     if (++work % 256 === 0) yield;
     if ((py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);
-    rowCounts.fill(0, 0, width);
+    rowCounts.fill(0);
     for (let si = 0; si < 4; si++) {
-      yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas, winding, rowCounts);
+      yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas, winding, rowCounts, intersections, startColumn * 4);
     }
     // Splash retains faint coverage for collapsed axis-aligned fill subpaths. Apply it to
     // paint only (never clips), and union it with ordinary fill coverage so
@@ -1093,12 +1097,12 @@ function *fillEdgesScanline4x4Steps(
       const lowY = Math.min(edge.y0, edge.y1), highY = Math.max(edge.y0, edge.y1);
       if (py < Math.floor(lowY) || py > Math.floor(highY)) continue;
       const left = Math.min(edge.x0, edge.x1), right = Math.max(edge.x0, edge.x1);
-      for (let px = Math.max(clipMinX, Math.floor(left)); px <= Math.min(clipMaxX, Math.floor(right)); px++) {
-        rowCounts[px] = Math.max(rowCounts[px]!, antialias ? 2 : 16);
+      for (let px = Math.max(startColumn, Math.floor(left)); px <= Math.min(endColumn, Math.floor(right)); px++) {
+        rowCounts[px - startColumn] = Math.max(rowCounts[px - startColumn]!, antialias ? 2 : 16);
       }
     }
-    for (let px = clipMinX; px <= clipMaxX; px++) {
-      const count = rowCounts[px]!;
+    for (let px = startColumn; px <= endColumn; px++) {
+      const count = rowCounts[px - startColumn]!;
       if (count > 0) {
         const cov = antialias ? count / 16 : count >= 8 ? 1 : 0;
         blendPixel(rgba, width, height, px, py, color, cov * alpha, blendMode, clipMask, groupAlpha);
@@ -1137,13 +1141,14 @@ function *fillMaskScanline4x4Steps(
   }
   const rowCounts = new Uint8Array(width);
   const deltas = new Float64Array(width * 4), winding = new Float64Array(width * 4);
+  const intersections = Array.isArray(edges) && edges.length <= 128 ? new Float64Array(edges.length * 2) : undefined;
   let band = edges;
   for (let py = startRow; py <= endRow; py++) {
     if (++work % 256 === 0) yield;
     if ((py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);
     rowCounts.fill(0, 0, width);
     for (let si = 0; si < 4; si++) {
-      yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas, winding, rowCounts);
+      yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas, winding, rowCounts, intersections);
     }
     const rowBase = py * width;
     if (!intersect) {
@@ -1747,7 +1752,7 @@ export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "wi
   const list: PdfDisplayList = { ...page, pageIndex: 0, rotation: 0, glyphs: [], paths: [], images: [], annotations: [], operations: [] };
   const images: RasterImageInput = {signal};
   const source = cursor(), work = renderDisplayListLayerSteps(list, options, scale, undefined, window, input, images);
-  let failed = false, ticks = 0, samples = 0;
+  let failed = false, ticks = 0, samples = 0, yieldedAt = -Infinity, sinceYield = 0;
   try {
     let step = work.next();
     while (!step.done) {
@@ -1772,7 +1777,11 @@ export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "wi
         }
         else { sampled = true; await request.sampler.sample(request.u,request.v,request.smooth,request.out); }
       }
-      if (sampled ? ++samples % 1024 === 0 : ++ticks % 32 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); }
+      sinceYield++;
+      if ((sampled ? ++samples % 1024 === 0 : ++ticks % 32 === 0) && (sinceYield >= 1024 || performance.now() - yieldedAt >= 8)) {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        yieldedAt = performance.now(); sinceYield = 0;
+      }
       signal?.throwIfAborted(); step = work.next();
     }
     return step.value;

@@ -219,3 +219,30 @@ it.each(["tag", "key", "size", "trailing"])("validates skipped record %s corrupt
   const storage: PdfPixelStorage = {allocate(){throw new Error("unexpected allocation");},async write(){throw new Error("unexpected write");},async read(at,length){return data.subarray(at,at+length);}};
   await expect(storedRecordMatches(storage,0,["name"],"unused")).rejects.toThrow(kind === "trailing" ? "Trailing" : "Invalid");
 });
+
+it("captures a small record in one traversal", async () => {
+  const storage = backing(4096);
+  let visits = 0;
+  const input = { get value() { visits++; return { text: "paint", points: [1, 2, 3] }; } };
+  const position = await writeStoredRecord(storage, input);
+  expect(visits).toBe(1);
+  expect((await readStoredRecord(storage, position)).value).toEqual({ value: { text: "paint", points: [1, 2, 3] } });
+});
+
+it.each([4040, 4070, 4096, 8192])("round trips fields spanning the first capture buffer (%i bytes)", async length => {
+  const storage = backing(length + 512);
+  const value = { bytes: new Uint8Array(length).fill(123), after: { text: "\ud800tail", numbers: [1, -0, Infinity] } };
+  const position = await writeStoredRecord(storage, value);
+  expect((await readStoredRecord(storage, position)).value).toEqual(value);
+});
+
+it("decodes dictionary properties without invoking inherited setters", async () => {
+  const storage = backing(4096), input = { capturedField: 42 };
+  const position = await writeStoredRecord(storage, input);
+  Object.defineProperty(Object.prototype, "capturedField", { configurable: true, set() { throw new Error("inherited setter"); } });
+  let value: unknown;
+  try { value = (await readStoredRecord(storage, position)).value; }
+  finally { Reflect.deleteProperty(Object.prototype, "capturedField"); }
+  expect(value).toEqual(input);
+  expect(Object.getPrototypeOf(value)).toBe(Object.prototype);
+});

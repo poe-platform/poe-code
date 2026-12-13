@@ -194,3 +194,15 @@ for (const colorMode of ["gray", "mono"] as const) {
     expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   });
 }
+
+it("does not schedule an alpha-scan timer for each small input chunk", async () => {
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const timer = vi.spyOn(globalThis, "setTimeout");
+  try {
+    async function* input() { for (let i = 0; i < 32; i++) yield Uint8Array.of(0, 0, 0, 255); }
+    const chunks = [];
+    for await (const bytes of encodeRetainedPng(8, 4, input(), { fs, directory: "/scratch" })) chunks.push(bytes);
+    expect(decodePng(Buffer.concat(chunks)).data).toEqual(Uint8Array.from({ length: 128 }, (_, i) => i % 4 === 3 ? 255 : 0));
+    expect(timer).not.toHaveBeenCalled();
+  } finally { timer.mockRestore(); await fs.destroy(); }
+});

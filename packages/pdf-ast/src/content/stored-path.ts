@@ -28,10 +28,10 @@ export class StoredPathWriter {
     await this.storage.write(at, this.bytes.subarray(0, length), this.signal ? {signal:this.signal} : undefined);
     this.position = at; this.used = 0;
   }
-  async append(segment: PdfPathSegment): Promise<void> {
+  append(segment: PdfPathSegment): void | Promise<void> {
     this.signal?.throwIfAborted();
     if (this.finished) throw new Error("PDF path is already finished");
-    if (this.used === RECORDS) await this.flush();
+    if (this.used === RECORDS) return this.flush().then(() => this.append(segment));
     const at = 8 + this.used++ * RECORD_BYTES;
     this.view.setFloat64(at, kinds.indexOf(segment.kind), true);
     const values = segment.kind === "close" ? [] : segment.kind === "cubic"
@@ -57,6 +57,11 @@ export class StoredPathWriter {
 }
 
 export async function* readStoredPath(path: PdfStoredPath, signal?: AbortSignal): AsyncGenerator<PdfPathSegment> {
+  for await (const block of readStoredPathBlocks(path, signal)) yield* block;
+}
+
+/** Decode one owned block synchronously; suspend only for backing reads. */
+export async function* readStoredPathBlocks(path: PdfStoredPath, signal?: AbortSignal): AsyncGenerator<Iterable<PdfPathSegment>> {
   let position = path.position, remaining = path.count;
   while (remaining > 0) {
     signal?.throwIfAborted();
@@ -67,6 +72,7 @@ export async function* readStoredPath(path: PdfStoredPath, signal?: AbortSignal)
     if (bytes.length !== length) throw new Error("Incomplete PDF path block");
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     position = view.getFloat64(0, true);
+    yield { *[Symbol.iterator](): Generator<PdfPathSegment> {
     for (let i = 0; i < count; i++) {
       signal?.throwIfAborted();
       const at = 8 + i * RECORD_BYTES, kind = kinds[view.getFloat64(at, true)];
@@ -77,6 +83,7 @@ export async function* readStoredPath(path: PdfStoredPath, signal?: AbortSignal)
       else if (kind === "cubic") yield {kind,x:value(0),y:value(1),x1:value(2),y1:value(3),x2:value(4),y2:value(5)};
       else throw new Error("Invalid PDF path record");
     }
+    }};
     remaining -= count;
   }
 }

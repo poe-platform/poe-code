@@ -41,11 +41,14 @@ export async function resolveRetainedFont(document: PdfRetainedReader, storage: 
   allocation.admit(1024);
   const identities = new WeakMap<PdfCosStream, PdfCosRef>();
   const steps = resolvePageFontsSteps(document.crossReference.rootRef, resources, name, { onAllocation: bytes => allocation.admit(bytes), ...(options.resourceStorage?{resourceStorage:options.resourceStorage}:{}), ...(signal?{signal}:{}) });
-  let step = steps.next(); let requests = 0;
+  let step = steps.next(); let requests = 0, yieldedAt = -Infinity, yieldedAfter = 0;
   try {
     while (!step.done) {
       signal?.throwIfAborted();
-      if (++requests % 32 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
+      if (++requests % 32 === 0 && (requests - yieldedAfter >= 512 || performance.now() - yieldedAt >= 8)) {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        yieldedAt = performance.now(); yieldedAfter = requests; signal?.throwIfAborted();
+      }
       let value: FontResolutionResult;
       if (step.value.kind === "resolve") {
         const retained = await document.lookup(step.value.node, options.resourceStorage ? {dictionaryStorage:options.resourceStorage,deferDictionaryValues:true,deferArrayValues:true,containerStorage:options.resourceStorage,stringStorage:options.resourceStorage,storedDictionaryKeys:["Font","XObject","Properties"],storedDictionaryPaths:[["Resources","*"]],storeRootDictionary:step.value.storeRootDictionary ?? false,arrayStorage:options.resourceStorage,storedArrayKeys:["Widths","W","W2","Differences"],storeRootArray:step.value.storeRootArray ?? false} : {}, step.value.arrayPathPrefix);

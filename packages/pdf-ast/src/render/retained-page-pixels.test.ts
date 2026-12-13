@@ -64,7 +64,7 @@ it.each([false, true])("cleans staged pixels when the consumer returns and prese
   } finally { await imageStorage?.close(); await f.close(); }
 });
 
-it.each([32, 128])("uses fixed driver scratch and scalar external pixel storage at %i pixels", async dimension => {
+it.each([32, 128])("streams with fixed driver scratch without a second pixel spool at %i pixels", async dimension => {
   const chunkBytes = 1024, tileSize = 16; let size = 0, written = 0, live = false, writing = false, reads = 0, peak = 0;
   const fs = anonymousFileSystem({
     create() { expect(live).toBe(false); live = true; return null; }, size: () => size,
@@ -79,7 +79,7 @@ it.each([32, 128])("uses fixed driver scratch and scalar external pixel storage 
   for await (const chunk of image.pixels) { expect(chunk.every(value => value === 255)).toBe(true); total += chunk.length;
     const before = reads; await Promise.resolve(); expect(reads).toBe(before); chunk.fill(0); }
   expect(reads).toBeLessThanOrEqual(dimension * dimension * 4 / chunkBytes);
-  expect(total).toBe(dimension * dimension * 4); expect(size).toBe(total); expect(written).toBe(total); expect(peak).toBeLessThanOrEqual(chunkBytes); expect(live).toBe(false);
+  expect(total).toBe(dimension * dimension * 4); expect(size).toBe(0); expect(written).toBe(0); expect(peak).toBeLessThanOrEqual(chunkBytes); expect(live).toBe(false);
 });
 
 it("admits driver scratch before page access and preserves producer errors through cleanup", async () => {

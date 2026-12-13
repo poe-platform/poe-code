@@ -5,7 +5,7 @@ import { storeDashArray } from "./stored-dash.js";
 import { readStoredRecord } from "./stored-record.js";
 import { readStoredCidGlyph } from "../fonts/stored-cid-map.js";
 import { appendStoredClip } from "./stored-clips.js";
-import { cosBool, cosNumber, cosName, cosArray, cosDict, type PdfCosDict, type PdfCosNode, type PdfCosRef, type PdfCosStream } from "../ast.js";
+import { cosBool, cosNumber, cosName, cosArray, cosDict, type PdfCosDict, type PdfCosNode, type PdfCosRef, type PdfCosStream, type PdfStoredPath } from "../ast.js";
 import { decodePdfStreamChunks, type PdfStreamDecodeOptions } from "../cos/filter-stream.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import { PdfError } from "../errors.js";
@@ -17,8 +17,8 @@ import { resolveRetainedFont } from "../fonts/retained.js";
 import type { ResolvedPageFont } from "../fonts/resolve.js";
 import type { PdfRetainedReader } from "../retained-reader.js";
 import { PdfStagingStorage } from "../staging-budget.js";
-import { StoredPathWriter, readStoredPath } from "./stored-path.js";
-import { evaluateTransferMapsSteps, evaluateContentSteps, transformPathSegment, type PdfContentEvaluationOptions, type PdfEvaluationContentSource, type PdfEvaluationOperation, type PdfEvaluationResult } from "./evaluator.js";
+import { StoredPathWriter, readStoredPath, readStoredPathBlocks } from "./stored-path.js";
+import { evaluateTransferMapsSteps, evaluateContentSteps, transformPathSegment, type PdfContentEvaluationOptions, type PdfEvaluationContentSource, type PdfEvaluationOperation, type PdfEvaluationResult, type PdfEvaluationRequest } from "./evaluator.js";
 import type { PdfContentEvent } from "./parser.js";
 import { parseContentStreamEvents } from "./range-events.js";
 import type { ParseContentRangeOptions } from "./range-operator-parser.js";
@@ -157,11 +157,18 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
   const fonts: { resources: PdfCosDict | undefined; name: string; font: ResolvedPageFont | undefined }[] = [];
   const resourceOptions = { onWarning: options.onWarning, chunkBytes, maxStagingBytes: options.maxStagingBytes ?? Infinity, onAllocation: charge, ...(signal ? { signal } : {}) };
   const memberships = new StoredReferenceMembership(shared, signal, charge);
+  // Reuse immutable, caller-backed outlines within a font run. Only descriptors
+  // stay resident; transformed placements and complex outlines retain backing.
+  const glyphs = new Map<number, PdfStoredPath>();
+  let glyphOwner: Extract<PdfEvaluationRequest, { kind: "truetype-path" }> | undefined;
   let failed = false;
   try {
-    let step = work.next(), requests = 0;
+    let step = work.next(), requests = 0, yieldedAt = -Infinity, yieldedAfter = 0;
     while (!step.done) {
-      if (++requests % 256 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      if (++requests % 256 === 0 && (requests - yieldedAfter >= 4096 || performance.now() - yieldedAt >= 8)) {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        yieldedAt = performance.now(); yieldedAfter = requests;
+      }
       signal?.throwIfAborted();
       const request = step.value; let reply: PdfEvaluationResult;
       switch (request.kind) {
@@ -174,8 +181,11 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
         case "transform-path": {
           const writer = new StoredPathWriter(request.path.storage, signal);
           let last: import("../ast.js").PdfPathSegment | undefined;
-          for await (const segment of readStoredPath(request.path, signal)) {
-            for (const transformed of transformPathSegment(segment, request.matrix)) { await writer.append(transformed); last = transformed; }
+          for await (const block of readStoredPathBlocks(request.path, signal)) for (const segment of block) {
+            for (const transformed of transformPathSegment(segment, request.matrix)) {
+              const pending = writer.append(transformed); if (pending) await pending;
+              last = transformed;
+            }
           }
           if (request.close && last && last.kind !== "close" && last.kind !== "rect") await writer.append({kind:"close"});
           reply = await writer.finish(); break;
@@ -214,9 +224,18 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
         case "cmap-character": {const value=await request.map.readCharCode(request.bytes,request.offset);reply={kind:"resolved",node:cosArray([cosNumber(value.charcode),cosNumber(value.length)])};break;}
         case "truetype-number": reply={kind:"resolved",node:cosNumber(request.operation==="id"?await request.font.getGlyphId(request.code):await request.font.getAdvanceWidthUnits(request.code))};break;
         case "truetype-path": {
-          const writer=new StoredPathWriter(request.storage,signal);
-          for await(const segment of (request.font.storedSegments?.(request.glyphId,request.storage,signal)??request.font.glyphSegments(request.glyphId)))await writer.append(segment);
-          reply=await writer.finish();break;
+          if (glyphOwner?.font !== request.font || glyphOwner.storage !== request.storage) {
+            glyphs.clear(); glyphOwner = request;
+          }
+          const cached = glyphs.get(request.glyphId);
+          if (cached) { reply = cached; break; }
+          charge(192);
+          const writer = new StoredPathWriter(request.storage, signal);
+          for await (const segment of (request.font.storedSegments?.(request.glyphId, request.storage, signal) ?? request.font.glyphSegments(request.glyphId))) await writer.append(segment);
+          reply = await writer.finish();
+          if (glyphs.size === 128) glyphs.delete(glyphs.keys().next().value!);
+          glyphs.set(request.glyphId, reply);
+          break;
         }
         case "cid-gid": reply={kind:"resolved",node:cosNumber(await readStoredCidGlyph(request.map,request.code,signal))};break;
         case "font": {

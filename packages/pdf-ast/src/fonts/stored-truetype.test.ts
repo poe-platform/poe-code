@@ -496,3 +496,32 @@ for (const format of [0, 6]) {
     expect(await truncated!.getGlyphId(128)).toBe(0);
   });
 }
+
+it("prepares repeated glyph geometry once while retaining separate placements", async () => {
+  const { vi } = await import("vitest");
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
+  const { PagedStorage } = await import("@poe-code/safe-fs/storage");
+  const { PdfDocument } = await import("../document.js");
+  const { PdfRetainedDocument } = await import("../retained-document.js");
+  const { PdfFileSource } = await import("../source.js");
+  const { StoredPathWriter } = await import("../content/stored-path.js");
+  const { cosDict, cosName, cosStream, dictSet } = await import("../ast.js");
+  const doc = PdfDocument.create(), page = doc.addPage([400, 32]);
+  const bytes = new Uint8Array(524288); bytes.set(triangleFont().bytes);
+  const font = doc.cos.allocateObject(cosDict({ Subtype: cosName("TrueType"), BaseFont: cosName("Test"),
+    Encoding: cosName("WinAnsiEncoding"), FontDescriptor: cosDict({ FontFile2: doc.cos.allocateObject(cosStream(bytes)) }) }));
+  dictSet(page.pageDict, "Resources", cosDict({ Font: cosDict({ F: font }) }));
+  page.setRawContentStream(`BT /F 10 Tf 4 8 Td (${"A".repeat(32)}) Tj ET`);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", doc.save());
+  const source = await PdfFileSource.open(fs, "/input"), index = { fs, directory: "/scratch" };
+  const retained = await PdfRetainedDocument.open(source, index);
+  const storage = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal });
+  const finish = vi.spyOn(StoredPathWriter.prototype, "finish");
+  try {
+    const selected = (await retained.pages().next()).value!;
+    let count = 0;
+    for await (const event of selected.evaluateSteps(index, { imageStorage: storage })) if (!event.captured && event.operation.kind === "glyph") count++;
+    expect(count).toBe(32);
+    expect(finish).toHaveBeenCalledTimes(33);
+  } finally { finish.mockRestore(); await storage.close(); await retained.close(); await source.close(); await fs.destroy(); }
+});

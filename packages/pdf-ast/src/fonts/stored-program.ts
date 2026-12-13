@@ -16,6 +16,9 @@ function index(value: number, length: number): number {
 export class FontProgramStore {
   private readonly pages = new Map<number, Page>();
   private requests = 0;
+  private current: Page | undefined;
+  private yieldedAt = -Infinity;
+  private yieldedAfter = 0;
   constructor(
     readonly source: StoredCidMap,
     private readonly options: { signal?: AbortSignal; onAllocation?: (bytes: number) => void } = {}
@@ -35,17 +38,28 @@ export class FontProgramStore {
     end = index(end, this.source.byteLength);
     return new FontProgramRange(this, start, Math.max(0, end - start));
   }
-  private async page(position: number): Promise<Page> {
-    if (++this.requests % 4096 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  private page(position: number): Page | Promise<Page> {
     this.options.signal?.throwIfAborted();
     if (!Number.isSafeInteger(position) || position < 0 || position >= this.source.byteLength)
       throw new RangeError("Invalid font program offset");
+    const pause = ++this.requests % 4096 === 0 &&
+      (this.requests - this.yieldedAfter >= 65536 || performance.now() - this.yieldedAt >= 8);
+    if (!pause && this.current && position >= this.current.start && position < this.current.start + this.current.bytes.length)
+      return this.current;
+    return this.load(position, pause);
+  }
+  private async load(position: number, pause: boolean): Promise<Page> {
+    if (pause) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      this.yieldedAt = performance.now(); this.yieldedAfter = this.requests;
+      this.options.signal?.throwIfAborted();
+    }
     const start = Math.floor(position / 4096) * 4096;
     let page = this.pages.get(start);
     if (page) {
       this.pages.delete(start);
       this.pages.set(start, page);
-      return page;
+      return this.current = page;
     }
     if (this.pages.size === 2) {
       const oldest = this.pages.values().next().value!;
@@ -62,7 +76,7 @@ export class FontProgramStore {
     if (bytes.length !== length) throw new PdfError("E_PARSE", "Incomplete font program range");
     page = { start, bytes: bytes.slice(), dirty: false };
     this.pages.set(start, page);
-    return page;
+    return this.current = page;
   }
   private async save(page: Page): Promise<void> {
     if (!page.dirty) return;
@@ -79,11 +93,11 @@ export class FontProgramStore {
     for (const page of this.pages.values()) await this.save(page);
   }
   async byte(position: number): Promise<number> {
-    const page = await this.page(position);
+    const pending = this.page(position), page = pending instanceof Promise ? await pending : pending;
     return page.bytes[position - page.start]!;
   }
   async writeByte(position: number, value: number): Promise<void> {
-    const page = await this.page(position);
+    const pending = this.page(position), page = pending instanceof Promise ? await pending : pending;
     page.bytes[position - page.start] = value;
     page.dirty = true;
   }
@@ -99,7 +113,7 @@ export class FontProgramStore {
       throw new RangeError("Invalid font program read");
     const bytes = new Uint8Array(length);
     for (let at = 0; at < length; ) {
-      const page = await this.page(position + at),
+      const pending = this.page(position + at), page = pending instanceof Promise ? await pending : pending,
         offset = position + at - page.start,
         count = Math.min(length - at, page.bytes.length - offset);
       bytes.set(page.bytes.subarray(offset, offset + count), at);
@@ -116,7 +130,7 @@ export class FontProgramStore {
     )
       throw new RangeError("Invalid font program write");
     for (let at = 0; at < bytes.length; ) {
-      const page = await this.page(position + at),
+      const pending = this.page(position + at), page = pending instanceof Promise ? await pending : pending,
         offset = position + at - page.start,
         count = Math.min(bytes.length - at, page.bytes.length - offset);
       page.bytes.set(bytes.subarray(at, at + count), offset);

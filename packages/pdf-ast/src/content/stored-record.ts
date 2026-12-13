@@ -14,110 +14,69 @@ const enum Tag {
   End
 }
 
-/** Walk twice (size, then write), retaining only nesting state and one byte chunk.
- * In particular, byte strings never become JSON number arrays or escaped text. */
-function* encodeParts(
-  value: unknown,
-  storage: PdfPixelStorage,
-  key: string,
-  ancestors: WeakSet<object>
-): Generator<Uint8Array | { value: unknown; key: string }, void, void> {
-  if (key === "storage") {
-    if (value !== storage) throw new TypeError("Captured resources must share caller backing");
-    yield Uint8Array.of(Tag.Storage);
-    return;
-  }
-  if (
-    value == null ||
-    typeof value === "undefined" ||
-    typeof value === "function" ||
-    typeof value === "symbol"
-  ) {
-    yield Uint8Array.of(Tag.Null);
-    return;
-  }
-  if (typeof value === "boolean") {
-    yield Uint8Array.of(value ? Tag.True : Tag.False);
-    return;
-  }
-  if (
-    typeof value === "number" ||
-    typeof value === "string" ||
-    value instanceof Uint8Array ||
-    Array.isArray(value)
-  ) {
-    const header = new Uint8Array(9);
-    header[0] =
-      typeof value === "number"
-        ? Tag.Number
-        : typeof value === "string"
-          ? Tag.String
-          : value instanceof Uint8Array
-            ? Tag.Bytes
-            : Tag.Array;
-    new DataView(header.buffer).setFloat64(
-      1,
-      typeof value === "number" ? value : value.length,
-      true
-    );
-    yield header;
-    if (typeof value === "number") return;
-    if (typeof value === "string") {
-      const bytes = new Uint8Array(Math.min(4096, value.length * 2)),
-        view = new DataView(bytes.buffer);
-      for (let offset = 0; offset < value.length; offset += 2048) {
-        const count = Math.min(2048, value.length - offset);
-        for (let i = 0; i < count; i++) view.setUint16(i * 2, value.charCodeAt(offset + i), true);
-        yield bytes.subarray(0, count * 2);
-      }
-      return;
-    }
-    if (value instanceof Uint8Array) {
-      for (let offset = 0; offset < value.length; offset += 4096)
-        yield value.subarray(offset, offset + 4096);
-      return;
-    }
-  }
-  if (typeof value !== "object") throw new TypeError("Unsupported capture value");
-  if (ancestors.has(value)) throw new TypeError("Cyclic capture value");
-  ancestors.add(value);
-  try {
+/** Walk containers iteratively and encode directly into one reusable page.
+ * Small records are captured once; larger records replay after sizing. */
+function* encode(value: unknown, storage: PdfPixelStorage): Generator<Uint8Array> {
+  const bytes = new Uint8Array(4096), view = new DataView(bytes.buffer);
+  let used = 0, key = "";
+  const ancestors = new WeakSet<object>();
+  function* children(value: object): Generator<{ value: unknown; key: string }> {
     if (Array.isArray(value)) {
       for (const item of value) yield { value: item, key: "" };
-    } else {
-      yield Uint8Array.of(Tag.Object);
-      for (const name in value) {
-        if (!Object.hasOwn(value, name)) continue;
-        const item = (value as Record<string, unknown>)[name];
-        if (
-          name !== "storage" &&
-          (item === undefined || typeof item === "function" || typeof item === "symbol")
-        )
-          continue;
-        yield { value: name, key: "" };
-        yield { value: item, key: name };
-      }
-      yield Uint8Array.of(Tag.End);
+    } else for (const name in value) {
+      if (!Object.hasOwn(value, name)) continue;
+      const item = (value as Record<string, unknown>)[name];
+      if (name !== "storage" && (item === undefined || typeof item === "function" || typeof item === "symbol")) continue;
+      yield { value: name, key: "" };
+      yield { value: item, key: name };
     }
-  } finally {
-    ancestors.delete(value);
   }
-}
-
-/** Visit each part once instead of forwarding every chunk through all ancestor
- * generators. Container iterators retain traversal state, not copies. */
-function* encode(value: unknown, storage: PdfPixelStorage): Generator<Uint8Array> {
-  const ancestors = new WeakSet<object>();
-  const frames = [encodeParts(value, storage, "", ancestors)];
+  const frames: { value: object; children: Generator<{ value: unknown; key: string }> }[] = [];
   try {
-    while (frames.length) {
-      const step = frames[frames.length - 1]!.next();
-      if (step.done) { frames.pop(); continue; }
-      if (step.value instanceof Uint8Array) yield step.value;
-      else frames.push(encodeParts(step.value.value, storage, step.value.key, ancestors));
+    for (;;) {
+      if (used + 9 > bytes.length) { yield bytes.subarray(0, used); used = 0; }
+      if (key === "storage") {
+        if (value !== storage) throw new TypeError("Captured resources must share caller backing");
+        bytes[used++] = Tag.Storage;
+      } else if (value == null || typeof value === "function" || typeof value === "symbol") bytes[used++] = Tag.Null;
+      else if (typeof value === "boolean") bytes[used++] = value ? Tag.True : Tag.False;
+      else if (typeof value === "number") {
+        bytes[used++] = Tag.Number;
+        view.setFloat64(used, value, true); used += 8;
+      } else if (typeof value === "string" || value instanceof Uint8Array) {
+        bytes[used++] = typeof value === "string" ? Tag.String : Tag.Bytes;
+        view.setFloat64(used, value.length, true); used += 8;
+        for (let at = 0; at < value.length;) {
+          if (typeof value === "string") {
+            if (used + 2 > bytes.length) { yield bytes.subarray(0, used); used = 0; }
+            view.setUint16(used, value.charCodeAt(at++), true); used += 2;
+          } else {
+            if (used === bytes.length) { yield bytes; used = 0; }
+            const count = Math.min(bytes.length - used, value.length - at);
+            bytes.set(value.subarray(at, at + count), used); at += count; used += count;
+          }
+        }
+      } else if (typeof value === "object") {
+        if (ancestors.has(value)) throw new TypeError("Cyclic capture value");
+        ancestors.add(value);
+        bytes[used++] = Array.isArray(value) ? Tag.Array : Tag.Object;
+        if (Array.isArray(value)) { view.setFloat64(used, value.length, true); used += 8; }
+        frames.push({ value, children: children(value) });
+      } else throw new TypeError("Unsupported capture value");
+      for (;;) {
+        const frame = frames[frames.length - 1];
+        if (!frame) { if (used) yield bytes.subarray(0, used); return; }
+        const step = frame.children.next();
+        if (!step.done) { value = step.value.value; key = step.value.key; break; }
+        if (!Array.isArray(frame.value)) {
+          if (used === bytes.length) { yield bytes; used = 0; }
+          bytes[used++] = Tag.End;
+        }
+        ancestors.delete(frame.value); frames.pop();
+      }
     }
   } finally {
-    while (frames.length) frames.pop()!.return();
+    while (frames.length) frames.pop()!.children.return(undefined);
   }
 }
 
@@ -130,12 +89,14 @@ export async function writeStoredRecord(
   signal?: AbortSignal
 ): Promise<number> {
   signal?.throwIfAborted();
+  const first = new Uint8Array(4096);
   let length = 0, work = 0;
   for (const bytes of encode(value, storage)) {
     // Resolved capability promises alone do not let abort timers run.
     work += bytes.length;
     if (work >= 65536) { await new Promise<void>(resolve => setTimeout(resolve, 0)); work = 0; }
     signal?.throwIfAborted();
+    if (16 + length + bytes.length <= first.length) first.set(bytes, 16 + length);
     length += bytes.length;
     if (!Number.isSafeInteger(length + 16)) throw new RangeError("Invalid capture length");
   }
@@ -146,7 +107,15 @@ export async function writeStoredRecord(
     !Number.isSafeInteger(position + 16 + length)
   )
     throw new RangeError("Invalid capture allocation");
-  const bytes = new Uint8Array(4096),
+  if (16 + length <= first.length) {
+    const view = new DataView(first.buffer);
+    view.setFloat64(0, next, true);
+    view.setFloat64(8, length, true);
+    await storage.write(position, first.subarray(0, 16 + length), signal ? { signal } : undefined);
+    signal?.throwIfAborted();
+    return position;
+  }
+  const bytes = first,
     view = new DataView(bytes.buffer);
   view.setFloat64(0, next, true);
   view.setFloat64(8, length, true);
@@ -185,6 +154,7 @@ export async function writeStoredRecord(
 
 class RecordReader {
   private bytes: Uint8Array = new Uint8Array();
+  private view: DataView = new DataView(new ArrayBuffer(0));
   private offset = 0;
   private loaded = 0;
   private work = 0;
@@ -197,7 +167,32 @@ class RecordReader {
   get remaining(): number {
     return this.length - this.loaded + this.bytes.length - this.offset;
   }
-  async take(length: number): Promise<Uint8Array> {
+  private byte(): number | Promise<number> {
+    if (this.work < 65536 && this.offset < this.bytes.length) {
+      this.work++; return this.bytes[this.offset++]!;
+    }
+    return this.refill(1).then(bytes => bytes[0]!);
+  }
+  private number(): number | Promise<number> {
+    if (this.work < 65536 && this.offset + 8 <= this.bytes.length) {
+      const value = this.view.getFloat64(this.offset, true);
+      this.offset += 8; this.work += 8; return value;
+    }
+    return this.refill(8).then(bytes => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getFloat64(0, true));
+  }
+  take(length: number): Uint8Array | Promise<Uint8Array> {
+    this.signal?.throwIfAborted();
+    if (!Number.isSafeInteger(length) || length < 0 || length > 4096 || length > this.remaining)
+      throw new Error("Invalid capture field length");
+    if (this.work < 65536 && this.offset + length <= this.bytes.length) {
+      this.work += length;
+      const result = this.bytes.subarray(this.offset, this.offset + length);
+      this.offset += length;
+      return result;
+    }
+    return this.refill(length);
+  }
+  private async refill(length: number): Promise<Uint8Array> {
     if (this.work >= 65536) {
       await new Promise<void>(resolve => setTimeout(resolve, 0));
       this.work = 0;
@@ -223,6 +218,7 @@ class RecordReader {
         this.signal?.throwIfAborted();
         if (bytes.length !== count) throw new Error("Incomplete capture record");
         this.bytes = bytes.slice();
+        this.view = new DataView(this.bytes.buffer, this.bytes.byteOffset, this.bytes.byteLength);
         this.loaded += count;
         this.offset = 0;
       }
@@ -305,61 +301,82 @@ class RecordReader {
     }
   }
 
-  async value(tag?: number): Promise<unknown> {
-    tag ??= (await this.take(1))[0];
-    if (tag === Tag.Null) return null;
-    if (tag === Tag.False) return false;
-    if (tag === Tag.True) return true;
-    if (tag === Tag.Storage) return this.storage;
-    if (tag === Tag.Object) {
-      const value: Record<string, unknown> = {};
+  async value(): Promise<unknown> {
+    // Parse resident fields synchronously. Only page refills and cancellation
+    // checkpoints suspend; nesting uses frames rather than recursive promises.
+    const frames: { value: unknown[] | Record<string, unknown>; remaining: number; key: string | undefined }[] = [];
+    let value: unknown;
+    for (;;) {
+      let parent = frames[frames.length - 1];
+      const tagField = this.byte();
+      const tag = typeof tagField === "number" ? tagField : await tagField;
+      let field: Uint8Array | Promise<Uint8Array>;
+      if (tag === Tag.End && parent && parent.remaining === -1 && parent.key === undefined) {
+        value = Object.setPrototypeOf(frames.pop()!.value, Object.prototype);
+      } else {
+        if (parent?.remaining === -1 && parent.key === undefined && tag !== Tag.String)
+          throw new Error("Invalid capture key");
+        if (tag === Tag.Null) value = null;
+        else if (tag === Tag.False) value = false;
+        else if (tag === Tag.True) value = true;
+        else if (tag === Tag.Storage) value = this.storage;
+        else if (tag === Tag.Object) {
+          frames.push({ value: Object.create(null) as Record<string, unknown>, remaining: -1, key: undefined });
+          continue;
+        } else {
+          if (tag !== Tag.Number && tag !== Tag.String && tag !== Tag.Bytes && tag !== Tag.Array)
+            throw new Error("Invalid capture tag");
+          const sizeField = this.number();
+          const size = typeof sizeField === "number" ? sizeField : await sizeField;
+          if (tag === Tag.Number) value = size;
+          else {
+            if (!Number.isSafeInteger(size) || size < 0 || size > this.remaining ||
+                (tag === Tag.String && size * 2 > this.remaining)) throw new Error("Invalid capture field length");
+            if (tag === Tag.Array) {
+              value = [];
+              if (size) { frames.push({ value: value as unknown[], remaining: size, key: undefined }); continue; }
+            } else if (tag === Tag.Bytes) {
+              const data = new Uint8Array(size);
+              for (let offset = 0; offset < size; offset += 4096) {
+                field = this.take(Math.min(4096, size - offset));
+                data.set(field instanceof Uint8Array ? field : await field, offset);
+              }
+              value = data;
+            } else {
+              let text = "";
+              if (this.offset + size * 2 <= this.bytes.length && this.work + size * 2 < 65536) {
+                const end = this.offset + size * 2;
+                while (this.offset < end) { text += String.fromCharCode(this.view.getUint16(this.offset, true)); this.offset += 2; }
+                this.work += size * 2;
+              } else for (let offset = 0; offset < size; offset += 2048) {
+                field = this.take(Math.min(2048, size - offset) * 2);
+                const bytes = field instanceof Uint8Array ? field : await field;
+                const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+                for (let at = 0; at < bytes.length; at += 2) text += String.fromCharCode(view.getUint16(at, true));
+              }
+              value = text;
+            }
+          }
+        }
+      }
       for (;;) {
-        const field = (await this.take(1))[0];
-        if (field === Tag.End) return value;
-        if (field !== Tag.String) throw new Error("Invalid capture key");
-        const key = (await this.value(field)) as string;
-        Object.defineProperty(value, key, {
-          value: await this.value(),
-          enumerable: true,
-          configurable: true,
-          writable: true
-        });
+        parent = frames[frames.length - 1];
+        if (!parent) return value;
+        if (parent.remaining === -1) {
+          if (parent.key === undefined) parent.key = value as string;
+          else {
+            (parent.value as Record<string, unknown>)[parent.key] = value;
+            parent.key = undefined;
+          }
+          break;
+        }
+        (parent.value as unknown[]).push(value);
+        if (--parent.remaining) break;
+        value = frames.pop()!.value;
       }
     }
-    if (tag !== Tag.Number && tag !== Tag.String && tag !== Tag.Bytes && tag !== Tag.Array)
-      throw new Error("Invalid capture tag");
-    const bytes = await this.take(8),
-      size = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getFloat64(0, true);
-    if (tag === Tag.Number) return size;
-    if (
-      !Number.isSafeInteger(size) ||
-      size < 0 ||
-      size > this.remaining ||
-      (tag === Tag.String && size * 2 > this.remaining)
-    )
-      throw new Error("Invalid capture field length");
-    if (tag === Tag.Array) {
-      const value: unknown[] = [];
-      for (let i = 0; i < size; i++) value.push(await this.value());
-      return value;
-    }
-    if (tag === Tag.Bytes) {
-      const value = new Uint8Array(size);
-      for (let offset = 0; offset < size; offset += 4096)
-        value.set(await this.take(Math.min(4096, size - offset)), offset);
-      return value;
-    }
-    let value = "";
-    for (let offset = 0; offset < size; offset += 2048) {
-      const bytes = await this.take(Math.min(2048, size - offset) * 2),
-        view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-      let part = "";
-      for (let at = 0; at < bytes.length; at += 2)
-        part += String.fromCharCode(view.getUint16(at, true));
-      value += part;
-    }
-    return value;
   }
+
 }
 
 async function openStoredRecord(

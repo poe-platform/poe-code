@@ -103,7 +103,7 @@ export async function* readStoredOperations(
 ): AsyncGenerator<PdfPaintOperation> {
   if (!Number.isSafeInteger(source.count) || source.count < 0)
     throw new RangeError("Invalid capture count");
-  let position = source.position;
+  let position = source.position, yieldedAt = -Infinity, yieldedAfter = 0;
   for (let record = 0; record < source.count; ) {
     signal?.throwIfAborted();
     if (!Number.isSafeInteger(position) || position < 0) throw new RangeError("Invalid capture index position");
@@ -115,7 +115,10 @@ export async function* readStoredOperations(
     const view = new DataView(header.buffer, header.byteOffset, header.byteLength);
     position = view.getFloat64(0, true);
     for (let i = 0; i < count; i++, record++) {
-      if (record && record % 256 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      if (record && record % 256 === 0 && (record - yieldedAfter >= 4096 || performance.now() - yieldedAt >= 8)) {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        yieldedAt = performance.now(); yieldedAfter = record;
+      }
       signal?.throwIfAborted();
       const at = 8 + i * ENTRY_BYTES;
       if (bounds && (view.getFloat64(at + 8, true) > bounds[2] || view.getFloat64(at + 16, true) > bounds[3] ||

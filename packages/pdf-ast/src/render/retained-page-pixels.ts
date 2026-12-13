@@ -2,7 +2,6 @@ import type { PdfRetainedPage } from "../retained-document.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import type { PdfRetainedPageEvaluationOptions } from "../content/retained-page.js";
 import { readBytes } from "@poe-code/safe-fs/contracts";
-import { resolveFusePath, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { PdfStagingStorage } from "../staging-budget.js";
 import { PdfError } from "../errors.js";
 import { StoredOperationsWriter } from "../content/stored-operations.js";
@@ -20,11 +19,11 @@ export interface PdfRetainedPixels {
   readonly pixels: AsyncIterable<Uint8Array>;
 }
 
-/** Render one bounded window at a time into caller-backed row storage, then
- * stream transformed pixels without allocating the full page or collecting paints.
+/** Render and stream one bounded output band at a time without allocating
+ * the full page, collecting paints, or spooling pixels a second time.
  * With caller-owned image backing, evaluate once and replay stored paints per
  * tile. Otherwise replay evaluation. Nested captures/resources retain their own
- * admission contracts. Pixel storage is acquired lazily and owned by the iterator. */
+ * admission contracts. Each yielded pixel chunk belongs to its consumer. */
 export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: PdfIndexStorage,
   options: PdfRetainedPixelOptions = {}): Promise<PdfRetainedPixels> {
   const { signal } = options; signal?.throwIfAborted();
@@ -62,8 +61,6 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
   const output = options.cropRect ? getBitmapCropRect(rotated.width, rotated.height, options.cropRect) : { x: 0, y: 0, ...rotated };
   const shared = new PdfStagingStorage(storage, options.maxStagingBytes);
   async function* pixels(): AsyncGenerator<Uint8Array, void, void> {
-    const owned = scopeFuseFileSystem(shared.fs, () => {}, signal ?? new AbortController().signal);
-    const io = signal ? { signal } : {};
     let failed = false;
     async function* bands() {
       let work = 0;
@@ -126,7 +123,13 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
             const tile = await renderOperationStreamWindow(geometry, stored ?? async function* () {
               for await (const event of page.evaluateSteps(shared, { ...options, chunkBytes, ...(options.splashImageSampling ? { imageRasterScale: scaleX } : {}) })) if (!event.captured) yield event.operation;
             }, { x: tx, y: ty, width: tw, height: th }, { ...options, scale: scaleX, dpiX }, samplerCache);
-            for (let dy = y0; dy < y1; dy++) for (let dx = x0; dx < x1; dx++) {
+            if (rotation === 0 && !resample) {
+              for (let dy = y0; dy < y1; dy++) {
+                signal?.throwIfAborted();
+                const at = ((crop.y + dy - ty) * tw + crop.x + x0 - tx) * 4;
+                buffer.set(tile.data.subarray(at, at + (x1 - x0) * 4), ((dy - by) * bw + x0 - bx) * 4);
+              }
+            } else for (let dy = y0; dy < y1; dy++) for (let dx = x0; dx < x1; dx++) {
               if (++work % 16384 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
               signal?.throwIfAborted();
               const offset = ((sourceY(dx, dy) - ty) * tw + sourceX(dx, dy) - tx) * 4;
@@ -144,44 +147,12 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
     }
     const producer = bands();
     try {
-      if (!owned.createAnonymous || !owned.write) throw new PdfError("E_CAPABILITY", "PDF staging requires anonymous retained storage");
-      const parent = await resolveFusePath(owned, shared.directory, io);
-      if (parent.attr.type !== "directory") throw new PdfError("E_CAPABILITY", "PDF staging parent must be a directory");
-      const file = await owned.createAnonymous(parent.ino, 0o600, io);
-      let position = 0;
-      for await (const buffer of readBytes(producer, signal)) {
-        for (let written = 0; written < buffer.length;) {
-          const count = await owned.write(file.ino, file.fh, BigInt(position + written), buffer.subarray(written), io);
-          signal?.throwIfAborted();
-          if (!Number.isSafeInteger(count) || count <= 0 || count > buffer.length - written) throw new PdfError("E_CAPABILITY", "PDF staging write made no progress");
-          written += count;
-        }
-        position += buffer.length;
-      }
-      const size = output.width * output.height * 4;
-      const stat = await owned.getattr(file.ino, file.fh, io);
-      if (stat.type !== "file" || stat.size !== BigInt(size)) throw new PdfError("E_CAPABILITY", "PDF staging size mismatch");
-      for (let position = 0; position < size;) {
-        signal?.throwIfAborted();
-        const chunk = new Uint8Array(Math.min(chunkBytes - chunkBytes % 4, size - position));
-        let filled = 0;
-        while (filled < chunk.length) {
-          const bytes = await owned.read(file.ino, file.fh, BigInt(position + filled), chunk.length - filled, io);
-          signal?.throwIfAborted();
-          if (bytes.length === 0) throw new PdfError("E_PARSE", "Unexpected end of retained PDF pixels");
-          if (bytes.length > chunk.length - filled) throw new PdfError("E_CAPABILITY", "PDF backend exceeded requested range");
-          chunk.set(bytes, filled); filled += bytes.length;
-        }
-        position += chunk.length;
-        yield chunk;
-      }
+      for await (const buffer of readBytes(producer, signal)) yield buffer.slice();
     } catch (error) { failed = true; throw error; }
     finally {
-      // Cancellation can settle the spool before evaluation releases decoded
-      // content. Retire the owned producer before its caller closes storage.
+      // A cancelled read can settle before evaluation releases its resources.
       try { await producer.return(); }
-      catch (error) { if (!failed) { failed = true; await Promise.reject(error); } }
-      finally { try { await owned.destroy(); } catch (error) { if (!failed) await Promise.reject(error); } }
+      catch (error) { if (!failed) await Promise.reject(error); }
     }
   }
   return { width: output.width, height: output.height, pixels: pixels() };

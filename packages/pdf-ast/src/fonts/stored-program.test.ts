@@ -190,3 +190,15 @@ it.each([
   await program.flush();
   expect(actual).toEqual(expected);
 });
+
+it("keeps sequential font-byte reads on the current page without per-byte LRU churn", async () => {
+  const { vi } = await import("vitest");
+  const f = fixture(), program = new FontProgramStore({ storage: f.storage, position: 0, byteLength: f.data.length });
+  await program.byte(0);
+  const remove = vi.spyOn(Map.prototype, "delete");
+  try {
+    for (let i = 1; i < 128; i++) expect(await program.byte(i)).toBe(f.data[i]);
+    expect(remove).not.toHaveBeenCalled();
+  } finally { remove.mockRestore(); }
+  expect(f.reads).toBe(1);
+});

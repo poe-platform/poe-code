@@ -37,7 +37,7 @@ export async function* encodeRetainedPng(width: number, height: number, input: A
   const dpi = options.dpi ?? options.pixelDensityDpi?.[0], dpiY = options.dpiY ?? options.pixelDensityDpi?.[1];
   const framingBytes = dpi === undefined ? 57 : 78;
   if (outputLimit < framingBytes) throw new PdfError("E_LIMIT", "PNG output byte limit exceeded");
-  let opaque = options.alpha !== "rgba"; let inputBytes = 0;
+  let opaque = options.alpha !== "rgba"; let inputBytes = 0, inspected = 0;
   const expected = width * height * 4;
   let pixels: PdfFileSource | undefined; let compressed: PdfFileSource | undefined; let failed = false;
   async function* inspect(): AsyncGenerator<Uint8Array> {
@@ -45,7 +45,7 @@ export async function* encodeRetainedPng(width: number, height: number, input: A
       if (bytes.length > Number.MAX_SAFE_INTEGER - inputBytes) throw new PdfError("E_LIMIT", "PNG input byte limit exceeded");
       if (opaque) for (let at = (3 - inputBytes % 4 + 4) % 4; at < bytes.length; at += 4) {
         if (bytes[at] !== 255) { opaque = false; break; }
-        if (at > 0 && at % 1048576 < 4) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
+        if (++inspected % 262144 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
       }
       const take = Math.max(0, Math.min(bytes.length, expected - inputBytes)); inputBytes += bytes.length;
       if (take) yield bytes.subarray(0, take);

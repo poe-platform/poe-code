@@ -101,7 +101,7 @@ it("preserves storage failures and cancellation identity", async () => {
   await writer.append({kind:"move",x:1,y:2}); const path = await writer.finish();
   const work = readStoredPath(path, controller.signal); controller.abort(reason);
   await expect(work.next()).rejects.toBe(reason);
-  await expect(new StoredPathWriter(f.storage, controller.signal).append({kind:"close"})).rejects.toBe(reason);
+  expect(() => new StoredPathWriter(f.storage, controller.signal).append({kind:"close"})).toThrow(reason);
   const failed = new StoredPathWriter({...f.storage, write:async()=>{throw reason;}});
   await failed.append({kind:"close"}); await expect(failed.finish()).rejects.toBe(reason);
 });
@@ -135,4 +135,11 @@ it("skips clipping geometry for a filled path outside the raster window", async 
   }, { x: 0, y: 32, width: 16, height: 32 }, { scale: 1, transparent: true });
   expect(result.data).toEqual(new Uint8Array(16 * 32 * 4));
   expect(reads).toBe(0);
+});
+
+it("appends resident path segments without scheduling I/O", async () => {
+  const f = backing(), writer = new StoredPathWriter(f.storage);
+  expect(writer.append({ kind: "line", x: 1, y: 2 })).toBeUndefined();
+  const path = await writer.finish();
+  expect(path.count).toBe(1);
 });

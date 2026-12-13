@@ -120,3 +120,28 @@ test.each([
  expect(() => drain(raster.renderDisplayListWindowSteps(list, outside, options))).toThrow('Invalid PDF raster window');
  await expect(raster.renderOperationStreamWindow(list, operations, outside, options)).rejects.toThrow('Invalid PDF raster window');
 });
+
+test("sizes fill scanline scratch to painted columns on a wide page", () => {
+ const doc = PdfDocument.create(), page = doc.addPage([4096, 20]);
+ page.drawRect({ x: 2000.125, y: 4.125, width: 3.75, height: 8.75, fill: { r: 0, g: 0, b: 0 } });
+ const list = page.evaluateDisplayList(), expected = raster.renderDisplayListToBitmap(list, { scale: 1 });
+ const Native = Float64Array;
+ vi.stubGlobal("Float64Array", new Proxy(Native, { construct(target, args) {
+  if (typeof args[0] === "number" && args[0] > 32) throw new Error("page-wide fill scratch");
+  return Reflect.construct(target, args);
+ } }));
+ try { expect(Buffer.compare(raster.renderDisplayListToBitmap(list, { scale: 1 }).data, expected.data)).toBe(0); }
+ finally { vi.unstubAllGlobals(); }
+});
+
+test("reuses bounded numeric intersections for small path scanlines", () => {
+ const doc = PdfDocument.create(), page = doc.addPage([32, 32]);
+ page.setRawContentStream("0 0 0 rg 2.125 2.125 m 25.875 12.875 l 5.375 29.125 l h f");
+ const list = page.evaluateDisplayList(), expected = raster.renderDisplayListToBitmap(list, { scale: 1 });
+ const sort = vi.spyOn(Array.prototype, "sort");
+ try {
+  const actual = raster.renderDisplayListToBitmap(list, { scale: 1 });
+  expect(sort).not.toHaveBeenCalled();
+  expect(actual).toEqual(expected);
+ } finally { sort.mockRestore(); }
+});

@@ -28,7 +28,8 @@
     "@poe-code/config-mutations-rust": "*",
     "@poe-code/process-runner-rust": "*",
     "@poe-code/user-error-rust": "*",
-    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
+    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "files": [
     "dist",
@@ -45,7 +46,7 @@
     "url": "git+https://github.com/poe-platform/poe-code.git",
     "directory": "packages/task-list-rust"
   },
-  "dependencies": {
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+  "peerDependencies": {
+    "@poe-platform/safe-fs": "^1.0.43"
   }
 }

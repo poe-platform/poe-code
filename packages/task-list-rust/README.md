@@ -40,8 +40,9 @@ try {
 ```
 
 Markdown frontmatter is parsed and serialized by the owned Rust YAML implementation;
-file I/O and lifecycle callbacks remain host operations. Pass a native FUSE filesystem
-through `fs`; injected filesystems remain caller-owned. Close the store to release its
+file I/O and lifecycle callbacks remain host operations. The package shares the
+application's `@poe-platform/safe-fs` peer (1.0.43 or newer within major version 1).
+Pass its FUSE filesystem through `fs`; injected filesystems remain caller-owned. Close the store to release its
 default host filesystem. Atomic writes and locks protect task updates. Passthrough mode supports existing plan documents.
 
 GitHub storage supports project status or declarative label states. Supply a token

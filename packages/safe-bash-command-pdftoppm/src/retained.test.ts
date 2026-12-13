@@ -799,11 +799,13 @@ test("single-file raster output uses atomic publication without a second output 
 
 
 test.each([false, true])("single-file publication waits for page cleanup (filesystem error=%s)", async filesystemError => {
-  const ast = await import("@poe-code/pdf-ast");
-  const render = ast.renderRetainedPagePixels, close = PagedStorage.prototype.close;
+  const evaluate = PdfRetainedPage.prototype.evaluateSteps, close = PagedStorage.prototype.close;
   let backing: unknown;
-  const renderSpy = vi.spyOn(ast, "renderRetainedPagePixels").mockImplementation((page, storage, options) => {
-    backing = options?.imageStorage; return render(page, storage, options);
+  // Published ESM exports are immutable; capture storage through the page method.
+  const evaluateSpy = vi.spyOn(PdfRetainedPage.prototype, "evaluateSteps").mockImplementation(function (this: PdfRetainedPage, ...args) {
+    backing = args[1]?.imageStorage;
+    assert.ok(backing instanceof PagedStorage);
+    return evaluate.apply(this, args);
   });
   const reason = filesystemError ? new FsError("ENOENT", { syscall: "cleanup" }) : new Error("page cleanup failed");
   const closeSpy = vi.spyOn(PagedStorage.prototype, "close").mockImplementation(async function (this: PagedStorage) {
@@ -812,6 +814,19 @@ test.each([false, true])("single-file publication waits for page cleanup (filesy
   });
   const f = await fixture(pdf(), ["-png", "-singlefile", "-r", "72", "in.pdf", "out"]);
   const sentinel = Uint8Array.of(1, 2, 3); await writeFuseFile(f.fs, "/out.png", sentinel);
+  const base = f.context.fs, handles = new Set<unknown>();
+  f.context.fs = new Proxy(base, { get(_target, key) {
+    if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => {
+      const fh = await base.open(...args); handles.add(fh); return fh;
+    };
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => {
+      const entry = await base.createAnonymous!(...args); handles.add(entry.fh); return entry;
+    };
+    if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => {
+      await base.release(...args); handles.delete(args[1]);
+    };
+    const value = Reflect.get(base, key); return typeof value === "function" ? value.bind(base) : value;
+  } });
   try {
     const work = createPdftoppmCommand().execute(f.context);
     if (filesystemError) {
@@ -820,6 +835,7 @@ test.each([false, true])("single-file publication waits for page cleanup (filesy
     } else await assert.rejects(async () => await work, error => error === reason);
     assert.deepEqual(await readFuseFile(f.fs, "/out.png"), sentinel);
     assert.equal(f.counts().published, 0);
+    assert.equal(handles.size, 0);
     await f.clean();
-  } finally { renderSpy.mockRestore(); closeSpy.mockRestore(); }
+  } finally { evaluateSpy.mockRestore(); closeSpy.mockRestore(); }
 });

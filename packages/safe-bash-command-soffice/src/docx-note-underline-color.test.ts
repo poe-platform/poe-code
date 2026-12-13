@@ -10,7 +10,7 @@ const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr
 function fixture(kind: "footnote" | "endnote", colored = true, wrapped = false) {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   const underline = (color: string) => `<w:u w:val="single"${colored ? ` w:color="${color}"` : ""}/>`;
-  const text = wrapped ? run("HH HH ".repeat(40), underline("0000FF")) + `<w:r><w:rPr>${underline("00FF00")}</w:rPr><w:tab/></w:r>` + run("Z", underline("FF0000"))
+  const text = wrapped ? run("HH HH ".repeat(16), underline("0000FF")) + `<w:r><w:rPr>${underline("00FF00")}</w:rPr><w:tab/></w:r>` + run("Z", underline("FF0000"))
     : run("A") + run("B", '<w:rStyle w:val="Child"/>') + run("C", underline("00FF00"))
       + run("D", '<w:u w:color="auto"/>') + run("E", '<w:u w:val="none"/>') + run("F", '<w:u/>')
       + run("G", underline("000000") + '<w:color w:val="FF0000"/>') + run("H");
@@ -90,7 +90,7 @@ for (const kind of ["footnote", "endnote"] as const) {
       const text = page.glyphs.map(g => g.unicode).join("");
       const noteStart = text.indexOf(wrapped ? "HH" : "A");
       assert.ok(noteStart > 0, text);
-      if (wrapped) assert.ok(new Set(page.glyphs.slice(noteStart).map(g => g.baselineY)).size > 1, "fixture wraps");
+      if (wrapped) assert.ok(new Set(page.glyphs.slice(noteStart).filter(g => g.unicode === "H").map(g => g.baselineY)).size > 1, "repeated note text wraps");
       for (const [index, glyph] of page.glyphs.entries()) {
         if (index >= 4 && index < noteStart || !glyph.unicode.trim()) continue;
         const middle = glyph.matrix[4] + glyph.advanceWidth / 2;

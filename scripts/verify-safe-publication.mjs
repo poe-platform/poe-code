@@ -5,6 +5,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { parse as parseJsonc } from "jsonc-parser";
 
 const registry = "https://registry.npmjs.org";
 const repository = "https://github.com/poe-platform/poe-code";
@@ -129,8 +130,17 @@ export async function verifyCloudflareArtifacts(files, root) {
   return path.resolve(root, guest);
 }
 
-async function verifyInstalled(files, consumer, identities) {
-  const lock = await readInstalledJson(files, path.join(consumer, "package-lock.json"));
+async function verifyInstalled(files, consumer, identities, installer) {
+  let lock;
+  if (installer === "npm") {
+    lock = await readInstalledJson(files, path.join(consumer, "package-lock.json"));
+  } else {
+    const errors = [];
+    lock = parseJsonc(await files.readFile(path.join(consumer, "bun.lock"), "utf8"), errors, { allowTrailingComma: true });
+    if (errors.length || lock?.lockfileVersion !== 2 || !lock.packages || !lock.workspaces?.[""]) {
+      throw new Error("Invalid Bun dependency lock");
+    }
+  }
   for (const location of Object.keys(lock.packages ?? {})) {
     const leaf = location.split("/").at(-1);
     if (leaf === "safe-bash-contracts" || leaf.startsWith("safe-bash-command-") || leaf.startsWith("safe-bash-engine-")) {
@@ -139,7 +149,7 @@ async function verifyInstalled(files, consumer, identities) {
   }
   for (const identity of identities) {
     const packagePath = path.join(consumer, "node_modules", identity.name);
-    const entry = lock.packages?.[`node_modules/${identity.name}`];
+    const entry = lock.packages?.[installer === "npm" ? `node_modules/${identity.name}` : identity.name];
     const manifest = await readInstalledJson(files, path.join(packagePath, "package.json"));
     for (const requirement of Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies })) {
       const leaf = requirement.split("/").at(-1);
@@ -147,8 +157,14 @@ async function verifyInstalled(files, consumer, identities) {
         throw new Error(`${identity.name}: Private safe-bash requirement: ${requirement}`);
       }
     }
-    if (lock.packages?.[""]?.dependencies?.[identity.name] !== identity.version ||
-        entry?.version !== identity.version || entry.resolved !== identity.tarball || entry.integrity !== identity.integrity || entry.link ||
+    const matchesLock = installer === "npm"
+      ? lock.packages?.[""]?.dependencies?.[identity.name] === identity.version &&
+        entry?.version === identity.version && entry.resolved === identity.tarball && entry.integrity === identity.integrity && !entry.link
+      : lock.workspaces[""].dependencies?.[identity.name] === identity.version &&
+        entry?.[0] === `${identity.name}@${identity.version}` && entry.length === 4 &&
+        (entry[1] || `${registry}/${identity.name}/-/${identity.name.split("/").at(-1)}-${identity.version}.tgz`) === identity.tarball &&
+        entry[3] === identity.integrity;
+    if (!matchesLock ||
         manifest.name !== identity.name || manifest.version !== identity.version ||
         await files.realpath(packagePath) !== packagePath) {
       throw new Error(`${identity.name}: installed identity differs from verified public archive`);
@@ -157,9 +173,24 @@ async function verifyInstalled(files, consumer, identities) {
   for (const [location, entry] of Object.entries(lock.packages ?? {})) {
     if (!location) continue;
     try {
-      if (entry.link) throw new Error("Linked dependency");
-      if (entry.inBundle === true && entry.resolved === undefined) continue;
-      registryUrl(entry.resolved);
+      if (installer === "npm") {
+        if (entry.link) throw new Error("Linked dependency");
+        if (entry.inBundle === true && entry.resolved === undefined) continue;
+        registryUrl(entry.resolved);
+      } else {
+        if (!Array.isArray(entry) || typeof entry[0] !== "string") throw new Error("Invalid Bun package");
+        const separator = entry[0].indexOf("@", 1);
+        if (separator < 1) throw new Error("Missing Bun package identity");
+        const name = entry[0].slice(0, separator);
+        const specifier = entry[0].slice(separator + 1);
+        if (entry.length === 4 && typeof entry[1] === "string" && !specifier.includes(":")) {
+          registryUrl(entry[1] || `${registry}/${name}/-/${name.split("/").at(-1)}-${specifier}.tgz`);
+        } else if (entry.length === 3) {
+          registryUrl(specifier);
+        } else {
+          throw new Error("Non-registry Bun package");
+        }
+      }
     } catch {
       throw new Error(`Non-public npm dependency: ${location}`);
     }
@@ -291,7 +322,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
           "@types/node": "https://registry.npmjs.org/@types/node/-/node-25.9.4.tgz"
         }
       }));
-      const env = { PATH: process.env.PATH, HOME: home, npm_config_userconfig: userconfig, npm_config_globalconfig: globalconfig };
+      const env = { PATH: process.env.PATH, HOME: home, TMPDIR: directory, npm_config_userconfig: userconfig, npm_config_globalconfig: globalconfig };
       const args = ["--ignore-scripts", "--no-audit", "--no-fund", "--workspaces=false", "--package-lock=true",
         "--prefer-online", "--prefer-offline=false", "--offline=false", "--fetch-retries=0", "--fetch-timeout=30000",
         `--registry=${registry}`];
@@ -305,9 +336,10 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
             { cwd: consumer, env, signal, timeout: 120_000 });
         } else {
           await files.rm(path.join(consumer, "node_modules"), { recursive: true, force: true });
+          await files.rm(path.join(consumer, "package-lock.json"));
           await files.writeFile(path.join(consumer, ".npmrc"),
             `registry=${registry}\n@poe-platform:registry=${registry}\n@poe-code:registry=${registry}\n`);
-          log("Migrating the verified npm lock to Bun before a fresh-cache frozen installation");
+          log("Resolving an independent public Bun lock before a fresh-cache frozen installation");
           for (const stage of ["--lockfile-only", "--frozen-lockfile"]) {
             await run("bun", ["install", stage, "--ignore-scripts", "--no-cache", `--registry=${registry}`], {
               cwd: consumer, env: { ...env, BUN_INSTALL_CACHE_DIR: path.join(directory, `bun${stage}-cache`) },
@@ -315,7 +347,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
             });
           }
         }
-        await verifyInstalled(files, consumer, identities.values());
+        await verifyInstalled(files, consumer, identities.values(), installer);
         const cloudflareGuest = cloudflare ? await verifyCloudflareArtifacts(files, path.join(consumer, "node_modules", "@poe-platform/safe-bash")) : undefined;
         await files.writeFile(path.join(consumer, "fuse-consumer.mjs"), await files.readFile(new URL("./fixtures/safe-fuse-consumer.mjs", import.meta.url)));
         const smoke = (selectedPackage === "safe-js" ? safeJsSmoke : importSmoke) + '\nawait import("./fuse-consumer.mjs");';

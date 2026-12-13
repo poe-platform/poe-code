@@ -142,11 +142,12 @@ node scripts/verify-safe-publication.mjs --package safe-js \
 This repeats the archive, provenance, fresh-install, import and Cloudflare
 artifact gates without publishing anything. npm first resolves a lockfile with
 `--package-lock-only`, then installs it with `npm ci` using a separate empty
-cache. After checking that installation, it removes the npm dependency tree,
-migrates the verified npm lock with `bun install --lockfile-only`, and runs
+cache. After checking that installation, it removes the npm dependency tree
+and lockfile, resolves independently with `bun install --lockfile-only`, and runs
 `bun install --frozen-lockfile` with a separate empty cache. Both installers use
 public npm without credentials; consumers run only after each frozen installation
-succeeds. Every resolved transitive dependency in the npm lock must
+succeeds. Both locks must match the verified package versions and archive
+integrities. Every resolved transitive dependency in either lock must
 come from public npm without embedded credentials; linked dependencies are
 rejected. Bundled dependencies may omit a separate archive URL. Installed package
 manifests are also checked for duplicate SafeFS runtimes and local-path runtime dependencies,
@@ -163,9 +164,9 @@ compiles a strict TypeScript producer using the canonical SafeFS instance with
 Safe Bash or SafeJS, then checks a second consumer against its emitted declarations.
 The pinned JavaScript compiler and Node types come from public npm; compiler
 filesystem permissions deny checkout access and library checking stays enabled.
-This checks Bun's migration
-and frozen installation of the verified npm resolution; it does not independently
-resolve a second dependency graph.
+Each installer resolves its own dependency graph from the same manifest;
+Bun cannot inherit npm's resolution. Package-manager temporary files stay inside
+the attempt directory and are removed with the installed consumers.
 Do not dispatch another release
 or substitute the current branch tip or registry latest version. Keep consumer
 publication work pending until these checks succeed; an older workflow run

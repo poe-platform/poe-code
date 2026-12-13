@@ -122,7 +122,16 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash") {
     for (const item of metadata) {
       packages[`node_modules/${item.name}`] = { version: item.version, resolved: item.dist.tarball, integrity: item.dist.integrity };
     }
-    if (args.includes("--lockfile-only")) return;
+    if (args.includes("--lockfile-only")) {
+      await files.writeFile(join(options.cwd, "bun.lock"), JSON.stringify({
+        lockfileVersion: 2,
+        workspaces: { "": packages[""] },
+        packages: Object.fromEntries(metadata.map(item => [item.name, [
+          `${item.name}@${item.version}`, "", {}, item.dist.integrity
+        ]]))
+      }));
+      return;
+    }
     if (args.includes("--package-lock-only")) {
       await files.writeFile(join(options.cwd, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages }));
       return;
@@ -231,6 +240,38 @@ describe("public safe-package verification", () => {
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
+  it("accepts Bun's JSONC lock, public tarball dependencies, aliases and nested resolutions", async () => {
+    const context = fixture();
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await install(command, args, options);
+      if (command !== "bun" || !args.includes("--frozen-lockfile")) return;
+      const filename = join(options.cwd, "bun.lock");
+      const lock = JSON.parse(await context.files.readFile(filename, "utf8") as string);
+      lock.packages["alias"] = ["@public/helper@1.0.0", "", {}, integrity];
+      lock.packages["alias/nested"] = ["nested@1.0.0", `${registry}/nested/-/nested-1.0.0.tgz`, {}, integrity];
+      lock.packages["typescript"] = ["@typescript/typescript6@https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz", {}, integrity];
+      const json = JSON.stringify(lock);
+      await context.files.writeFile(filename, `// Bun lock\n${json.slice(0, -1)},}`);
+    });
+    await context.verify({ maxAttempts: 1 });
+    expect(context.run.mock.calls.filter(([, args]) => args.includes("--eval"))).toHaveLength(4);
+  });
+
+  it.each(["{", '{"lockfileVersion":99}', '{"lockfileVersion":2}'])("rejects a malformed or unsupported Bun lock %s", async content => {
+    const context = fixture();
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await install(command, args, options);
+      if (command === "bun" && args.includes("--frozen-lockfile")) {
+        await context.files.writeFile(join(options.cwd, "bun.lock"), content);
+      }
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Invalid Bun dependency lock");
+    expect(context.run.mock.calls.filter(([, args]) => args.includes("--eval"))).toHaveLength(2);
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
   it.each([
     ["safe-bash", "--lockfile-only"], ["safe-bash", "--frozen-lockfile"],
     ["safe-js", "--lockfile-only"], ["safe-js", "--frozen-lockfile"]
@@ -246,7 +287,7 @@ describe("public safe-package verification", () => {
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
-  it("checks both runtimes after a Bun frozen install with no npm tree or warm cache", async () => {
+  it("resolves Bun independently before checking both runtimes with no npm tree or warm cache", async () => {
     const context = fixture();
     const install = context.run.getMockImplementation()!;
     let resolutionCache: string | undefined;
@@ -258,14 +299,14 @@ describe("public safe-package verification", () => {
         await expect(context.files.stat(join(options.cwd, "node_modules"))).rejects.toMatchObject({ code: "ENOENT" });
         await expect(context.files.stat(cache)).rejects.toMatchObject({ code: "ENOENT" });
         expect(args).toEqual(expect.arrayContaining(["--ignore-scripts", "--no-cache", `--registry=${registry}`]));
-        expect(Object.keys(options.env).sort()).toEqual(["BUN_INSTALL_CACHE_DIR", "HOME", "PATH", "npm_config_globalconfig", "npm_config_userconfig"]);
+        expect(Object.keys(options.env).sort()).toEqual(["BUN_INSTALL_CACHE_DIR", "HOME", "PATH", "TMPDIR", "npm_config_globalconfig", "npm_config_userconfig"]);
+        expect(options.env.TMPDIR).toBe(join(options.cwd, ".."));
         expect(await context.files.readFile(join(options.cwd, ".npmrc"), "utf8")).toBe(
           `registry=${registry}\n@poe-platform:registry=${registry}\n@poe-code:registry=${registry}\n`
         );
-        expect(JSON.parse(await context.files.readFile(join(options.cwd, "package-lock.json"), "utf8") as string).packages[""]).toEqual({
-          dependencies: Object.fromEntries(names.map(name => [name, version]))
-        });
+        await expect(context.files.stat(join(options.cwd, "package-lock.json"))).rejects.toMatchObject({ code: "ENOENT" });
         if (args.includes("--lockfile-only")) {
+          await expect(context.files.stat(join(options.cwd, "bun.lock"))).rejects.toMatchObject({ code: "ENOENT" });
           resolutionCache = cache;
           await context.files.mkdir(cache, { recursive: true });
           await context.files.writeFile(join(cache, "resolved-archive"), archive);
@@ -280,6 +321,49 @@ describe("public safe-package verification", () => {
     });
     await context.verify({ maxAttempts: 1 });
     expect(consumers).toEqual([`npm:${process.execPath}`, "npm:bun", `bun:${process.execPath}`, "bun:bun"]);
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it.each(["version", "integrity", "registry", "missing", "root requirement"])("rejects independent Bun substitution via %s", async defect => {
+    const context = fixture();
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await install(command, args, options);
+      if (command !== "bun" || !args.includes("--frozen-lockfile")) return;
+      const filename = join(options.cwd, "bun.lock");
+      const lock = JSON.parse(await context.files.readFile(filename, "utf8") as string);
+      if (defect === "missing") delete lock.packages[names[0]];
+      if (defect === "version") lock.packages[names[0]][0] = `${names[0]}@0.0.1`;
+      if (defect === "integrity") lock.packages[names[0]][3] = "sha512-substituted";
+      if (defect === "registry") lock.packages[names[0]][1] = `${registry}/substituted.tgz`;
+      if (defect === "root requirement") lock.workspaces[""].dependencies[names[0]] = "*";
+      await context.files.writeFile(filename, JSON.stringify(lock));
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("installed identity");
+    expect(context.run.mock.calls.filter(([, args]) => args.includes("--eval"))).toHaveLength(2);
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it.each([
+    ["helper@1.0.0", "https://npm.pkg.github.com/helper.tgz", {}, integrity],
+    ["helper@1.0.0", "https://token@registry.npmjs.org/helper.tgz", {}, integrity],
+    ["helper@https://example.com/helper.tgz", {}, integrity],
+    ["helper@file:../helper", {}],
+    ["helper@workspace:../helper", {}],
+    ["helper@git+https://github.com/example/helper.git#commit", {}]
+  ])("rejects an independently resolved non-public Bun dependency %j", async (...entry) => {
+    const context = fixture();
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await install(command, args, options);
+      if (command !== "bun" || !args.includes("--frozen-lockfile")) return;
+      const filename = join(options.cwd, "bun.lock");
+      const lock = JSON.parse(await context.files.readFile(filename, "utf8") as string);
+      lock.packages["public-helper/helper"] = entry;
+      await context.files.writeFile(filename, JSON.stringify(lock));
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Non-public npm dependency");
+    expect(context.run.mock.calls.filter(([, args]) => args.includes("--eval"))).toHaveLength(2);
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
@@ -501,7 +585,7 @@ describe("public safe-package verification", () => {
     expect(args).toEqual(expect.arrayContaining(["--prefer-online", "--offline=false", "--prefer-offline=false", "--ignore-scripts", "--workspaces=false", "--fetch-retries=0", `--registry=${registry}`]));
     expect(args.some(arg => arg.endsWith(".tgz"))).toBe(false);
     expect(options).toMatchObject({ env: { HOME: expect.stringContaining("/out/"), npm_config_userconfig: expect.stringContaining("/out/") }, timeout: 120_000 });
-    expect(Object.keys(options.env).sort()).toEqual(["HOME", "PATH", "npm_config_globalconfig", "npm_config_userconfig"]);
+    expect(Object.keys(options.env).sort()).toEqual(["HOME", "PATH", "TMPDIR", "npm_config_globalconfig", "npm_config_userconfig"]);
     expect(context.run.mock.calls[1][0]).toBe("npm");
     expect(context.run.mock.calls[1][1]).toEqual(expect.arrayContaining(["ci", `--registry=${registry}`, "--ignore-scripts", "--workspaces=false"]));
     expect(context.run.mock.calls[1][2]).toEqual(options);

@@ -35,6 +35,8 @@ export const odfGrammar: FormulaGrammar = Object.freeze({ ...gnumericGrammar,
 /** Internal OpenFormula preserves relative sheets alongside live label anchors. */
 export const internalOdfGrammar: FormulaGrammar = Object.freeze({ ...odfGrammar, internalLabels: true, internalNames: true });
 export const sylkGrammar: FormulaGrammar = Object.freeze({ ...gnumericGrammar, id: "sylk", address: "r1c1" });
+/** INDIRECT rejects invalid axes and mixed cell/whole-axis endpoints accepted by SYLK. */
+export const indirectR1C1Grammar: FormulaGrammar = Object.freeze({ ...sylkGrammar, id: "indirect-r1c1" });
 /** Native SYLK output quotes strings without escaping; its reader does not invert that operation. */
 export const sylkWriterGrammar: FormulaGrammar = Object.freeze({ ...sylkGrammar, id: "sylk-writer", stringEscape: "raw" });
 /** Old OpenOffice textual expressions; binary Lotus/BIFF tokens need their own decoder. */

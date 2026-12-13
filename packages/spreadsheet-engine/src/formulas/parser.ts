@@ -165,8 +165,13 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
     }
     let row: Axis | undefined, column: Axis | undefined;
     if (grammar.address === "r1c1") {
+      const hasRow = source[offset]?.toUpperCase() === "R";
       row = axisR1C1("R", position.row);
+      const hasColumn = source[offset]?.toUpperCase() === "C";
       column = axisR1C1("C", position.column);
+      if (grammar.id === "indirect-r1c1" && (hasRow && !row || hasColumn && !column)) {
+        offset = start; return undefined;
+      }
     } else { column = axisA1("column"); row = axisA1("row"); }
     let following = offset;
     while (whitespace(source[following])) following++;
@@ -209,6 +214,10 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
         const secondScope = qualifier();
         last = endpoint({ ...scope, ...(scope.endSheet ? { sheet: scope.endSheet } : {}), ...secondScope });
         if (!last) offset = colon;
+      }
+      if (grammar.id === "indirect-r1c1" && last &&
+          (!!first.row !== !!last.row || !!first.column !== !!last.column)) {
+        offset = start; return undefined;
       }
       if (scope.endSheet && !last) last = { ...first, sheet: scope.endSheet };
       if (first.row && first.column || grammar.address === "r1c1" || last && !!first.row === !!last.row && !!first.column === !!last.column) {

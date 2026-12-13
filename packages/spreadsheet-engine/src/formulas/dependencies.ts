@@ -5,7 +5,7 @@ import { foldSheetName } from "@poe-code/spreadsheet-ast/case-fold";
 import { parseExpression } from "./parser.js";
 import { parseNamedExpression, resolveFunctionName } from "./named-expressions.js";
 import { resolveTableColumn } from "./table-columns.js";
-import { gnumericGrammar, sylkGrammar } from "./conventions.js";
+import { indirectR1C1Grammar, gnumericGrammar } from "./conventions.js";
 import { binary, numeric, numericResult } from "./values.js";
 import { DEFAULT_SHEET_SIZE } from "@poe-code/spreadsheet-ast";
 import type { CellValue } from "@poe-code/spreadsheet-ast";
@@ -117,7 +117,7 @@ export function buildDependencyGraph(
       const text = staticScalar(node.args[0], position), mode = staticScalar(node.args[1], position);
       if (text?.kind !== "string" || node.args[1] && (!mode || mode.kind !== "boolean" && mode.kind !== "number")) return [];
       const a1 = !mode || (mode.kind === "boolean" || mode.kind === "number") && Boolean(mode.value);
-      const parsed = parseExpression(text.value, { grammar: a1 ? gnumericGrammar : sylkGrammar, position, workbook: book });
+      const parsed = parseExpression(text.value, { grammar: a1 ? gnumericGrammar : indirectR1C1Grammar, position, workbook: book });
       return parsed.ok && ["reference", "table-column", "parentheses", "name"].includes(parsed.document.root.kind) ? staticRanges(parsed.document.root, position, names, depth + 1) : [];
     }
     if (node.kind === "call" && (node.name === "OFFSET" || node.name === "EXCEL.OFFSET") && node.args[0]) {

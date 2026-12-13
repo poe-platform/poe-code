@@ -180,7 +180,7 @@ function runSdkImportSmoke(sdkProjectDir: string): boolean {
   );
 
   const label = "poe-code sdk import smoke";
-  const result = spawnSync(process.execPath, [scriptPath], {
+  const result = spawnSync(process.execPath, ["--permission", "--allow-fs-read=" + sdkProjectDir, scriptPath], {
     cwd: sdkProjectDir,
     encoding: "utf-8",
     timeout: 30_000,
@@ -226,7 +226,7 @@ function runCredentialsImportSmoke(sdkProjectDir: string): boolean {
   );
 
   const label = "poe-code credentials import smoke";
-  const result = spawnSync(process.execPath, [scriptPath], {
+  const result = spawnSync(process.execPath, ["--permission", "--allow-fs-read=" + sdkProjectDir, scriptPath], {
     cwd: sdkProjectDir,
     encoding: "utf-8",
     timeout: 30_000,
@@ -272,7 +272,7 @@ function runConfigImportSmoke(sdkProjectDir: string): boolean {
   );
 
   const label = "poe-code config import smoke";
-  const result = spawnSync(process.execPath, [scriptPath], {
+  const result = spawnSync(process.execPath, ["--permission", "--allow-fs-read=" + sdkProjectDir, scriptPath], {
     cwd: sdkProjectDir,
     encoding: "utf-8",
     timeout: 30_000

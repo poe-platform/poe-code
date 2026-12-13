@@ -86,7 +86,8 @@ describe("packed smoke build selection", () => {
       expect(spawnSync).toHaveBeenCalledWith(directory + "/node_modules/.bin/poe-code", ["--version"],
         expect.objectContaining({ cwd: directory, timeout: 30000 }));
       for (const fixture of ["sdk-smoke.mjs", "credentials-smoke.mjs", "config-smoke.mjs"]) {
-        expect(spawnSync).toHaveBeenCalledWith(process.execPath, [directory + "/" + fixture],
+        expect(spawnSync).toHaveBeenCalledWith(process.execPath,
+          ["--permission", "--allow-fs-read=" + directory, directory + "/" + fixture],
           expect.objectContaining({ cwd: directory }));
       }
     }
@@ -103,7 +104,7 @@ describe("packed smoke build selection", () => {
   it("checks the generated SDK fixture's public spawn and credentials exports", async () => {
     const stop = new Error("SDK fixture ready");
     spawnSync.mockImplementation((_binary: string, args: string[]) => {
-      if (args[0]?.endsWith("sdk-smoke.mjs")) throw stop;
+      if (args.some(argument => argument.endsWith("sdk-smoke.mjs"))) throw stop;
       return { status: 0, stdout: "", stderr: "" };
     });
     await expect(import("./smoke-test.js")).rejects.toBe(stop);
@@ -138,7 +139,7 @@ describe("packed smoke build selection", () => {
     expect(spawnSync).toHaveBeenCalledWith("/smoke-owned/sdk/bun/node_modules/.bin/poe-code", ["--version"], expect.any(Object));
   });
 
-  it.each(["node_modules/typescript/bin/tsc6", "root-fuse-consumer.mjs"])(
+  it.each(["sdk-smoke.mjs", "credentials-smoke.mjs", "config-smoke.mjs", "node_modules/typescript/bin/tsc6", "root-fuse-consumer.mjs"])(
     "rejects an installed consumer when %s fails", async target => {
       spawnSync.mockImplementation((_binary: string, args: string[]) => ({
         status: args.some(argument => argument.endsWith(target)) ? 1 : 0, stdout: "", stderr: ""

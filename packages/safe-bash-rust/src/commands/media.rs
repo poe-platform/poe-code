@@ -23530,7 +23530,9 @@ mod media_unit_tests {
                 "af0a0013d43b114cc729612902b3bb4c7f73189a7d14db417d6121bfd7b21b16",
             ),
         ] {
-            assert_eq!(run(cmd).exit_code, 0, "{cmd}");
+            // Preserve the recorded Lanczos encoding controls. Default-filter pixels
+            // are checked against native records in magick_resize_default.
+            assert_eq!(run(&format!("-filter Lanczos {cmd}")).exit_code, 0, "{cmd}");
             let path = format!("/{}", cmd.split_whitespace().last().unwrap());
             assert_eq!(
                 hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&path), &Default::default())).unwrap())),
@@ -23710,7 +23712,9 @@ mod media_unit_tests {
                 "8f829fc0504671b9b5c4d9d2df28ab23efaec89111cf3e24998f91a1a9f1a900",
             ),
         ] {
-            assert_eq!(run("convert", cmd).exit_code, 0, "{cmd}");
+            // Preserve the recorded Lanczos encoding controls. Default-filter pixels
+            // are checked against native records in magick_resize_default.
+            assert_eq!(run("convert", &format!("-filter Lanczos {cmd}")).exit_code, 0, "{cmd}");
             let path = format!("/{}", cmd.split_whitespace().last().unwrap());
             assert_eq!(
                 hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&path), &Default::default())).unwrap())),
@@ -23774,7 +23778,9 @@ mod media_unit_tests {
                 "acbab4e1f81fdf881c8bd9c08d24cdd3188224d754bcaec256f46165bf5f821b",
             ),
         ] {
-            assert_eq!(run("convert", cmd).exit_code, 0, "{cmd}");
+            // Preserve the recorded Lanczos encoding controls. Default-filter pixels
+            // are checked against native records in magick_resize_default.
+            assert_eq!(run("convert", &format!("-filter Lanczos {cmd}")).exit_code, 0, "{cmd}");
             assert_eq!(
                 hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.png", &Default::default())).unwrap())),
                 hash,

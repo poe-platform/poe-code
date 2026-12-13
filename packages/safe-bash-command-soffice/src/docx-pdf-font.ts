@@ -29,9 +29,10 @@ export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold
     return font;
   }
   if (family === "DejaVu Sans") {
-    if (style === "Italic" || style === "BoldItalic") throw new Error("Unsupported DOCX DejaVu Sans italic face");
     if (style === "Regular") style = "Unicode";
     if (style === "Bold") style = "UnicodeBold";
+    if (style === "Italic") style = "UnicodeItalic";
+    if (style === "BoldItalic") style = "UnicodeBoldItalic";
   }
   if (style === "UnicodeItalic" || style === "UnicodeBoldItalic") {
     let font = fonts.get(style);

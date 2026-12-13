@@ -1,4 +1,3 @@
-import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { run } from "../../core.js";
 import { Budget } from "../budget.js";
@@ -6,44 +5,67 @@ import { CompileScope } from "../regex/compile-guard.js";
 import { createSandboxClosure, createSandboxRegex } from "../values.js";
 import { createRegexGlobals } from "./regex.js";
 
+// Expected values recorded with Node.js 26.15.0 (V8 14.6.202.34-node.58).
 describe.each(["RegExp", "new RegExp"])("%s input construction", invocation => {
   it.each([
-    "undefined", "null", "''", "'a'", "'(a)(b)?'", "'['", "123", "true", "false",
-    "['a']", "[]", "{}", "Object.create(null)",
-    "{toString(){seen.push('string');return 'a'}}",
-    "{toString(){seen.push('string');return {}},valueOf(){seen.push('value');return 'a'}}",
-    "Object.create({toString(){seen.push('inherited');return 'a'}})",
-    "{toString:7,valueOf(){seen.push('value');return 'a'}}",
-    "{async toString(){seen.push('string');return 'ignored'},valueOf(){seen.push('value');return 'a'}}",
-    "{toString(){throw marker}}", "{toString(){return {}},valueOf(){return {}}}"
-  ])("matches native pattern %s", async pattern => {
+    ["undefined", ["(?:)", "", 0, []]],
+    ["null", ["null", "", 0, []]],
+    ["''", ["(?:)", "", 0, []]],
+    ["'a'", ["a", "", 0, []]],
+    ["'(a)(b)?'", ["(a)(b)?", "", 0, []]],
+    ["'['", [false, "SyntaxError", []]],
+    ["123", ["123", "", 0, []]],
+    ["true", ["true", "", 0, []]],
+    ["false", ["false", "", 0, []]],
+    ["['a']", ["a", "", 0, []]],
+    ["[]", ["(?:)", "", 0, []]],
+    ["{}", ["[object Object]", "", 0, []]],
+    ["Object.create(null)", [false, "TypeError", []]],
+    ["{toString(){seen.push('string');return 'a'}}", ["a", "", 0, ["string"]]],
+    ["{toString(){seen.push('string');return {}},valueOf(){seen.push('value');return 'a'}}", ["a", "", 0, ["string", "value"]]],
+    ["Object.create({toString(){seen.push('inherited');return 'a'}})", ["a", "", 0, ["inherited"]]],
+    ["{toString:7,valueOf(){seen.push('value');return 'a'}}", ["a", "", 0, ["value"]]],
+    ["{async toString(){seen.push('string');return 'ignored'},valueOf(){seen.push('value');return 'a'}}", ["a", "", 0, ["string", "value"]]],
+    ["{toString(){throw marker}}", [true, undefined, []]],
+    ["{toString(){return {}},valueOf(){return {}}}", [false, "TypeError", []]]
+  ])("matches native pattern %s", async (pattern, expected) => {
     const source = `const seen=[];const marker={id:1};const pattern=${pattern};
       try{const result=${invocation}(pattern);return [result.source,result.flags,result.lastIndex,seen]}
       catch(error){return [error===marker,error.name,seen]}`;
-    const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 
   it.each([
-    "undefined", "null", "''", "'ig'", "'gg'", "'invalid'", "123", "true", "['i']", "[]",
-    "{toString(){seen.push('flags');return 'i'}}",
-    "{toString(){seen.push('flags');return {}},valueOf(){seen.push('value');return 'i'}}",
-    "{toString(){throw marker}}"
-  ])("matches native flags %s", async flags => {
+    ["undefined", ["a", "", 0, []]],
+    ["null", [false, "SyntaxError", []]],
+    ["''", ["a", "", 0, []]],
+    ["'ig'", ["a", "gi", 0, []]],
+    ["'gg'", [false, "SyntaxError", []]],
+    ["'invalid'", [false, "SyntaxError", []]],
+    ["123", [false, "SyntaxError", []]],
+    ["true", [false, "SyntaxError", []]],
+    ["['i']", ["a", "i", 0, []]],
+    ["[]", ["a", "", 0, []]],
+    ["{toString(){seen.push('flags');return 'i'}}", ["a", "i", 0, ["flags"]]],
+    ["{toString(){seen.push('flags');return {}},valueOf(){seen.push('value');return 'i'}}", ["a", "i", 0, ["flags", "value"]]],
+    ["{toString(){throw marker}}", [true, undefined, []]]
+  ])("matches native flags %s", async (flags, expected) => {
     const source = `const seen=[];const marker={id:1};const flags=${flags};
       try{const result=${invocation}('a',flags);return [result.source,result.flags,result.lastIndex,seen]}
       catch(error){return [error===marker,error.name,seen]}`;
-    const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 
-  it.each(["'a'", "'['", "'throw'"])("preserves pattern-before-flags order for %s", async result => {
+  it.each([
+    ["'a'", ["a", "i", ["pattern", "flags"]]],
+    ["'['", [false, "SyntaxError", ["pattern", "flags"]]],
+    ["'throw'", [true, undefined, ["pattern"]]]
+  ])("preserves pattern-before-flags order for %s", async (result, expected) => {
     const source = `const seen=[];const marker={id:1};
       const pattern={toString(){seen.push('pattern');if(${result}==='throw')throw marker;return ${result}}};
       const flags={toString(){seen.push('flags');return 'i'}};
       try{const result=${invocation}(pattern,flags);return [result.source,result.flags,seen]}
       catch(error){return [error===marker,error.name,seen]}`;
-    const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 
@@ -55,11 +77,17 @@ describe.each(["RegExp", "new RegExp"])("%s input construction", invocation => {
 });
 
 describe.each(["RegExp(pattern,flags)", "new RegExp(pattern,flags)", "RegExp.call(null,pattern,flags)", "RegExp.bind(null,pattern)(flags)"])("RegExp copy semantics: %s", invocation => {
-  it.each(["undefined", "'i'", "''", "null", "{toString(){seen.push('flags');return 'i'}}"])("handles flags %s", async flags => {
+  it.each([
+    ["undefined", [true, "a", "g", 2, 2, []], [false, "a", "g", 0, 2, []]],
+    ["'i'", [false, "a", "i", 0, 2, []], [false, "a", "i", 0, 2, []]],
+    ["''", [false, "a", "", 0, 2, []], [false, "a", "", 0, 2, []]],
+    ["null", ["SyntaxError", 2, []], ["SyntaxError", 2, []]],
+    ["{toString(){seen.push('flags');return 'i'}}", [false, "a", "i", 0, 2, ["flags"]], [false, "a", "i", 0, 2, ["flags"]]]
+  ])("handles flags %s", async (flags, callExpected, constructExpected) => {
     const source = `const seen=[];const pattern=/a/g;pattern.lastIndex=2;const flags=${flags};
       try{const result=${invocation};return [result===pattern,result.source,result.flags,result.lastIndex,pattern.lastIndex,seen]}
       catch(error){return [error.name,pattern.lastIndex,seen]}`;
-    const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
+    const expected = invocation === "new RegExp(pattern,flags)" ? constructExpected : callExpected;
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 });

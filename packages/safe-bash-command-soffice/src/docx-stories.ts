@@ -52,6 +52,7 @@ export interface DocxStories<Image = Uint8Array> {
   gutter?: number;
   rtlGutter?: boolean;
   gutterAtTop?: boolean;
+  mirrorMargins?: boolean;
   titlePage?: boolean;
   first?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean; footerPresent?: boolean };
   even?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean; footerPresent?: boolean };
@@ -700,7 +701,7 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   if (!stories || !margins) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, baselineInset: 0, bottom: 54, headerY: 0, footerY: 0, header: [], footer: []};
   const selected = sectionPage === 1 && stories.titlePage !== false && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
   const sideGutter = stories.gutterAtTop ? 0 : stories.gutter ?? 0;
-  const left = margins.left + (stories.rtlGutter ? 0 : sideGutter);
+  const left = (stories.mirrorMargins && page % 2 === 0 ? margins.right : margins.left) + (stories.rtlGutter ? 0 : sideGutter);
   const storyWidth = width - margins.left - margins.right - sideGutter;
   const contentWidth = stories.columns?.[0]?.width ?? (stories.columnGap === undefined ? storyWidth : (storyWidth - stories.columnGap * ((stories.columnCount ?? 2) - 1)) / (stories.columnCount ?? 2));
   if (stories.columns && (stories.columns.length !== stories.columnCount ||
@@ -866,6 +867,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
   const settingsElements = settings ? [...elements(parseXml(new TextDecoder().decode(settings)))] : [];
   const even = settingsElements.some(element => element.localName === "evenAndOddHeaders" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""));
   const gutterAtTop = settingsElements.some(element => element.localName === "gutterAtTop" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""));
+  const mirrorMargins = settingsElements.some(element => element.localName === "mirrorMargins" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""));
   const relBytes = entries.get("word/_rels/document.xml.rels");
   const relationships = relBytes ? [...elements(parseXml(new TextDecoder().decode(relBytes)))].filter(element => element.localName === "Relationship") : [];
   const styleBytes = entries.get("word/styles.xml"), themeBytes = entries.get("word/theme/theme1.xml");
@@ -880,6 +882,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       ...(explicitColumns ? {columns: explicitColumns} : {}),
       headerFontMetrics: true,
       gutterAtTop,
+      mirrorMargins,
       header: previous?.header ?? [], footer: previous?.footer ?? [],
       first: {...previous?.first ?? {header: [], footer: []}},
       ...(even ? {even: {...previous?.even ?? {header: [], footer: []}}} : {}),

@@ -267,7 +267,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     await sectionPages.set(BigInt(page), BigInt(page + 1 - sectionStart));
     await pdf.finishPage(await text.notesPageSizeAt?.(snapshot, pageBlock) ?? {width, height});
     layout = docxStoryLayout(width, height, stories, ++page, storyPageCount, ++pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat, signal);
-    contentWidth = layout.contentWidth;
+    ({contentWidth, left} = layout);
     y = layout.top; columnBottom = layout.top; column = 0; previousAfter = 0; previousLeading = 0; pageFootnoteCount = 0;
   };
   const nextColumn = async () => {

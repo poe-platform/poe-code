@@ -33,11 +33,12 @@ async function convert(input: Uint8Array, route: "command" | "file" | "sync" | "
 
 // Actual LibreOffice WASM 24.8.8 PDFs, @matbee/libreoffice-converter 2.7.2.
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const name of ["arial", "direct", "inherited", "reset", "small", "large"]) {
+for (const name of ["family-arial", "family-direct", "family-inherited", "family-reset", "family-small", "family-large",
+  "face-next-italic-direct", "face-next-italic-inherited", "face-next-italic-reset"]) {
   it(`matches Noto Sans family reference ${name} (${route})`, async () => {
-    const input = readFileSync(new URL(`./fixtures/noto-sans/noto-family-${name}.docx`, import.meta.url));
+    const input = readFileSync(new URL(`./fixtures/noto-sans/noto-${name}.docx`, import.meta.url));
     const pdf = await convert(input, route);
-    const reference = PdfDocument.load(readFileSync(new URL(`./fixtures/noto-sans/noto-family-${name}.pdf`, import.meta.url)));
+    const reference = PdfDocument.load(readFileSync(new URL(`./fixtures/noto-sans/noto-${name}.pdf`, import.meta.url)));
     assert.equal(pdf.pageCount, 1);
     const actual = pdf.getPage(0).evaluateDisplayList().glyphs;
     const expected = reference.getPage(0).evaluateDisplayList().glyphs;
@@ -62,24 +63,29 @@ for (const name of ["arial", "direct", "inherited", "reset", "small", "large"]) 
   });
 }
 
-// Noto Sans hmtx: H=741, space=260 units at 1000 UPEM. Three HH words
-// occupy 59.592pt at 12pt: adjacent twip widths must choose different wraps.
+// Noto Sans hmtx: H=741 regular / 680 italic, space=260, 1000 UPEM.
+// Three HH regular / HHH italic words occupy 59.592pt / 79.68pt at 12pt. Adjacent twip widths
+// must choose different wraps, using the actual face rather than synthetic slant.
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const width of [59.55, 59.6]) it(`wraps inherited Noto Sans on its actual advances (${route}, ${width})`, async () => {
+for (const italic of [false, true])
+for (const width of italic ? [79.65, 79.7] : [59.55, 59.6]) it(`wraps inherited Noto Sans on its actual advances (${route}, italic=${italic}, ${width})`, async () => {
   const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   const input = createStoredZipArchive({
-    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body><w:p><w:r><w:t>HH HH HH HH</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="${10800 - width * 20}"/></w:sectPr></w:body></w:document>`),
-    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Noto Sans" w:hAnsi="Noto Sans"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`)
+    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body><w:p><w:r><w:t>${italic ? "HHH HHH HHH HHH" : "HH HH HH HH"}</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="${10800 - width * 20}"/></w:sectPr></w:body></w:document>`),
+    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Noto Sans" w:hAnsi="Noto Sans"/><w:sz w:val="24"/>${italic ? "<w:i/>" : ""}</w:rPr></w:rPrDefault></w:docDefaults></w:styles>`)
   });
   const glyphs = (await convert(input, route)).getPage(0).evaluateDisplayList().glyphs;
   const baselines = [...new Set(glyphs.map(g => g.baselineY))];
   const lines = baselines.map(y => glyphs.filter(g => g.baselineY === y).map(g => g.unicode).join("").trim());
-  assert.deepEqual(lines, width < 59.592 ? ["HH HH", "HH HH"] : ["HH HH HH", "HH"]);
+  const word = italic ? "HHH" : "HH";
+  assert.deepEqual(lines, (width < (italic ? 79.68 : 59.592) ? [2, 2] : [3, 1]).map(count => Array(count).fill(word).join(" ")));
   assert.ok(Math.abs(baselines[0]! - baselines[1]! - 16.35) < 0.002);
 });
 
-for (const failure of ["limit", "cancel", "storage"] as const) it(`Noto Sans ${failure} preserves source and published output`, async t => {
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/noto-sans/noto-family-direct.docx", import.meta.url)));
+for (const italic of [false, true])
+for (const failure of ["limit", "cancel", "storage"] as const) it(`Noto Sans italic=${italic} ${failure} preserves source and published output`, async t => {
+  const name = italic ? "noto-face-next-italic-direct" : "noto-family-direct";
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/noto-sans/${name}.docx`, import.meta.url)));
   const fs = createMemoryFuseFileSystem(), previous = new TextEncoder().encode("previous PDF");
   const controller = new AbortController(), write = PagedStorage.prototype.write, read = PagedStorage.prototype.read;
   let injected = false, largestRead = 0, largestWrite = 0;
@@ -88,7 +94,7 @@ for (const failure of ["limit", "cancel", "storage"] as const) it(`Noto Sans ${f
   });
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     largestWrite = Math.max(largestWrite, bytes.length);
-    if (new TextDecoder().decode(bytes).includes("NotoSans-Regular")) {
+    if (new TextDecoder().decode(bytes).includes(italic ? "NotoSans-Italic" : "NotoSans-Regular")) {
       injected = true;
       if (failure === "cancel") controller.abort();
       if (failure === "storage") throw new Error("Noto Sans font storage failed");

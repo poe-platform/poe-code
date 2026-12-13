@@ -67,10 +67,11 @@ for (const quiet of [false, true]) for (const existing of [false, true]) test(`d
   if (existing) await writeFuseFile(f.fs, "/render.png", previous);
   // Staging has sufficient space; the destination filesystem rejects growth.
   const destination = createQuotaFuseFileSystem(f.fs, { maxBytes: 1 });
-  f.context.fs.publish = (...args) => destination.publish!(...args);
+  let attempted = 0;
+  f.context.fs.publish = (...args) => { attempted++; return destination.publish!(...args); };
   expect(await createPdftoppmCommand().execute(f.context)).toEqual({ exitCode: 1 });
   expect(f.stderr()).toBe(quiet ? "" : "I/O Error: ENOSPC: Filesystem quota exceeded (1 bytes)\n");
-  expect(f.counts().created).toBeGreaterThan(0);
+  expect(attempted).toBe(1);
   expect(f.anonymous.size).toBe(0);
   expect(await readFuseDirectory(f.fs, "/scratch")).toEqual([]);
   if (existing) expect(await readFuseFile(f.fs, "/render.png")).toEqual(previous);

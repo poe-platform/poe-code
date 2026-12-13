@@ -1,5 +1,5 @@
 import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
+import { FsError, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test, vi } from "vitest";
@@ -780,3 +780,46 @@ for (const rotation of [90, 270] as const) for (const mode of ["ppm", "ppm-befor
     });
   }
 }
+
+test("single-file raster output uses atomic publication without a second output spool", async () => {
+  const f = await fixture(pdf(), ["-png", "-singlefile", "-r", "72", "in.pdf", "out"]);
+  const written: Uint8Array[] = [], write = f.fs.write!.bind(f.fs);
+  const spy = vi.spyOn(f.fs, "write").mockImplementation(async (...args) => {
+    written.push(args[3].slice()); return write(...args);
+  });
+  try {
+    assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
+    assert.equal(Buffer.concat(written).includes(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])), false);
+    assert.equal(f.counts().published, 1);
+    const image = decodePng(await readFuseFile(f.fs, "/out.png"));
+    assert.deepEqual([image.width, image.height], [17, 19]);
+    await f.clean();
+  } finally { spy.mockRestore(); }
+});
+
+
+test.each([false, true])("single-file publication waits for page cleanup (filesystem error=%s)", async filesystemError => {
+  const ast = await import("@poe-code/pdf-ast");
+  const render = ast.renderRetainedPagePixels, close = PagedStorage.prototype.close;
+  let backing: unknown;
+  const renderSpy = vi.spyOn(ast, "renderRetainedPagePixels").mockImplementation((page, storage, options) => {
+    backing = options?.imageStorage; return render(page, storage, options);
+  });
+  const reason = filesystemError ? new FsError("ENOENT", { syscall: "cleanup" }) : new Error("page cleanup failed");
+  const closeSpy = vi.spyOn(PagedStorage.prototype, "close").mockImplementation(async function (this: PagedStorage) {
+    await close.call(this);
+    if (this === backing) throw reason;
+  });
+  const f = await fixture(pdf(), ["-png", "-singlefile", "-r", "72", "in.pdf", "out"]);
+  const sentinel = Uint8Array.of(1, 2, 3); await writeFuseFile(f.fs, "/out.png", sentinel);
+  try {
+    const work = createPdftoppmCommand().execute(f.context);
+    if (filesystemError) {
+      assert.equal((await work).exitCode, 1);
+      assert.match(new TextDecoder().decode(Buffer.concat(f.stderr)), /^I\/O Error: ENOENT:/);
+    } else await assert.rejects(async () => await work, error => error === reason);
+    assert.deepEqual(await readFuseFile(f.fs, "/out.png"), sentinel);
+    assert.equal(f.counts().published, 0);
+    await f.clean();
+  } finally { renderSpy.mockRestore(); closeSpy.mockRestore(); }
+});

@@ -119,26 +119,48 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
     }
     const producer = entries();
     let producerFailed = false;
-    try { outputs = await PdfStagedOutputs.create(storage, producer, { signal }); }
-    catch (error) { producerFailed = true; throw error; }
-    finally { await producer.return(undefined).catch(error => { if (!producerFailed) throw error; }); }
-    for (const message of warnings) await writeBytes(context.stderr, encoder.encode(`Syntax Error: ${message}\n`), signal);
-    if (plan.progress && !plan.quiet) for (let number = plan.firstPage; number <= endPage; number++) {
-      if (!selected(number)) continue;
-      await writeBytes(context.stderr, encoder.encode(`${number} ${endPage} ${toStdout ? "-" : name(number)}\n`), signal); if (plan.singleFile) break;
-    }
-    for await (const entry of outputs.entries()) {
-      if (toStdout) for await (const bytes of entry.contents()) await writeBytes(stdout, bytes, signal);
-      else try { await publish(context, resolvePath(context.cwd, entry.name), entry.contents(), signal); }
-      catch (error) {
-        signal.throwIfAborted();
-        if (!(error instanceof Error) || !("code" in error) || !isErrnoCode(error.code)
-          || error.code === "ENOSPC" || error.code === "ECANCELED" || error.code === "EINTR") throw error;
-        const failure = publicationError?.(entry.name) ?? { exitCode: 1, stderr: `Could not write image to ${entry.name}; exiting\n` };
-        await writeBytes(context.stderr, encoder.encode(failure.stderr), signal);
-        return { exitCode: failure.exitCode };
+    async function report() {
+      for (const message of warnings) await writeBytes(context.stderr, encoder.encode(`Syntax Error: ${message}\n`), signal);
+      if (plan.progress && !plan.quiet) for (let number = plan.firstPage; number <= endPage; number++) {
+        if (!selected(number)) continue;
+        await writeBytes(context.stderr, encoder.encode(`${number} ${endPage} ${toStdout ? "-" : name(number)}\n`), signal); if (plan.singleFile) break;
       }
     }
+    async function* prepared() {
+      if (plan.singleFile && !toStdout) {
+        // The filesystem publication stage already owns the only output. Finish
+        // page cleanup before it commits, rather than spooling that output twice.
+        for await (const entry of producer) yield {
+          name: entry.name,
+          async *contents() {
+            try {
+              yield* entry.chunks;
+              await producer.return(undefined);
+              await report();
+            } catch (error) { producerFailed = true; throw error; }
+          }
+        };
+      } else {
+        outputs = await PdfStagedOutputs.create(storage, producer, { signal });
+        await report();
+        yield* outputs.entries();
+      }
+    }
+    try {
+      for await (const entry of prepared()) {
+        if (toStdout) for await (const bytes of entry.contents()) await writeBytes(stdout, bytes, signal);
+        else try { await publish(context, resolvePath(context.cwd, entry.name), entry.contents(), signal); }
+        catch (error) {
+          signal.throwIfAborted();
+          if (producerFailed || !(error instanceof Error) || !("code" in error) || !isErrnoCode(error.code)
+            || error.code === "ENOSPC" || error.code === "ECANCELED" || error.code === "EINTR") throw error;
+          const failure = publicationError?.(entry.name) ?? { exitCode: 1, stderr: `Could not write image to ${entry.name}; exiting\n` };
+          await writeBytes(context.stderr, encoder.encode(failure.stderr), signal);
+          return { exitCode: failure.exitCode };
+        }
+      }
+    } catch (error) { producerFailed = true; throw error; }
+    finally { await producer.return(undefined).catch(error => { if (!producerFailed) throw error; }); }
     return { exitCode: 0 };
   } catch (error) {
     failed = true;

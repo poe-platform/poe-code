@@ -1433,12 +1433,16 @@ function *renderDisplayListLayerSteps(
   const bgG = transparent ? 0 : Math.round(bg.g * 255);
   const bgB = transparent ? 0 : Math.round(bg.b * 255);
   const bgA = transparent ? 0 : 255;
-  for (let i = 0; !backdrop && i < width * height; i++) {
-    if (++work % 16384 === 0) yield;
-    rgba[i * 4] = bgR;
-    rgba[i * 4 + 1] = bgG;
-    rgba[i * 4 + 2] = bgB;
-    rgba[i * 4 + 3] = bgA;
+  if (!backdrop) {
+    // Read the packed pixel in native byte order so bulk stores preserve RGBA
+    // on either endianness. Keep the same bounded cooperative work interval.
+    const pixel = new Uint32Array(Uint8Array.of(bgR, bgG, bgB, bgA).buffer)[0]!;
+    const pixels = new Uint32Array(rgba.buffer, rgba.byteOffset, width * height);
+    for (let at = 0; at < pixels.length; at += 16384) {
+      pixels.fill(pixel, at, Math.min(at + 16384, pixels.length));
+      if (at + 16384 <= pixels.length) yield;
+    }
+    work += pixels.length;
   }
 
   const aaVec = options.antialiasVector !== false;

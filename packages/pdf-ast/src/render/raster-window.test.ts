@@ -176,3 +176,16 @@ test("resident paths need only bounded crossing scratch for wide scanlines", () 
   expect(allocated).toBeLessThanOrEqual(2048);
  } finally { vi.unstubAllGlobals(); }
 });
+
+for (const transparent of [false, true]) test(`background initialization preserves byte conversion across work blocks, transparent=${transparent}`, () => {
+ const list: PdfDisplayList = {pageIndex: 0, annotations: [], width: 129, height: 129, rotation: 0, paths: [], glyphs: [], images: [], operations: []};
+ for (const background of [{r: 1, g: 1, b: 1}, {r: .2, g: .5, b: .9}, {r: -1, g: 2, b: NaN}]) {
+  const program = raster.renderDisplayListWindowSteps(list, {x: 0, y: 0, width: 129, height: 129}, {scale: 1, background, transparent});
+  // Initialization must remain cooperative even when the page has no paints.
+  const first = program.next();
+  expect(first.done).toBe(false);
+  const bitmap = drain(program);
+  const pixel = transparent ? new Uint8Array(4) : Uint8Array.of(Math.round(background.r * 255), Math.round(background.g * 255), Math.round(background.b * 255), 255);
+  expect(bitmap.data).toEqual(Uint8Array.from({length: 129 * 129 * 4}, (_, i) => pixel[i % 4]!));
+ }
+});

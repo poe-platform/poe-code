@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 import {pythonPackageUrlHash} from './package-url-hash.js';
-const python=process.env.LLM_TEST_PYTHON??'python3';
-const available=spawnSync(python,['-B','-c','import pip; assert pip.__version__ == "21.2.4"'],{timeout:5000}).status===0;
-test('package URL hash selection matches pinned pip without URLSearchParams decoding',{skip:!available&&!process.env.LLM_TEST_PYTHON?'Requires pinned pip==21.2.4':false},()=>{
- const urls=['https://example.test/source.zip',...['sha1','sha224','sha384','sha256','sha512','md5'].flatMap(name=>[
+test('package URL hash selection matches recorded pip without URLSearchParams decoding',()=>{
+ const algorithms=['sha1','sha224','sha384','sha256','sha512','md5'];
+ const urls=['https://example.test/source.zip',...algorithms.flatMap(name=>[
   'https://example.test/source.zip#'+name+'=abc123',
   'https://example.test/source.zip?'+name+'=abc#sha256=def',
   'https://example.test/source.zip#'+name+'=ABC',
@@ -15,7 +13,9 @@ test('package URL hash selection matches pinned pip without URLSearchParams deco
   'https://example.test/source.zip#'+name+'=&md5=def',
   'https://example.test/source.zip#'+name+'=abc&'+name+'=def',
  ])];
- const result=spawnSync(python,['-B','-c','import json,sys; from pip._internal.models.link import Link; print(json.dumps([[Link(url).hash_name,Link(url).hash] if Link(url).hash else None for url in json.load(sys.stdin)]))'],{input:JSON.stringify(urls),encoding:'utf8',timeout:5000});
- assert.ifError(result.error);assert.equal(result.status,0,result.stderr);
- assert.deepEqual(urls.map(url=>pythonPackageUrlHash(url)??null),JSON.parse(result.stdout));
+ // Recorded from pip 21.2.4 Link on CPython 3.11.14 for all 49 URLs above.
+ const expected=[null,...algorithms.flatMap(name=>[
+  [name,'abc123'],[name,'abc'],null,[name,'abc'],null,[name,'abc'],['md5','def'],[name,'abc'],
+ ])];
+ assert.deepEqual(urls.map(url=>pythonPackageUrlHash(url)??null),expected);
 });

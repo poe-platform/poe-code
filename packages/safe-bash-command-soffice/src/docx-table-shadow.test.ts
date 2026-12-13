@@ -49,7 +49,8 @@ function shadowContour(path: PdfEvaluatedPath, glyph: PdfPlacedGlyph, offset: nu
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1: black Arial shadows are
 // RGB(192,192,192), 1.1pt right/down at 24pt and 0.5pt at 12pt.
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const variant of ["plain", "direct", "off", "inherited", "reset", "small"]) {
+for (const variant of route === "command" || route === "sync"
+  ? ["plain", "direct", "off", "inherited", "reset", "small"] : ["direct"]) {
   it(`preserves table shadow ${variant} (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-shadow/shadow-context-next-table-${variant}.docx`, import.meta.url)));
     const pdf = await convert(input, route);

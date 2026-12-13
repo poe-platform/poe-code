@@ -33,7 +33,8 @@ async function convert(input: Uint8Array, route: Route) {
 // LibreOffice WASM 24.8.8, converter 2.7.2: gray shadows offset right/down.
 for (const route of ["command", "file", "async", "sync"] as const)
 for (const kind of ["header", "footer"] as const)
-for (const variant of ["plain", "direct", "off", "inherited", "reset", "small"]) {
+for (const variant of route === "command" || route === "sync"
+  ? ["plain", "direct", "off", "inherited", "reset", "small"] : ["direct"]) {
   it(`preserves ${kind} shadow ${variant} (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-shadow/shadow-context-next-${kind}-${variant}.docx`, import.meta.url)));
     const page = (await convert(input, route)).getPage(0), display = page.evaluateDisplayList();

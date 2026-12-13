@@ -1963,8 +1963,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const highlight = list.highlight ?? Object.values(docxNoteHighlightColors)[Number((inherited >> 43n) & 31n) - 1];
                   const inheritedShading = await runProperties?.shading.get(BigInt(block.name.start));
                   const shading = list.shading ?? (inheritedShading ? Number(inheritedShading - 1n).toString(16).padStart(6, "0") : undefined);
-                  if (highlight || shading) {
-                    const payload = await literal(JSON.stringify({shading: highlight || shading, tabShading: shading || undefined, markerAdvance: label[119]! & 4 ? view.getFloat64(48) : undefined}));
+                  const border = list.border ?? unpackRunBorder(await runProperties?.borders.get(BigInt(block.name.start)) ?? 0n);
+                  if (border || highlight || shading) {
+                    const payload = await literal(JSON.stringify({border: border || undefined, shading: highlight || shading, tabShading: shading || undefined, markerAdvance: label[119]! & 4 ? view.getFloat64(48) : undefined}));
                     label[118]! |= 2;
                     view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
                   }

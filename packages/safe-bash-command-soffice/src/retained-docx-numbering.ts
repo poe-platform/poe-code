@@ -1,3 +1,4 @@
+import { docxRunBorder, type DocxRunBorder } from "./docx-run-border.js";
 import { docxNoteHighlight } from "./docx-highlight.js";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
@@ -142,7 +143,7 @@ export class DocxNumbering {
     if (!definition) return;
     return {key, instance, level, definitions, starts, definition, abstractDefinition, xml: this.xml};
   }
-  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; emphasis: number | undefined; imprint: boolean | undefined; emboss: boolean | undefined; shadow: boolean | undefined; outline: boolean | undefined; verticalAlign: string | undefined; autoKerning: boolean | undefined; characterSpacing: number | undefined; caps: boolean | undefined; smallCaps: boolean | undefined; turkishCase: boolean | undefined; strike: boolean | undefined; doubleStrike: boolean | undefined; underline: number; underlineColor: string | undefined; highlight: string | false | undefined; shading: string | false | undefined; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
+  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; border: DocxRunBorder | false | undefined; emphasis: number | undefined; imprint: boolean | undefined; emboss: boolean | undefined; shadow: boolean | undefined; outline: boolean | undefined; verticalAlign: string | undefined; autoKerning: boolean | undefined; characterSpacing: number | undefined; caps: boolean | undefined; smallCaps: boolean | undefined; turkishCase: boolean | undefined; strike: boolean | undefined; doubleStrike: boolean | undefined; underline: number; underlineColor: string | undefined; highlight: string | false | undefined; shading: string | false | undefined; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
     const resolved = await this.resolve(owner, paragraph);
     if (!resolved) return;
     const {key, instance, level, definitions, starts, definition} = resolved;
@@ -206,10 +207,17 @@ export class DocxNumbering {
     const paint = properties && await this.child(this.xml, properties, "color");
     const color = paint ? docxRunColor(await this.value(this.xml, await this.xml.attribute(paint, "val")),
       !!(await this.xml.attribute(paint, "themeColor") || await this.xml.attribute(paint, "themeTint") || await this.xml.attribute(paint, "themeShade"))) : undefined;
+    const border = properties && await this.child(this.xml, properties, "bdr");
+    const borderValues = [];
+    if (border) for (const name of ["val", "sz", "color", "space"]) {
+      const value = await this.xml.attribute(border, name);
+      borderValues.push(value ? await this.value(this.xml, value) : undefined);
+    }
     const bold = properties && await this.child(this.xml, properties, "b");
     const suffix = await this.value(this.xml, await this.property(this.xml, definition, "suff"));
     const alignment = await this.value(this.xml, await this.property(this.xml, definition, "lvlJc"));
     return { id: instance.position, level, ordered, number: counts[level]!, marker, alignment, strike: strike ? docxRunStrike("strike", strikeValue ? await this.value(this.xml, strikeValue) : undefined) === true : undefined, italic: italic ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(italic, "val"))) : undefined, color, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t",
+      border: border ? docxRunBorder(borderValues[0], borderValues[1], borderValues[2], borderValues[3]) ?? false : undefined,
       shading: shading ? (!shadingKind || shadingKind === "clear") && shadingFill && shadingFill !== "auto" ? docxRunColor(shadingFill, false) : false : undefined,
       highlight: highlight ? docxNoteHighlight(await this.value(this.xml, await this.xml.attribute(highlight, "val"))) ?? false : undefined,
       doubleStrike: doubleStrike ? docxRunStrike("dstrike", doubleStrikeValue ? await this.value(this.xml, doubleStrikeValue) : undefined) === "double" : undefined,

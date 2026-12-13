@@ -1672,6 +1672,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const offset = Number(await words.get(BigInt(word * 9)));
           while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
           const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
+          // Close a bordered label before moving to its suffix tab stop.
+          if (active && active.start + active.length === offset + 1) await finishRunBorder();
           hasRevision ||= !!active?.revision;
           const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
           const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;

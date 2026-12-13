@@ -46,11 +46,11 @@ it.each([
       kind: typeof expected === "number" ? "number" : "error", value: expected
     });
     const exported = serializeExpression(parsed.document, excelGrammar, false, true);
-    if (grammar === excelGrammar) expect(exported).toBe(`=${source}`);
-    else expect(exported).toContain("_xlfngnumeric.OFFSET(");
+    expect(exported).toBe(`=${source}`);
     const reopened = parseExpression(exported, { grammar: excelGrammar, position });
     if (!reopened.ok) throw new Error("Invalid exported formula");
-    expect(serializeExpression(reopened.document, gnumericGrammar, false, true)).toBe(formula);
+    // Export identity is standard even though native zero-size errors differ.
+    expect(serializeExpression(reopened.document, gnumericGrammar, false, true)).toContain("EXCEL.OFFSET(");
   }
 });
 

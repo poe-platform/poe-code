@@ -79,7 +79,7 @@ it("recalculates broadcast range branches after input edits and preserves select
   }
 });
 
-it("retains native IF array rejection when exported to XLSX and recalculated", async () => {
+it("retains native IF array evaluation before exporting its standard XLSX identity", async () => {
   const book = { sheets: [{ id: "s", name: "S", cells: [], formulaGroups: [{
     id: "a", kind: "array" as const, expression: "=IF({TRUE,FALSE},{1;2},0)",
     range: { startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 }
@@ -87,8 +87,10 @@ it("retains native IF array rejection when exported to XLSX and recalculated", a
   const calculated = recalculateWorkbook(book, context, true);
   const bytes = await createXlsxWriter("2008")(calculated, [], context);
   const sheet = read(bytes, { xlfn: true }).Sheets.S!;
-  expect(sheet.A1).toMatchObject({ f: "_xlfngnumeric.IF({TRUE,FALSE},{1;2},0)", F: "A1:B2", t: "e", v: 15 });
+  expect(sheet.A1).toMatchObject({ f: "IF({TRUE,FALSE},{1;2},0)", F: "A1:B2", t: "e", v: 15 });
   const restored = recalculateWorkbook(await readXlsx(bytes, context), context, true);
+  // The imported standard function uses Excel broadcasting, without changing
+  // the source evaluator or the native cache written above.
   expect(restored.sheets[0]!.cells.map(cell => cell.value))
-    .toEqual(Array.from({ length: 4 }, () => ({ kind: "error", value: "#VALUE!" })));
+    .toEqual([1, 0, 2, 0].map(value => ({ kind: "number", value })));
 });

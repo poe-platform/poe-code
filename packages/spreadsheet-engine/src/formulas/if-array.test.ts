@@ -49,13 +49,15 @@ it.each<[string, CellValue[][]]>([
 });
 
 it.each(["IF({TRUE;FALSE;TRUE},{1,2},{7,8})", "IF({TRUE,FALSE},{1,2,3,4},{10,11,12,13})",
-  'IF({TRUE,FALSE,TRUE},{1,2,3},{"A"})'])("retains native array shape rejection through Excel serialization: %s", expression => {
+  'IF({TRUE,FALSE,TRUE},{1,2,3},{"A"})'])("keeps native array shape rejection separate from standard XLSX identity: %s", expression => {
   expect(calculate(expression, 1, 1, gnumericGrammar)).toEqual([[{ kind: "error", value: "#VALUE!" }]]);
   const parsed = parseExpression(expression, { position: { sheet: "s", row: 0, column: 0 } });
   if (!parsed.ok) throw new Error(parsed.diagnostic.message);
   const exported = serializeExpression(parsed.document, excelGrammar, false, true);
-  expect(exported).toBe(`=_xlfngnumeric.${expression}`);
-  expect(calculate(exported)).toEqual([[{ kind: "error", value: "#VALUE!" }]]);
+  expect(exported).toBe(`=${expression}`);
+  expect(calculate(exported)).toEqual([[n(1)]]);
+  // Previously exported private formulas still import with native semantics.
+  expect(calculate(`=_xlfngnumeric.${expression}`)).toEqual([[{ kind: "error", value: "#VALUE!" }]]);
 });
 
 it.each([excelGrammar, gnumericGrammar])("preserves scalar short-circuiting with $id IF", grammar => {

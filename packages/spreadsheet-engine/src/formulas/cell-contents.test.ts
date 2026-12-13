@@ -39,7 +39,7 @@ it.each([excelGrammar, gnumericGrammar])("preserves $id CELL value types and for
     const exported = serializeExpression(reparsed.document, excelGrammar, false, true);
     const reimported = parseExpression(exported, { grammar: excelGrammar, position });
     if (!reimported.ok) throw new Error("Invalid exported formula");
-    expect(serializeExpression(reimported.document, gnumericGrammar, false, true)).toBe(internal);
+    expect(serializeExpression(reimported.document, excelGrammar, false, true)).toBe(exported);
     cells.push({ row, column: 2, formula: internal, value: { kind: "blank" } });
   }
   const book = recalculateWorkbook({ sheets: [{ id: "s", name: "Sheet1", cells }] }, context, true);

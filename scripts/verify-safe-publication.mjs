@@ -276,11 +276,15 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
       await files.writeFile(globalconfig, "");
       await files.writeFile(path.join(consumer, "package.json"), JSON.stringify({ name: "safe-publication-consumer", version: "0.0.0", private: true, type: "module" }));
       const env = { PATH: process.env.PATH, HOME: home, npm_config_userconfig: userconfig, npm_config_globalconfig: globalconfig };
-      const args = ["install", "--save-exact", "--ignore-scripts", "--no-audit", "--no-fund", "--workspaces=false", "--package-lock=true",
+      const args = ["--ignore-scripts", "--no-audit", "--no-fund", "--workspaces=false", "--package-lock=true",
         "--prefer-online", "--prefer-offline=false", "--offline=false", "--fetch-retries=0", "--fetch-timeout=30000",
-        `--registry=${registry}`, `--cache=${path.join(directory, "cache")}`, ...packageNames.map(name => `${name}@${version}`)];
-      log(`Fresh public resolution: npm ${args.join(" ")}`);
-      await run("npm", args, { cwd: consumer, env, signal, timeout: 120_000 });
+        `--registry=${registry}`];
+      log("Resolving a public npm lockfile before a fresh-cache frozen installation");
+      await run("npm", ["install", "--package-lock-only", "--save-exact", ...args,
+        `--cache=${path.join(directory, "resolution-cache")}`, ...packageNames.map(name => `${name}@${version}`)],
+        { cwd: consumer, env, signal, timeout: 120_000 });
+      await run("npm", ["ci", ...args, `--cache=${path.join(directory, "install-cache")}`],
+        { cwd: consumer, env, signal, timeout: 120_000 });
       await verifyInstalled(files, consumer, identities.values());
       const cloudflareGuest = cloudflare ? await verifyCloudflareArtifacts(files, path.join(consumer, "node_modules", "@poe-platform/safe-bash")) : undefined;
       await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--input-type=module", "--eval", selectedPackage === "safe-js" ? safeJsSmoke : importSmoke], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
@@ -298,7 +302,7 @@ assert.equal(typeof restoreBrowserProfile, "function");
 assert.equal(typeof checkpointBrowserProfile, "function");
 `], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
       signal.throwIfAborted();
-      log(`Verified ${packageNames.join(" + ")} ${version} from ${source}: public archives, integrity, provenance source, fresh npm install and Node imports`);
+      log(`Verified ${packageNames.join(" + ")} ${version} from ${source}: public archives, integrity, provenance source, fresh-cache npm ci and Node imports`);
       return;
     } catch (error) {
       lastFailure = String(error.message ?? error).slice(0, 2_048);

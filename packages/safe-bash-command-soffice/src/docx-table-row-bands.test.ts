@@ -26,7 +26,7 @@ const scenarios = [
   {name: "disabled base fill", rows: table('w:val="0600"'), styles: base + '<w:style w:type="table" w:styleId="Grid"><w:basedOn w:val="Base"/></w:style>', colors: ["EEEEEE", "EEEEEE", "EEEEEE", "EEEEEE"]},
   {name: "derived band override", rows: table(), styles: base + `<w:style w:type="table" w:styleId="Grid"><w:basedOn w:val="Base"/><w:tblStylePr w:type="band1Horz"><w:tcPr>${shade("123456")}</w:tcPr></w:tblStylePr></w:style>`, colors: ["123456", "99CCFF", "123456", "99CCFF"]},
   {name: "derived nil band", rows: table(), styles: base + '<w:style w:type="table" w:styleId="Grid"><w:basedOn w:val="Base"/><w:tblStylePr w:type="band1Horz"><w:tcPr><w:shd w:val="nil"/></w:tcPr></w:tblStylePr></w:style>', colors: [undefined, "99CCFF", undefined, "99CCFF"]},
-  {name: "direct nil", rows: table(undefined, '<w:shd w:val="nil"/>'), colors: alternating, direct: "none"},
+  {name: "direct nil", rows: table(undefined, '<w:shd w:val="nil"/>'), colors: alternating},
   {name: "first and last row selectors", rows: table('w:val="0460"'), colors: [undefined, "FFCC66", "99CCFF", undefined]},
   {name: "explicit first-row reset", rows: table('w:val="0420" w:firstRow="0"'), colors: alternating}
 ];

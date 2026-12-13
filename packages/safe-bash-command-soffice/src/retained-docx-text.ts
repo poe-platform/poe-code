@@ -1806,7 +1806,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   let themed = false;
                   for (const name of ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"])
                     if (await xml.attribute(shading, name)) themed = true;
-                  fill = docxShading(await attribute("val"), await attribute("fill"), await attribute("color"), themed, "cell");
+                  fill = docxShading(await attribute("val"), await attribute("fill"), await attribute("color"), themed, "cell", fill);
                 }
               }
               const paragraphs = new RetainedSpans(storage, signal);

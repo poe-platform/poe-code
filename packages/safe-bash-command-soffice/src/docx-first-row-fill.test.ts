@@ -5,7 +5,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 import origins from "./fixtures/docx-first-row-fill/origins.json" with {type: "json"};
 
@@ -22,6 +22,7 @@ async function convert(input: Uint8Array, route: Route) {
       : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
       : await createSofficeCommand().execute({fs, cwd: "/", signal: new AbortController().signal, command: "soffice", env: {}, ...createCommandArguments(args), stdin: toByteSource(""), ...io});
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    assert.equal("stderr" in result ? result.stderr : stderr, "");
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
     assert.deepEqual(files.get("/input.docx"), original);
     return PdfDocument.load(route === "sync" || route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
@@ -46,6 +47,61 @@ const cases: [string, number[], string?][] = [
 async function fixture(name: string) {
   return new Uint8Array(await readFile(new URL(`./fixtures/docx-first-row-fill/${name}.docx`, import.meta.url)));
 }
+
+async function cellShading(base: string, enabled: boolean, shading: string, selected = 0) {
+  const entries = readZipArchiveEntries(await fixture("table-conditional-next-firstRow-base"));
+  const cells = new TextDecoder().decode(entries.get("word/document.xml")!).split("</w:tcPr>");
+  cells[selected] += shading;
+  entries.set("word/document.xml", encode(cells.join("</w:tcPr>")
+    .replace('w:firstRow="1"', `w:firstRow="${enabled ? 1 : 0}"`)
+    .replace('w:val="0620"', `w:val="${enabled ? "0620" : "0600"}"`)));
+  entries.set("word/styles.xml", encode(new TextDecoder().decode(entries.get("word/styles.xml")!)
+    .replace('<w:shd w:val="clear" w:fill="EEEEEE"/>', base ? `<w:shd w:val="clear" w:fill="${base}"/>` : "")));
+  return createStoredZipArchive(Object.fromEntries(entries));
+}
+
+// The 16 absent/gray × firstRow off/on × omitted/nil/white/blue results were
+// recorded with @matbee/libreoffice-converter 2.7.2. Bare direct nil emits no
+// background property, leaving the inherited cell fill in place.
+for (const route of ["command", "file", "async", "sync"] as const)
+it(`preserves inherited cell fill for bare nil without moving glyphs (${route})`, async () => {
+  const control = (await convert(await cellShading("", false, ""), route)).getPage(0).evaluateDisplayList();
+  for (const [base, selected] of [["", 0], ["EEEEEE", 0], ["339966", 5]] as const)
+  for (const enabled of [false, true])
+  for (const [shading, direct] of [["", undefined], ['<w:shd w:val="nil"/>', undefined], ['<w:shd w:val="clear" w:fill="FFFFFF"/>', "FFFFFF"], ['<w:shd w:val="clear" w:fill="99CCFF"/>', "99CCFF"]] as const) {
+    const label = `${base || "plain"}/${enabled}/${shading || "omitted"}/cell ${selected}`;
+    const pdf = await convert(await cellShading(base, enabled, shading, selected), route);
+    assert.equal(pdf.pageCount, 1, label);
+    const page = pdf.getPage(0).evaluateDisplayList();
+    assert.deepEqual(page.glyphs, control.glyphs, `${label}: unchanged glyph geometry`);
+    assert.equal(page.glyphs.length, origins.length);
+    page.glyphs.forEach((glyph, index) => {
+      const [text, x, y] = origins[index]!;
+      assert.equal(glyph.unicode, text);
+      assert.equal(glyph.fontSize, 12);
+      assert.ok(Math.abs(glyph.matrix[4] - Number(x)) < 0.10001, `${label}: reference x`);
+      assert.ok(Math.abs(792 - glyph.baselineY - Number(y)) < 0.001, `${label}: reference y`);
+    });
+    for (let cell = 0; cell < 8; cell++) {
+      const x = 200 + cell % 2 * 120, y = 792 - (95 + Math.floor(cell / 2) * 30);
+      const path = page.paths.filter(path => path.fillColor && path.segments.some(segment => segment.kind === "rect" && x > segment.x && x < segment.x + segment.width && y > segment.y && y < segment.y + segment.height)).at(-1);
+      const expected = Number.parseInt(cell === selected && direct ? direct : enabled && cell < 2 ? "FFCC66" : base || "FFFFFF", 16);
+      assert.deepEqual(path?.fillColor ? Object.values(path.fillColor).map(n => Math.round(n * 255)) : [255, 255, 255],
+        [expected >> 16, expected >> 8 & 255, expected & 255], `${label}: cell ${cell} interior RGB`);
+    }
+  }
+});
+
+for (const route of ["command", "sync"] as const)
+it(`does not treat explicit nil color attributes as an absent property (${route})`, async () => {
+  for (const attribute of ['w:fill="auto"', 'w:fill=""', 'w:fill="FFFFFF"', 'w:color="auto"', 'w:color=""', 'w:color="99CCFF"', 'w:themeFill="accent1"']) {
+    const pdf = await convert(await cellShading("EEEEEE", true, `<w:shd w:val="nil" ${attribute}/>`), route);
+    const page = pdf.getPage(0).evaluateDisplayList();
+    assert.equal(page.paths.filter(path => path.fillColor).length, 7, attribute);
+    assert.ok(page.paths.every(path => !path.fillColor || path.segments.every(segment => segment.kind === "rect" && (segment.x >= 210 || segment.y + segment.height <= 690))), attribute);
+  }
+});
+
 for (const route of ["command", "file", "async", "sync"] as const)
 it(`selects first-row fills and header masks with unchanged geometry (${route})`, async () => {
   const plain = await convert(await fixture(cases[1]![0]), route);
@@ -120,7 +176,7 @@ for (const route of ["command", "sync"] as const) {
 for (const route of ["command", "file"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps conditional row fills bounded and atomic on ${failure} (${route})`, async t => {
-  const input = authored();
+  const input = await cellShading("EEEEEE", true, '<w:shd w:val="nil"/>');
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = new TextEncoder().encode("existing PDF");
   let painted = false, largestRead = 0, largestWrite = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;

@@ -61,7 +61,7 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "autoKerning" | "math" | "citationSize" | "footnoteReference" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
+export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
   // Buffered body output also uses this shaper for authored pair kerning.
   let needed = direction === "rtl" || styles.some(style => style.autoKerning);
   for (const char of text) if (char.codePointAt(0)! > 0x3000 && docxCircleFont(char.codePointAt(0)!) || isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
@@ -70,7 +70,7 @@ export function docxBidiText<T extends Pick<Style, "autoKerning" | "math" | "cit
   if (styles.length > 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
   const byteOffsets: number[] = [], indices = new Map<number, number>();
   let rendered = "";
-  const selected: {font?: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number; complexScript: boolean; baselineRise?: number; citationSize?: number}[] = [];
+  const selected: {font?: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number; complexScript: boolean; attached?: boolean; baselineRise?: number; citationSize?: number}[] = [];
   let byte = 0, styleIndex = 0;
   let previousHebrew = false, previousStyle: T | undefined;
   for (let i = 0; i < text.length;) {
@@ -97,7 +97,12 @@ export function docxBidiText<T extends Pick<Style, "autoKerning" | "math" | "cit
     const display = style?.smallCaps ? docxDisplayUppercase(char, style.turkishCase) : char;
     const bold = style?.bold ?? heading, italic = !!style?.italic;
     const previous = selected[rendered.length - 1];
-    const attached = isLatinMark(cp) && previous?.style === style ? previous : undefined;
+    // Paint properties belong to each source run, but a compatible Latin mark
+    // needs its base's shaping context and reduced small-caps size.
+    const attached = isLatinMark(cp) && previous &&
+      (["bold", "italic", "fontFamily", "size", "smallCaps", "turkishCase", "verticalAlign",
+        "horizontalScale", "characterSpacing", "autoKerning"] as const).every(key => previous.style?.[key] === style?.[key])
+      && sameRunBorder(previous.style?.border, style?.border) ? previous : undefined;
     const simple = attached?.font ?? (isLatinMark(cp) ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : complex && char === " " && style?.fontFamilyCs === "Noto Sans" ? docxEmbeddedFont("Regular", "Noto Sans") : complex || control(cp) ? docxEmbeddedFont(hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily) : docxPdfFont(display, bold, italic, style?.fontFamily));
     const font = typeof simple !== "string" ? simple : simple === "standard"
       ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : docxEmbeddedFont("Unicode", style?.fontFamily);
@@ -114,7 +119,7 @@ export function docxBidiText<T extends Pick<Style, "autoKerning" | "math" | "cit
     // Rendered capitals may expand; every rendered code unit keeps
     // its authored UTF-8 offset for style selection and line wrapping.
     indices.set(byte, rendered.length);
-    for (let j = 0; j < display.length; j++) {byteOffsets.push(byte); selected.push({font, style, size, skew, complexScript, ...(citation ? {citationSize: style!.citationSize!, baselineRise: citation.baselineRise} : {})});}
+    for (let j = 0; j < display.length; j++) {byteOffsets.push(byte); selected.push({font, style, size, skew, complexScript, attached: !!attached, ...(citation ? {citationSize: style!.citationSize!, baselineRise: citation.baselineRise} : {})});}
     rendered += display;
     if (rendered.length > 65536) throw new RangeError("Word PDF bidi paragraph working limit exceeded");
     byte += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4; i += char.length;
@@ -193,7 +198,7 @@ export function docxBidiText<T extends Pick<Style, "autoKerning" | "math" | "cit
       if (!font) throw new Error("Missing bidi text font");
       const level = style?.footnoteReference ? 0 : embedding.levels[start]!;
       let stop = start + 1;
-      while (stop < end && (style?.footnoteReference || embedding.levels[stop] === level) && selected[stop]!.font === font && selected[stop]!.style === style && selected[stop]!.size === size && selected[stop]!.skew === skew) stop++;
+      while (stop < end && (style?.footnoteReference || embedding.levels[stop] === level) && selected[stop]!.font === font && (selected[stop]!.style === style || selected[stop]!.attached) && selected[stop]!.size === size && selected[stop]!.skew === skew) stop++;
       let value = "";
       for (const char of text.slice(start, stop)) if (!control(char.codePointAt(0)!))
         value += level % 2 ? bidi.getMirroredCharacter(char) ?? char : char;
@@ -201,7 +206,9 @@ export function docxBidiText<T extends Pick<Style, "autoKerning" | "math" | "cit
       if (!engine) {engine = fontkit.create(font.bytes) as Font; metrics.set(font, engine);}
       // fontkit 1.1.1 implements these arguments but omits them from its declarations.
       const latinMarks = [...value].some(char => isLatinMark(char.codePointAt(0)!));
-      const shaped = (engine.layout as (text: string, features: {kern: false} | undefined, script: undefined, language: undefined, direction: "ltr" | "rtl") => GlyphRun)(latinMarks ? value.normalize("NFC") : value, style?.autoKerning ? undefined : {kern: false}, undefined, undefined, level % 2 ? "rtl" : "ltr");
+      // Composition cannot consume a mark owned by a different paint color.
+      const separatePaint = selected.slice(start, stop).some(item => item.style?.color !== style?.color);
+      const shaped = (engine.layout as (text: string, features: {kern?: false; ccmp?: false} | undefined, script: undefined, language: undefined, direction: "ltr" | "rtl") => GlyphRun)(latinMarks && !separatePaint ? value.normalize("NFC") : value, {...(style?.autoKerning ? {} : {kern: false as const}), ...(separatePaint ? {ccmp: false as const} : {})}, undefined, undefined, level % 2 ? "rtl" : "ltr");
       const scale = size / engine.unitsPerEm, widthScale = scale * (style?.horizontalScale ?? 100) / 100;
       let x = 0;
       const glyphs = shaped.glyphs.map((glyph, index): DocxShapedGlyph<T> => {
@@ -219,6 +226,7 @@ export function docxBidiText<T extends Pick<Style, "autoKerning" | "math" | "cit
       for (const glyph of level % 2 ? [...glyphs].reverse() : glyphs) {
         while (index < stop && control(text.codePointAt(index)!)) index++;
         glyph.index = index;
+        glyph.style = selected[index]!.style;
         const decomposed = glyph.unicode.normalize("NFD");
         const original = text.slice(index, index + decomposed.length);
         index += latinMarks && original.normalize("NFC") === glyph.unicode.normalize("NFC") ? original.length : glyph.unicode.length;

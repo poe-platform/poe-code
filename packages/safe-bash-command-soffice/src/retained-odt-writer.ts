@@ -178,11 +178,15 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     } finally { await iterator.return?.(); }
   };
   const story = async (parts: DocxStories<SofficeSnapshot>["header"]) => {
-    await append(masters, "<text:p>");
+    let paragraphOpen = false;
     for (const part of parts) {
+      if (!paragraphOpen && !("alignment" in part)) {
+        await append(masters, "<text:p>"); paragraphOpen = true;
+      }
       if ("alignment" in part) {
         const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${part.alignment}"/>`);
-        await append(masters, `</text:p><text:p text:style-name="${name}">`);
+        await append(masters, `${paragraphOpen ? "</text:p>" : ""}<text:p text:style-name="${name}">`);
+        paragraphOpen = true;
       } else if ("text" in part) {
         const name = await style("text", `<style:text-properties fo:font-weight="${part.bold ? "bold" : "normal"}" fo:font-style="${part.italic ? "italic" : "normal"}"${part.color ? ` fo:color="#${part.color}"` : ""}` +
           (part.size ? ` fo:font-size="${part.size}pt"` : "") +
@@ -199,7 +203,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await append(masters, "</table:table-row></table:table><text:p>");
       }
     }
-    await append(masters, "</text:p>");
+    await append(masters, paragraphOpen ? "</text:p>" : "<text:p/>");
   };
   const lists: {id: number; number: number; item: "list-item" | "list-header"}[] = [];
   const previousLists = new IntegerTable(storage);

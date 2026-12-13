@@ -38,6 +38,7 @@ for (const property of ["font", "size"] as const) for (const kind of ["header", 
   assert.deepEqual(input, original);
   const {styles, content, runs} = inspect(files.get("/source.odt")!);
   const story = styles.find(node => node.localName === kind)!;
+  assert.equal(story.children.filter(node => node.localName === "p").length, 1);
   assert.deepEqual(runs([...elements(story)]).map(run => [run.text, property === "font" ? run.family : run.size]), [["Story Ab12", property === "font" ? "Courier New" : "18pt"]]);
   assert.equal(content.filter(node => node.localName === "p").map(text).join(""), "BODY marker");
 });
@@ -103,7 +104,7 @@ for (const route of ["async", "file", "command"] as const) it(`preserves mixed h
       const story = [...elements(styles.find(node => node.localName === kind)!)];
       assert.deepEqual(runs(story).flatMap(run => Array.from(run.text, character => ({...run, text: character}))),
         cases.flatMap(([text, , family, size]) => Array.from(text, character => ({text: character, family, size, underline: "solid", strike: "solid", italic: "italic", bold: "bold", color: "#123456"}))));
-      assert.deepEqual(story.filter(node => node.localName === "p" && text(node)).map(text), [cases.map(([text]) => text).join(""), "11"]);
+      assert.deepEqual(story.filter(node => node.localName === "p").map(text), [cases.map(([text]) => text).join(""), "11"]);
       assert.equal(story.filter(node => node.localName === "page-number").length, 1);
       assert.equal(story.filter(node => node.localName === "page-count").length, 1);
     }

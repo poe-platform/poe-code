@@ -12978,7 +12978,7 @@ fn cmd_magick(
     let mut fuzz = 10.;
     let mut quality = 92.;
     let mut adjoin = true;
-    let mut output_depth = 8;
+    let mut output_depth = None;
     let mut output_msb = true;
     let mut info_format: Option<&str> = None;
     let (mut delay, mut repeat) = (None, None);
@@ -13738,7 +13738,7 @@ fn cmd_magick(
                         _ => return err_out("magick: unsupported endian\n", 1),
                     },
                     "-depth" => match value.parse::<u8>() {
-                        Ok(n @ (8 | 16)) => output_depth = n,
+                        Ok(n @ (8 | 16)) => output_depth = Some(n),
                         _ => return err_out("magick: unsupported output depth\n", 1),
                     },
                     _ => info_format = Some(value),
@@ -14134,13 +14134,13 @@ fn cmd_magick(
             if discard_output {
                 return Some(snapshots.publish(cwd, fs, budget));
             }
-            if split && images.frames.len() > 1 && matches!(dest.0, "rgb" | "rgba") && output_depth == 16 {
+            if split && images.frames.len() > 1 && matches!(dest.0, "rgb" | "rgba") && output_depth == Some(16) {
                 return Some(fail("16-bit split raw output is unsupported"));
             }
             if info || matches!(dest.0, "rgb" | "rgba") && !(split && images.frames.len() > 1) {
                 let mut output = Vec::new();
                 for scene in &images.frames {
-                    match magick_clahe::output(&scene.image, dest.0, output_depth, output_msb, info_format, limit.saturating_sub(output.len())) {
+                    match magick_clahe::output(&scene.image, dest.0, output_depth.unwrap_or(8), output_msb, info_format, limit.saturating_sub(output.len())) {
                         Ok(bytes) => output.extend(bytes),
                         Err(e) => return Some(fail(e)),
                     }
@@ -14217,6 +14217,14 @@ fn cmd_magick(
                 Err(e) => return Some(err_out(&format!("magick: {e}\n"), 1)),
             }
         };
+        // A validated PNG with no pixel/metadata edits needs no re-encoding.
+        // Keep its original samples instead of round-tripping through RGBA8;
+        // an explicit depth reduction still goes through the encoder below.
+        if dest.0 == "png" && ops.is_empty() && output_depth != Some(8)
+            && canvas.is_none() && png_pixels::still_format(&bytes) == Some("png") {
+            drop(image);
+            return Some(png_pixels::Raster::publish_bytes(bytes, dest.1, cwd, fs, budget));
+        }
         drop(bytes);
         if let Err(e) = transform(&mut image) {
             return Some(fail(e));
@@ -14236,7 +14244,7 @@ fn cmd_magick(
             );
         }
         if info || matches!(dest.0, "rgb" | "rgba") {
-            return Some(match magick_clahe::output(&image, dest.0, output_depth, output_msb, info_format, budget.limits.max_input_bytes) {
+            return Some(match magick_clahe::output(&image, dest.0, output_depth.unwrap_or(8), output_msb, info_format, budget.limits.max_input_bytes) {
                 Ok(bytes) => png_pixels::Raster::publish_bytes(&bytes, if dest.1.is_empty() { "-" } else { dest.1 }, cwd, fs, budget),
                 Err(e) => fail(e),
             });

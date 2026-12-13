@@ -10,10 +10,12 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { runNpm } from "./npm-command.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
+const { values } = parseArgs({ options: { tarball: { type: "string", multiple: true } } });
 
 function packPackage(relativeDir, packDir) {
   const result = JSON.parse(
@@ -86,7 +88,31 @@ function assertLockOmitsPrivateIdentities(projectDir, privateWorkspaceVersions) 
   }
 }
 
-function writeConsumerFixture(projectDir) {
+function install(projectDir, installer) {
+  writeFileSync(path.join(projectDir, ".npmrc"),
+    "registry=https://registry.npmjs.org/\n@poe-platform:registry=https://registry.npmjs.org/\n@poe-code:registry=https://registry.npmjs.org/\n");
+  const options = {
+    cwd: projectDir, stdio: "inherit",
+    env: {
+      PATH: process.env.PATH, TMPDIR: packDir,
+      NPM_CONFIG_REGISTRY: "https://registry.npmjs.org/",
+      NPM_CONFIG_USERCONFIG: path.join(packDir, "empty.npmrc"),
+      NPM_CONFIG_GLOBALCONFIG: path.join(packDir, "empty-global.npmrc"),
+      NPM_CONFIG_CACHE: path.join(projectDir, "lock-cache"),
+      BUN_INSTALL_CACHE_DIR: path.join(projectDir, "bun-cache")
+    }
+  };
+  if (installer === "npm") {
+    runNpm(["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"], options);
+    runNpm(["ci", "--cache", path.join(projectDir, "fresh-cache"), "--no-audit", "--no-fund"], options);
+  } else {
+    execFileSync("bun", ["install", "--lockfile-only", "--no-cache"], options);
+    execFileSync("bun", ["install", "--frozen-lockfile", "--no-cache"], options);
+  }
+  return options;
+}
+
+function writeConsumerFixture(projectDir, tarballs) {
   const rootManifest = JSON.parse(readFileSync(path.join(repoRoot, "package.json"), "utf8"));
   const nodeTypes = JSON.parse(readFileSync(path.join(repoRoot, "node_modules/@types/node/package.json"), "utf8"));
   const openApiDocument = {
@@ -123,7 +149,10 @@ function writeConsumerFixture(projectDir) {
 
   writeFileSync(
     path.join(projectDir, "package.json"),
-    JSON.stringify({ name: "toolcraft-consumer-smoke", private: true, type: "module", devDependencies: {
+    JSON.stringify({ name: "toolcraft-consumer-smoke", private: true, type: "module",
+      dependencies: Object.fromEntries(tarballs.map(tarball =>
+        [readTarJson(tarball, "package/package.json").name, `file:${tarball}`])),
+      devDependencies: {
       typescript: rootManifest.devDependencies.typescript,
       "@types/node": `https://registry.npmjs.org/@types/node/-/node-${nodeTypes.version}.tgz`
     } }, null, 2) +
@@ -153,46 +182,44 @@ function writeConsumerFixture(projectDir) {
   );
 }
 
-function runConsumerSmoke(projectDir, tarballs) {
-  runNpm(["install", ...tarballs], { cwd: projectDir, stdio: "inherit" });
-
-  execFileSync(
-    process.execPath,
-    [
-      "--permission",
-      "--allow-fs-read=" + projectDir,
-      "--input-type=module",
-      "--eval",
+function runConsumerSmoke(projectDir) {
+  for (const runtime of [process.execPath, "bun"]) {
+    execFileSync(
+      runtime,
       [
-        'await import("toolcraft");',
-        'const toolcraftCli = await import("toolcraft/cli");',
-        'if (typeof toolcraftCli.createCLICommandTreeSnapshot !== "function") throw new Error("Missing createCLICommandTreeSnapshot export.");',
-        'if (typeof toolcraftCli.renderErrorReport !== "function") throw new Error("Missing renderErrorReport export.");',
-        'const { loadToolcraftComposition } = await import("toolcraft/composition");',
-        "const composition = await loadToolcraftComposition();",
-        'if (composition.schemaVersion !== 1 || !composition.packages.some(({ name }) => name === "toolcraft")) throw new Error("Invalid Toolcraft composition manifest.");',
-        'await import("toolcraft/design");',
-        'const fileChanges = await import("toolcraft/file-changes");',
-        'if (typeof fileChanges.createFileChangeRenderers !== "function") throw new Error("Missing createFileChangeRenderers export.");',
-        'await import("toolcraft/agent-defs");',
-        'await import("toolcraft/agent-mcp-config");',
-        'await import("toolcraft/auth-store");',
-        'await import("toolcraft/config-mutations");',
-        'await import("toolcraft/frontmatter");',
-        'await import("toolcraft/http");',
-        'await import("toolcraft/http/hosted-oauth");',
-        'await import("toolcraft/mcp");',
-        'await import("toolcraft/mcp-proxy");',
-        'await import("toolcraft/process-runner");',
-        'await import("toolcraft/sdk");',
-        'const humanInLoop = await import("toolcraft/human-in-loop");',
-        'if (typeof humanInLoop.createHumanInLoop !== "function") throw new Error("Missing createHumanInLoop export.");',
-        'if (typeof humanInLoop.osascriptProvider !== "function") throw new Error("Missing osascriptProvider export.");',
-        'await import("toolcraft/tiny-mcp-client");'
-      ].join("\n")
-    ],
-    { cwd: projectDir, stdio: "inherit" }
-  );
+        ...(runtime === process.execPath ? ["--permission", "--allow-fs-read=" + projectDir, "--input-type=module"] : []),
+        "--eval",
+        [
+          'await import("toolcraft");',
+          'const toolcraftCli = await import("toolcraft/cli");',
+          'if (typeof toolcraftCli.createCLICommandTreeSnapshot !== "function") throw new Error("Missing createCLICommandTreeSnapshot export.");',
+          'if (typeof toolcraftCli.renderErrorReport !== "function") throw new Error("Missing renderErrorReport export.");',
+          'const { loadToolcraftComposition } = await import("toolcraft/composition");',
+          "const composition = await loadToolcraftComposition();",
+          'if (composition.schemaVersion !== 1 || !composition.packages.some(({ name }) => name === "toolcraft")) throw new Error("Invalid Toolcraft composition manifest.");',
+          'await import("toolcraft/design");',
+          'const fileChanges = await import("toolcraft/file-changes");',
+          'if (typeof fileChanges.createFileChangeRenderers !== "function") throw new Error("Missing createFileChangeRenderers export.");',
+          'await import("toolcraft/agent-defs");',
+          'await import("toolcraft/agent-mcp-config");',
+          'await import("toolcraft/auth-store");',
+          'await import("toolcraft/config-mutations");',
+          'await import("toolcraft/frontmatter");',
+          'await import("toolcraft/http");',
+          'await import("toolcraft/http/hosted-oauth");',
+          'await import("toolcraft/mcp");',
+          'await import("toolcraft/mcp-proxy");',
+          'await import("toolcraft/process-runner");',
+          'await import("toolcraft/sdk");',
+          'const humanInLoop = await import("toolcraft/human-in-loop");',
+          'if (typeof humanInLoop.createHumanInLoop !== "function") throw new Error("Missing createHumanInLoop export.");',
+          'if (typeof humanInLoop.osascriptProvider !== "function") throw new Error("Missing osascriptProvider export.");',
+          'await import("toolcraft/tiny-mcp-client");'
+        ].join("\n")
+      ],
+      { cwd: projectDir, stdio: "inherit" }
+    );
+  }
 
   const generatorPath = path.join(
     projectDir,
@@ -270,13 +297,8 @@ function runOptionalDependencySmoke(projectDir, toolcraftTarball, workspaceManif
     ) + "\n"
   );
 
-  runNpm(["install", "--package-lock-only"], {
-    cwd: projectDir,
-    stdio: "inherit"
-  });
-  rmSync(path.join(projectDir, "node_modules"), { recursive: true, force: true });
-  runNpm(["ci", "--ignore-scripts"], { cwd: projectDir, stdio: "inherit" });
-  runNpm(["ls", "--all"], { cwd: projectDir, stdio: "inherit" });
+  const options = install(projectDir, "npm");
+  runNpm(["ls", "--all"], options);
   assertLockOmitsPrivateIdentities(projectDir, privateWorkspaceVersions);
 
   execFileSync(
@@ -299,11 +321,18 @@ const consumerDir = mkdtempSync(path.join(outDir, "toolcraft-consumer-"));
 const optionalConsumerDir = mkdtempSync(path.join(outDir, "toolcraft-optional-consumer-"));
 
 try {
+  writeFileSync(path.join(packDir, "empty.npmrc"), "");
+  const archives = values.tarball
+    ? values.tarball.map(tarball => path.resolve(tarball))
+    : ["toolcraft", "toolcraft-schema", "toolcraft-openapi"].map(name => packPackage(`packages/${name}`, packDir));
+  const byName = new Map(archives.map(tarball => [readTarJson(tarball, "package/package.json").name, tarball]));
   const tarballs = {
-    agentKit: packPackage("packages/toolcraft", packDir),
-    agentKitSchema: packPackage("packages/toolcraft-schema", packDir),
-    agentKitOpenApi: packPackage("packages/toolcraft-openapi", packDir)
+    agentKit: byName.get("toolcraft"),
+    agentKitSchema: byName.get("toolcraft-schema"),
+    agentKitOpenApi: byName.get("toolcraft-openapi")
   };
+  assert(archives.length === 3 && Object.values(tarballs).every(Boolean),
+    "Expected exactly one tarball for toolcraft, toolcraft-schema and toolcraft-openapi.");
 
   const toolcraftPackageJson = readTarJson(tarballs.agentKit, "package/package.json");
   const toolcraftComposition = readTarJson(tarballs.agentKit, "package/composition.json");
@@ -441,11 +470,14 @@ try {
     );
   }
 
-  writeConsumerFixture(consumerDir);
-  // Install only what a real consumer installs. Adding the toolcraft-schema
-  // tarball here would hoist it top-level and mask phantom (undeclared)
-  // imports of it — exactly how the toolcraft-openapi breakage slipped through.
-  runConsumerSmoke(consumerDir, [tarballs.agentKit, tarballs.agentKitOpenApi]);
+  for (const installer of ["npm", "bun"]) {
+    const projectDir = path.join(consumerDir, installer);
+    mkdirSync(projectDir);
+    // A direct schema dependency would mask undeclared imports in OpenAPI.
+    writeConsumerFixture(projectDir, [tarballs.agentKit, tarballs.agentKitOpenApi]);
+    install(projectDir, installer);
+    runConsumerSmoke(projectDir);
+  }
   runOptionalDependencySmoke(optionalConsumerDir, tarballs.agentKit, workspaceManifests);
 
   console.log("toolcraft standalone publish smoke passed.");

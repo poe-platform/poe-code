@@ -124,10 +124,12 @@ export function docxBidiText<T extends Pick<Style, "math" | "footnoteReference" 
   for (let start = 0; start < text.length;) {
     signal.throwIfAborted();
     const level = embedding.levels[start]!;
-    let end = start, latin = false;
+    let end = start, latin = false, hebrew = false;
     while (end < text.length && embedding.levels[end] === level) {
       const type = bidi.getBidiCharTypeName(bidiText[end]!);
       if (type === "L") latin = true;
+      const cp = text.codePointAt(end)!;
+      if (cp >= 0x590 && cp <= 0x5ff) hebrew = true;
       end++;
     }
     for (let i = start; i < end; i++) {
@@ -138,12 +140,15 @@ export function docxBidiText<T extends Pick<Style, "math" | "footnoteReference" 
       const style = item.style;
       const trailing = char === " " && selected[i - 1]?.complexScript && style === selected[i - 1]?.style
         && (style?.fontFamilyCs === "DejaVu Sans" || style?.sizeCs !== undefined && style.sizeCs !== (style.size ?? (heading ? 18 : 11)));
+      // Neutral spaces inside a resolved RTL segment use its authored CTL face,
+      // including the logical space before Hebrew/Arabic. Keep omitted-font fallback.
+      const rtlSpace = char === " " && level % 2 === 1 && style?.fontFamilyCs === "DejaVu Sans";
       if (!item.font || item.complexScript || control(char.codePointAt(0)!)
-        || !(trailing || char !== " " && level > 0 && arabic && !latin)) continue;
-      item.font = docxEmbeddedFont(style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily);
+        || !(rtlSpace || trailing || char !== " " && level > 0 && arabic && !latin)) continue;
+      item.font = docxEmbeddedFont(rtlSpace && hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily);
       item.size = docxScript(style?.sizeCs ?? style?.size ?? (heading ? 18 : 11), style?.verticalAlign,
         style?.bold ?? heading, !!style?.italic, style?.fontFamily).size;
-      item.skew = style?.italicCs ? 0.3462535606 : 0;
+      item.skew = !(rtlSpace && hebrew) && style?.italicCs ? 0.3462535606 : 0;
       item.complexScript = true;
     }
     start = end;
@@ -195,6 +200,8 @@ export function docxBidiText<T extends Pick<Style, "math" | "footnoteReference" 
       // Apply fixed kerning to shaped glyphs, preserving ligatures and marks.
       // Writer omits the final RTL gap and offsets contracted RTL text from
       // its left edge. Negative gaps do not cross a script boundary.
+      // An embedded LTR portion returning to RTL also omits its final positive
+      // gap and reserves the contracted edge before the next RTL portion.
       let inset = level % 2 && glyphs.length ? -Math.min(0, tracking) : 0;
       let shift = inset;
       for (let i = 0; i < glyphs.length; i++) {
@@ -204,7 +211,7 @@ export function docxBidiText<T extends Pick<Style, "math" | "footnoteReference" 
         const next = glyphs[i + 1];
         const gap = next
           ? tracking < 0 && selected[glyph.index]!.complexScript !== selected[next.index]!.complexScript ? 0 : tracking
-          : level % 2 ? 0 : Math.max(0, tracking);
+          : level % 2 ? 0 : stop < end && embedding.levels[stop] === level - 1 ? -Math.min(0, tracking) : Math.max(0, tracking);
         glyph.advance += gap + inset;
         inset = 0;
         shift += gap;

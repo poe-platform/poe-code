@@ -8,6 +8,8 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import measurements from "./fixtures/docx-table-smallcaps/metrics.json" with {type: "json"};
 
+import localeMeasurements from "./fixtures/docx-table-turkish/metrics.json" with {type: "json"};
+
 type Route = "command" | "file" | "async" | "sync";
 async function convert(input: Uint8Array, route: Route) {
   const original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();
@@ -52,6 +54,20 @@ it(`preserves DOCX small caps ${sample.name} (${route})`, async () => {
   assert.equal(glyphs.slice(20).map(g => g.unicode).join(""), "Second body paragraph.");
 });
 
+for (const route of ["command", "file", "async", "sync"] as const)
+for (const sample of localeMeasurements.filter(sample => route === "command" || route === "sync" || sample.name === "direct"))
+it(`honors Turkish table small caps ${sample.name} (${route})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-turkish/${sample.name}.docx`, import.meta.url)));
+  const {glyphs} = await convert(input, route);
+  assert.equal(glyphs.slice(0, 20).map(g => g.unicode).join(""), sample.text);
+  for (const [index, glyph] of glyphs.slice(0, 20).entries()) {
+    assert.ok(Math.abs(glyph.fontSize - sample.sizes[index]!) < 0.001, `font size ${index}`);
+    assert.ok(Math.abs(glyph.matrix[4] - glyphs[0]!.matrix[4] - (sample.x[index]! - sample.x[0]!)) < 0.15, `advance ${index}`);
+    assert.equal(glyph.baselineY, glyphs[0]!.baselineY);
+  }
+  assert.equal(glyphs.slice(20).map(g => g.unicode).join(""), "Second body paragraph.");
+});
+
 const encode = (value: string) => new TextEncoder().encode(value);
 const run = (text: string, properties = "", size = 20) => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="${size * 2}"/>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 function table(paragraphs: string, width = 6000, direction = "") {
@@ -83,7 +99,7 @@ for (const route of ["command", "sync"] as const) it(`keeps lowercase-only parag
 for (const route of ["command", "file"] as const)
 for (const failure of ["none", "output limit", "cancellation", "storage", "cancel publication"] as const)
 it(`keeps table small-caps conversion bounded and atomic on ${failure} (${route})`, async t => {
-  const input = table(`<w:p>${run("Abc xyz", "<w:smallCaps/>", 24)}</w:p>`);
+  const input = table(`<w:p>${run("i ı I İ", '<w:smallCaps/><w:lang w:val="tr-TR"/>', 24)}</w:p>`);
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), previous = encode("existing PDF");
   let painted = false, opened = 0, largestRead = 0, largestWrite = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
@@ -129,7 +145,7 @@ it(`keeps table small-caps conversion bounded and atomic on ${failure} (${route}
     if (failure === "none") {
       assert.ok(opened > 0, "caller-owned spill storage used");
       const glyphs = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().glyphs;
-      assert.equal(glyphs.map(g => g.unicode).join(""), "ABC XYZNext");
+      assert.equal(glyphs.map(g => g.unicode).join(""), "İ I I İNext");
     } else assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
     assert.equal(scratch.size, 0, "temporary handles released");
     assert.ok(largestRead <= 16384 && largestWrite <= 16384, `bounded reads/writes: ${largestRead}/${largestWrite}`);
@@ -144,4 +160,27 @@ for (const route of ["command", "sync"] as const) it(`measures vertical table sm
   const explicit = await convert(table(`<w:p>${[...source].map(char => run(char.replaceAll("ß", "ẞ").toUpperCase(), "", char === char.toUpperCase() ? 20 : 16)).join("")}</w:p>`, 2400, "tbRl"), route);
   assert.deepEqual(actual.paths, explicit.paths, "cell height uses painted advances");
   assert.deepEqual(actual.glyphs.map(g => [g.unicode, g.fontSize, g.matrix]), explicit.glyphs.map(g => [g.unicode, g.fontSize, g.matrix]));
+});
+
+for (const route of ["command", "sync"] as const)
+for (const direction of ["", "tbRl"])
+it(`measures Turkish table small caps with source byte offsets (${route}, ${direction || "horizontal"})`, async () => {
+  const source = "i ı I İ ".repeat(8);
+  const actual = await convert(table(`<w:p>${run(source, '<w:smallCaps/><w:lang w:val="tr-TR"/>')}${run("Tail", "", 12)}</w:p>`, 1600, direction), route);
+  const explicit = await convert(table(`<w:p>${[...source].map(char => run(char === "i" ? "İ" : char.toUpperCase(), "", char === char.toUpperCase() ? 20 : 16)).join("")}${run("Tail", "", 12)}</w:p>`, 1600, direction), route);
+  assert.deepEqual(actual.paths, explicit.paths, "table geometry");
+  if (!direction) assert.ok(new Set(actual.glyphs.map(g => g.baselineY)).size > 2, "cell wraps");
+  const geometry = (glyphs: typeof actual.glyphs) => glyphs.map(g => [g.unicode, g.fontSize, g.matrix.map(value => Number(value.toFixed(6)))]);
+  assert.deepEqual(geometry(actual.glyphs), geometry(explicit.glyphs));
+});
+
+for (const route of ["command", "sync"] as const)
+it(`preserves table border, spacing and scaling with Turkish locale (${route})`, async () => {
+  const effects = '<w:smallCaps/><w:bdr w:val="single" w:sz="8" w:space="2" w:color="AA0000"/><w:spacing w:val="10"/><w:w w:val="80"/><w:shd w:fill="FFFF00"/>';
+  const outputs = [];
+  for (const language of ["en-US", "tr-TR"]) outputs.push(await convert(table(`<w:p>${run("i ı I İ", `${effects}<w:lang w:val="${language}"/>`)}${run("Tail", "", 12)}</w:p>`), route));
+  const [english, turkish] = outputs;
+  assert.equal(turkish!.glyphs.map(g => g.unicode).join(""), "İ I I İTailNext");
+  assert.deepEqual(turkish!.paths, english!.paths);
+  assert.deepEqual(turkish!.glyphs.map(g => [g.fontSize, g.matrix]), english!.glyphs.map(g => [g.fontSize, g.matrix]));
 });

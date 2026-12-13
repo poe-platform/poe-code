@@ -495,7 +495,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const active = next && next.start <= position ? next : undefined;
                 const count = Math.min(bytes.length - offset, (active ? active.start + active.length : next?.start ?? Infinity) - position);
                 for (const character of decoder.decode(bytes.subarray(offset, offset + count), {stream: true})) {
-                  const display = active?.smallCaps && !active.pageField ? docxDisplayUppercase(character) : character;
+                  const display = active?.smallCaps && !active.pageField ? docxDisplayUppercase(character, active.turkishCase) : character;
                   const size = (active?.size ?? 10) * (display !== character ? 0.8 : 1);
                   length += docxRunWidth(display, size, !!active?.bold, !!active?.italic, active?.fontFamily, false, active?.characterSpacing);
                 }
@@ -667,7 +667,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
             runBox = undefined;
           };
-          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxRunBorder, smallCaps = false, escapementSize?: number) => {
+          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxRunBorder, smallCaps = false, escapementSize?: number, turkishCase = false) => {
             const scale = horizontalScale / 100, originalSize = size;
             await pdf.append(`${horizontalScale} Tz\n`);
             let chunk = "";
@@ -777,7 +777,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 runX += math.width * docxMathSize;
                 await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               } else if (character !== "\n") {
-                const display = smallCaps ? docxDisplayUppercase(character) : character;
+                const display = smallCaps ? docxDisplayUppercase(character, turkishCase) : character;
                 const paintSize = originalSize * (display !== character ? 0.8 : 1);
                 if (paintSize !== size) { await flush(); size = paintSize; }
                 chunk += display;
@@ -822,7 +822,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               hasPageFields ||= !!active?.pageField;
               if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
               if (value) await pdf.append(`${active?.baselineRise ?? 0} Ts\n`);
-              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise, active?.shadow, active?.color, active?.emboss, active?.imprint, active?.border, active?.smallCaps && !active.pageField, active?.escapementSize);
+              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise, active?.shadow, active?.color, active?.emboss, active?.imprint, active?.border, active?.smallCaps && !active.pageField, active?.escapementSize, active?.turkishCase);
               offset += length; position += length;
             }
           }

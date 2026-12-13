@@ -535,8 +535,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           bytes[89] = fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
           bytes[90] = Number(Boolean(inherited & 16n) && !(inherited & 1n) && !reference);
-          // Body small caps keep source text and carry the language to measurement and paint.
-          if (!table && name === "t" && bytes[90] && await runProperties?.turkishCase.get(BigInt(run.name.start))) bytes[88] |= 128;
+          // Small caps keep source text and carry the language to measurement and paint.
+          if (name === "t" && bytes[90] && await runProperties?.turkishCase.get(BigInt(run.name.start))) bytes[88] |= 128;
           if (!reference && !math && !image && position !== undefined) {
             const runSize = size ?? (table ? 10 : heading ? 18 : 11);
             view.setFloat64(64, position);

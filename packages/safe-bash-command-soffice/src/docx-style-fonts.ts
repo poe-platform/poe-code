@@ -53,7 +53,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false) {
     }
     return size;
   };
-  return (paragraph: XmlElement, run: XmlElement, tableBold?: boolean) => {
+  return (paragraph: XmlElement, run: XmlElement, tableBold?: boolean, tableColor?: XmlElement) => {
     const paragraphStyle = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
     const properties = child(run, "rPr");
     const characterStyle = definitions.get(attribute(child(properties, "rStyle"), "val") ?? "");
@@ -81,7 +81,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false) {
     const fontFamilyCs = pdf ? attribute(child(properties, "rFonts"), "cs") ?? attribute(inheritedProperty(characterStyle, "rFonts", "cs"), "cs") ?? attribute(inheritedProperty(paragraphStyle, "rFonts", "cs"), "cs") ?? attribute(child(defaults, "rFonts"), "cs") ?? (complexLanguage?.toLowerCase() === "ar-sa" ? "Noto Sans" : undefined) : undefined;
     const complexSize = pdf ? child(properties, "szCs") ?? inheritedProperty(characterStyle, "szCs") ?? inheritedProperty(paragraphStyle, "szCs") ?? child(defaults, "szCs") : undefined;
     const sizeCs = complexSize ? docxRunSize(attribute(complexSize, "val") ?? "") : undefined;
-    const color = pdf ? child(properties, "color") ?? inheritedProperty(characterStyle, "color") ?? inheritedProperty(paragraphStyle, "color") ?? child(defaults, "color") : undefined;
+    const color = pdf ? child(properties, "color") ?? inheritedProperty(characterStyle, "color") ?? inheritedProperty(paragraphStyle, "color") ?? tableColor ?? child(defaults, "color") : undefined;
     const border = pdf ? child(properties, "bdr") ?? inheritedProperty(characterStyle, "bdr") ?? inheritedProperty(paragraphStyle, "bdr") ?? child(defaults, "bdr") : undefined;
     const shading = pdf ? child(properties, "shd") ?? inheritedProperty(characterStyle, "shd") ?? inheritedProperty(paragraphStyle, "shd") ?? child(defaults, "shd") : undefined;
     const shadingKind = attribute(shading, "val") ?? "clear";

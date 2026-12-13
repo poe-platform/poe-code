@@ -1,3 +1,4 @@
+import { docxRunColor } from "./docx-color.js";
 import { docxCellDirection } from "./docx-cell-direction.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
@@ -9,6 +10,7 @@ import { docxHorizontalBand, docxTableLook, docxVerticalBand } from "./docx-tabl
 import { docxShading } from "./docx-shading.js";
 
 export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, settings?: OfficeXml) {
+  const colors = new IntegerTable(storage);
   const directions = new IntegerTable(storage), bidiVisuals = new IntegerTable(storage);
   const borders = new IntegerTable(storage), bolds = new IntegerTable(storage);
   const alignments = new IntegerTable(storage);
@@ -73,6 +75,13 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     }
     return undefined;
   };
+  const runColor = async (owner: OfficeXml, element: OfficeElement) => {
+    for await (const group of owner.elements(element.open + 1, element.end, ["rPr", "tblStylePr"])) {
+      if (await owner.name(group.name) !== "rPr") continue;
+      for await (const color of owner.elements(group.open + 1, group.end, ["color"], true)) return color;
+    }
+    return undefined;
+  };
   const shadingFill = async (owner: OfficeXml, shading: OfficeElement) => {
     let themed = false;
     for (const name of ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"])
@@ -131,16 +140,21 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     let {indent, alignment, margin, border, borders: tableBorders, top, bottom, right, firstRow, lastRow, bidiVisual, look, firstColumn, lastColumn} = await properties(xml, table);
     const bands: (OfficeElement | undefined)[] = [], columnBands: (OfficeElement | undefined)[] = [];
     let bold: boolean | undefined, firstRowBold: boolean | undefined;
+    let color: OfficeElement | undefined, firstRowColor: OfficeElement | undefined;
     let fill: OfficeElement | undefined, firstRowShading: OfficeElement | undefined, lastRowShading: OfficeElement | undefined, firstColumnShading: OfficeElement | undefined, lastColumnShading: OfficeElement | undefined, resolvedDirection = false;
     for (let visited = 0; style && styles; visited++) {
       context.signal.throwIfAborted();
       if (visited >= count) throw new Error("Invalid DOCX style inheritance cycle");
+      color ??= await runColor(styles, style);
       fill ??= await shading(styles, style);
       bold ??= await boldProperty(styles, style);
       for await (const conditional of styles.elements(style.open + 1, style.end, ["tblStylePr"])) {
         const type = await value(styles, conditional, "type");
         if (type === "firstRow") firstRowBold ??= await boldProperty(styles, conditional);
-        if (type === "firstRow") firstRowShading ??= await shading(styles, conditional);
+        if (type === "firstRow") {
+          firstRowColor ??= await runColor(styles, conditional);
+          firstRowShading ??= await shading(styles, conditional);
+        }
         if (type === "lastRow") lastRowShading ??= await shading(styles, conditional);
         if (type === "firstCol") firstColumnShading ??= await shading(styles, conditional);
         if (type === "lastCol") lastColumnShading ??= await shading(styles, conditional);
@@ -172,7 +186,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       style = await lookup(styles, style, "basedOn");
     }
     if (fill && styles) await fills.set(BigInt(table.first), await shadingFill(styles, fill));
-    if ((bold !== undefined || firstRowBold !== undefined || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length) && styles) {
+    if ((color || firstRowColor || bold !== undefined || firstRowBold !== undefined || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length) && styles) {
       const rows = xml.elements(table.open + 1, table.end, ["tr"]);
       const bandFills: bigint[] = [], columnFills: bigint[] = [];
       let index = 0, firstRowFill: bigint | undefined, firstColumnFill: bigint | undefined, lastColumnFill: bigint | undefined;
@@ -190,6 +204,16 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
           for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p", "tbl"])) {
             if (await xml.name(paragraph.name) === "p") await bolds.set(BigInt(paragraph.name.start), selectedBold ? 2n : 1n);
           }
+        const selectedColor = (index === 0 ? firstRow : header) ? firstRowColor ?? color : color;
+        if (selectedColor) {
+          let themed = false;
+          for (const name of ["themeColor", "themeTint", "themeShade"])
+            if (await styles.attribute(selectedColor, name)) themed = true;
+          const paint = BigInt(parseInt(docxRunColor(await value(styles, selectedColor, "val"), themed)!, 16) + 1);
+          for await (const paragraph of xml.elements(row.open + 1, row.end, ["p", "tbl"], true)) {
+            if (await xml.name(paragraph.name) === "p") await colors.set(BigInt(paragraph.name.start), paint);
+          }
+        }
         const band = docxHorizontalBand(look ?? 0x4a0, index, !!next.done, header);
         if (index > 0 && next.done && lastRow && lastRowShading) {
           await fills.set(BigInt(row.first), await shadingFill(styles, lastRowShading));
@@ -257,5 +281,5 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       await indents.set(BigInt(table.first), BigInt(await storage.append(bytes)));
     }
   }
-  return {bolds, fills, indents, alignments, borders, cellMargins, directions, bidiVisuals};
+  return {bolds, colors, fills, indents, alignments, borders, cellMargins, directions, bidiVisuals};
 }

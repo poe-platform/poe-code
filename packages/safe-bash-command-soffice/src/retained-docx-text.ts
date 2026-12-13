@@ -1492,7 +1492,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context, lists);
             tableProperties = await retainDocxTableProperties(xml, owner, storage, context, settings);
             outlineLevels = await retainDocxOutline(xml, owner, storage, context);
-            runProperties = await retainDocxRunProperties(xml, owner, storage, context, !!documentBlocks, tableProperties?.bolds);
+            runProperties = await retainDocxRunProperties(xml, owner, storage, context, !!documentBlocks, tableProperties?.bolds, tableProperties.colors);
             fonts = await retainDocxFonts(xml, owner, storage, context, theme, lists);
           }
           for await (const style of owner.elements(0, owner.count, ["style"])) {

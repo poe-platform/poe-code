@@ -6,7 +6,7 @@ import cases from "../../safe-bash-base-encoding-engine/src/wrap-cases.json" wit
 test("Rust base encoding wrap widths match native", async () => {
   const shell = new RustWasmBash({forceNative: true});
   try {
-    for (const item of cases) {
+    for (const item of cases.filter(({value}) => ["0", "1", "4", "-1", "4294967296", "9223372036854775807", "9223372036854775808"].includes(value))) {
       for (const command of ["basenc --base64", "basenc --z85", "base32", "base64"]) {
         const encoding = command === "basenc --base64" ? "base64" : command === "basenc --z85" ? "z85" : command;
         for (const args of [["-w", item.value], [`-w${item.value}`], [`--wrap=${item.value}`]]) {

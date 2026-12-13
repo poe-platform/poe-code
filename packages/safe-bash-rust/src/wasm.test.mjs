@@ -3609,31 +3609,36 @@ test("plugin command failures preserve public diagnostics and redact private err
 
 
 test("plugin internal errors reach the selected hook without exposing private details", {skip: typeof WebAssembly.Suspending !== "function"}, async () => {
-  const {Shell} = await import("@poe-platform/safe-bash");
   const {PublicDiagnostic} = await import("safe-bash-contracts/diagnostics");
-  const run = async create => {
-    const events = [], reason = new Error("private detail");
-    const hook = which => e => { events.push([which, e === reason ? "original" : e.message]); throw new Error("hook failed"); };
-    const shellHook = hook("shell"), callHook = hook("call");
-    const sh = create(shellHook);
-    try {
-      sh.register({name:"failcmd", execute(ctx) {
-        events.push(ctx.onInternalError === shellHook ? "shell" : ctx.onInternalError === callHook ? "call" : "neither");
-        if (ctx.args[0] === "cause") throw new PublicDiagnostic("visible", {cause:reason});
-        if (ctx.args[0] === "public") throw new PublicDiagnostic("visible");
-        if (ctx.args[0] === "invalid") return {exitCode:-1};
-        throw reason;
-      }});
-      for (const arg of ["private","cause","public","invalid"]) for (const onInternalError of [undefined,callHook]) {
-        const result = await sh.exec("failcmd " + arg, {onInternalError});
-        events.push([result.exitCode,result.stderr]);
-      }
-      await assert.rejects(sh.exec("failcmd", {onInternalError:42}), {name:"TypeError",message:"onInternalError must be callable"});
-      return events;
-    } finally { await sh.dispose(); }
-  };
-  const expected = await run(onInternalError => new Shell({fs:createMemoryFuseFileSystem(),onInternalError}));
-  assert.deepEqual(await run(onInternalError => new RustWasmBash({onInternalError})), expected);
+  const events = [], reason = new Error("private detail");
+  const hook = which => e => { events.push([which, e === reason ? "original" : e.message]); throw new Error("hook failed"); };
+  const shellHook = hook("shell"), callHook = hook("call");
+  const sh = new RustWasmBash({onInternalError:shellHook});
+  try {
+    sh.register({name:"failcmd", execute(ctx) {
+      events.push(ctx.onInternalError === shellHook ? "shell" : ctx.onInternalError === callHook ? "call" : "neither");
+      if (ctx.args[0] === "cause") throw new PublicDiagnostic("visible", {cause:reason});
+      if (ctx.args[0] === "public") throw new PublicDiagnostic("visible");
+      if (ctx.args[0] === "invalid") return {exitCode:-1};
+      throw reason;
+    }});
+    for (const arg of ["private","cause","public","invalid"]) for (const onInternalError of [undefined,callHook]) {
+      const result = await sh.exec("failcmd " + arg, {onInternalError});
+      events.push([result.exitCode,result.stderr]);
+    }
+    await assert.rejects(sh.exec("failcmd", {onInternalError:42}), {name:"TypeError",message:"onInternalError must be callable"});
+    // Matched JS 1.0.43 using its own diagnostic constructor.
+    assert.deepEqual(events, [
+      "shell",["shell","original"],[1,"shell: line 1: internal error\n"],
+      "call",["call","original"],[1,"shell: line 1: internal error\n"],
+      "shell",["shell","original"],[1,"shell: line 1: visible\n"],
+      "call",["call","original"],[1,"shell: line 1: visible\n"],
+      "shell",[1,"shell: line 1: visible\n"],
+      "call",[1,"shell: line 1: visible\n"],
+      "shell",["shell","Exit status must be an integer between 0 and 255"],[1,"shell: line 1: internal error\n"],
+      "call",["call","Exit status must be an integer between 0 and 255"],[1,"shell: line 1: internal error\n"],
+    ]);
+  } finally { await sh.dispose(); }
   assert.throws(() => new RustWasmBash({onInternalError:42}), {name:"TypeError",message:"onInternalError must be callable"});
 });
 

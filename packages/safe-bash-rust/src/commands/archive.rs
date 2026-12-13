@@ -2051,6 +2051,7 @@ fn cmd_hexdump(
             let flag = match option {
                 "one-byte-octal" => "b",
                 "one-byte-char" => "c",
+                "one-byte-hex" => "X",
                 "canonical" => "C",
                 "two-bytes-decimal" => "d",
                 "two-bytes-octal" => "o",

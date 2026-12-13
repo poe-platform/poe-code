@@ -1743,7 +1743,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   }
               }
               let colSpan = 1;
-              const inheritedFill = await tableProperties?.fills.get(BigInt(block.first));
+              const inheritedFill = await tableProperties?.fills.get(BigInt(row.first)) ?? await tableProperties?.fills.get(BigInt(block.first));
               let fill = inheritedFill ? (Number(inheritedFill) - 1).toString(16).padStart(6, "0") : undefined;
               const inheritedDirection = await tableProperties?.directions.get(BigInt(block.first));
               let direction: "tbRl" | "btLr" | undefined = inheritedDirection === 1n ? "tbRl" : inheritedDirection === 2n ? "btLr" : undefined;

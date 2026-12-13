@@ -32,6 +32,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     };
     resolveBorders(properties);
     let fill: string | undefined, resolvedFill = false;
+    let firstRowShading: XmlElement | undefined, look = child(properties, "tblLook");
     let direction: XmlElement | undefined;
     let style = definitions.get(attribute(child(child(table, "tblPr"), "tblStyle"), "val") ?? "") ?? fallback;
     for (let visited = 0; style; visited++) {
@@ -40,9 +41,11 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       const shading = child(child(style, "tcPr"), "shd");
       if (!resolvedFill && shading) { fill = docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
         ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "cell"); resolvedFill = true; }
+      firstRowShading ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "tcPr"), "shd");
       indentation ??= child(child(style, "tblPr"), "tblInd");
       alignment ??= attribute(child(child(style, "tblPr"), "jc"), "val");
       const inherited = child(style, "tblPr");
+      look ??= child(inherited, "tblLook");
       resolveBorders(inherited);
       margin ??= child(child(inherited, "tblCellMar"), "start") ?? child(child(inherited, "tblCellMar"), "left");
       right ??= child(child(inherited, "tblCellMar"), "end") ?? child(child(inherited, "tblCellMar"), "right");
@@ -51,13 +54,22 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       bottom ??= child(child(inherited, "tblCellMar"), "bottom");
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
     }
+    const flag = attribute(look, "firstRow");
+    const firstRow = flag === undefined ? (Number.parseInt(attribute(look, "val") ?? "0", 16) & 0x20) !== 0 : ["1", "true", "on"].includes(flag);
+    const rows = table.children.filter(child => child.localName === "tr");
+    const fills = rows.map((row, index) => {
+      const header = child(child(row, "trPr"), "tblHeader");
+      const selected = index === 0 ? firstRow : index < rows.length - 1 && header && [undefined, "1", "true", "on"].includes(attribute(header, "val"));
+      return selected && firstRowShading ? docxShading(attribute(firstRowShading, "val"), attribute(firstRowShading, "fill"), attribute(firstRowShading, "color"),
+        ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(firstRowShading, name) !== undefined), "cell") : fill;
+    });
     const cell = child(child(table, "tr"), "tc");
     const cellBorders = child(child(cell, "tcPr"), "tcBorders");
     border = child(cellBorders, "start") ?? child(cellBorders, "left") ?? border;
     // Writer defaults the table border distance to 0.19 cm when no margin is authored.
     const halfBorder = border ? (docxTableBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"))?.width ?? 0) / 2 : 0;
     const offset = compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(docxCellMargin(attribute(margin, "w"), 190 * 72 / 2540), halfBorder) : halfBorder;
-    return {fill, borders, direction: attribute(direction, "val"), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
+    return {fills, borders, direction: attribute(direction, "val"), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
       indent: alignment === "center" || alignment === "right" || alignment === "end" ? 0 : docxTableIndent(attribute(indentation, "w"), attribute(indentation, "type")) + offset};
   };
 }

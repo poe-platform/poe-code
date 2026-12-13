@@ -13228,7 +13228,7 @@ fn cmd_fold(
                 true
             };
             let mut emit_line = |line: &[u8]| emit(line) && emit(b"\n");
-            let mut consume = |unit_slice: &[u8], cp: u32, valid: bool, direct: bool| {
+            let mut consume = |unit_slice: &[u8], cp: u32, valid: bool| {
                 if cp == 10 {
                     if !emit_line(&line_buf) {
                         return false;
@@ -13236,13 +13236,6 @@ fn cmd_fold(
                     line_buf.clear();
                     col = 0;
                     last_blank = None;
-                    return true;
-                }
-                // The original admits a direct ASCII NUL as one column when it
-                // fits. On overflow, or when drained by the decoder, it uses wcwidth.
-                if cp == 0 && direct && col < width {
-                    col += 1;
-                    line_buf.push(0);
                     return true;
                 }
                 while adjust_col(col, cp, unit_slice.len(), valid) > width && !line_buf.is_empty() {
@@ -13257,11 +13250,7 @@ fn cmd_fold(
                         while roff < line_buf.len() {
                             let (rcp, rulen, rvalid) =
                                 decode_fold_unit(&line_buf[roff..], utf8, true).unwrap();
-                            col = if rcp == 0 {
-                                col + 1
-                            } else {
-                                adjust_col(col, rcp, rulen, rvalid)
-                            };
+                            col = adjust_col(col, rcp, rulen, rvalid);
                             roff += rulen;
                             if rcp == 32 || rcp == 9 {
                                 last_blank = Some(roff);
@@ -13289,7 +13278,6 @@ fn cmd_fold(
                         std::slice::from_ref(byte),
                         u32::from(*byte),
                         byte.is_ascii(),
-                        true,
                     ) {
                         return false;
                     }
@@ -13302,7 +13290,7 @@ fn cmd_fold(
                     else {
                         break;
                     };
-                    if !consume(&pending[..used], cp, valid, false) {
+                    if !consume(&pending[..used], cp, valid) {
                         return false;
                     }
                     pending.copy_within(used..len, 0);
@@ -13311,7 +13299,7 @@ fn cmd_fold(
             }
             if eof {
                 for byte in &pending[..len] {
-                    if !consume(std::slice::from_ref(byte), u32::from(*byte), false, false) {
+                    if !consume(std::slice::from_ref(byte), u32::from(*byte), false) {
                         return false;
                     }
                 }
@@ -25098,7 +25086,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             crate::vfs::stream_string_to_bytes(&result.stdout),
-            b"x\x01\nx\nx\0\nxx\nxx\0\nx\n\xe1\x81\0\nx\nx\xc2\x85\nx\n"
+            b"x\x01\nx\nx\0x\nx\nxx\0\nx\n\xe1\x81\0\nx\nx\xc2\x85\nx\n"
         );
     }
 

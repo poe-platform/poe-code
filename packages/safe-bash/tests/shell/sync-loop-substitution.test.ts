@@ -112,9 +112,9 @@ for (const [name, values, command] of [
         const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...basicCommands(), ...streamCommands()]) });
         try {
           const result = await shell.exec(source);
-          if (name.startsWith("printf")) {
-            // macOS Bash 3.2 differs from modern printf for zero-padded strings
-            // and partially converted numbers. Compare with ordinary execution.
+          if (name === "printf invalid integer") {
+            // Partially converted numbers use different diagnostics from Bash.
+            // Compare those diagnostics with ordinary execution.
             const reference = await shell.exec(`out=""; ${values.split(" ").map(value => `p='${value}'; ${assignment.replace("COMMAND", command + suffix)}`).join("; ")}; printf '[%s]\\n' "$out"`);
             assert.equal(result.stdout, reference.stdout);
             assert.equal(result.stderr, reference.stderr);

@@ -8,6 +8,7 @@ import type {FootnoteLine} from "./docx-footnotes.js";
 import type {RetainedTextBlocks, RetainedImage} from "./retained-blocks.js";
 import type {SofficeSnapshot} from "./retained-input.js";
 import type {DocxStories} from "./docx-stories.js";
+import {docxMarginNames} from "./docx-page-size.js";
 
 const mime = "application/vnd.oasis.opendocument.text";
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"';
@@ -238,19 +239,21 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       lists.push({id: list.id, number: list.number, item});
     }
   };
-  let breakBefore = false, bodyStarted = false;
+  let breakBefore = false, bodyStarted = false, pendingMaster = "";
+  let previousMargins: DocxStories["margins"] | undefined;
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
     if (await document.endnoteSeparator(snapshot, block) !== undefined) continue;
     const page = await document.pageSizeAt(snapshot, block);
-    const changed = !bodyStarted;
-    if (block === 0) {
-      const stories = document.stories, margins = stories?.margins ?? {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36};
-      await append(styles, `<style:page-layout style:name="Layout"><style:page-layout-properties fo:page-width="${page.width}pt" fo:page-height="${page.height}pt" fo:margin-top="${stories?.header.length ? margins.header : margins.top}pt" fo:margin-bottom="${stories?.footer.length ? margins.footer : margins.bottom}pt" fo:margin-left="${margins.left}pt" fo:margin-right="${margins.right}pt"/>`);
+    const stories = document.stories, margins = page.margins ?? stories?.margins ?? {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36};
+    if (!previousMargins || docxMarginNames.some(name => margins[name] !== previousMargins![name])) {
+      previousMargins = margins;
+      pendingMaster = `Page${block}`;
+      await append(styles, `<style:page-layout style:name="Layout${block}"><style:page-layout-properties fo:page-width="${page.width}pt" fo:page-height="${page.height}pt" fo:margin-top="${stories?.header.length ? margins.header : margins.top}pt" fo:margin-bottom="${stories?.footer.length ? margins.footer : margins.bottom}pt" fo:margin-left="${margins.left}pt" fo:margin-right="${margins.right}pt"/>`);
       if (stories?.header.length) await append(styles, `<style:header-style><style:header-footer-properties fo:min-height="${Math.max(0, margins.top - margins.header)}pt"/></style:header-style>`);
       if (stories?.footer.length) await append(styles, `<style:footer-style><style:header-footer-properties fo:min-height="${Math.max(0, margins.bottom - margins.footer)}pt"/></style:footer-style>`);
       await append(styles, "</style:page-layout>");
-      await append(masters, '<style:master-page style:name="Page" style:page-layout-name="Layout">');
+      await append(masters, `<style:master-page style:name="${pendingMaster}" style:page-layout-name="Layout${block}">`);
       if (stories) {
         const variants = [["", stories], ["-left", stories.even], ["-first", stories.titlePage ? stories.first : undefined]] as const;
         // ODT shares footer enablement across variants. An empty first-page
@@ -271,9 +274,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       // hard breaks need an empty paragraph to keep the otherwise empty page.
       if (pageBreak !== "before" && (breakBefore || !bodyStarted)) {
         await closeLists(0);
-        const name = await style("paragraph", `<style:paragraph-properties${breakBefore ? ' fo:break-before="page"' : ""}/>`, changed ? "Page" : "");
+        const name = await style("paragraph", `<style:paragraph-properties${breakBefore ? ' fo:break-before="page"' : ""}/>`, pendingMaster);
         await append(body, `<text:p text:style-name="${name}"/>`);
-        bodyStarted = true;
+        bodyStarted = true; pendingMaster = "";
       }
       breakBefore = true;
       await yieldTurn(signal);
@@ -286,7 +289,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     if (table) {
       const width = table.columnWidths?.reduce((total, width) => total + width, 0);
       const leftBorder = resolveDocxTableBorder(table.borders?.left, table.rows ? (await table.cellBorders?.(0, 0))?.left : undefined);
-      const tableStyle = await style("table", `<style:table-properties table:align="${table.alignment ?? "left"}"${breakBefore ? ' fo:break-before="page"' : ""}${leftBorder ? ` fo:margin-left="${leftBorder.width / 2}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, changed ? "Page" : "");
+      const tableStyle = await style("table", `<style:table-properties table:align="${table.alignment ?? "left"}"${breakBefore ? ' fo:break-before="page"' : ""}${leftBorder ? ` fo:margin-left="${leftBorder.width / 2}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, pendingMaster);
       await append(body, `<table:table table:name="Table${block}" table:style-name="${tableStyle}">`);
       for (let column = 0; column < table.columns; column++) {
         const width = table.columnWidths?.[column];
@@ -354,19 +357,19 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         (fill ? ` fo:background-color="#${fill}"` : "") + (line ? line.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${line.rule === "exact" ? `${line.line / 20}pt` : `${line.line / 240 * 100}%`}"` : "") +
         (await document.keepNext(snapshot, block) ? ' fo:keep-with-next="always"' : "") + (await document.keepLines(snapshot, block) ? ' fo:keep-together="always"' : "") +
         (breakBefore ? ' fo:break-before="page"' : "");
-      const paragraphStyle = await style("paragraph", `<style:paragraph-properties ${properties}/>`, changed ? "Page" : "");
+      const paragraphStyle = await style("paragraph", `<style:paragraph-properties ${properties}/>`, pendingMaster);
       const outline = await document.outline(snapshot, block), tag = outline ? "text:h" : "text:p";
       await append(body, `<${tag} text:style-name="${paragraphStyle}"${outline ? ` text:outline-level="${outline.level}"` : ""}>`);
       if (image) await picture(body, image);
       else await styledText(body, document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block), list?.prefixBytes);
       await append(body, `</${tag}>`);
     }
-    breakBefore = false; bodyStarted = true;
+    breakBefore = false; bodyStarted = true; pendingMaster = "";
     await yieldTurn(signal);
   }
   await closeLists(0);
   if (breakBefore) {
-    const name = await style("paragraph", '<style:paragraph-properties fo:break-before="page"/>');
+    const name = await style("paragraph", '<style:paragraph-properties fo:break-before="page"/>', pendingMaster);
     await append(body, `<text:p text:style-name="${name}"/>`);
   }
   const bodySpan = await body.finish(), masterSpan = await masters.finish(), styleSpan = await styles.finish();

@@ -150,7 +150,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const paint = await attribute(owner, property, "color");
       const themed = !!(await attribute(owner, property, "themeColor") || await attribute(owner, property, "themeTint") || await attribute(owner, property, "themeShade"));
       const color = kind ? docxRunUnderlineColor(paint ? await small(owner.text(paint)) : undefined, themed) : undefined;
-      return {kind: BigInt(kind === 4 ? 3 : kind), color: color === undefined ? 0n : BigInt(parseInt(color, 16) + 1)};
+      return {kind: BigInt(kind), color: color === undefined ? 0n : BigInt(parseInt(color, 16) + 1)};
     };
     const verticalAlign = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
       const property = pdf && await child(owner, properties, "vertAlign");
@@ -161,8 +161,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     };
     // Low five bits hold flags, the next eleven hold half-point size, bit 16
     // holds automatic kerning, bits 17–41 hold RGB + 1, bit 42 holds strike, bits 43–47
-    // hold the highlight palette index + 1, bits 48–49 hold the underline kind (3 encodes wave),
-    // bits 50–51 hold ordinary vertical alignment, and bits 52–61 hold horizontal scale percent.
+    // hold the highlight palette index + 1, bits 48–51 hold underline + 5 * vertical alignment
+    // (five underline kinds, three alignments), and bits 52–61 hold horizontal scale percent.
     // Bits 62 and 63 hold outline and emboss, independent of size, spacing and scale.
     const paint = async (owner: RetainedXmlDocument, property: RetainedXmlNode, active: bigint) => {
       const value = await attribute(owner, property, "val");
@@ -206,9 +206,9 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (value && await enabled(definitions, value)) defaults |= bit;
       }
       defaults |= (await horizontalScale(definitions, properties) ?? 0n) << 52n;
-      defaults |= (await verticalAlign(definitions, properties) ?? 0n) << 50n;
+      defaults |= ((await verticalAlign(definitions, properties) ?? 0n) * 5n) << 48n;
       const defaultUnderline = await underline(definitions, properties);
-      defaults |= (defaultUnderline?.kind ?? 0n) << 48n;
+      defaults += (defaultUnderline?.kind ?? 0n) << 48n;
       defaultUnderlineColor = defaultUnderline?.color ?? 0n;
       if (await kerning(definitions, properties)) defaults |= 65536n;
       const color = pdf && await child(definitions, properties, "color");
@@ -276,9 +276,9 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         style = await lookup(definitions, await child(definitions, style, "basedOn"));
       }
       if (inheritedScale !== undefined) active = (active & ~(1023n << 52n)) | (inheritedScale << 52n);
-      if (inheritedAlignment !== undefined) active = (active & ~(3n << 50n)) | (inheritedAlignment << 50n);
+      if (inheritedAlignment !== undefined) active = (active & ~(15n << 48n)) | (((active >> 48n & 15n) % 5n + inheritedAlignment * 5n) << 48n);
       if (inheritedUnderline !== undefined) {
-        active = (active & ~(3n << 48n)) | (inheritedUnderline.kind << 48n);
+        active = (active & ~(15n << 48n)) | (((active >> 48n & 15n) / 5n * 5n + inheritedUnderline.kind) << 48n);
         activeUnderlineColor = inheritedUnderline.color;
       }
       if (inheritedKerning !== undefined) active = inheritedKerning ? active | 65536n : active & ~65536n;
@@ -333,12 +333,12 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const directScale = await horizontalScale(document, properties);
         if (directScale !== undefined) active = (active & ~(1023n << 52n)) | (directScale << 52n);
         const directAlignment = await verticalAlign(document, properties);
-        if (directAlignment !== undefined) active = (active & ~(3n << 50n)) | (directAlignment << 50n);
+        if (directAlignment !== undefined) active = (active & ~(15n << 48n)) | (((active >> 48n & 15n) % 5n + directAlignment * 5n) << 48n);
         const directKerning = await kerning(document, properties);
         if (directKerning !== undefined) active = directKerning ? active | 65536n : active & ~65536n;
         const directUnderline = await underline(document, properties);
         if (directUnderline !== undefined) {
-          active = (active & ~(3n << 48n)) | (directUnderline.kind << 48n);
+          active = (active & ~(15n << 48n)) | (((active >> 48n & 15n) / 5n * 5n + directUnderline.kind) << 48n);
           activeUnderlineColor = directUnderline.color;
         }
         const directSize = await size(document, properties);

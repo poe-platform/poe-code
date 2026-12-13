@@ -1233,12 +1233,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           for (const [left, right] of waveUnderlineRanges(run.text, value => docxRunWidth(value, layoutSize ?? size, !!run.bold, !!run.italic, family, run.autoKerning) * scale))
             page.drawPath([...docxWaveUnderline(x + left, x + right, baseline, size, !!run.bold, !!run.italic, family)], {stroke: underlineStroke, strokeWidth: 0.05});
         } else if ("underline" in run && run.underline) {
-          const single = run.underline === 2 ? undefined : docxSingleUnderline(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
-          const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
-          for (const offset of metrics.offsets) {
-            const y = baseline + offset;
-            page.drawLine({x1: x, x2: x + ("tabWidth" in run ? run.tabWidth ?? width : width), y1: y, y2: y, stroke: underlineStroke, strokeWidth: metrics.width});
-          }
+          const single = run.underline === 2 ? undefined : docxSingleUnderline(size, !!run.bold, !!run.italic, family);
+          const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!run.bold, !!run.italic, family);
+          const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, layoutSize ?? size, !!run.bold, !!run.italic, family, run.autoKerning) * scale + value.length * spacing) : [[0, "tabWidth" in run ? run.tabWidth ?? width : width]];
+          for (const [left, right] of ranges) for (const offset of metrics.offsets) page.drawLine({x1: x + left!, x2: x + right!, y1: baseline + offset, y2: baseline + offset, stroke: underlineStroke, strokeWidth: metrics.width});
         }
       }
     }
@@ -1924,7 +1922,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     if (segment.text.endsWith("\u00a0")) finishWave();
                   }
                   const doubleUnderline = active?.underline === 2 ? docxDoubleUnderline(segment.size, bold, italic, active.fontFamily) : undefined;
-                  for (const offset of doubleUnderline?.offsets ?? (active?.underline && active.underline !== 4 ? [underline ? -underline.offset : segment.size * (active.underlineOffset ?? -0.1)] : [])) page.drawLine({x1: x, x2: x + advance, y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(Number.parseInt(underlinePaint.slice(0, 2), 16) / 255, Number.parseInt(underlinePaint.slice(2, 4), 16) / 255, Number.parseInt(underlinePaint.slice(4, 6), 16) / 255) : color, strokeWidth: underline?.width ?? doubleUnderline?.width ?? segment.size * 0.05});
+                  for (const offset of doubleUnderline?.offsets ?? (active?.underline && active.underline !== 4 ? [underline ? -underline.offset : segment.size * (active.underlineOffset ?? -0.1)] : [])) for (const [left, right] of active?.underline === 3 ? wordUnderlineRanges(segment.text, value => (!block.pagePosition && active.verticalAlign ? docxFitWidth(value, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(value, segment.size)) * (active.horizontalScale ?? 100) / 100) : [[0, advance]]) page.drawLine({x1: x + left!, x2: x + right!, y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(Number.parseInt(underlinePaint.slice(0, 2), 16) / 255, Number.parseInt(underlinePaint.slice(2, 4), 16) / 255, Number.parseInt(underlinePaint.slice(4, 6), 16) / 255) : color, strokeWidth: underline?.width ?? doubleUnderline?.width ?? segment.size * 0.05});
                   const doubleStrike = active?.strike === "double" ? docxDoubleStrike(segment.size, bold, italic, active.fontFamily) : undefined;
                   const strike = active?.fontStrike ? docxFontStrike(segment.size, bold, italic, active.fontFamily) : active?.strike === true ? docxSingleStrike(segment.size, bold, italic, active.fontFamily) : undefined;
                   for (const offset of doubleStrike?.offsets ?? (active?.strike ? [segment.size * 0.3] : [])) {

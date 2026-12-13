@@ -116,3 +116,28 @@ for (const api of ["sync", "async", "command"]) for (const version of [1, 2]) {
     }
   });
 }
+
+for (const api of ["sync", "async", "command"]) for (const mode of ["on", "off", "below-threshold"]) {
+  it(`${api} v1 JSON retains physical stream lengths with externalization ${mode}`, async () => {
+    const args = mode === "off" ? [] : ["--externalize-inline-images", `--ii-min-bytes=${mode === "on" ? 1 : 1024}`];
+    const { json } = await report(api, [...args, "--json=1", "--json-stream-data=inline"]);
+    const { json: raw } = await report(api, [...args, "--json=2", "--json-stream-data=inline", "--decode-level=none"]);
+    const { json: info } = await report(api, [...args, "--json=1", "--json-key=objectinfo"]);
+    const page = json.pages[0];
+    for (const ref of [...page.contents, ...page.images.map((image: { object: string }) => image.object)]) {
+      const stream = raw.qpdf[1][`obj:${ref}`].stream;
+      const length = Buffer.from(stream.data, "base64").length;
+      assert.ok(length > 0);
+      assert.equal(json.objects[ref]["/Length"], length);
+      assert.equal(json.objectinfo[ref].stream.length, length);
+      assert.equal(info.objectinfo[ref].stream.length, length);
+      assert.equal(stream.dict["/Length"], undefined);
+    }
+    if (mode === "on") {
+      assert.equal(json.objects[page.contents[0]]["/Filter"], "/FlateDecode");
+      const image = json.objects[page.images[0].object];
+      assert.equal(image["/Filter"], undefined);
+      assert.equal(image["/Length"], 2);
+    }
+  });
+}

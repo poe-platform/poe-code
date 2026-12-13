@@ -4,7 +4,7 @@ import { qpdfJsonField } from "./json-acroform.js";
 import { qpdfJsonOutlines } from "./json-outlines.js";
 import { qpdfJsonPage } from "./json-pages.js";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { PdfError, PdfFileSource, PdfMutableObjectStore, PdfStagedOutputs, cosArray, cosNull, cosString, decodePdfString, dictDelete, dictGet, dictSet, type PdfCosDict, type PdfIndexStorage, type PdfRetainedDocument } from "@poe-code/pdf-ast";
+import { PdfError, PdfFileSource, PdfMutableObjectStore, PdfStagedOutputs, cosArray, cosName, cosNull, cosNumber, cosString, decodePdfString, dictDelete, dictGet, dictSet, type PdfCosDict, type PdfIndexStorage, type PdfRetainedDocument } from "@poe-code/pdf-ast";
 import { retainedAttachments } from "./attachments.js";
 import { qpdfObjectOrder } from "./object-order.js";
 import { base64Parts, cosJson, jsonChunks, jsonRecord, type JsonValue } from "./json-output.js";
@@ -50,7 +50,11 @@ export async function createQpdfJson(sourceDocument: PdfRetainedDocument, docume
     for await (const object of objects()) {
       signal.throwIfAborted(); if (!selected(object.objectNumber, object.generationNumber)) continue;
       if (options.jsonVersion === 1) {
-        yield [`${object.objectNumber} ${object.generationNumber} R`, cosJson(object.value, storage, signal, 1)];
+        // Edited streams retain encoded ranges even before a writer adds /Length.
+        const value = object.stream && object.value.kind === "dict" && !dictGet(object.value, "Length")
+          ? { ...object.value, entries: [...object.value.entries, { key: cosName("Length"), value: cosNumber(object.stream.end - object.stream.start) }] }
+          : object.value;
+        yield [`${object.objectNumber} ${object.generationNumber} R`, cosJson(value, storage, signal, 1)];
         continue;
       }
       let value: JsonValue;
@@ -101,7 +105,7 @@ export async function createQpdfJson(sourceDocument: PdfRetainedDocument, docume
       const filter = dict && (await document.lookup(dictGet(dict, "Filter")))?.value, length = dict && (await document.lookup(dictGet(dict, "Length")))?.value;
       yield [`${object.objectNumber} ${object.generationNumber} R`, jsonRecord({ stream: jsonRecord({
         filter: filter ? cosJson(filter, storage, signal) : null, is: Boolean(dict),
-        length: length ? cosJson(length, storage, signal) : null
+        length: length ? cosJson(length, storage, signal) : object.stream ? object.stream.end - object.stream.start : null
       }) })];
     }
   }

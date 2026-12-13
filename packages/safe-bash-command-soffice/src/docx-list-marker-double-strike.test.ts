@@ -161,6 +161,8 @@ for (const route of ["command", "sync"] as const) it(`resolves single and double
     ["<w:dstrike/>", '<w:dstrike w:val="0"/>', 0],
     ["<w:dstrike/>", '<w:dstrike w:val="false"/><w:strike/>', 1],
     ["<w:strike/>", '<w:dstrike w:val="off"/>', 1],
+    ["<w:strike/>", '<w:dstrike w:val="0"/>', 1],
+    ["<w:strike/>", '<w:dstrike w:val="false"/>', 1],
     ["<w:strike/>", "<w:dstrike/>", 2],
     ["<w:dstrike/>", '<w:strike w:val="0"/>', 2],
     ["", '<w:strike/><w:dstrike w:val="0"/>', 1],

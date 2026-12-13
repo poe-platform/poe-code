@@ -117,7 +117,7 @@ export async function* readStoredOperations(
 ): AsyncGenerator<PdfPaintOperation> {
   if (!Number.isSafeInteger(source.count) || source.count < 0)
     throw new RangeError("Invalid capture count");
-  let position = source.position, yieldedAt = -Infinity, yieldedAfter = 0;
+  let position = source.position, yieldedAt = performance.now(), yieldedAfter = 0;
   for (let record = 0; record < source.count; ) {
     if (record - yieldedAfter >= 256 && (record - yieldedAfter + ENTRIES > 4096 || performance.now() - yieldedAt >= 8)) {
       await new Promise<void>(resolve => setTimeout(resolve, 0));

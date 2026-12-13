@@ -291,7 +291,8 @@ it("allows timer cancellation while every indexed paint is outside the window", 
     async read(at, n) { return bytes.subarray(at, at + n); }
   };
   const writer = new StoredOperationsWriter(storage);
-  for (let i = 0; i < 512; i++) await writer.append({ kind: "path", value: {
+  // Exhaust the hard work budget even when every index block is culled quickly.
+  for (let i = 0; i < 4096; i++) await writer.append({ kind: "path", value: {
     segments: [{ kind: "rect", x: 100, y: 100, width: 2, height: 2 }],
     fillColor: { r: 0, g: 0, b: 0 }, strokeWidth: 0
   } });

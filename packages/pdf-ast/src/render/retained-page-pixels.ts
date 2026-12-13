@@ -63,7 +63,7 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
   async function* pixels(): AsyncGenerator<Uint8Array, void, void> {
     let failed = false;
     async function* bands() {
-      let work = 0;
+      let work = 0, yieldedAt = performance.now(), yieldedAfter = 0;
       const samplerCache: RetainedImageSamplerCache = {};
       const paints = options.imageStorage ? new StoredOperationsWriter(options.imageStorage, signal) : undefined;
       if (paints) for await (const event of page.evaluateSteps(shared, { ...options, chunkBytes, ...(options.splashImageSampling ? { imageRasterScale: scaleX } : {}) })) {
@@ -79,7 +79,12 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
             } });
           } else await paints.append(operation);
         }
-        if (++work % 256 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+        // Resolved storage promises do not let timers run. Check elapsed time
+        // every 256 events, with a hard work bound even on coarse clocks.
+        if (++work % 256 === 0 && (work - yieldedAfter >= 4096 || performance.now() - yieldedAt >= 8)) {
+          await new Promise<void>(resolve => setTimeout(resolve, 0));
+          yieldedAt = performance.now(); yieldedAfter = work;
+        }
         signal?.throwIfAborted();
       }
       const stored = paints?.snapshot();

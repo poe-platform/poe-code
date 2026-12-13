@@ -2,15 +2,19 @@ import { workerdBundle } from "./workerd-bundle.fixture.js";
 import {fileURLToPath} from "node:url";
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
-import {expect, it} from "vitest";
+import {beforeAll, expect, it} from "vitest";
 
-it.each(["plain", "rtf", "odt"])("reads RTF through external R2 pages into %s", async to => {
+let bundled: Awaited<ReturnType<typeof build>>;
+beforeAll(async () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
-  const bundled = await build({stdin: {resolveDir: root, contents: `
+  bundled = await build({stdin: {resolveDir: root, contents: `
     export {convertToOutput} from "./packages/safe-bash-command-pandoc/dist/index.js";
     export {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "@poe-code/safe-fs/core";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent"});
+});
+
+it.each(["plain", "rtf", "odt"])("reads RTF through external R2 pages into %s", async to => {
   const prefix = String.raw`{\rtf1\ansi `, suffix = String.raw`{\b bold}\par end{\pict\pngblip 89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b550000000d494441547801010200fdff008000820081c36e25e00000000049454e44ae426082}}`;
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundled, `
     export default {async fetch(request, env) {

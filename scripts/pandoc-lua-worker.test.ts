@@ -2,17 +2,21 @@ import { workerdBundle } from "./workerd-bundle.fixture.js";
 import {fileURLToPath} from "node:url";
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
-import {expect,it} from "vitest";
+import {beforeAll, expect, it} from "vitest";
 
-it.each(["json", "rtf"])("runs shipped %s Lua SDK with caller R2 pages and no Node compatibility",async from=>{
-  const input = from === "rtf" ? String.raw`{\rtf1 hello}` : JSON.stringify({"pandoc-api-version":[1,23,1,2],meta:{},blocks:[{t:"Para",c:[{t:"Str",c:"hello"}]}]});
+let bundle: Awaited<ReturnType<typeof build>>;
+beforeAll(async () => {
   const root=fileURLToPath(new URL("../",import.meta.url));
-  const bundle=await build({stdin:{resolveDir:root,contents:`
+  bundle=await build({stdin:{resolveDir:root,contents:`
     export {convertToOutput,createLuaFilterCapability} from "./packages/safe-bash-command-pandoc/dist/index.js";
     export {createPandocCommand} from "./packages/safe-bash-command-pandoc/dist/command.js";
     export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory} from "@poe-code/safe-fs/core";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `},bundle:true,platform:"browser",conditions:["workerd"],format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture",write:false,logLevel:"silent"});
+});
+
+it.each(["json", "rtf"])("runs shipped %s Lua SDK with caller R2 pages and no Node compatibility",async from=>{
+  const input = from === "rtf" ? String.raw`{\rtf1 hello}` : JSON.stringify({"pandoc-api-version":[1,23,1,2],meta:{},blocks:[{t:"Para",c:[{t:"Str",c:"hello"}]}]});
   const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,r2Buckets:["PAGES"],...workerdBundle(bundle, `
     export default {async fetch(request,env){
       const namespace=api.createMemoryFuseFileSystem();await api.mkdirFusePath(namespace,'/spill');

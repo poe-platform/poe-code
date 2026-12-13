@@ -2,7 +2,7 @@ import { workerdBundle } from "./workerd-bundle.fixture.js";
 import {fileURLToPath} from "node:url";
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
-import {expect, it} from "vitest";
+import {beforeAll, expect, it} from "vitest";
 // Authored PNG: a stored DEFLATE block containing one gray scanline, not a fixture.
 function png(width = 1, height = 1): Uint8Array {
   const u32 = (n: number) => [n >>> 24, n >>> 16 & 255, n >>> 8 & 255, n & 255];
@@ -25,15 +25,19 @@ function jpeg(progressive = false): Uint8Array {
     ...(progressive ? [...segment(218,[1,1,0,0,0,0]),0x7f,...segment(218,[1,1,0,1,63,0]),0x7f] : [...segment(218, [1,1,0,0,63,0]), 0x3f]),255,217]);
 }
 
-it.each(["png", "jpeg", "progressive"])("retains streamed %s pictures in R2 under workerd", async format => {
-  const bytes = format === "png" ? png() : jpeg(format === "progressive");
-  const input = {"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "CodeBlock", c: [["",[],[]], "x".repeat(65536)]}, {t: "Para", c: [{t: "Image", c: [["",[],[]], [], ["picture", ""]]}]}]};
+let bundled: Awaited<ReturnType<typeof build>>;
+beforeAll(async () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
-  const bundled = await build({stdin: {resolveDir: root, contents: `
+  bundled = await build({stdin: {resolveDir: root, contents: `
     export {convertToOutput} from "./packages/safe-bash-command-pandoc/dist/index.js";
     export {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "@poe-code/safe-fs/core";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent"});
+});
+
+it.each(["png", "jpeg", "progressive"])("retains streamed %s pictures in R2 under workerd", async format => {
+  const bytes = format === "png" ? png() : jpeg(format === "progressive");
+  const input = {"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "CodeBlock", c: [["",[],[]], "x".repeat(65536)]}, {t: "Para", c: [{t: "Image", c: [["",[],[]], [], ["picture", ""]]}]}]};
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundled, `
     export default {async fetch(request, env) {
       const mode = new URL(request.url).pathname.slice(1), namespace = api.createMemoryFuseFileSystem();

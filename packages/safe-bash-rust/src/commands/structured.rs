@@ -17893,7 +17893,9 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                 size = data.len().div_ceil(ch).max(1);
             }
             let dir_path = resolve_posix_path(cwd, &out_dir);
-            let _ = mkdir_operand_directory(fs, budget, &dir_path);
+            if let Err(error) = mkdir_operand_directory(fs, budget, &dir_path) {
+                return err_out(&format!("xan: cannot create output directory '{out_dir}': {error}\n"), 1);
+            }
             let mut start = 0usize;
             while start < data.len().max(1) {
                 let label = if chunks_opt.is_some() {
@@ -17907,7 +17909,9 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                 for r in &data[start..(start + size).min(data.len())] {
                     chunk_out.push_str(&format_csv_row(r, ','));
                 }
-                let _ = write_operand(fs, budget, &fpath, chunk_out.as_bytes(), FuseCreateFlag::Write);
+                if let Err(error) = write_operand(fs, budget, &fpath, chunk_out.as_bytes(), FuseCreateFlag::Write) {
+                    return err_out(&format!("xan: cannot write output file '{fpath}': {error}\n"), 1);
+                }
                 start += size;
                 if data.is_empty() {
                     break;

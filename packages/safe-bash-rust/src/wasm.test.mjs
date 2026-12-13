@@ -12716,44 +12716,93 @@ test("qpdf prunes unused resources and follows names in patterns, forms and anno
 
 test("qpdf externalizes inline images above the size threshold without splitting binary data",async()=>{
   const {PdfDocument,cosDict,dictGet,dictSet}=await import("@poe-code/pdf-ast");
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {qpdfCommands}=await import("@poe-platform/safe-bash/commands/qpdf");
   const d=PdfDocument.create(),a=d.addPage(),b=d.addPage();
   a.setRawContentStream(Buffer.concat([Buffer.from("q BI /W 8 /H 1 /BPC 8 /CS /G ID "),Buffer.from([0,32,69,73,32,1,2,3]),Buffer.from(" EI Q\nBI /F /AHx /W 1 /H 1 ID 00> EI")]));
   dictSet(b.dict,"Contents",dictGet(a.dict,"Contents"));dictSet(a.getResourcesDict(),"XObject",cosDict({ImExt1:cosDict({})}));
-  const input=d.save(),fs=createMemoryFuseFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":input}});
-  try{
-    await writeFuseFile(fs, "/in",input);
-    for(const flags of ["--ii-min-bytes=-0tail","--ii-min-bytes=\ufeff1","--ii-min-bytes=\u00851","--ii-min-bytes=1 --ii-min-bytes="+"9".repeat(310),"--ii-min-bytes=9007199254740991","--ii-min-bytes=3","--ii-min-bytes=8 --remove-unreferenced-resources","--ii-min-bytes=1 --stream-data=uncompress --normalize-content=n","--ii-min-bytes=2 --qdf --split-pages",""]){
-      const cmd="qpdf in --externalize-inline-images "+flags+" out.pdf";
-      for(const sh of [js,rs]){const r=await sh.exec(cmd);assert.equal(r.exitCode,0,cmd+": "+r.stderr);}
-      for(const path of flags.includes("--split-pages")?["/out-1.pdf","/out-2.pdf"]:["/out.pdf"]){
-        const e=await readFuseFile(fs, path),r=await readFuseFile(rs.fs, path);
-        assert.deepEqual(await qpdfDocumentGraph(r),await qpdfDocumentGraph(e),cmd);
+  const input=d.save(),rs=new RustWasmBash({cwd:"/",forceNative:true,files:{"/in":input}});
+  const pixels=Buffer.from([0,32,69,73,32,1,2,3]);
+  try {
+    for(const [flags,count] of [
+      ["--ii-min-bytes=-0tail",2],["--ii-min-bytes=\ufeff1",2],["--ii-min-bytes=\u00851",0],
+      ["--ii-min-bytes=1 --ii-min-bytes="+"9".repeat(310),2],["--ii-min-bytes=9007199254740991",0],
+      ["--ii-min-bytes=3",2],["--ii-min-bytes=8 --remove-unreferenced-resources",1],
+      ["--ii-min-bytes=1 --stream-data=uncompress --normalize-content=n",2],["--ii-min-bytes=2 --qdf --split-pages",2],["",0],
+    ]) {
+      const cmd="qpdf in --externalize-inline-images "+flags+" out.pdf",result=await rs.exec(cmd);
+      assert.deepEqual([result.exitCode,result.stdout,result.stderr],[0,"",""],cmd);
+      for(const path of flags.includes("--split-pages")?["/out-1.pdf","/out-2.pdf"]:["/out.pdf"]) {
+        const output=PdfDocument.load(await readFuseFile(rs.fs,path));
+        assert.equal(output.getPageCount(),flags.includes("--split-pages")?1:2,cmd);
+        for(const page of output.getPages()) {
+          assert.deepEqual(page.getMediaBox(),[0,0,612,792]);
+          const resources=output.cos.resolveDict(dictGet(page.getResourcesDict(),"XObject"));
+          const images=(resources?.entries??[]).map(({key,value})=>[key.decoded,output.cos.resolve(value)]).filter(([,image])=>image?.kind==="stream");
+          assert.equal(images.length,count,cmd);
+          const content=Buffer.from(page.getRawContentStream());
+          if(count===0)assert.deepEqual(content,Buffer.from(d.getPage(0).getRawContentStream()),cmd);
+          else {
+            assert.equal(content.toString().split("BI").length-1,count===1?1:0,cmd);
+            for(const [name,image] of images) {
+              assert.ok(content.includes(Buffer.from("/"+name+" Do")),cmd);
+              const width=dictGet(image.dict,"Width").value;
+              assert.equal(dictGet(image.dict,"Subtype").decoded,"Image");
+              assert.equal(dictGet(image.dict,"Height").value,1);
+              assert.deepEqual(Buffer.from(output.cos.decodeStream(image)),width===8?pixels:Buffer.from([0]),cmd);
+              if(width===8) {
+                assert.equal(dictGet(image.dict,"BitsPerComponent").value,8);
+                assert.equal(dictGet(image.dict,"ColorSpace").decoded,"DeviceGray");
+              } else assert.equal(width,1);
+            }
+          }
+        }
+      }
+      assert.deepEqual(await readFuseFile(rs.fs,"/in"),input,cmd);
+    }
+    for(const flags of ["out.pdf","--json","--show-pages"]) {
+      const before=await readFuseFile(rs.fs,"/out.pdf"),result=await rs.exec("qpdf in --externalize-inline-images --ii-min-bytes=9007199254740992 "+flags);
+      if(flags==="--show-pages") {
+        // Inspection does not apply a requested content transformation.
+        const listing=d.getPages().map((page,i)=>`page ${i+1}: ${page.ref.objectNumber} 0 R\n  content:\n    ${dictGet(a.dict,"Contents").objectNumber} 0 R\n`).join("");
+        assert.deepEqual([result.exitCode,result.stdout,result.stderr],[0,listing,""]);
+      } else assert.deepEqual([result.exitCode,result.stdout,result.stderr],[2,"","qpdf: invalid inline-image minimum size\n"]);
+      assert.deepEqual(await readFuseFile(rs.fs,"/out.pdf"),before);
+    }
+    const raw=await rs.exec("qpdf in --externalize-inline-images --ii-min-bytes=1 --json=2 --json-stream-data=inline --decode-level=none");
+    assert.deepEqual([raw.exitCode,raw.stderr],[0,""]);
+    const encoded=JSON.parse(raw.stdout).qpdf[1];
+    for(const flags of ["--json=1 --json-stream-data=inline","--json=2 --json-stream-data=file --json-stream-prefix=p-"]) {
+      const result=await rs.exec("qpdf in --externalize-inline-images --ii-min-bytes=1 "+flags);
+      assert.deepEqual([result.exitCode,result.stderr],[0,""]);
+      const report=JSON.parse(result.stdout),v1=report.version===1;
+      assert.equal(report.version,flags.includes("--json=1")?1:2);
+      assert.equal(report.pages.length,2);
+      for(const page of report.pages) {
+        assert.equal(page.contents.length,1);
+        assert.equal(page.images.length,2);
+        assert.deepEqual(page.images.map(image=>[image.width,image.height]),[[8,1],[1,1]]);
+        const objects=v1?report.objects:report.qpdf[1];
+        const dict=v1?objects[page.object]:objects["obj:"+page.object].value;
+        assert.equal(dict["/Contents"],page.contents[0]);
+        for(const image of page.images)assert.equal(dict["/Resources"]["/XObject"][image.name],image.object);
+        for(const ref of [...page.contents,...page.images.map(image=>image.object)]) {
+          if(v1) {
+            // Native QPDF v1 retains physical lengths even when stream data is decoded.
+            const length=Buffer.from(encoded["obj:"+ref].stream.data,"base64").length;
+            assert.equal(objects[ref]["/Length"],length);
+            assert.equal(report.objectinfo[ref].stream.length,length);
+          } else {
+            const stream=objects["obj:"+ref].stream;
+            assert.ok(stream.datafile.startsWith("p--"),"native qpdf inserts a separator after the prefix");
+            const data=Buffer.from(await readFuseFile(rs.fs,"/"+stream.datafile));
+            const image=page.images.find(image=>image.object===ref);
+            if(image)assert.deepEqual(data,image.width===8?pixels:Buffer.from([0]));
+            else for(const image of page.images)assert.ok(data.includes(Buffer.from(image.name+" Do")));
+          }
+        }
       }
     }
-    for(const flags of ["out.pdf","--json","--show-pages"]){
-      const cmd="qpdf in --externalize-inline-images --ii-min-bytes=9007199254740992 "+flags;
-      const before=await readFuseFile(rs.fs, "/out.pdf");
-      const e=await js.exec(cmd),r=await rs.exec(cmd);
-      assert.deepEqual([r.exitCode,r.stderr,r.stdout],[e.exitCode,e.stderr,e.stdout],cmd);
-      assert.deepEqual(await readFuseFile(rs.fs, "/out.pdf"),before);
-    }
-    for(const flags of ["--json=1 --json-stream-data=inline","--json=2 --json-stream-data=file --json-stream-prefix=p-"]){
-      const cmd="qpdf in --externalize-inline-images --ii-min-bytes=1 "+flags;
-      const e=await js.exec(cmd),r=await rs.exec(cmd);assert.equal(r.exitCode,e.exitCode,r.stderr);
-      const expected=JSON.parse(e.stdout),actual=JSON.parse(r.stdout);
-      if(flags.includes("=file"))for(const object of Object.values(expected.qpdf[1])) {
-        const name=object.stream?.datafile;
-        if(!name)continue;
-        // Native qpdf inserts a separator after the caller's stream prefix.
-        const nativeName=name.replace("p-","p--");
-        assert.deepEqual(await readFuseFile(rs.fs,"/"+nativeName),await readFuseFile(fs,"/"+name));
-        object.stream.datafile=nativeName;
-      }
-      assert.deepEqual(actual,expected,cmd);
-    }
-  }finally{await rs.dispose();}
+    assert.equal(rs._companion,null);
+  } finally {await rs.dispose();}
 });
 
 

@@ -1,0 +1,350 @@
+{
+  "plain": [
+    [
+      "Alpha beta gamma",
+      95.5,
+      83.25,
+      12.0
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      97.05,
+      12.0
+    ],
+    [
+      "Alpha beta gamma",
+      215.5,
+      83.25,
+      12.0
+    ],
+    [
+      "delta epsilon zeta",
+      215.5,
+      97.05,
+      12.0
+    ],
+    [
+      "Alpha beta gamma",
+      95.5,
+      183.25,
+      12.0
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      197.05,
+      12.0
+    ],
+    [
+      "Alpha beta gamma",
+      215.5,
+      183.25,
+      12.0
+    ],
+    [
+      "delta epsilon zeta",
+      215.5,
+      197.05,
+      12.0
+    ]
+  ],
+  "whole": [
+    [
+      "Alpha beta",
+      95.5,
+      83.25,
+      12.0
+    ],
+    [
+      "gamma delta",
+      95.5,
+      97.05,
+      12.0
+    ],
+    [
+      "epsilon zeta",
+      95.5,
+      110.85,
+      12.0
+    ],
+    [
+      "Alpha beta",
+      215.5,
+      83.25,
+      12.0
+    ],
+    [
+      "gamma delta",
+      215.5,
+      97.05,
+      12.0
+    ],
+    [
+      "epsilon zeta",
+      215.5,
+      110.85,
+      12.0
+    ],
+    [
+      "Alpha beta",
+      95.5,
+      183.25,
+      12.0
+    ],
+    [
+      "gamma delta",
+      95.5,
+      197.05,
+      12.0
+    ],
+    [
+      "epsilon zeta",
+      95.5,
+      210.85,
+      12.0
+    ],
+    [
+      "Alpha beta",
+      215.5,
+      183.25,
+      12.0
+    ],
+    [
+      "gamma delta",
+      215.5,
+      197.05,
+      12.0
+    ],
+    [
+      "epsilon zeta",
+      215.5,
+      210.85,
+      12.0
+    ]
+  ],
+  "firstRow": [
+    [
+      "Alpha beta",
+      95.5,
+      83.25,
+      12.0
+    ],
+    [
+      "gamma delta",
+      95.5,
+      97.05,
+      12.0
+    ],
+    [
+      "epsilon zeta",
+      95.5,
+      110.85,
+      12.0
+    ],
+    [
+      "Alpha beta",
+      215.5,
+      83.25,
+      12.0
+    ],
+    [
+      "gamma delta",
+      215.5,
+      97.05,
+      12.0
+    ],
+    [
+      "epsilon zeta",
+      215.5,
+      110.85,
+      12.0
+    ],
+    [
+      "Alpha beta gamma",
+      95.5,
+      183.25,
+      12.0
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      197.05,
+      12.0
+    ],
+    [
+      "Alpha beta gamma",
+      215.5,
+      183.25,
+      12.0
+    ],
+    [
+      "delta epsilon zeta",
+      215.5,
+      197.05,
+      12.0
+    ]
+  ],
+  "disabled": [
+    [
+      "Alpha beta gamma",
+      95.5,
+      83.25,
+      12.0
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      97.05,
+      12.0
+    ],
+    [
+      "Alpha beta gamma",
+      215.5,
+      83.25,
+      12.0
+    ],
+    [
+      "delta epsilon zeta",
+      215.5,
+      97.05,
+      12.0
+    ],
+    [
+      "Alpha beta gamma",
+      95.5,
+      183.25,
+      12.0
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      197.05,
+      12.0
+    ],
+    [
+      "Alpha beta gamma",
+      215.5,
+      183.25,
+      12.0
+    ],
+    [
+      "delta epsilon zeta",
+      215.5,
+      197.05,
+      12.0
+    ]
+  ],
+  "override": [
+    [
+      "Alpha beta gamma",
+      95.5,
+      83.25,
+      12.0
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      97.05,
+      12.0
+    ],
+    [
+      "Alpha beta",
+      215.5,
+      83.25,
+      12.0
+    ],
+    [
+      "gamma delta",
+      215.5,
+      97.05,
+      12.0
+    ],
+    [
+      "epsilon zeta",
+      215.5,
+      110.85,
+      12.0
+    ],
+    [
+      "Alpha beta gamma",
+      95.5,
+      183.25,
+      12.0
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      197.05,
+      12.0
+    ],
+    [
+      "Alpha beta gamma",
+      215.5,
+      183.25,
+      12.0
+    ],
+    [
+      "delta epsilon zeta",
+      215.5,
+      197.05,
+      12.0
+    ]
+  ],
+  "direct": [
+    [
+      "Alpha beta",
+      95.5,
+      83.25,
+      12.0
+    ],
+    [
+      "gamma delta",
+      95.5,
+      97.05,
+      12.0
+    ],
+    [
+      "epsilon zeta",
+      95.5,
+      110.85,
+      12.0
+    ],
+    [
+      "Alpha beta gamma",
+      215.5,
+      83.25,
+      12.0
+    ],
+    [
+      "delta epsilon zeta",
+      215.5,
+      97.05,
+      12.0
+    ],
+    [
+      "Alpha beta gamma",
+      95.5,
+      183.25,
+      12.0
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      197.05,
+      12.0
+    ],
+    [
+      "Alpha beta gamma",
+      215.5,
+      183.25,
+      12.0
+    ],
+    [
+      "delta epsilon zeta",
+      215.5,
+      197.05,
+      12.0
+    ]
+  ]
+}

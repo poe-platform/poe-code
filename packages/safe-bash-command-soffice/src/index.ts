@@ -530,7 +530,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           const nested = pdf && cell.children.some(child => child.localName === "tbl");
           const horizontal = pdf && !cellDirections[rowIndex]![column] && ![...pptxElements(cell, "drawing")].length &&
             ![...pptxElements(cell, "textDirection")].some(direction => attribute(direction, "val") !== "lrTb");
-          const margins: [number, number] = [resolvedTable?.cellLeftMargins[rowIndex]?.[column] ?? resolvedTable?.left ?? 5.4, resolvedTable?.right ?? 5.4];
+          const margins: [number, number] = [resolvedTable?.cellLeftMargins[rowIndex]?.[column] ?? resolvedTable?.left ?? 5.4, resolvedTable?.cellRightMargins[rowIndex]?.[column] ?? resolvedTable?.right ?? 5.4];
           const cellMargins = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "tcMar");
           for (const edge of cellMargins?.children ?? []) {
             const index = ["left", "start"].includes(edge.localName) ? 0 : ["right", "end"].includes(edge.localName) ? 1 : undefined;
@@ -586,7 +586,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const rowTopBorders = cellBorders?.map((row, index) => row.reduce((width, cell, column) => Math.max(width,
         resolveDocxTableBorder(resolvedTable?.borders[index === 0 ? "top" : "insideH"], cell.top, cellBorders[index - 1]?.[column]?.bottom)?.width ?? 0), 0));
       const cellVerticals = tableRows.map((row, rowIndex) => row.children.filter(child => child.localName === "tc").map((cell, cellIndex) => {
-        const vertical: DocxCellVertical = {top: docxCellMargin(resolvedTable?.cellTopMargins[rowIndex]?.[cellIndex], resolvedTable?.top ?? 0), bottom: resolvedTable?.bottom ?? 0, left: resolvedTable?.cellLeftMargins[rowIndex]?.[cellIndex] ?? resolvedTable?.left ?? 5.4, right: resolvedTable?.right ?? 5.4};
+        const vertical: DocxCellVertical = {top: docxCellMargin(resolvedTable?.cellTopMargins[rowIndex]?.[cellIndex], resolvedTable?.top ?? 0), bottom: resolvedTable?.bottom ?? 0, left: resolvedTable?.cellLeftMargins[rowIndex]?.[cellIndex] ?? resolvedTable?.left ?? 5.4, right: resolvedTable?.cellRightMargins[rowIndex]?.[cellIndex] ?? resolvedTable?.right ?? 5.4};
         const alignment = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "vAlign");
         const value = alignment ? attribute(alignment, "val") : resolvedTable?.cellAlignments[rowIndex]?.[cellIndex];
         if (value === "center" || value === "bottom") vertical.alignment = value;

@@ -1722,6 +1722,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (inheritedTop !== undefined) vertical.top = Number(inheritedTop) / 20;
               const leftMargin = await tableProperties?.cellLeftMargins.get(BigInt(cell.first));
               if (leftMargin !== undefined) vertical.left = Number(leftMargin) / 20;
+              const rightMargin = await tableProperties?.cellRightMargins.get(BigInt(cell.first));
+              if (rightMargin !== undefined) vertical.right = Number(rightMargin) / 20;
               const cellBorders: import("./odp-cell-borders.js").OdpCellBorders = {};
               for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
                 if (await xml.name(properties.name) !== "tcPr") break;

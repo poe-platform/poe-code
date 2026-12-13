@@ -297,7 +297,9 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
         { cwd: consumer, env, signal, timeout: 120_000 });
       await verifyInstalled(files, consumer, identities.values());
       const cloudflareGuest = cloudflare ? await verifyCloudflareArtifacts(files, path.join(consumer, "node_modules", "@poe-platform/safe-bash")) : undefined;
-      await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--input-type=module", "--eval", selectedPackage === "safe-js" ? safeJsSmoke : importSmoke], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
+      await files.writeFile(path.join(consumer, "fuse-consumer.mjs"), await files.readFile(new URL("./fixtures/safe-fuse-consumer.mjs", import.meta.url)));
+      const smoke = selectedPackage === "safe-js" ? safeJsSmoke : importSmoke;
+      await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--input-type=module", "--eval", smoke + '\nawait import("./fuse-consumer.mjs");'], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
       if (cloudflare) await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--input-type=module", "--eval", `
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
@@ -312,7 +314,7 @@ assert.equal(typeof restoreBrowserProfile, "function");
 assert.equal(typeof checkpointBrowserProfile, "function");
 `], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
       signal.throwIfAborted();
-      log(`Verified ${packageNames.join(" + ")} ${version} from ${source}: public archives, integrity, provenance source, fresh-cache npm ci and Node imports`);
+      log(`Verified ${packageNames.join(" + ")} ${version} from ${source}: public archives, integrity, provenance source, fresh-cache npm ci, Node imports and FUSE behavior`);
       return;
     } catch (error) {
       lastFailure = String(error.message ?? error).slice(0, 2_048);

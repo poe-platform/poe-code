@@ -148,7 +148,12 @@ come from public npm without embedded credentials; linked dependencies are
 rejected. Bundled dependencies may omit a separate archive URL. Installed package
 manifests are also checked for duplicate SafeFS runtimes and local-path runtime dependencies,
 including bundled packages absent from npm's lockfile. Development dependencies
-do not affect installed consumers. Do not dispatch another release
+do not affect installed consumers. Both release checks also run the installed
+FUSE consumer: inode lookup and retained handles, directory cookies and rewind,
+conditional atomic publication, independent snapshots/history, failed-stream
+rollback, and handle/path cleanup. The fixture resolves only consumer-installed
+packages, with Node filesystem permissions denying checkout access.
+Do not dispatch another release
 or substitute the current branch tip or registry latest version. Keep consumer
 publication work pending until these checks succeed; an older workflow run
 remains failed even if this independent verification succeeds.

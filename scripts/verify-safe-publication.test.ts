@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
@@ -84,7 +85,8 @@ describe("published Cloudflare artifacts", () => {
 
 function fixture(cloudflare = false, selectedPackage = "safe-bash") {
   const names = selectedPackage === "safe-js" ? ["@poe-platform/safe-js"] : ["@poe-platform/safe-fs", "@poe-platform/safe-bash"];
-  const files = createFsFromVolume(new Volume()).promises;
+  const fixturePath = fileURLToPath(new URL("./fixtures/safe-fuse-consumer.mjs", import.meta.url));
+  const files = createFsFromVolume(Volume.fromJSON({ [fixturePath]: readFileSync(fixturePath, "utf8") })).promises;
   const metadata = names.map(name => ({
     name, version,
     repository: { type: "git", url: `git+${repository}.git`, directory: `packages/${name.split("/")[1]}` },
@@ -149,6 +151,23 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash") {
 }
 
 describe("public safe-package verification", () => {
+  it.each(["safe-bash", "safe-js"])("rejects %s when installed FUSE behavior fails", async selectedPackage => {
+    const context = fixture(false, selectedPackage);
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await install(command, args, options);
+      if (command === process.execPath && args.at(-1)?.includes('./fuse-consumer.mjs')) {
+        expect(await context.files.readFile(join(options.cwd, "fuse-consumer.mjs"), "utf8")).toBe(
+          readFileSync(new URL("./fixtures/safe-fuse-consumer.mjs", import.meta.url), "utf8")
+        );
+        throw new Error("installed FUSE contract failed");
+      }
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("installed FUSE contract failed");
+    expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
   it("rejects a release whose resolved lock cannot be installed", async () => {
     const context = fixture();
     const install = context.run.getMockImplementation()!;

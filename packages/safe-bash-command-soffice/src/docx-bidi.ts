@@ -2,7 +2,7 @@ import {docxMathSize} from "./docx-math.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
 import {sameRunBorder, type DocxRunBorder} from "./docx-run-border.js";
 import {docxFitSpacing} from "./docx-run-size.js";
-import {docxFontHeight, docxParagraphAscent, docxScript} from "./docx-font-height.js";
+import {docxFontHeight, docxParagraphAscent, docxScript, rtfSuperscript} from "./docx-font-height.js";
 import createBidi, {type Bidi} from "bidi-js";
 import fontkit, {type Font, type GlyphRun} from "@pdf-lib/fontkit";
 import {PdfError, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
@@ -17,7 +17,7 @@ const isComplexScript = (cp: number) => cp >= 0x590 && cp <= 0x5ff || cp >= 0x60
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
 export interface DocxShapedGlyph<T = Style> {
   font: ParsedTrueTypeFont; id: number; unicode: string; x: number; y: number; advance: number; size: number;
-  style: T | undefined; skew: number; index: number; actualText?: string;
+  style: T | undefined; skew: number; index: number; actualText?: string; baselineRise?: number; citationSize?: number;
 }
 
 export interface DocxShapedBorder {
@@ -60,7 +60,7 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "math" | "footnoteReference" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
+export function docxBidiText<T extends Pick<Style, "math" | "citationSize" | "footnoteReference" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
   let needed = direction === "rtl";
   for (const char of text) if (isComplexScript(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
   if (!needed) return undefined;
@@ -68,7 +68,7 @@ export function docxBidiText<T extends Pick<Style, "math" | "footnoteReference" 
   if (styles.length > 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
   const byteOffsets: number[] = [], indices = new Map<number, number>();
   let rendered = "";
-  const selected: {font?: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number; complexScript: boolean}[] = [];
+  const selected: {font?: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number; complexScript: boolean; baselineRise?: number; citationSize?: number}[] = [];
   let byte = 0, styleIndex = 0;
   let previousHebrew = false, previousStyle: T | undefined;
   for (let i = 0; i < text.length;) {
@@ -138,6 +138,23 @@ export function docxBidiText<T extends Pick<Style, "math" | "footnoteReference" 
       if (type === "L" || type === "R" || type === "AL")
         arabic = type === "AL" && isComplexScript(text.codePointAt(i)!);
       const style = item.style;
+      // A numeric footnote field inherits its paragraph direction even when
+      // Latin neighbors resolve its neutral anchor into an LTR embedding run.
+      // Keep the anchor neutral and the label LTR; only its font script changes.
+      if (style?.footnoteReference) {
+        if (direction === "rtl") {
+          item.font = docxEmbeddedFont(style.boldCs ? "UnicodeBold" : "Unicode", style.fontFamily);
+          item.skew = style.italicCs ? 0.3462535606 : 0;
+          item.complexScript = true;
+          if (style.citationSize !== undefined) {
+            item.citationSize = style.sizeCs ?? style.citationSize;
+            const script = rtfSuperscript(item.citationSize, !!style.boldCs, false, "DejaVu Sans");
+            item.size = script.size;
+            item.baselineRise = script.baselineRise;
+          }
+        }
+        continue;
+      }
       const trailing = char === " " && selected[i - 1]?.complexScript && style === selected[i - 1]?.style
         && (style?.fontFamilyCs === "DejaVu Sans" || style?.sizeCs !== undefined && style.sizeCs !== (style.size ?? (heading ? 18 : 11)));
       // Neutral spaces inside a resolved RTL segment use its authored CTL face,
@@ -158,7 +175,7 @@ export function docxBidiText<T extends Pick<Style, "math" | "footnoteReference" 
     const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number; border?: DocxShapedBorder; image?: NonNullable<T["image"]>; math?: NonNullable<T["math"]>}[] = [];
     for (let start = first; start < end;) {
       signal.throwIfAborted();
-      const {font, style, size, skew} = selected[start]!;
+      const {font, style, size, skew, baselineRise, citationSize} = selected[start]!;
       if (!font && style?.image) {
         const image = style.image;
         runs.push({first: start, end: start + 1, glyphs: [], width: image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0), image});
@@ -186,7 +203,7 @@ export function docxBidiText<T extends Pick<Style, "math" | "footnoteReference" 
       const glyphs = shaped.glyphs.map((glyph, index): DocxShapedGlyph<T> => {
         const position = shaped.positions[index]!;
         const item = {font, id: glyph.id, unicode: String.fromCodePoint(...glyph.codePoints), index: start,
-          x: x + position.xOffset * widthScale, y: position.yOffset * scale, advance: position.xAdvance * widthScale, size, style, skew};
+          x: x + position.xOffset * widthScale, y: position.yOffset * scale, advance: position.xAdvance * widthScale, size, style, skew, ...(baselineRise === undefined ? {} : {baselineRise, citationSize})};
         x += item.advance;
         return item;
       });

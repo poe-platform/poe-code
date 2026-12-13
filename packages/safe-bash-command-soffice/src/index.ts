@@ -688,7 +688,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         else if (pdf && resolveNotes.has(run.localName)) {
           const marker = resolveNotes.get(run.localName)!(run);
           const citationSize = size ?? (kind === "heading" ? 18 : 11);
-          styles.push({start: text.length, end: text.length + marker.length, bold, italic, fontFamily, strike, underline, underlineColor, color, highlight, uri, citationSize, footnoteReference: run.localName === "footnoteReference",
+          styles.push({start: text.length, end: text.length + marker.length, bold, italic, fontFamily, strike, underline, underlineColor, color, highlight, uri, citationSize, sizeCs, fontFamilyCs, boldCs, italicCs, footnoteReference: run.localName === "footnoteReference",
             ...rtfSuperscript(citationSize, bold, italic, fontFamily ?? "Helvetica")});
           text += marker;
           if (footnoteHeight(pendingFootnotes) > height) throw new Error("Unsupported DOCX footnotes: notes do not fit on page");
@@ -1488,9 +1488,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             natural = Math.max(natural, textAscent + textDescent, (math.ascent + math.descent) * docxMathSize);
           }
           for (const glyph of shaped.glyphs) {
+            const lineSize = glyph.citationSize ?? glyph.size;
             const emphasis = glyph.style?.emphasis ? docxEmphasisMetrics(glyph.style.emphasis, glyph.size, false, false, undefined, glyph.font) : undefined;
-            const a = emphasis?.ascent ?? docxParagraphAscent(glyph.size, false, false, undefined, glyph.font);
-            const h = emphasis?.height ?? docxFontHeight(glyph.size, false, false, undefined, glyph.font);
+            const a = emphasis?.ascent ?? docxParagraphAscent(lineSize, false, false, undefined, glyph.font);
+            const h = emphasis?.height ?? docxFontHeight(lineSize, false, false, undefined, glyph.font);
             const clearance = glyph.style?.border ? glyph.style.border.width + glyph.style.border.space : 0;
             ascent = Math.max(ascent, a + clearance + ascentOffset);
             descent = Math.max(descent, h - a + clearance);

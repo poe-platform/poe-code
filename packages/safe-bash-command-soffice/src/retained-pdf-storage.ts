@@ -164,7 +164,7 @@ export class RetainedPdf {
       if (!resource) {resource = {name: `Embedded${this.embeddedFonts.size}`, glyphs: new Map()}; this.embeddedFonts.set(glyph.font, resource);}
       resource.glyphs.set(glyph.id, glyph.unicode);
       const style = glyph.style, size = style?.size ?? glyph.size;
-      const rise = style?.baselineRise ?? docxScript(size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;
+      const rise = glyph.baselineRise ?? style?.baselineRise ?? docxScript(size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;
       const left = x + glyph.x, bottom = y + glyph.y + rise, scale = (style?.horizontalScale ?? 100) / 100;
       if (style?.highlight) {
         const highlight = style.highlight;

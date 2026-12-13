@@ -1053,7 +1053,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         // Writer TXT fallback glyphs keep the authored Courier line metrics.
         const bidiFont = text instanceof RetainedPlainText && text.stories ? undefined : bidi?.fontAt(position);
         const runSize = active?.math ? docxMathSize : bidiFont?.size ?? active?.size ?? size;
-        const lineSize = active?.citationSize ?? runSize;
+        const lineSize = bidiFont?.citationSize ?? active?.citationSize ?? runSize;
         const frameMetrics = frame ? odpFontMetrics(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) : undefined;
         // Impress line boxes exclude external font leading.
         const runHeight = frameMetrics

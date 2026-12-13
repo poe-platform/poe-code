@@ -1,3 +1,4 @@
+import "./pdftohtml-title.wasm.test.mjs";
 import "./device-reentry.wasm.test.mjs";
 import "./qpdf-duplicate-length.wasm.test.mjs";
 import "./pdf-annotation-fonts.wasm.test.mjs";

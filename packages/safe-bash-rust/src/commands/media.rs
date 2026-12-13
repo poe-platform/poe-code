@@ -11519,6 +11519,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         }
         Ok((fonts, markup))
     };
+    let title = html_escape_str(if doc.title.is_empty() { input_path } else { &doc.title });
     let mut lines = if xml_mode {
         let mut lines = vec![
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>".to_string(),
@@ -11562,11 +11563,6 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         }
         lines
     } else {
-        let title = if doc.title.is_empty() {
-            html_escape_str(input_path)
-        } else {
-            html_escape_str(&doc.title)
-        };
         let mut lines = vec![
             "<!DOCTYPE html>".to_string(),
             "<html>".to_string(),
@@ -11686,9 +11682,9 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         if !noframes && !xml_mode && !single_document {
             let stem = out_path.strip_suffix(".html").unwrap_or(&out_path);
             let name = html_escape_str(stem.rsplit('/').next().unwrap_or(stem));
-            let header = "<!DOCTYPE html>\n<html>\n<head><meta charset=\"utf-8\"/><title></title></head>\n";
-            let navigation = format!("{header}<frameset cols=\"100,*\">\n<frame name=\"links\" src=\"{name}_ind.html\"/>\n<frame name=\"contents\" src=\"{name}s.html\"/>\n</frameset>\n</html>\n");
-            let mut index = format!("{header}<body>\n");
+            let header = "<!DOCTYPE html>\n<html>\n<head><meta charset=\"utf-8\"/><title>";
+            let navigation = format!("{header}{title}</title></head>\n<frameset cols=\"100,*\">\n<frame name=\"links\" src=\"{name}_ind.html\"/>\n<frame name=\"contents\" src=\"{name}s.html\"/>\n</frameset>\n</html>\n");
+            let mut index = format!("{header}</title></head>\n<body>\n");
             for page in first_p..=end_p {
                 index.push_str(&format!("<a href=\"{name}s.html#{page}\" target=\"contents\">Page {page}</a><br/>\n"));
             }

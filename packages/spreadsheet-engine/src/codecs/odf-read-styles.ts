@@ -159,7 +159,7 @@ function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
     else if (["hours", "minutes", "seconds"].includes(n.localName)) {
       const unit = n.localName === "hours" ? "h" : n.localName === "minutes" ? "m" : "s";
       const token = long ? unit + unit : unit;
-      result += n.localName === elapsedUnit ? "[" + (unit === "h" ? unit : token) + "]" : token;
+      result += n.localName === elapsedUnit ? "[" + token + "]" : token;
       if (n.localName === "seconds") {
         const digits = integer(attr(n, "decimal-places", numberNs), 0);
         charge(digits); if (digits) result += "." + "0".repeat(digits);

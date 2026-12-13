@@ -183,7 +183,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       return alignment === "superscript" ? 1n : alignment === "subscript" ? 2n : 0n;
     };
     // Low five bits hold flags, the next eleven hold half-point size, bit 16
-    // holds automatic kerning, bits 17–41 hold RGB + 1, bit 42 holds strike, bits 43–47
+    // holds automatic kerning, bits 17–41 hold RGB + 1 (0x1000001 means auto), bit 42 holds strike, bits 43–47
     // hold the highlight palette index + 1, bits 48–49 hold vertical alignment,
     // bits 50 and 51 hold character rotation and combination, and bits 52–61 hold horizontal scale percent. Underline kind and RGB + 1
     // share their own table (kind above the low 25 color bits).
@@ -191,8 +191,9 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     const paint = async (owner: RetainedXmlDocument, property: RetainedXmlNode, active: bigint) => {
       const value = await attribute(owner, property, "val");
       const themed = !!(await attribute(owner, property, "themeColor") || await attribute(owner, property, "themeTint") || await attribute(owner, property, "themeShade"));
-      const color = docxRunColor(value ? await small(owner.text(value)) : undefined, themed);
-      return (active & ~(33554431n << 17n)) | (color === undefined ? 0n : BigInt(parseInt(color, 16) + 1) << 17n);
+      const text = value ? await small(owner.text(value)) : undefined;
+      const color = docxRunColor(text, themed);
+      return (active & ~(33554431n << 17n)) | ((text === "auto" ? 0x1000001n : color === undefined ? 0n : BigInt(parseInt(color, 16) + 1)) << 17n);
     };
     const highlight = async (owner: RetainedXmlDocument, property: RetainedXmlNode, active: bigint) => {
       const value = await attribute(owner, property, "val");

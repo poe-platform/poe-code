@@ -31,7 +31,7 @@ import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
 import { docxRunHighlight, docxNoteHighlightColors } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
 import { docxRunColor } from "./docx-color.js";
-import { docxShading } from "./docx-shading.js";
+import { docxCellTextColor, docxShading } from "./docx-shading.js";
 import { retainedDocxMath } from "./docx-math.js";
 import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
@@ -381,7 +381,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     return {position: span.position + Math.max(0, first), size: first < 0 ? 0 : last - first};
   };
-  const text = async (element: OfficeElement, preserveStyles = false, linkScope = element, heading = false, table = false): Promise<SofficeSnapshot & { styles?: SofficeSnapshot; comments?: SofficeSnapshot }> => {
+  const text = async (element: OfficeElement, preserveStyles = false, linkScope = element, heading = false, table = false, automaticColor?: string): Promise<SofficeSnapshot & { styles?: SofficeSnapshot; comments?: SofficeSnapshot }> => {
     const runs = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), points = new RetainedSpans(storage, signal);
     const links = xml.elements(linkScope.open + 1, linkScope.end, ["hyperlink"])[Symbol.asyncIterator]();
     let link = preserveStyles ? await links.next() : undefined, linkedOwner = -1, uri: SofficeSnapshot | undefined;
@@ -534,8 +534,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const alignment = (inherited >> 48n & 3n);
           verticalAlign = alignment === 1n ? "superscript" : alignment === 2n ? "subscript" : undefined;
           const rgb = (inherited >> 17n) & 33554431n;
-          color = rgb ? (Number(rgb) - 1).toString(16).padStart(6, "0") : undefined;
+          color = rgb === 0x1000001n ? automaticColor ?? "000000" : rgb ? (Number(rgb) - 1).toString(16).padStart(6, "0") : undefined;
         }
+        color ??= automaticColor;
         const decoration = await runProperties?.underlines.get(BigInt(run.name.start)) ?? 0n;
         underline = Number(decoration >> 25n);
         const underlineRgb = decoration & 33554431n;
@@ -994,7 +995,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                           style.bold = Boolean(inherited & 2n);
                           style.italic = Boolean(inherited & 4n);
                           const rgb = (inherited >> 17n) & 33554431n;
-                          style.color = rgb ? (Number(rgb) - 1).toString(16).padStart(6, "0") : undefined;
+                          style.color = rgb ? ((Number(rgb) - 1) & 0xffffff).toString(16).padStart(6, "0") : undefined;
                         }
                         const underlineColor = (await storyRuns?.underlines.get(BigInt(element.name.start)) ?? 0n) & 33554431n;
                         style.underlineColor = underlineColor ? (Number(underlineColor) - 1).toString(16).padStart(6, "0") : undefined;
@@ -1276,7 +1277,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       view.setFloat64(72, script.size); view.setFloat64(64, script.baselineRise); bytes[90]! |= 64;
                     }
                   }
-                  if ((properties >> 17n) & 33554431n) bytes.set(encoder.encode((Number((properties >> 17n) & 33554431n) - 1).toString(16).padStart(6, "0")), 80);
+                  if ((properties >> 17n) & 33554431n) bytes.set(encoder.encode(((Number((properties >> 17n) & 33554431n) - 1) & 0xffffff).toString(16).padStart(6, "0")), 80);
                   if (highlight) { bytes[88]! |= 2; view.setUint32(48, parseInt(highlight, 16)); }
                   const border = unpackRunBorder(await noteRuns?.borders.get(BigInt(element.name.start)) ?? 0n);
                   const complex = {
@@ -1340,7 +1341,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const labelSize = Number((labelRun >> 5n) & 2047n) / 2, labelBold = Boolean(labelRun & 2n), labelItalic = Boolean(labelRun & 4n);
           const labelFamily = customMark?.fontFamily ? docxFontFamilies.indexOf(customMark.fontFamily) + 1 : Number(await labelFamilies.get(BigInt(note.position)));
           const labelRgb = (labelRun >> 17n) & 33554431n;
-          const labelColor = labelRgb ? (Number(labelRgb) - 1).toString(16).padStart(6, "0") : undefined;
+          const labelColor = labelRgb ? ((Number(labelRgb) - 1) & 0xffffff).toString(16).padStart(6, "0") : undefined;
           const labelHighlight = Object.values(docxNoteHighlightColors)[Number((labelRun >> 43n) & 31n) - 1];
           if (kind === "endnote") {
             let markerOffset = 0;
@@ -1836,7 +1837,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
               const paragraphs = new RetainedSpans(storage, signal);
               const retainParagraph = async (paragraph: OfficeElement) => {
-                const span = await text(paragraph, true, paragraph, false, true), bytes = new Uint8Array(128), view = new DataView(bytes.buffer);
+                const span = await text(paragraph, true, paragraph, false, true, docxCellTextColor(fill)), bytes = new Uint8Array(128), view = new DataView(bytes.buffer);
                 if (await emptyMergeParagraphs.get(BigInt(paragraph.first))) return span;
                 const spacingIndex = BigInt(paragraph.first) * 4n;
                 [span.position, span.size, span.styles?.position ?? 0, span.styles?.size ?? 0,
@@ -1865,7 +1866,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const layout = direction ? undefined : await retainDocxCell(xml, content, storage, signal, vertical, paragraphProperties?.alignments, retainParagraph, paragraphProperties?.indents, emptyMergeParagraphs);
               if (!layout) for await (const paragraph of xml.elements(content.open + 1, content.end, ["p"], true)) await retainParagraph(paragraph);
               await documentBlocks.setCellParagraphs(await paragraphs.finish());
-              const cellText = await text(content, true, content, false, true);
+              const cellText = await text(content, true, content, false, true, docxCellTextColor(fill));
               hideEmptyRowMarks &&= hideMark && !verticallyMerged && paragraphs.count <= 1 && cellText.size === 0;
               await addImages(content, true);
               bottomMargin = Math.max(bottomMargin, vertical.bottom);
@@ -2074,7 +2075,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   view.setInt32(112, list.characterSpacing ?? (Number(await runProperties?.spacing.get(BigInt(block.name.start)) ?? 2147483648n) - 2147483648));
                   view.setFloat64(72, list.size ?? (Number((inherited >> 5n) & 2047n) / 2 || (paragraphHeading ? 18 : 11)));
                   const rgb = (inherited >> 17n) & 33554431n;
-                  const color = list.color ?? (rgb ? (Number(rgb) - 1).toString(16).padStart(6, "0") : undefined);
+                  const color = list.color ?? (rgb ? ((Number(rgb) - 1) & 0xffffff).toString(16).padStart(6, "0") : undefined);
                   if (color) label.set(encoder.encode(color), 80);
                   // Numbering underline comes from the level, never the paragraph.
                   label[87] = list.underline;

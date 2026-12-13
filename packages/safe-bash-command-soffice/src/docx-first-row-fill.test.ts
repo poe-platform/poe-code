@@ -73,7 +73,8 @@ it(`distinguishes inherited, transparent and explicit cell fills without moving 
     const pdf = await convert(await cellShading(base, enabled, shading, selected), route);
     assert.equal(pdf.pageCount, 1, label);
     const page = pdf.getPage(0).evaluateDisplayList();
-    assert.deepEqual(page.glyphs, control.glyphs, `${label}: unchanged glyph geometry`);
+    const geometry = (glyph: typeof page.glyphs[number]) => ({...glyph, color: undefined, outline: glyph.outline?.segments});
+    assert.deepEqual(page.glyphs.map(geometry), control.glyphs.map(geometry), `${label}: unchanged glyph geometry`);
     assert.equal(page.glyphs.length, origins.length);
     page.glyphs.forEach((glyph, index) => {
       const [text, x, y] = origins[index]!;
@@ -88,6 +89,8 @@ it(`distinguishes inherited, transparent and explicit cell fills without moving 
       const expected = Number.parseInt(cell === selected && direct ? direct === "auto" ? base || "FFFFFF" : direct : enabled && cell < 2 ? "FFCC66" : base || "FFFFFF", 16);
       assert.deepEqual(path?.fillColor ? Object.values(path.fillColor).map(n => Math.round(n * 255)) : [255, 255, 255],
         [expected >> 16, expected >> 8 & 255, expected & 255], `${label}: cell ${cell} interior RGB`);
+      for (const glyph of page.glyphs.slice(cell * 4, cell * 4 + 4))
+        assert.deepEqual(glyph.color, expected === 0x339966 ? {r: 1, g: 1, b: 1} : {r: 0, g: 0, b: 0}, `${label}: cell ${cell} text contrast`);
     }
   }
 });

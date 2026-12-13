@@ -54,7 +54,7 @@ import { docxMathBox, docxMathFont, docxMathSize, docxMathRise, type DocxMathBox
 import { docxRunHighlight } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
 import { docxRunColor } from "./docx-color.js";
-import { docxShading } from "./docx-shading.js";
+import { docxCellTextColor, docxShading } from "./docx-shading.js";
 import {readFuseFile,writeFuseFile,mkdirFusePath,statFusePath} from "@poe-code/safe-fs/runtime-core";
 import { applyPdfFilter } from "./pdf-filter.js";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
@@ -548,6 +548,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         const value = property ? attribute(property, "val") : resolvedTable?.cellDirections[rowIndex]?.[column];
         return docxCellDirection(value);
       }));
+      const cellFills = pdf ? tableRows.map((row, rowIndex) => row.children.filter(child => child.localName === "tc").map((cell, cellIndex) => {
+        const shading = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "shd");
+        const inherited = resolvedTable?.fills[rowIndex]?.[cellIndex];
+        return shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
+          ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "cell", inherited, resolvedTable?.fill) : inherited;
+      })) : undefined;
       const emptyRows = tableRows.map(() => true);
       const rows = tableRows.map((row, rowIndex) => {
         const layouts: NonNullable<DocBlock["cellParagraphs"]>[number] = [];
@@ -555,6 +561,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         const styles: NonNullable<DocBlock["styles"]>[] = [];
         cellStyles.push(styles);
         return row.children.filter(child => child.localName === "tc").map((cell, column) => {
+          const automaticColor = docxCellTextColor(cellFills?.[rowIndex]?.[column]);
           let text = "", paragraphCount = 0;
           const spans: NonNullable<DocBlock["styles"]> = [];
           const layout: NonNullable<DocBlock["cellParagraphs"]>[number][number] = [];
@@ -576,7 +583,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined, fontFamily?: DocxFontFamily, highlight: boolean | string = false, verticalAlign?: string, position?: number, characterSpacing?: number, horizontalScale?: number, outline = false, color?: string, emphasis?: number, shadow = false, emboss = false, imprint = false, strike: boolean | "double" = false, border?: DocxRunBorder, smallCaps = false, caps = false, turkishCase = false, underline = 0, underlineColor?: string): void => {
               const run = part.localName === "fldSimple" ? [...pptxElements(part, "r")][0] : part;
               if (run?.localName === "r") {
-                ({underline, underlineColor, fontFamilyCs, boldCs, italicCs, sizeCs, bold, italic, smallCaps, caps, turkishCase, size, verticalAlign, characterSpacing, horizontalScale, outline = false, color, emphasis, shadow = false, emboss = false, imprint = false, strike, border, shading: highlight = false} = styleFonts(paragraph, run, resolvedTable?.bolds[rowIndex]?.[column], resolvedTable?.colors[rowIndex]?.[column], resolvedTable?.sizes[rowIndex]?.[column], resolvedTable?.italics[rowIndex]?.[column], resolvedTable?.strikes[rowIndex]?.[column], resolvedTable?.underlines[rowIndex]?.[column]));
+                ({underline, underlineColor, fontFamilyCs, boldCs, italicCs, sizeCs, bold, italic, smallCaps, caps, turkishCase, size, verticalAlign, characterSpacing, horizontalScale, outline = false, color, emphasis, shadow = false, emboss = false, imprint = false, strike, border, shading: highlight = false} = styleFonts(paragraph, run, resolvedTable?.bolds[rowIndex]?.[column], resolvedTable?.colors[rowIndex]?.[column], resolvedTable?.sizes[rowIndex]?.[column], resolvedTable?.italics[rowIndex]?.[column], resolvedTable?.strikes[rowIndex]?.[column], resolvedTable?.underlines[rowIndex]?.[column], automaticColor));
                 if (border?.style === "thick" || border?.style === "dotDotDash" || border?.style === "dotDash") border = undefined;
                 fontFamily = fonts?.resolve(paragraph, run, resolvedTable?.fonts[rowIndex]?.[column]);
                 for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
@@ -592,6 +599,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               if (pdf && part.localName === "instrText") { fields.addInstruction(part.text); return; }
               const pageField = pdf && (part.localName === "fldSimple" && docxPageField(attribute(part, "instr") ?? "") || part.localName === "fldChar" && fields.marker(attribute(part, "fldCharType")));
               if (pageField || part.localName === "t" && !fields.suppress) {
+                color ??= automaticColor;
                 const value = pageField ? "1" : pdf && caps ? docxDisplayUppercase(part.text, turkishCase) : part.text;
                 if (pdf && (underline || fontFamilyCs || boldCs || italicCs || sizeCs || smallCaps || border || strike || imprint || emboss || shadow || emphasis || outline || color || horizontalScale || characterSpacing || fontFamily || bold || italic || pageField || highlight || verticalAlign || position !== undefined || size !== undefined)) spans.push({start: text.length, end: text.length + value.length, underline, underlineColor, fontFamilyCs, boldCs, italicCs, sizeCs, bold, italic, smallCaps, turkishCase, outline, color, emphasis, shadow, emboss, imprint, strike, border, pageField, size, characterSpacing, horizontalScale, fontFamily, highlight, ...(position !== undefined ? {position, size: size ?? 10, baselineRise: docxPosition(position, size ?? 10, bold, italic, fontFamily).baselineRise}
                   : verticalAlign === "superscript" || verticalAlign === "subscript" ? {escapementSize: size ?? 10, ...docxScript(size ?? 10, verticalAlign, bold, italic, fontFamily, emphasis)} : {})});
@@ -650,12 +658,6 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           cell.bottom = bottom;
         }
       }
-      const cellFills = pdf ? tableRows.map((row, rowIndex) => row.children.filter(child => child.localName === "tc").map((cell, cellIndex) => {
-        const shading = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "shd");
-        const inherited = resolvedTable?.fills[rowIndex]?.[cellIndex];
-        return shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
-          ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "cell", inherited, resolvedTable?.fill) : inherited;
-      })) : undefined;
       let headerRows = 0;
       for (const row of tableRows) {
         const header = row.children.find(child => child.localName === "trPr")?.children.find(child => child.localName === "tblHeader");

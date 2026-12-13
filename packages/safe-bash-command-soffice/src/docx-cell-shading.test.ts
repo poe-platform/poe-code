@@ -64,7 +64,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     const baseline = PdfDocument.load(control.output).getPage(0).evaluateDisplayList();
     const display = PdfDocument.load(actual.output).getPage(0).evaluateDisplayList();
     assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "TargetNeighborBelowOtherAfter");
-    assert.deepEqual(display.glyphs, baseline.glyphs, "shading preserves all text, colors and positions");
+    assert.deepEqual(display.glyphs, baseline.glyphs.map((glyph, index) => index < 6 ? {...glyph, color: {r: 1, g: 1, b: 1}, outline: glyph.outline && {...glyph.outline, fillColor: {r: 1, g: 1, b: 1}}} : glyph), "only automatic text in the dark cell changes to white");
     const fills = display.paths.filter(path => path.fillColor?.r === 1 && path.fillColor.g === 0 && path.fillColor.b === 0);
     assert.equal(fills.length, 1, "selected cell has one red background");
     assert.deepEqual(fills[0]!.segments, [{kind: "rect", x: 54, y: top - 22, width: 252, height: 22}]);
@@ -105,7 +105,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.deepEqual(PdfDocument.load(result.output).getPage(0).evaluateDisplayList(), PdfDocument.load(control.output).getPage(0).evaluateDisplayList());
   });
 
-  for (const shading of ['<w:shd w:val="clear" w:fill="invalid"/>', '<w:shd w:val="clear" w:themeFill="accent1"/>', '<w:shd w:val="pct50" w:fill="FF0000"/>'])
+  for (const shading of ['<w:shd w:val="clear" w:fill="invalid"/>', '<w:shd w:val="clear" w:themeFill="accent1"/>', '<w:shd w:val="diagStripe" w:fill="FF0000"/>'])
   it(`rejects unsupported cell shading atomically (${mode}, ${shading})`, async () => {
     const result = await convert(document(shading));
     assert.equal(result.exitCode, 1);

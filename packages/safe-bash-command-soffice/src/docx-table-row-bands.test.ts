@@ -73,10 +73,13 @@ for (const mode of ["sync", "async", "file", "command"] as const) {
       const result = await convert(document(scenario.rows, scenario.styles), mode);
       assert.equal(result.exitCode, 0, `${scenario.name}: ${result.stderr}`);
       const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
-      assert.deepEqual(display.glyphs, baseline.glyphs, scenario.name);
+      const geometry = (glyph: typeof display.glyphs[number]) => ({...glyph, color: undefined, outline: glyph.outline?.segments});
+      assert.deepEqual(display.glyphs.map(geometry), baseline.glyphs.map(geometry), scenario.name);
       const colors = scenario.colors.flatMap(color => [color, color]);
       if (scenario.direct) colors[0] = scenario.direct === "none" ? undefined : scenario.direct;
       assertFills(display, colors);
+      for (const [index, glyph] of display.glyphs.entries())
+        assert.deepEqual(glyph.color, colors[Math.floor(index / 4)] === "123456" ? {r: 1, g: 1, b: 1} : {r: 0, g: 0, b: 0}, `${scenario.name}: text contrast`);
     }
   });
 

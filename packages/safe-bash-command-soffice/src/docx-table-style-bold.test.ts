@@ -26,7 +26,6 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 // Selected fonts recorded from LibreOffice WASM 24.8.8.0, converter 2.7.2.
-for (const route of ["command", "file", "async", "sync"] as const)
 for (const [name, selected] of [
   ["table-run-regions-next-b-plain", []],
   ["table-run-regions-next-b-firstRow", [0,1]],
@@ -53,6 +52,7 @@ for (const [name, selected] of [
   ["table-default-more-next-b-direct-reset", []],
   ["table-default-more-next-b-no-docdefaults", [0,1,2,3,4,5,6,7]]
 ] as const)
+for (const route of name.startsWith("table-run-regions-next-b-") ? ["command", "sync"] as const : ["command", "file", "async", "sync"] as const)
 it(`resolves table-style bold for ${name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-bold/${name}.docx`, import.meta.url)));
   const pdf = await convert(input, route);

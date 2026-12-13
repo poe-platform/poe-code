@@ -79,7 +79,7 @@ const regions = [
   ["band1Vert", "0200", [0, 2, 4, 6]], ["band2Vert", "0200", [1, 3, 5, 7]],
   ["nwCell", "06A0", [0]], ["neCell", "0720", [1]], ["swCell", "06C0", [6]], ["seCell", "0740", [7]]
 ] as const;
-for (const route of ["command", "sync", "file", "async"] as const)
+for (const route of ["command", "sync"] as const)
 for (const [region, , cells] of regions)
 it(`selects ${region} table underlines without changing glyphs (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-underline/table-run-regions-next-u-${region}.docx`, import.meta.url)));

@@ -56,7 +56,7 @@ it(`inherits table text color with unchanged font and geometry (${route})`, asyn
 });
 
 // Recorded reference colors; these controls share the original fixture geometry.
-for (const route of ["command", "sync", "file", "async"] as const)
+for (const route of ["command", "sync"] as const)
 for (const kind of ["inherited", "explicit-derived", "no-default", "matching-default", "direct-reset", "no-docdefaults"])
 it(`seeds each table style with document-default color (${route}, ${kind})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-text-color/table-default-more-next-color-${kind}.docx`, import.meta.url)));

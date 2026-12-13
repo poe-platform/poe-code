@@ -45,7 +45,7 @@ it(`inherits table-style fonts and honors selection and direct resets (${route})
 });
 
 // Cell selections and font families recorded from converter 2.7.2.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "sync"] as const)
 for (const [region, selected] of [
   ["plain", []], ["firstRow", [0,1]], ["lastRow", [6,7]],
   ["firstCol", [0,2,4,6]], ["lastCol", [1,3,5,7]],

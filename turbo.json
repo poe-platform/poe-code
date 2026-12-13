@@ -1390,7 +1390,8 @@
         "$TURBO_ROOT$/packages/poe-agent-rust/Cargo.toml",
         "$TURBO_ROOT$/packages/poe-agent-rust/build.rs",
         "$TURBO_ROOT$/packages/poe-agent-rust/src/**",
-        "$TURBO_ROOT$/packages/poe-agent-rust/assets/**"
+        "$TURBO_ROOT$/packages/poe-agent-rust/assets/**",
+        "$TURBO_ROOT$/packages/safe-bash-command-qpdf/src/fixtures/encryption-reports.json"
       ],
       "cache": false,
       "dependsOn": [

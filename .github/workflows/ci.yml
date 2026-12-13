@@ -438,6 +438,7 @@ on:
       - "!scripts/fixtures/flac-probe/native.json"
       - "!tests/fixtures/media/hls-missing.json"
       - "!scripts/yq-workspace-boundary.test.ts"
+      - "packages/safe-bash-command-qpdf/src/fixtures/encryption-reports.json"
 permissions:
   actions: read
   contents: read

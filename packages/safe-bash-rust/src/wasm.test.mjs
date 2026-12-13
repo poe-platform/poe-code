@@ -25198,25 +25198,23 @@ test("qpdf reports incorrect input passwords consistently and preserves output",
 
 test("qpdf reports public encryption settings after a rejected password without opening the document", async () => {
   const {readFile} = await import("node:fs/promises");
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const {qpdfCommands} = await import("@poe-platform/safe-bash/commands/qpdf");
   const {cases} = JSON.parse(await readFile(new URL("../../safe-bash-command-qpdf/src/fixtures/encryption-reports.json", import.meta.url), "utf8"));
   for (const fixture of cases.filter(f => f.reports.reader)) {
     const input = Buffer.from(fixture.pdf, "base64");
     const files = {"/in.pdf":input, "/damaged.pdf":input.subarray(0, input.lastIndexOf("startxref")), "/out.pdf":Buffer.from("prior")};
-    const fs = createMemoryFuseFileSystem(), bash = new RustWasmBash({cwd:"/", files});
-    for (const [path, bytes] of Object.entries(files)) await writeFuseFile(fs, path, bytes);
-    const shell = new Shell({fs, cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+    const bash = new RustWasmBash({cwd:"/", files});
+    const want = "Incorrect password supplied\n" + fixture.reports.reader.split("\n")
+      .filter(line => !line.startsWith("Supplied password"))
+      .map(line => line.startsWith("User password =") ? "User password = " : line).join("\n");
     try {
       for (const password of ["", " --password=wrong"]) {
-        const want = await shell.exec("qpdf in.pdf" + password + " --show-encryption");
         for (const path of ["in.pdf", "damaged.pdf"]) for (const flags of ["--show-encryption", "--show-encryption --show-xref", "--show-encryption --show-npages", "--show-encryption --check"]) {
           const cmd = "qpdf " + path + password + " " + flags;
           // Native qpdf 12.4.2 reports public encryption settings even when another
           // inspection was requested, retaining repair warnings without status 3.
           const got = await bash.exec(cmd);
           const warnings = path === "damaged.pdf" ? "WARNING: damaged.pdf: file is damaged\nWARNING: damaged.pdf: can't find startxref\nWARNING: damaged.pdf: Attempting to reconstruct cross-reference table\n" : "";
-          assert.deepEqual([got.exitCode, got.stdout, got.stderr], [0, want.stdout, warnings], fixture.name + ": " + cmd);
+          assert.deepEqual([got.exitCode, got.stdout, got.stderr], [0, want, warnings], fixture.name + ": " + cmd);
           assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/out.pdf")), files["/out.pdf"]);
         }
       }

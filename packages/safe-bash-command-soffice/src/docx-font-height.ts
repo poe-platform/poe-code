@@ -292,10 +292,10 @@ export function docxDoubleUnderline(size: number, bold = false, italic = false, 
   return {width: width / 10, offsets: [-(first + center) / 10, -(second + center + width) / 10]};
 }
 
-/** Writer's ordinary wave: reference-device font metrics and alternating PDF v
+/** Writer's waves: reference-device font metrics and alternating PDF v
  * curves. Finish the last half-wave, as PDFPage::appendWaveLine does. Yield
  * segments individually so retained output stays bounded and cancellable. */
-export function* docxWaveUnderline(left: number, right: number, baseline: number, size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont): Generator<Extract<PdfPathSegment, {kind: "move" | "cubic"}>> {
+export function* docxWaveUnderline(left: number, right: number, baseline: number, size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont, double = false): Generator<Extract<PdfPathSegment, {kind: "move" | "cubic"}>> {
   if (right <= left) return;
   const {font} = metrics(bold, italic, family, resolved);
   const scale = size * 10 / font.unitsPerEm;
@@ -308,16 +308,28 @@ export function* docxWaveUnderline(left: number, right: number, baseline: number
     delta = Math.ceil(font.underlineThickness * scale * 2);
     offset = Math.ceil((font.underlineThickness - font.underlinePosition) * scale);
   }
+  // drawWaveTextLine computes DOUBLEWAVE in integer logical twips, after
+  // converting the device metrics. Its stroke is one twip (0.05pt).
+  let separation = 0;
+  if (double) {
+    const original = delta * 2;
+    const height = Math.max(original > 1 ? 2 : 1, Math.trunc(original / 3));
+    const gap = Math.max(1, original - height * 2);
+    offset += (Math.max(1, Math.trunc(gap / 2)) - 1) / 2;
+    separation = (1 + gap) / 20;
+    delta = height;
+  }
   delta = Math.max(0.05, delta / 10);
-  const y = baseline - offset / 10;
-  yield {kind: "move", x: left, y};
-  // Writer passes integer logical lengths (twips) to appendWaveLine.
   // Quantize the span, not its endpoints, so translation and accumulated
   // glyph arithmetic cannot turn an exact boundary into another half-wave.
   const count = Math.ceil(Math.round((right - left) * 20) / Math.round(2 * delta * 20));
-  for (let index = 0; index < count; index++) {
-    const x = left + index * 2 * delta;
-    yield {kind: "cubic", x1: x, y1: y, x2: x + delta, y2: y + (index % 2 ? -delta : delta), x: x + 2 * delta, y};
+  for (let line = 0; line < (double ? 2 : 1); line++) {
+    const y = baseline - offset / 10 - line * separation;
+    yield {kind: "move", x: left, y};
+    for (let index = 0; index < count; index++) {
+      const x = left + index * 2 * delta;
+      yield {kind: "cubic", x1: x, y1: y, x2: x + delta, y2: y + (index % 2 ? -delta : delta), x: x + 2 * delta, y};
+    }
   }
 }
 

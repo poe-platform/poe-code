@@ -132,7 +132,10 @@ export class RetainedPdf {
   async patternUnderline(kind: number, left: number, right: number, baseline: number, size: number, bold = false, italic = false, family?: DocxFontFamily, resolved?: ParsedTrueTypeFont): Promise<void> {
     const {segments, strokeWidth, dashArray} = docxPatternUnderline(kind, left, right, baseline, size, bold, italic, family, resolved);
     await this.append(`q\n${strokeWidth} w\n${dashArray ? `[${dashArray.join(" ")}] 0 d\n0 J\n` : ""}`);
+    let started = false;
     for (const segment of segments) {
+      if (segment.kind === "move" && started) await this.append("S\n");
+      started = true;
       await this.append(segment.kind === "cubic" ? `${segment.x1} ${segment.y1} ${segment.x2} ${segment.y2} ${segment.x} ${segment.y} c\n`
         : `${segment.x} ${segment.y} ${segment.kind === "move" ? "m" : "l"}\n`);
     }

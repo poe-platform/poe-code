@@ -73,14 +73,19 @@ export class DocxRunFonts {
     return docxRunFont(ascii, attribute("hAnsi"), undefined, attribute("hAnsiTheme"), this.theme);
   }
   private inherit(style: XmlElement | undefined, asciiOnly = false): DocxFontFamily | undefined {
-    let family: DocxFontFamily | undefined;
+    let ascii: XmlElement | undefined, hAnsi: XmlElement | undefined;
     for (let count = 0; style; count++) {
       if (count >= this.styles.size) throw new Error("Invalid DOCX style inheritance cycle");
-      family ??= this.properties(style, asciiOnly);
+      const fonts = style.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "rFonts");
+      if (fonts?.attributes.some(attr => attr.localName === "ascii" || attr.localName === "asciiTheme")) ascii ??= fonts;
+      if (fonts?.attributes.some(attr => attr.localName === "hAnsi" || attr.localName === "hAnsiTheme")) hAnsi ??= fonts;
       const parent = style.children.find(child => child.localName === "basedOn")?.attributes.find(attr => attr.localName === "val")?.value;
       style = parent ? this.styles.get(parent) : undefined;
     }
-    return family;
+    const attribute = (font: XmlElement | undefined, name: string) => font?.attributes.find(attr => attr.localName === name)?.value;
+    const selected = docxThemeFont(attribute(ascii, "asciiTheme"), attribute(ascii, "ascii"), this.theme);
+    return docxRunFont(selected, asciiOnly && selected !== undefined ? undefined
+      : docxThemeFont(attribute(hAnsi, "hAnsiTheme"), attribute(hAnsi, "hAnsi"), this.theme));
   }
   numbering(paragraph: XmlElement, level: XmlElement): DocxFontFamily | undefined {
     const properties = paragraph.children.find(child => child.localName === "pPr");

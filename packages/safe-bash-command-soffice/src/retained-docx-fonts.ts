@@ -46,8 +46,9 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
       if (await owner.name(property.name) === "ruby") break;
       for await (const font of owner.elements(property.open + 1, property.end, ["rFonts"], true)) {
         // Retain the selection; validate only after style and direct overrides.
-        for (const name of ["ascii", "hAnsi", "asciiTheme", "hAnsiTheme"]) {
-          if (await owner.attribute(font, name)) { result.western = {owner, ascii: font, hAnsi: font}; break; }
+        for (const name of ["ascii", "hAnsi"] as const) {
+          if (await owner.attribute(font, name) || await owner.attribute(font, name + "Theme"))
+            (result.western ??= {owner})[name] = font;
         }
         const complex = await value(owner, font, "cs");
         if (complex !== undefined) result.complex = await key(complex);
@@ -85,7 +86,9 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     for (let visited = 0; style && styles; visited++) {
       context.signal.throwIfAborted();
       if (visited >= count) throw new Error("Invalid DOCX style inheritance cycle");
-      resolved = {...await properties(styles, style), ...resolved};
+      const parent = await properties(styles, style);
+      if (parent.western && resolved.western) resolved.western = {...parent.western, ...resolved.western};
+      resolved = {...parent, ...resolved};
       style = await lookup(styles, style, "basedOn");
     }
     return resolved;

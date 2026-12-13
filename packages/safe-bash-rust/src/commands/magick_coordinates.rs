@@ -271,6 +271,12 @@ impl Raster {
     pub fn shave(&mut self, g: Geometry) {
         let left = (g.width.unwrap_or(0.).round() as usize).min((self.width - 1) / 2);
         let top = (g.height.or(g.width).unwrap_or(0.).round() as usize).min((self.height - 1) / 2);
+        if self.page.width != 0 {
+            self.page.width = self.page.width.wrapping_sub((2 * left) as u32);
+        }
+        if self.page.height != 0 {
+            self.page.height = self.page.height.wrapping_sub((2 * top) as u32);
+        }
         self.remap(self.width - 2 * left, self.height - 2 * top, |im, x, y| {
             im.pixels[(y + top) * im.width + x + left]
         });

@@ -740,3 +740,105 @@ fn extent_saves_scaled_page_without_changing_source_pixels() {
         }
     }
 }
+
+#[test]
+fn shave_shrinks_saved_canvas_without_moving_offsets() {
+    use safe_bash_rust::vfs::{
+        fuse::FuseFileSystem,
+        mount::{FuseMount, MountFuse},
+        overlay::OverlayFuse,
+    };
+    use safe_bash_rust::{BackendMode, MemoryVfs, ShellOptions};
+    use std::sync::Arc;
+
+    let colors: Vec<[u8; 4]> = (0..3)
+        .flat_map(|y| (0..4).map(move |x| [x * 60, y * 90, (x + y) * 30, 255]))
+        .collect();
+    let plain = png::encode(4, 3, colors.as_flattened()).unwrap();
+    // Recorded ImageMagick 7.1.2-32 Q16-HDRI: shave 1x1 retains pixels 5, 6
+    // and changes page 9x8+2+1 to 7x6+2+1; a plain PNG stays unpaged.
+    for profile in ["memory", "mount", "overlay"] {
+        for mask in ["022", "077"] {
+            for canvas in [None, Some([9, 8, 2, 1]), Some([9, 8, -2, -1])] {
+                for (x, y) in [(1, 1), (0, 0), (1, 0), (0, 1)] {
+                    let memory: Arc<dyn FuseFileSystem> = Arc::new(MemoryVfs::new().fuse());
+                    let fs: Arc<dyn FuseFileSystem> = match profile {
+                        "mount" => Arc::new(
+                            MountFuse::new(vec![FuseMount {
+                                path: "/".into(),
+                                core: memory,
+                                read_only: false,
+                            }])
+                            .unwrap(),
+                        ),
+                        "overlay" => Arc::new(
+                            OverlayFuse::new(memory, Arc::new(MemoryVfs::new().fuse())).unwrap(),
+                        ),
+                        _ => memory,
+                    };
+                    let input = canvas.map_or_else(|| plain.clone(), |page| tagged(&plain, page));
+                    run_fuse_future(write_fuse_file(
+                        fs.as_ref(),
+                        b"/input.png",
+                        &input,
+                        &Default::default(),
+                    ))
+                    .unwrap();
+                    let mut shell = Shell::new(
+                        fs.clone(),
+                        ShellOptions {
+                            mode: BackendMode::NativeOnly,
+                            ..Default::default()
+                        },
+                    );
+                    let context = format!("{profile} {mask} {canvas:?} {x}x{y}");
+                    let result = shell.exec(&format!(
+                        "umask {mask}; chmod 640 /input.png; ln /input.png /alias; exec 3</input.png; magick /input.png -shave {x}x{y} /output.png && cat <&3 >/retained.png && exec 3<&-"
+                    )).unwrap();
+                    assert_eq!(result.exit_code, 0, "{context}: {result:?}");
+                    assert!(
+                        result.stdout.is_empty() && result.stderr.is_empty(),
+                        "{context}: {result:?}"
+                    );
+                    assert!(!result.used_typescript_bridge);
+                    let output = run_fuse_future(read_fuse_file(
+                        fs.as_ref(),
+                        b"/output.png",
+                        &Default::default(),
+                    ))
+                    .unwrap();
+                    let [w, h, ox, oy] = canvas.unwrap_or([4, 3, 0, 0]).map(i64::from);
+                    assert_eq!(page(&output), [w - 2 * x, h - 2 * y, ox, oy], "{context}");
+                    let raster = png::decode(&output, 4096).unwrap();
+                    let (width, height) = ((4 - 2 * x) as usize, (3 - 2 * y) as usize);
+                    assert_eq!((raster.width, raster.height), (width, height), "{context}");
+                    let mut expected = Vec::new();
+                    for row in y as usize..3 - y as usize {
+                        expected.extend_from_slice(
+                            &colors[row * 4 + x as usize..row * 4 + 4 - x as usize],
+                        );
+                    }
+                    assert_eq!(raster.pixels, expected, "{context}");
+                    for path in [b"/input.png".as_slice(), b"/alias", b"/retained.png"] {
+                        assert_eq!(
+                            run_fuse_future(read_fuse_file(fs.as_ref(), path, &Default::default()))
+                                .unwrap(),
+                            input,
+                            "{context}"
+                        );
+                    }
+                    let check = shell.exec("stat -c '%a %h' /input.png /alias /output.png; rm /output.png /alias /retained.png; ls -A /").unwrap();
+                    assert_eq!(check.exit_code, 0, "{check:?}");
+                    assert_eq!(
+                        check.stdout,
+                        format!(
+                            "640 2\n640 2\n{} 1\ndev\ninput.png\n",
+                            if mask == "022" { "644" } else { "600" }
+                        ),
+                        "{context}"
+                    );
+                }
+            }
+        }
+    }
+}

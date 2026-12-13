@@ -94,7 +94,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       if (justification) justifications[0] ??= attribute(justification, "val") ?? "";
       underline ??= child(child(style, "rPr"), "u");
       firstRowUnderline ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "u");
-      bold ??= child(child(style, "rPr"), "b");
+      bold ??= child(child(style, "rPr"), "b") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "b");
       italic ??= child(child(style, "rPr"), "i");
       strike ??= child(child(style, "rPr"), "strike");
       firstRowBold ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "b");

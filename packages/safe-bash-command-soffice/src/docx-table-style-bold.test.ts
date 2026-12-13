@@ -27,34 +27,52 @@ async function convert(input: Uint8Array, route: Route) {
 }
 // Selected fonts recorded from LibreOffice WASM 24.8.8.0, converter 2.7.2.
 for (const route of ["command", "file", "async", "sync"] as const)
-it(`inherits table-style bold and honors selection and direct resets (${route})`, async () => {
-  for (const [name, selected] of [["plain", []], ["whole", [0,1,2,3,4,5,6,7]], ["firstRow", [0,1]], ["disabled", []], ["override", [1]]] as const) {
-    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-bold/table-text-style-next-b-${name}.docx`, import.meta.url)));
-    const pdf = await convert(input, route);
-    assert.equal(pdf.pageCount, 1);
-    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-    assert.equal(glyphs.map(g => g.unicode).join(""), "R1C1R1C2R2C1R2C2R3C1R3C2R4C1R4C2");
-    glyphs.forEach((g, i) => {
-      assert.equal(g.fontSize, 12);
-      assert.deepEqual(g.color, {r: 0, g: 0, b: 0});
-      assert.ok(Math.abs(792 - g.baselineY - (88.25 + Math.floor(i / 8) * 30)) < 0.001);
-      if (i % 4 === 0) assert.ok(Math.abs(g.matrix[4] - (95.1 + (Math.floor(i / 4) % 2) * 120)) < 0.11);
-      assert.equal(g.fontName, (selected as readonly number[]).includes(Math.floor(i / 4)) ? "LiberationSans-Bold" : "LiberationSans", `${name}: glyph ${i}`);
-    });
-  }
+for (const [name, selected] of [
+  ["table-text-style-next-b-plain", []],
+  ["table-text-style-next-b-whole", [0,1,2,3,4,5,6,7]],
+  ["table-text-style-next-b-firstRow", [0,1]],
+  ["table-text-style-next-b-disabled", []],
+  ["table-text-style-next-b-override", [1]],
+  ["table-default-more-next-b-inherited", []],
+  ["table-default-more-next-b-explicit-derived", [0,1,2,3,4,5,6,7]],
+  ["table-default-more-next-b-no-default", [0,1,2,3,4,5,6,7]],
+  ["table-default-more-next-b-matching-default", [0,1,2,3,4,5,6,7]],
+  ["table-default-more-next-b-direct-reset", []],
+  ["table-default-more-next-b-no-docdefaults", [0,1,2,3,4,5,6,7]]
+] as const)
+it(`resolves table-style bold for ${name} (${route})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-bold/${name}.docx`, import.meta.url)));
+  const pdf = await convert(input, route);
+  assert.equal(pdf.pageCount, 1);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(glyphs.map(g => g.unicode).join(""), "R1C1R1C2R2C1R2C2R3C1R3C2R4C1R4C2");
+  glyphs.forEach((g, i) => {
+    assert.equal(g.fontSize, 12);
+    assert.deepEqual(g.color, {r: 0, g: 0, b: 0});
+    assert.ok(Math.abs(792 - g.baselineY - (88.25 + Math.floor(i / 8) * 30)) < 0.001);
+    if (i % 4 === 0) assert.ok(Math.abs(g.matrix[4] - (95.1 + (Math.floor(i / 4) % 2) * 120)) < 0.11);
+    assert.equal(g.fontName, (selected as readonly number[]).includes(Math.floor(i / 4)) ? "LiberationSans-Bold" : "LiberationSans", `${name}: glyph ${i}`);
+  });
 });
 
-function authored({base = '<w:rPr><w:b/></w:rPr>', derived = '', look = 'w:val="0620"', paragraph = '', run = '', definitions = '', text = 'Target', header = false} = {}) {
+function authored({base = '<w:rPr><w:b/></w:rPr>', derived = '', look = 'w:val="0620"', paragraph = '', run = '', definitions = '', defaults = '', text = 'Target', header = false} = {}) {
   const p = (text: string, properties = '', runProperties = '') => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:rPr>${runProperties}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
   return createStoredZipArchive({
     'word/document.xml': encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${p('Before')}<w:tbl><w:tblPr><w:tblStyle w:val="Derived"/><w:tblLook ${look}/></w:tblPr><w:tblGrid><w:gridCol w:w="1800"/></w:tblGrid>${[0,1,2].map(() => `<w:tr>${header ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}<w:tc>${p(text, paragraph, run)}</w:tc></w:tr>`).join('')}</w:tbl>${p('After')}</w:body></w:document>`),
-    'word/styles.xml': encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="table" w:styleId="Base">${base}</w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived}</w:style>${definitions}</w:styles>`)
+    'word/styles.xml': encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${defaults}<w:style w:type="table" w:styleId="Base">${base}</w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived}</w:style>${definitions}</w:styles>`)
   });
 }
+const regularDefault = '<w:docDefaults><w:rPrDefault><w:rPr><w:b w:val="0"/></w:rPr></w:rPrDefault></w:docDefaults>';
 const conditional = (value: string) => `<w:tblStylePr w:type="firstRow"><w:rPr><w:b w:val="${value}"/></w:rPr></w:tblStylePr>`;
 for (const route of ['command', 'sync'] as const) {
   for (const [label, options, bold] of [
     ['base whole', {}, [true,true,true]],
+    ['default before parent', {defaults: regularDefault}, [false,false,false]],
+    ['conditional before default', {defaults: regularDefault, base: conditional('1')}, [true,false,false]],
+    ['derived before default', {defaults: regularDefault, derived: '<w:rPr><w:b/></w:rPr>'}, [true,true,true]],
+    ['direct before default', {defaults: regularDefault, run: '<w:b/>'}, [true,true,true]],
+    ['paragraph before default', {defaults: regularDefault, paragraph: '<w:pStyle w:val="P"/>', definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:b/></w:rPr></w:style>'}, [true,true,true]],
+    ['character before default', {defaults: regularDefault, run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:b/></w:rPr></w:style>'}, [true,true,true]],
     ['base first row', {base: conditional('1')}, [true,false,false]],
     ['explicit selection', {base: conditional('1'), look: 'w:val="0600" w:firstRow="true"'}, [true,false,false]],
     ['explicit disabled', {base: conditional('1'), look: 'w:val="0620" w:firstRow="off"'}, [false,false,false]],

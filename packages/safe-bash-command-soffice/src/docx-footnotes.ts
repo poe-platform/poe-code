@@ -7,6 +7,7 @@ export type FootnoteLine = string | (DocxStoryLine<never> & {numbering?: {source
 
 /** LibreOffice note letters repeat: Z, AA, BB, ... ZZ, AAA. */
 export function formatNoteCounter(number: number, format: string): string {
+  if (format === "decimalZero") return String(number).padStart(2, "0");
   if (number <= 0 || format !== "upperLetter" && format !== "lowerLetter") return formatCounter(number, format);
   const length = Math.ceil(number / 26);
   // Bound the expanded label before allocating it from an authored start.
@@ -62,7 +63,7 @@ export function validateNoteElement(name: string, kind: "footnote" | "endnote", 
 }
 
 export function validateNoteSetting(name: string, value: string | undefined, kind: "footnote" | "endnote"): void {
-  if (name === "numFmt" && ["decimal", "upperRoman", "lowerRoman", "upperLetter", "lowerLetter"].includes(value ?? "")) return;
+  if (name === "numFmt" && ["decimal", "decimalZero", "upperRoman", "lowerRoman", "upperLetter", "lowerLetter"].includes(value ?? "")) return;
   if (name === "numStart") {
     if (!value || !Array.from(value).every(char => char >= "0" && char <= "9") || !Number.isSafeInteger(Number(value)) || Number(value) > 2147483647)
       throw new Error(`Invalid DOCX ${kind} starting number`);

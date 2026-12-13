@@ -1971,7 +1971,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
               const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
               font = runFont(active?.fontFamily, active?.bold ?? heading, active?.italic);
-              const leader = docxTabLeader(tabStops, x - left(), next - left(), () => font.widthOfTextAtSize(".", paintSize));
+              const leader = docxTabLeader(tabStops, x - left(), next - left(), character => font.widthOfTextAtSize(character, paintSize));
               if (active?.tabShading) {
                 const {ascent, descent} = docxHighlightMetrics(paintSize, active.bold, !!active.italic, active.fontFamily);
                 background = undefined;

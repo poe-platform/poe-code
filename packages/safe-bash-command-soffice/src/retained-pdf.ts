@@ -1810,7 +1810,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           hasRevision ||= !!active?.revision;
           const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
           const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
-          const leader = docxTabLeader(tabStops, x - columnLeft(), next - columnLeft(), () => docxRunWidth(".", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
+          const leader = docxTabLeader(tabStops, x - columnLeft(), next - columnLeft(), character => docxRunWidth(character, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
           if (active?.tabShading) await highlight(next - x, {...active, highlight: active.tabShading}, paintSize, rise);
           if (active?.underlineTab && (typeof active.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline))) {
             await finishPatternUnderline();

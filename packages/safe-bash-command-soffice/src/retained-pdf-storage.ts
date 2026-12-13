@@ -7,7 +7,7 @@ import {docxScript} from "./docx-font-height.js";
 import { PdfWatermark } from "./pdf-watermark.js";
 import { courierPdfFont } from "./courier-pdf-font.js";
 import { docxWaveUnderline, docxHighlightMetrics, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
-import { docxPdfFont } from "./docx-pdf-font.js";
+import { docxPdfFont, docxFitWidth } from "./docx-pdf-font.js";
 import type { DocxShapedBorder, DocxShapedGlyph } from "./docx-bidi.js";
 import { ParsedCosDocument, serializeContentAst, embedTrueTypeFontInCos, type ParsedTrueTypeFont, type PdfPathSegment } from "@poe-code/pdf-ast";
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
@@ -223,7 +223,7 @@ export class RetainedPdf {
     this.page = page;
     await this.append(`ET\n/Form${this.formCount++} Do\nBT\n`);
   }
-  async text(value: string, heading: boolean, size: number, italic = false, family?: DocxFontFamily | ParsedTrueTypeFont, characterSpacing = 0): Promise<number> {
+  async text(value: string, heading: boolean, size: number, italic = false, family?: DocxFontFamily | ParsedTrueTypeFont, characterSpacing = 0, layoutSize?: number): Promise<number> {
     const spacing = docxCharacterSpacing(characterSpacing, size);
     if (spacing) await this.append(`${spacing} Tc\n`);
     // Preserve standard faces; embed supported Unicode and validate CJK coverage.
@@ -271,9 +271,15 @@ export class RetainedPdf {
           await this.unicodeMappings.append(this.encoder.encode(`1 beginbfchar\n<${hex}> <${hex}>\nendbfchar\n`));
         }
       }
-      width += next === "cjk" ? size : next === "standard" ? measureStandard14TextWidth(character, name, size) : next.measureTextWidth(character, size);
+      const advance = next === "cjk" ? size : next === "standard" ? measureStandard14TextWidth(character, name, size) : next.measureTextWidth(character, size);
+      const layoutAdvance = layoutSize === undefined ? advance : docxFitWidth(character, layoutSize, heading, italic, typeof family === "object" ? undefined : family);
+      width += layoutAdvance;
       width += spacing;
       selected = next; run += character;
+      if (layoutSize !== undefined) {
+        await flush();
+        await this.append(`[${formatPdfNumber((advance - layoutAdvance) * 1000 / size)}] TJ\n`);
+      }
     }
     await flush();
     if (spacing) await this.append("0 Tc\n");

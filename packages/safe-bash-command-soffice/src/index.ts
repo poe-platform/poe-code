@@ -1299,14 +1299,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const style = styles[styleIndex], active = style && style.start <= offset ? style : undefined;
           const runSize = active?.math ? docxMathSize : active?.size ?? size;
           const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
-          const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
+          const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
+          const fitSize = (bodyFit && !active?.math ? script.layoutSize : script.size) * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
           if (!char.trim() && !active?.preserveSpace) {
-            if (width && !whitespace) gap = measureFit(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
+            if (width && !whitespace) gap = measureFit(" ", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
             whitespace = true;
           } else {
             width += gap; gap = 0; whitespace = false;
             if (char === "." && decimal === undefined) decimal = width;
-            width += active?.image ? active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0) : active?.start === offset && active.math ? active.math.width * runSize : measureFit(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
+            width += active?.image ? active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0) : active?.start === offset && active.math ? active.math.width * runSize : measureFit(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
           }
           offset += char.length;
         }
@@ -1326,7 +1327,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let line = "", word = "", units = 0, wordUnits = 0, offset = 0, styleIndex = 0;
         let space = columns ? docxColumnTextWidth(" ", heading) : 1, whitespace = false, gap = " ";
         let paintAdjustment = 0, wordPaintAdjustment = 0, gapPaintAdjustment = 0;
-        let previousSpacing: number | undefined, previousPaintSize = size;
+        let previousSpacing: number | undefined, previousPaintSize = size, previousFitSize = size;
         let wordBorder: DocxRunBorder | undefined, firstBorder: DocxRunBorder | undefined, lastBorder: DocxRunBorder | undefined, gapBorder: DocxRunBorder | undefined;
         const finishWord = () => {
           if (!word) return;
@@ -1346,16 +1347,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const measuredBorder = bidi ? undefined : active?.border;
           const math = active?.start === offset ? active.math : undefined, runSize = active?.math ? docxMathSize : active?.size ?? size;
           const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
-          const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
-          const tracking = measureSpacing(active?.characterSpacing, paintSize);
-          const trackingAdvance = bidi ? 0 : Math.max(0, measureSpacing(previousSpacing, previousPaintSize))
+          const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
+          const paintSize = script.size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
+          const fitSize = (bodyFit && !active?.math ? script.layoutSize : script.size) * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
+          const tracking = measureSpacing(active?.characterSpacing, fitSize);
+          const trackingAdvance = bidi ? 0 : Math.max(0, measureSpacing(previousSpacing, previousFitSize))
             + (tracking < 0 && previousSpacing === active?.characterSpacing ? tracking : 0);
           const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
           const trackingAdjustment = bodyFit && alignment && !bidi ? (Math.max(0, docxCharacterSpacing(previousSpacing, previousPaintSize))
             + (paintTracking < 0 && previousSpacing === active?.characterSpacing ? paintTracking : 0) - trackingAdvance) * unitScale : 0;
-          const glyphAdjustment = bodyFit && alignment && !bidi && !active?.image && !math ? (docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
-            - measureFit(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
-          previousPaintSize = paintSize;
+          const glyphAdjustment = bodyFit && alignment && !bidi && !active?.verticalAlign && !active?.image && !math ? (docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
+            - measureFit(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
+          previousPaintSize = paintSize; previousFitSize = fitSize;
           previousSpacing = char === "\n" || char === "\t" ? undefined : active?.characterSpacing;
           if (char !== "\u00a0" && !char.trim()) {
             finishWord();
@@ -1369,7 +1372,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (!whitespace) { gapPaintAdjustment = 0; space = 0; gap = ""; gapBorder = measuredBorder; }
             else if (!sameRunBorder(gapBorder, measuredBorder)) gapBorder = undefined;
             if (!whitespace || active?.preserveSpace) {
-              const advance = bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : sized ? (measureFit(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + trackingAdvance + (active?.spaceExpansion ?? 0)) * unitScale : columns ? docxColumnTextWidth(" ", heading) : 1;
+              const advance = bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : sized ? (measureFit(" ", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + trackingAdvance + (active?.spaceExpansion ?? 0)) * unitScale : columns ? docxColumnTextWidth(" ", heading) : 1;
               space += bodyFit ? advance : Math.ceil(advance);
               gapPaintAdjustment += glyphAdjustment + trackingAdjustment;
               gap += " ";
@@ -1380,7 +1383,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const afterSpace = whitespace;
             if (afterSpace) { space += trackingAdvance * unitScale; gapPaintAdjustment += trackingAdjustment; }
             whitespace = false;
-            let next = bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : active?.image ? Math.ceil((active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0)) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? ((measureFit(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + (afterSpace ? 0 : trackingAdvance)) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
+            let next = bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : active?.image ? Math.ceil((active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0)) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? ((measureFit(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + (afterSpace ? 0 : trackingAdvance)) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
             if (!bodyFit) next = Math.ceil(next);
             if (math && next > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
             const clearance = measuredBorder ? measuredBorder.width + measuredBorder.space : 0;
@@ -1669,7 +1672,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (tracking < 0 && previousSpacing === active?.characterSpacing) x += tracking;
               previousSpacing = active?.characterSpacing;
               const expansion = (active?.spaceExpansion ?? 0) + Math.max(0, tracking);
-              const advance = font.widthOfTextAtSize(" ", spaceSize) * (active?.horizontalScale ?? 100) / 100 + expansion + beforeSpace + afterSpace;
+              const advance = (bodyFit && active?.verticalAlign ? docxFitWidth(" ", script.layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : font.widthOfTextAtSize(" ", spaceSize)) * (active?.horizontalScale ?? 100) / 100 + expansion + beforeSpace + afterSpace;
               if (active?.highlight) {
                 const portionSize = active.escapementSize ?? (active.verticalAlign ? active.size ?? size : spaceSize);
                 const portionRise = active.position !== undefined || active.escapementSize !== undefined || active.verticalAlign ? 0 : rise;
@@ -1714,7 +1717,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               changeRunBorder(active);
               if (paintStyleIndex !== styleIndex) { x += spacingLoss; spacingLoss = 0; paintStyleIndex = styleIndex; }
               let end = Math.min(limit, active ? active.end : style?.start ?? limit);
-              if (active?.emphasis || active?.characterSpacing) end = Math.min(end, offset + String.fromCodePoint(text.codePointAt(offset)!).length);
+              if (active?.emphasis || active?.characterSpacing || bodyFit && active?.verticalAlign) end = Math.min(end, offset + String.fromCodePoint(text.codePointAt(offset)!).length);
               // Keep standard-font spans intact and paint Unicode with its own
               // embedded face, matching the character metrics used for layout.
               if (!active?.image && !active?.math && !active?.pageField) {
@@ -1754,7 +1757,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 paintMath(active.math, x);
                 x += active.math.width * runSize;
               } else {
-                const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
+                const {size: paintSize, layoutSize} = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
                 const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
                 for (const segment of active?.smallCaps ? docxSmallCaps(part, paintSize, active.turkishCase) : [{text: part, size: paintSize}]) {
                   font = runFont(active?.fontFamily, bold, italic, segment.text);
@@ -1802,7 +1805,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     page.setContentAst(content);
                   }
                   if (active?.emphasis) page.drawPath(docxEmphasisPath(segment.text, active.emphasis, x, y + rise, segment.size, bold, italic, active.fontFamily, (active.horizontalScale ?? 100) / 100), {fill: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color, fillRule: "evenodd"});
-                  const advance = font.widthOfTextAtSize(segment.text, segment.size) * (active?.horizontalScale ?? 100) / 100 + Math.max(0, tracking);
+                  const advance = (bodyFit && active?.verticalAlign ? docxFitWidth(segment.text, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(segment.text, segment.size)) * (active?.horizontalScale ?? 100) / 100 + Math.max(0, tracking);
                   const underline = (active?.underline === 1 || active?.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(segment.size, active.bold, !!active.italic, active.fontFamily) : undefined;
                   const underlinePaint = active?.underlineColor ?? paint;
                   if (active?.underline === 4) {

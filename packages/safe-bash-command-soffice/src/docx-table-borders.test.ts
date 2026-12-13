@@ -132,7 +132,7 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
   });
 
   it(`rejects malformed and unsupported border paint atomically (${mode})`, async () => {
-    for (const attributes of ['w:val="single" w:sz="0"', 'w:val="single" w:sz="97"', 'w:val="single" w:sz="3.5"', 'w:val="single" w:color="GG0000"', 'w:val="double"']) {
+    for (const attributes of ['w:val="single" w:sz="0"', 'w:val="single" w:sz="97"', 'w:val="single" w:sz="3.5"', 'w:val="single" w:color="GG0000"', 'w:val="wave"']) {
       const result = await convert(document(`<w:top ${attributes}/>`));
       assert.equal(result.exitCode, 1);
       assert.ok(result.stderr.includes("DOCX table border"), result.stderr);

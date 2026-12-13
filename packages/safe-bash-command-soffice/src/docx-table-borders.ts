@@ -1,16 +1,17 @@
 export const docxTableEdges = ["top", "left", "bottom", "right", "insideH", "insideV"] as const;
 export type DocxTableBorders = Partial<Record<typeof docxTableEdges[number], ReturnType<typeof docxTableBorder>>>;
 
-export function docxTableBorder(style: string | undefined, size: string | undefined, color: string | undefined): {style: "single" | "dotted" | "dashed"; width: number; color: string} | undefined {
+export function docxTableBorder(style: string | undefined, size: string | undefined, color: string | undefined): {style: "single" | "dotted" | "dashed" | "double"; width: number; color: string} | undefined {
   if (style === "nil" || style === "none") return undefined;
-  if (style !== "single" && style !== "dotted" && style !== "dashed") throw new Error("Unsupported DOCX table border style");
+  if (style !== "single" && style !== "dotted" && style !== "dashed" && style !== "double") throw new Error("Unsupported DOCX table border style");
   const width = size === undefined ? 4 : Number(size);
   if (size !== undefined && (!size || size.length > 64 || [...size].some(char => char < "0" || char > "9")) || !Number.isInteger(width) || width < 2 || width > 96)
     throw new Error("Invalid DOCX table border size");
   if (color === undefined || color === "auto") color = "000000";
   if (color.length !== 6 || [...color].some(char => !"0123456789abcdefABCDEF".includes(char)))
     throw new Error("Invalid DOCX table border color");
-  return {style, width: width / 8, color};
+  // Layout reserves both components and their gap; sz measures one component.
+  return {style, width: width / 8 * (style === "double" ? 3 : 1), color};
 }
 
 /** Draw shared horizontal borders after the lower row fill, once per boundary. */
@@ -19,7 +20,7 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
   const line = (edge: typeof docxTableEdges[number], x1: number, y1: number, x2: number, y2: number, phase = 0) => {
     const border = borders[edge];
     if (!border) return undefined;
-    return {x1, y1, x2, y2, style: border.style, strokeWidth: border.width, dashArray: border.style === "dotted" ? [0.5, 1] : border.style === "dashed" ? [8, 2.5] : [], dashPhase: border.style === "dotted" ? phase % 1.5 : border.style === "dashed" ? phase % 10.5 : 0, stroke: {
+    return {x1, y1, x2, y2, style: border.style, strokeWidth: border.style === "double" ? border.width / 3 : border.width, dashArray: border.style === "dotted" ? [0.5, 1] : border.style === "dashed" ? [8, 2.5] : [], dashPhase: border.style === "dotted" ? phase % 1.5 : border.style === "dashed" ? phase % 10.5 : 0, stroke: {
       r: parseInt(border.color.slice(0, 2), 16) / 255,
       g: parseInt(border.color.slice(2, 4), 16) / 255,
       b: parseInt(border.color.slice(4, 6), 16) / 255
@@ -27,22 +28,64 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
   };
   // Exterior horizontals cover side junctions; shared horizontals stop at them.
   const leftHalf = (borders.left?.width ?? 0) / 2, rightHalf = (borders.right?.width ?? 0) / 2;
-  const topEdge = first ? "top" : "insideH", topY = top - (borders[topEdge]?.width ?? 0) / 2;
-  const bottomY = bottom - (borders.bottom?.width ?? 0) / 2;
-  const horizontal = [line(topEdge, left + (first ? -leftHalf : leftHalf), topY, right + (first ? rightHalf : -rightHalf), topY),
-    last ? line("bottom", left - leftHalf, bottomY, right + rightHalf, bottomY) : undefined];
-  for (const stroke of horizontal) if (stroke) yield stroke;
+  const vertical = (column: number) => borders[column === 0 ? "left" : column === columns ? "right" : "insideV"];
+  for (const edge of [first ? "top" : "insideH", ...(last ? ["bottom" as const] : [])] as const) {
+    const border = borders[edge], y = edge === "bottom" ? bottom : top;
+    if (!border) continue;
+    if (border.style !== "double") {
+      const ordinate = y - border.width / 2, outer = edge !== "insideH";
+      yield line(edge, left + (outer ? -leftHalf : leftHalf), ordinate, right + (outer ? rightHalf : -rightHalf), ordinate)!;
+      continue;
+    }
+    const component = border.width / 3;
+    // Inner bands meet the adjoining component, leaving its central gap open.
+    // At a T junction the outer vertical border continues past the shared row.
+    const inset = (border: DocxTableBorders["left"], outside: boolean) => border?.style === "double"
+      ? border.width * (edge === "insideH" && outside ? 7 : 1) / 6 : (border?.width ?? 0) / 2;
+    for (const band of [0, 1]) {
+      const outer = edge === "top" && band === 0 || edge === "bottom" && band === 1;
+      const ordinate = y - component * (0.5 + band * 2);
+      if (outer) {
+        yield line(edge, left - leftHalf, ordinate, right + rightHalf, ordinate)!;
+        continue;
+      }
+      let x = left;
+      for (let column = 0; column < columns; column++) {
+        const next = x + (columnWidths?.[column] ?? width / columns);
+        const x1 = x + inset(vertical(column), column === 0), x2 = next - inset(vertical(column + 1), column + 1 === columns);
+        if (x2 > x1) yield line(edge, x1, ordinate, x2, ordinate)!;
+        x = next;
+      }
+    }
+  }
   let x = left;
   for (let column = 0; column <= columns; column++) {
-    const outer = column === 0 || column === columns;
-    // Inner verticals meet the inside of the outer horizontal strokes. Keep
-    // phase measured from the first row on this page when splitting a side.
-    const start = top - (first && !outer ? borders.top?.width ?? 0 : 0);
-    const end = bottom - (last && outer ? borders.bottom?.width ?? 0 : 0);
-    const origin = pageTop - (outer ? 0 : borders.top?.width ?? 0);
-    if (start > end) {
-      const stroke = line(column === 0 ? "left" : column === columns ? "right" : "insideV", x, start, x, end, origin - start);
-      if (stroke) yield stroke;
+    const edge = column === 0 ? "left" : column === columns ? "right" : "insideV", border = borders[edge];
+    if (border?.style === "double") {
+      const above = borders[first ? "top" : "insideH"], below = borders[last ? "bottom" : "insideH"];
+      for (const side of [-1, 1]) {
+        const outer = column === 0 && side === -1 || column === columns && side === 1;
+        const abscissa = x + side * border.width / 3;
+        const start = above?.style === "double" ? above.width * (outer ? 0 : first && edge === "insideV" ? 5 : 2) / 3 : (above?.width ?? 0) / 2;
+        const end = below?.style === "double" ? below.width * (outer ? 1 : edge === "insideV" ? -2 / 3 : 1 / 3) : -(below?.width ?? 0) / 2;
+        // Paint the previous row's short continuation after this row's fill.
+        // Splitting at the row boundary avoids painting shared segments twice.
+        if (!first && !outer && above?.style === "double")
+          yield line(edge, abscissa, top - above.width / 3, abscissa, top)!;
+        const y1 = last ? bottom - end : bottom, y2 = top - start;
+        if (y2 > y1) yield line(edge, abscissa, y1, abscissa, y2)!;
+      }
+    } else {
+      const outer = column === 0 || column === columns;
+      // Inner verticals meet the inside of the outer horizontal strokes. Keep
+      // phase measured from the first row on this page when splitting a side.
+      const start = top - (first && !outer ? borders.top?.width ?? 0 : 0);
+      const end = bottom - (last && outer ? borders.bottom?.width ?? 0 : 0);
+      const origin = pageTop - (outer ? 0 : borders.top?.width ?? 0);
+      if (start > end) {
+        const stroke = line(edge, x, start, x, end, origin - start);
+        if (stroke) yield stroke;
+      }
     }
     x += columnWidths?.[column] ?? width / columns;
   }

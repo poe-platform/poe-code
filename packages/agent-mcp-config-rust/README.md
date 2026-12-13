@@ -1,7 +1,8 @@
 # agent-mcp-config-rust
 
 Configure MCP servers for Claude Code, Claude Desktop, Codex, Cursor, OpenCode
-and Goose through a compatible TypeScript API backed by Rust.
+and Goose through a compatible TypeScript API backed by Rust, using the caller's
+public `@poe-platform/safe-fs` runtime and filesystem types.
 
 | API | Use |
 | --- | --- |

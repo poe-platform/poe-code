@@ -1,4 +1,4 @@
-import {FsError, isFsError, toFsError, posixPath as path, resolveFusePath, readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
+import {FsError, isFsError, toFsError, posixPath as path, resolveFusePath, readFuseDirectory} from "@poe-platform/safe-fs/core";
 import {native} from './native.js';
 
 export async function discoverSkillsAsync(directories, options) {

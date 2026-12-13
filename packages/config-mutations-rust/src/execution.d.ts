@@ -1,4 +1,4 @@
-import type {FuseFileSystem} from '@poe-code/safe-fs/contracts';
+import type {FuseFileSystem} from "@poe-platform/safe-fs/contracts";
 import type {ConfigObject,PathMapper} from './index.js';
 export type ValueResolver<T>=T|((options:MutationOptions)=>T);
 export interface MutationOptions{[key:string]:unknown;}

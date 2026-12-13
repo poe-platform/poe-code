@@ -1,4 +1,4 @@
-import {statFusePath,readFuseFile,readFuseDirectory,mkdirFusePath,removeFusePath,setattrFusePath} from '@poe-code/safe-fs/runtime-core';
+import {statFusePath,readFuseFile,readFuseDirectory,mkdirFusePath,removeFusePath,setattrFusePath} from "@poe-platform/safe-fs/core";
 import {applyConfig} from './config.js';
 import {isNotFound} from './fs-utils.js';
 import {applyTemplate} from './template.js';

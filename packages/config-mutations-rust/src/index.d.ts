@@ -1,4 +1,4 @@
-import type {FuseFileSystem} from '@poe-code/safe-fs/contracts';
+import type {FuseFileSystem} from "@poe-platform/safe-fs/contracts";
 export {createConfigTransaction} from './transaction.js';
 export type ConfigValue=string|number|boolean|null|ConfigObject|ConfigValue[]|Date;
 export interface ConfigObject{[key:string]:ConfigValue;}

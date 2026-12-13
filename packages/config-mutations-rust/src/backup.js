@@ -1,4 +1,4 @@
-import {statFusePath,readFuseDirectory,readFuseFile,writeFuseFile,removeFusePath} from '@poe-code/safe-fs/runtime-core';
+import {statFusePath,readFuseDirectory,readFuseFile,writeFuseFile,removeFusePath} from "@poe-platform/safe-fs/core";
 import {native} from './native.js';
 import {writeWalk} from './path.js';
 import {writeAtomically} from './io.js';

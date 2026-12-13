@@ -1,4 +1,4 @@
-import {readFuseFile,writeFuseFile,readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
+import {readFuseFile,writeFuseFile,readFuseDirectory} from "@poe-platform/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as reference from "@poe-code/config-mutations/testing";

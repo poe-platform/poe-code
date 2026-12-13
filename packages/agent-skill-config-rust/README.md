@@ -4,7 +4,7 @@ Find and install coding-agent skills, protect user files, and keep temporary Git
 ignore rules scoped to one run.
 The portable Rust core derives skill directories from the declarative agent
 catalog and uses only the standard library and own path crates. Async operations
-use the existing own `@poe-code/safe-fs` capability and path contracts.
+share the caller's public `@poe-platform/safe-fs` runtime and filesystem contracts.
 
 | Capability | Node API |
 | --- | --- |

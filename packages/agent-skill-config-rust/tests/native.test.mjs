@@ -1,5 +1,5 @@
 import {memory, snapshot} from './native-memory.mjs';
-import {readFuseFile} from '@poe-code/safe-fs/runtime-core';
+import {readFuseFile} from "@poe-platform/safe-fs/runtime-core";
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import * as native from '../dist/index.js';import * as sdk from "@poe-code/agent-skill-config/node";
 test('own skill catalog aliases and independent configuration objects match SDK',()=>{

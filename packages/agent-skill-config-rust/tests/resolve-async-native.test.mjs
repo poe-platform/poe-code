@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {memory, observe} from './native-memory.mjs';
-import {mkdirFusePath, writeFuseFile} from '@poe-code/safe-fs/runtime-core';
+import {mkdirFusePath, writeFuseFile} from "@poe-platform/safe-fs/runtime-core";
 import {resolveSkillReferenceAsync as reference} from '@poe-code/agent-skill-config/node';
 import {resolveSkillReferenceAsync as own} from '../dist/index.js';
 

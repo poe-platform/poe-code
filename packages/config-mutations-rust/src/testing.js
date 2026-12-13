@@ -5,9 +5,9 @@ export const parseJson=jsonFormat.parse,serializeJson=jsonFormat.serialize,
  parseToml=tomlFormat.parse,serializeToml=tomlFormat.serialize,
  parseYaml=yamlFormat.parse,serializeYaml=yamlFormat.serialize;
 
-import { posixPath as path } from "@poe-code/safe-fs/contracts";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { posixPath as path } from "@poe-platform/safe-fs/contracts";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile } from "@poe-platform/safe-fs/core";
 /** Seed native memory storage. The caller owns the returned filesystem. */
 export async function createMockFs(initialFiles = {}, homeDir = "/home/test") {
     const fs = createMemoryFuseFileSystem();

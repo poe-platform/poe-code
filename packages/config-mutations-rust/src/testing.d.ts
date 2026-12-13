@@ -1,4 +1,4 @@
-import type {FuseFileSystem} from '@poe-code/safe-fs/contracts';
+import type {FuseFileSystem} from "@poe-platform/safe-fs/contracts";
 import type {ConfigObject} from './index.js';
 export function createMockFs(initialFiles?:Record<string,string>,homeDir?:string):Promise<FuseFileSystem>;
 export function parseJson(content:string):ConfigObject;

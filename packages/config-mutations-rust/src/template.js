@@ -1,4 +1,4 @@
-import {readFuseFile} from '@poe-code/safe-fs/runtime-core';
+import {readFuseFile} from "@poe-platform/safe-fs/core";
 import {native} from './native.js';
 import {createTemplateEngine} from './design/engine.js';
 import {jsonFormat} from './json-config.js';

@@ -1,4 +1,4 @@
-import {readFuseFile,removeFusePath} from '@poe-code/safe-fs/runtime-core';
+import {readFuseFile,removeFusePath} from "@poe-platform/safe-fs/core";
 import {native} from './native.js';
 import {jsonFormat} from './json-config.js';
 import {tomlFormat} from './toml.js';

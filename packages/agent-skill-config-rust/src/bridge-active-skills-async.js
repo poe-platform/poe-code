@@ -1,5 +1,5 @@
 import {Buffer} from 'node:buffer';
-import {posixPath as path, statFusePath, readFuseDirectory, readFuseFile, readFuseFileStream, mkdirFusePath, writeFuseFile, removeFusePath, rmdirFusePath} from '@poe-code/safe-fs/runtime-core';
+import {posixPath as path, statFusePath, readFuseDirectory, readFuseFile, readFuseFileStream, mkdirFusePath, writeFuseFile, removeFusePath, rmdirFusePath} from "@poe-platform/safe-fs/core";
 import {native} from './native.js';
 import {resolveSkillDir} from './configs.js';
 import {resolveSkillReferenceAsync} from './resolve-skill-reference-async.js';

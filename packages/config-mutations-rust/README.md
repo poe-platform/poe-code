@@ -1,7 +1,7 @@
 # config-mutations-rust
 
 Read and update JSONC, TOML or YAML configuration through native FUSE storage.
-This private Rust implementation shares the `FuseFileSystem` contract with the TypeScript configuration package. Injected cores remain caller-owned.
+This private Rust implementation shares the public `@poe-platform/safe-fs` runtime and `FuseFileSystem` contract with the TypeScript configuration package. Injected cores remain caller-owned.
 
 ```ts
 import {jsonFormat,modifyAtPath} from '@poe-code/config-mutations-rust/json';

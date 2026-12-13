@@ -1,7 +1,7 @@
 import {afterEach} from 'node:test';
 import {posix} from 'node:path';
-import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/fs/memory';
-import {mkdirFusePath, writeFuseFile, readFuseFile, readFuseDirectory, statFusePath, readlinkFusePath} from '@poe-code/safe-fs/runtime-core';
+import {createMemoryFuseFileSystem} from "@poe-platform/safe-fs/fs/memory";
+import {mkdirFusePath, writeFuseFile, readFuseFile, readFuseDirectory, statFusePath, readlinkFusePath} from "@poe-platform/safe-fs/runtime-core";
 
 const stores = new Set();
 export async function memory(files = {}) {

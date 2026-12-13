@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import nodePath from 'node:path';
 import os from 'node:os';
 import {syncBuiltinESMExports} from 'node:module';
-import {posixPath} from '@poe-code/safe-fs/runtime-core';
+import {posixPath} from "@poe-platform/safe-fs/runtime-core";
 import * as own from '../dist/index.js';
 import * as reference from '@poe-code/agent-skill-config/node';
 

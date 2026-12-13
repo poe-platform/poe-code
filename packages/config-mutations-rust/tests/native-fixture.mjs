@@ -1,6 +1,6 @@
 import {afterEach} from 'node:test';
-import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/fs/memory';
-import {mkdirFusePath,writeFuseFile,readFuseFile,readFuseDirectory,statFusePath,posixPath} from '@poe-code/safe-fs/runtime-core';
+import {createMemoryFuseFileSystem} from "@poe-platform/safe-fs/fs/memory";
+import {mkdirFusePath,writeFuseFile,readFuseFile,readFuseDirectory,statFusePath,posixPath} from "@poe-platform/safe-fs/runtime-core";
 const owned=new Set();
 afterEach(async()=>{const values=[...owned];owned.clear();for(const fs of values)await fs.destroy();});
 export async function fixture(initial={},settings={}){

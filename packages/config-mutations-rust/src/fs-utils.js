@@ -1,4 +1,4 @@
-import {readFuseFile,statFusePath} from '@poe-code/safe-fs/runtime-core';
+import {readFuseFile,statFusePath} from "@poe-platform/safe-fs/core";
 import {native} from './native.js';
 export function isNotFound(error){return typeof error==='object'&&error!==null&&Object.prototype.hasOwnProperty.call(error,'code')&&error.code==='ENOENT';}
 export async function readFileIfExists(fs,target){try{return new TextDecoder("utf-8",{ignoreBOM:true}).decode(await readFuseFile(fs,target));}catch(error){if(isNotFound(error))return null;throw error;}}

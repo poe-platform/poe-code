@@ -1,4 +1,4 @@
-import type {FuseFileSystem} from '@poe-code/safe-fs/contracts';
+import type {FuseFileSystem} from "@poe-platform/safe-fs/contracts";
 import type {MutationObservers} from './config/execution.js';
 export interface McpStdioServer{transport:'stdio';command:string;args?:string[];env?:Record<string,string>;}
 export interface McpHttpServer{transport:'http';url:string;headers?:Record<string,string>;}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {memory, observe, snapshot} from './native-memory.mjs';
-import {mkdirFusePath, writeFuseFile, readFuseFile, removeFusePath, symlinkFusePath} from '@poe-code/safe-fs/runtime-core';
+import {mkdirFusePath, writeFuseFile, readFuseFile, removeFusePath, symlinkFusePath} from "@poe-platform/safe-fs/runtime-core";
 import * as reference from '@poe-code/agent-skill-config/node';
 import * as own from '../dist/index.js';
 

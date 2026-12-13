@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/fs/memory';
-import { mkdirFusePath, writeFuseFile, readFuseFile, statFusePath, readFuseDirectory } from '@poe-code/safe-fs/runtime-core';
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile, readFuseFile, statFusePath, readFuseDirectory } from "@poe-platform/safe-fs/runtime-core";
 import { runMutations, configMutation, fileMutation } from '../dist/index.js';
 import { createMockFs } from '../dist/testing.js';
 

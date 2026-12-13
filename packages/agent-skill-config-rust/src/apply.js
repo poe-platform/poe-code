@@ -1,5 +1,5 @@
 import {native} from './native.js';
-import {readFuseFile, statFusePath} from '@poe-code/safe-fs/runtime-core';
+import {readFuseFile, statFusePath} from "@poe-platform/safe-fs/core";
 import {runMutations} from './mutations/execution.js';
 import {loadTemplate}from'./templates.js';
 export class UnsupportedAgentError extends Error {

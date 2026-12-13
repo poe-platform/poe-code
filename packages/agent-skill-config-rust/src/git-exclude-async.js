@@ -1,4 +1,4 @@
-import {posixPath as path, statFusePath, readFuseFile, mkdirFusePath, writeFuseFile, renameFusePath, removeFusePath} from '@poe-code/safe-fs/runtime-core';
+import {posixPath as path, statFusePath, readFuseFile, mkdirFusePath, writeFuseFile, renameFusePath, removeFusePath} from "@poe-platform/safe-fs/core";
 import {native} from './native.js';
 
 const pendingMutations = new WeakMap();

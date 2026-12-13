@@ -1,4 +1,4 @@
-import type {FuseFileSystem} from '@poe-code/safe-fs';
+import type {FuseFileSystem} from "@poe-platform/safe-fs";
 export type SkillRuntimeOptions = {
   fs: FuseFileSystem;
   cwd: string;

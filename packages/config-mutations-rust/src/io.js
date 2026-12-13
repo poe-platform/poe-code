@@ -1,4 +1,4 @@
-import {statFusePath,writeFuseFile,renameFusePath,removeFusePath} from '@poe-code/safe-fs/runtime-core';
+import {statFusePath,writeFuseFile,renameFusePath,removeFusePath} from "@poe-platform/safe-fs/core";
 import {native} from './native.js';
 import {randomUUID} from 'node:crypto';
 import {writeWalk} from './path.js';

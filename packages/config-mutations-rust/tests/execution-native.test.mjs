@@ -1,5 +1,5 @@
 import {fixture,readTree} from './native-fixture.mjs';
-import {symlinkFusePath} from '@poe-code/safe-fs/runtime-core';
+import {symlinkFusePath} from "@poe-platform/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 

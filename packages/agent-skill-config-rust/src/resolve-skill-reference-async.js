@@ -1,4 +1,4 @@
-import {posixPath as path, statFusePath} from '@poe-code/safe-fs/runtime-core';
+import {posixPath as path, statFusePath} from "@poe-platform/safe-fs/core";
 import {native} from './native.js';
 
 export async function resolveSkillReferenceAsync(ref, options) {

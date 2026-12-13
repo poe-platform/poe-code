@@ -995,8 +995,8 @@ fn builtin(name: &str, arity: usize) -> bool {
         | "keys_unsorted" | "leaf_paths" | "length" | "ltrim" | "max" | "min" | "mktime"
         | "nan" | "not" | "nulls" | "numbers" | "objects" | "reverse" | "round" | "rtrim"
         | "scalars" | "sort" | "sqrt" | "strings" | "to_entries" | "todate" | "todateiso8601"
-        | "tojson" | "tonumber" | "tostring" | "transpose" | "trim" | "type" | "unique"
-        | "utf8bytelength" | "values" => arity == 0,
+        | "tojson" | "tonumber" | "tostream" | "tostring" | "transpose" | "trim" | "type"
+        | "unique" | "utf8bytelength" | "values" => arity == 0,
         "bsearch" | "contains" | "del" | "delpaths" | "endswith" | "fromstream" | "getpath" | "group_by"
         | "has" | "in" | "index" | "indices" | "inside" | "isempty" | "join" | "ltrimstr"
         | "map" | "map_values" | "max_by" | "min_by" | "path" | "pick" | "rindex" | "rtrimstr"

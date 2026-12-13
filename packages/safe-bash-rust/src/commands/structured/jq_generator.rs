@@ -455,7 +455,10 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
     }
     if !vars.functions.is_empty()
         || s.ends_with(')')
-        || matches!(s, "error" | "halt" | "halt_error" | ".." | "recurse")
+        || matches!(
+            s,
+            "error" | "halt" | "halt_error" | ".." | "recurse" | "tostream"
+        )
     {
         let (name, args) = s
             .find('(')
@@ -597,6 +600,7 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         }
         match (name, args.filter(|arg| !arg.trim().is_empty())) {
             (".." | "recurse", None) => return descendants(input, emit),
+            ("tostream", None) => return tostream(input, emit),
             ("error", None) => return Err(JqFault::Error(5, input.clone())),
             ("error", Some(filter)) => {
                 return visit_jq(filter, input, vars, &mut |v| Err(JqFault::Error(5, v)));
@@ -947,6 +951,44 @@ fn descendants(root: &JVal, emit: &mut Emit<'_>) -> Flow {
             path.push((child, 0));
         } else {
             path.pop();
+        }
+    }
+    Ok(Continue(()))
+}
+
+fn tostream(root: &JVal, emit: &mut Emit<'_>) -> Flow {
+    let mut pending = vec![(root, 0)];
+    let mut path = Vec::new();
+    while let Some((node, index)) = pending.last_mut() {
+        let child = match node {
+            JVal::Array(items) => items
+                .get(*index)
+                .map(|value| (JVal::Number(*index as f64, None), value)),
+            JVal::Object(fields) => fields
+                .get(*index)
+                .map(|(key, value)| (JVal::Str(key.clone()), value)),
+            _ => None,
+        };
+        if let Some((key, child)) = child {
+            if *index > 0 {
+                path.pop();
+            }
+            path.push(key);
+            *index += 1;
+            pending.push((child, 0));
+        } else {
+            // Keep the last child's path until its container-end event is emitted.
+            let mut event = vec![JVal::Array(path.clone())];
+            if *index == 0 {
+                event.push((*node).clone());
+            }
+            if emit(JVal::Array(event))?.is_break() {
+                return Ok(Break(()));
+            }
+            if *index > 0 {
+                path.pop();
+            }
+            pending.pop();
         }
     }
     Ok(Continue(()))

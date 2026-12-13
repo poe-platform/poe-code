@@ -27,7 +27,7 @@ function document(kind: "footnote" | "endnote", size = 12, custom = false) {
   const r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
   const reference = (id: number) => `<w:${kind}Reference w:id="${id}"${custom ? ' w:customMarkFollows="1"' : ""}/>`;
   return createStoredZipArchive({
-    "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body>${Array.from({length: 12}, (_, i) => `<w:p><w:r><w:t xml:space="preserve">Café [1][i] </w:t>${reference(20 - i)}<w:t>after.</w:t></w:r></w:p>`).join("")}${kind === "endnote" ? `<w:p><w:r><w:t>Again</w:t>${reference(20)}<w:t>after.</w:t></w:r></w:p>` : ""}<w:sectPr/></w:body></w:document>`),
+    "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body>${Array.from({length: 12}, (_, i) => `<w:p><w:r><w:t xml:space="preserve">Café [1][i] </w:t>${reference(20 - i)}${custom ? "" : "<w:t>after.</w:t>"}</w:r></w:p>`).join("")}${kind === "endnote" ? `<w:p><w:r><w:t>Again</w:t>${reference(20)}${custom ? "" : "<w:t>after.</w:t>"}</w:r></w:p>` : ""}<w:sectPr/></w:body></w:document>`),
     "word/styles.xml": encode(`<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:sz w:val="${size * 2}"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style></w:styles>`),
     "word/_rels/document.xml.rels": encode(`<Relationships><Relationship Id="notes" Type="${r}/${kind}s" Target="${kind}s.xml"/></Relationships>`),
     [`word/${kind}s.xml`]: encode(`<w:${kind}s xmlns:w="${w}">${Array.from({length: 12}, (_, i) => `<w:${kind} w:id="${20 - i}"><w:p><w:r><w:${kind}Ref/><w:t>Note ${i + 1} [unchanged].</w:t></w:r></w:p></w:${kind}>`).join("")}</w:${kind}s>`)
@@ -82,9 +82,9 @@ for (const kind of ["footnote", "endnote"] as const) {
       }
     });
   }
-  for (const failure of ["custom marker", "input limit", "output limit", "cancellation"] as const) test(`DOCX ${kind} preserves source and destination on ${failure}`, async () => {
+  for (const failure of ["missing custom marker", "input limit", "output limit", "cancellation"] as const) test(`DOCX ${kind} preserves source and destination on ${failure}`, async () => {
     const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-    const input = document(kind, 12, failure === "custom marker"), previous = encode("previous PDF");
+    const input = document(kind, 12, failure === "missing custom marker"), previous = encode("previous PDF");
     await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
     const reason = new Error("cancel DOCX note");
     const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});
@@ -92,7 +92,7 @@ for (const kind of ["footnote", "endnote"] as const) {
     const execute = async () => command.execute({command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(["--convert-to", "pdf", "/input.docx"]), signal: controller.signal, stdin: toByteSource(""),
       stdout: {async write() {if (failure === "cancellation") controller.abort(reason);}}, stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}});
-    if (failure === "custom marker") {
+    if (failure === "missing custom marker") {
       assert.equal((await execute()).exitCode, 1);
       assert.ok(stderr.includes(`Unsupported DOCX ${kind} reference`), stderr);
     } else await assert.rejects(async () => execute(), (error: unknown) => failure === "cancellation" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));

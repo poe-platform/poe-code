@@ -254,7 +254,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
   let sectionIndex = 0;
   const endnotePosition = (owner: XmlElement | undefined) => owner?.children.find(child => child.localName === "endnotePr")?.children.find(child => child.localName === "pos");
   const defaultEndnotePosition = settingsRoot && endnotePosition(settingsRoot);
-  const resolveNotes = new Map<string, (reference: XmlElement) => string>();
+  const resolveNotes = new Map<string, (reference: XmlElement, customMark?: string) => string>();
   let renumberFootnotes: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined;
   let remainingNotes = 0, pendingFootnotes: FootnoteLine[] = [];
   const defaultNoteFont = styleFonts(root, root);
@@ -286,11 +286,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       if (!id || notes.has(id)) throw new Error(`Invalid duplicate DOCX ${kind} id`);
       notes.set(id, note);
     }
-    resolveNotes.set(`${kind}Reference`, reference => {
+    let automaticNotes = 0;
+    resolveNotes.set(`${kind}Reference`, (reference, customMark) => {
       const id = attribute(reference, "id"), note = id ? notes.get(id) : undefined;
       if (!id || !note) throw new Error(`Missing referenced DOCX ${kind}`);
       const previous = usedNotes.get(id);
-      if (kind === "footnote" && previous || attribute(reference, "customMarkFollows")) throw new Error(`Unsupported DOCX ${kind} reference`);
+      if (kind === "footnote" && previous) throw new Error(`Unsupported DOCX ${kind} reference`);
       remainingNotes--;
       if (previous) return previous;
       // The buffered parser uses the same style toggles and direct overrides as
@@ -331,10 +332,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       }
       const restart = (owner: XmlElement | undefined) => owner?.children.find(child => child.localName === `${kind}Pr`)?.children.find(child => child.localName === "numRestart");
       const restartSetting = restart(sections[sectionIndex]) ?? restart(settingsRoot);
-      const eachPage = kind === "footnote" && !!restartSetting && attribute(restartSetting, "val") === "eachPage";
-      const source = usedNotes.size, startNumber = startSetting ? Number(attribute(startSetting, "val")) : 1;
+      const eachPage = customMark === undefined && kind === "footnote" && !!restartSetting && attribute(restartSetting, "val") === "eachPage";
+      const source = customMark === undefined ? automaticNotes++ : automaticNotes, startNumber = startSetting ? Number(attribute(startSetting, "val")) : 1;
       const number = eachPage ? footnoteNumbers?.get(source) ?? startNumber : source + startNumber;
-      const marker = formatNoteCounter(number, format), noteStart = pendingFootnotes.length;
+      const marker = customMark ?? formatNoteCounter(number, format), noteStart = pendingFootnotes.length;
       if (eachPage) renumberFootnotes ??= numbers => parseDocxBlocks(zipBytes, pdf, numbers).blocks;
       usedNotes.set(id, marker);
       let text = "";
@@ -690,7 +691,15 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           text += value;
         }
         else if (pdf && resolveNotes.has(run.localName)) {
-          const marker = resolveNotes.get(run.localName)!(run);
+          let customMark: string | undefined;
+          if (["1", "true", "on"].includes(attribute(run, "customMarkFollows") ?? "")) {
+            const next = runs.pop()?.run;
+            if (next?.localName !== "t") throw new Error(`Unsupported DOCX ${run.localName === "footnoteReference" ? "footnote" : "endnote"} reference`);
+            customMark = next.text;
+            if (customMark.length > 16384) throw new Error("DOCX note label exceeds supported size");
+            if (!customMark) throw new Error("Invalid DOCX custom note label");
+          }
+          const marker = resolveNotes.get(run.localName)!(run, customMark);
           const citationSize = size ?? (kind === "heading" ? 18 : 11);
           styles.push({start: text.length, end: text.length + marker.length, bold, italic, fontFamily, strike, underline, underlineColor, color, highlight, uri, citationSize, sizeCs, fontFamilyCs, boldCs, italicCs, footnoteReference: run.localName === "footnoteReference",
             ...rtfSuperscript(citationSize, bold, italic, fontFamily ?? "Helvetica")});

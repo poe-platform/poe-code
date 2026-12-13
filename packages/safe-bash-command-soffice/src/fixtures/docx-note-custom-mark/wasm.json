@@ -1,0 +1,90 @@
+[
+  {
+    "id": "note-number-compose-footnote-custom-star",
+    "text": "Before *after.Before 1after.Second body paragraph.*Before Abc xyz AfterSecond paragraph1Before Note two AfterSecond paragraph",
+    "font": "LiberationSans",
+    "referenceSize": 7.0,
+    "referenceRise": 4.75,
+    "referenceAdvance": 2.7,
+    "labelSize": 12.0,
+    "labelRise": 0.0,
+    "labelAdvance": 4.65
+  },
+  {
+    "id": "note-number-compose-footnote-custom-dagger",
+    "text": "Before \u2020after.Before 1after.Second body paragraph.\u2020Before Abc xyz AfterSecond paragraph1Before Note two AfterSecond paragraph",
+    "font": "LiberationSans",
+    "referenceSize": 7.0,
+    "referenceRise": 4.75,
+    "referenceAdvance": 3.85,
+    "labelSize": 12.0,
+    "labelRise": 0.0,
+    "labelAdvance": 6.65
+  },
+  {
+    "id": "note-number-compose-footnote-explicit-false",
+    "text": "Before 1after.Before 2after.Second body paragraph.1Before Abc xyz AfterSecond paragraph2Before Note two AfterSecond paragraph",
+    "font": "LiberationSans",
+    "referenceSize": 7.0,
+    "referenceRise": 4.75,
+    "referenceAdvance": 3.85,
+    "labelSize": 12.0,
+    "labelRise": 0.0,
+    "labelAdvance": 6.65
+  },
+  {
+    "id": "note-number-compose-endnote-custom-star",
+    "text": "Before *after.Before 1after.Second body paragraph.*Before Abc xyz AfterSecond paragraph1Before Note two AfterSecond paragraph",
+    "font": "LiberationSans",
+    "referenceSize": 7.0,
+    "referenceRise": 4.75,
+    "referenceAdvance": 2.7,
+    "labelSize": 12.0,
+    "labelRise": 0.0,
+    "labelAdvance": 4.65
+  },
+  {
+    "id": "note-number-compose-endnote-custom-dagger",
+    "text": "Before \u2020after.Before 1after.Second body paragraph.\u2020Before Abc xyz AfterSecond paragraph1Before Note two AfterSecond paragraph",
+    "font": "LiberationSans",
+    "referenceSize": 7.0,
+    "referenceRise": 4.75,
+    "referenceAdvance": 3.85,
+    "labelSize": 12.0,
+    "labelRise": 0.0,
+    "labelAdvance": 6.65
+  },
+  {
+    "id": "note-number-compose-endnote-explicit-false",
+    "text": "Before 1after.Before 2after.Second body paragraph.1Before Abc xyz AfterSecond paragraph2Before Note two AfterSecond paragraph",
+    "font": "LiberationSans",
+    "referenceSize": 7.0,
+    "referenceRise": 4.75,
+    "referenceAdvance": 3.85,
+    "labelSize": 12.0,
+    "labelRise": 0.0,
+    "labelAdvance": 6.65
+  },
+  {
+    "id": "note-numbering-footnote-format-decimal-section",
+    "text": "Before 1after.Before 2after.Second body paragraph.1Before Abc xyz AfterSecond paragraph2Before Note two AfterSecond paragraph",
+    "font": "LiberationSans",
+    "referenceSize": 7.0,
+    "referenceRise": 4.75,
+    "referenceAdvance": 3.85,
+    "labelSize": 12.0,
+    "labelRise": 0.0,
+    "labelAdvance": 6.65
+  },
+  {
+    "id": "note-numbering-endnote-format-decimal-section",
+    "text": "Before 1after.Before 2after.Second body paragraph.1Before Abc xyz AfterSecond paragraph2Before Note two AfterSecond paragraph",
+    "font": "LiberationSans",
+    "referenceSize": 7.0,
+    "referenceRise": 4.75,
+    "referenceAdvance": 3.85,
+    "labelSize": 12.0,
+    "labelRise": 0.0,
+    "labelAdvance": 6.65
+  }
+]

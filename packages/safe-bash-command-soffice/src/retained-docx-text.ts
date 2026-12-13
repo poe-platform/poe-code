@@ -353,7 +353,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     await documentBlocks!.setEndnoteSeparator(firstEndnote, noteSeparatorHeight);
     if (sectionEnd) sectionEndnoteCount = 0;
   };
-  const resolveNotes = new Map<string, (reference: OfficeElement) => Promise<SofficeSnapshot>>();
+  const resolveNotes = new Map<string, (reference: OfficeElement, customMark?: string) => Promise<SofficeSnapshot>>();
   let fieldValues: IntegerTable | undefined;
   const fieldValue = async (range: XmlRange | undefined) => {
     let value = range && range.length > 256 ? "\0" : "";
@@ -417,7 +417,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       } else yield* content(element);
     }
-    for await (const run of cellContent()) {
+    const contents = cellContent();
+    for await (const run of contents) {
       const name = await xml.name(run.name);
       if (name === "commentRangeEnd" || name === "commentReference") { await comments.endpoint(xml, run, length, points); continue; }
       if (name === "pPr") { propertiesEnd = run.end; continue; }
@@ -442,7 +443,22 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
       else if (math || image !== undefined) span = await literal("\ufffc");
       else if (name === "noBreakHyphen") span = await literal("\u2011");
-      else if (resolveNotes.has(name)) span = await resolveNotes.get(name)!(run);
+      else if (resolveNotes.has(name)) {
+        let customMark: string | undefined;
+        if (["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "customMarkFollows")))) {
+          const next = await contents.next();
+          if (next.done || await xml.name(next.value.name) !== "t") throw new Error(`Unsupported DOCX ${name === "footnoteReference" ? "footnote" : "endnote"} reference`);
+          const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+          customMark = "";
+          for await (const bytes of xml.xml.value(next.value.body, true)) {
+            customMark += decoder.decode(bytes, {stream: true});
+            if (customMark.length > 16384) throw new Error("DOCX note label exceeds supported size");
+          }
+          customMark += decoder.decode();
+          if (!customMark) throw new Error("Invalid DOCX custom note label");
+        }
+        span = await resolveNotes.get(name)!(run, customMark);
+      }
       else if (name === "t" && run.end !== run.open) span = await runText(xml, run);
       else if (name !== "t" && run.end === run.open) span = name === "tab" ? tab : newline;
       if (!span) continue;
@@ -1173,11 +1189,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
         } finally { await noteXml.xml.close(); }
         const layout = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins);
-        resolveNotes.set(`${kind}Reference`, async reference => {
+        resolveNotes.set(`${kind}Reference`, async (reference, customMark) => {
           const id = await value(xml, reference, "id"), key = await literal(id ?? ""), note = await notes.get(key);
           if (!id || !note) throw new Error(`Missing referenced DOCX ${kind}`);
           const previous = await used.get(key);
-          if (kind === "footnote" && previous || await value(xml, reference, "customMarkFollows")) throw new Error(`Unsupported DOCX ${kind} reference`);
+          if (kind === "footnote" && previous) throw new Error(`Unsupported DOCX ${kind} reference`);
           remainingNotes--;
           if (previous) return previous;
           let start = defaultNoteStart, format = defaultNoteFormat, restart = defaultNoteRestart;
@@ -1186,10 +1202,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             for await (const numbering of xml.elements(properties.open + 1, properties.end, ["numFmt"], true)) format = (await value(xml, numbering, "val"))!;
             for await (const numbering of xml.elements(properties.open + 1, properties.end, ["numRestart"], true)) restart = (await value(xml, numbering, "val"))!;
           }
-          const eachPage = kind === "footnote" && restart === "eachPage";
-          const number = start + resolvedNotes++;
+          const eachPage = customMark === undefined && kind === "footnote" && restart === "eachPage";
+          const number = start + (customMark === undefined ? resolvedNotes++ : resolvedNotes);
           const resolved = eachPage ? Number(await footnoteNumbers?.get(BigInt(reference.name.start)) ?? BigInt(start)) : number;
-          const marker = formatNoteCounter(resolved, format), markerSpan = await literal(marker);
+          const marker = customMark ?? formatNoteCounter(resolved, format), markerSpan = await literal(marker);
           if (eachPage) documentBlocks.renumberFootnotes ??= async numbers => {
             const text = new RetainedOfficeBlocks(storage, signal);
             await retainDocxText(storage, source, context, separator, markup, text, inlinePictures, numbers);
@@ -1220,14 +1236,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const sectionEnd = placement === "sectEnd";
             const key = await literal(`${sectionEnd ? sectionIndex : "document"}:${sectionEnd ? sectionEndnoteCount++ : endnoteCount++}`), source = (await noteStyles.get(await literal(id)))!;
             const shifted = new RetainedSpans(storage, signal), label = new Uint8Array(120), labelView = new DataView(label.buffer);
-            labelView.setFloat64(0, markerOffset); labelView.setFloat64(8, marker.length); labelView.setFloat64(16, Number(labelBold)); labelView.setFloat64(24, Number(labelItalic)); labelView.setFloat64(72, labelSize); label[89] = labelFamily; label[86] = labelStrike === "double" ? 2 : Number(labelStrike);
+            labelView.setFloat64(0, markerOffset); labelView.setFloat64(8, markerSpan.size); labelView.setFloat64(16, Number(labelBold)); labelView.setFloat64(24, Number(labelItalic)); labelView.setFloat64(72, labelSize); label[89] = labelFamily; label[86] = labelStrike === "double" ? 2 : Number(labelStrike);
             if (labelHighlight) { label[88] = 2; labelView.setUint32(48, parseInt(labelHighlight, 16)); }
             if (labelColor) label.set(encoder.encode(labelColor), 80);
             await shifted.add({position: await storage.append(label), size: label.length});
             for (let offset = 0; offset < source.size; offset += 120) {
               signal.throwIfAborted();
               const bytes = await storage.read(source.position + offset, 120), view = new DataView(bytes.buffer, bytes.byteOffset, 120);
-              view.setFloat64(0, view.getFloat64(0) + (view.getFloat64(0) > markerOffset ? marker.length - 1 : 0));
+              view.setFloat64(0, view.getFloat64(0) + (view.getFloat64(0) > markerOffset ? markerSpan.size - 1 : 0));
               await shifted.add({position: await storage.append(bytes), size: 120});
             }
             await endnotes.set(key, content); await endnoteStyles.set(key, await shifted.finish());

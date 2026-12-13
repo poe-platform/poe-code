@@ -113,7 +113,10 @@ it(`footnote width keeps tracking, neighboring text and decoration extents (${ro
     const left = stroke.segments[0]!, right = stroke.segments[1]!;
     assert.ok(left.kind === "move" && right.kind === "line");
     assert.ok(Math.abs(left.x - first.matrix[4]) < 0.001);
-    assert.ok(Math.abs(right.x - following.matrix[4]) < 0.001, "underline/strike extent");
+    // Recorded straight-underline controls include terminal negative tracking;
+    // strike and highlight keep the full run extent.
+    const terminal = left.y < first.baselineY && spacing < 0 ? -0.996 : 0;
+    assert.ok(Math.abs(right.x - following.matrix[4] - terminal) < 0.001, "underline/strike extent");
   }
 });
 for (const kind of ["footnote", "endnote"] as const)

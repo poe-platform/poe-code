@@ -325,3 +325,41 @@ it("captures numeric vectors without a generator dispatch per element", async ()
   expect((await readStoredRecord(storage, position!)).value).toEqual(input);
   expect(resumes).toBeLessThan(16);
 });
+
+it("captures nested paint metadata without dispatching a generator per property", async () => {
+  const storage = backing(4096);
+  const input = { kind: "glyph", value: { unicode: "A", charCode: 65, fontName: "Helvetica", fontSize: 12,
+    bbox: [20, 30, 28, 42], matrix: [1, 0, 0, 1, 20, 30], color: { r: 0, g: 0, b: 0 },
+    outline: { segments: [], fillColor: { r: 0, g: 0, b: 0 }, strokeWidth: 0,
+      storedSegments: { kind: "stored-path", storage, position: 123, count: 6, bounds: [0, 0, 1, 1] } } } };
+  const prototype = Object.getPrototypeOf(Object.getPrototypeOf((function* () {})())) as Generator;
+  const next = prototype.next; let resumes = 0, at: number;
+  prototype.next = function (...args) { resumes++; return next.apply(this, args); };
+  try { at = await writeStoredRecord(storage, input); }
+  finally { prototype.next = next; }
+  expect((await readStoredRecord(storage, at!)).value).toEqual(input);
+  expect(resumes).toBeLessThan(8);
+});
+
+it("keeps direct and streaming capture bytes identical", async () => {
+  const storage = backing(8192);
+  const input = { kind: "glyph", value: { unicode: "\ud800A\u0000", fontSize: 12.5, matrix: [1, 0, -0, 1, 20, 30],
+    outline: { segments: [], storedSegments: { kind: "stored-path", storage, position: 123, count: 6, bounds: [-Infinity, 0, Infinity, NaN] } },
+    bytes: new Uint8Array([0, 1, 255]), omitted: undefined, items: [undefined, null, true, false],
+    ...JSON.parse('{"__proto__":{"constructor":"ordinary"}}') as Record<string, unknown> } };
+  const direct = await writeStoredRecord(storage, input, 123);
+  const streamed = await writeStoredRecord(storage, input, 123, undefined, new Uint8Array(32));
+  const header = await storage.read(direct, 16);
+  const length = new DataView(header.buffer).getFloat64(8, true) + 16;
+  expect(await storage.read(streamed, length)).toEqual(await storage.read(direct, length));
+  expect((await readStoredRecord(storage, direct)).value).toEqual({ ...input, value: { ...input.value, items: [null, null, true, false] } });
+});
+
+it("falls back from bounded capture recursion without losing fields", async () => {
+  const storage = backing(4096);
+  let child: unknown = { storage, value: 42 };
+  for (let i = 0; i < 40; i++) child = { child };
+  const input = { before: [1, 2, 3], child, after: "tail" };
+  const position = await writeStoredRecord(storage, input);
+  expect((await readStoredRecord(storage, position)).value).toEqual(input);
+});

@@ -36,6 +36,61 @@ const strings = [
 ];
 const stringTags = new Map(strings.map((value, index) => [value, index + Tag.KnownString]));
 
+/** Encode a page-sized record without suspended container iterators. The byte
+ * budget and depth bound keep this synchronous; larger/deeper values use the
+ * streaming traversal below. Both paths use the same private wire format. */
+function encodeSmall(value: unknown, storage: PdfPixelStorage, bytes: Uint8Array): number {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let used = 0, work = 0;
+  function visit(value: unknown, depth: number, key = ""): boolean {
+    if (++work > 4096 || depth > 32 || used + 9 > bytes.length) return false;
+    if (key === "storage") {
+      if (value !== storage) throw new TypeError("Captured resources must share caller backing");
+      bytes[used++] = Tag.Storage;
+    } else if (value == null || typeof value === "function" || typeof value === "symbol") bytes[used++] = Tag.Null;
+    else if (typeof value === "boolean") bytes[used++] = value ? Tag.True : Tag.False;
+    else if (typeof value === "number") {
+      if (Object.is(value, 0)) bytes[used++] = Tag.Zero;
+      else if (value === 1) bytes[used++] = Tag.One;
+      else if (Number.isInteger(value) && value >= -2147483648 && value <= 2147483647 && !Object.is(value, -0)) {
+        bytes[used++] = Tag.Integer; view.setInt32(used, value, true); used += 4;
+      } else {
+        bytes[used++] = Tag.Number; view.setFloat64(used, value, true); used += 8;
+      }
+    } else if (typeof value === "string") {
+      const tag = stringTags.get(value);
+      if (tag !== undefined) bytes[used++] = tag;
+      else {
+        if (used + 9 + value.length * 2 > bytes.length) return false;
+        bytes[used++] = Tag.String; view.setFloat64(used, value.length, true); used += 8;
+        for (let i = 0; i < value.length; i++) { view.setUint16(used, value.charCodeAt(i), true); used += 2; }
+      }
+    } else if (value instanceof Uint8Array) {
+      if (used + 9 + value.length > bytes.length) return false;
+      bytes[used++] = Tag.Bytes; view.setFloat64(used, value.length, true); used += 8;
+      bytes.set(value, used); used += value.length;
+    } else if (typeof value === "object") {
+      if (Array.isArray(value)) {
+        bytes[used++] = Tag.Array; view.setFloat64(used, value.length, true); used += 8;
+        for (const child of value) if (!visit(child, depth + 1)) return false;
+      } else {
+        bytes[used++] = Tag.Object;
+        for (const name in value) {
+          if (++work > 4096) return false;
+          if (!Object.hasOwn(value, name)) continue;
+          const child = (value as Record<string, unknown>)[name];
+          if (name !== "storage" && (child === undefined || typeof child === "function" || typeof child === "symbol")) continue;
+          if (!visit(name, depth + 1) || !visit(child, depth + 1, name)) return false;
+        }
+        if (used === bytes.length) return false;
+        bytes[used++] = Tag.End;
+      }
+    } else throw new TypeError("Unsupported capture value");
+    return true;
+  }
+  return visit(value, 0) ? used : 0;
+}
+
 /** Walk containers iteratively and encode directly into one reusable page.
  * Small records are captured once; larger records replay after sizing. */
 function* encode(value: unknown, storage: PdfPixelStorage, bytes = new Uint8Array(4096)): Generator<Uint8Array> {
@@ -126,8 +181,8 @@ export async function writeStoredRecord(
   first = new Uint8Array(4096)
 ): Promise<number> {
   signal?.throwIfAborted();
-  let length = 0, work = 0;
-  for (const bytes of encode(value, storage, first.subarray(16))) {
+  let length = encodeSmall(value, storage, first.subarray(16)), work = 0;
+  if (!length) for (const bytes of encode(value, storage, first.subarray(16))) {
     // Resolved capability promises alone do not let abort timers run.
     work += bytes.length;
     if (work >= 65536) { await new Promise<void>(resolve => setTimeout(resolve, 0)); work = 0; }

@@ -28,6 +28,8 @@ import type { RetainedParagraphBox, RetainedTextSnapshot, RetainedTextBlocks, Re
 import type { OdtListElement } from "./retained-odt-lists.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 
+type RetainedDocxList = Pick<NonNullable<Awaited<ReturnType<import("./retained-docx-numbering.js").DocxNumbering["next"]>>>, "id" | "level" | "number" | "format" | "template" | "suffix" | "alignment"> & {prefixBytes: number; indent: DocxIndent | undefined};
+
 /** Body structure uses scalar storage handles; repeating stories are page-bounded. */
 export class RetainedOfficeBlocks implements RetainedTextBlocks {
   renumberFootnotes?: NonNullable<RetainedTextBlocks["renumberFootnotes"]>;
@@ -61,6 +63,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly storySections: IntegerTable;
   private readonly borderSections: IntegerTable;
   private readonly blocks: IntegerTable;
+  private readonly docxLists: IntegerTable;
   private readonly odtLists: IntegerTable;
   private readonly outlines: IntegerTable;
   private readonly pageOutlines: IntegerTable;
@@ -111,6 +114,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.sharedTopMargins = new IntegerTable(storage);
     this.sharedBottomMargins = new IntegerTable(storage);
     this.textFrames = new IntegerTable(storage);
+    this.docxLists = new IntegerTable(storage);
     this.odtLists = new IntegerTable(storage);
     this.directions = new IntegerTable(storage);
     this.widows = new IntegerTable(storage);
@@ -294,6 +298,21 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     if (!pointer) return undefined;
     const bytes = await this.storage.read(Number(pointer - 1n), 56), view = new DataView(bytes.buffer, bytes.byteOffset, 56);
     return {x: view.getFloat64(0), y: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), first: !!view.getFloat64(32), rotation: view.getFloat64(48), verticalAlign: view.getFloat64(40) === 1 ? "middle" : view.getFloat64(40) === 2 ? "bottom" : undefined};
+  }
+  async setDocxList(list: RetainedDocxList): Promise<void> {
+    const bytes = new TextEncoder().encode(JSON.stringify(list));
+    const position = this.storage.allocate(4 + bytes.length), header = new Uint8Array(4);
+    new DataView(header.buffer).setUint32(0, bytes.length);
+    await this.storage.write(position, header);
+    await this.storage.write(position + 4, bytes);
+    await this.docxLists.set(BigInt(this.count), BigInt(position));
+  }
+  async docxList(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedDocxList | undefined> {
+    const position = await this.docxLists.get(BigInt(snapshot.firstBlock + index));
+    if (position === undefined) return undefined;
+    const header = await this.storage.read(Number(position), 4);
+    const size = new DataView(header.buffer, header.byteOffset, 4).getUint32(0);
+    return JSON.parse(new TextDecoder().decode(await this.storage.read(Number(position) + 4, size))) as RetainedDocxList;
   }
   async setOdtList(list: NonNullable<OdtListElement["list"]>): Promise<void> {
     const bytes = new TextEncoder().encode(JSON.stringify(list));

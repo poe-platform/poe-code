@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {it} from "node:test";
+import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
+
+const encode = (text: string) => new TextEncoder().encode(text);
+const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
+const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
+function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
+function text(node: XmlElement): string {
+  if (node.localName === "s") return " ".repeat(Number(attr(node, "c") ?? 1));
+  if (node.localName === "tab") return "\t";
+  if (node.localName === "line-break") return "\n";
+  return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
+}
+function inspect(output: Uint8Array) {
+  const parts = readZipArchiveEntries(output), header = new DataView(output.buffer, output.byteOffset);
+  assert.equal(decode(parts.get("mimetype")), "application/vnd.oasis.opendocument.text");
+  assert.equal(header.getUint16(8, true), 0);
+  assert.equal(header.getUint16(28, true), 0);
+  assert.equal(decode(output.subarray(30, 38)), "mimetype");
+  const content = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
+  const styles = [...elements(parseXml(decode(parts.get("styles.xml"))))];
+  const manifest = [...elements(parseXml(decode(parts.get("META-INF/manifest.xml"))))];
+  for (const node of manifest.filter(node => node.localName === "file-entry")) {
+    const path = attr(node, "full-path")!;
+    if (path !== "/") assert.ok(parts.has(path), path);
+  }
+  for (const node of [...content, ...styles]) {
+    const name = attr(node, "style-name");
+    if (name) assert.ok([...content, ...styles].some(style => attr(style, "name") === name), name);
+  }
+  return content;
+}
+// Recorded LibreOffice WASM 2.7.2 output: one editable decimal list, start 27,
+// three items with no literal number prefixes. Reread pixels and glyph positions match.
+const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-numbered-list/source.docx", import.meta.url)));
+function verify(output: Uint8Array) {
+  const content = inspect(output), body = content.find(node => node.localName === "text")!;
+  assert.deepEqual(body.children.map(node => node.localName), ["list"]);
+  const list = body.children[0]!;
+  assert.deepEqual(list.children.map(node => node.localName), ["list-item", "list-item", "list-item"]);
+  assert.deepEqual(list.children.map(text), ["Item 1", "Item 2", "Item 3"]);
+  const style = content.find(node => node.localName === "list-style" && attr(node, "name") === attr(list, "style-name"))!;
+  const level = style.children[0]!;
+  assert.equal(level.localName, "list-level-style-number");
+  assert.equal(attr(level, "num-format"), "1");
+  assert.equal(attr(level, "num-suffix"), ".");
+  assert.equal(attr(level, "level"), "1");
+  assert.equal(attr(list.children[0]!, "start-value") ?? attr(level, "start-value"), "27");
+}
+
+for (const route of ["async", "file", "command"] as const) it(`preserves an editable DOCX numbered list in ODT (${route})`, async () => {
+  const original = input.slice(), saved = encode("previous"), fs = createMemoryFuseFileSystem();
+  const files = new Map([["/source.docx", input], ["/source.odt", saved]]);
+  await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", saved);
+  const args = ["--headless", "--convert-to", "odt", "/source.docx"];
+  const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(decode(bytes));}};
+  const result = route === "async" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr
+  });
+  assert.equal(result.exitCode, 0);
+  assert.deepEqual(route === "async" ? files.get("/source.docx") : await readFuseFile(fs, "/source.docx"), original);
+  verify(route === "async" ? files.get("/source.odt")! : await readFuseFile(fs, "/source.odt"));
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+  await fs.destroy();
+});
+
+for (const mode of ["success", "input limit", "output limit", "storage", "publish", "cancel"] as const) it(`bounds numbered-list ODT I/O and preserves output atomically on ${mode}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), saved = encode("previous");
+  const source = mode === "storage" || mode === "success" ? createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(input)), "word/padding.bin": new Uint8Array(9 * 1024 * 1024)}) : input;
+  await writeFuseFile(fs, "/source.docx", source); await writeFuseFile(fs, "/source.odt", saved);
+  const handles = new Set<unknown>();
+  let created = 0, closed = 0, chunks = 0;
+  const filesystem = new Proxy(fs, {get(target, key) {
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<typeof fs.createAnonymous>>) => {
+      const entry = await target.createAnonymous!(...args); created++; handles.add(entry.fh); return entry;
+    };
+    if (key === "release") return async (...args: Parameters<typeof fs.release>) => {
+      if (handles.delete(args[1])) closed++;
+      return target.release(...args);
+    };
+    if (key === "read") return async (...args: Parameters<typeof fs.read>) => {assert.ok(args[3] <= 16384); return target.read(...args);};
+    if (key === "write") return async (...args: Parameters<NonNullable<typeof fs.write>>) => {
+      assert.ok(args[3].length <= 16384);
+      if (mode === "storage") throw failure;
+      return target.write!(...args);
+    };
+    if (key === "publish") return async (parent: Parameters<NonNullable<typeof fs.publish>>[0], name: Uint8Array, source: AsyncIterable<Uint8Array>, options: Parameters<NonNullable<typeof fs.publish>>[3]) => {
+      if (mode === "publish") throw failure;
+      return target.publish!(parent, name, (async function* () {
+        for await (const bytes of source) {
+          chunks++; assert.ok(bytes.length <= 16384);
+          if (mode === "cancel") controller.abort(failure);
+          yield bytes;
+        }
+      })(), options);
+    };
+    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
+  }});
+  const operation = runSofficeFileCli(["--convert-to", "odt", "/source.docx"], {filesystem, signal: controller.signal,
+    limits: mode === "input limit" ? {maxInputBytes: 10} : mode === "output limit" ? {maxOutputBytes: 100} : {},
+    stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(decode(bytes));}}
+  });
+  if (mode === "success") {
+    assert.equal((await operation).exitCode, 0);
+    assert.ok(chunks > 0);
+    verify(await readFuseFile(fs, "/source.odt"));
+  } else {
+    await assert.rejects(operation, error => mode === "input limit" || mode === "output limit" ? error instanceof RangeError : error === failure);
+    assert.deepEqual(await readFuseFile(fs, "/source.odt"), saved);
+  }
+  assert.deepEqual(await readFuseFile(fs, "/source.docx"), source);
+  if (mode === "storage" || mode === "success") assert.ok(created > 0);
+  assert.equal(closed, created);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+  await fs.destroy();
+});
+
+it("retains list identity, nested restarts, overrides and paragraph controls", async () => {
+  const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const paragraph = (label: string, id?: number, level = 0, properties = "") => `<w:p><w:pPr>${id === undefined ? "" : `<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="${id}"/></w:numPr>`}${properties}</w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>${label}</w:t></w:r></w:p>`;
+  const source = createStoredZipArchive({
+    "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body>${paragraph("Before")}${paragraph("First", 1, 0, '<w:keepNext/><w:keepLines/><w:spacing w:before="120" w:after="80"/>')}${paragraph("Nested", 1, 1)}${paragraph("Second", 1)}${paragraph("Restart nested", 1, 1)}${paragraph("Between")}${paragraph("Continued", 1)}${paragraph("Override", 2)}${paragraph("After")}</w:body></w:document>`),
+    "word/numbering.xml": encode(`<w:numbering xmlns:w="${w}"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="27"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl><w:lvl w:ilvl="1"><w:start w:val="3"/><w:numFmt w:val="lowerRoman"/><w:lvlText w:val="(%2)"/><w:suff w:val="space"/><w:pPr><w:ind w:left="1080" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="7"/></w:lvlOverride></w:num></w:numbering>`)
+  });
+  const files = new Map([["/source.docx", source]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const content = inspect(files.get("/source.odt")!), body = content.find(node => node.localName === "text")!;
+  assert.deepEqual(body.children.map(node => node.localName), ["p", "list", "p", "list", "list", "p"]);
+  assert.deepEqual(content.filter(node => node.localName === "p").map(text), ["Before", "First", "Nested", "Second", "Restart nested", "Between", "Continued", "Override", "After"]);
+  const list = body.children[1]!, continued = body.children[3]!, override = body.children[4]!;
+  assert.equal(attr(continued, "continue-list"), attr(list, "id"));
+  assert.equal(attr(continued.children[0]!, "start-value"), undefined);
+  assert.equal(attr(override, "continue-list"), undefined);
+  assert.equal(attr(override.children[0]!, "start-value"), "7");
+  const nested = list.children.map(item => item.children.find(node => node.localName === "list")!);
+  assert.equal(nested.length, 2);
+  for (const child of nested) {
+    const style = content.find(node => node.localName === "list-style" && attr(node, "name") === attr(child, "style-name"))!.children[0]!;
+    assert.equal(attr(style, "level"), "2");
+    assert.equal(attr(style, "num-format"), "i");
+    assert.equal(attr(style, "num-prefix"), "(");
+    assert.equal(attr(style, "num-suffix"), ")");
+    assert.equal(attr(child.children[0]!, "start-value"), "3", "nested counters restart under the next parent");
+    assert.equal(attr([...elements(style)].find(node => node.localName === "list-level-label-alignment")!, "label-followed-by"), "space");
+  }
+  const first = list.children[0]!.children[0]!;
+  const properties = content.find(node => node.localName === "style" && attr(node, "name") === attr(first, "style-name"))!.children[0]!;
+  assert.equal(attr(properties, "keep-with-next"), "always");
+  assert.equal(attr(properties, "keep-together"), "always");
+  assert.equal(attr(properties, "margin-top"), "6pt");
+  assert.equal(attr(properties, "margin-bottom"), "4pt");
+  assert.ok(content.some(node => attr(node, "font-weight") === "bold"));
+});

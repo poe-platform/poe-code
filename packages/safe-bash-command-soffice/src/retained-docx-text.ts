@@ -2157,6 +2157,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const prefix = encoder.encode(marker ? marker + (documentBlocks ? list!.suffix : " ") : "");
               const marked = prefix.length ? await retain((async function* () { yield prefix; yield* read(value); })()) : value;
               if (documentBlocks) {
+                if (list?.ordered) await documentBlocks.setDocxList({
+                  id: list.id, level: list.level, number: list.number, format: list.format, template: list.template,
+                  suffix: list.suffix, alignment: list.alignment, prefixBytes: prefix.length, indent
+                });
                 if (list?.marker) {
                   const label = new Uint8Array(120), view = new DataView(label.buffer);
                   // Body styles keep their existing prefix shift; the label starts before it.

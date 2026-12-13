@@ -83,7 +83,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     if (start < note.text.size || !paragraph) await emit(note.text.size);
   };
-  const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = []) => {
+  const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = [], skip = 0) => {
     const iterator = runs[Symbol.asyncIterator](), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
     const bodies = notes.flatMap(line => typeof line === "string" || !line.content ? [] : [line.content]);
     let noteIndex = 0, repeatedEndnote = false;
@@ -104,7 +104,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     };
     try {
       for await (const bytes of source) {
-        let offset = 0;
+        let offset = Math.min(bytes.length, Math.max(0, skip - position));
+        position += offset;
         while (offset < bytes.length) {
           while (!run.done && run.value.start + run.value.length <= position) run = await iterator.next();
           const active = !run.done && run.value.start <= position ? run.value : undefined;
@@ -169,6 +170,45 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     await append(masters, "</text:p>");
   };
+  const lists: {id: number; number: number; item: "list-item" | "list-header"}[] = [];
+  const previousLists = new IntegerTable(storage);
+  const closeLists = async (depth: number) => {
+    while (lists.length > depth) await append(body, `</text:${lists.pop()!.item}></text:list>`);
+  };
+  const openList = async (block: number, list: NonNullable<Awaited<ReturnType<RetainedOfficeBlocks["docxList"]>>>) => {
+    await closeLists(list.level + 1);
+    if (lists.some(active => active.id !== list.id)) await closeLists(0);
+    const counterKey = BigInt((list.id * 9 + list.level) * 2 + 1);
+    const previousNumber = await previousLists.get(counterKey);
+    await previousLists.set(counterKey, BigInt(list.number));
+    if (lists.length === list.level + 1) {
+      const active = lists.at(-1)!;
+      await append(body, `</text:${active.item}><text:list-item${list.number !== active.number + 1 ? ` text:start-value="${list.number}"` : ""}>`);
+      active.number = list.number; active.item = "list-item";
+      return;
+    }
+    const iterator = document.styles(snapshot, block)[Symbol.asyncIterator]();
+    const marker = await iterator.next();
+    await iterator.return?.();
+    const run = marker.done ? undefined : marker.value;
+    const markerStyle = await style("text", `<style:text-properties fo:font-weight="${run?.bold ? "bold" : "normal"}" fo:font-style="${run?.italic ? "italic" : "normal"}"${run?.size ? ` fo:font-size="${run.size}pt"` : ""}${run?.color ? ` fo:color="#${run.color}"` : ""}${run?.fontFamily ? ` fo:font-family="${escape(run.sourceFontFamily ?? (run.fontFamily === "Helvetica" ? "Liberation Sans" : run.fontFamily === "Times-Roman" ? "Liberation Serif" : run.fontFamily === "Courier" ? "Liberation Mono" : run.fontFamily))}"` : ""}/>`);
+    const formats: Record<string, string> = {decimal: "1", upperRoman: "I", lowerRoman: "i", upperLetter: "A", lowerLetter: "a"};
+    const first = list.template.indexOf("%"), last = list.template.lastIndexOf("%");
+    const prefix = first < 0 ? list.template : list.template.slice(0, first), suffix = last < 0 ? "" : list.template.slice(last + 2);
+    const displayed = first < 0 ? 1 : Math.max(1, Number(list.template[last + 1]) - Number(list.template[first + 1]) + 1);
+    const indent = list.indent ?? {left: 0, firstLine: 0};
+    const tabs = await document.tabStops(snapshot, block);
+    const tab = tabs.find(stop => stop.alignment === "left" && stop.position >= indent.left)?.position ?? indent.left;
+    while (lists.length <= list.level) {
+      const level = lists.length + 1, name = `List${++serial}`, key = BigInt((list.id * 9 + level - 1) * 2);
+      const previous = await previousLists.get(key);
+      await previousLists.set(key, BigInt(serial));
+      await append(styles, `<text:list-style style:name="${name}"><text:list-level-style-number text:level="${level}" text:style-name="${markerStyle}" style:num-format="${formats[list.format] ?? "1"}" style:num-prefix="${escape(prefix)}" style:num-suffix="${escape(suffix)}"${list.format.endsWith("Letter") ? ' style:num-letter-sync="true"' : ""} text:display-levels="${displayed}" text:start-value="${list.number}"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment" fo:text-align="${list.alignment === "center" ? "center" : list.alignment === "right" || list.alignment === "end" ? "right" : "left"}"><style:list-level-label-alignment text:label-followed-by="${list.suffix === "\t" ? "listtab" : list.suffix === " " ? "space" : "nothing"}" text:list-tab-stop-position="${tab}pt" fo:margin-left="${indent.left}pt" fo:text-indent="${indent.firstLine}pt"/></style:list-level-properties></text:list-level-style-number></text:list-style>`);
+      const item = level === list.level + 1 ? "list-item" : "list-header";
+      await append(body, `<text:list xml:id="${name}" text:style-name="${name}"${previous === undefined ? "" : ` text:continue-list="List${previous}"`}><text:${item}${item === "list-item" && (previousNumber === undefined || BigInt(list.number) !== previousNumber + 1n) ? ` text:start-value="${list.number}"` : ""}>`);
+      lists.push({id: list.id, number: list.number, item});
+    }
+  };
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
     if (await document.endnoteSeparator(snapshot, block) !== undefined) continue;
@@ -196,6 +236,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       await append(masters, "</style:master-page>");
     }
     const image = await document.image(snapshot, block), table = await document.table(snapshot, block);
+    const list = await document.docxList(snapshot, block);
+    if (list && !image && !table) await openList(block, list);
+    else await closeLists(0);
     if (table) {
       const width = table.columnWidths?.reduce((total, width) => total + width, 0);
       const tableStyle = await style("table", `<style:table-properties table:align="left"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, changed ? "Page" : "");
@@ -224,7 +267,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       await append(body, "</table:table>");
     } else {
       const pageBreak = await document.pageBreak(snapshot, block);
-      const alignment = await document.alignment(snapshot, block), indent = await document.indent(snapshot, block), spacing = await document.paragraphSpacing(snapshot, block);
+      const alignment = await document.alignment(snapshot, block), indent = list?.indent ?? await document.indent(snapshot, block), spacing = await document.paragraphSpacing(snapshot, block);
       const fill = await document.paragraphFill(snapshot, block), line = await document.lineSpacing(snapshot, block);
       const properties = `fo:text-align="${alignment ?? "left"}"` + (indent ? ` fo:margin-left="${indent.left}pt" fo:text-indent="${indent.firstLine}pt"` : "") +
         (spacing.before !== undefined ? ` fo:margin-top="${spacing.before}pt"` : "") + (spacing.after !== undefined ? ` fo:margin-bottom="${spacing.after}pt"` : "") +
@@ -235,11 +278,12 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const outline = await document.outline(snapshot, block), tag = outline ? "text:h" : "text:p";
       await append(body, `<${tag} text:style-name="${paragraphStyle}"${outline ? ` text:outline-level="${outline.level}"` : ""}>`);
       if (image) await picture(body, image);
-      else if (!pageBreak) await styledText(body, document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block));
+      else if (!pageBreak) await styledText(body, document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block), list?.prefixBytes);
       await append(body, `</${tag}>`);
     }
     await yieldTurn(signal);
   }
+  await closeLists(0);
   const bodySpan = await body.finish(), masterSpan = await masters.finish(), styleSpan = await styles.finish();
   const codec = createZipCodec(undefined, {utcDates: true});
   const limits = {maxArchiveBytes: Infinity, maxEntryBytes: Infinity, maxTotalBytes: Infinity, maxMembers: Infinity, maxPathBytes: Infinity, maxDepth: Infinity, maxPaxBytes: Infinity, maxTextBytes: Infinity, chunkSize: 16384};

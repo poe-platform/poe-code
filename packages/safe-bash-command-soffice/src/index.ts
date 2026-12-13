@@ -630,7 +630,18 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const marker = list?.marker && labelCase?.caps ? docxDisplayUppercase(list.marker, labelCase.turkishCase) : list?.marker;
       let text = marker ? marker + (pdf ? list!.suffix : " ") : ""; pendingFootnotes = [];
       let styles: NonNullable<DocBlock["styles"]> = marker ? [{start: 0, end: text.length, ...styleFonts(element, element), fontFamily: fonts?.numbering(element, list!.definition)}] : [];
-      if (pdf && marker) styles[0]!.italic = styleFonts(element, list!.definition).italic;
+      if (pdf && marker) {
+        styles[0]!.italic = labelCase!.italic;
+        styles[0]!.smallCaps = labelCase!.smallCaps;
+        styles[0]!.turkishCase = labelCase!.turkishCase;
+      }
+      const markerWidth = (text: string, small: boolean | undefined, turkish: boolean | undefined) => {
+        const label = styles[0]!, size = label.size ?? (kind === "heading" ? 18 : 11);
+        let width = 0;
+        for (const part of small ? docxSmallCaps(text, size, turkish) : [{text, size}])
+          for (const character of part.text) width += docxRunWidth(character, part.size, kind === "heading" || label.bold, !!label.italic, label.fontFamily);
+        return width;
+      };
       const labelSize = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "sz")
         ?? element.children.find(entry => entry.localName === "pPr")?.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "sz");
       if (marker && labelSize) styles[0]!.size = docxRunSize(attribute(labelSize, "val") ?? "");
@@ -646,17 +657,14 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       if (pdf && marker && list!.suffix !== "\t") {
         const body = styleFonts(element, [...pptxElements(element, "r")][0] ?? element);
         const measured = body.caps ? docxDisplayUppercase(list!.marker, body.turkishCase) : list!.marker;
-        if (measured !== marker) {
-          const label = styles[0]!, size = label.size ?? (kind === "heading" ? 18 : 11);
-          label.markerAdvance = docxRunWidth(measured, size, label.bold, label.italic, label.fontFamily)
-            - docxRunWidth(marker, size, label.bold, label.italic, label.fontFamily);
-        }
+        styles[0]!.markerAdvance = markerWidth(measured, body.smallCaps, body.turkishCase)
+          - markerWidth(marker, labelCase!.smallCaps, labelCase!.turkishCase);
       }
       const labelAlignment = list?.definition.children.find(entry => entry.localName === "lvlJc");
       const labelAdjust = labelAlignment && attribute(labelAlignment, "val");
       if (pdf && marker && (labelAdjust === "center" || labelAdjust === "right" || labelAdjust === "end")) {
         const label = styles[0]!, prefix = marker + (list!.suffix === " " ? " " : "");
-        const width = [...prefix].reduce((sum, char) => sum + docxRunWidth(char, label.size ?? (kind === "heading" ? 18 : 11), kind === "heading" || label.bold, !!label.italic, label.fontFamily), 0);
+        const width = markerWidth(prefix, label.smallCaps, label.turkishCase);
         indent = {...indent, left: indent?.left ?? 0, firstLine: (indent?.firstLine ?? 0) - width / (labelAdjust === "center" ? 2 : 1)};
       }
       const flush = () => {

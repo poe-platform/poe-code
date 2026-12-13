@@ -1,4 +1,4 @@
-import { docxDisplayUppercase } from "./docx-small-caps.js";
+import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
 import { unpackRunBorder } from "./docx-run-border.js";
 import { retainDocumentProperty } from "./retained-document-property.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
@@ -328,6 +328,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (end > start || bytes[i] === 30 && firstBlock === first)
             await documentBlocks!.paragraph({position: note.position + start, size: end - start}, false, styles, -start,
               alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : undefined, {left: view.getFloat64(40), firstLine: firstLine ? view.getFloat64(48) : 0, right: view.getFloat64(56)}, tabStops.length ? tabStops : tabbed ? [{position: 36, alignment: "left"}] : []);
+          await documentBlocks!.setDirection(firstBlock, documentBlocks!.snapshot().count, Boolean(properties[81]));
           if (documentBlocks!.snapshot().count > firstBlock) await documentBlocks!.setEndnoteSeparator(firstBlock, 0);
           await documentBlocks!.setParagraphFont(firstBlock, documentBlocks!.snapshot().count, view.getBigUint64(72),
             {position: view.getFloat64(88), size: view.getFloat64(96)});
@@ -1132,6 +1133,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const bytes = new Uint8Array(104), view = new DataView(bytes.buffer);
                   view.setBigUint64(72, await noteRuns?.runs.get(BigInt(element.name.start)) ?? 0n);
                   bytes[80] = Number(await noteFonts?.runs.get(BigInt(element.first * 3)) ?? 0n);
+                  bytes[81] = Number(await noteProperties.directions.get(BigInt(element.first)) ?? 0n);
                   view.setFloat64(88, Number(await noteFonts?.runs.get(BigInt(element.first * 3 + 1)) ?? 0n));
                   view.setFloat64(96, Number(await noteFonts?.runs.get(BigInt(element.first * 3 + 2)) ?? 0n));
                   view.setFloat64(64, Number(await noteProperties.tabStops.get(BigInt(element.first)) ?? -1n));
@@ -1314,8 +1316,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const styles = (await noteStyles.get(key))!;
             let cursor = 0, paragraph = 0, firstLine = 0;
             const finishParagraph = async () => {
-              lines.endParagraph(signal);
               const bytes = await storage.read(paragraphs.position + paragraph++ * 104, 104), view = new DataView(bytes.buffer, bytes.byteOffset, 104);
+              lines.direction = bytes[81] ? "rtl" : "ltr";
+              lines.endParagraph(signal);
               const before = view.getFloat64(0), after = view.getFloat64(8), line = view.getFloat64(16), rule = view.getFloat64(24);
               segmentNotes.push(...docxFootnoteParagraph(lines.lines.slice(firstLine),
                 line ? {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"} : undefined,
@@ -1882,29 +1885,37 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   label[87] = list.underline;
                   label[86] = Number(list.strike ?? Boolean(inherited & (1n << 42n)));
                   label[89] = Number(await fonts?.markers.get(BigInt(block.first)) ?? 0n);
+                  const smallCaps = (list.smallCaps ?? Boolean(inherited & 16n)) && !(list.caps ?? Boolean(inherited & 1n));
+                  const turkishCase = list.turkishCase ?? Boolean(await runProperties?.turkishCase.get(BigInt(block.name.start)));
+                  label[90] = Number(smallCaps);
+                  if (smallCaps && turkishCase) label[88]! |= 128;
+                  const markerWidth = (text: string, small: boolean, turkish: boolean) => {
+                    let width = 0;
+                    for (const part of small ? docxSmallCaps(text, view.getFloat64(72), turkish) : [{text, size: view.getFloat64(72)}])
+                      for (const character of part.text) width += docxRunWidth(character, part.size, !!view.getFloat64(16), !!view.getFloat64(24), docxFontFamilies[label[89]! - 1]);
+                    return width;
+                  };
                   if (list.alignment === "center" || list.alignment === "right" || list.alignment === "end") {
                     // Align the label and its space suffix, then resume the original
                     // paragraph indent on wrapped lines. Tabs retain their own stops.
                     const text = marker! + (list.suffix === " " ? " " : "");
-                    const width = [...text].reduce((sum, char) => sum + docxRunWidth(char, view.getFloat64(72), !!view.getFloat64(16), !!view.getFloat64(24), docxFontFamilies[label[89]! - 1]), 0);
+                    const width = markerWidth(text, smallCaps, turkishCase);
                     indent = {...indent, left: indent?.left ?? 0, firstLine: (indent?.firstLine ?? 0) - width / (list.alignment === "center" ? 2 : 1)};
                   }
                   // Writer measures the label advance with the first body run's casing,
                   // while painting the level's independently resolved capitals.
                   if (list.suffix !== "\t") {
-                    let bodyCaps = Boolean(inherited & 1n), bodyTurkish = Boolean(await runProperties?.turkishCase.get(BigInt(block.name.start)));
+                    let bodyProperties = inherited, bodyTurkish = Boolean(await runProperties?.turkishCase.get(BigInt(block.name.start)));
                     for await (const run of xml.elements(block.open + 1, block.end, ["t"], true)) {
-                      bodyCaps = Boolean((await runProperties?.runs.get(BigInt(run.name.start)) ?? inherited) & 1n);
+                      bodyProperties = await runProperties?.runs.get(BigInt(run.name.start)) ?? inherited;
                       bodyTurkish = Boolean(await runProperties?.turkishCase.get(BigInt(run.name.start)));
                       break;
                     }
+                    const bodyCaps = Boolean(bodyProperties & 1n);
                     const measured = bodyCaps ? docxDisplayUppercase(list.marker, bodyTurkish) : list.marker;
-                    if (measured !== marker) {
-                      const family = docxFontFamilies[label[89]! - 1];
-                      const advance = docxRunWidth(measured, view.getFloat64(72), !!view.getFloat64(16), !!view.getFloat64(24), family)
-                        - docxRunWidth(marker!, view.getFloat64(72), !!view.getFloat64(16), !!view.getFloat64(24), family);
-                      label[119] = 4; view.setFloat64(48, advance);
-                    }
+                    const advance = markerWidth(measured, !bodyCaps && Boolean(bodyProperties & 16n), bodyTurkish)
+                      - markerWidth(marker!, smallCaps, turkishCase);
+                    if (advance) { label[119] = 4; view.setFloat64(48, advance); }
                   }
                   const bodyStyles = value.styles;
                   value.styles = await retain((async function* () { yield label; if (bodyStyles) yield* read(bodyStyles); })());

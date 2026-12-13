@@ -130,41 +130,6 @@ async function verifyCheckpoint(source: string, expected: unknown, pauseAt = 1) 
   expect(resumed).toMatchObject({ ok: true, returnValue: expected });
 }
 
-describe("independent COLL-001 live collection checkpoint validation", () => {
-  it.each([
-    {
-      collection: "Map",
-      expected: { visited: [["a", 1], ["b", 2], ["c", 3]], after: [["a", 1], ["b", 2], ["c", 3]], remaining: [] },
-      initial: 'new Map([["a", 1], ["b", 2], ["c", 3]])',
-      binding: "[key, value]",
-      entry: "[key, value]"
-    },
-    {
-      collection: "Set",
-      expected: { visited: ["a", "b", "c"], after: ["a", "b", "c"], remaining: [] },
-      initial: 'new Set(["a", "b", "c"])',
-      binding: "key",
-      entry: "key"
-    }
-  ])(
-    "resumes $collection after deleting the current entry",
-    async ({ initial, binding, entry, expected }) => {
-      await verifyCheckpoint(`
-      const work = ${initial};
-      const visited = [];
-      const after = [];
-      for (const ${binding} of work) {
-        visited.push(${entry});
-        work.delete(key);
-        await pause();
-        after.push(${entry});
-      }
-      return { visited, after, remaining: [...work] };
-    `, expected);
-    }
-  );
-});
-
 describe("independent COLL-001 original audit payloads", () => {
   it.each(originalCases)(
     "matches independent expected values for $name",

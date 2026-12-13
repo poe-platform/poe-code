@@ -9483,14 +9483,9 @@ where
     }
 
     fn print_path(&mut self, path: &str, null: bool) {
-        let mut line = String::new();
-        if null {
-            line.push_str(path);
-            line.push('\0');
-        } else {
-            super::fs::write_display_name(&mut line, path, false);
-            line.push('\n');
-        }
+        let mut line = String::with_capacity(path.len() + 1);
+        line.push_str(path);
+        line.push(if null { '\0' } else { '\n' });
         self.emit(1, &line);
     }
 

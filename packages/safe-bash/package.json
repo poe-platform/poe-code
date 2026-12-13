@@ -5139,7 +5139,7 @@
     "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.17",
     "safe-bash-command-apply-patch": "npm:@poe-platform/safe-bash-command-apply-patch@0.0.17",
     "safe-bash-command-tree": "npm:@poe-platform/safe-bash-command-tree@0.0.15",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.24",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.28",
     "safe-bash-command-expand": "npm:@poe-platform/safe-bash-command-expand@0.0.15",
     "safe-bash-command-numfmt": "npm:@poe-platform/safe-bash-command-numfmt@0.0.15",
     "safe-bash-command-hostname": "npm:@poe-platform/safe-bash-command-hostname@0.0.15",

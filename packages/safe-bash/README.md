@@ -809,7 +809,7 @@ and LLM provider quotas accept `Infinity`; explicit `undefined` retains the defa
 
 Execution quotas are unlimited by default. Set individual `limits` to opt in;
 supplying one does not enable other quotas. Available quotas are `maxParseUnits`,
-`maxInputBytes`, `maxOutputBytes`, `maxPipelineBytes`, `maxCommands`, `maxFileSystemOperations`,
+`maxInputBytes`, `maxOutputBytes`, `maxMemoryBytes`, `maxPipelineBytes`, `maxCommands`, `maxFileSystemOperations`,
 `maxPathComponents`, `maxPathnameComponents`, `maxRedirects`, `maxPipelineStages`, `maxLoopIterations`,
 `maxSubstitutionDepth`, `maxFunctionDepth`, `maxSourceBytes`, `maxExpansionFields`, `maxExpansionBytes`,
 `maxWallClockMs`, and `maxCpuMs`. The CPU deadline measures elapsed time including
@@ -821,6 +821,13 @@ an explicit restrictive preset. Background job quotas (`maxJobs`, `maxWaiters`,
 `maxCleanupsPerJob`) are also unlimited unless supplied. `maxFunctionDepth` limits
 simultaneously active shell functions independently of substitution depth; zero
 rejects function calls, and completed calls free their depth slot.
+
+`maxMemoryBytes` bounds live allocations explicitly reserved by cooperating commands
+through `CommandContext.memoryBudget`. Nested commands and pipeline stages share
+one invocation allowance. Zero rejects positive reservations; omitted or `Infinity`
+is unlimited. Negative, fractional, and unsafe integer limits are invalid. This
+cooperative allowance does not measure process RSS, garbage collection, filesystem
+backing, or runtime overhead; hosts needing a process cap must enforce it separately.
 
 Always call `dispose()` when finished. Shell failures normally produce an exit
 code and stderr; limit violations, cancellation, and host failures can reject `exec()`.

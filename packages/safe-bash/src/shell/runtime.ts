@@ -137,6 +137,7 @@ type ResolvedShellLimits = Required<Omit<ShellLimits, "commandLimits">> & Pick<S
 export const defaultLimits: ResolvedShellLimits = {
   maxParseUnits: Infinity, maxSyntaxDepth: Infinity, maxAdmittedHandles: Infinity, maxDescriptorOperations: Infinity, maxDescriptorReadBytes: Infinity,
   maxInputBytes: Infinity,
+  maxMemoryBytes: Infinity,
   maxOutputBytes: Infinity,
   maxCommands: Infinity,
   maxFileSystemOperations: Infinity,
@@ -416,6 +417,18 @@ export class Budget {
   declare private _wallClockDeadline: number;
   declare private _pipelineStages: number;
   private pipelineBytes = 0;
+  private memoryBytes = 0;
+  readonly memoryBudget = { reserve: (bytes: number): (() => void) => {
+    if (!Number.isSafeInteger(bytes) || bytes < 0) throw new RangeError("Invalid working-memory reservation");
+    if (bytes > Math.min(this.limits.maxMemoryBytes, Number.MAX_SAFE_INTEGER) - this.memoryBytes) this.fail("maxMemoryBytes");
+    this.memoryBytes += bytes;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.memoryBytes -= bytes;
+    };
+  } };
   declare _fileSystemOperations: number;
   get fileSystemOperations(): number {
     return this._fileSystemOperations;
@@ -6421,6 +6434,7 @@ export class Runtime {
       ...publicIO, ...{ xpgEcho: !!state.xpg_echo, shellStartedAt: state.shellStartedAt ??= Date.now() }, command: name, args: argumentValues.args, ...(allStrings ? {} : { argumentValues }), env,
       get cwd() { return contextCwd ??= state.cwd; }, set cwd(value: string) { contextCwd = value; },
       checkBudget: () => { this.commandSignal.throwIfAborted(); this.budget.yieldCheckpoint(); },
+      memoryBudget: this.budget.memoryBudget,
       commandDiscovery: {
         defaultPath: state.variables.PATH ?? (state.pathUnset ? undefined : defaultCommandPath),
         isExecutable: path => this.virtualExecutable(path) !== undefined,

@@ -49,6 +49,9 @@ export interface ShellLimits {
   readonly maxDescriptorReadBytes?: number;
   readonly maxParseUnits?: number;
   readonly maxInputBytes?: number;
+  /** Shared live working bytes reserved by cooperating commands. Omitted means
+   * unlimited; zero rejects positive reservations. This is not a process RSS cap. */
+  readonly maxMemoryBytes?: number;
   readonly maxOutputBytes?: number;
   readonly maxCommands?: number;
   readonly maxFileSystemOperations?: number;

@@ -44,6 +44,18 @@ const { pathToFileURL } = require('node:url');
     for (const [field, wire] of [['atim', 'atimeMs'], ['mtim', 'mtimeMs'], ['ctim', 'ctimeMs']]) {
       result[field] = BigInt(Math.trunc((value[wire] ?? 0) * 1e6));
     }
+    // browser_wasi_shim 0.4.2 overlaps size and timestamps. Encode the
+    // standard 64-byte preview1 filestat without narrowing any u64 fields.
+    result.write_bytes = function(view, ptr) {
+      view.setBigUint64(ptr, this.dev, true);
+      view.setBigUint64(ptr + 8, this.ino, true);
+      view.setUint8(ptr + 16, this.filetype);
+      view.setBigUint64(ptr + 24, this.nlink, true);
+      view.setBigUint64(ptr + 32, this.size, true);
+      view.setBigUint64(ptr + 40, this.atim, true);
+      view.setBigUint64(ptr + 48, this.mtim, true);
+      view.setBigUint64(ptr + 56, this.ctim, true);
+    };
     return result;
   }
   function number(value) {

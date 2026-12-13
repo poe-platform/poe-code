@@ -159,7 +159,8 @@ pub async fn open_fuse_output_checked<'a>(
                     },
                 )
                 .await?;
-                let stat = if conditional {
+                // Payload writes publish truncation with their bytes at the final flush.
+                let stat = if conditional && options.write_operation != Some(FuseWriteOperation::Write) {
                     controls.check()?;
                     fs.flush(file.path.entry.ino, file.fh, controls)?;
                     controls.check()?;

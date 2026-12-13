@@ -2287,7 +2287,7 @@ fn view_teardown_discards_private_writes_but_explicit_release_publishes() {
 }
 
 #[test]
-fn staged_outputs_keep_truncation_and_payload_private_through_views() {
+fn buffered_outputs_keep_truncation_and_payload_private_through_views() {
     use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
     use safe_bash_rust::vfs::overlay::OverlayFuse;
     use std::{
@@ -2331,7 +2331,18 @@ fn staged_outputs_keep_truncation_and_payload_private_through_views() {
     }
     for view in ["direct", "mount", "overlay"] {
         for flag in [FuseCreateFlag::Write, FuseCreateFlag::Append] {
-            for action in ["success", "source", "cancel", "drop"] {
+            for (publication, action) in [
+                (FusePublicationMode::Staged, "success"),
+                (FusePublicationMode::Staged, "source"),
+                (FusePublicationMode::Staged, "cancel"),
+                (FusePublicationMode::Staged, "drop"),
+                (FusePublicationMode::Staged, "flush"),
+                (FusePublicationMode::Conditional, "success"),
+                (FusePublicationMode::Conditional, "source"),
+                (FusePublicationMode::Conditional, "cancel"),
+                (FusePublicationMode::Conditional, "drop"),
+                (FusePublicationMode::Conditional, "flush"),
+            ] {
                 let storage = MemoryVfs::new();
                 run_fuse_future(write_fuse_file(
                     &storage.fuse(),
@@ -2342,8 +2353,9 @@ fn staged_outputs_keep_truncation_and_payload_private_through_views() {
                 .unwrap();
                 let cancel = safe_bash_rust::CancellationToken::new();
                 let mut provider = PartialFs::new(&storage);
-                provider.publication = Some(FusePublicationMode::Staged);
+                provider.publication = Some(publication);
                 provider.private_payload = true;
+                provider.flush_error = action == "flush";
                 let provider = Arc::new(provider);
                 let fs: Arc<dyn FuseFileSystem> = match view {
                     "mount" => Arc::new(
@@ -2376,7 +2388,7 @@ fn staged_outputs_keep_truncation_and_payload_private_through_views() {
                     fs.file_info(reader.path.entry.ino, reader.fh, &Default::default())
                         .unwrap()
                         .publication,
-                    Some(FusePublicationMode::Staged)
+                    Some(publication)
                 );
                 reader.release(&Default::default()).unwrap();
                 let options = OpenFuseOutputOptions {
@@ -2419,7 +2431,7 @@ fn staged_outputs_keep_truncation_and_payload_private_through_views() {
                 }
                 assert_eq!(
                     provider.flushes.load(Ordering::Relaxed),
-                    usize::from(action == "success")
+                    usize::from(matches!(action, "success" | "flush"))
                 );
                 let expected: &[u8] = if action != "success" {
                     b"original".as_slice()

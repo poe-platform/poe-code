@@ -385,6 +385,66 @@ for (const view of ["direct", "mount", "overlay"]) test(`conditional truncation 
 });
 
 
+for (const view of ["direct", "mount", "overlay"]) test(`conditional output keeps truncation and payload private through ${view}`, async () => {
+  for (const flag of ["w", "a"] as const) for (const action of ["success", "source", "cancel", "flush"]) {
+    const raw = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+    await writeFuseFile(raw, "/file", bytes("original"));
+    const controller = new AbortController();
+    const reason = new Error("cancelled producer");
+    let truncation: Parameters<NonNullable<typeof raw.setattr>> | undefined;
+    let payload = new Uint8Array();
+    let flushes = 0, releases = 0;
+    const provider = { ...raw,
+      async fileInfo(...args: Parameters<NonNullable<typeof raw.fileInfo>>) { return { ...await raw.fileInfo!(...args), publication: "conditional" as const }; },
+      async setattr(...args: Parameters<NonNullable<typeof raw.setattr>>) {
+        truncation = args;
+        return { ...await raw.getattr(args[0], args[2]), size: args[1].size! };
+      },
+      async write(...args: Parameters<NonNullable<typeof raw.write>>) {
+        payload = new Uint8Array(args[3]);
+        return payload.length;
+      },
+      async append(...args: Parameters<NonNullable<typeof raw.append>>) {
+        payload = new Uint8Array(args[2]);
+        return { count: payload.length };
+      },
+      async flush(...args: Parameters<NonNullable<typeof raw.flush>>) {
+        flushes++;
+        if (action === "flush") throw new FsError("EAGAIN");
+        if (truncation) { await raw.setattr!(...truncation); truncation = undefined; }
+        await raw.append!(args[0], args[1], payload);
+        payload = new Uint8Array();
+      },
+      async release(...args: Parameters<typeof raw.release>) {
+        releases++;
+        assert.equal(args[2]?.discard === true, action !== "success");
+        truncation = undefined;
+        payload = new Uint8Array();
+        await raw.release(...args);
+      },
+    };
+    const fs = view === "mount" ? createMountFuseFileSystem([{ path: "/", core: provider }])
+      : view === "overlay" ? createOverlayFuseFileSystem({ lower, upper: provider }) : provider;
+    async function* source() {
+      assert.deepEqual(await readFuseFile(raw, "/file"), bytes("original"));
+      yield bytes("new");
+      assert.deepEqual(await readFuseFile(raw, "/file"), bytes("original"));
+      if (action === "source") throw new FsError("EIO");
+      if (action === "cancel") controller.abort(reason);
+    }
+    try {
+      const writing = writeFuseFile(fs, "/file", source(), { flag, signal: controller.signal });
+      if (action === "success") await writing;
+      else if (action === "source") await assert.rejects(writing, { code: "EIO" });
+      else if (action === "flush") await assert.rejects(writing, { code: "EAGAIN" });
+      else await assert.rejects(writing, error => error === reason);
+      assert.equal(flushes, Number(action === "success" || action === "flush"));
+      assert.equal(releases, 1);
+      assert.deepEqual(await readFuseFile(raw, "/file"), bytes(action !== "success" ? "original" : flag === "w" ? "new" : "originalnew"));
+    } finally { await fs.destroy(); await raw.destroy(); await lower.destroy(); }
+  }
+});
+
 for (const view of ["direct", "mount", "overlay"]) test(`failed conditional open discards only private changes through ${view}`, async () => {
   for (const committed of [false, true]) {
     const raw = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();

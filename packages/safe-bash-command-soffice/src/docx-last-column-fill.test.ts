@@ -102,7 +102,7 @@ for (const route of ["command", "sync"] as const) {
     assert.deepEqual(fills((await convert(document(table(), overridden), route))[0]!).map(fill => fill.rgb), Array.from({length: 12}, (_, cell) => cell % 3 === 2 ? [0, 0, 0] : [238, 238, 238]));
     const reset = styles + style("Grid", '<w:basedOn w:val="Base"/><w:tblStylePr w:type="lastCol"><w:tcPr><w:shd w:val="nil"/></w:tcPr></w:tblStylePr>');
     assert.deepEqual(fills((await convert(document(table(), reset), route))[0]!).map(fill => fill.rgb), Array.from({length: 8}, () => [238, 238, 238]));
-    assert.equal(fills((await convert(document(table(undefined, '<w:shd w:val="nil"/>')), route))[0]!).length, 3);
+    assert.equal(fills((await convert(document(table(undefined, '<w:shd w:val="nil" w:fill="auto"/>')), route))[0]!).length, 3);
     assert.deepEqual(fills((await convert(document(table(undefined, "", false, false, 4, 1)), route))[0]!), [], "Writer treats a single cell as the first column");
     assert.deepEqual(fills((await convert(document(table('w:lastColumn="0"'), style("Grid", conditional("invalid"))), route))[0]!), [], "disabled conditional shading is not evaluated");
     const inheritedLook = style("Grid", `<w:tblPr><w:tblLook w:lastColumn="1"/></w:tblPr>${conditional("FFCC66")}`);

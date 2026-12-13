@@ -94,7 +94,7 @@ for (const route of ["command", "sync"] as const) {
     assert.deepEqual(fills((await convert(document(table(), overridden), route))[0]!).map(fill => fill.rgb), Array.from({length: 12}, (_, cell) => cell % 3 === 1 ? blue : [18, 52, 171]));
     const reset = base + style("Grid", '<w:basedOn w:val="Base"/>' + conditional("band1Vert", '<w:shd w:val="nil"/>'));
     assert.deepEqual(fills((await convert(document(table(), reset), route))[0]!).map(fill => fill.rgb), Array.from({length: 4}, () => blue));
-    assert.equal(fills((await convert(document(table(undefined, '<w:shd w:val="nil"/>')), route))[0]!).length, 11);
+    assert.equal(fills((await convert(document(table(undefined, '<w:shd w:val="nil" w:fill="auto"/>')), route))[0]!).length, 11);
     const inheritedLook = style("Grid", `<w:tblPr><w:tblLook w:val="0200"/></w:tblPr>${bands}`);
     assert.equal(fills((await convert(document(table(""), inheritedLook), route))[0]!).length, 12);
     const invalid = style("Grid", conditional("band1Vert", shade("invalid")));

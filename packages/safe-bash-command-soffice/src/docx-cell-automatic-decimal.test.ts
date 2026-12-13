@@ -29,21 +29,23 @@ async function convert(input: Uint8Array, route: Route) {
 }
 
 // Recorded @matbee/libreoffice-converter 2.7.2 glyph origins; no runtime oracle.
-const samples: {name: string; glyphs: [string, number, number, number, string][]}[] = JSON.parse(await readFile(new URL("./fixtures/docx-cell-automatic-decimal/expected.json", import.meta.url), "utf8"));
-for (const route of ["command", "sync", "file", "async"] as const) for (const sample of samples)
-if (route === "command" || route === "sync" || sample.name === "table-decimal-next-fraction-one")
-it(`aligns a sole decimal cell stop without an authored tab: ${sample.name} (${route})`, async () => {
-  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-cell-automatic-decimal/${sample.name}.docx`, import.meta.url)));
-  const glyphs = await convert(input, route);
-  assert.equal(glyphs.map(g => g.unicode).join(""), sample.glyphs.map(g => g[0]).join(""));
-  for (const [index, glyph] of glyphs.entries()) {
-    const [, x, y, size, font] = sample.glyphs[index]!;
-    assert.ok(Math.abs(glyph.matrix[4] - x) < 0.16, `glyph ${index} x: ${glyph.matrix[4]} vs ${x}`);
-    assert.ok(Math.abs(792 - glyph.baselineY - y) < 0.16, `glyph ${index} y`);
-    assert.equal(glyph.fontSize, size);
-    assert.equal(glyph.fontName.replaceAll("-", ""), font.replaceAll("-", ""));
-  }
-});
+for (const fixture of ["docx-cell-automatic-decimal", "docx-cell-leading-decimal"]) {
+  const samples: {name: string; glyphs: [string, number, number, number, string][]}[] = JSON.parse(await readFile(new URL(`./fixtures/${fixture}/expected.json`, import.meta.url), "utf8"));
+  for (const route of ["command", "sync", "file", "async"] as const) for (const sample of samples)
+  if (route === "command" || route === "sync" || sample.name === "table-decimal-next-fraction-one" || sample.name === "leading-decimal-compose-next-w180-s72-leading" || sample.name === "leading-decimal-controls-w120-s72-interval18")
+  it(`aligns automatic decimal cell tabs: ${sample.name} (${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}/${sample.name}.docx`, import.meta.url)));
+    const glyphs = await convert(input, route);
+    assert.equal(glyphs.map(g => g.unicode).join(""), sample.glyphs.map(g => g[0]).join(""));
+    for (const [index, glyph] of glyphs.entries()) {
+      const [, x, y, size, font] = sample.glyphs[index]!;
+      assert.ok(Math.abs(glyph.matrix[4] - x) < (fixture === "docx-cell-leading-decimal" ? 0.11 : 0.16), `glyph ${index} x: ${glyph.matrix[4]} vs ${x}`);
+      assert.ok(Math.abs(792 - glyph.baselineY - y) < (fixture === "docx-cell-leading-decimal" ? 0.11 : 0.16), `glyph ${index} y: ${792 - glyph.baselineY} vs ${y}`);
+      assert.equal(glyph.fontSize, size);
+      assert.equal(glyph.fontName.replaceAll("-", ""), font.replaceAll("-", ""));
+    }
+  });
+}
 
 const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const tab = (position = 1440, value = "decimal") => `<w:tab w:val="${value}" w:pos="${position}"/>`;
@@ -101,7 +103,7 @@ it("automatic decimal cell alignment requires Word-compatible tabs and resets on
   for (const route of ["file", "command"] as const)
   for (const failure of ["none", "storage limit", "cancel publication", "output limit"] as const)
   it(`automatic decimal cell tabs preserve bounded storage and atomic output: ${failure} (${route})`, async () => {
-    const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(document(`<w:p><w:pPr><w:tabs>${tab()}</w:tabs></w:pPr>${run("12.3")}</w:p>`))), "padding.bin": new Uint8Array(9 * 1024 * 1024)}), fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
+    const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(document(`<w:p><w:pPr><w:tabs>${tab()}</w:tabs></w:pPr>${run("\t12.3")}</w:p>`))), "padding.bin": new Uint8Array(9 * 1024 * 1024)}), fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
     const scratch = new Set<unknown>(); let created = 0, closed = 0, writes = 0, largest = 0;
     const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), read = fs.read.bind(fs), write = fs.write!.bind(fs), publish = fs.publish!.bind(fs);
     try {
@@ -137,7 +139,7 @@ it("automatic decimal cell alignment requires Word-compatible tabs and resets on
       else {
         const glyphs = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().glyphs;
         assert.equal(glyphs.map(g => g.unicode).join(""), "12.3Neighbor");
-        assert.ok(Math.abs(glyphs[0]!.matrix[4] - 153.656) < 0.02);
+        assert.ok(Math.abs(glyphs[0]!.matrix[4] - 203) < 0.02);
       }
       assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
       assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);

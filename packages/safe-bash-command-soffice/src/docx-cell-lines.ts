@@ -19,6 +19,7 @@ export class DocxCellLines {
   private wordDecimal: number | undefined;
   private wordNumber = false;
   private tabbed = false;
+  private automaticTab = false;
   private breakStart = 0;
   private breakEnd = 0;
   private breakWidth = 0;
@@ -37,7 +38,7 @@ export class DocxCellLines {
   private emptyDescent = 0;
   height = 0;
   paragraphAdvance = 0;
-  constructor(public maximum: number, private readonly spacing?: DocxLineSpacing, private readonly paragraphFontHeight?: number, private firstLine = 0, emptyFont?: {ascent: number; height: number}, private readonly defaultTabStop?: number, private readonly tabStops: readonly DocxTabStop[] = []) {
+  constructor(public maximum: number, private readonly spacing?: DocxLineSpacing, private readonly paragraphFontHeight?: number, private firstLine = 0, private readonly emptyFont?: {ascent: number; height: number}, private readonly defaultTabStop?: number, private readonly tabStops: readonly DocxTabStop[] = []) {
     if (spacing && emptyFont) {
       this.emptyAscent = emptyFont.ascent;
       this.emptyDescent = emptyFont.height - emptyFont.ascent;
@@ -45,6 +46,12 @@ export class DocxCellLines {
     if (firstLine >= maximum) throw new Error("Unsupported DOCX paragraph indent: no text width");
   }
   private line(start: number, end: number, width: number, size: number, descent: number) {
+    // A line containing only the composed tab uses the paragraph mark's
+    // metrics after the authored portion underflows with the following word.
+    if (this.automaticTab && start === end && this.emptyFont) {
+      size = this.emptyFont.ascent;
+      descent = this.emptyFont.height - size;
+    }
     if (!size) {
       size = this.emptyAscent || (this.spacing ? docxParagraphAscent(10) : 10);
       descent = this.emptyAscent ? this.emptyDescent : this.spacing ? Math.round(docxFontHeight(10) * 20) / 20 - size : 0;
@@ -52,11 +59,11 @@ export class DocxCellLines {
     let left = this.firstLine;
     // DOCX cell layout supplies Word-compatible tabs; generic story/ODT lines
     // do not. Writer inserts an unpainted decimal tab for a sole decimal stop.
-    // An authored tab keeps the explicit-tab path and its own measured anchor.
+    // An authored tab finalizes this portion before searching for its own stop.
     const stop = this.tabStops.length === 1 ? this.tabStops[0] : undefined;
     if (this.defaultTabStop !== undefined && stop?.alignment === "decimal" && !this.tabbed && stop.position > left)
       left += Math.max(0, Math.min(stop.position - left - Math.min(this.decimal ?? width, width), this.maximum - left - width));
-    this.decimal = undefined; this.number = this.tabbed = false;
+    this.decimal = undefined; this.number = this.tabbed = this.automaticTab = false;
     this.firstLine = 0;
     const advance = this.spacing ? docxLineAdvance(size + descent, this.spacing) : size * 1.5;
     // Writer's first paragraph line uses the paragraph style's proportional
@@ -108,6 +115,14 @@ export class DocxCellLines {
       return;
     }
     if (character === "\t" && this.defaultTabStop !== undefined) {
+      // The automatic decimal portion exists even when the first source
+      // character is a tab. Its empty field ends at the decimal stop, so the
+      // authored tab searches beyond it. Retain that origin for painting.
+      const stop = this.tabStops.length === 1 ? this.tabStops[0] : undefined;
+      if (this.position === this.start && stop?.alignment === "decimal" && stop.position > this.firstLine) {
+        this.firstLine = Math.min(stop.position, this.maximum);
+        this.automaticTab = true;
+      }
       advance = nextDocxTab(this.tabStops, this.firstLine + this.width, this.maximum, tabWidth, tabDecimal, this.defaultTabStop) - this.firstLine - this.width;
       this.previousTracking = 0; this.previousCharacter = "";
     }
@@ -122,6 +137,7 @@ export class DocxCellLines {
       this.breakWidth = this.width + advance;
     } else if ((this.end > this.start || this.breakEnd > this.start) && this.width + advance > this.maximum - this.firstLine) {
       if (this.breakEnd > this.start) {
+        const carriedDecimal = this.automaticTab && this.breakStart === this.start && this.position > this.breakEnd;
         yield this.line(this.start, this.breakStart, this.beforeBreak, this.beforeBreakSize, this.beforeBreakDescent);
         this.start = this.breakEnd;
         this.width -= this.breakWidth;
@@ -129,6 +145,10 @@ export class DocxCellLines {
         if (this.position === this.breakEnd) advance -= leadingTracking;
         else this.width -= this.wordTracking;
         this.decimal = this.wordDecimal === undefined ? undefined : this.wordDecimal - this.breakWidth - this.wordTracking;
+        // A partially formatted field carried past the composed tab no longer
+        // supplies a decimal separator to the new automatic portion. Writer
+        // finalizes that portion against the whole field, like a right tab.
+        if (carriedDecimal) this.decimal = Infinity;
         this.number = this.wordNumber;
         this.wordDecimal = this.decimal;
         this.size = this.wordSize; this.descent = this.wordDescent;

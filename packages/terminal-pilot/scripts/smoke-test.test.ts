@@ -65,7 +65,21 @@ it("checks the MCP artifact with its published TerminalPilot dependency and publ
 
 afterEach(() => {
   process.argv = originalArguments;
+  vi.unstubAllEnvs();
   vol.reset();
+});
+
+it("preserves npm's node-gyp executable for native Bun install scripts", async () => {
+  const nodeGyp = "/npm/node_modules/node-gyp/bin/node-gyp.js";
+  vi.stubEnv("npm_config_node_gyp", nodeGyp);
+  const execute = execFileSync.getMockImplementation()!;
+  execFileSync.mockImplementation((command, args, options) => {
+    if (command === "bun" && args.includes("--frozen-lockfile")) {
+      expect(options.env.npm_config_node_gyp).toBe(nodeGyp);
+    }
+    return execute(command, args, options);
+  });
+  await import("./smoke-test.js");
 });
 
 it("checks isolated npm and Bun consumers without touching the global installation", async () => {

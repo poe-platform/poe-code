@@ -59,6 +59,7 @@ assert.ok(group.children.every(command => command.scope?.includes("mcp")));
         NPM_CONFIG_USERCONFIG: path.join(scratch, "empty.npmrc"),
         NPM_CONFIG_GLOBALCONFIG: path.join(scratch, "empty-global.npmrc"),
         NPM_CONFIG_CACHE: path.join(cwd, "lock-cache"),
+        npm_config_node_gyp: process.env.npm_config_node_gyp,
         npm_config_devdir: path.join(scratch, "node-gyp"),
         BUN_INSTALL_CACHE_DIR: path.join(cwd, "bun-cache")
       }

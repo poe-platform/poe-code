@@ -10,14 +10,18 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
-type Story = "body" | "footnote" | "endnote";
+type Story = "body" | "footnote" | "endnote" | "table" | "header" | "footer";
 type Route = "command" | "sync" | "file" | "async";
 function fixture(kind: Story, content: string, definitions = "", paragraph = "", width = 12240) {
-  const body = `<w:p><w:pPr>${paragraph}</w:pPr>${content}</w:p>`;
+  const paragraphXml = `<w:p><w:pPr>${paragraph}</w:pPr>${content}</w:p>`;
+  const headerFooter = kind === "header" || kind === "footer";
+  const body = kind === "table" ? `<w:tbl><w:tblPr><w:tblW w:w="${width - 2880}" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="${width - 2880}"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="${width - 2880}" w:type="dxa"/></w:tcPr>${paragraphXml}</w:tc></w:tr></w:tbl>`
+    : kind === "body" ? paragraphXml : `<w:p>${run("Body", '<w:u w:val="none"/>')}${headerFooter ? "" : `<w:r><w:rPr><w:u w:val="none"/></w:rPr><w:${kind}Reference w:id="1"/></w:r>`}</w:p>`;
+  const part = headerFooter ? kind : `${kind}s`;
   return createStoredZipArchive(Object.fromEntries(Object.entries({
-    "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body>${kind === "body" ? body : `<w:p>${run("Body", '<w:u w:val="none"/>')}<w:r><w:rPr><w:u w:val="none"/></w:rPr><w:${kind}Reference w:id="1"/></w:r></w:p>`}<w:sectPr><w:pgSz w:w="${width}" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
-    "word/_rels/document.xml.rels": `<Relationships>${kind === "body" ? "" : `<Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/>`}</Relationships>`,
-    ...(kind === "body" ? {} : {[`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${namespace}"><w:${kind} w:id="1">${body}</w:${kind}></w:${kind}s>`}),
+    "word/document.xml": `<w:document xmlns:w="${namespace}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}<w:sectPr>${headerFooter ? `<w:${kind}Reference w:type="default" r:id="story"/>` : ""}<w:pgSz w:w="${width}" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`,
+    "word/_rels/document.xml.rels": `<Relationships>${kind === "body" || kind === "table" ? "" : `<Relationship Id="story" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${part}" Target="${part}.xml"/>`}</Relationships>`,
+    ...(kind === "body" || kind === "table" ? {} : {[`word/${part}.xml`]: headerFooter ? `<w:${kind === "header" ? "hdr" : "ftr"} xmlns:w="${namespace}">${paragraphXml}</w:${kind === "header" ? "hdr" : "ftr"}>` : `<w:${kind}s xmlns:w="${namespace}"><w:${kind} w:id="1">${paragraphXml}</w:${kind}></w:${kind}s>`}),
     "word/styles.xml": `<w:styles xmlns:w="${namespace}">${definitions}</w:styles>`
   }).map(([name, text]) => [name, new TextEncoder().encode(text)])));
 }
@@ -43,15 +47,69 @@ async function convert(input: Uint8Array, route: Route) {
 const layout = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color, matrix: g.matrix.map(n => Math.round(n * 1e6) / 1e6)}));
 const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>`;
 import measurements from "./fixtures/docx-straight-tracking/metrics.json" with {type: "json"};
+import regions from "./fixtures/docx-straight-tracking/regions.json" with {type: "json"};
 import compositions from "./fixtures/docx-straight-tracking/compositions.json" with {type: "json"};
 
 async function referenceInput(story: string, style: string, spacing: number) {
   const entries = readZipArchiveEntries(await readFile(new URL(`./fixtures/docx-straight-tracking/${story}.docx`, import.meta.url)));
-  const part = story === "body" ? "word/document.xml" : `word/${story}s.xml`;
+  const part = story === "body" || story === "table" ? "word/document.xml" : story === "header" || story === "footer" ? `word/${story}-script.xml` : `word/${story}s.xml`;
   const xml = new TextDecoder().decode(entries.get(part)).replace('<w:u w:val="single"/>', `<w:u w:val="${style}"/>`).replace('<w:spacing w:val="-40"/>', `<w:spacing w:val="${spacing}"/>`);
   entries.set(part, new TextEncoder().encode(xml));
   return createStoredZipArchive(Object.fromEntries(entries));
 }
+
+// Recorded Matbee LibreOffice WASM 2.7.2 single-underline intervals in regional stories.
+// Exercise each renderer's full matrix once, with small checks for their wrappers.
+for (const route of ["command", "sync", "file", "async"] as const)
+for (const sample of regions.filter(sample => route === "command" || route === "sync" || sample.size === 12 && sample.text === "HHHH" && sample.spacing === -40))
+it(`matches regional ${sample.story} ${sample.size}pt ${sample.text} tracking ${sample.spacing} (${route})`, async () => {
+  const entries = readZipArchiveEntries(await referenceInput(sample.story, "single", sample.spacing));
+  const part = sample.story === "table" ? "word/document.xml" : `word/${sample.story}-script.xml`;
+  const xml = new TextDecoder().decode(entries.get(part)).replace(`<w:spacing w:val="${sample.spacing}"/><w:sz w:val="24"/>`, `<w:spacing w:val="${sample.spacing}"/><w:sz w:val="${sample.size * 2}"/>`).replace("HHHH", sample.text);
+  entries.set(part, new TextEncoder().encode(xml));
+  const actual = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+  entries.set(part, new TextEncoder().encode(xml.replace('<w:u w:val="single"/>', '<w:u w:val="none"/>')));
+  const plain = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+  assert.deepEqual(layout(actual), layout(plain), "decorations preserve all glyph positions, fonts, sizes and colors");
+  const strokes = actual.paths.filter(p => Math.abs(p.strokeWidth! - sample.width) < 0.001);
+  assert.ok(strokes.length);
+  assert.deepEqual(actual.paths.filter(p => !strokes.includes(p)), plain.paths);
+  const spans = strokes.map(path => {
+    const start = path.segments[0], end = path.segments.at(-1);
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.equal(start.y, end.y);
+    assert.ok(Math.abs(792 - start.y - sample.y) < 0.001);
+    assert.equal(path.lineCap ?? 0, 0);
+    assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+    return [start.x, end.x] as const;
+  }).sort((a, b) => a[0] - b[0]);
+  assert.ok(Math.abs(spans[0]![0] - sample.start) < 0.15);
+  let right = spans[0]![1];
+  for (const [left, end] of spans.slice(1)) {
+    assert.ok(left <= right + 0.001, `underline gap ${right}..${left}`);
+    right = Math.max(right, end);
+  }
+  assert.ok(Math.abs(right - sample.end) < 0.15, `endpoint ${right}, expected ${sample.end}`);
+});
+
+for (const route of ["command", "sync"] as const)
+for (const story of ["table", "header", "footer"] as const)
+it(`joins negative tracking across regional run boundaries in ${story} (${route})`, async () => {
+  const properties = font("Arial", 12) + '<w:spacing w:val="-40"/>';
+  const content = (underline: string) => run("Before ", font("Arial", 12))
+    + run("HH", properties + `<w:u w:val="${underline}"/>`)
+    + run(" HH", properties + `<w:u w:val="${underline}"/><w:highlight w:val="yellow"/>`)
+    + run(" After", font("Arial", 12));
+  const actual = await convert(fixture(story, content("single")), route);
+  const plain = await convert(fixture(story, content("none")), route);
+  assert.deepEqual(layout(actual), layout(plain));
+  const strokes = actual.paths.filter(path => path.strokeWidth === 0.6);
+  assert.equal(strokes.length, 2);
+  assert.deepEqual(actual.paths.filter(path => !strokes.includes(path)), plain.paths);
+  const end = strokes[0]!.segments.at(-1), start = strokes[1]!.segments[0];
+  assert.ok(end?.kind === "line" && start?.kind === "move");
+  assert.ok(Math.abs(end.x - start.x) < 0.001, `underline gap ${end.x}..${start.x}`);
+});
 
 // Recorded visible intervals from the same WASM reference as the terminal cases.
 // Hard-blank portions retain their own advances and full decoration extents.
@@ -124,17 +182,18 @@ it(`paints terminal tracking through ${route}: ${story} ${style}`, async () => {
 });
 
 for (const route of ["command", "sync"] as const)
-for (const story of ["body", "footnote", "endnote"] as const)
+for (const story of ["body", "footnote", "endnote", "table", "header", "footer"] as const)
 for (const [family, size, face] of [["Arial", 12, ""], ["Times New Roman", 24, "<w:b/>"], ["Courier New", 12, "<w:i/>"]] as const)
 it(`preserves ${family} ${size}pt layout, spaces and resets in ${story} (${route})`, async () => {
+  const regional = story === "table" || story === "header" || story === "footer";
   const properties = font(family, size) + face + '<w:spacing w:val="-40"/><w:color w:val="0000FF"/><w:highlight w:val="yellow"/><w:strike/><w:bdr w:val="single" w:sz="4"/>';
   const content = (underline: string) => run("Before ", font(family, size))
-    + run("HH\u00a0HH HH HH HH HH HH HH", properties + `<w:u w:val="${underline}" w:color="12ABCD"/>`)
+    + run(regional ? "HH HH HH HH HH HH HH HH" : "HH\u00a0HH HH HH HH HH HH HH", properties + `<w:u w:val="${underline}" w:color="12ABCD"/>`)
     + run("reset", font(family, size) + '<w:rStyle w:val="Underlined"/><w:u w:val="none"/>')
     + run(" after", font(family, size));
   const definitions = '<w:style w:type="character" w:styleId="Underlined"><w:rPr><w:u w:val="double"/></w:rPr></w:style>';
   const plain = await convert(fixture(story, content("none"), definitions, "", 5400), route);
-  for (const style of ["single", "double"]) {
+  for (const style of regional ? ["single"] : ["single", "double"]) {
     const actual = await convert(fixture(story, content(style), definitions, "", 5400), route);
     assert.deepEqual(layout(actual), layout(plain), "glyphs and adjacent unstyled text do not move");
     const strokes = actual.paths.filter(p => p.strokeColor && Math.abs(p.strokeColor.g * 255 - 171) < 0.001);
@@ -172,10 +231,11 @@ it(`preserves ${family} ${size}pt layout, spaces and resets in ${story} (${route
   }
 });
 
-for (const story of ["body", "footnote", "endnote"] as const)
+for (const story of ["body", "footnote", "endnote", "table", "header", "footer"] as const)
 for (const failure of ["input limit", "output limit", "cancellation"] as const)
 it(`keeps tracked ${story} source and sentinel output intact on ${failure}`, async t => {
-  const fs = createMemoryFuseFileSystem(), input = fixture(story, run("HH\u00a0HH", '<w:u w:val="double"/><w:spacing w:val="-40"/>')), original = input.slice(), previous = Uint8Array.of(1, 2, 3);
+  const regional = story === "table" || story === "header" || story === "footer";
+  const fs = createMemoryFuseFileSystem(), input = fixture(story, run(regional ? "HH HH" : "HH\u00a0HH", `<w:u w:val="${regional ? "single" : "double"}"/><w:spacing w:val="-40"/>`)), original = input.slice(), previous = Uint8Array.of(1, 2, 3);
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
   const used = new Set<PagedStorage>(), closed = new Set<PagedStorage>();
   const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write, close = PagedStorage.prototype.close;

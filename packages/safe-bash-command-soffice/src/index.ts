@@ -2568,12 +2568,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (active?.uri) page.addLinkAnnotation({uri: active.uri,
               rect: [x, y - size * 0.25, x + advance, y + docxParagraphAscent(size, active.bold, active.italic, active.fontFamily)]});
             if (active?.underline === 1) {
+              const underlineLeft = x + leadingTracking;
+              // Hard-blank portions retain their existing full decoration extent.
+              const underlineRight = x + advance + (value.includes("\u00a0") ? 0 : Math.min(0, spacing));
               const metrics = active.underlineOffset === undefined ? docxSingleUnderline(size, active.bold, active.italic, active.fontFamily) : undefined;
               const underlineY = y + (metrics ? -metrics.offset : size * active.underlineOffset!);
-              if (active.emboss || active.imprint) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x, x + advance, underlineY, metrics?.width ?? size * 0.05, active.color, active.underlineColor, active.imprint ? -0.3 : 0.3)]);
+              if (active.emboss || active.imprint) page.setContentAst([...page.getContentAst(), docxReliefUnderline(underlineLeft, underlineRight, underlineY, metrics?.width ?? size * 0.05, active.color, active.underlineColor, active.imprint ? -0.3 : 0.3)]);
               else {
                 const paint = active.underlineColor ?? active.color ?? "000000";
-                page.drawLine({x1: x, x2: x + advance, y1: underlineY, y2: underlineY,
+                page.drawLine({x1: underlineLeft, x2: underlineRight, y1: underlineY, y2: underlineY,
                   stroke: rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255), strokeWidth: metrics?.width ?? size * 0.05});
               }
               draws++;
@@ -2818,7 +2821,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 previous = character;
               }
             }
-            const underlineAdvance = advance + (run.breakSpace ?? 0);
+            const underlineAdvance = advance + (run.breakSpace ?? 0)
+              + ((run.underline === 1 || run.underline === true) && !run.outline && !run.text.includes("\u00a0") ? Math.min(0, docxPortionTracking(run.text.at(-1) ?? "", "", docxCharacterSpacing(run.characterSpacing, size))) : 0);
             if (run.shadow) page.setContentAst([...page.getContentAst(), ...docxUnderlineShadow(run, x, x + underlineAdvance, baseline, size)]);
             if (typeof run.underline === "number" && run.underline >= 4 || (run.underline === true || run.underline === 1) && run.outline) {
               for (const [left, right] of patternUnderlineRanges(run.text, value => docxRunWidth(value, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale, docxCharacterSpacing(run.characterSpacing, size))) {
@@ -2827,12 +2831,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 drawDocxPatternUnderline(page, pattern, paint);
               }
             } else if (run.underline) {
+              const underlinePaint = run.underlineColor ? rgb(parseInt(run.underlineColor.slice(0, 2), 16) / 255, parseInt(run.underlineColor.slice(2, 4), 16) / 255, parseInt(run.underlineColor.slice(4, 6), 16) / 255) : paint;
               const single = run.underline === 2 ? undefined : docxSingleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
               const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
               const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale) : [[0, underlineAdvance]];
               for (const [start, end] of ranges) for (const offset of metrics.offsets) {
                 if ((run.emboss || run.imprint) && (run.underline === 1 || run.underline === true)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x + start!, x + end!, baseline + offset, metrics.width, run.color, run.underlineColor, run.imprint ? -0.3 : 0.3)]);
-                else page.drawLine({x1: x + start!, x2: x + end!, y1: baseline + offset, y2: baseline + offset, stroke: paint, strokeWidth: metrics.width});
+                else page.drawLine({x1: x + start!, x2: x + end!, y1: baseline + offset, y2: baseline + offset, stroke: underlinePaint, strokeWidth: metrics.width});
               }
             }
             if (run.strike) {

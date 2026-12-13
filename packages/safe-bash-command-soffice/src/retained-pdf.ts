@@ -840,14 +840,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (outlined && !emboss && !imprint) await pdf.append(`0 Tr\n${textPaint} rg\n`);
               if (emboss || imprint) await pdf.append(`${textPaint} rg\n`);
               if (underline === 1) {
+                const underlineLeft = startX + leadingTracking;
+                // Hard-blank portions retain their existing full decoration extent.
+                const underlineRight = runX + (chunk.includes("\u00a0") ? 0 : Math.min(0, spacing));
                 const {offset, width} = docxSingleUnderline(size, bold, italic, family);
                 const linePaint = underlineColor ? [0, 2, 4].map(i => parseInt(underlineColor.slice(i, i + 2), 16) / 255).join(" ") : textPaint;
                 await pdf.append(`ET\nq\n${matrix} cm\n`);
                 if (emboss || imprint) {
-                  await pdf.append(serializeContentAst([docxReliefUnderline(startX, runX, runY - offset, width, color, underlineColor, imprint ? -0.3 : 0.3)]));
+                  await pdf.append(serializeContentAst([docxReliefUnderline(underlineLeft, underlineRight, runY - offset, width, color, underlineColor, imprint ? -0.3 : 0.3)]));
                   await pdf.append("\n");
                 }
-                else await pdf.append(`${linePaint} RG\n${width} w\n${startX} ${runY - offset} m\n${runX} ${runY - offset} l S\n`);
+                else await pdf.append(`${linePaint} RG\n${width} w\n${underlineLeft} ${runY - offset} m\n${underlineRight} ${runY - offset} l S\n`);
                 await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               }
               if (strike) {
@@ -2359,7 +2362,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 previous = character;
               }
             }
-            const underlineAdvance = advance + (run.breakSpace ?? 0);
+            const underlineAdvance = advance + (run.breakSpace ?? 0)
+              + ((run.underline === 1 || run.underline === true) && !run.outline && !run.text.includes("\u00a0") ? Math.min(0, docxPortionTracking(run.text.at(-1) ?? "", "", docxCharacterSpacing(run.characterSpacing, size))) : 0);
             if (run.shadow) {
               await pdf.append(serializeContentAst(docxUnderlineShadow(run, finalLayout.left + run.x, finalLayout.left + run.x + underlineAdvance, baseline, size)));
               await pdf.append("\n");
@@ -2372,6 +2376,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
             } else if (run.underline) {
               const size = run.size ?? 11, left = finalLayout.left + run.x;
+              const underlinePaint = run.underlineColor ? [0, 2, 4].map(i => parseInt(run.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : rgb;
               const single = run.underline === 2 ? undefined : docxSingleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
               const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
               const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale) : [[0, underlineAdvance]];
@@ -2381,7 +2386,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   await pdf.append(serializeContentAst([docxReliefUnderline(left + start!, left + end!, bottom, metrics.width, run.color, run.underlineColor, run.imprint ? -0.3 : 0.3)]));
                   await pdf.append("\n");
                 }
-                else await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + start!} ${bottom} m ${left + end!} ${bottom} l S\n`);
+                else await pdf.append(`${underlinePaint} RG\n${metrics.width} w\n${left + start!} ${bottom} m ${left + end!} ${bottom} l S\n`);
               }
             }
             if (run.strike) {

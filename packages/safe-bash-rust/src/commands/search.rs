@@ -11561,7 +11561,7 @@ where
     let input_buf = if let Some(ref af) = arg_file {
         let p = absolute_operand(cwd, af);
         match super::collect_operand(fs, budget, &p) {
-            Ok(b) => String::from_utf8_lossy(&b).into_owned(),
+            Ok(b) => bytes_to_stream_string(&b),
             Err(_) => {
                 return BuiltinOutcome {
                     stdout: String::new(),

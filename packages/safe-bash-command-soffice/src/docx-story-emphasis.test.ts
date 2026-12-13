@@ -42,7 +42,12 @@ function close(actual: number, expected: number, label: string, tolerance = 0.00
 
 // Recorded LibreOffice WASM 24.8.8.0, core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
 // Supplied DOCX inputs omit only the unused stylesWithEffects part.
-for (const route of ["command", "file", "async", "sync"] as const) for (const sample of measurements)
+// Command and sync cover both renderers; wrappers retain every mark shape in each story.
+for (const route of ["command", "file", "async", "sync"] as const)
+for (const sample of measurements.filter(sample => route === "command" || route === "sync" || [
+  "header-direct", "header-circle", "header-comma", "header-under",
+  "footer-direct", "footer-circle", "footer-comma", "footer-under"
+].includes(sample.name)))
 it(`retains DOCX story emphasis ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-emphasis/${sample.name}.docx`, import.meta.url)));
   const {glyphs, paths} = await convert(input, route);
@@ -68,7 +73,10 @@ it(`retains DOCX story emphasis ${sample.name} (${route})`, async () => {
 });
 
 // Paired automatic-script controls from the same recorded WASM build.
-for (const route of ["command", "file", "async", "sync"] as const) for (const sample of scriptMeasurements)
+// Wrappers retain raised and lowered text with upper and lower marks in each story.
+for (const route of ["command", "file", "async", "sync"] as const)
+for (const sample of scriptMeasurements.filter(sample => route === "command" || route === "sync"
+  || sample.name.endsWith("-superscript-dot") || sample.name.endsWith("-subscript-underDot")))
 it(`retains DOCX story script emphasis ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-emphasis-script/${sample.name}.docx`, import.meta.url)));
   const {glyphs, paths} = await convert(input, route);

@@ -1,6 +1,6 @@
 import { defineCommand, defineGroup, S, type Command } from "toolcraft";
 import { runMCP } from "toolcraft/mcp";
-import type { ObjectSchema } from "toolcraft-schema";
+import type { ObjectSchema } from "toolcraft/schema";
 import {
   createTerminalPilotGroup,
   type TerminalPilotCommandServices

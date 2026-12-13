@@ -15,16 +15,15 @@
     }
   },
   "scripts": {
-    "build": "rm -rf dist && tsc --emitDeclarationOnly && node scripts/build.mjs",
+    "build": "rm -rf dist && tsc",
     "prepack": "node ../../scripts/set-bin-executable.mjs",
-    "prepublishOnly": "rm -rf dist && tsc --emitDeclarationOnly && node scripts/build.mjs",
+    "prepublishOnly": "npm run build",
     "install-local-package": "TMPD=$(mktemp -d) && npm pack --pack-destination $TMPD && npm install -g $TMPD/terminal-pilot-mcp-*.tgz && rm -rf $TMPD",
     "test:unit": "cd ../.. && vitest run packages/terminal-pilot-mcp/src"
   },
   "files": [
     "LICENSE",
-    "dist",
-    "assets"
+    "dist"
   ],
   "engines": {
     "node": ">=18.18"
@@ -44,12 +43,6 @@
   ],
   "dependencies": {
     "toolcraft": "^1.0.0",
-    "@resvg/resvg-js": "^2.6.2",
-    "commander": "^13.1.0",
-    "jetbrains-mono": "^1.0.6",
-    "jsonc-parser": "^3.3.1",
-    "node-pty": "^1.1.0",
-    "smol-toml": "^1.7.1",
     "terminal-pilot": "*"
   },
   "peerDependencies": {

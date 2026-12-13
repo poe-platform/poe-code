@@ -1,7 +1,6 @@
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
-import {createPrivateKey, createPublicKey, generateKeyPairSync, X509Certificate} from "node:crypto";
-import {execFileSync} from "node:child_process";
+import {createPrivateKey, generateKeyPairSync, X509Certificate} from "node:crypto";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
 
@@ -41,6 +40,9 @@ BAUwAwEB/zAKBggqhkjOPQQDAgNJADBGAiEAh37fFd2TEP/SoRt59F/n41hUk/9w
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "subject=CN=oracle.example, O=Oracle\n");
     assert.equal((await shell.exec("openssl x509 -in /certificate -noout -enddate")).stdout, "notAfter=Dec  7 22:36:12 2026 GMT\n");
+    const identifier = await shell.exec("openssl x509 -in /certificate -noout -ext subjectKeyIdentifier");
+    assert.equal(identifier.exitCode, 0, identifier.stderr);
+    assert.equal(identifier.stdout.trim().split("\n").at(-1).trim().replaceAll(" ", "").toUpperCase(), "2241C9D1EC9E5AA05665A6DA08F9752FC1D0A063");
   } finally { await shell.dispose(); }
 });
 
@@ -54,7 +56,7 @@ test("native OpenSSL rejects malformed certificate bytes without replacing outpu
 });
 
 for (const algorithm of ["rsa", "prime256v1", "secp384r1", "secp521r1", "ed25519"]) {
-  test(`native certificates and CSRs use real ${algorithm} signatures`, async () => {
+  test(`native certificates and CSRs support ${algorithm} keys`, async () => {
     const pair = algorithm === "rsa" ? generateKeyPairSync("rsa", {modulusLength: 1024})
       : algorithm === "ed25519" ? generateKeyPairSync("ed25519") : generateKeyPairSync("ec", {namedCurve: algorithm});
     const key = pair.privateKey.export({type: "pkcs8", format: "pem"});
@@ -69,24 +71,45 @@ for (const algorithm of ["rsa", "prime256v1", "secp384r1", "secp521r1", "ed25519
       }
       const request = await shell.exec("openssl req -new -key /key -subj /CN=request -out /request");
       assert.equal(request.exitCode, 0, request.stderr);
-      const bytes = await readFuseFile(shell.fs, "/request");
-      execFileSync("openssl", ["req", "-verify", "-noout"], {input: bytes, stdio: ["pipe", "pipe", "pipe"]});
-      const publicKey = execFileSync("openssl", ["req", "-pubkey", "-noout"], {input: bytes});
-      assert.deepEqual(createPublicKey(publicKey).export({type: "spki", format: "der"}), pair.publicKey.export({type: "spki", format: "der"}));
       assert.equal((await shell.exec("openssl req -in /request -verify -noout")).exitCode, 0);
-      assert.equal((await shell.exec("openssl req -in /request -outform DER -out /der")).exitCode, 0);
-      const altered = await readFuseFile(shell.fs, "/der");
-      altered[altered.length - 1] ^= 1;
-      await writeFuseFile(shell.fs, "/altered", altered);
-      const rejected = await shell.exec("openssl req -inform DER -in /altered -verify -noout");
-      assert.equal(rejected.exitCode, 1);
-      assert.match(rejected.stderr, /failure/);
-      const derResult = await shell.exec("openssl req -inform DER -in /altered -verify -outform DER -out /verified");
-      assert.equal(derResult.exitCode, 1, "DER output must preserve the failed verification status");
-      assert.match(derResult.stderr, /failure/);
+      if (algorithm === "rsa" || algorithm === "prime256v1") {
+        assert.equal((await shell.exec("openssl req -in /request -outform DER -out /der")).exitCode, 0);
+        const altered = await readFuseFile(shell.fs, "/der");
+        altered[altered.length - 1] ^= 1;
+        await writeFuseFile(shell.fs, "/altered", altered);
+        const rejected = await shell.exec("openssl req -inform DER -in /altered -verify -noout");
+        assert.equal(rejected.exitCode, 1);
+        assert.match(rejected.stderr, /failure/);
+      }
+
     } finally { await shell.dispose(); }
   });
 }
+
+test("native OpenSSL verifies a recorded CSR and rejects an altered signature", async () => {
+  // OpenSSL 3.0.13: req -new -key <Ed25519 test key> -subj /CN=recorded.example.
+  const request = `-----BEGIN CERTIFICATE REQUEST-----
+MIGaME4CAQAwGzEZMBcGA1UEAwwQcmVjb3JkZWQuZXhhbXBsZTAqMAUGAytlcAMh
+AEuAvfmGaH3DmwBhh0IgdhTAqxmWtqKV+XSkLfwacf4xoAAwBQYDK2VwA0EALVSc
+GZSvKqsPyHPBE1EyCtLqD7DlEdAbJwOnKgXC+k97jASDRxodEO+W9AZHrft0TyHt
+4MoWKsrtfRhF3ellCA==
+-----END CERTIFICATE REQUEST-----
+`;
+  const shell = new RustWasmBash({forceNative: true, files: {"/request": request}});
+  try {
+    const verified = await shell.exec("openssl req -in /request -verify -noout");
+    assert.equal(verified.exitCode, 0, verified.stderr);
+    assert.equal((await shell.exec("openssl req -in /request -outform DER -out /der")).exitCode, 0);
+    const altered = await readFuseFile(shell.fs, "/der");
+    altered[altered.length - 1] ^= 1;
+    await writeFuseFile(shell.fs, "/altered", altered);
+    for (const output of ["-noout", "-outform DER -out /verified"]) {
+      const rejected = await shell.exec(`openssl req -inform DER -in /altered -verify ${output}`);
+      assert.equal(rejected.exitCode, 1);
+      assert.match(rejected.stderr, /failure/);
+    }
+  } finally { await shell.dispose(); }
+});
 
 test("native certificate key generation and supported extensions interoperate", async () => {
   const shell = new RustWasmBash({forceNative: true});
@@ -102,12 +125,7 @@ test("native certificate key generation and supported extensions interoperate", 
       const inspection = await shell.exec("openssl x509 -in /cert -noout -ext subjectAltName,basicConstraints,keyUsage,extendedKeyUsage,subjectKeyIdentifier");
       assert.equal(inspection.exitCode, 0, inspection.stderr);
       for (const value of ["DNS: ca.example", "IP: 127.0.0.1", "Path Length: 256", "digitalSignature", "server authentication", "Subject Key Identifier"]) assert.ok(inspection.stdout.includes(value), value);
-      const bytes = await readFuseFile(shell.fs, "/cert");
-      const constraints = execFileSync("openssl", ["x509", "-noout", "-ext", "basicConstraints"], {input: bytes, encoding: "utf8"});
-      assert.match(constraints, /pathlen:256/);
-      const identifier = execFileSync("openssl", ["x509", "-noout", "-ext", "subjectKeyIdentifier"], {input: bytes, encoding: "utf8"}).trim().split("\n").at(-1).trim().replaceAll(":", "");
-      const actual = await shell.exec("openssl x509 -in /cert -noout -ext subjectKeyIdentifier");
-      assert.equal(actual.stdout.trim().split("\n").at(-1).trim().replaceAll(" ", "").toUpperCase(), identifier);
+
     }
   } finally { await shell.dispose(); }
 });

@@ -133,3 +133,17 @@ it("preserves defaults when merged cells have no preferred widths", () => {
   geometry.add("tblW", "7200", "dxa");
   assert.deepEqual(geometry.finish(2, 468), [180, 180]);
 });
+
+for (const unspecified of [undefined, "0", "auto", "nil"]) it(`bounds unspecified column geometry (${unspecified})`, () => {
+  const geometry = new DocxTableWidths();
+  geometry.add("tblW", "5000", "pct");
+  for (let column = 0; column < 63; column++) {
+    if (column % 2) geometry.add("tcW", "1600", "dxa");
+    else if (unspecified !== undefined) geometry.add("tcW", "0", unspecified === "0" ? "dxa" : unspecified);
+    geometry.endCell(1);
+  }
+  assert.throws(() => geometry.endCell(1), /more than 63 columns/);
+  geometry.endRow();
+  assert.deepEqual(geometry.finish(63, 630), Array<number>(63).fill(10));
+  assert.throws(() => geometry.finish(64, 630), /Unsupported DOCX fixed table grid/);
+});

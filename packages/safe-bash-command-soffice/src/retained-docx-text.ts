@@ -1678,8 +1678,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           for await (const properties of xml.elements(block.open + 1, block.end, ["tblPr", "tr"])) {
             if (await xml.name(properties.name) === "tr") break;
-            for await (const width of xml.elements(properties.open + 1, properties.end, ["tblW"], true))
-              geometry.add("tblW", await tableAttribute(width, "w"), await tableAttribute(width, "type"));
+            for await (const width of xml.elements(properties.open + 1, properties.end, ["tblW", "tblLayout"], true))
+              geometry.add(await xml.name(width.name), await tableAttribute(width, "w"), await tableAttribute(width, "type"));
           }
         }
         documentBlocks?.beginTable();

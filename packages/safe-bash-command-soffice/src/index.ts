@@ -682,7 +682,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const properties = element.children.find(child => child.localName === "tblPr");
       if (pdf) {
         const geometry = new DocxTableWidths();
-        for (const width of properties?.children.filter(child => child.localName === "tblW") ?? []) geometry.add("tblW", attribute(width, "w"), attribute(width, "type"));
+        for (const width of properties?.children.filter(child => child.localName === "tblW" || child.localName === "tblLayout") ?? []) geometry.add(width.localName, attribute(width, "w"), attribute(width, "type"));
         for (const width of element.children.find(child => child.localName === "tblGrid")?.children ?? [])
           if (width.localName === "gridCol") geometry.add("gridCol", attribute(width, "w"));
         for (const row of tableRows) {

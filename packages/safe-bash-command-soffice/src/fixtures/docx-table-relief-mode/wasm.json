@@ -1,0 +1,547 @@
+{
+  "converter": "@matbee/libreoffice-converter 2.7.2",
+  "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": {
+    "emboss-emboss0-direct": "plain",
+    "emboss-emboss0-paragraph": "plain",
+    "emboss-emboss0-character": "plain",
+    "emboss-emboss1-direct": "emboss",
+    "emboss-emboss1-paragraph": "emboss",
+    "emboss-emboss1-character": "emboss",
+    "emboss-imprint0-direct": "plain",
+    "emboss-imprint0-paragraph": "plain",
+    "emboss-imprint0-character": "plain",
+    "emboss-imprint1-direct": "imprint",
+    "emboss-imprint1-paragraph": "imprint",
+    "emboss-imprint1-character": "imprint",
+    "imprint-emboss0-direct": "plain",
+    "imprint-emboss0-paragraph": "plain",
+    "imprint-emboss0-character": "plain",
+    "imprint-emboss1-direct": "emboss",
+    "imprint-emboss1-paragraph": "emboss",
+    "imprint-emboss1-character": "emboss",
+    "imprint-imprint0-direct": "plain",
+    "imprint-imprint0-paragraph": "plain",
+    "imprint-imprint0-character": "plain",
+    "imprint-imprint1-direct": "imprint",
+    "imprint-imprint1-paragraph": "imprint",
+    "imprint-imprint1-character": "imprint",
+    "control-plain": "plain",
+    "control-emboss": "emboss",
+    "control-imprint": "imprint"
+  },
+  "glyphs": [
+    {
+      "char": "M",
+      "origin": [
+        95.0999984741211,
+        88.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "i",
+      "origin": [
+        105.09600067138672,
+        88.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "x",
+      "origin": [
+        107.76000213623047,
+        88.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": " ",
+      "origin": [
+        113.76000213623047,
+        88.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "A",
+      "origin": [
+        117.08399963378906,
+        88.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "b",
+      "origin": [
+        125.07599639892578,
+        88.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "1",
+      "origin": [
+        131.7480010986328,
+        88.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "2",
+      "origin": [
+        138.4199981689453,
+        88.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "M",
+      "origin": [
+        215.10000610351562,
+        88.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "i",
+      "origin": [
+        225.09600830078125,
+        88.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "x",
+      "origin": [
+        227.760009765625,
+        88.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": " ",
+      "origin": [
+        233.760009765625,
+        88.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "A",
+      "origin": [
+        237.08401489257812,
+        88.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "b",
+      "origin": [
+        245.07601928710938,
+        88.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "1",
+      "origin": [
+        251.74801635742188,
+        88.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "2",
+      "origin": [
+        258.4200134277344,
+        88.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "M",
+      "origin": [
+        95.0999984741211,
+        118.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "i",
+      "origin": [
+        105.09600067138672,
+        118.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "x",
+      "origin": [
+        107.76000213623047,
+        118.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": " ",
+      "origin": [
+        113.76000213623047,
+        118.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "A",
+      "origin": [
+        117.08399963378906,
+        118.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "b",
+      "origin": [
+        125.07599639892578,
+        118.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "1",
+      "origin": [
+        131.7480010986328,
+        118.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "2",
+      "origin": [
+        138.4199981689453,
+        118.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "M",
+      "origin": [
+        215.10000610351562,
+        118.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "i",
+      "origin": [
+        225.09600830078125,
+        118.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "x",
+      "origin": [
+        227.760009765625,
+        118.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": " ",
+      "origin": [
+        233.760009765625,
+        118.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "A",
+      "origin": [
+        237.08401489257812,
+        118.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "b",
+      "origin": [
+        245.07601928710938,
+        118.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "1",
+      "origin": [
+        251.74801635742188,
+        118.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "2",
+      "origin": [
+        258.4200134277344,
+        118.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "M",
+      "origin": [
+        95.0999984741211,
+        148.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "i",
+      "origin": [
+        105.09600067138672,
+        148.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "x",
+      "origin": [
+        107.76000213623047,
+        148.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": " ",
+      "origin": [
+        113.76000213623047,
+        148.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "A",
+      "origin": [
+        117.08399963378906,
+        148.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "b",
+      "origin": [
+        125.07599639892578,
+        148.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "1",
+      "origin": [
+        131.7480010986328,
+        148.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "2",
+      "origin": [
+        138.4199981689453,
+        148.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "M",
+      "origin": [
+        215.10000610351562,
+        148.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "i",
+      "origin": [
+        225.09600830078125,
+        148.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "x",
+      "origin": [
+        227.760009765625,
+        148.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": " ",
+      "origin": [
+        233.760009765625,
+        148.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "A",
+      "origin": [
+        237.08401489257812,
+        148.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "b",
+      "origin": [
+        245.07601928710938,
+        148.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "1",
+      "origin": [
+        251.74801635742188,
+        148.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "2",
+      "origin": [
+        258.4200134277344,
+        148.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "M",
+      "origin": [
+        95.0999984741211,
+        178.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "i",
+      "origin": [
+        105.09600067138672,
+        178.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "x",
+      "origin": [
+        107.76000213623047,
+        178.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": " ",
+      "origin": [
+        113.76000213623047,
+        178.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "A",
+      "origin": [
+        117.08399963378906,
+        178.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "b",
+      "origin": [
+        125.07599639892578,
+        178.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "1",
+      "origin": [
+        131.7480010986328,
+        178.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "2",
+      "origin": [
+        138.4199981689453,
+        178.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "M",
+      "origin": [
+        215.10000610351562,
+        178.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "i",
+      "origin": [
+        225.09600830078125,
+        178.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "x",
+      "origin": [
+        227.760009765625,
+        178.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": " ",
+      "origin": [
+        233.760009765625,
+        178.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "A",
+      "origin": [
+        237.08401489257812,
+        178.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "b",
+      "origin": [
+        245.07601928710938,
+        178.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "1",
+      "origin": [
+        251.74801635742188,
+        178.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "2",
+      "origin": [
+        258.4200134277344,
+        178.25
+      ],
+      "size": 12.0
+    }
+  ]
+}

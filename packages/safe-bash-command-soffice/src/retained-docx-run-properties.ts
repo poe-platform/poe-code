@@ -430,10 +430,10 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         tableSmallCap = smallCapsDefined || capsDefined ? 0n : await tableSmallCaps?.get(BigInt(node.name.start)) ?? 0n;
         tableCap = smallCapsDefined || capsDefined ? 0n : await tableCaps?.get(BigInt(node.name.start)) ?? 0n;
         tableShadow = !pdf || shadowDefined ? 0n : await tableShadows?.get(BigInt(node.name.start)) ?? 0n;
-        tableImprint = !pdf || imprintDefined ? 0n : await tableImprints?.get(BigInt(node.name.start)) ?? 0n;
+        tableImprint = !pdf || imprintDefined || embossDefined ? 0n : await tableImprints?.get(BigInt(node.name.start)) ?? 0n;
         tableStrike = strikeDefined || inherited.inheritedDoubleStrike !== undefined ? 0n : await tableStrikes?.get(BigInt(node.name.start)) ?? 0n;
         tableOutline = !pdf || outlineDefined ? 0n : await tableOutlines?.get(BigInt(node.name.start)) ?? 0n;
-        tableEmboss = !pdf || embossDefined ? 0n : await tableEmbosses?.get(BigInt(node.name.start)) ?? 0n;
+        tableEmboss = !pdf || embossDefined || imprintDefined ? 0n : await tableEmbosses?.get(BigInt(node.name.start)) ?? 0n;
         await paragraphStyles.set(BigInt(node.name.start), active);
         if (activeEmphasis) await emphasis.set(BigInt(node.name.start), BigInt(activeEmphasis));
         if (activeBorder) await borders.set(BigInt(node.name.start), activeBorder);
@@ -468,7 +468,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
           if (tableCap) active = tableCap === 2n ? active | 1n : active & ~1n;
         }
         if (!shadowDefined && tableShadow) activeShadow = tableShadow === 2n;
-        if (!imprintDefined && tableImprint) activeImprint = tableImprint === 2n;
+        if (!imprintDefined && !embossDefined && tableImprint) activeImprint = tableImprint === 2n;
         // Apply either table mode only when no stronger source defines the shared item.
         if ((tableStrike || tableDoubleStrike) && !strikeDefined && inheritedDoubleStrike === undefined
           && !await child(document, properties, "strike") && !(pdf && await child(document, properties, "dstrike"))) {
@@ -476,7 +476,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
           if (tableDoubleStrike) activeDoubleStrike = tableDoubleStrike === 2n;
         }
         if (!outlineDefined && tableOutline) active = tableOutline === 2n ? active | (1n << 62n) : active & ~(1n << 62n);
-        if (!embossDefined && tableEmboss) active = tableEmboss === 2n ? active | (1n << 63n) : active & ~(1n << 63n);
+        if (!embossDefined && !imprintDefined && tableEmboss) active = tableEmboss === 2n ? active | (1n << 63n) : active & ~(1n << 63n);
         const boldCs = pdf && await child(document, properties, "bCs");
         if (boldCs) activeBoldCs = await enabled(document, boldCs);
         const italicCs = pdf && await child(document, properties, "iCs");

@@ -113,10 +113,10 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
       if (name === "caps" && tableCaps !== undefined && !caseDefined) return tableCaps;
       if (name === "vanish" && tableHidden !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableHidden;
       if (name === "shadow" && tableShadow !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableShadow;
-      if (name === "imprint" && tableImprint !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableImprint;
+      if (name === "imprint" && tableImprint !== undefined && !reliefDefined) return tableImprint;
       if (name === "strike" && tableStrike !== undefined && !strongerStrike) return tableStrike;
       if (name === "outline" && tableOutline !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableOutline;
-      if (name === "emboss" && tableEmboss !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableEmboss;
+      if (name === "emboss" && tableEmboss !== undefined && !reliefDefined) return tableEmboss;
       return direct ? enabled(direct) : inherited;
     };
     const fallbackSize = child(defaults, "sz");
@@ -138,6 +138,8 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     };
     // Both tags select one case mode; either stronger tag replaces table formatting, including false.
     const caseDefined = ["caps", "smallCaps"].some(name => child(properties, name) || inheritedProperty(characterStyle, name) || inheritedProperty(paragraphStyle, name));
+    // Either stronger relief tag replaces both table modes, including false.
+    const reliefDefined = pdf && ["emboss", "imprint"].some(name => child(properties, name) || inheritedProperty(characterStyle, name) || inheritedProperty(paragraphStyle, name));
     // Single and double strike share one table-style item, including false resets.
     const strongerStrike = ["strike", ...(pdf ? ["dstrike"] : [])].some(name => child(properties, name) || inheritedProperty(characterStyle, name) || inheritedProperty(paragraphStyle, name));
     const language = attribute(child(properties, "lang"), "val") ?? attribute(inheritedProperty(characterStyle, "lang", "val"), "val") ?? attribute(inheritedProperty(paragraphStyle, "lang", "val"), "val") ?? attribute(child(defaults, "lang"), "val");

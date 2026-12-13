@@ -3469,7 +3469,6 @@
       "scripts/safe-bash-sharded-unit-tests.test.ts",
       "scripts/safe-bash-typecheck-consumers.test.ts",
       "scripts/safe-bash-typecheck-consumer-resolution.test.ts",
-      "scripts/safe-command-factories.test.ts",
       "scripts/bundle-safe-bash-ast-grep.test.ts",
       "scripts/bundle-safe-bash-audio.test.ts",
       "scripts/bundle-safe-bash-dedup.test.ts",

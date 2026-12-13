@@ -349,7 +349,6 @@ on:
       - "!scripts/safe-bash-sharded-unit-tests.test.ts"
       - "!scripts/safe-bash-typecheck-consumer-resolution.test.ts"
       - "!scripts/safe-bash-typecheck-consumers.test.ts"
-      - "!scripts/safe-command-factories.test.ts"
       - "!scripts/safe-js-sharded-unit-tests.test.ts"
       - "!scripts/soffice-conversion-worker.test.ts"
       - "!scripts/soffice-ods-worker.test.ts"

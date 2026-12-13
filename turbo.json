@@ -204,7 +204,6 @@
         "$TURBO_ROOT$/scripts/safe-bash-sharded-unit-tests.test.ts",
         "$TURBO_ROOT$/scripts/safe-bash-typecheck-consumers.test.ts",
         "$TURBO_ROOT$/scripts/safe-bash-typecheck-consumer-resolution.test.ts",
-        "$TURBO_ROOT$/scripts/safe-command-factories.test.ts",
         "$TURBO_ROOT$/scripts/bundle-safe-bash-ast-grep.test.ts",
         "$TURBO_ROOT$/scripts/bundle-safe-bash-audio.test.ts",
         "$TURBO_ROOT$/scripts/bundle-safe-bash-dedup.test.ts",

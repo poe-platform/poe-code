@@ -23,7 +23,7 @@ function enabled(node: XmlElement): boolean {
   throw new Error("Invalid DOCX run property on/off value");
 }
 
-export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false) {
+export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overrideTableStyleFontSize = false) {
   const styles = bytes ? parseXml(new TextDecoder().decode(bytes)) : undefined;
   const definitions = new Map<string, XmlElement>();
   let defaultStyle: XmlElement | undefined;
@@ -53,7 +53,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false) {
     }
     return size;
   };
-  return (paragraph: XmlElement, run: XmlElement, tableBold?: boolean, tableColor?: XmlElement) => {
+  return (paragraph: XmlElement, run: XmlElement, tableBold?: boolean, tableColor?: XmlElement, tableSize?: XmlElement) => {
     const paragraphStyle = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
     const properties = child(run, "rPr");
     const characterStyle = definitions.get(attribute(child(properties, "rStyle"), "val") ?? "");
@@ -64,7 +64,11 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false) {
       return direct ? enabled(direct) : inherited;
     };
     const fallbackSize = child(defaults, "sz");
-    const size = inheritSize(characterStyle) ?? inheritSize(paragraphStyle) ?? (fallbackSize ? docxRunSize(attribute(fallbackSize, "val") ?? "") : undefined);
+    const paragraphSize = inheritSize(paragraphStyle);
+    // Writer lets table styles replace only the default paragraph style's 11/12pt,
+    // unless overrideTableStyleFontSizeAndJustification disables that exception.
+    const useTableSize = pdf && tableSize && (paragraphSize === undefined || paragraphStyle === defaultStyle && !overrideTableStyleFontSize && (paragraphSize === 11 || paragraphSize === 12));
+    const size = inheritSize(characterStyle) ?? (useTableSize ? docxRunSize(attribute(tableSize, "val") ?? "") : paragraphSize) ?? (fallbackSize ? docxRunSize(attribute(fallbackSize, "val") ?? "") : undefined);
     const inheritedProperty = (style: XmlElement | undefined, name: string, field?: string): XmlElement | undefined => {
       for (let count = 0; style; count++) {
         if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");

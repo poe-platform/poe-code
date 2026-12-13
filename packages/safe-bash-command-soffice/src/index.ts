@@ -265,7 +265,6 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
     for (const table of pptxElements(root, "tbl"))
       if ([...pptxElements(table, `${kind}Reference`)].length) throw new Error(`Unsupported DOCX ${kind} in table`);
     for (const properties of [...pptxElements(root, `${kind}Pr`), ...(settingsRoot ? pptxElements(settingsRoot, `${kind}Pr`) : [])]) {
-      if (kind === "footnote") throw new Error(`Unsupported DOCX ${kind} settings`);
       for (const child of properties.children) validateNoteSetting(child.localName, attribute(child, "val"), kind);
     }
     const relationships = relBytes ? [...pptxElements(parseXml(new TextDecoder().decode(relBytes)), "Relationship")].filter(rel => (attribute(rel, "Type") ?? "").endsWith(`/${kind}s`)) : [];
@@ -319,7 +318,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         // Writer creates an automatic label even when the note omits its placeholder.
         paragraph.children.unshift(parseXml(`<w:r xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:${kind}Ref/></w:r>`));
       }
-      const number = usedNotes.size + 1, marker = formatCounter(number, kind === "endnote" ? "lowerRoman" : "decimal");
+      const start = (owner: XmlElement | undefined) => owner?.children.find(child => child.localName === `${kind}Pr`)?.children.find(child => child.localName === "numStart");
+      const startSetting = start(sections[sectionIndex]) ?? start(settingsRoot);
+      const number = usedNotes.size + (startSetting ? Number(attribute(startSetting, "val")) : 1), marker = formatCounter(number, kind === "endnote" ? "lowerRoman" : "decimal");
       usedNotes.set(id, marker);
       let text = "";
       const placement = endnotePosition(sections[sectionIndex]) ?? defaultEndnotePosition;

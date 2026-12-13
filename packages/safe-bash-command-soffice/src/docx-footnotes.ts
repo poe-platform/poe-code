@@ -52,6 +52,11 @@ export function validateNoteElement(name: string, kind: "footnote" | "endnote", 
 }
 
 export function validateNoteSetting(name: string, value: string | undefined, kind: "footnote" | "endnote"): void {
+  if (name === "numStart") {
+    if (!value || !Array.from(value).every(char => char >= "0" && char <= "9") || !Number.isSafeInteger(Number(value)) || Number(value) > 2147483647)
+      throw new Error(`Invalid DOCX ${kind} starting number`);
+    return;
+  }
   if (kind === "endnote" && name === "pos" && (value === "docEnd" || value === "sectEnd")) return;
   throw new Error(`Unsupported DOCX ${kind} settings: ${name}`);
 }

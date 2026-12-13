@@ -238,6 +238,10 @@ jobs:
             npx --no-install turbo run build lint test:unit --filter="./packages/$PACKAGE" --force=${{ inputs.package == 'safe-fs' }}
           fi
         if: "!inputs.publish || steps.version.outputs.publish == 'true'"
+      - name: Install the Bash package archiver
+        if: steps.version.outputs.publish == 'true' && inputs.package == 'safe-bash'
+        run: npm install --global pnpm@12.29.0 --registry=https://registry.npmjs.org
+          --no-audit --no-fund
       - name: Pack the public npm package
         if: steps.version.outputs.publish == 'true'
         run: |-
@@ -245,7 +249,19 @@ jobs:
           mkdir -p out/npm-package
           npm query .bundled --prefix "./packages/$PACKAGE" --workspaces=false > out/npm-package/dependencies.json
           node scripts/finalize-public-package.mjs "./packages/$PACKAGE" out/npm-package/dependencies.json
-          npm pack "./packages/$PACKAGE" --ignore-scripts --json --pack-destination out/npm-package > out/npm-package/pack.json
+          if [ "$PACKAGE" = safe-bash ]; then
+            pnpm --dir "./packages/$PACKAGE" pack --ignore-scripts --json --pack-gzip-level 6 --pack-destination ../../out/npm-package > out/npm-package/pack.json
+            node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import path from 'node:path';
+          const filename='out/npm-package/pack.json';
+          const packed=JSON.parse(readFileSync(filename,'utf8'));
+          packed.filename=path.basename(packed.filename);
+          writeFileSync(filename,JSON.stringify([packed])+'\n');
+          NODE
+          else
+            npm pack "./packages/$PACKAGE" --ignore-scripts --json --pack-destination out/npm-package > out/npm-package/pack.json
+          fi
           rm out/npm-package/dependencies.json
         env:
           NPM_CONFIG_CACHE: ${{ runner.temp }}/npm-package-${{ inputs.package }}/package-cache

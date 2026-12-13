@@ -690,9 +690,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (!sameRunBorder(runBox?.border, border)) await finishCellBorder();
               if (border) {
                 const clearance = border.width + border.space;
-                const portionSize = escapementSize ?? size, portionRise = escapementSize === undefined ? rise : 0;
-                const ascent = docxParagraphAscent(portionSize, bold, italic, family);
-                const top = runY + portionRise + ascent + clearance, bottom = runY + portionRise - (docxFontHeight(portionSize, bold, italic, family) - ascent) - clearance;
+                const portionSize = escapementSize ?? originalSize;
+                const positioned = position === undefined ? undefined : docxPosition(position, portionSize, bold, italic, family);
+                const portionRise = positioned || escapementSize !== undefined ? 0 : rise;
+                const ascent = positioned?.ascent ?? docxParagraphAscent(portionSize, bold, italic, family);
+                const descent = positioned?.descent ?? docxFontHeight(portionSize, bold, italic, family) - ascent;
+                const top = runY + portionRise + ascent + clearance, bottom = runY + portionRise - descent - clearance;
                 if (!runBox) {
                   runBox = {border, left: runX, right: runX + clearance, top, bottom};
                   runX += clearance;

@@ -2137,10 +2137,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (!sameRunBorder(runBox?.border, active?.border)) finishCellBorder();
             if (active?.border) {
               const border = active.border, clearance = border.width + border.space;
-              const portionSize = active.escapementSize ?? size;
-              const baseline = y - (active.escapementSize === undefined ? 0 : active.baselineRise ?? 0);
-              const ascent = docxParagraphAscent(portionSize, active.bold, active.italic, active.fontFamily);
-              const top = baseline + ascent + clearance, bottom = baseline - (docxFontHeight(portionSize, active.bold, active.italic, active.fontFamily) - ascent) - clearance;
+              const portionSize = active.escapementSize ?? active.size ?? size;
+              const positioned = active.position === undefined ? undefined : docxPosition(active.position, portionSize, active.bold, active.italic, active.fontFamily);
+              const baseline = y - (positioned || active.escapementSize !== undefined ? active.baselineRise ?? 0 : 0);
+              const ascent = positioned?.ascent ?? docxParagraphAscent(portionSize, active.bold, active.italic, active.fontFamily);
+              const descent = positioned?.descent ?? docxFontHeight(portionSize, active.bold, active.italic, active.fontFamily) - ascent;
+              const top = baseline + ascent + clearance, bottom = baseline - descent - clearance;
               if (!runBox) {
                 runBox = {border, left: x, right: x + clearance, top, bottom};
                 x += clearance;

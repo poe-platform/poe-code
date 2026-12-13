@@ -312,7 +312,7 @@ for (const route of ["sync", "soffice"] as const) it(`fits quantized wrapped lin
 for (const route of ["sync", "soffice"] as const)
 for (const wrap of [false, true])
 for (const [rule, line, advance] of [
-  ["auto", 240, 14.85], ["auto", 360, 22.25],
+  ["auto", 240, 14.85], ["auto", 360, 21.75],
   ["atLeast", 100, 14.85], ["atLeast", 600, 30], ["exact", 280, 14]
 ] as const) it(`combines ordinary mixed-family line portions (${route}, wrap=${wrap}, ${rule} ${line})`, async () => {
   const run = (text: string, family: string) => `<w:r><w:rPr><w:rFonts w:ascii="${family}"/><w:sz w:val="24"/><w:color w:val="A02030"/></w:rPr><w:t>${text}</w:t></w:r>`;

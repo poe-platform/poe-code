@@ -1213,9 +1213,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const measuredLines = !!text.pageSize || !!text.pageSizeAt || !!spacingRule || !!frame || columns;
     const measureLine = async (first: number, firstLine: boolean) => {
       let end = first, paintAdjustment = 0;
-      let units = 0, ascent = 0, descent = 0, natural = 0, gaps = 0, hasTab = false;
+      let units = 0, ascent = 0, descent = 0, natural = 0, gaps = 0, hasTab = false, hasImage = false;
       while (end < count) {
-        if (await words.get(BigInt(end * 9 + 7)) === 1n) {
+        const kind = await words.get(BigInt(end * 9 + 7));
+        if (kind === 1n) {
           hasTab = true; paintAdjustment = 0;
           units = (await tabPosition(end, lineIndent(firstLine) + units / unitScale) - lineIndent(firstLine)) * unitScale;
           // Tabs reuse the natural-height slot for their measured line-relative position.
@@ -1235,6 +1236,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           break;
         }
         if (end > first && units + space + next > lineMaximum(firstLine)) break;
+        hasImage ||= kind === 2n;
         natural = Math.max(natural, Number(await words.get(BigInt(end * 9 + 8))) / 1_000_000);
         ascent = Math.max(ascent, Number(await words.get(BigInt(end * 9 + 3))) / 1000);
         descent = Math.max(descent, Number(await words.get(BigInt(end * 9 + 4))) / 1000);
@@ -1292,10 +1294,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (!ascent && !frame) ascent = docxParagraphAscent(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily) + ascentOffset;
       // Combine portions after wrapping: the tallest ascent and deepest descent
       // can belong to different fonts or images on the same line.
+      const textHeight = natural;
       if (!frame) natural = Math.max(natural, ascent - ascentOffset + descent);
       const extraAbove = ascent - baselineInset, extraBelow = descent - size * 0.25;
       if ((extraAbove || extraBelow) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
-      const advance = frame && !spacingRule ? natural : docxLineAdvance(natural, spacingRule);
+      const leadingHeight = bodyFit && !hasImage ? textHeight : natural;
+      const leading = spacingRule?.rule === "auto" ? docxLineAdvance(leadingHeight, spacingRule) - docxLineAdvance(leadingHeight, undefined) : 0;
+      // Writer's inter-line leading uses the tallest portion, while spacing to
+      // the next paragraph still uses the final line's combined font box.
+      const advance = spacingRule?.rule === "auto" && end < count ? docxLineAdvance(natural, undefined) + leading
+        : frame && !spacingRule ? natural : docxLineAdvance(natural, spacingRule);
       if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
       const border = end === count ? bottomBorder : undefined;
       const borderHeight = border ? border.space + border.width : 0;
@@ -1309,7 +1317,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (paragraphBox && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported ODT paragraph box: does not fit on page with its line");
       if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
       const next = end < count && await words.get(BigInt(end * 9 + 2)) === 0n ? end + 1 : end;
-      return {end, next, paintWidth, justificationWidth, ascent, descent, natural, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
+      return {end, next, paintWidth, justificationWidth, ascent, descent, natural, leading, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
     };
     const widowControl = !frame && await text.widowControl?.(snapshot, block);
     let first = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
@@ -1317,7 +1325,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     while (currentLine) {
       const {end, paintWidth, justificationWidth, ascent, descent, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset}: Awaited<ReturnType<typeof measureLine>> = currentLine;
       const following: Awaited<ReturnType<typeof measureLine>> | undefined = end < count ? await measureLine(currentLine.next, false) : undefined;
-      const leading = spacingRule?.rule === "auto" ? advance - docxLineAdvance(currentLine.natural, undefined) : 0;
+      const leading = currentLine.leading;
       // Subsequent lines take proportional leading from their own font height.
       const leadingChange = firstLine ? 0 : leading - previousLeading;
       let protectedNeed = lineNeeded;
@@ -1897,7 +1905,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const borderY = y - descent - border.space - border.width / 2;
         await pdf.append(`q\n${[0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ")} RG\n${border.width} w\n${columnLeft() + (indent?.left ?? 0)} ${borderY} m\n${columnLeft() + contentWidth} ${borderY} l\nS\nQ\n`);
       }
-      previousLeading = leading;
+      previousLeading = spacingRule?.rule === "auto" ? advance - docxLineAdvance(currentLine.natural, undefined) : 0;
       y -= advance - extraAbove - baselineOffset + borderHeight + bottomInset; first = currentLine.next;
       currentLine = following;
       firstLine = false;

@@ -1508,11 +1508,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if ((equations.length || sized) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
         // Writer's graphic-only line has no text descent. Proportional leading
         // comes from the font height, rather than scaling the picture's height.
-        const advance = graphicOnly && spacingRule?.rule === "auto"
-          ? natural + docxLineAdvance(fontHeight, spacingRule) - docxLineAdvance(fontHeight, undefined)
+        const leadingHeight = graphicOnly || !hasImage && block.endnoteSeparator === undefined ? fontHeight : natural;
+        const leading = spacingRule?.rule === "auto" ? docxLineAdvance(leadingHeight, spacingRule) - docxLineAdvance(leadingHeight, undefined) : 0;
+        // Inter-line leading uses text portions; the next paragraph still uses
+        // the final line's combined font box for its upper spacing.
+        const advance = spacingRule?.rule === "auto" && (graphicOnly || lineIndex < lines.length - 1)
+          ? (graphicOnly ? natural : docxLineAdvance(natural, undefined)) + leading
           : docxLineAdvance(natural, spacingRule);
         if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
-        const leading = spacingRule?.rule === "auto" ? advance - docxLineAdvance(natural, undefined) : 0;
         const leadingChange = lineIndex === 0 ? 0 : leading - previousLeading;
         const border = lineIndex === lines.length - 1 ? block.bottomBorder : undefined;
         const borderHeight = border ? border.space + border.width : 0;
@@ -1875,7 +1878,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           page.drawLine({x1: left() + (block.indent?.left ?? 0), x2: left() + layout.contentWidth, y1: borderY, y2: borderY, strokeWidth: border.width,
             stroke: rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255)});
         }
-        previousLeading = leading;
+        previousLeading = spacingRule?.rule === "auto" ? advance - docxLineAdvance(natural, undefined) : 0;
         y -= advance - extraAbove - baselineOffset + borderHeight;
       }
       if (measuring) {

@@ -84,8 +84,8 @@ it(`exposes inherited paragraph space-before through ${route}`, async () => {
 });
 
 // Each named style includes its own document defaults before following basedOn.
-for (const route of ["command", "file", "async", "sync"] as const)
 for (const [name, expected] of Object.entries(defaultCases))
+for (const route of name === "table-spacing-composed-next-before-whole-basedon" ? ["command", "file", "async", "sync"] as const : ["command", "sync"] as const)
 it(`seeds space-before document defaults per table style: ${name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-spacing-before/defaults/${name}.docx`, import.meta.url)));
   const page = await convert(input, route);

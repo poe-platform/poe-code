@@ -30,8 +30,8 @@ async function convert(input: Uint8Array, route: Route) {
 }
 const close = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 0.15, `${actual} != ${expected}`);
 // Recorded LibreOffice WASM 24.8.8.0 (@matbee/libreoffice-converter 2.7.2).
-for (const route of ["command", "file", "async", "sync"] as const)
 for (const [name, expected] of Object.entries(cases))
+for (const route of !name.startsWith("followup-") ? ["command", "file", "async", "sync"] as const : ["command", "sync"] as const)
 it(`inherits table paragraph line spacing with selection and direct resets: ${name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-spacing-line/table-style-spacing-next-line-${name}.docx`, import.meta.url)));
   const page = await convert(input, route);

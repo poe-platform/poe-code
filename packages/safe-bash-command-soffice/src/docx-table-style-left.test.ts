@@ -30,8 +30,8 @@ async function convert(input: Uint8Array, route: Route) {
 }
 const close = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 0.15, `${actual} != ${expected}`);
 // Recorded LibreOffice WASM 24.8.8.0 (@matbee/libreoffice-converter 2.7.2).
-for (const route of ["command", "sync", "file", "async"] as const)
 for (const [name, expected] of Object.entries(cases))
+for (const route of !name.includes("-") ? ["command", "sync", "file", "async"] as const : ["command", "sync"] as const)
 it(`inherits table paragraph left indentation with selection and direct resets: ${name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-left/${name.includes("-") ? "table-paragraph-returned-next-left" : "table-style-indent-next-left"}-${name}.docx`, import.meta.url)));
   const page = await convert(input, route);

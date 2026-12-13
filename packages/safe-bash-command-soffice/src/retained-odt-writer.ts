@@ -260,7 +260,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       for (let row = 0; row < table.rows; row++) {
         if (row === 0 && table.headerRows) await append(body, "<table:table-header-rows>");
         if (row === table.headerRows && row > 0) await append(body, "</table:table-header-rows>");
-        await append(body, "<table:table-row>");
+        const height = await table.exactRowHeight?.(row);
+        const rowStyle = height === undefined ? undefined : await style("table-row", `<style:table-row-properties style:row-height="${height}pt"/>`);
+        await append(body, `<table:table-row${rowStyle ? ` table:style-name="${rowStyle}"` : ""}>`);
         for (let column = 0, gridColumn = 0; column < await table.cells(row); column++) {
           const colSpan = await table.colSpan?.(row, column) ?? 1;
           const cells = await table.cellBorders?.(row, column);

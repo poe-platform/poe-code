@@ -267,14 +267,16 @@ it("skips off-window fill records before deserializing while retaining strokes a
     fillColor: { r: 0, g: 0, b: 0 }, strokeWidth: 0
   } });
   const visible = fill(1), outside = fill(100), stroke = { ...outside, value: { ...outside.value, strokeColor: { r: 1, g: 0, b: 0 }, strokeWidth: 200 } };
-  await writer.append(outside); await writer.append(visible); await writer.append(stroke);
+  await writer.append(outside);
+  const outsideBytes = new DataView(bytes.buffer).getFloat64(8, true) + 16;
+  await writer.append(visible); await writer.append(stroke);
   const full = []; for await (const op of readStoredOperations(writer.snapshot())) full.push(op);
   const fullBytes = readBytes; readBytes = 0;
   const selected = [];
   for await (const op of readStoredOperations(writer.snapshot(), undefined, [0, 0, 10, 10])) selected.push(op);
   expect(selected).toEqual([visible, stroke]);
   expect(full).toEqual([outside, visible, stroke]);
-  expect(readBytes).toBeLessThan(fullBytes - 200);
+  expect(readBytes).toBe(fullBytes - outsideBytes);
 });
 
 it("allows timer cancellation while every indexed paint is outside the window", async () => {

@@ -46,6 +46,6 @@ it.each(["fill","stroke","long","clips","states","marked"])("parses and evaluate
   const response=await runtime.dispatchFetch("https://verify/?count="+count+(mode==="fill"?"":"&stroke")+(mode==="long"?"&long":"")+(mode==="clips"?"&clips":"")+(mode==="states"?"&states":"")+(mode==="marked"?"&marked":""));if(response.status!==200)throw Error(await response.text());
   const result=await response.json() as {pixels:number[];peak:number;reads:number;bytes:number;nodeGlobals:boolean};
   // Exact coverage from the committed AGG renderer, including dash overlap ties.
-  expect(result.pixels).toEqual([0,0,0,mode==="long"?(count===256?207:143):255]);expect(result.peak).toBeLessThanOrEqual(65536);expect(result.reads).toBeGreaterThan(8);expect(result.bytes).toBeGreaterThan(count*56);expect(result.nodeGlobals).toBe(false);
+  expect(result.pixels).toEqual([0,0,0,mode==="long"?(count===256?207:143):255]);expect(result.peak).toBeLessThanOrEqual(65536);expect(result.reads).toBeGreaterThan(8);expect(result.bytes).toBeGreaterThan(count*16);expect(result.nodeGlobals).toBe(false);
  }}finally{await runtime.dispose();}
 },15000);

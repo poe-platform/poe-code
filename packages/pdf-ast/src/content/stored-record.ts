@@ -11,8 +11,30 @@ const enum Tag {
   Storage,
   Array,
   Object,
-  End
+  End,
+  Zero,
+  One,
+  Integer,
+  KnownString = 32
 }
+
+// Frequent capture strings have single-byte tags. The table is fixed and bounded;
+// arbitrary PDF strings still use the lossless UTF-16 encoding below. Captures
+// are private to one invocation, so this is not a persisted file format.
+const strings = [
+  "kind", "value", "storage", "position", "count", "height", "length",
+  "r", "g", "b", "segments", "storedSegments", "strokeColor", "fillColor",
+  "strokeAlpha", "fillAlpha", "strokeWidth", "strokeMatrix", "fillRule", "bounds",
+  "fontName", "fontSize", "mcid", "storedClipPaths", "clipRect", "outline",
+  "textShow", "charCode", "unicode", "bbox", "baselineY", "advanceWidth", "matrix", "color",
+  "pushed", "hidden", "savedState", "ctm", "initialCtm", "lineCap", "lineJoin", "miterLimit",
+  "charSpace", "wordSpace", "horizScale", "leading", "rise", "textRenderMode",
+  "fillColorSpaceName", "strokeColorSpaceName", "key", "rawBytes", "decoded", "span",
+  "start", "end", "objectNumber", "generationNumber", "isInteger", "raw", "items",
+  "storedItems", "deferred", "resourceScope", "glyph", "path", "stored-segments",
+  "stored-clip-paths", "nonzero"
+];
+const stringTags = new Map(strings.map((value, index) => [value, index + Tag.KnownString]));
 
 /** Walk containers iteratively and encode directly into one reusable page.
  * Small records are captured once; larger records replay after sizing. */
@@ -41,8 +63,17 @@ function* encode(value: unknown, storage: PdfPixelStorage): Generator<Uint8Array
       } else if (value == null || typeof value === "function" || typeof value === "symbol") bytes[used++] = Tag.Null;
       else if (typeof value === "boolean") bytes[used++] = value ? Tag.True : Tag.False;
       else if (typeof value === "number") {
-        bytes[used++] = Tag.Number;
-        view.setFloat64(used, value, true); used += 8;
+        if (Object.is(value, 0)) bytes[used++] = Tag.Zero;
+        else if (value === 1) bytes[used++] = Tag.One;
+        else if (Number.isInteger(value) && value >= -2147483648 && value <= 2147483647 && !Object.is(value, -0)) {
+          bytes[used++] = Tag.Integer;
+          view.setInt32(used, value, true); used += 4;
+        } else {
+          bytes[used++] = Tag.Number;
+          view.setFloat64(used, value, true); used += 8;
+        }
+      } else if (typeof value === "string" && stringTags.has(value)) {
+        bytes[used++] = stringTags.get(value)!;
       } else if (typeof value === "string" || value instanceof Uint8Array) {
         bytes[used++] = typeof value === "string" ? Tag.String : Tag.Bytes;
         view.setFloat64(used, value.length, true); used += 8;
@@ -268,8 +299,8 @@ class RecordReader {
       if (remaining === -1) {
         const field = (await this.take(1))[0];
         if (field === Tag.End) { remaining = 0; continue; }
-        if (field !== Tag.String) throw new Error("Invalid capture key");
-        await this.discard((await this.size(Tag.String)) * 2);
+        if (field === Tag.String) await this.discard((await this.size(Tag.String)) * 2);
+        else if (strings[field! - Tag.KnownString] === undefined) throw new Error("Invalid capture key");
       } else remaining--;
       const current = tag ?? (await this.take(1))[0];
       tag = undefined;
@@ -280,8 +311,8 @@ class RecordReader {
         remaining = children;
       } else if (current === Tag.String || current === Tag.Bytes) {
         await this.discard((await this.size(current)) * (current === Tag.String ? 2 : 1));
-      } else if (current === Tag.Number) await this.take(8);
-      else if (current !== Tag.Null && current !== Tag.False && current !== Tag.True && current !== Tag.Storage) {
+      } else if (current === Tag.Number || current === Tag.Integer) await this.take(current === Tag.Number ? 8 : 4);
+      else if (current !== Tag.Null && current !== Tag.False && current !== Tag.True && current !== Tag.Storage && current !== Tag.Zero && current !== Tag.One && strings[current! - Tag.KnownString] === undefined) {
         throw new Error("Invalid capture tag");
       }
     }
@@ -290,13 +321,14 @@ class RecordReader {
   async matches(path: readonly string[], expected: string, depth = 0): Promise<boolean> {
     const tag = (await this.take(1))[0];
     if (depth === path.length && tag === Tag.String) return this.stringEquals(expected);
+    if (depth === path.length && strings[tag! - Tag.KnownString] !== undefined) return strings[tag! - Tag.KnownString] === expected;
     if (depth === path.length || tag !== Tag.Object) { await this.skip(tag); return false; }
     let matched = false;
     for (;;) {
       const field = (await this.take(1))[0];
       if (field === Tag.End) return matched;
-      if (field !== Tag.String) throw new Error("Invalid capture key");
-      if (await this.stringEquals(path[depth]!)) matched = await this.matches(path, expected, depth + 1);
+      if (field !== Tag.String && strings[field! - Tag.KnownString] === undefined) throw new Error("Invalid capture key");
+      if (field === Tag.String ? await this.stringEquals(path[depth]!) : strings[field! - Tag.KnownString] === path[depth]) matched = await this.matches(path, expected, depth + 1);
       else await this.skip();
     }
   }
@@ -314,13 +346,20 @@ class RecordReader {
       if (tag === Tag.End && parent && parent.remaining === -1 && parent.key === undefined) {
         value = Object.setPrototypeOf(frames.pop()!.value, Object.prototype);
       } else {
-        if (parent?.remaining === -1 && parent.key === undefined && tag !== Tag.String)
+        if (parent?.remaining === -1 && parent.key === undefined && tag !== Tag.String && strings[tag - Tag.KnownString] === undefined)
           throw new Error("Invalid capture key");
-        if (tag === Tag.Null) value = null;
+        if (strings[tag - Tag.KnownString] !== undefined) value = strings[tag - Tag.KnownString];
+        else if (tag === Tag.Null) value = null;
         else if (tag === Tag.False) value = false;
         else if (tag === Tag.True) value = true;
         else if (tag === Tag.Storage) value = this.storage;
-        else if (tag === Tag.Object) {
+        else if (tag === Tag.Zero) value = 0;
+        else if (tag === Tag.One) value = 1;
+        else if (tag === Tag.Integer) {
+          field = this.take(4);
+          const bytes = field instanceof Uint8Array ? field : await field;
+          value = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getInt32(0, true);
+        } else if (tag === Tag.Object) {
           frames.push({ value: Object.create(null) as Record<string, unknown>, remaining: -1, key: undefined });
           continue;
         } else {

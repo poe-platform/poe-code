@@ -246,3 +246,27 @@ it("decodes dictionary properties without invoking inherited setters", async () 
   expect(value).toEqual(input);
   expect(Object.getPrototypeOf(value)).toBe(Object.prototype);
 });
+
+it("keeps repeated paint metadata below the backing cache budget", async () => {
+  const storage = backing(4096);
+  const paint = { kind: "glyph", value: { fontName: "Helvetica", fontSize: 12,
+    unicode: "a", charCode: 97, bbox: [1, 2, 3, 4], baselineY: 4,
+    advanceWidth: 6, matrix: [1, 0, 0, 1, 0, 0], color: { r: 0, g: 0, b: 0 },
+    outline: { segments: [], fillColor: { r: 0, g: 0, b: 0 }, fillAlpha: 1,
+      storedSegments: { storage, position: 0, count: 12, bounds: [1, 2, 3, 4] } } } };
+  for (let i = 0; i < 8; i++) {
+    const position = await writeStoredRecord(storage, paint);
+    expect((await readStoredRecord(storage, position)).value).toEqual(paint);
+    expect((await storedRecordMatches(storage, position, ["value", "unicode"], "a")).matched).toBe(true);
+    expect((await storedRecordMatches(storage, position, ["kind"], "glyph")).matched).toBe(true);
+  }
+});
+
+it("packs integer metadata without rounding fractional or special numbers", async () => {
+  const storage = backing(128);
+  const values = [0, 1, -1, -2147483648, 2147483647, -2147483649, 2147483648,
+    Number.MAX_SAFE_INTEGER, 0.5, -0, NaN, Infinity, -Infinity];
+  const position = await writeStoredRecord(storage, values);
+  expect((await readStoredRecord(storage, position)).value).toEqual(values);
+  expect((await storedRecordMatches(storage, position, ["absent"], "glyph")).matched).toBe(false);
+});

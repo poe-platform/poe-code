@@ -29,7 +29,7 @@ it.each([false, true])("preserves W-9 pixels with bounded backing traffic (repai
     const hash = createHash("sha256");
     for await (const bytes of image.pixels) hash.update(bytes);
     expect(hash.digest("hex")).toBe("a80e9f653b55fc164598483b4487ca081f17c224ee3b5f542ff0faeccc3ab9f4");
-    expect(written).toBeLessThan(14_000_000);
+    expect(written).toBeLessThan(600_000);
   } finally {
     await backing.close(); await document.close(); await source.close();
     expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);

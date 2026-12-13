@@ -2072,7 +2072,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               {kind: "state-op", operator: "RG", operands: [color.r, color.g, color.b].map(value => cosNumber(value))},
               {kind: "state-op", operator: "w", operands: [cosNumber(border.style === "double" ? border.width / 3 : border.width)]},
               {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
-              {kind: "state-op", operator: "d", operands: [{kind: "array", items: (border.style === "dotted" ? [0.5, 1] : []).map(value => cosNumber(value))}, cosNumber(0)]},
+              {kind: "state-op", operator: "d", operands: [{kind: "array", items: (border.style === "dashed" ? [8, 2.5] : border.style === "dotted" ? [0.5, 1] : []).map(value => cosNumber(value))}, cosNumber(0)]},
               ...Array.from(runBorderLines(border, left, right + border.width + border.space, top, bottom), ([x1, y1, x2, y2]) => ({
                 kind: "path-op" as const, paint: "S" as const, segments: [{kind: "move" as const, x: x1, y: y1}, {kind: "line" as const, x: x2, y: y2}]
               }))

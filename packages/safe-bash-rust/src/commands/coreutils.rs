@@ -21287,8 +21287,52 @@ fn cmd_install(
                     mtime_ns: preserve_ts.then_some(src_entry.stat.mtime_ns).flatten(),
                     backup: backup_options, ..Default::default()
                 };
-                let published = run_fuse_future(fs.publish(target.parent, &target.name, Box::new(super::FuseBytesSource::new(&bytes)), &options)).map_err(create_error)?;
-                published.entry
+                if backup.is_none() && target.entry.as_ref().is_some_and(|entry| entry.stat.metadata.kind == VfsEntryKind::Symlink) {
+                    use crate::vfs::fuse::{FuseEntryBinding, FuseRenameOptions};
+                    use crate::vfs::fuse_runtime::combine_cleanup;
+                    // Regular-file publication rejects symlink targets. Stage a sibling,
+                    // then replace the observed link with a guarded rename instead.
+                    let mut bindings = source_binding.iter().cloned().collect::<Vec<_>>();
+                    bindings.push(target.entry_binding().map_err(create_error)?);
+                    let staging = FusePublicationOptions {
+                        expected: None, own_cleanup: true,
+                        mutation: FuseMutationOptions { entries: &bindings, ..options.mutation },
+                        ..options
+                    };
+                    let mut attempt = 0usize;
+                    let (name, published) = loop {
+                        budget.tick_fs_op().map_err(create_error)?;
+                        attempt += 1;
+                        let name = format!(".install-{attempt}").into_bytes();
+                        match run_fuse_future(fs.publish(target.parent, &name, Box::new(super::FuseBytesSource::new(&bytes)), &staging)) {
+                            Ok(published) => break (name, published),
+                            Err(error) if error.starts_with("EEXIST:") => continue,
+                            Err(error) => return Err(create_error(error)),
+                        }
+                    };
+                    let result = (|| {
+                        let cleanup = published.cleanup.as_ref().ok_or("EIO: install staging cleanup unavailable")?;
+                        let mut entries = bindings.clone();
+                        entries.push(FuseEntryBinding {
+                            parent: target.parent, name: name.clone(),
+                            expected: Some(published.entry.stat.revision.clone().ok_or("ENOTSUP: install staging revision unavailable")?),
+                        });
+                        budget.tick_fs_op()?;
+                        run_fuse_future(fs.rename(target.parent, &name, target.parent, &target.name, &FuseRenameOptions {
+                            mutation: FuseMutationOptions { entries: &entries, operation: staging.mutation.operation.clone(), ancestors: &ancestors, ..Default::default() },
+                            ..Default::default()
+                        }))?;
+                        run_fuse_future(cleanup.close())
+                    })();
+                    if let Err(error) = result {
+                        let cleanup = published.cleanup.as_ref().map_or(Ok(()), |cleanup| run_fuse_future(cleanup.remove(&Default::default())));
+                        return combine_cleanup(combine_cleanup(Err(error), cleanup), fs.forget(published.entry.ino, 1)).map_err(create_error);
+                    }
+                    published.entry
+                } else {
+                    let published = run_fuse_future(fs.publish(target.parent, &target.name, Box::new(super::FuseBytesSource::new(&bytes)), &options)).map_err(create_error)?;
+                    published.entry
+                }
             };
             if sources.len() > 1 {
                 if let Some(prior) = installed.insert(target.canonical_path.clone(), entry.ino) {

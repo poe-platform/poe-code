@@ -40,6 +40,7 @@ function inspect(output: Uint8Array) {
     assert.ok(layout, "body starts with an applicable page layout");
     const properties = layout.children.find(node => node.localName === "page-layout-properties")!;
     return {text: text(node), margins: ["top", "bottom", "left", "right"].map(side => attr(properties, `margin-${side}`)),
+      dimensions: [attr(properties, "page-width"), attr(properties, "page-height")], orientation: attr(properties, "print-orientation"),
       master: masterName, page: style.children.some(properties => attr(properties, "break-before") === "page"), layout};
   });
   return {blocks, masters: styles.filter(node => node.localName === "master-page")};
@@ -52,21 +53,49 @@ async function convert(input: Uint8Array) {
   return inspect(files.get("/source.odt")!);
 }
 const paragraph = (label: string, properties = "", end = "") => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:t>${label}</w:t>${end}</w:r></w:p>`;
-const section = (margins = "") => `<w:sectPr><w:type w:val="nextPage"/><w:pgSz w:w="12240" w:h="15840"/>${margins ? `<w:pgMar ${margins}/>` : ""}</w:sectPr>`;
+const section = (margins = "", size = 'w:w="12240" w:h="15840"') => `<w:sectPr><w:type w:val="nextPage"/><w:pgSz ${size}/>${margins ? `<w:pgMar ${margins}/>` : ""}</w:sectPr>`;
 const document = (body: string) => createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
 
-// Supplied LibreOffice WASM 2.7.2 ODT rereads put the first glyph at x90.1pt
-// on page one and x144.1pt on page two; equal and single-section controls use 90.1pt.
-for (const [name, lefts, masters] of [
-  ["docx-odt-section-margins", ["90pt", "90pt", "144pt"], 2],
-  ["docx-odt-page-break/section-equal", ["90pt", "90pt", "90pt"], 1],
-  ["docx-odt-page-break/section-single", ["90pt", "90pt", "90pt"], 1]
-] as const) it(`retains supplied section margins (${name})`, async () => {
+// Recorded LibreOffice WASM 2.7.2 rereads put the first glyph at x90.1pt
+// on page one and x144.1pt on the changed-margin page two. The landscape
+// case changes only page two to 792x612; equal and single controls stay 612x792.
+for (const [name, lefts, lastSize, masters] of [
+  ["docx-odt-section-margins", ["90pt", "90pt", "144pt"], ["612pt", "792pt"], 2],
+  ["docx-odt-section-landscape", ["90pt", "90pt", "90pt"], ["792pt", "612pt"], 2],
+  ["docx-odt-page-break/section-equal", ["90pt", "90pt", "90pt"], ["612pt", "792pt"], 1],
+  ["docx-odt-page-break/section-single", ["90pt", "90pt", "90pt"], ["612pt", "792pt"], 1]
+] as const) it(`retains supplied section layouts (${name})`, async () => {
   const result = await convert(fixture(name));
   assert.deepEqual(result.blocks.map(block => block.text), ["First section", "", "Second section"]);
   assert.deepEqual(result.blocks.map(block => block.margins[2]), lefts);
+  assert.deepEqual(result.blocks.map(block => block.dimensions), [["612pt", "792pt"], ["612pt", "792pt"], lastSize]);
+  assert.deepEqual(result.blocks.map(block => block.orientation), ["portrait", "portrait", name.endsWith("landscape") ? "landscape" : "portrait"]);
   assert.deepEqual(result.blocks.map(block => block.page), [false, false, !name.endsWith("single")]);
   assert.equal(result.masters.length, masters);
+});
+
+it("switches dimensions independently and returns to portrait without restarting ordinary paragraphs", async () => {
+  const input = document(paragraph("Portrait", section()) + paragraph("Wide", section("", 'w:w="15840" w:h="15840"')) +
+    paragraph("Landscape") + paragraph("Same page", section("", 'w:w="15840" w:h="12240" w:orient="landscape"')) + paragraph("Portrait again") + section());
+  const {blocks, masters} = await convert(input);
+  assert.deepEqual(blocks.map(block => block.text), ["Portrait", "Wide", "Landscape", "Same page", "Portrait again"]);
+  assert.deepEqual(blocks.map(block => block.dimensions), [["612pt", "792pt"], ["792pt", "792pt"], ["792pt", "612pt"], ["792pt", "612pt"], ["612pt", "792pt"]]);
+  assert.deepEqual(blocks.map(block => block.orientation), ["portrait", "portrait", "landscape", "landscape", "portrait"]);
+  assert.deepEqual(blocks.map(block => block.page), [false, true, true, false, true]);
+  assert.equal(blocks[3]!.master, undefined);
+  assert.equal(masters.length, 4);
+});
+
+it("retains an orientation-only transition and carries dimensions past a break marker onto a table", async () => {
+  const input = document(paragraph("Portrait", section("", 'w:w="14400" w:h="14400"')) +
+    paragraph("Landscape", section("", 'w:w="14400" w:h="14400" w:orient="landscape"'), '<w:br w:type="page"/>') +
+    '<w:tbl><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc>' + paragraph("Cell") + '</w:tc></w:tr></w:tbl>' + section("", 'w:w="15840" w:h="12240" w:orient="landscape"'));
+  const {blocks, masters} = await convert(input);
+  assert.deepEqual(blocks.map(block => block.text), ["Portrait", "Landscape", "Cell"]);
+  assert.deepEqual(blocks.map(block => block.dimensions), [["720pt", "720pt"], ["720pt", "720pt"], ["792pt", "612pt"]]);
+  assert.deepEqual(blocks.map(block => block.orientation), ["portrait", "landscape", "landscape"]);
+  assert.deepEqual(blocks.map(block => block.page), [false, true, true]);
+  assert.equal(masters.length, 3);
 });
 
 it("keeps all four margins on their sections and resets omitted margins", async () => {
@@ -86,8 +115,9 @@ it("carries the new margins past a break marker onto a table", async () => {
   assert.deepEqual(blocks.map(block => [block.text, block.margins[2], block.page]), [["First", "90pt", false], ["Cell", "144pt", true]]);
 });
 
-for (const mode of ["file", "command", "input limit", "output limit", "cancel"] as const) it(`preserves section margins and atomic output through ${mode}`, async () => {
-  const fs = createMemoryFuseFileSystem(), input = fixture("docx-odt-section-margins"), saved = encode("previous");
+for (const name of ["docx-odt-section-margins", "docx-odt-section-landscape"])
+for (const mode of ["file", "command", "input limit", "output limit", "cancel"] as const) it(`preserves section layout and atomic output through ${mode} (${name})`, async () => {
+  const fs = createMemoryFuseFileSystem(), input = fixture(name), saved = encode("previous");
   const controller = new AbortController(), failure = new Error(mode);
   const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(decode(bytes));}};
   try {
@@ -101,7 +131,9 @@ for (const mode of ["file", "command", "input limit", "output limit", "cancel"] 
     });
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0);
-      assert.deepEqual(inspect(await readFuseFile(fs, "/source.odt")).blocks.map(block => block.margins[2]), ["90pt", "90pt", "144pt"]);
+      const {blocks} = inspect(await readFuseFile(fs, "/source.odt"));
+      assert.deepEqual(blocks.map(block => block.margins[2]), ["90pt", "90pt", name.endsWith("margins") ? "144pt" : "90pt"]);
+      assert.deepEqual(blocks.map(block => block.dimensions), [["612pt", "792pt"], ["612pt", "792pt"], name.endsWith("margins") ? ["612pt", "792pt"] : ["792pt", "612pt"]]);
     } else {
       await assert.rejects(async () => await pending, error => mode === "cancel" ? error === failure : error instanceof RangeError);
       assert.deepEqual(await readFuseFile(fs, "/source.odt"), saved);

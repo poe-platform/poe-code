@@ -8,7 +8,7 @@ import type {FootnoteLine} from "./docx-footnotes.js";
 import type {RetainedTextBlocks, RetainedImage} from "./retained-blocks.js";
 import type {SofficeSnapshot} from "./retained-input.js";
 import type {DocxStories} from "./docx-stories.js";
-import {docxMarginNames} from "./docx-page-size.js";
+import {sameDocxPageSize, type DocxPageSize} from "./docx-page-size.js";
 
 const mime = "application/vnd.oasis.opendocument.text";
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"';
@@ -240,16 +240,18 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
   };
   let breakBefore = false, bodyStarted = false, pendingMaster = "";
-  let previousMargins: DocxStories["margins"] | undefined;
+  let previousPage: DocxPageSize | undefined;
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
     if (await document.endnoteSeparator(snapshot, block) !== undefined) continue;
     const page = await document.pageSizeAt(snapshot, block);
-    const stories = document.stories, margins = page.margins ?? stories?.margins ?? {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36};
-    if (!previousMargins || docxMarginNames.some(name => margins[name] !== previousMargins![name])) {
-      previousMargins = margins;
+    const stories = document.stories;
+    const margins = page.margins ??= stories?.margins ?? {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36};
+    page.orientation ??= "portrait";
+    if (!previousPage || !sameDocxPageSize(previousPage, page) || previousPage.orientation !== page.orientation) {
+      previousPage = page;
       pendingMaster = `Page${block}`;
-      await append(styles, `<style:page-layout style:name="Layout${block}"><style:page-layout-properties fo:page-width="${page.width}pt" fo:page-height="${page.height}pt" fo:margin-top="${stories?.header.length ? margins.header : margins.top}pt" fo:margin-bottom="${stories?.footer.length ? margins.footer : margins.bottom}pt" fo:margin-left="${margins.left}pt" fo:margin-right="${margins.right}pt"/>`);
+      await append(styles, `<style:page-layout style:name="Layout${block}"><style:page-layout-properties fo:page-width="${page.width}pt" fo:page-height="${page.height}pt" style:print-orientation="${page.orientation}" fo:margin-top="${stories?.header.length ? margins.header : margins.top}pt" fo:margin-bottom="${stories?.footer.length ? margins.footer : margins.bottom}pt" fo:margin-left="${margins.left}pt" fo:margin-right="${margins.right}pt"/>`);
       if (stories?.header.length) await append(styles, `<style:header-style><style:header-footer-properties fo:min-height="${Math.max(0, margins.top - margins.header)}pt"/></style:header-style>`);
       if (stories?.footer.length) await append(styles, `<style:footer-style><style:header-footer-properties fo:min-height="${Math.max(0, margins.bottom - margins.footer)}pt"/></style:footer-style>`);
       await append(styles, "</style:page-layout>");

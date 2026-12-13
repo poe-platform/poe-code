@@ -30,7 +30,7 @@ async function convert(input: Uint8Array, route: Route) {
 }
 const close = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 0.15, `${actual} != ${expected}`);
 // Recorded LibreOffice WASM 24.8.8.0 (@matbee/libreoffice-converter 2.7.2).
-for (const route of ["command", "sync"] as const)
+for (const route of ["command", "file", "async", "sync"] as const)
 for (const [name, expected] of Object.entries(cases))
 it(`inherits table paragraph line spacing with selection and direct resets: ${name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-spacing-line/table-style-spacing-next-line-${name}.docx`, import.meta.url)));
@@ -56,12 +56,12 @@ function authored({whole = 'w:line="360" w:lineRule="auto"', derived = "", norma
   const spacing = (attributes: string) => attributes === "" ? "" : `<w:pPr><w:spacing ${attributes}/></w:pPr>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${run("Outside")}</w:p><w:tbl><w:tblPr><w:tblStyle w:val="Derived"/><w:tblLook w:val="0600"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>${[0, 1].map(() => `<w:tr><w:trPr><w:trHeight w:val="1600" w:hRule="exact"/></w:trPr>${[0, 1].map(() => `<w:tc>${["Cell", "Next"].map(text => `<w:p><w:pPr>${paragraph ? '<w:pStyle w:val="Para"/>' : ""}${direct === "" ? "" : `<w:spacing ${direct}/>`}</w:pPr>${run(text)}</w:p>`).join("")}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl><w:p>${run("After")}</w:p></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:before="80" w:after="40" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal">${spacing(normal)}</w:style><w:style w:type="paragraph" w:styleId="ParaBase">${spacing(paragraph)}</w:style><w:style w:type="paragraph" w:styleId="Para"><w:basedOn w:val="ParaBase"/></w:style><w:style w:type="table" w:styleId="Base">${spacing(whole)}</w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${spacing(derived)}</w:style></w:styles>`)
+    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:before="80" w:after="40"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal">${spacing(normal)}</w:style><w:style w:type="paragraph" w:styleId="ParaBase">${spacing(paragraph)}</w:style><w:style w:type="paragraph" w:styleId="Para"><w:basedOn w:val="ParaBase"/></w:style><w:style w:type="table" w:styleId="Base">${spacing(whole)}</w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${spacing(derived)}</w:style></w:styles>`)
   });
 }
 for (const route of ["command", "sync"] as const)
 for (const [label, options, expected] of [
-  ["inherited table style over document defaults", {}, 'w:line="360" w:lineRule="auto"'],
+  ["inherited table style without competing line defaults", {}, 'w:line="360" w:lineRule="auto"'],
   ["derived table single spacing", {derived: 'w:line="240"'}, 'w:line="240" w:lineRule="auto"'],
   ["derived auto rule resets exact spacing", {whole: 'w:line="600" w:lineRule="exact"', derived: 'w:lineRule="auto"'}, 'w:line="240" w:lineRule="auto"'],
   ["derived rule inherits line value", {derived: 'w:lineRule="exact"'}, 'w:line="360" w:lineRule="exact"'],

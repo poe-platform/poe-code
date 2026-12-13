@@ -12,6 +12,9 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
   const defaults = child(styles, "docDefaults");
   const defaultAlignment = defaults ? attribute(child(child(child(defaults, "pPrDefault"), "pPr"), "jc"), "val") ?? "left" : undefined;
   const defaultBefore = attribute(child(child(child(child(styles, "docDefaults"), "pPrDefault"), "pPr"), "spacing"), "before");
+  const defaultSpacing = child(child(child(defaults, "pPrDefault"), "pPr"), "spacing");
+  const defaultRule = attribute(defaultSpacing, "lineRule");
+  const defaultLine = attribute(defaultSpacing, "line") ?? (defaultRule === "auto" ? "240" : undefined);
   const defaultSize = child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "sz");
   const defaultColor = child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "color");
   const definitions = new Map<string, XmlElement>();
@@ -89,8 +92,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       const spacing = child(child(style, "pPr"), "spacing"), rule = attribute(spacing, "lineRule");
       // Each table style includes document defaults before inheriting its parent.
       beforeSpacing[0] ??= attribute(spacing, "before") ?? defaultBefore;
-      lines[0] ??= attribute(spacing, "line") ?? (rule === "auto" ? "240" : undefined);
-      lineRules[0] ??= rule;
+      lines[0] ??= attribute(spacing, "line") ?? (rule === "auto" ? "240" : undefined) ?? defaultLine;
+      lineRules[0] ??= rule ?? defaultRule;
       // Document defaults seed each table style before its parent is inherited.
       afterSpacings[0] ??= attribute(spacing, "after")
         ?? attribute(child(child(child(child(styles, "docDefaults"), "pPrDefault"), "pPr"), "spacing"), "after");

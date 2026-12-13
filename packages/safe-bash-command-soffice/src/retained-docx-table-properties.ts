@@ -105,6 +105,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
   let defaultStrike: boolean | undefined;
   let defaultSize = "20";
   let defaultUnderline: OfficeElement | undefined;
+  let defaultLine: string | undefined, defaultRule: string | undefined;
   let defaultFont: OfficeElement | undefined, defaultColor: OfficeElement | undefined, defaultAlignment: string | undefined, defaultBefore: string | undefined, defaultAfter: string | undefined;
   if (styles) for await (const defaults of styles.elements(0, styles.count, ["docDefaults"])) {
     defaultAlignment = "left";
@@ -121,6 +122,8 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       }
       else {
         defaultAlignment = await paragraphProperty(properties, "jc", "val") ?? "left";
+        defaultRule = await paragraphProperty(properties, "spacing", "lineRule");
+        defaultLine = await paragraphProperty(properties, "spacing", "line") ?? (defaultRule === "auto" ? "240" : undefined);
         defaultBefore = await paragraphProperty(properties, "spacing", "before");
         defaultAfter = await paragraphProperty(properties, "spacing", "after");
       }
@@ -268,8 +271,9 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       leftIndents[0] ??= await paragraphProperty(style, "ind", "left");
       firstLineIndents[0] ??= await paragraphProperty(style, "ind", "firstLine");
       const rule = await paragraphProperty(style, "spacing", "lineRule");
-      lines[0] ??= await paragraphProperty(style, "spacing", "line") ?? (rule === "auto" ? "240" : undefined);
-      lineRules[0] ??= rule;
+      // Seed each style before composing its parent; conditional properties stay authored.
+      lines[0] ??= await paragraphProperty(style, "spacing", "line") ?? (rule === "auto" ? "240" : undefined) ?? defaultLine;
+      lineRules[0] ??= rule ?? defaultRule;
       if (beforeSpacing[0] === undefined) {
         // Each table style includes document defaults before inheriting its parent.
         const before = await paragraphProperty(style, "spacing", "before") ?? defaultBefore;

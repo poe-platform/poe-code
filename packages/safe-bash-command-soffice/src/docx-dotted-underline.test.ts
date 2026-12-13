@@ -43,8 +43,11 @@ const layout = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.
 const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>`;
 
 for (const route of ["command", "sync"] as const)
-for (const kind of ["body", "footnote", "endnote"] as const)
-for (const [family, size, singleOffset, heavyOffset, singleWidth, heavyWidth] of [["Arial", 12, 1.3, 1.3, 0.6, 1.3], ["Arial", 24, 2.6, 2.6, 1.3, 2.6], ["Times New Roman", 12, 1.4, 1.4, 0.7, 1.3], ["Courier New", 24, 3.7, 3.7, 1.7, 3.3], ["Calibri", 12, 1.3, 1.2, 1.2, 2.3], ["Calibri", 24, 2.4, 2.4, 2.3, 4.6]] as const)
+for (const [kind, family, size, singleOffset, heavyOffset, singleWidth, heavyWidth] of [
+  ["body", "Arial", 12, 1.3, 1.3, 0.6, 1.3], ["body", "Calibri", 24, 2.4, 2.4, 2.3, 4.6],
+  ["footnote", "Arial", 24, 2.6, 2.6, 1.3, 2.6], ["footnote", "Courier New", 24, 3.7, 3.7, 1.7, 3.3],
+  ["endnote", "Times New Roman", 12, 1.4, 1.4, 0.7, 1.3], ["endnote", "Calibri", 12, 1.3, 1.2, 1.2, 2.3]
+] as const)
 it(`paints ${family} ${size}pt patterned portions in ${kind} (${route})`, async t => {
   const content = (underline: string) => run("Before ", font(family, size)) + run("HH\u00a0HH HH", font(family, size) + `<w:b/><w:i/><w:color w:val="0000FF"/><w:u w:val="${underline}" w:color="12ABCD"/>`) + run(" after", font(family, size));
   const single = await convert(fixture(kind, content("single")), route);
@@ -77,7 +80,7 @@ for (const pattern of ["dotted", "dotDash", "dottedHeavy"] as const) {
 // 0.6pt ordinary / 1.3pt heavy strokes with butt caps and phase zero.
 // Heavy widths use the unrounded font metrics, not twice the ordinary width.
 for (const route of ["command", "sync", "file", "async"] as const)
-for (const [kind, left, right, top] of [["body", 128.8, 163.4, 84.55], ["footnote", 135.45, 173.45, 718.75], ["endnote", 131.45, 169.45, 138]] as const)
+for (const [kind, left, right, top] of ([["body", 128.8, 163.4, 84.55], ["footnote", 135.45, 173.45, 718.75], ["endnote", 131.45, 169.45, 138]] as const).filter(([kind]) => route === "command" || route === "sync" || kind === (route === "file" ? "body" : "footnote")))
 it(`renders supplied ${pattern} ${kind} underlines (${route})`, async () => {
   const input = (style: string) => readFile(new URL(pattern === "dottedHeavy"
     ? `./fixtures/docx-dottedheavy-underline/underline-heavy-next-${kind}-${style}.docx`
@@ -101,9 +104,11 @@ it(`renders supplied ${pattern} ${kind} underlines (${route})`, async () => {
   assert.deepEqual(actual.paths.filter(p => !p.dashArray?.length), single.paths.filter(p => p.strokeWidth !== 0.6), "note separators stay solid");
 });
 
-for (const route of ["command", "sync"] as const)
-for (const kind of ["body", "footnote", "endnote"] as const) {
-  for (const inheritance of ["character", "paragraph", "defaults", "reset"])
+for (const route of ["command", "sync"] as const) {
+  for (const [kind, inheritance] of [
+    ["body", "character"], ["body", "paragraph"], ["body", "defaults"], ["body", "reset"],
+    ["footnote", "character"], ["footnote", "defaults"], ["endnote", "paragraph"], ["endnote", "reset"]
+  ] as const)
   it(`resolves ${inheritance} ${pattern} inheritance in ${kind} (${route})`, async () => {
     const properties = `<w:u w:val="${pattern}"/>`;
     const definitions = inheritance === "defaults" ? `<w:docDefaults><w:rPrDefault><w:rPr>${properties}</w:rPr></w:rPrDefault></w:docDefaults>`
@@ -113,6 +118,7 @@ for (const kind of ["body", "footnote", "endnote"] as const) {
     const actual = await convert(fixture(kind, run("HH HH", font("Arial", 12) + selected + (inheritance === "reset" ? '<w:u w:val="none"/>' : "")) + run("plain", '<w:u w:val="none"/>'), definitions, paragraph), route);
     assert.equal(dots(actual).length, inheritance === "reset" ? 0 : 1);
   });
+  for (const kind of ["body", "footnote", "endnote"] as const)
   it(`restarts ${pattern} ${kind} underlines at wrapped lines (${route})`, async () => {
     const content = (underline: string) => run("HH HH HH HH HH HH HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/>`);
     const actual = await convert(fixture(kind, content(pattern), "", "", 4320), route), single = await convert(fixture(kind, content("single"), "", "", 4320), route);

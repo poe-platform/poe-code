@@ -1,5 +1,4 @@
 import path from "node:path";
-import os from "node:os";
 import { vol } from "memfs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -21,9 +20,11 @@ beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
   vol.reset();
-  vol.mkdirSync(os.tmpdir(), { recursive: true });
   vol.fromJSON({
-    [path.join(root, "package.json")]: JSON.stringify({ workspaces: ["packages/toolcraft"] }),
+    [path.join(root, "package.json")]: JSON.stringify({ workspaces: ["packages/toolcraft"], devDependencies: {
+      typescript: "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz"
+    } }),
+    [path.join(root, "node_modules/@types/node/package.json")]: JSON.stringify({ version: "25.2.2" }),
     [path.join(root, "packages/toolcraft/package.json")]: JSON.stringify({
       name: "toolcraft", bundleDependencies: ["toolcraft-schema"],
       optionalDependencies: { "toolcraft-schema": `npm:${installedIdentity}@0.0.1` }
@@ -91,4 +92,42 @@ it("validates the bundled version when composition includes another version of t
 it("rejects composition metadata that only includes another version of the bundled package", async () => {
   compositionVersions = ["0.0.2"];
   await expect(import("./verify-toolcraft-standalone.mjs")).rejects.toThrow("exact version for toolcraft-schema");
+});
+
+it("checks installed declarations with a consumer-owned compiler and no checkout access", async () => {
+  const compileFailure = new Error("invalid installed declaration");
+  const pack = runNpm.getMockImplementation()!;
+  runNpm.mockImplementation((args: string[]) => args[0] === "pack" ? pack(args) : "");
+  const inspect = execFileSync.getMockImplementation()!;
+  let consumer = "";
+  let manifest;
+  let config;
+  execFileSync.mockImplementation((command: string, args: string[], options: { cwd: string }) => {
+    if (command === "tar") return inspect(command, args);
+    if (args.includes("--output")) {
+      vol.fromJSON({
+        "src/generated/index.ts": 'import { defineCommand } from "toolcraft";',
+        "src/generated/pets/list.ts": 'import { createOpenApiClient } from "toolcraft-openapi";'
+      }, options.cwd);
+    }
+    if (args.includes("-p")) {
+      consumer = options.cwd;
+      manifest = JSON.parse(String(vol.readFileSync(path.join(consumer, "package.json"))));
+      config = JSON.parse(String(vol.readFileSync(path.join(consumer, "tsconfig.json"))));
+      throw compileFailure;
+    }
+    return "";
+  });
+  await expect(import("./verify-toolcraft-standalone.mjs")).rejects.toBe(compileFailure);
+  expect(config.compilerOptions).toMatchObject({ strict: true, types: ["node"] });
+  expect(config.compilerOptions.skipLibCheck).not.toBe(true);
+  expect(manifest.devDependencies).toEqual({
+    typescript: "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
+    "@types/node": "https://registry.npmjs.org/@types/node/-/node-25.2.2.tgz"
+  });
+  expect(execFileSync).toHaveBeenCalledWith(process.execPath, [
+    "--permission", "--allow-fs-read=" + consumer,
+    path.join(consumer, "node_modules/typescript/bin/tsc6"), "-p", "tsconfig.json"
+  ], { cwd: consumer, stdio: "inherit" });
+  expect(vol.existsSync(consumer)).toBe(false);
 });

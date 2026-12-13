@@ -8,14 +8,12 @@ import {
   rmSync,
   writeFileSync
 } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runNpm } from "./npm-command.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
-const rootTscPath = path.join(repoRoot, "node_modules", "@typescript", "native", "bin", "tsc");
 
 function packPackage(relativeDir, packDir) {
   const result = JSON.parse(
@@ -89,6 +87,8 @@ function assertLockOmitsPrivateIdentities(projectDir, privateWorkspaceVersions) 
 }
 
 function writeConsumerFixture(projectDir) {
+  const rootManifest = JSON.parse(readFileSync(path.join(repoRoot, "package.json"), "utf8"));
+  const nodeTypes = JSON.parse(readFileSync(path.join(repoRoot, "node_modules/@types/node/package.json"), "utf8"));
   const openApiDocument = {
     openapi: "3.0.3",
     info: { title: "Smoke API", version: "1.0.0" },
@@ -123,7 +123,10 @@ function writeConsumerFixture(projectDir) {
 
   writeFileSync(
     path.join(projectDir, "package.json"),
-    JSON.stringify({ name: "toolcraft-consumer-smoke", private: true, type: "module" }, null, 2) +
+    JSON.stringify({ name: "toolcraft-consumer-smoke", private: true, type: "module", devDependencies: {
+      typescript: rootManifest.devDependencies.typescript,
+      "@types/node": `https://registry.npmjs.org/@types/node/-/node-${nodeTypes.version}.tgz`
+    } }, null, 2) +
       "\n"
   );
   writeFileSync(
@@ -140,7 +143,7 @@ function writeConsumerFixture(projectDir) {
           target: "ES2022",
           noEmit: true,
           strict: true,
-          skipLibCheck: true
+          types: ["node"]
         },
         include: ["src/**/*.ts"]
       },
@@ -156,6 +159,8 @@ function runConsumerSmoke(projectDir, tarballs) {
   execFileSync(
     process.execPath,
     [
+      "--permission",
+      "--allow-fs-read=" + projectDir,
       "--input-type=module",
       "--eval",
       [
@@ -192,11 +197,13 @@ function runConsumerSmoke(projectDir, tarballs) {
   const generatorPath = path.join(
     projectDir,
     "node_modules",
-    ".bin",
-    process.platform === "win32" ? "toolcraft-openapi-generate.cmd" : "toolcraft-openapi-generate"
+    "toolcraft-openapi",
+    "dist/bin/generate.js"
   );
 
-  execFileSync(generatorPath, ["--input", "openapi.json", "--output", "src/generated"], {
+  execFileSync(process.execPath, ["--permission", "--allow-fs-read=" + projectDir,
+    "--allow-fs-write=" + projectDir, generatorPath,
+    "--input", "openapi.json", "--output", "src/generated"], {
     cwd: projectDir,
     stdio: "inherit"
   });
@@ -234,7 +241,9 @@ function runConsumerSmoke(projectDir, tarballs) {
     ].join("\n") + "\n"
   );
 
-  execFileSync(process.execPath, [rootTscPath, "-p", "tsconfig.json"], {
+  // The JavaScript compiler obeys Node's filesystem permissions; the native compiler does not.
+  execFileSync(process.execPath, ["--permission", "--allow-fs-read=" + projectDir,
+    path.join(projectDir, "node_modules/typescript/bin/tsc6"), "-p", "tsconfig.json"], {
     cwd: projectDir,
     stdio: "inherit"
   });
@@ -273,6 +282,8 @@ function runOptionalDependencySmoke(projectDir, toolcraftTarball, workspaceManif
   execFileSync(
     process.execPath,
     [
+      "--permission",
+      "--allow-fs-read=" + projectDir,
       "--input-type=module",
       "--eval",
       'await import("toolcraft/mcp"); await import("toolcraft/http");'
@@ -281,9 +292,11 @@ function runOptionalDependencySmoke(projectDir, toolcraftTarball, workspaceManif
   );
 }
 
-const packDir = mkdtempSync(path.join(os.tmpdir(), "toolcraft-pack-"));
-const consumerDir = mkdtempSync(path.join(os.tmpdir(), "toolcraft-consumer-"));
-const optionalConsumerDir = mkdtempSync(path.join(os.tmpdir(), "toolcraft-optional-consumer-"));
+const outDir = path.join(repoRoot, "out");
+mkdirSync(outDir, { recursive: true });
+const packDir = mkdtempSync(path.join(outDir, "toolcraft-pack-"));
+const consumerDir = mkdtempSync(path.join(outDir, "toolcraft-consumer-"));
+const optionalConsumerDir = mkdtempSync(path.join(outDir, "toolcraft-optional-consumer-"));
 
 try {
   const tarballs = {

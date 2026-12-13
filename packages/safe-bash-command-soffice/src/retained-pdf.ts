@@ -202,7 +202,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         } else if (style.underline) {
           const single = style.underline === 2 ? undefined : docxSingleUnderline(size, !!style.bold, !!style.italic, style.fontFamily);
           const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!style.bold, !!style.italic, style.fontFamily);
-          const ranges = style.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, style.layoutSize ?? size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning) * scale + value.length * spacing) : [[0, "tabWidth" in run ? run.tabWidth ?? advance : advance]];
+          const ranges = style.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, style.layoutSize ?? size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning) * scale + value.length * spacing) : [[0, ("tabWidth" in run ? run.tabWidth : undefined) ?? advance + Math.min(0, spacing)]];
           for (const [start, end] of ranges) for (const offset of metrics.offsets) await pdf.append(`${underlinePaint} RG\n${metrics.width} w\n${left + run.x + start!} ${baseline + offset} m ${left + run.x + end!} ${baseline + offset} l S\n`);
         }
         if (style.strike) {
@@ -1621,7 +1621,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const lineY = y + rise + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : offset);
           const linePaint = offset < 0 && active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
           const thickness = offset < 0 && underline ? underline.width : offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : paintSize * 0.05;
-          await pdf.append(`ET\nq\n${linePaint} RG\n${thickness} w\n${runLeft} ${lineY} m\n${runRight} ${lineY} l\nS\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+          // Keep strike-through and layout widths independent of the underline kern.
+          const lineRight = runRight + (offset < 0 ? Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize)) : 0);
+          await pdf.append(`ET\nq\n${linePaint} RG\n${thickness} w\n${runLeft} ${lineY} m\n${lineRight} ${lineY} l\nS\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
         }
       };
       if (shaped) {

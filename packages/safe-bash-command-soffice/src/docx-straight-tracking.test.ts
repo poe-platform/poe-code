@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { readFile } from "node:fs/promises";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { PagedStorage } from "@poe-code/safe-fs/storage";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { RetainedPdf } from "./retained-pdf-storage.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+
+const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+type Story = "body" | "footnote" | "endnote";
+type Route = "command" | "sync" | "file" | "async";
+function fixture(kind: Story, content: string, definitions = "", paragraph = "", width = 12240) {
+  const body = `<w:p><w:pPr>${paragraph}</w:pPr>${content}</w:p>`;
+  return createStoredZipArchive(Object.fromEntries(Object.entries({
+    "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body>${kind === "body" ? body : `<w:p>${run("Body", '<w:u w:val="none"/>')}<w:r><w:rPr><w:u w:val="none"/></w:rPr><w:${kind}Reference w:id="1"/></w:r></w:p>`}<w:sectPr><w:pgSz w:w="${width}" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
+    "word/_rels/document.xml.rels": `<Relationships>${kind === "body" ? "" : `<Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/>`}</Relationships>`,
+    ...(kind === "body" ? {} : {[`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${namespace}"><w:${kind} w:id="1">${body}</w:${kind}></w:${kind}s>`}),
+    "word/styles.xml": `<w:styles xmlns:w="${namespace}">${definitions}</w:styles>`
+  }).map(([name, text]) => [name, new TextEncoder().encode(text)])));
+}
+async function convert(input: Uint8Array, route: Route) {
+  input = new Uint8Array(input);
+  const original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.docx", input);
+  const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
+  let stderr = "";
+  const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}};
+  const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
+    : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
+    : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
+  assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+  assert.deepEqual(files.get("/input.docx"), original);
+  assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
+  const pdf = PdfDocument.load(route === "sync" || route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
+  assert.equal(pdf.pageCount, 1);
+  const display = pdf.getPage(0).evaluateDisplayList();
+  await fs.destroy();
+  return display;
+}
+const layout = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color, matrix: g.matrix.map(n => Math.round(n * 1e6) / 1e6)}));
+const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>`;
+import measurements from "./fixtures/docx-straight-tracking/metrics.json" with {type: "json"};
+
+async function referenceInput(story: string, style: string, spacing: number) {
+  const entries = readZipArchiveEntries(await readFile(new URL(`./fixtures/docx-straight-tracking/${story}.docx`, import.meta.url)));
+  const part = story === "body" ? "word/document.xml" : `word/${story}s.xml`;
+  const xml = new TextDecoder().decode(entries.get(part)).replace('<w:u w:val="single"/>', `<w:u w:val="${style}"/>`).replace('<w:spacing w:val="-40"/>', `<w:spacing w:val="${spacing}"/>`);
+  entries.set(part, new TextEncoder().encode(xml));
+  return createStoredZipArchive(Object.fromEntries(entries));
+}
+// LibreOffice WASM 24.8.8 / converter 2.7.2, core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
+// Endpoints include effective clipping: positive-tracking hidden tails are excluded.
+for (const sample of measurements) it(`matches visible ${sample.story} ${sample.style} tracking ${sample.spacing}`, async () => {
+  const actual = await convert(await referenceInput(sample.story, sample.style, sample.spacing), "command");
+  const plain = await convert(await referenceInput(sample.story, "none", sample.spacing), "command");
+  assert.deepEqual(layout(actual), layout(plain));
+  const strokes = actual.paths.filter(p => p.strokeWidth === (sample.style === "single" ? 0.6 : 0.4));
+  assert.equal(strokes.length, sample.style === "single" ? 1 : 2);
+  for (const [index, path] of strokes.entries()) {
+    const start = path.segments[0], end = path.segments.at(-1);
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.ok(Math.abs(end.x - sample.end) < 0.15, `endpoint ${end.x}, expected ${sample.end}`);
+    assert.equal(start.y, end.y);
+    const baseline = actual.glyphs.find(g => g.unicode === "H")!.baselineY;
+    assert.ok(Math.abs(baseline - start.y - (sample.style === "single" ? 1.3 : [0.9, 2.2][index]!)) < 0.001);
+    assert.equal(path.lineCap ?? 0, 0);
+    assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+  }
+  assert.deepEqual(actual.paths.filter(p => !strokes.includes(p)), plain.paths, "note separators preserved");
+  for (const [i, glyph] of actual.glyphs.filter(g => g.unicode === "H").entries()) {
+    assert.ok(Math.abs(glyph.matrix[4] - sample.glyphs[i]![0]!) < 0.15);
+    assert.ok(Math.abs(792 - glyph.baselineY - sample.glyphs[i]![1]!) < 0.001);
+  }
+});
+for (const route of ["sync", "async", "file"] as const)
+for (const story of ["body", "footnote", "endnote"] as const)
+for (const style of ["single", "double"] as const)
+it(`paints terminal tracking through ${route}: ${story} ${style}`, async () => {
+  const actual = await convert(await referenceInput(story, style, -40), route);
+  const expected = measurements.find(m => m.story === story && m.style === style && m.spacing === -40)!;
+  const ends = actual.paths.filter(p => p.strokeWidth === (style === "single" ? 0.6 : 0.4)).flatMap(p => p.segments.flatMap(s => s.kind === "line" ? [s.x] : []));
+  assert.ok(ends.length);
+  assert.ok(Math.abs(Math.max(...ends) - expected.end) < 0.15);
+});
+
+for (const route of ["command", "sync"] as const)
+for (const story of ["body", "footnote", "endnote"] as const)
+for (const [family, size, face] of [["Arial", 12, ""], ["Times New Roman", 24, "<w:b/>"], ["Courier New", 12, "<w:i/>"]] as const)
+it(`preserves ${family} ${size}pt layout, spaces and resets in ${story} (${route})`, async () => {
+  const properties = font(family, size) + face + '<w:spacing w:val="-40"/><w:color w:val="0000FF"/><w:highlight w:val="yellow"/><w:strike/><w:bdr w:val="single" w:sz="4"/>';
+  const content = (underline: string) => run("Before ", font(family, size))
+    + run("HH\u00a0HH HH HH HH HH HH HH", properties + `<w:u w:val="${underline}" w:color="12ABCD"/>`)
+    + run("reset", font(family, size) + '<w:rStyle w:val="Underlined"/><w:u w:val="none"/>')
+    + run(" after", font(family, size));
+  const definitions = '<w:style w:type="character" w:styleId="Underlined"><w:rPr><w:u w:val="double"/></w:rPr></w:style>';
+  const plain = await convert(fixture(story, content("none"), definitions, "", 5400), route);
+  for (const style of ["single", "double"]) {
+    const actual = await convert(fixture(story, content(style), definitions, "", 5400), route);
+    assert.deepEqual(layout(actual), layout(plain), "glyphs and adjacent unstyled text do not move");
+    const strokes = actual.paths.filter(p => p.strokeColor && Math.abs(p.strokeColor.g * 255 - 171) < 0.001);
+    assert.ok(strokes.length);
+    assert.deepEqual(actual.paths.filter(p => !strokes.includes(p)), plain.paths, "backgrounds, borders, strike-through and note rules do not change");
+    const lines = new Map<number, typeof actual.glyphs>();
+    for (const glyph of actual.glyphs.filter(g => g.unicode === "H")) lines.set(glyph.baselineY, [...lines.get(glyph.baselineY) ?? [], glyph]);
+    assert.ok(lines.size > 1, "exercise wrapped lines");
+    for (const [baseline, glyphs] of lines) {
+      const ends = strokes.flatMap(p => p.segments.flatMap(s => s.kind === "line" && s.y < baseline && baseline - s.y < size * 0.3 ? [s.x] : []));
+      const last = glyphs.at(-1)!;
+      // A final -40-twip advance shortens the visible decoration by 2pt.
+      // Font/PDF tracking quantization is at most 0.03pt for these sizes.
+      assert.ok(ends.length && Math.max(...ends) <= 198, "wrapped underline stays inside the text area");
+      // Wrapped lines may retain their trailing blank decoration; the final line has no trailing blank.
+      if (baseline === [...lines.keys()].at(-1)) assert.ok(Math.abs(Math.max(...ends) - (last.matrix[4] + last.advanceWidth - 2)) < 0.03, `terminal underline in ${style}: ${Math.max(...ends)} vs ${last.matrix[4] + last.advanceWidth - 2}`);
+    }
+    for (const path of strokes) {
+      assert.equal(path.lineCap ?? 0, 0);
+      assert.deepEqual(Object.values(path.strokeColor!).map(n => Math.round(n * 255)), [18, 171, 205]);
+    }
+  }
+});
+
+for (const story of ["body", "footnote", "endnote"] as const)
+for (const failure of ["input limit", "output limit", "cancellation"] as const)
+it(`keeps tracked ${story} source and sentinel output intact on ${failure}`, async t => {
+  const fs = createMemoryFuseFileSystem(), input = fixture(story, run("HH HH", '<w:u w:val="double"/><w:spacing w:val="-40"/>')), original = input.slice(), previous = Uint8Array.of(1, 2, 3);
+  await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
+  const used = new Set<PagedStorage>(), closed = new Set<PagedStorage>();
+  const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write, close = PagedStorage.prototype.close;
+  t.mock.method(PagedStorage.prototype, "close", async function(this: PagedStorage) { await close.call(this); closed.add(this); });
+  t.mock.method(PagedStorage.prototype, "read", async function(this: PagedStorage, position: number, size: number) { used.add(this); assert.ok(size <= 16384); return read.call(this, position, size); });
+  t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) { used.add(this); assert.ok(bytes.length <= 16384); return write.call(this, position, bytes); });
+  const controller = new AbortController(), append = RetainedPdf.prototype.append;
+  let painted = false;
+  if (failure === "cancellation") t.mock.method(RetainedPdf.prototype, "append", async function(this: RetainedPdf, value: string | Uint8Array) {
+    if (typeof value === "string" && value.includes(" l") && value.includes(" RG")) { painted = true; controller.abort(); }
+    await append.call(this, value);
+  });
+  try {
+    await assert.rejects(async () => createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: input.length - 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}}).execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--convert-to", "pdf", "/input.docx"]), signal: controller.signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
+    }), failure === "cancellation" ? {name: "AbortError"} : {message: failure === "input limit" ? "Input byte limit exceeded" : "Output byte limit exceeded"});
+    if (failure === "cancellation") assert.ok(painted);
+    for (const storage of used) assert.ok(closed.has(storage), "temporary backing closes on failure");
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
+  } finally { await fs.destroy(); }
+});

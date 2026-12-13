@@ -43,7 +43,7 @@ export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfF
   async function* selections(): AsyncGenerator<PdfRetainedPageSelection> {
     for (const spec of options.pageSpecs) {
       signal.throwIfAborted();
-      const key = spec.file === "." ? options.inputFile : spec.file, input = key === undefined ? undefined : inputs.get(key);
+      const key = spec.file === "." ? options.inputFile : spec.file, input = key === undefined ? undefined : key === options.inputFile ? source : inputs.get(key);
       if (!input) throw new QpdfMissingInput(spec.file);
       try {
         const password = spec.password ?? options.password;
@@ -63,7 +63,7 @@ export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfF
     }
   }
   const collated = options.collateCounts !== undefined && options.pageSpecs.length > 1;
-  const selected = collated ? collatedSelections(inputs, storage, options, signal, primaryPages, onWarning) : selections();
+  const selected = collated ? collatedSelections(source, inputs, storage, options, signal, primaryPages, onWarning) : selections();
   async function* withPrimaryInformation(): AsyncGenerator<PdfRetainedPageSelection> {
     if (!options.emptyInput) yield { document: base, indices: [] };
     if (collated) await closeActive();
@@ -83,7 +83,7 @@ export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfF
  * identity, so inactive documents retain neither object indexes nor decoders.
  * Each yielded batch deliberately starts a new object-copy mapping, matching
  * the ordinary qpdf collator even when pages share fonts or image resources. */
-async function* collatedSelections(inputs: ReadonlyMap<string, PdfFileSource | undefined>, storage: PdfIndexStorage,
+async function* collatedSelections(source: PdfFileSource, inputs: ReadonlyMap<string, PdfFileSource | undefined>, storage: PdfIndexStorage,
   options: RetainedQpdfOptions, signal: AbortSignal, primaryPages: IntegerTable, onWarning: (message: string, file: string | undefined) => void): AsyncGenerator<PdfRetainedPageSelection> {
   const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   let failed = false;
@@ -91,7 +91,7 @@ async function* collatedSelections(inputs: ReadonlyMap<string, PdfFileSource | u
   try {
     for (const spec of options.pageSpecs) {
       signal.throwIfAborted();
-      const key = spec.file === "." ? options.inputFile : spec.file, input = key === undefined ? undefined : inputs.get(key);
+      const key = spec.file === "." ? options.inputFile : spec.file, input = key === undefined ? undefined : key === options.inputFile ? source : inputs.get(key);
       if (!input) throw new QpdfMissingInput(spec.file);
       const password = spec.password ?? options.password;
       let document: PdfRetainedDocument | undefined, failed = false;

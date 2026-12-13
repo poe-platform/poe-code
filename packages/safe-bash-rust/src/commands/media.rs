@@ -7913,7 +7913,6 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
         } else {
             None
         };
-        let base_is_input = rebuilt.is_none();
         let mut primary = || rebuilt.take().or_else(&mut original);
         if show_lin || check_lin
             || check_mode
@@ -8522,7 +8521,6 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                     match pdf_reader::PageOutput::select(
                         &bytes,
                         primary_arg.as_deref(),
-                        base_is_input,
                         &edits,
                         collate_group,
                         read,

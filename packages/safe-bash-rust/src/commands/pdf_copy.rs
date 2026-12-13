@@ -616,7 +616,6 @@ impl PageOutput {
     pub(in super::super) fn select(
         base: &[u8],
         primary: Option<&str>,
-        base_is_input: bool,
         edits: &super::PageEdits<'_>,
         collate: Option<usize>,
         mut read: impl FnMut(&str) -> Option<Vec<u8>>,
@@ -625,7 +624,7 @@ impl PageOutput {
         use std::borrow::Cow;
         let mut inputs = BTreeMap::new();
         let mut remaining = limits.max_input_bytes;
-        if let Some(name) = primary.filter(|_|base_is_input) {
+        if let Some(name) = primary {
             remaining = remaining
                 .checked_sub(base.len())
                 .ok_or("input byte limit exceeded")?;
@@ -661,7 +660,7 @@ impl PageOutput {
         }
         let mut base_source = Some(base_source);
         let mut sources = BTreeMap::new();
-        if let Some(name) = primary.filter(|_|base_is_input) {
+        if let Some(name) = primary {
             sources.insert((name, if edits.qpdf { "" } else { edits.password }), base_source.take().unwrap());
         }
         let mut primary_pages = BTreeMap::new();
@@ -700,7 +699,7 @@ impl PageOutput {
                 output
                     .copy_pages(source, indices.iter().copied(), false, |_| None, Some(&mut seen), None)
                     .ok_or("could not copy selected PDF pages")?;
-                if base_is_input && Some(key) == primary {
+                if Some(key) == primary {
                     for (&index, &page) in indices.iter().zip(&output.pages[offset..]) {
                         primary_pages.entry(source.pages[index]).or_insert(page);
                     }
@@ -734,7 +733,7 @@ impl PageOutput {
                             None,
                         )
                         .ok_or("could not copy selected PDF pages")?;
-                    if base_is_input && Some(key.0) == primary {
+                    if Some(key.0) == primary {
                         for (index, &page) in selected.zip(&output.pages[offset..]) {
                             primary_pages.entry(source.pages[index]).or_insert(page);
                         }

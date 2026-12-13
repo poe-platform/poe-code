@@ -1880,7 +1880,10 @@ function* executeQpdfCli(
       }
       const srcPw = spec.password ?? password;
       let srcDoc: PdfDocument;
-      try { srcDoc = (yield* PdfDocument.loadSteps(srcBytes, { onWarning: message => onWarning(message, spec.file === "." ? inputFile : spec.file), recovery: "repair", xrefMode: "qpdf", ...(srcPw !== undefined ? { password: srcPw } : {}) })); }
+      // JSON imports and updates replace the primary graph without changing
+      // the original input bytes. Select from that graph, including its catalog.
+      const primary = spec.file === "." || spec.file === inputFile;
+      try { srcDoc = primary && (srcPw === password || jsonInput || updateFromJsonFiles.length > 0) ? baseDoc : (yield* PdfDocument.loadSteps(srcBytes, { onWarning: message => onWarning(message, spec.file === "." ? inputFile : spec.file), recovery: "repair", xrefMode: "qpdf", ...(srcPw !== undefined ? { password: srcPw } : {}) })); }
       catch (error) {
         if (!(error instanceof PdfPasswordError) && !(error instanceof PdfError && error.code === "E_PARSE")) throw error;
         return { exitCode: 2, stdout: "", stderr: `qpdf: ${spec.file === "." ? inputFile : spec.file}: ${error instanceof PdfPasswordError ? "invalid password" : error.message}\n` };

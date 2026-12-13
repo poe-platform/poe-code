@@ -23495,7 +23495,12 @@ fn cmd_iconv(
 
     if let Some(of) = out_file {
         let p = absolute_operand(cwd, &of);
-        let _ = super::write_operand(fs, budget, &p, &out_bytes, crate::vfs::fuse::FuseCreateFlag::Write);
+        if let Err(error) =
+            super::write_operand(fs, budget, &p, &out_bytes, crate::vfs::fuse::FuseCreateFlag::Write)
+        {
+            stderr.push_str(&format!("iconv: cannot write output file `{of}': {error}\n"));
+            exit_code = 1;
+        }
         BuiltinOutcome {
             stdout: String::new(),
             stderr,

@@ -179,11 +179,20 @@ export function subtotalSpecialForm(aggregate: boolean, nodes: Parameters<Specia
     if (options < 0 || options > 7) return error('#VALUE!');
   }
   const k = Math.trunc(number);
-  if (aggregate && (k < 1 || k > 11)) return error('#VALUE!');
+  const selector = !aggregate && k > 100 ? k - 100 : k;
+  if (selector < 1 || selector > (aggregate ? 19 : 11)) return error('#VALUE!');
+  const arrayForm = aggregate && selector >= 14;
+  let parameter: CellValue | undefined;
+  if (arrayForm) {
+    if (nodes.length !== 4) return error('#VALUE!');
+    parameter = host.scalar(host.evaluate(nodes[3]!));
+    if (numeric(parameter) === undefined) return error('#VALUE!');
+  }
   const hidden = aggregate ? options % 2 === 1 : k > 100;
   const ignoreErrors = aggregate && [2, 3, 6, 7].includes(options);
   const ignoreNested = !aggregate || options < 4;
-  const name = ['AVERAGE','COUNT','COUNTA','MAX','MIN','PRODUCT','STDEV','STDEVP','SUM','VAR','VARP'][(k > 100 ? k - 100 : k) - 1];
+  const name = ['AVERAGE','COUNT','COUNTA','MAX','MIN','PRODUCT','STDEV','STDEVP','SUM','VAR','VARP',
+    'MEDIAN','MODE','EXCEL.LARGE','EXCEL.SMALL','PERCENTILE','QUARTILE','PERCENTILE.EXC','QUARTILE.EXC'][selector - 1];
   if (!name) return error('#VALUE!');
   const cells: CellValue[] = [];
   const containsSubtotal = (node: FormulaNode): boolean => {
@@ -213,8 +222,14 @@ export function subtotalSpecialForm(aggregate: boolean, nodes: Parameters<Specia
       }
     }
   };
-  for (const node of nodes.slice(aggregate ? 2 : 1)) visit(host.evaluate(node, true, false, true));
+  for (const node of nodes.slice(aggregate ? 2 : 1, arrayForm ? 3 : undefined)) {
+    const value = host.evaluate(node, true, arrayForm, true);
+    if (aggregate && (selector === 12 || selector === 13) && value.kind !== 'range' && value.kind !== 'set') return error('#VALUE!');
+    visit(value);
+  }
   const values: Value[] = [{kind:'matrix',rows:cells.map(cell => [cell])}];
+  if (arrayForm) return orderStatistic(name, [values[0]!, parameter], host);
+  if (aggregate && selector === 12 && !cells.some(cell => cell.kind === 'number' || cell.kind === 'error')) return error('#NUM!');
   if (name !== 'PRODUCT' && name !== 'SUM') return statisticalAggregate(name,values,host);
   const xs = statisticalNumbers(values[0]!,host); if (!Array.isArray(xs)) return xs;
   return numericResult(name === 'SUM' ? sum(xs,host.tick) : product(xs));

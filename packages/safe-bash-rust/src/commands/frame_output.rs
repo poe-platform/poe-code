@@ -140,21 +140,30 @@ pub(super) fn encode(
         "tiff" => tiff(std::iter::once((im, density)), limit)?,
         "gif" => super::gif::encode(w, h, &im.pixels, Default::default(), limit)?,
         "webp" => super::webp::encode(im, density, limit)?,
-        "png24" => super::pixel_png(
-            w,
-            h,
-            super::PngEncoding::Raster(density, im.orientation),
-            |x, y| {
-                let [r, g, b, _] = im.pixels[y * w + x];
-                [r, g, b]
-            },
-        ),
-        "png32" => super::pixel_png(
-            w,
-            h,
-            super::PngEncoding::Raster(density, im.orientation),
-            |x, y| im.pixels[y * w + x],
-        ),
+        "png24" | "png32" | "png48" | "png64" => {
+            let stride = match format { "png24" => 3, "png32" => 4, "png48" => 6, _ => 8 };
+            if w.saturating_mul(stride).saturating_add(1).saturating_mul(h) > limit {
+                return Err("image exceeds memory budget");
+            }
+            let encoding = super::PngEncoding::Raster(density, im.orientation);
+            let pixel16 = |x: usize, y: usize| im.sample(y * w + x)
+                .map(|v| (v.round().clamp(0., 65535.) as u16).to_be_bytes());
+            match format {
+                "png24" => super::pixel_png(w, h, encoding, |x, y| {
+                    let [r, g, b, _] = im.pixels[y * w + x];
+                    [r, g, b]
+                }),
+                "png32" => super::pixel_png(w, h, encoding, |x, y| im.pixels[y * w + x]),
+                "png48" => super::pixel_png(w, h, encoding, |x, y| {
+                    let [r, g, b, _] = pixel16(x, y);
+                    [r[0], r[1], g[0], g[1], b[0], b[1]]
+                }),
+                _ => super::pixel_png(w, h, encoding, |x, y| {
+                    let [r, g, b, a] = pixel16(x, y);
+                    [r[0], r[1], g[0], g[1], b[0], b[1], a[0], a[1]]
+                }),
+            }
+        }
         "png" => super::pixel_png(
             w,
             h,
@@ -230,10 +239,10 @@ pub(super) fn encode(
         }
         _ => return Err("unsupported frame image format"),
     };
-    if density == im.density && matches!(format, "png" | "png24" | "png32" | "jpeg" | "bmp") {
+    if density == im.density && matches!(format, "png" | "png24" | "png32" | "png48" | "png64" | "jpeg" | "bmp") {
         im.resolution.write(&mut data);
     }
-    if matches!(format, "png" | "png24" | "png32") { im.page.write(&mut data); }
+    if matches!(format, "png" | "png24" | "png32" | "png48" | "png64") { im.page.write(&mut data); }
     if data.len() > limit {
         return Err("output byte limit exceeded");
     }

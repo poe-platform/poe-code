@@ -4231,7 +4231,7 @@ pub(super) fn pixel_png<const N: usize>(
 pub(super) fn pixel_png_scanlines(
     width: usize,
     height: usize,
-    channels: usize,
+    bytes_per_pixel: usize,
     encoding: PngEncoding,
     raw: Vec<u8>,
 ) -> Vec<u8> {
@@ -4250,16 +4250,15 @@ pub(super) fn pixel_png_scanlines(
     header[8..10].copy_from_slice(&if indexed {
         [1, 3]
     } else {
-        [
-            8,
-            match channels {
-                1 => 0,
-                2 => 4,
-                3 => 2,
-                4 => 6,
-                _ => unreachable!(),
-            },
-        ]
+        match bytes_per_pixel {
+            1 => [8, 0],
+            2 => [8, 4],
+            3 => [8, 2],
+            4 => [8, 6],
+            6 => [16, 2],
+            8 => [16, 6],
+            _ => unreachable!(),
+        }
     });
     chunk(b"IHDR", &header);
     if let PngEncoding::Palette(_, fg, bg) = encoding {

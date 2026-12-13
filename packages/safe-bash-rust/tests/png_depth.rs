@@ -168,3 +168,110 @@ fn png_copies_preserve_nonreplicated_16_bit_samples() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn explicit_png_coders_resolve_paths_and_encode_requested_channels() {
+    // ImageMagick 7.1.2-32 Q16-HDRI: PNG48 drops alpha; PNG64 retains it.
+    let input = include_bytes!("fixtures/png16-rgba-replicated.png");
+    let source = [
+        [0x1212, 0x4545, 0x8989, 0xffff],
+        [0xabab, 0x9898, 0x4343, 0x8080],
+    ];
+    for profile in ["memory", "mount", "overlay"] {
+        let memory = Arc::new(MemoryVfs::new().fuse());
+        let fs: Arc<dyn FuseFileSystem> = match profile {
+            "mount" => Arc::new(
+                MountFuse::new(vec![FuseMount {
+                    path: "/".into(),
+                    core: memory,
+                    read_only: false,
+                }])
+                .unwrap(),
+            ),
+            "overlay" => {
+                Arc::new(OverlayFuse::new(memory, Arc::new(MemoryVfs::new().fuse())).unwrap())
+            }
+            _ => memory,
+        };
+        run_fuse_future(write_fuse_file(
+            fs.as_ref(),
+            b"/input.png",
+            input,
+            &Default::default(),
+        ))
+        .unwrap();
+        let mut shell = Shell::new(
+            fs.clone(),
+            ShellOptions {
+                cwd: Some("/".into()),
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        for (coder, encoding) in [
+            ("PNG48", Some([16, 2])),
+            ("png48", Some([16, 2])),
+            ("PNG64", Some([16, 6])),
+            ("png64", Some([16, 6])),
+            ("PNG", None),
+            ("PNG24", Some([8, 2])),
+            ("PNG32", Some([8, 6])),
+            ("png24", Some([8, 2])),
+            ("png32", Some([8, 6])),
+        ] {
+            for operation in ["", "-write PNG:copy.png"] {
+                let command = format!("umask 022; magick input.png {operation} {coder}:output.png");
+                let result = shell.exec(&command).unwrap();
+                assert_eq!(result.exit_code, 0, "{profile}: {command}: {result:?}");
+                assert!(
+                    result.stdout.is_empty() && result.stderr.is_empty(),
+                    "{command}: {result:?}"
+                );
+                assert!(!result.used_typescript_bridge);
+                let output = run_fuse_future(read_fuse_file(
+                    fs.as_ref(),
+                    b"/output.png",
+                    &Default::default(),
+                ))
+                .expect(&command);
+                if let Some(encoding) = encoding {
+                    assert_eq!(&output[24..26], &encoding, "{command}");
+                }
+                let mut expected = source;
+                if encoding.is_some_and(|v| v[1] == 2) {
+                    for pixel in &mut expected {
+                        pixel[3] = 0xffff;
+                    }
+                }
+                assert_eq!(rgba16(&output), expected, "{command}");
+                assert!(
+                    run_fuse_future(read_fuse_file(
+                        fs.as_ref(),
+                        format!("/{coder}:output.png").as_bytes(),
+                        &Default::default(),
+                    ))
+                    .is_err(),
+                    "{command}"
+                );
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        fs.as_ref(),
+                        b"/input.png",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    input
+                );
+                assert_eq!(shell.exec("stat -c %a output.png").unwrap().stdout, "644\n");
+                let cleanup = shell
+                    .exec("rm output.png; rm -f copy.png; ls -A /")
+                    .unwrap();
+                assert_eq!(cleanup.exit_code, 0, "{cleanup:?}");
+                assert!(cleanup.stderr.is_empty(), "{cleanup:?}");
+                assert_eq!(cleanup.stdout, "dev\ninput.png\n");
+            }
+        }
+        drop(shell);
+        run_fuse_future(fs.destroy()).unwrap();
+    }
+}

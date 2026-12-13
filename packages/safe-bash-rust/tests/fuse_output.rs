@@ -43,6 +43,8 @@ fn output_admission_precedes_optional_synchronization() {
                 _ => "ENOTSUP:",
             };
             assert!(error.starts_with(expected), "{scenario}: {error}");
+            let error = fuse_async::block_on(write_fuse_file(&fs, path, b"replacement", &options)).unwrap_err();
+            assert!(error.starts_with(expected), "buffered {scenario}: {error}");
         }
         assert_eq!(run_fuse_future(read_fuse_file(&storage.fuse(), b"/file", &Default::default())).unwrap(), b"original");
         assert!(stat_fuse_path(&storage.fuse(), b"/missing", &Default::default()).unwrap_err().starts_with("ENOENT:"));

@@ -645,9 +645,7 @@ export async function writeFuseFile(fs: FuseFileSystem, path: FusePath, input: U
   if (!buffer && (source === null || typeof source !== "object" || typeof source[Symbol.asyncIterator] !== "function")) throw new FsError("EINVAL");
   const controls = { ...options, ...(options.signal === undefined ? {} : { signal: options.signal }) };
   if (controls.flush !== undefined && typeof controls.flush !== "boolean") throw new FsError("EINVAL");
-  if (controls.flush && !fs.fsync) throw new FsError("ENOTSUP");
   const append = controls.flag === "a" || controls.flag === "ax";
-  if (append ? !fs.append : !fs.write) throw new FsError("ENOTSUP");
   const buffered = buffer && (controls.flag === undefined || controls.flag === "w") && (controls.access === undefined || controls.access === "write")
     && controls.flush !== true && controls.root === undefined ? { bytes: buffer, ...(controls.mode === undefined ? {} : { mode: controls.mode }) } : undefined;
   const opening: OpenFuseFileOptions = { ...controls, ...(controls.flush ? { synchronization: "all" as const } : {}), flag: controls.flag ?? "w", writeOperation: append ? "append" : "write" };

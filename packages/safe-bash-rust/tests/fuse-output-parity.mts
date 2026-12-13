@@ -18,32 +18,44 @@ for (const row of readFileSync(new URL("./fixtures/fuse-output.tsv", import.meta
   } finally { await fs.destroy(); }
 });
 
-test("output admission precedes optional synchronization", async () => {
+for (const capability of ["fsync", "write", "append"] as const) {
   for (const scenario of ["cancel", "mode", "unsupported"]) {
-    const raw = createMemoryFuseFileSystem();
-    await writeFuseFile(raw, "/file", bytes("original"));
-    const fs = { ...raw };
-    delete fs.fsync;
-    let acquisitions = 0;
-    fs.open = async (...args) => { acquisitions++; return raw.open(...args); };
-    fs.create = async (...args) => { acquisitions++; return raw.create!(...args); };
-    const controller = new AbortController();
-    const reason = new Error("caller cancelled output");
-    if (scenario === "cancel") controller.abort(reason);
-    try {
-      for (const path of ["/file", "/missing"]) {
-        await assert.rejects(openFuseFile(fs, path, {
-          flag: "w", synchronization: "all", signal: controller.signal,
-          ...(scenario === "mode" ? { mode: 0o10000 } : {}),
-        }), error => scenario === "cancel" ? error === reason
-          : error instanceof FsError && error.code === (scenario === "mode" ? "EINVAL" : "ENOTSUP"));
-      }
-      assert.deepEqual(await readFuseFile(raw, "/file"), bytes("original"));
-      await assert.rejects(raw.lookup(raw.root, bytes("missing")), { code: "ENOENT" });
-      assert.equal(acquisitions, 0);
-    } finally { await raw.destroy(); }
+    test(`output admission precedes missing ${capability}: ${scenario}`, async () => {
+      const raw = createMemoryFuseFileSystem();
+      await writeFuseFile(raw, "/file", bytes("original"));
+      const fs = { ...raw };
+      delete fs[capability];
+      let acquisitions = 0, pulls = 0;
+      fs.open = async (...args) => { acquisitions++; return raw.open(...args); };
+      fs.create = async (...args) => { acquisitions++; return raw.create!(...args); };
+      const controller = new AbortController();
+      const reason = new Error("caller cancelled output");
+      if (scenario === "cancel") controller.abort(reason);
+      try {
+        for (const path of ["/file", "/missing"]) {
+          const options = {
+            flag: capability === "append" ? "a" as const : "w" as const,
+            signal: controller.signal,
+            ...(scenario === "mode" ? { mode: 0o10000 } : {}),
+          };
+          const source = { async *[Symbol.asyncIterator]() { pulls++; yield bytes("replacement"); } };
+          for (const operation of ["open", "buffer", "stream"]) {
+            const result = operation === "open"
+              ? openFuseFile(fs, path, { ...options, writeOperation: capability === "append" ? "append" : "write", synchronization: "all" })
+              : writeFuseFile(fs, path, operation === "buffer" ? bytes("replacement") : source, { ...options, flush: capability === "fsync" });
+            await assert.rejects(result, error => scenario === "cancel" ? error === reason
+              : error instanceof FsError && error.code === (scenario === "mode" ? "EINVAL" : "ENOTSUP"),
+            `${capability}/${scenario}/${operation}/${path}`);
+          }
+        }
+        assert.deepEqual(await readFuseFile(raw, "/file"), bytes("original"));
+        await assert.rejects(raw.lookup(raw.root, bytes("missing")), { code: "ENOENT" });
+        assert.equal(acquisitions, 0);
+        assert.equal(pulls, 0);
+      } finally { await raw.destroy(); }
+    });
   }
-});
+}
 
 test("invalid output modes preserve contents and do not create", async () => {
   for (const mode of [0o10000, 0o100644, 0xffffffff]) {

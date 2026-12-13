@@ -1511,6 +1511,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             throw new Error(`Unsupported DOCX ${kind}: note does not fit on page`, {cause: error});
           }
           const first = segmentNotes[noteStart];
+          // Editable exports need authored paragraphs, not the PDF's wrapped lines.
+          if (first && typeof first !== "string") first.content = {text: note, styles: (await noteStyles.get(key))!, paragraphs: (await noteParagraphs.get(key))!};
           if (eachPage && first && typeof first !== "string") first.numbering = {source: reference.name.start, value: resolved, start};
           return markerSpan;
         });

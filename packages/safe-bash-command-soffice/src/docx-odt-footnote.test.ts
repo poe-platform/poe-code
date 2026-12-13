@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {it} from "node:test";
+import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
+
+const encode = (text: string) => new TextEncoder().encode(text);
+const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
+const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-footnote/source.docx", import.meta.url)));
+const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
+function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
+function inspect(output: Uint8Array) {
+  const parts = readZipArchiveEntries(output);
+  assert.equal(decode(parts.get("mimetype")), "application/vnd.oasis.opendocument.text");
+  const header = new DataView(output.buffer, output.byteOffset);
+  assert.equal(header.getUint16(8, true), 0);
+  assert.equal(header.getUint16(28, true), 0);
+  assert.equal(decode(output.subarray(30, 38)), "mimetype");
+  const content = [...elements(parseXml(decode(parts.get("content.xml"))))];
+  const styles = [...elements(parseXml(decode(parts.get("styles.xml"))))];
+  const manifest = [...elements(parseXml(decode(parts.get("META-INF/manifest.xml"))))];
+  for (const node of manifest.filter(node => node.localName === "file-entry")) {
+    const path = attr(node, "full-path")!;
+    if (path !== "/") assert.ok(parts.has(path), path);
+  }
+  for (const node of [...content, ...styles]) {
+    const name = attr(node, "style-name");
+    if (name) assert.ok([...content, ...styles].some(style => attr(style, "name") === name), name);
+  }
+  return content;
+}
+
+for (const route of ["async", "file", "command"] as const) it(`preserves the supplied anchored footnote in ODT (${route})`, async () => {
+  const fs = createMemoryFuseFileSystem(), saved = encode("previous"), original = input.slice();
+  const files = new Map([["/source.docx", input], ["/source.odt", saved]]);
+  await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", saved);
+  const args = ["--headless", "--convert-to", "odt", "/source.docx"];
+  const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(decode(bytes));}};
+  const result = route === "async" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr
+  });
+  assert.equal(result.exitCode, 0);
+  assert.deepEqual(route === "async" ? files.get("/source.docx") : await readFuseFile(fs, "/source.docx"), original);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+  const content = inspect(route === "async" ? files.get("/source.odt")! : await readFuseFile(fs, "/source.odt"));
+  const notes = content.filter(node => node.localName === "note");
+  assert.equal(notes.length, 1);
+  const note = notes[0]!;
+  assert.equal(attr(note, "note-class"), "footnote");
+  assert.ok(attr(note, "id"));
+  assert.deepEqual(note.children.map(node => node.localName), ["note-citation", "note-body"]);
+  assert.equal(note.children[0]!.text, "1");
+  const paragraph = note.children[1]!.children[0]!;
+  assert.equal(paragraph.localName, "p");
+  assert.equal([...elements(paragraph)].map(node => node.text).join(""), "FOOTNOTEMARKER");
+  assert.equal([...elements(paragraph)].filter(node => node.localName === "s").length, 1);
+  const body = content.find(node => node.localName === "text")!;
+  assert.equal(body.children.length, 2);
+  assert.ok([...elements(body.children[0]!)].includes(note));
+  assert.deepEqual(body.children[0]!.children.map(node => node.localName), ["span", "span", "span"]);
+  assert.equal(body.children[0]!.children[1]!.children[0], note);
+  const anchorStyle = content.find(node => attr(node, "name") === attr(body.children[0]!.children[1]!, "style-name"))!;
+  assert.equal(attr(anchorStyle.children[0]!, "font-size"), "12pt", "ODT applies the citation's superscript scaling itself");
+  assert.equal(body.children[0]!.children[0]!.text, "Before");
+  assert.equal(body.children[0]!.children[2]!.text, "after.");
+  assert.equal([...elements(body.children[1]!)].map(node => node.text).join(""), "Secondbodyparagraph.");
+});
+
+it("keeps distinct notes, wrapped text, authored breaks and styled note paragraphs", async () => {
+  const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const phrase = "café &amp; words ".repeat(35);
+  const source = createStoredZipArchive({
+    "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Before</w:t><w:footnoteReference w:id="7"/><w:t>Between</w:t><w:footnoteReference w:id="4"/><w:t>After</w:t></w:r></w:p></w:body></w:document>`),
+    "word/_rels/document.xml.rels": encode('<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/></Relationships>'),
+    "word/footnotes.xml": encode(`<w:footnotes xmlns:w="${w}"><w:footnote w:id="4"><w:p><w:r><w:footnoteRef/><w:t>SECOND</w:t></w:r></w:p></w:footnote><w:footnote w:id="7"><w:p><w:r><w:footnoteRef/></w:r><w:r><w:rPr><w:b/><w:color w:val="123456"/></w:rPr><w:t xml:space="preserve">${phrase}</w:t><w:tab/><w:t>Tab</w:t><w:br/><w:t>Break</w:t></w:r></w:p><w:p/><w:p><w:r><w:rPr><w:i/></w:rPr><w:t>Last paragraph</w:t></w:r></w:p></w:footnote></w:footnotes>`)
+  });
+  const files = new Map([["/source.docx", source]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const content = inspect(files.get("/source.odt")!);
+  const notes = content.filter(node => node.localName === "note");
+  assert.equal(notes.length, 2);
+  assert.equal(new Set(notes.map(node => attr(node, "id"))).size, 2);
+  assert.deepEqual(notes.map(node => node.children[0]!.text), ["1", "2"]);
+  const paragraphs = notes[0]!.children[1]!.children;
+  assert.equal(paragraphs.length, 3);
+  assert.equal([...elements(paragraphs[0]!)].map(node => node.text).join(""), "café&words".repeat(35) + "TabBreak");
+  assert.equal([...elements(paragraphs[0]!)].filter(node => node.localName === "s").length, 105);
+  assert.equal([...elements(paragraphs[0]!)].filter(node => node.localName === "line-break").length, 1);
+  assert.equal([...elements(paragraphs[0]!)].filter(node => node.localName === "tab").length, 1);
+  assert.equal([...elements(paragraphs[1]!)].map(node => node.text).join(""), "");
+  assert.equal([...elements(paragraphs[2]!)].map(node => node.text).join(""), "Lastparagraph");
+  assert.equal([...elements(notes[1]!.children[1]!)].map(node => node.text).join(""), "SECOND");
+  assert.ok(content.some(node => attr(node, "font-weight") === "bold" && attr(node, "color") === "#123456"));
+  assert.ok(content.some(node => attr(node, "font-style") === "italic"));
+});
+
+for (const mode of ["success", "input limit", "output limit", "storage", "publish", "cancel"] as const) it(`bounds footnote ODT I/O and retires storage on ${mode}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), saved = encode("previous");
+  // Exceed the retained store's 8 MiB cache without adding layout work.
+  const source = mode === "storage" || mode === "success" ? createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(input)), "word/padding.bin": new Uint8Array(9 * 1024 * 1024)}) : input;
+  await writeFuseFile(fs, "/source.docx", source); await writeFuseFile(fs, "/source.odt", saved);
+  const handles = new Set<unknown>();
+  let created = 0, closed = 0, chunks = 0;
+  const filesystem = new Proxy(fs, {get(target, key) {
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<typeof fs.createAnonymous>>) => {
+      const entry = await target.createAnonymous!(...args); created++; handles.add(entry.fh); return entry;
+    };
+    if (key === "release") return async (...args: Parameters<typeof fs.release>) => {
+      if (handles.delete(args[1])) closed++;
+      return target.release(...args);
+    };
+    if (key === "write" && mode === "storage") return async () => {throw failure;};
+    if (key === "publish") return async (parent: Parameters<NonNullable<typeof fs.publish>>[0], name: Uint8Array, source: AsyncIterable<Uint8Array>, options: Parameters<NonNullable<typeof fs.publish>>[3]) => {
+      if (mode === "publish") throw failure;
+      return target.publish!(parent, name, (async function* () {
+        for await (const bytes of source) {
+          chunks++; assert.ok(bytes.length <= 16384);
+          if (mode === "cancel") controller.abort(failure);
+          yield bytes;
+        }
+      })(), options);
+    };
+    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
+  }});
+  const operation = runSofficeFileCli(["--convert-to", "odt", "/source.docx"], {filesystem, signal: controller.signal,
+    limits: mode === "input limit" ? {maxInputBytes: 10} : mode === "output limit" ? {maxOutputBytes: 100} : {},
+    stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(decode(bytes));}}
+  });
+  if (mode === "success") {
+    assert.equal((await operation).exitCode, 0);
+    assert.ok(chunks > 0);
+    assert.equal(inspect(await readFuseFile(fs, "/source.odt")).filter(node => node.localName === "note").length, 1);
+  } else {
+    await assert.rejects(operation, error => mode === "input limit" || mode === "output limit" ? error instanceof RangeError : error === failure);
+    assert.deepEqual(await readFuseFile(fs, "/source.odt"), saved);
+  }
+  assert.deepEqual(await readFuseFile(fs, "/source.docx"), source);
+  if (mode === "storage" || mode === "success") assert.ok(created > 0);
+  assert.equal(closed, created);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+});

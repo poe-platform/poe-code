@@ -5,10 +5,11 @@ import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import { docxCircleFont } from "./docx-circle-font.js";
 import { formatDocxCounter } from "./retained-docx-numbering.js";
 import type { DocxStoryLine, DocxStoryStyle } from "./docx-stories.js";
+import type { SofficeSnapshot } from "./retained-input.js";
 import { docxEmphasisMetrics, docxFontDescent, docxFontHeight, docxPosition } from "./docx-font-height.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 
-export type FootnoteLine = string | (DocxStoryLine<never> & {numbering?: {source: number; value: number; start: number}; fontStrike?: boolean; descent?: number; before?: number; after?: number; separatorHeight?: number; leading?: number});
+export type FootnoteLine = string | (DocxStoryLine<never> & {content?: {text: SofficeSnapshot; styles: SofficeSnapshot; paragraphs: SofficeSnapshot}; numbering?: {source: number; value: number; start: number}; fontStrike?: boolean; descent?: number; before?: number; after?: number; separatorHeight?: number; leading?: number});
 
 export type DocxNoteLabel = {text: string; fontFamily?: DocxFontFamily};
 

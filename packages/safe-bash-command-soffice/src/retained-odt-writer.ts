@@ -2,7 +2,8 @@ import {createZipCodec, type ZipSealedArchive} from "@poe-code/office-package";
 import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import {yieldTurn} from "safe-bash-contracts/yield";
 import {RetainedSpans} from "./retained-spans.js";
-import type {RetainedOfficeBlocks} from "./retained-office-blocks.js";
+import {RetainedOfficeBlocks} from "./retained-office-blocks.js";
+import type {FootnoteLine} from "./docx-footnotes.js";
 import type {RetainedTextBlocks, RetainedImage} from "./retained-blocks.js";
 import type {SofficeSnapshot} from "./retained-input.js";
 import type {DocxStories} from "./docx-stories.js";
@@ -47,9 +48,50 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     const position = image.pagePosition;
     await append(output, `<draw:frame draw:name="Image${index + 1}" text:anchor-type="${position ? "page" : "as-char"}" svg:width="${image.width}pt" svg:height="${image.height}pt"${position ? ` text:anchor-page-number="1" svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`);
   };
-  const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
+  const footnote = async (output: RetainedSpans, note: NonNullable<Exclude<FootnoteLine, string>["content"]>) => {
+    const blocks = new RetainedOfficeBlocks(storage, signal);
+    let start = 0, offset = 0, styleOffset = 0, paragraph = 0;
+    const emit = async (end: number) => {
+      const firstStyle = styleOffset;
+      while (styleOffset < note.styles.size) {
+        const bytes = await storage.read(note.styles.position + styleOffset, 8);
+        if (new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0) >= end) break;
+        styleOffset += 120;
+      }
+      await blocks.paragraph({position: note.text.position + start, size: end - start}, false,
+        {position: note.styles.position + firstStyle, size: styleOffset - firstStyle}, -start);
+      const bytes = await storage.read(note.paragraphs.position + paragraph * 104, 104), view = new DataView(bytes.buffer, bytes.byteOffset, 104);
+      const before = view.getFloat64(0), after = view.getFloat64(8), alignment = view.getFloat64(32);
+      const name = await style("paragraph", `<style:paragraph-properties fo:margin-top="${before ? (before - 1) / 20 : 0}pt" fo:margin-bottom="${after ? (after - 1) / 20 : 0}pt" fo:margin-left="${view.getFloat64(40)}pt" fo:text-indent="${view.getFloat64(48)}pt" fo:text-align="${alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "justify" : "left"}"/>`);
+      await append(output, `<text:p text:style-name="${name}">`);
+      await styledText(output, blocks.streamBlock(blocks.snapshot(), paragraph), blocks.styles(blocks.snapshot(), paragraph));
+      await append(output, "</text:p>");
+      paragraph++; start = end + 1;
+    };
+    for await (const bytes of read(note.text)) {
+      for (let index = 0; index < bytes.length; index++) if (bytes[index] === 30) await emit(offset + index);
+      offset += bytes.length;
+    }
+    if (start < note.text.size || !paragraph) await emit(note.text.size);
+  };
+  const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = []) => {
     const iterator = runs[Symbol.asyncIterator](), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+    const bodies = notes.flatMap(line => typeof line === "string" || !line.content ? [] : [line.content]);
+    let noteIndex = 0;
     let run = await iterator.next(), position = 0, opened = false, current: typeof run.value;
+    const close = async () => {
+      await append(output, text(decoder.decode()));
+      if (current?.footnoteReference) {
+        await append(output, "</text:note-citation><text:note-body>");
+        const note = bodies[noteIndex++];
+        if (!note) throw new Error("Missing retained DOCX footnote body");
+        await footnote(output, note);
+        await append(output, "</text:note-body></text:note>");
+      }
+      if (opened) await append(output, "</text:span>");
+      if (current?.uri) await append(output, "</text:a>");
+      opened = false;
+    };
     try {
       for await (const bytes of source) {
         let offset = 0;
@@ -57,18 +99,28 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           while (!run.done && run.value.start + run.value.length <= position) run = await iterator.next();
           const active = !run.done && run.value.start <= position ? run.value : undefined;
           if (active !== current) {
-            await append(output, text(decoder.decode()));
-            if (opened) await append(output, "</text:span>");
-            opened = false; current = active;
+            await close();
+            current = active;
+            if (active?.uri) {
+              await append(output, '<text:a xlink:type="simple" xlink:href="');
+              const uriDecoder = new TextDecoder("utf-8", {ignoreBOM: true});
+              for await (const bytes of read(active.uri)) {
+                await append(output, escape(uriDecoder.decode(bytes, {stream: true})));
+                await yieldTurn(signal);
+              }
+              await append(output, `${escape(uriDecoder.decode())}">`);
+            }
             if (active) {
+              const size = active.footnoteReference ? active.citationSize ?? active.size : active.size;
               const properties = `fo:font-weight="${active.bold ? "bold" : "normal"}" fo:font-style="${active.italic ? "italic" : "normal"}"` +
                 (active.fontFamily ? ` fo:font-family="${escape(active.sourceFontFamily ?? (active.fontFamily === "Courier" ? "Liberation Mono" : active.fontFamily === "Times-Roman" ? "Liberation Serif" : active.fontFamily === "Helvetica" ? "Liberation Sans" : active.fontFamily))}"` : "") +
-                (active.size ? ` fo:font-size="${active.size}pt"` : "") + (active.color ? ` fo:color="#${active.color}"` : "") +
+                (size ? ` fo:font-size="${size}pt"` : "") + (active.color ? ` fo:color="#${active.color}"` : "") +
                 (active.highlight ? ' fo:background-color="#FFFF00"' : "") + (active.underline ? ` style:text-underline-style="solid" style:text-underline-type="${active.underline === 2 ? "double" : "single"}"` : "") +
                 (active.strike ? ' style:text-line-through-style="solid"' : "") + (active.smallCaps ? ' fo:font-variant="small-caps"' : "") +
                 (active.verticalAlign ? ` style:text-position="${active.verticalAlign === "superscript" ? "super" : "sub"} 58%"` : "");
               const name = await style("text", `<style:text-properties ${properties}/>`);
               await append(output, `<text:span text:style-name="${name}">`); opened = true;
+              if (active.footnoteReference) await append(output, `<text:note text:id="Footnote${++serial}" text:note-class="footnote"><text:note-citation>`);
             }
           }
           const count = Math.min(bytes.length - offset, (active ? active.start + active.length : !run.done ? run.value.start : Infinity) - position);
@@ -77,8 +129,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         }
         await yieldTurn(signal);
       }
-      await append(output, text(decoder.decode()));
-      if (opened) await append(output, "</text:span>");
+      await close();
     } finally { await iterator.return?.(); }
   };
   const story = async (parts: DocxStories<SofficeSnapshot>["header"]) => {
@@ -166,7 +217,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const heading = await document.isHeading(snapshot, block), tag = heading ? "text:h" : "text:p";
       await append(body, `<${tag} text:style-name="${paragraphStyle}"${heading ? ' text:outline-level="1"' : ""}>`);
       if (image) await picture(body, image);
-      else if (!pageBreak) await styledText(body, document.streamBlock(snapshot, block), document.styles(snapshot, block));
+      else if (!pageBreak) await styledText(body, document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block));
       await append(body, `</${tag}>`);
     }
     await yieldTurn(signal);

@@ -83,7 +83,7 @@
     "temporal-polyfill": "1.0.4",
     "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.1",
     "memfs": "4.56.10",
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.100.tgz"
   },
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && node scripts/numberformat-data.mjs && rm -rf dist && tsc && node scripts/numberformat-data.mjs --copy && node ../../scripts/set-bin-executable.mjs",

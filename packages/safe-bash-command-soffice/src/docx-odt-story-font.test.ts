@@ -23,33 +23,38 @@ function inspect(output: Uint8Array) {
     assert.ok(style);
     const properties = style.children.find(node => node.localName === "text-properties");
     assert.ok(properties);
-    return {text: text(span), family: attr(properties, "font-family"), underline: attr(properties, "text-underline-style"), strike: attr(properties, "text-line-through-style"), italic: attr(properties, "font-style"), bold: attr(properties, "font-weight"), color: attr(properties, "color")};
+    return {text: text(span), family: attr(properties, "font-family"), size: attr(properties, "font-size"), underline: attr(properties, "text-underline-style"), strike: attr(properties, "text-line-through-style"), italic: attr(properties, "font-style"), bold: attr(properties, "font-weight"), color: attr(properties, "color")};
   });
   return {styles, content, runs};
 }
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM reread of these inputs:
-// Courier New header and footer both reopen as LiberationMono at 11pt.
-for (const kind of ["header", "footer"] as const) it(`preserves supplied Courier New ${kind} in ODT`, async () => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-font/${kind}.docx`, import.meta.url)));
+// Courier New header/footer reopen as LiberationMono at 11pt; size fixtures at 18pt.
+for (const property of ["font", "size"] as const) for (const kind of ["header", "footer"] as const) it(`preserves supplied ${kind} ${property} in ODT`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-${property}/${kind}.docx`, import.meta.url)));
   const original = input.slice(), files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(input, original);
   const {styles, content, runs} = inspect(files.get("/source.odt")!);
   const story = styles.find(node => node.localName === kind)!;
-  assert.deepEqual(runs([...elements(story)]).map(run => [run.text, run.family]), [["Story Ab12", "Courier New"]]);
+  assert.deepEqual(runs([...elements(story)]).map(run => [run.text, property === "font" ? run.family : run.size]), [["Story Ab12", property === "font" ? "Courier New" : "18pt"]]);
   assert.equal(content.filter(node => node.localName === "p").map(text).join(""), "BODY marker");
 });
 
 const cases = [
-  ["Plain", "", undefined],
-  ["Mono", '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>', "Courier New"],
-  ["Sans", '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>', "Arial"],
-  ["Serif", '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/>', "Times New Roman"],
-  ["Inherited", '<w:rStyle w:val="Mono"/>', "Courier New"],
-  ["Reset", '<w:rStyle w:val="Mono"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>', "Arial"],
-  ["After", "", undefined]
+  ["Plain", "", undefined, undefined],
+  ["Mono", '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>', "Courier New", undefined],
+  ["Sans", '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>', "Arial", undefined],
+  ["Serif", '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/>', "Times New Roman", undefined],
+  ["Inherited", '<w:rStyle w:val="Mono"/>', "Courier New", undefined],
+  ["Reset", '<w:rStyle w:val="Mono"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>', "Arial", undefined],
+  ["Large", '<w:sz w:val="36"/>', undefined, "18pt"],
+  ["Normal", '<w:sz w:val="22"/>', undefined, "11pt"],
+  ["Small", '<w:sz w:val="17"/>', undefined, "8.5pt"],
+  ["InheritedSize", '<w:rStyle w:val="Large"/>', undefined, "18pt"],
+  ["ResetSize", '<w:rStyle w:val="Large"/><w:sz w:val="22"/>', undefined, "11pt"],
+  ["After", "", undefined, undefined]
 ] as const;
 function mixedInput() {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
@@ -57,14 +62,14 @@ function mixedInput() {
   const fields = '<w:p><w:fldSimple w:instr="PAGE"><w:r><w:t>99</w:t></w:r></w:fldSimple><w:fldSimple w:instr="NUMPAGES"><w:r><w:t>99</w:t></w:r></w:fldSimple></w:p>';
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:rPr><w:i/><w:b/><w:color w:val="654321"/></w:rPr><w:t>Body</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="header"/><w:footerReference w:type="default" r:id="footer"/></w:sectPr></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="character" w:styleId="Mono"><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/></w:rPr></w:style></w:styles>`),
+    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="character" w:styleId="Mono"><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/></w:rPr></w:style><w:style w:type="character" w:styleId="Large"><w:rPr><w:sz w:val="36"/></w:rPr></w:style></w:styles>`),
     "word/_rels/document.xml.rels": encode(`<Relationships>${["header", "footer"].map(kind => `<Relationship Id="${kind}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="${kind}.xml"/>`).join("")}</Relationships>`),
     "word/header.xml": encode(`<w:hdr ${ns}>${paragraph}${fields}</w:hdr>`),
     "word/footer.xml": encode(`<w:ftr ${ns}>${paragraph}${fields}</w:ftr>`)
   });
 }
 
-for (const route of ["async", "file", "command"] as const) it(`preserves mixed header/footer fonts and fields through ${route}`, async () => {
+for (const route of ["async", "file", "command"] as const) it(`preserves mixed header/footer fonts, sizes and fields through ${route}`, async () => {
   const input = mixedInput(), original = input.slice(), fs = createMemoryFuseFileSystem();
   let chunks = 0;
   const filesystem = new Proxy(fs, {get(target, key) {
@@ -97,12 +102,12 @@ for (const route of ["async", "file", "command"] as const) it(`preserves mixed h
     for (const kind of ["header", "footer"]) {
       const story = [...elements(styles.find(node => node.localName === kind)!)];
       assert.deepEqual(runs(story).flatMap(run => Array.from(run.text, character => ({...run, text: character}))),
-        cases.flatMap(([text, , family]) => Array.from(text, character => ({text: character, family, underline: "solid", strike: "solid", italic: "italic", bold: "bold", color: "#123456"}))));
+        cases.flatMap(([text, , family, size]) => Array.from(text, character => ({text: character, family, size, underline: "solid", strike: "solid", italic: "italic", bold: "bold", color: "#123456"}))));
       assert.deepEqual(story.filter(node => node.localName === "p" && text(node)).map(text), [cases.map(([text]) => text).join(""), "11"]);
       assert.equal(story.filter(node => node.localName === "page-number").length, 1);
       assert.equal(story.filter(node => node.localName === "page-count").length, 1);
     }
-    assert.deepEqual(runs(content), [{text: "Body", family: undefined, underline: undefined, strike: undefined, italic: "italic", bold: "bold", color: "#654321"}]);
+    assert.deepEqual(runs(content), [{text: "Body", family: undefined, size: undefined, underline: undefined, strike: undefined, italic: "italic", bold: "bold", color: "#654321"}]);
   } finally {await fs.destroy();}
 });
 

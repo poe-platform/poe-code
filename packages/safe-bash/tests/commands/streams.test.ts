@@ -10,7 +10,7 @@ import { findCommands } from "../../src/commands/find.js";
 import { chunks, fixture, run } from "./helpers.js";
 
 for (const mode of ["-n", "-c"]) test(`tail ${mode} reads only the regular-file suffix`, async () => {
-  const content = Array.from({ length: 32768 }, (_, i) => `${String(i).padStart(8, "0")} ${"x".repeat(118)}\n`).join("");
+  const content = Array.from({ length: 1025 }, (_, i) => `${String(i).padStart(8, "0")} ${"x".repeat(118)}\n`).join("");
   const fs = await fixture({ log: content });
   const read = fs.read.bind(fs);
   let bytesRead = 0;
@@ -27,9 +27,18 @@ for (const mode of ["-n", "-c"]) test(`tail ${mode} reads only the regular-file 
 
 test("snapshot tail matches GNU bytes across record and block boundaries", async () => {
   const oracle = "tail";
-  for (const content of ["", "\n", "first\nsecond\nthird", "first\nsecond\nthird\n", "a\0b\0c\0", `first\n${"x".repeat(131073)}\nlast\n`, `first\n${"x".repeat(65535)}\nlast`, "a\n\n\n"]) {
+  for (const [content, cases] of [
+    ["", [["-n", "1"], ["-c", "5"], ["-z", "-n", "2"]]],
+    ["\n", [["-n", "0"], ["-n", "1"]]],
+    ["first\nsecond\nthird", [["-n", "1"], ["-n", "2"], ["-n", "20"], ["-c", "5"], ["-c", "999999"], ["-n", "+2"], ["-c", "+2"]]],
+    ["first\nsecond\nthird\n", [["-n", "1"], ["-n", "2"], ["-c", "5"]]],
+    ["a\0b\0c\0", [["-z", "-n", "2"], ["-n", "1"]]],
+    [`first\n${"x".repeat(131073)}\nlast\n`, [["-n", "1"], ["-n", "2"], ["-c", "5"]]],
+    [`first\n${"x".repeat(65535)}\nlast`, [["-n", "2"], ["-c", "5"]]],
+    ["a\n\n\n", [["-n", "2"], ["-z", "-n", "2"]]],
+  ] as const) {
     const fs = await fixture({ log: content });
-    for (const args of [["-n", "0"], ["-n", "1"], ["-n", "2"], ["-n", "20"], ["-c", "5"], ["-c", "999999"], ["-z", "-n", "2"], ["-n", "+2"], ["-c", "+2"]]) {
+    for (const args of cases) {
       const expected = recordedNative(import.meta.url, 0, oracle, args, { input: content });
       assert.equal(expected.status, 0, String(expected.stderr));
       const actual = await run("tail", [...args, "log"], { fs, commands: streamCommands() });

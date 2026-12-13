@@ -145,7 +145,7 @@ function unescapeXml(str: string): string {
     .replace(/&amp;/g, "&");
 }
 
-function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: ReadonlyMap<number, number>): { renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: DocxPageBorders | undefined } {
+function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: ReadonlyMap<number, number>): { renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
   const entries = readZipArchiveEntries(zipBytes);
   const docXmlBytes = entries.get("word/document.xml");
   if (!docXmlBytes) throw new Error("Invalid Word package: missing word/document.xml");
@@ -276,22 +276,29 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
   const width = docxPageDimension(size && attribute(size, "w"), 612);
   const height = docxPageDimension(size && attribute(size, "h"), 792);
   const stories = pdf ? parseDocxStories(root, entries, width, height) : undefined;
-  let pageBorders: DocxPageBorders | undefined;
-  if (pdf) for (const border of pptxElements(root, "pgBorders")) {
-    if (pageBorders || [...pptxElements(root, "sectPr")].length !== 1) throw new Error("Unsupported DOCX page borders in multiple sections");
-    pageBorders = {offsetFrom: validateDocxPageBorders(attribute(border, "offsetFrom"), attribute(border, "display"))};
-    for (const edge of docxPageEdges) {
-      const sides = border.children.filter(child => child.localName === edge);
-      if (sides.length > 1) throw new Error("Invalid duplicate DOCX page border");
-      const side = sides[0];
-      if (!side) continue;
-      const paint = docxPageBorder(attribute(side, "val"), attribute(side, "sz"), attribute(side, "color"), attribute(side, "space"), attribute(side, "shadow"));
-      if (paint) pageBorders[edge] = paint;
+  const sections = [...pptxElements(root, "sectPr")];
+  const pageBorders: (DocxPageBorders | undefined)[] = [];
+  if (pdf) {
+    if (sections.length > 1 && sections.some(section => section.children.some(child => child.localName === "pgBorders")) && sections.some(section => {
+      const type = section.children.find(child => child.localName === "type");
+      return type && ![undefined, "nextPage"].includes(attribute(type, "val"));
+    })) throw new Error("Unsupported DOCX page borders: sections must use nextPage");
+    for (const [index, section] of sections.entries()) for (const border of section.children.filter(child => child.localName === "pgBorders")) {
+      if (pageBorders[index]) throw new Error("Invalid duplicate DOCX page borders");
+      const borders: DocxPageBorders = {offsetFrom: validateDocxPageBorders(attribute(border, "offsetFrom"), attribute(border, "display"))};
+      for (const edge of docxPageEdges) {
+        const sides = border.children.filter(child => child.localName === edge);
+        if (sides.length > 1) throw new Error("Invalid duplicate DOCX page border");
+        const side = sides[0];
+        if (!side) continue;
+        const paint = docxPageBorder(attribute(side, "val"), attribute(side, "sz"), attribute(side, "color"), attribute(side, "space"), attribute(side, "shadow"));
+        if (paint) borders[edge] = paint;
+      }
+      pageBorders[index] = borders;
     }
   }
   let contentWidth = docxStoryLayout(width, height, stories?.[0]).contentWidth;
   const endnotes: DocBlock[] = [], sectionEndnotes: DocBlock[] = [];
-  const sections = [...pptxElements(root, "sectPr")];
   let sectionIndex = 0;
   const endnotePosition = (owner: XmlElement | undefined) => owner?.children.find(child => child.localName === "endnotePr")?.children.find(child => child.localName === "pos");
   const defaultEndnotePosition = settingsRoot && endnotePosition(settingsRoot);
@@ -1279,7 +1286,7 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
   return slides;
 }
 
-function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, tagged = false, skipEmptyPages = true, twipSpacing = false, renumberFootnotes}: {renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: DocxPageBorders | undefined; tagged?: boolean; skipEmptyPages?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
+function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, tagged = false, skipEmptyPages = true, twipSpacing = false, renumberFootnotes}: {renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined; tagged?: boolean; skipEmptyPages?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
   const embeddedFonts = new Map<Uint8Array, ReturnType<typeof doc.embedFont>>();
   let cjkFont: ReturnType<typeof doc.embedFont> | undefined;
@@ -1329,18 +1336,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const page = doc.addPage([width, height]);
     if (pageBackground) page.drawRect({x: 0, y: 0, width, height,
       fill: rgb(Number.parseInt(pageBackground.slice(0, 2), 16) / 255, Number.parseInt(pageBackground.slice(2, 4), 16) / 255, Number.parseInt(pageBackground.slice(4, 6), 16) / 255)});
-    for (const line of docxPageBorderPaint(pageBorders, width, height, currentSize.margins ?? stories?.margins)) {
-      if (line.fill) { page.drawRect(line); continue; }
-      const content = page.getContentAst();
-      content.push({kind: "graphics-group", ops: [
-        {kind: "state-op", operator: "RG", operands: [line.stroke.r, line.stroke.g, line.stroke.b].map(value => cosNumber(value))},
-        {kind: "state-op", operator: "w", operands: [cosNumber(line.strokeWidth)]},
-        {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
-        {kind: "state-op", operator: "d", operands: [{kind: "array", items: line.dashArray.map(value => cosNumber(value))}, cosNumber(0)]},
-        {kind: "path-op", paint: "S", segments: [{kind: "move", x: line.x1, y: line.y1}, {kind: "line", x: line.x2, y: line.y2}]}
-      ]});
-      page.setContentAst(content);
-    }
     return page;
   };
   let page = addPage();
@@ -2943,11 +2938,23 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     if (after.top < before.top || after.bottom > before.bottom)
       return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
   }
-  if (stories) for (let index = 0; index < doc.pageCount; index++) {
+  if (stories || pageBorders?.length) for (let index = 0; index < doc.pageCount; index++) {
     if (!sectionPages[index]) continue;
     yield;
     const page = doc.getPage(index);
     const stories = storySections?.[pageSections[index]!];
+    for (const line of docxPageBorderPaint(pageBorders?.[pageSections[index]!], page.width, page.height, pageMargins[index] ?? stories?.margins)) {
+      if (line.fill) { page.drawRect(line); continue; }
+      const content = page.getContentAst();
+      content.push({kind: "graphics-group", ops: [
+        {kind: "state-op", operator: "RG", operands: [line.stroke.r, line.stroke.g, line.stroke.b].map(value => cosNumber(value))},
+        {kind: "state-op", operator: "w", operands: [cosNumber(line.strokeWidth)]},
+        {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
+        {kind: "state-op", operator: "d", operands: [{kind: "array", items: line.dashArray.map(value => cosNumber(value))}, cosNumber(0)]},
+        {kind: "path-op", paint: "S", segments: [{kind: "move", x: line.x1, y: line.y1}, {kind: "line", x: line.x2, y: line.y2}]}
+      ]});
+      page.setContentAst(content);
+    }
     const finalLayout = docxStoryLayout(page.width, page.height, stories, index + 1, doc.pageCount, pageNumbers[index]!, pageMargins[index], sectionPages[index], pageNumberFormats[index]);
     for (const kind of ["header", "footer"] as const) {
       let top = kind === "header" ? finalLayout.headerY : finalLayout.footerY;

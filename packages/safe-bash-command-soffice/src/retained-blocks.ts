@@ -43,6 +43,7 @@ export interface RetainedTextBlocks {
   readonly stories?: DocxStories<{position: number; size: number}> | undefined;
   sectionStories?(index: number): Promise<DocxStories<{position: number; size: number}> | undefined>;
   pageBorders?: DocxPageBorders;
+  sectionPageBorders?(index: number): Promise<DocxPageBorders | undefined>;
   readonly doNotExpandShiftReturn?: boolean;
   readonly justifyLinesWithShrinking?: boolean;
   readonly defaultTabStop?: number;

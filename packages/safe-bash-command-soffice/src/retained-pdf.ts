@@ -100,6 +100,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let pageNumberFormat = initialPageNumberFormat;
   let sectionIndex = initialSize.sectionIndex ?? 0, sectionStart = 1;
   let stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
+  let pageBorders = await text.sectionPageBorders?.(sectionIndex) ?? text.pageBorders;
   let pageNumber = initialPageNumber, lineNumber = 0;
   let hasPageFields = false;
   let page = 1, layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins, 1, pageNumberFormat, signal);
@@ -259,7 +260,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (pdf.tags) await pdf.append(pdf.tags.end());
     await finishColumnSeparators();
     await finishColumnNotes();
-    for (const line of docxPageBorderPaint(text.pageBorders, width, height, currentSize.margins ?? stories?.margins)) {
+    for (const line of docxPageBorderPaint(pageBorders, width, height, currentSize.margins ?? stories?.margins)) {
       signal.throwIfAborted();
       if (line.fill) {
         await pdf.append(`q\n0 0 0 rg\n${line.x} ${line.y} ${line.width} ${line.height} re f\nQ\n`);
@@ -287,6 +288,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   for (const measuring of text.hasKeepNext || text.hasKeepLines || text.hasAlignedTextFrames ? [true, false] : [false]) {
   sectionIndex = initialSize.sectionIndex ?? 0; sectionStart = 1;
   stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
+  pageBorders = await text.sectionPageBorders?.(sectionIndex) ?? text.pageBorders;
   currentSize = initialSize;
   ({width, height} = initialSize);
   pageBlock = 0;
@@ -334,6 +336,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (!measuring && !atTop) { await finishColumnNotes(); await finishColumnSeparators(); }
       sectionIndex = dimensions.sectionIndex ?? 0; sectionStart = page;
       stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
+      pageBorders = await text.sectionPageBorders?.(sectionIndex) ?? text.pageBorders;
       layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, 1, pageNumberFormat, signal);
       ({contentWidth, left} = layout);
       y = atTop || measuring ? layout.top : bottom;

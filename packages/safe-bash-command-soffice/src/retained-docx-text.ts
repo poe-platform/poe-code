@@ -15,7 +15,7 @@ import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { retainDocxCell } from "./retained-docx-cell.js";
 import { DocxBodyFields, docxPageField } from "./docx-body-fields.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
-import { docxPageEdges, docxPageBorder, validateDocxPageBorders } from "./docx-page-borders.js";
+import { docxPageEdges, docxPageBorder, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxTableBorder, resolveDocxTableBorder, type DocxTableBorders } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
@@ -777,9 +777,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         documentBlocks.pageBackground = docxPageBackground(await value(xml, background, "color"));
         break;
       }
-      let sectionCount = 0, hasStories = false, hasMargins = false, hasColumns = false;
+      let sectionCount = 0, hasStories = false, hasMargins = false, hasColumns = false, hasBorders = false, hasOtherSectionType = false;
       for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
         sectionCount++;
+        for await (const ignoredBorder of xml.elements(section.open + 1, section.end, ["pgBorders"], true)) { hasBorders = true; break; }
+        for await (const type of xml.elements(section.open + 1, section.end, ["type"], true)) {
+          if (![undefined, "nextPage"].includes(await value(xml, type, "val"))) hasOtherSectionType = true;
+        }
         let margins = 0;
         for await (const ignoredMargin of xml.elements(section.open + 1, section.end, ["pgMar"], true)) {
           if (++margins > 1) throw new Error("Invalid duplicate DOCX page margins");
@@ -795,20 +799,26 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           hasColumns ||= gap !== undefined;
         }
       }
+      if (hasBorders && sectionCount > 1 && hasOtherSectionType)
+        throw new Error("Unsupported DOCX page borders: sections must use nextPage");
+      let borderIndex = 0;
       for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
+        let pageBorders: DocxPageBorders | undefined;
         for await (const border of xml.elements(section.open + 1, section.end, ["pgBorders"], true)) {
-          if (documentBlocks.pageBorders || sectionCount !== 1) throw new Error("Unsupported DOCX page borders in multiple sections");
-          documentBlocks.pageBorders = {offsetFrom: validateDocxPageBorders(await value(xml, border, "offsetFrom"), await value(xml, border, "display"))};
+          if (pageBorders) throw new Error("Invalid duplicate DOCX page borders");
+          pageBorders = {offsetFrom: validateDocxPageBorders(await value(xml, border, "offsetFrom"), await value(xml, border, "display"))};
           for (const edge of docxPageEdges) {
             let seen = false;
             for await (const side of xml.elements(border.open + 1, border.end, [edge], true)) {
               if (seen) throw new Error("Invalid duplicate DOCX page border");
               seen = true;
               const paint = docxPageBorder(await value(xml, side, "val"), await value(xml, side, "sz"), await value(xml, side, "color"), await value(xml, side, "space"), await value(xml, side, "shadow"));
-              if (paint) documentBlocks.pageBorders[edge] = paint;
+              if (paint) pageBorders[edge] = paint;
             }
           }
         }
+        if (pageBorders) await documentBlocks.setSectionPageBorders(borderIndex, pageBorders);
+        borderIndex++;
       }
       let hasExplicitColumns = false, sectionBidi = -1;
       if (hasStories || hasMargins || hasColumns) {

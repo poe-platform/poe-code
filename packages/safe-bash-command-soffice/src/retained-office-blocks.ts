@@ -58,6 +58,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly pageNumberStarts: IntegerTable;
   private readonly pageSizes: IntegerTable;
   private readonly storySections: IntegerTable;
+  private readonly borderSections: IntegerTable;
   private readonly blocks: IntegerTable;
   private readonly odtLists: IntegerTable;
   private readonly outlines: IntegerTable;
@@ -125,6 +126,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.slideBackgrounds = new IntegerTable(storage);
     this.notesPageSizes = new IntegerTable(storage);
     this.storySections = new IntegerTable(storage);
+    this.borderSections = new IntegerTable(storage);
     this.pageNumberStarts = new IntegerTable(storage);
     this.pageNumberFormats = new IntegerTable(storage);
     this.tableWidths = new IntegerTable(storage);
@@ -639,6 +641,18 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       await this.tableWidths.set(BigInt(this.count), BigInt(position) + 1n);
     }
     if (preserveEmpty || rows > 0) await this.record(2, this.tableFirst, rows, Math.max(1, this.columns));
+  }
+  async setSectionPageBorders(index: number, borders: DocxPageBorders): Promise<void> {
+    const bytes = new TextEncoder().encode(JSON.stringify(borders));
+    const position = await this.storage.append(bytes);
+    await this.borderSections.set(BigInt(index * 2), BigInt(position));
+    await this.borderSections.set(BigInt(index * 2 + 1), BigInt(bytes.length));
+  }
+  async sectionPageBorders(index: number): Promise<DocxPageBorders | undefined> {
+    const size = Number(await this.borderSections.get(BigInt(index * 2 + 1)));
+    if (!size) return undefined;
+    const position = Number(await this.borderSections.get(BigInt(index * 2)));
+    return JSON.parse(new TextDecoder().decode(await this.storage.read(position, size)));
   }
   async setSectionStories(index: number, stories: DocxStories<SofficeSnapshot>): Promise<void> {
     const bytes = new TextEncoder().encode(JSON.stringify(stories)), position = this.storage.allocate(bytes.length);

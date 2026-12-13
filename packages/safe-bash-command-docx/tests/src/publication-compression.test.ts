@@ -80,10 +80,11 @@ it("compresses create and extract/pack output through quota-backed publication",
   expect(await command(fs, ["validate", "/packed.docx"])).toMatchObject({ exitCode: 0 });
 });
 
-it("keeps an expanded package larger than the attachment cap deliverable and preserves binary content", async () => {
-  const fs = filesystem();
+it("keeps an expanded package larger than the configured file cap deliverable and preserves binary content", async () => {
+  const fileCap = 64 * 1024;
+  const fs = filesystem(fileCap);
   const archive = await readArchive(await textFixture(paragraph("Coast")), context);
-  const media = new Uint8Array(attachmentCap + 1024);
+  const media = new Uint8Array(fileCap + 1024);
   for (let i = 0; i < media.length; i++) media[i] = i % 256;
   const members = archive.members.map(member => member.name === "[Content_Types].xml" ? {
     ...member, bytes: encoder.encode(new TextDecoder().decode(member.bytes).replace("</Types>", '<Default Extension="bin" ContentType="application/octet-stream"/></Types>'))
@@ -93,7 +94,7 @@ it("keeps an expanded package larger than the attachment cap deliverable and pre
   await writeFuseFile(fs, "/input.docx", source);
   expect(await command(fs, [...title, "-o", "/output.docx"])).toMatchObject({ exitCode: 0, stderr: "" });
   const output = await readFuseFile(fs, "/output.docx");
-  expect(output.length).toBeLessThan(attachmentCap);
+  expect(output.length).toBeLessThan(fileCap);
   expect(output.length).toBeLessThan(source.length * 3);
   const reopened = await readArchive(output, context);
   expect(Buffer.from(reopened.members.find(member => member.name === "word/media/payload.bin")!.bytes).equals(Buffer.from(media))).toBe(true);

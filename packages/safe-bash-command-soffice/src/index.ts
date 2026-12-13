@@ -599,6 +599,13 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         if (pdf && !cellDirections?.[rowIndex]?.[cellIndex]) vertical.top += rowTopBorders?.[rowIndex] ?? 0;
         return vertical;
       }));
+      if (pdf) for (const [index, row] of cellVerticals.entries()) {
+        const spacing = tableRows[index]?.children.find(child => child.localName === "trPr")?.children.find(child => child.localName === "tblCellSpacing")
+          ?? element.children.find(child => child.localName === "tblPr")?.children.find(child => child.localName === "tblCellSpacing");
+        if (Number(spacing && attribute(spacing, "w")) > 0) continue;
+        const top = row.reduce((maximum, cell) => Math.max(maximum, cell.top), 0);
+        for (const [column, cell] of row.entries()) if (!cellDirections?.[index]?.[column]) cell.top = top;
+      }
       const cellFills = pdf ? tableRows.map((row, rowIndex) => row.children.filter(child => child.localName === "tc").map((cell, cellIndex) => {
         const shading = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "shd");
         return shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),

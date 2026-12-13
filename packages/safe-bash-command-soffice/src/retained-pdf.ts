@@ -523,6 +523,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           let imageHeight = 0, previousText = 0;
           const vertical = await table.vertical?.(row, cell);
+          const sharedTop = await table.sharedTopMargin?.(row);
+          if (vertical && sharedTop !== undefined && !await table.direction?.(row, cell)) vertical.top = sharedTop;
           if (table.images) for await (const image of table.images(row, cell)) {
             imageHeight += image.height * Math.min(1, Math.max(1, cellWidth - 12) / image.width) + (image.textOffset > previousText ? 16 : 0);
             previousText = image.textOffset;
@@ -575,6 +577,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             available += Number(await rowHeights.get(BigInt(covered)));
           }
           const vertical = await table.vertical?.(row, cell);
+          const sharedTop = await table.sharedTopMargin?.(row);
+          if (vertical && sharedTop !== undefined && !await table.direction?.(row, cell)) vertical.top = sharedTop;
           const needed = Number(await cellHeights.get(BigInt(row * table.columns + cell))) + Math.ceil(((vertical?.top ?? 6) + (vertical?.bottom ?? 6)) * 1000);
           if (needed > available) {
             const last = BigInt(row + span - 1);
@@ -672,6 +676,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const cellTag = await pdf.tags?.structure("TD", rowTag, colSpan);
           const direction = await table.direction?.(row, cell);
           const vertical = await table.vertical?.(row, cell);
+          const sharedTop = await table.sharedTopMargin?.(row);
+          if (vertical && sharedTop !== undefined && !direction) vertical.top = sharedTop;
           let textAscent = 0, textDescent = 0;
           if (table.styles) for await (const style of table.styles(row, cell)) {
             signal.throwIfAborted();

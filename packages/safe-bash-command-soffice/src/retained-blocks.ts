@@ -109,6 +109,8 @@ export interface RetainedTable {
   direction?(row: number, column: number): Promise<"tbRl" | "btLr" | undefined>;
   fill?(row: number, column: number): Promise<string | undefined>;
   minimumRowHeight?(row: number): Promise<number>;
+  /** Collapsed-row content inset; authored cell margins remain unchanged. */
+  sharedTopMargin?(row: number): Promise<number | undefined>;
   exactRowHeight?(row: number): Promise<number | undefined>;
   isText?(row: number, column: number): Promise<boolean>;
   isNumeric?(row: number, column: number): Promise<boolean>;

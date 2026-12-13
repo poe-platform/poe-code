@@ -81,6 +81,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly tableIndents: IntegerTable;
   private readonly rows: IntegerTable;
   private readonly minimumRowHeights: IntegerTable;
+  private readonly sharedTopMargins: IntegerTable;
   private readonly tableBorders: IntegerTable;
   private readonly cells: IntegerTable;
   private readonly cellLayouts: IntegerTable;
@@ -101,6 +102,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private columns = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
     this.minimumRowHeights = new IntegerTable(storage);
+    this.sharedTopMargins = new IntegerTable(storage);
     this.textFrames = new IntegerTable(storage);
     this.odtLists = new IntegerTable(storage);
     this.directions = new IntegerTable(storage);
@@ -594,8 +596,9 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     if (direction) await this.cells.set(BigInt(this.cellCount * 8 + 7), direction === "tbRl" ? 1n : 2n);
     this.cellCount++;
   }
-  async endRow(count = this.cellCount - this.rowFirst, repeatHeader = false, exactHeight?: number, minimumHeight?: number): Promise<void> {
+  async endRow(count = this.cellCount - this.rowFirst, repeatHeader = false, exactHeight?: number, minimumHeight?: number, sharedTopMargin?: number): Promise<void> {
     if (!count) return;
+    if (sharedTopMargin !== undefined) await this.sharedTopMargins.set(BigInt(this.rowCount), BigInt(Math.round(sharedTopMargin * 1000)));
     if (minimumHeight) await this.minimumRowHeights.set(BigInt(this.rowCount), BigInt(Math.ceil(minimumHeight * 1000)));
     await this.rows.set(BigInt(this.rowCount * 4), BigInt(this.rowFirst));
     await this.rows.set(BigInt(this.rowCount * 4 + 1), BigInt(count));
@@ -713,7 +716,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const block = (snapshot.firstBlock + index) * 4;
     if (await this.blocks.get(BigInt(block)) !== 2n) return undefined;
     const first = Number(await this.blocks.get(BigInt(block + 1))), rows = Number(await this.blocks.get(BigInt(block + 2))), columns = Number(await this.blocks.get(BigInt(block + 3)));
-    const minimumRowHeights = this.minimumRowHeights;
+    const minimumRowHeights = this.minimumRowHeights, sharedTopMargins = this.sharedTopMargins;
     const cellRowSpans = this.cellRowSpans;
     const rowTable = this.rows, cellTable = this.cells, read = this.read.bind(this), readStyles = this.readStyles.bind(this), readComments = this.readComments.bind(this);
     let headerRows = 0;
@@ -826,6 +829,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const firstImage = Number(await cellImages.get(BigInt(cell * 2))), count = Number(await cellImages.get(BigInt(cell * 2 + 1)));
         for (let index = 0; index < count; index++) yield await readImage(firstImage + index);
+      },
+      async sharedTopMargin(row) {
+        const margin = await sharedTopMargins.get(BigInt(first + row));
+        return margin === undefined ? undefined : Number(margin) / 1000;
       },
       async minimumRowHeight(row) { return Number(await minimumRowHeights.get(BigInt(first + row)) ?? 0n) / 1000; },
       async exactRowHeight(row) {

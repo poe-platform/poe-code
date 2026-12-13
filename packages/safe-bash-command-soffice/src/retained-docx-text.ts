@@ -1699,9 +1699,18 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
           }
         }
+        let tableSpacing = 0;
+        for await (const properties of xml.elements(block.open + 1, block.end, ["tblPr", "tr"])) {
+          if (await xml.name(properties.name) === "tr") break;
+          for await (const spacing of xml.elements(properties.open + 1, properties.end, ["tblCellSpacing"], true))
+            tableSpacing = Number(await tableAttribute(spacing, "w"));
+        }
         let previousRow: OfficeElement | undefined;
         for await (const row of xml.elements(block.open + 1, block.end, ["tr"])) {
-          let rowTopBorder = 0;
+          let rowTopBorder = 0, rowTopMargin = 0, rowSpacing = tableSpacing;
+          for await (const properties of xml.elements(row.open + 1, row.end, ["trPr"], true))
+            for await (const spacing of xml.elements(properties.open + 1, properties.end, ["tblCellSpacing"], true))
+              rowSpacing = Number(await tableAttribute(spacing, "w"));
           if (documentBlocks) {
             const above = rowBorders(previousRow, "bottom");
             for await (const top of rowBorders(row, "top")) {
@@ -1808,6 +1817,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 return span;
               };
               if (!direction) vertical.top += rowTopBorder;
+              rowTopMargin = Math.max(rowTopMargin, vertical.top);
               const layout = direction ? undefined : await retainDocxCell(xml, cell, storage, signal, vertical, paragraphProperties?.alignments, retainParagraph, paragraphProperties?.indents);
               if (!layout) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"], true)) await retainParagraph(paragraph);
               await documentBlocks.setCellParagraphs(await paragraphs.finish());
@@ -1854,7 +1864,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 repeatHeader = !value || ["1", "true", "on"].includes(setting);
               }
             }
-            await documentBlocks.endRow(undefined, repeatHeader, exactHeight, minimumHeight);
+            await documentBlocks.endRow(undefined, repeatHeader, exactHeight, minimumHeight, rowSpacing > 0 ? undefined : rowTopMargin);
           }
           previousRow = row;
           if (markup && cells) await table.add(await literal(html ? "</tr>\n" : "</w:tr>"));

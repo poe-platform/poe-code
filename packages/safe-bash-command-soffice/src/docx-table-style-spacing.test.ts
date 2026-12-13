@@ -81,6 +81,8 @@ const regions = [
 ] as const;
 for (const route of ["command", "sync"] as const) {
   it(`resolves spacing inheritance, defaults and overrides before wrapping (${route})`, async () => {
+    const text = 'Mix Ab12 wraps across several lines';
+    const controls = new Map<number, ReturnType<typeof positions>>();
     for (const [options, value] of [
       [{}, 40], [{defaults: spacing(0)}, 0], [{derived: `<w:rPr>${spacing(-20)}</w:rPr>`}, -20],
       [{run: spacing(0)}, 0], [{run: spacing(-20)}, -20],
@@ -88,10 +90,13 @@ for (const route of ["command", "sync"] as const) {
       [{run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="character" w:styleId="C"><w:rPr>${spacing(0)}</w:rPr></w:style>`}, 0],
       [{paragraph: '<w:pStyle w:val="P"/>', run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="paragraph" w:styleId="P"><w:rPr>${spacing(0)}</w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:rPr>${spacing(-20)}</w:rPr></w:style>`}, -20]
     ] as const) {
-      const text = 'Mix Ab12 wraps across several lines';
       const actual = await convert(authored({...options, text}), route);
-      const expected = await convert(authored({base: '', text, directCells: Array(8).fill(value)}), route);
-      assert.deepEqual(positions(actual), positions(expected), JSON.stringify(options));
+      let expected = controls.get(value);
+      if (!expected) {
+        expected = positions(await convert(authored({base: '', text, directCells: Array(8).fill(value)}), route));
+        controls.set(value, expected);
+      }
+      assert.deepEqual(positions(actual), expected, JSON.stringify(options));
     }
   });
   it(`selects spacing across edges, bands and corners with zero resets (${route})`, async () => {

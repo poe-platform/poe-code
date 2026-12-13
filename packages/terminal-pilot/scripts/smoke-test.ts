@@ -26,7 +26,7 @@ try {
   let fixture = readFileSync(new URL("./fuse-consumer.mts", import.meta.url), "utf8");
   if (manifest.name === "terminal-pilot-mcp") {
     fixture += `\nimport { createTerminalPilotMCPGroup } from "terminal-pilot-mcp";
-const group = createTerminalPilotMCPGroup();
+export const group = createTerminalPilotMCPGroup();
 assert.ok(group.children.length > 0);
 assert.ok(group.children.every(command => command.scope?.includes("mcp")));
 `;
@@ -84,12 +84,32 @@ assert.ok(group.children.every(command => command.scope?.includes("mcp")));
     }
     writeFileSync(path.join(cwd, "fuse-consumer.mts"), fixture);
     writeFileSync(path.join(cwd, "tsconfig.json"), JSON.stringify({
-      compilerOptions: { module: "NodeNext", target: "ES2022", strict: true, noEmitOnError: true, types: ["node"] },
+      compilerOptions: {
+        module: "NodeNext", target: "ES2022", strict: true, noEmitOnError: true, types: ["node"],
+        declaration: true, declarationDir: "types"
+      },
       files: ["fuse-consumer.mts"]
+    }));
+    writeFileSync(path.join(cwd, "declaration-consumer.mts"), `
+import { fs, services, install, uninstall } from "./types/fuse-consumer.mjs";
+import { createMemoryFuseFileSystem, type FuseFileSystem } from "@poe-platform/safe-fs/core";
+import { defineGroup } from "toolcraft";
+const publicFs: FuseFileSystem = fs;
+const installer: typeof services = { terminalPilotInstaller: { fs: publicFs } };
+const roundTrip: typeof fs = createMemoryFuseFileSystem();
+defineGroup({ name: "installed", children: [install, uninstall] });
+${manifest.name === "terminal-pilot-mcp" ? `import { group } from "./types/fuse-consumer.mjs";
+defineGroup({ name: "mcp", children: [group] });` : ""}
+`);
+    writeFileSync(path.join(cwd, "tsconfig.declarations.json"), JSON.stringify({
+      compilerOptions: { module: "NodeNext", target: "ES2022", strict: true, noEmit: true, types: ["node"] },
+      files: ["declaration-consumer.mts"]
     }));
     const permissions = ["--permission", "--allow-fs-read=" + cwd];
     execFileSync(process.execPath, [...permissions, "--allow-fs-write=" + cwd,
       path.join(cwd, "node_modules/typescript/bin/tsc6"), "-p", "tsconfig.json"], execution);
+    execFileSync(process.execPath, [...permissions,
+      path.join(cwd, "node_modules/typescript/bin/tsc6"), "-p", "tsconfig.declarations.json"], execution);
     execFileSync(process.execPath, [...permissions, "--allow-addons",
       path.join(cwd, "node_modules", manifest.name, manifest.bin[manifest.name]), "--help"], execution);
     execFileSync(process.execPath, [...permissions, "--allow-addons", path.join(cwd, "fuse-consumer.mjs")], execution);

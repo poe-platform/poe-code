@@ -9,9 +9,10 @@ import { install, uninstall, type TerminalPilotCommandServices } from "terminal-
 const installerCommands = defineGroup({ name: "terminal-pilot", children: [install, uninstall] });
 assert.deepEqual(installerCommands.children.map(command => command.name), ["install", "uninstall"]);
 
-const fs = createMemoryFuseFileSystem();
+export { install, uninstall };
+export const fs = createMemoryFuseFileSystem();
 const handlerFs = createMemoryFs();
-const services: TerminalPilotCommandServices = {
+export const services: TerminalPilotCommandServices = {
   terminalPilotInstaller: { fs, cwd: "/project", homeDir: "/home/consumer" }
 };
 const context = {

@@ -224,6 +224,11 @@ strictly compiles a second consumer against those emitted declarations. It
 checks filesystem interchange with public SafeFS, Shell and SafeJS in both npm
 and Bun installations, with compiler reads confined to the installed consumer.
 
+TerminalPilot's smoke check also emits and consumes strict declarations in both
+installations. It checks public SafeFS interchange with the installer services
+and Toolcraft composition of exported commands, including the MCP group when
+checking a TerminalPilot MCP tarball. Compiler reads stay inside the consumer.
+
 The Toolcraft prepack build and recursive workspace packs retain the invoking
 Node/npm executables instead of resolving npm again through lifecycle `PATH`.
 The maintained Toolcraft smoke launchers use the same manager-selection helper

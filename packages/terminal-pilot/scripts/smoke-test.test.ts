@@ -33,7 +33,7 @@ beforeEach(() => {
           JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.43" })
       });
     }
-    if (args.includes("-p")) consumerDirs.push(options!.cwd);
+    if (args.at(-1) === "tsconfig.json") consumerDirs.push(options!.cwd);
     return "";
   });
 });
@@ -100,7 +100,10 @@ it("checks the MCP artifact with its published TerminalPilot dependency and publ
     if (args.includes("-p")) {
       const fixture = vol.readFileSync(path.join(options.cwd, "fuse-consumer.mts"), "utf8");
       expect(fixture).toContain('from "terminal-pilot-mcp"');
-      expect(fixture).toContain("createTerminalPilotMCPGroup()");
+      expect(fixture).toContain("export const group = createTerminalPilotMCPGroup()");
+      const consumer = vol.readFileSync(path.join(options.cwd, "declaration-consumer.mts"), "utf8");
+      expect(consumer).toContain('import { group } from "./types/fuse-consumer.mjs"');
+      expect(consumer).toContain('defineGroup({ name: "mcp", children: [group] })');
     }
     return execute(command, args, options);
   });
@@ -187,4 +190,49 @@ it("uses the inspected artifact's peers and anonymous public registry installs",
   await import("./smoke-test.js");
   expect(execFileSync.mock.calls.some(([, args]) => args[0] === "pack")).toBe(false);
   expect(vol.readFileSync(tarball, "utf8")).toBe("original tarball");
+});
+
+it("checks emitted installer declarations in both installed dependency trees", async () => {
+  const execute = execFileSync.getMockImplementation()!;
+  execFileSync.mockImplementation((command, args, options) => {
+    if (args.at(-1) === "tsconfig.json") {
+      const config = JSON.parse(String(vol.readFileSync(path.join(options.cwd, "tsconfig.json"))));
+      expect(config.compilerOptions).toMatchObject({ declaration: true, declarationDir: "types" });
+    }
+    if (args.at(-1) === "tsconfig.declarations.json") {
+      const config = JSON.parse(String(vol.readFileSync(path.join(options.cwd, "tsconfig.declarations.json"))));
+      expect(config.compilerOptions).toMatchObject({ strict: true, noEmit: true });
+      expect(config.compilerOptions.skipLibCheck).not.toBe(true);
+      const consumer = String(vol.readFileSync(path.join(options.cwd, config.files[0])));
+      expect(consumer).toContain('from "./types/fuse-consumer.mjs"');
+      expect(consumer).toContain('from "@poe-platform/safe-fs/core"');
+      expect(args).toContain("--allow-fs-read=" + options.cwd);
+      expect(args.some((arg: string) => arg.startsWith("--allow-fs-write"))).toBe(false);
+    }
+    return execute(command, args, options);
+  });
+  await import("./smoke-test.js");
+  expect(execFileSync.mock.calls.filter(([, args]) => args.at(-1) === "tsconfig.declarations.json"))
+    .toHaveLength(2);
+});
+
+it.each([
+  ["npm", "tsconfig.json"], ["npm", "tsconfig.declarations.json"],
+  ["bun", "tsconfig.json"], ["bun", "tsconfig.declarations.json"]
+])("rejects %s compiler failures in %s", async (installer, config) => {
+  const failure = new Error("installer declarations are incompatible with public SafeFS");
+  const execute = execFileSync.getMockImplementation()!;
+  let consumer = "";
+  execFileSync.mockImplementation((command, args, options) => {
+    if (args.at(-1) === config && path.basename(options.cwd) === installer) {
+      consumer = options.cwd;
+      throw failure;
+    }
+    return execute(command, args, options);
+  });
+  await expect(import("./smoke-test.js")).rejects.toBe(failure);
+  expect(consumer).not.toBe("");
+  expect(vol.existsSync(consumer)).toBe(false);
+  expect(execFileSync.mock.calls.some(([, args, options]) =>
+    options?.cwd === consumer && args.at(-1).endsWith("fuse-consumer.mjs"))).toBe(false);
 });

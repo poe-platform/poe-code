@@ -1,4 +1,3 @@
-import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { run } from "../../core.js";
 import { Budget } from "../budget.js";
@@ -15,10 +14,174 @@ const cursors = [["undefined", "undefined"], ["null", "object"], ["false", "bool
   ["{async valueOf(){seen.push('async');return 2},toString(){seen.push('string');return '2'}}", "object"],
   [throwingCursor, "object"]] as const;
 
-async function matchesNative(source: string) {
-  const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
-  expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
-}
+// Full observations recorded with Node.js 26.15.0; rows follow cursors above.
+const nonGlobalExecObservations = [
+  [ [ [ 'a' ], 0, 'aba' ], true, 'undefined', null, [] ],
+  [ [ [ 'a' ], 0, 'aba' ], true, 'object', null, [] ],
+  [ [ [ 'a' ], 0, 'aba' ], true, 'boolean', null, [] ],
+  [ [ [ 'a' ], 0, 'aba' ], true, 'boolean', null, [] ],
+  [ [ [ 'a' ], 0, 'aba' ], true, 'string', null, [] ],
+  [ [ [ 'a' ], 0, 'aba' ], true, 'object', null, [] ],
+  [ [ [ 'a' ], 0, 'aba' ], true, 'object', null, [] ],
+  [ [ [ 'a' ], 0, 'aba' ], true, 'object', null, [] ],
+  [ [ [ 'a' ], 0, 'aba' ], true, 'number', 'Infinity', [] ],
+  [ [ [ 'a' ], 0, 'aba' ], true, 'number', '-Infinity', [] ],
+  [ [ [ 'a' ], 0, 'aba' ], true, 'number', 'NaN', [] ],
+  [ [ [ 'a' ], 0, 'aba' ], true, 'number', '0', [] ],
+  [ [ [ 'a' ], 0, 'aba' ], true, 'number', '1.7', [] ],
+  [ [ [ 'a' ], 0, 'aba' ], true, 'object', null, [ 'value' ] ],
+  [ [ [ 'a' ], 0, 'aba' ], true, 'object', null, [ 'value', 'string' ] ],
+  [ [ [ 'a' ], 0, 'aba' ], true, 'object', null, [ 'inherited' ] ],
+  [ [ [ 'a' ], 0, 'aba' ], true, 'object', null, [ 'async', 'string' ] ],
+  [ true, true, undefined, [ 'throw' ] ]
+];
+
+const nonGlobalTestObservations = [
+  [ true, true, 'undefined', null, [] ],
+  [ true, true, 'object', null, [] ],
+  [ true, true, 'boolean', null, [] ],
+  [ true, true, 'boolean', null, [] ],
+  [ true, true, 'string', null, [] ],
+  [ true, true, 'object', null, [] ],
+  [ true, true, 'object', null, [] ],
+  [ true, true, 'object', null, [] ],
+  [ true, true, 'number', 'Infinity', [] ],
+  [ true, true, 'number', '-Infinity', [] ],
+  [ true, true, 'number', 'NaN', [] ],
+  [ true, true, 'number', '0', [] ],
+  [ true, true, 'number', '1.7', [] ],
+  [ true, true, 'object', null, [ 'value' ] ],
+  [ true, true, 'object', null, [ 'value', 'string' ] ],
+  [ true, true, 'object', null, [ 'inherited' ] ],
+  [ true, true, 'object', null, [ 'async', 'string' ] ],
+  [ true, true, undefined, [ 'throw' ] ]
+];
+
+const searchObservations = [
+  [ 0, true, 'undefined', null, [] ],
+  [ 0, true, 'object', null, [] ],
+  [ 0, true, 'boolean', null, [] ],
+  [ 0, true, 'boolean', null, [] ],
+  [ 0, true, 'string', null, [] ],
+  [ 0, true, 'object', null, [] ],
+  [ 0, true, 'object', null, [] ],
+  [ 0, true, 'object', null, [] ],
+  [ 0, true, 'number', 'Infinity', [] ],
+  [ 0, true, 'number', '-Infinity', [] ],
+  [ 0, true, 'number', 'NaN', [] ],
+  [ 0, true, 'number', '0', [] ],
+  [ 0, true, 'number', '1.7', [] ],
+  [ 0, true, 'object', null, [] ],
+  [ 0, true, 'object', null, [] ],
+  [ 0, true, 'object', null, [] ],
+  [ 0, true, 'object', null, [] ],
+  [ 0, true, 'object', null, [] ]
+];
+
+const nonGlobalReplaceObservations = [
+  [ 'Xba', true, 'undefined', null, [] ],
+  [ 'Xba', true, 'object', null, [] ],
+  [ 'Xba', true, 'boolean', null, [] ],
+  [ 'Xba', true, 'boolean', null, [] ],
+  [ 'Xba', true, 'string', null, [] ],
+  [ 'Xba', true, 'object', null, [] ],
+  [ 'Xba', true, 'object', null, [] ],
+  [ 'Xba', true, 'object', null, [] ],
+  [ 'Xba', true, 'number', 'Infinity', [] ],
+  [ 'Xba', true, 'number', '-Infinity', [] ],
+  [ 'Xba', true, 'number', 'NaN', [] ],
+  [ 'Xba', true, 'number', '0', [] ],
+  [ 'Xba', true, 'number', '1.7', [] ],
+  [ 'Xba', true, 'object', null, [ 'value' ] ],
+  [ 'Xba', true, 'object', null, [ 'value', 'string' ] ],
+  [ 'Xba', true, 'object', null, [ 'inherited' ] ],
+  [ 'Xba', true, 'object', null, [ 'async', 'string' ] ],
+  [ true, true, undefined, [ 'throw' ] ]
+];
+
+const splitObservations = [
+  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'undefined', null, [] ],
+  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'object', null, [] ],
+  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'boolean', null, [] ],
+  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'boolean', null, [] ],
+  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'string', null, [] ],
+  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'object', null, [] ],
+  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'object', null, [] ],
+  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'object', null, [] ],
+  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'number', 'Infinity', [] ],
+  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'number', '-Infinity', [] ],
+  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'number', 'NaN', [] ],
+  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'number', '0', [] ],
+  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'number', '1.7', [] ],
+  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'object', null, [] ],
+  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'object', null, [] ],
+  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'object', null, [] ],
+  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'object', null, [] ],
+  [ [ [ '', 'b', '' ], undefined, undefined ], true, 'object', null, [] ]
+];
+
+const globalExecObservations = [
+  [ [ [ 'a' ], 0, 'aba' ], false, 'number', '1', [] ],
+  [ [ [ 'a' ], 0, 'aba' ], false, 'number', '1', [] ],
+  [ [ [ 'a' ], 0, 'aba' ], false, 'number', '1', [] ],
+  [ [ [ 'a' ], 2, 'aba' ], false, 'number', '3', [] ],
+  [ [ [ 'a' ], 2, 'aba' ], false, 'number', '3', [] ],
+  [ [ [ 'a' ], 0, 'aba' ], false, 'number', '1', [] ],
+  [ [ [ 'a' ], 2, 'aba' ], false, 'number', '3', [] ],
+  [ [ [ 'a' ], 0, 'aba' ], false, 'number', '1', [] ],
+  [ null, false, 'number', '0', [] ],
+  [ [ [ 'a' ], 0, 'aba' ], false, 'number', '1', [] ],
+  [ [ [ 'a' ], 0, 'aba' ], false, 'number', '1', [] ],
+  [ [ [ 'a' ], 0, 'aba' ], false, 'number', '1', [] ],
+  [ [ [ 'a' ], 2, 'aba' ], false, 'number', '3', [] ],
+  [ [ [ 'a' ], 2, 'aba' ], false, 'number', '3', [ 'value' ] ],
+  [ [ [ 'a' ], 2, 'aba' ], false, 'number', '3', [ 'value', 'string' ] ],
+  [ [ [ 'a' ], 2, 'aba' ], false, 'number', '3', [ 'inherited' ] ],
+  [ [ [ 'a' ], 2, 'aba' ], false, 'number', '3', [ 'async', 'string' ] ],
+  [ true, true, undefined, [ 'throw' ] ]
+];
+
+const globalTestObservations = [
+  [ true, false, 'number', '1', [] ],
+  [ true, false, 'number', '1', [] ],
+  [ true, false, 'number', '1', [] ],
+  [ true, false, 'number', '3', [] ],
+  [ true, false, 'number', '3', [] ],
+  [ true, false, 'number', '1', [] ],
+  [ true, false, 'number', '3', [] ],
+  [ true, false, 'number', '1', [] ],
+  [ false, false, 'number', '0', [] ],
+  [ true, false, 'number', '1', [] ],
+  [ true, false, 'number', '1', [] ],
+  [ true, false, 'number', '1', [] ],
+  [ true, false, 'number', '3', [] ],
+  [ true, false, 'number', '3', [ 'value' ] ],
+  [ true, false, 'number', '3', [ 'value', 'string' ] ],
+  [ true, false, 'number', '3', [ 'inherited' ] ],
+  [ true, false, 'number', '3', [ 'async', 'string' ] ],
+  [ true, true, undefined, [ 'throw' ] ]
+];
+
+const matchAllObservations = [
+  [ [ [ [ [ 'a' ], 0 ], [ [ 'a' ], 2 ] ], undefined, undefined ], true, 'undefined', null, [] ],
+  [ [ [ [ [ 'a' ], 0 ], [ [ 'a' ], 2 ] ], undefined, undefined ], true, 'object', null, [] ],
+  [ [ [ [ [ 'a' ], 0 ], [ [ 'a' ], 2 ] ], undefined, undefined ], true, 'boolean', null, [] ],
+  [ [ [ [ [ 'a' ], 2 ] ], undefined, undefined ], true, 'boolean', null, [] ],
+  [ [ [ [ [ 'a' ], 2 ] ], undefined, undefined ], true, 'string', null, [] ],
+  [ [ [ [ [ 'a' ], 0 ], [ [ 'a' ], 2 ] ], undefined, undefined ], true, 'object', null, [] ],
+  [ [ [ [ [ 'a' ], 2 ] ], undefined, undefined ], true, 'object', null, [] ],
+  [ [ [ [ [ 'a' ], 0 ], [ [ 'a' ], 2 ] ], undefined, undefined ], true, 'object', null, [] ],
+  [ [ [], undefined, undefined ], true, 'number', 'Infinity', [] ],
+  [ [ [ [ [ 'a' ], 0 ], [ [ 'a' ], 2 ] ], undefined, undefined ], true, 'number', '-Infinity', [] ],
+  [ [ [ [ [ 'a' ], 0 ], [ [ 'a' ], 2 ] ], undefined, undefined ], true, 'number', 'NaN', [] ],
+  [ [ [ [ [ 'a' ], 0 ], [ [ 'a' ], 2 ] ], undefined, undefined ], true, 'number', '0', [] ],
+  [ [ [ [ [ 'a' ], 2 ] ], undefined, undefined ], true, 'number', '1.7', [] ],
+  [ [ [ [ [ 'a' ], 2 ] ], undefined, undefined ], true, 'object', null, [ 'value' ] ],
+  [ [ [ [ [ 'a' ], 2 ] ], undefined, undefined ], true, 'object', null, [ 'value', 'string' ] ],
+  [ [ [ [ [ 'a' ], 2 ] ], undefined, undefined ], true, 'object', null, [ 'inherited' ] ],
+  [ [ [ [ [ 'a' ], 2 ] ], undefined, undefined ], true, 'object', null, [ 'async', 'string' ] ],
+  [ true, true, undefined, [ 'throw' ] ]
+];
 
 describe("RegExp lastIndex storage", () => {
   it.each(cursors)("stores %s without coercion", async (cursor, storedType) => {
@@ -35,11 +198,18 @@ describe("RegExp lastIndex storage", () => {
 });
 
 for (const flags of ["", "g"]) {
-  const methods = flags === "g" ? ["exec", "test", "match", "search", "matchAll", "replace", "replaceAll", "split"]
-    : ["exec", "test", "match", "search", "replace", "split"];
-  describe.each(methods)(`RegExp /a/${flags} cursor during %s`, method => {
+  const methods = flags === "g" ? [
+    ["exec", globalExecObservations], ["test", globalTestObservations], ["match", []],
+    ["search", searchObservations], ["matchAll", matchAllObservations], ["replace", []],
+    ["replaceAll", []], ["split", splitObservations]
+  ] as const : [
+    ["exec", nonGlobalExecObservations], ["test", nonGlobalTestObservations], ["match", nonGlobalExecObservations],
+    ["search", searchObservations], ["replace", nonGlobalReplaceObservations], ["split", splitObservations]
+  ] as const;
+  describe.each(methods)(`RegExp /a/${flags} cursor during %s`, (method, observations) => {
     const resetsCursor = flags === "g" && ["match", "replace", "replaceAll"].includes(method);
-    it.each(resetsCursor ? ["-0", throwingCursor] : cursors.map(([cursor]) => cursor))("coerces %s at the native observation point", async cursor => {
+    it.each((resetsCursor ? ["-0", throwingCursor] : cursors.map(([cursor]) => cursor))
+      .map((cursor, index) => [cursor, observations[index]] as const))("coerces %s at the native observation point", async (cursor, observation) => {
       const operation = method === "exec" || method === "test" ? `regex.${method}('aba')`
         : method === "matchAll" ? "Array.from('aba'.matchAll(regex)).map(match=>[Array.from(match),match.index])"
         : `'aba'.${method}(regex${method === "replace" || method === "replaceAll" ? ",'X'" : ""})`;
@@ -54,7 +224,7 @@ for (const flags of ["", "g"]) {
           false, "number", "0", []];
         expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
       } else {
-        await matchesNative(source);
+        expect(await run(source)).toMatchObject({ ok: true, returnValue: observation });
       }
     });
   });

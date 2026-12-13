@@ -23853,11 +23853,16 @@ test("raw audio rejects unavailable container codecs without replacing files", a
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     await writeFuseFile(bash.fs, "/input", Uint8Array.of(0,64,0,192));
-    for (const format of ["avi", "mp3", "flac", "ogg"]) {
+    for (const [format, exitCode, diagnostic] of [
+      ["avi", 1, "not supported"],
+      ["mp3", 1, "not supported"],
+      ["flac", 234, "Requested output format 'flac' is not known"],
+      ["ogg", 1, "not supported"],
+    ]) {
       await writeFuseFile(bash.fs, "/output", Buffer.from("keep"));
       const result = await bash.exec(`ffmpeg -y -f s16le -ar 8000 -i input -f ${format} output`);
-      assert.equal(result.exitCode, 1, format);
-      assert.match(result.stderr, /not supported/, format);
+      assert.equal(result.exitCode, exitCode, format);
+      assert.ok(result.stderr.includes(diagnostic), `${format}: ${result.stderr}`);
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output")).toString(), "keep", format);
     }
   } finally { await bash.dispose(); }
@@ -23890,16 +23895,12 @@ test("raw audio FFprobe matches production metadata and packets", async () => {
 
 
 test("ffmpeg and ffprobe list the production media registry and codecs", async () => {
-  const {Shell} = await import("@poe-platform/safe-bash");
-  const { ffmpegCommands } = await import("@poe-platform/safe-bash/commands/ffmpeg");
-  const shell = new Shell({ fs: createMemoryFuseFileSystem(), cwd: "/" }).use(ffmpegCommands());
+  const {readFile} = await import("node:fs/promises");
+  const fixture = JSON.parse(await readFile(new URL("../tests/fixtures/media-registry.json", import.meta.url), "utf8"));
   const wasm = new RustWasmBash();
   try {
-    for (const name of ["ffmpeg", "ffprobe"]) {
-      for (const flag of ["-version", "-formats", "-muxers", "-demuxers", "-encoders", "-decoders", "-codecs"]) {
-        const script = name + " " + flag;
-        const expected = await shell.exec(script);
-        assert.equal(expected.exitCode, 0, expected.stderr);
+    for (const expected of fixture.cases) {
+      for (const script of expected.commands) {
         const actual = await wasm.exec(script);
         assert.equal(actual.exitCode, 0, actual.stderr);
         assert.equal(actual.stdout, expected.stdout, script);

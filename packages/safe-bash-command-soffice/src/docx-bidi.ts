@@ -14,6 +14,7 @@ const bidi = (createBidi as unknown as () => Bidi)();
 type Style = ReturnType<NonNullable<RetainedTextBlocks["styles"]>> extends AsyncIterable<infer T> ? T : never;
 const metrics = new Map<ParsedTrueTypeFont, Font>();
 const isComplexScript = (cp: number) => cp >= 0x590 && cp <= 0x5ff || cp >= 0x600 && cp <= 0x6ff || cp >= 0x750 && cp <= 0x77f || cp >= 0x8a0 && cp <= 0x8ff;
+const isLatinMark = (cp: number) => cp === 0x301 || cp === 0x307;
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
 export interface DocxShapedGlyph<T = Style> {
   font: ParsedTrueTypeFont; id: number; unicode: string; x: number; y: number; advance: number; size: number;
@@ -35,7 +36,7 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
     const decoder = new TextDecoder();
     for await (const bytes of blocks.streamBlock(snapshot, block)) {
       signal.throwIfAborted();
-      if ([...decoder.decode(bytes, {stream: true})].some(char => isComplexScript(char.codePointAt(0)!) || control(char.codePointAt(0)!))) { needed = true; break; }
+      if ([...decoder.decode(bytes, {stream: true})].some(char => isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!))) { needed = true; break; }
       await yieldTurn(signal);
     }
   }
@@ -62,10 +63,11 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
 export function docxBidiText<T extends Pick<Style, "math" | "citationSize" | "footnoteReference" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
   let needed = direction === "rtl";
-  for (const char of text) if (isComplexScript(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
+  for (const char of text) if (isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
   if (!needed) return undefined;
   if (text.length > 65536) throw new RangeError("Word PDF bidi paragraph working limit exceeded");
   if (styles.length > 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
+  const latinParagraph = [...text].some(char => isLatinMark(char.codePointAt(0)!));
   const byteOffsets: number[] = [], indices = new Map<number, number>();
   let rendered = "";
   const selected: {font?: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number; complexScript: boolean; baselineRise?: number; citationSize?: number}[] = [];
@@ -94,14 +96,16 @@ export function docxBidiText<T extends Pick<Style, "math" | "citationSize" | "fo
     previousHebrew = hebrew; previousStyle = style;
     const display = style?.smallCaps ? docxDisplayUppercase(char, style.turkishCase) : char;
     const bold = style?.bold ?? heading, italic = !!style?.italic;
-    const simple = complex && char === " " && style?.fontFamilyCs === "Noto Sans" ? docxEmbeddedFont("Regular", "Noto Sans") : complex || control(cp) ? docxEmbeddedFont(hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily) : docxPdfFont(display, bold, italic, style?.fontFamily);
+    const previous = selected[rendered.length - 1];
+    const attached = isLatinMark(cp) && previous?.style === style ? previous : undefined;
+    const simple = attached?.font ?? (isLatinMark(cp) ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : complex && char === " " && style?.fontFamilyCs === "Noto Sans" ? docxEmbeddedFont("Regular", "Noto Sans") : complex || control(cp) ? docxEmbeddedFont(hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily) : docxPdfFont(display, bold, italic, style?.fontFamily));
     const font = typeof simple !== "string" ? simple : simple === "standard"
       ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : docxEmbeddedFont("Unicode", style?.fontFamily);
     for (const character of display) {
       const codePoint = character.codePointAt(0)!;
       if (!control(codePoint) && !font.getGlyphId(codePoint) && character.trim()) throw new PdfError("E_CAPABILITY", `Word PDF has no supported font for U+${codePoint.toString(16).toUpperCase()}`);
     }
-    const size = docxScript((complex ? style?.sizeCs : undefined) ?? style?.size ?? (heading ? 18 : 11), style?.verticalAlign, bold, italic, style?.fontFamily).size * (display !== char ? 0.8 : 1);
+    const size = attached?.size ?? docxScript((complex ? style?.sizeCs : undefined) ?? style?.size ?? (heading ? 18 : 11), style?.verticalAlign, bold, italic, style?.fontFamily).size * (display !== char ? 0.8 : 1);
     // Writer synthesizes complex-script italic on the regular Arabic face.
     const skew = complex && !hebrew && style?.italicCs ? 0.3462535606 : 0;
     // Rendered capitals may expand; every rendered code unit keeps
@@ -197,13 +201,18 @@ export function docxBidiText<T extends Pick<Style, "math" | "citationSize" | "fo
       let engine = metrics.get(font);
       if (!engine) {engine = fontkit.create(font.bytes) as Font; metrics.set(font, engine);}
       // fontkit 1.1.1 implements these arguments but omits them from its declarations.
-      const shaped = (engine.layout as (text: string, features: undefined, script: undefined, language: undefined, direction: "ltr" | "rtl") => GlyphRun)(value, undefined, undefined, undefined, level % 2 ? "rtl" : "ltr");
+      const latinMarks = [...value].some(char => isLatinMark(char.codePointAt(0)!));
+      const shaped = (engine.layout as (text: string, features: {kern: false} | undefined, script: undefined, language: undefined, direction: "ltr" | "rtl") => GlyphRun)(latinMarks ? value.normalize("NFC") : value, latinParagraph && !selected[start]!.complexScript && direction === "ltr" ? {kern: false} : undefined, undefined, undefined, level % 2 ? "rtl" : "ltr");
       const scale = size / engine.unitsPerEm, widthScale = scale * (style?.horizontalScale ?? 100) / 100;
       let x = 0;
       const glyphs = shaped.glyphs.map((glyph, index): DocxShapedGlyph<T> => {
         const position = shaped.positions[index]!;
+        // Writer keeps an uncomposed small-caps mark at the authored size,
+        // attached to the reduced capital's advance. Composed glyphs stay reduced.
+        const markScale = style?.smallCaps && isLatinMark(glyph.codePoints[0]!) && !position.xAdvance
+          && size === docxScript(style.size ?? (heading ? 18 : 11), style.verticalAlign, style.bold ?? heading, !!style.italic, style.fontFamily).size * 0.8 ? 1.25 : 1;
         const item = {font, id: glyph.id, unicode: String.fromCodePoint(...glyph.codePoints), index: start,
-          x: x + position.xOffset * widthScale, y: position.yOffset * scale, advance: position.xAdvance * widthScale, size, style, skew, ...(baselineRise === undefined ? {} : {baselineRise, citationSize})};
+          x: x + position.xOffset * widthScale * markScale, y: position.yOffset * scale * markScale, advance: position.xAdvance * widthScale, size: size * markScale, style, skew, ...(baselineRise === undefined ? {} : {baselineRise, citationSize})};
         x += item.advance;
         return item;
       });
@@ -211,7 +220,9 @@ export function docxBidiText<T extends Pick<Style, "math" | "citationSize" | "fo
       for (const glyph of level % 2 ? [...glyphs].reverse() : glyphs) {
         while (index < stop && control(text.codePointAt(index)!)) index++;
         glyph.index = index;
-        index += glyph.unicode.length;
+        const decomposed = glyph.unicode.normalize("NFD");
+        const original = text.slice(index, index + decomposed.length);
+        index += latinMarks && original.normalize("NFC") === glyph.unicode.normalize("NFC") ? original.length : glyph.unicode.length;
       }
       const tracking = docxFitSpacing(style?.characterSpacing, size);
       // Apply fixed kerning to shaped glyphs, preserving ligatures and marks.

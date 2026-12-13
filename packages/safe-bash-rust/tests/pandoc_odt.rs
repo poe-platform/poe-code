@@ -91,6 +91,38 @@ fn odt_preserves_inline_code_style_and_text() {
 }
 
 #[test]
+fn odt_preserves_quotation_paragraphs_and_inline_formatting() {
+    let entries = parse_zip_archive(&document(
+        "Before.\n\n> Quoted **words**.\n>\n> Second *paragraph*.\n>\n> > Nested quote.\n>\n> <div>\n> Wrapped.\n> </div>\n>\n> - Quoted item.\n\nAfter.\n",
+    ))
+    .unwrap();
+    let part = |name| {
+        std::str::from_utf8(&entries.iter().find(|entry| entry.name == name).unwrap().content)
+            .unwrap()
+    };
+    let content = part("content.xml");
+    for paragraph in [
+        "Quoted <text:span text:style-name=\"Strong\">words</text:span>.",
+        "Second <text:span text:style-name=\"Emph\">paragraph</text:span>.",
+        "Nested quote.",
+        "Wrapped.",
+        "Quoted item.",
+    ] {
+        assert!(
+            content.contains(&format!(
+                "<text:p text:style-name=\"Quotations\">{paragraph}</text:p>"
+            )),
+            "missing quoted paragraph {paragraph}: {content}"
+        );
+    }
+    assert!(content.contains("<text:p>Before.</text:p>"));
+    assert!(content.contains("<text:p>After.</text:p>"));
+    assert!(content.contains("<text:list text:style-name=\"Bullet\"><text:list-item><text:p text:style-name=\"Quotations\">Quoted item.</text:p></text:list-item></text:list>"));
+    let styles = part("styles.xml");
+    assert!(styles.contains("<style:style style:name=\"Quotations\" style:family=\"paragraph\"><style:paragraph-properties fo:margin-left=\"0.5in\" fo:margin-right=\"0.5in\"/></style:style>"));
+}
+
+#[test]
 fn odt_contains_an_opendocument_text_package() {
     let bytes = document(LEDGER);
     let entries = parse_zip_archive(&bytes).unwrap();

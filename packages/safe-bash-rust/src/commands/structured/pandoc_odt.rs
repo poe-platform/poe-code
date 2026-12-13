@@ -101,14 +101,14 @@ impl Writer<'_> {
                 out.push_str(&self.inlines(children)?);
                 out.push(close);
             }
-            PandocInline::Note(children) => out.push_str(&format!("<text:note text:note-class=\"footnote\"><text:note-citation>*</text:note-citation><text:note-body>{}</text:note-body></text:note>", self.blocks(children)?)),
+            PandocInline::Note(children) => out.push_str(&format!("<text:note text:note-class=\"footnote\"><text:note-citation>*</text:note-citation><text:note-body>{}</text:note-body></text:note>", self.blocks(children, "")?)),
             PandocInline::Raw(..) | PandocInline::NoteReference(_) => {}
         }
         }
         Ok(out)
     }
 
-    fn blocks(&mut self, nodes: &[PandocBlock]) -> Result<String, String> {
+    fn blocks(&mut self, nodes: &[PandocBlock], paragraph_style: &str) -> Result<String, String> {
         let mut out = String::new();
         for node in nodes {
             match node {
@@ -117,17 +117,24 @@ impl Writer<'_> {
                     self.inlines(children)?
                 )),
                 PandocBlock::Para(children) | PandocBlock::Plain(children) => {
-                    out.push_str(&format!("<text:p>{}</text:p>", self.inlines(children)?))
+                    out.push_str("<text:p");
+                    if !paragraph_style.is_empty() {
+                        out.push_str(&format!(" text:style-name=\"{paragraph_style}\""));
+                    }
+                    out.push_str(&format!(">{}</text:p>", self.inlines(children)?));
                 }
                 PandocBlock::CodeBlock(_, value) => {
                     out.push_str(&format!("<text:p>{}</text:p>", text(value)))
                 }
-                PandocBlock::Div(_, children) | PandocBlock::BlockQuote(children) => {
-                    out.push_str(&self.blocks(children)?)
+                PandocBlock::Div(_, children) => {
+                    out.push_str(&self.blocks(children, paragraph_style)?)
+                }
+                PandocBlock::BlockQuote(children) => {
+                    out.push_str(&self.blocks(children, "Quotations")?)
                 }
                 PandocBlock::Figure(_, _, caption, children) => {
-                    out.push_str(&self.blocks(children)?);
-                    out.push_str(&self.blocks(caption)?);
+                    out.push_str(&self.blocks(children, paragraph_style)?);
+                    out.push_str(&self.blocks(caption, paragraph_style)?);
                 }
                 PandocBlock::List(numbering, items) => {
                     let style = if numbering.is_some() {
@@ -145,7 +152,7 @@ impl Writer<'_> {
                         } else {
                             out.push_str("<text:list-item>");
                         }
-                        out.push_str(&self.blocks(item)?);
+                        out.push_str(&self.blocks(item, paragraph_style)?);
                         out.push_str("</text:list-item>");
                     }
                     out.push_str("</text:list>");
@@ -160,7 +167,7 @@ impl Writer<'_> {
                             out.push_str("<table:table-row>");
                             for cell in row {
                                 out.push_str("<table:table-cell office:value-type=\"string\">");
-                                out.push_str(&self.blocks(&cell.blocks)?);
+                                out.push_str(&self.blocks(&cell.blocks, "")?);
                                 out.push_str("</table:table-cell>");
                             }
                             out.push_str("</table:table-row>");
@@ -197,6 +204,7 @@ pub(super) fn write(
     };
     let mut styles = String::new();
     styles.push_str("<style:style style:name=\"Source_20_Text\" style:display-name=\"Source Text\" style:family=\"text\"><style:text-properties fo:font-family=\"monospace\"/></style:style>");
+    styles.push_str("<style:style style:name=\"Quotations\" style:family=\"paragraph\"><style:paragraph-properties fo:margin-left=\"0.5in\" fo:margin-right=\"0.5in\"/></style:style>");
     for (name, properties) in [
         ("Strong", "fo:font-weight=\"bold\""),
         ("Emph", "fo:font-style=\"italic\""),
@@ -224,7 +232,7 @@ pub(super) fn write(
     );
     let content = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content {NAMESPACES}><office:body><office:text>{}</office:text></office:body></office:document-content>",
-        writer.blocks(nodes)?
+        writer.blocks(nodes, "")?
     );
     // Keep the existing source part for the native reader's lossless round trip.
     let source = render_pandoc_markdown(nodes, false, true, true, true);

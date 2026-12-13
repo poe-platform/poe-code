@@ -572,9 +572,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             visit(paragraph);
             if (nested || horizontal) {
               const value = text.slice(first), trim = value.length - value.trimStart().length;
-              const {alignment, spacing, direction, indent} = paragraphProperties(paragraph, undefined, resolvedTable?.paragraphAlignments[rowIndex]?.[column], resolvedTable?.paragraphAfterSpacings[rowIndex]?.[column], resolvedTable?.paragraphBefore[rowIndex]?.[column], resolvedTable?.paragraphLineSpacing[rowIndex]?.[column], resolvedTable?.paragraphRightIndents[rowIndex]?.[column]);
+              const {alignment, spacing, direction, indent} = paragraphProperties(paragraph, undefined, resolvedTable?.paragraphAlignments[rowIndex]?.[column], resolvedTable?.paragraphAfterSpacings[rowIndex]?.[column], resolvedTable?.paragraphBefore[rowIndex]?.[column], resolvedTable?.paragraphLineSpacing[rowIndex]?.[column], resolvedTable?.paragraphRightIndents[rowIndex]?.[column], resolvedTable?.paragraphHangingIndents[rowIndex]?.[column]);
               const font = styleFonts(paragraph, paragraph, resolvedTable?.bolds[rowIndex], resolvedTable?.colors[rowIndex], resolvedTable?.sizes[rowIndex], resolvedTable?.italics[rowIndex], resolvedTable?.strikes[rowIndex]);
-              layout.push({left, top, direction, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex])), ...(nested ? {} : {margins: [margins[0], margins[1] + (indent ? docxIndent(indent[0], indent[1], indent[2], indent[3]).right ?? 0 : 0)] as [number, number], alignment: alignment === "both" ? undefined : alignment,
+              layout.push({left, top, direction, firstLine: indent ? docxIndent(indent[0], indent[1], indent[2], indent[3]).firstLine : 0, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex])), ...(nested ? {} : {margins: [margins[0], margins[1] + (indent ? docxIndent(indent[0], indent[1], indent[2], indent[3]).right ?? 0 : 0)] as [number, number], alignment: alignment === "both" ? undefined : alignment,
                 lineSpacing: docxLineSpacing(spacing[2], spacing[3]) ?? {line: 240, rule: "auto"}, before: docxParagraphSpacing(spacing[0]), after: docxParagraphSpacing(spacing[1])}), text: value.trim(),
                 styles: spans.slice(firstStyle).map(span => ({...span, start: span.start - first - trim, end: span.end - first - trim}))});
             }
@@ -2264,7 +2264,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           byteOffsets[index] = byte;
           const bidi = docxBidiText(paragraph.text, paragraph.styles.map(style => ({...style, start: byteOffsets[Math.max(0, style.start)]!, length: byteOffsets[Math.min(paragraph.text.length, style.end)]! - byteOffsets[Math.max(0, style.start)]!})), false, new AbortController().signal, paragraph.direction);
-          const lines = new DocxCellLines(available, paragraph.lineSpacing, paragraph.paragraphFontHeight), spans: ReturnType<DocxCellLines["finish"]>[] = [];
+          const lines = new DocxCellLines(available, paragraph.lineSpacing, paragraph.paragraphFontHeight, paragraph.firstLine), spans: ReturnType<DocxCellLines["finish"]>[] = [];
           let position = 0, styleIndex = 0;
           for (const character of paragraph.text) {
             while (paragraph.styles[styleIndex] && paragraph.styles[styleIndex]!.end <= position) styleIndex++;
@@ -2284,7 +2284,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const result = spans.map((span, index) => {
             const shaped = bidi?.line(byteOffsets[span.start]!, byteOffsets[span.end]!, available);
             return {...paragraph, shaped, continuation: index > 0,
-            inset: paragraph.margins![0] + (paragraph.alignment ? (available - (shaped?.width ?? span.width)) / (paragraph.alignment === "center" ? 2 : 1) : 0),
+            inset: paragraph.margins![0] + span.left + (paragraph.alignment ? (available - span.left - (shaped?.width ?? span.width)) / (paragraph.alignment === "center" ? 2 : 1) : 0),
             top: (paragraph.lineSpacing ? paragraphTop : paragraph.top + extraTop) + span.top, height: span.height + (paragraph.lineSpacing && index === spans.length - 1 ? paragraph.after ?? 0 : 0), text: paragraph.text.slice(span.start, span.end),
             styles: paragraph.styles.filter(style => style.end > span.start && style.start < span.end).map(style => ({...style, start: style.start - span.start, end: style.end - span.start}))};
           });
@@ -2576,8 +2576,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           finishCellBorder();
           if ((exact || direction) && draws) {
             const nodes = page.getContentAst(), text = nodes.splice(-draws);
+            const overflow = direction ? 0 : Math.min(0, paragraph.inset ?? 0);
             nodes.push({kind: "graphics-group", ops: [
-              {kind: "path-op", segments: [{kind: "rect", x: cellX, y: rowBottom + (direction && exact ? vertical?.bottom ?? 0 : 0), width: cellWidth,
+              {kind: "path-op", segments: [{kind: "rect", x: cellX + overflow, y: rowBottom + (direction && exact ? vertical?.bottom ?? 0 : 0), width: cellWidth - overflow,
                 height: direction && exact ? Math.max(0, height - (vertical?.top ?? 0) - (vertical?.bottom ?? 0)) : height}], paint: "n", clip: "W"},
               ...(direction ? [{kind: "state-op" as const, operator: "cm", operands: (direction === "tbRl"
                 ? [0, -1, 1, 0, cellX + cellWidth - 16 - offsetX, rowTop - (vertical?.top ?? 6)]

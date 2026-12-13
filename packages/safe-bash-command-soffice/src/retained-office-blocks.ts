@@ -776,26 +776,26 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
         const firstRecord = Number(await cellLayouts.get(BigInt(cell * 2))), size = Number(await cellLayouts.get(BigInt(cell * 2 + 1)));
         let paragraphTop = 0, previousAfter = 0;
         const paragraphPosition = Number(await cellParagraphs.get(BigInt(cell * 2)));
-        for (let offset = 0; offset < size; offset += 88) {
+        for (let offset = 0; offset < size; offset += 96) {
           signal.throwIfAborted();
-          const bytes = await storage.read(firstRecord + offset, 88), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+          const bytes = await storage.read(firstRecord + offset, 96), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
           const position = view.getFloat64(16), length = view.getFloat64(24), stylePosition = view.getFloat64(32), styleSize = view.getFloat64(40), trim = view.getFloat64(48);
           if (!view.getFloat64(56)) {
             yield {left: view.getFloat64(0), top: view.getFloat64(8), text: read(position, length), styles: readStyles(stylePosition, styleSize, -trim)};
             continue;
           }
           const left = view.getFloat64(72), right = view.getFloat64(80), available = Math.max(1, width - left - right);
-          const properties = await storage.read(paragraphPosition + offset / 88 * 112, 112);
+          const properties = await storage.read(paragraphPosition + offset / 96 * 112, 112);
           const spacing = new DataView(properties.buffer, properties.byteOffset, properties.length);
           const rule = spacing.getFloat64(48), before = spacing.getFloat64(56), after = spacing.getFloat64(64);
           paragraphTop += Math.max(previousAfter, before ? (before - 1) / 20 : 0);
           const bidi = await docxBidiParagraph(() => read(position, length), () => readStyles(stylePosition, styleSize, -trim), false, signal, spacing.getFloat64(104) ? "rtl" : "ltr");
-          const lines = new DocxCellLines(available, {line: spacing.getFloat64(40) || 240, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"}, spacing.getFloat64(96)), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+          const lines = new DocxCellLines(available, {line: spacing.getFloat64(40) || 240, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"}, spacing.getFloat64(96), view.getFloat64(88)), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
           const styles = readStyles(stylePosition, styleSize, -trim)[Symbol.asyncIterator]();
           let style = await styles.next(), cursor = 0, lineNumber = 0;
           const line = (span: ReturnType<DocxCellLines["finish"]>) => {
             const alignment = view.getFloat64(64), shaped = bidi?.line(span.start, span.end, available);
-            return {shaped, left: 0, continuation: lineNumber++ > 0, inset: left + (alignment === 1 || alignment === 2 ? (available - (shaped?.width ?? span.width)) / (alignment === 1 ? 2 : 1) : 0),
+            return {shaped, left: 0, continuation: lineNumber++ > 0, inset: left + span.left + (alignment === 1 || alignment === 2 ? (available - span.left - (shaped?.width ?? span.width)) / (alignment === 1 ? 2 : 1) : 0),
               top: paragraphTop + span.top, height: span.height,
               text: read(position + span.start, span.end - span.start), styles: readStyles(stylePosition, styleSize, -trim - span.start)};
           };

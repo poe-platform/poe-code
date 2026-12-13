@@ -687,9 +687,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (cellLines) textY -= Number(await cellLines.baselines.get(0n)) / 1000 - 10;
           if (pdf.tags && !paragraph.continuation) await pdf.append(pdf.tags.end());
           if (pdf.tags) await pdf.append(await pdf.tags.begin(0, undefined, cellTag));
+          const overflow = direction ? 0 : Math.min(0, paragraph.inset ?? 0);
           if (paragraph.shaped) {
             await pdf.append("q\n");
-            if (exactHeight !== undefined) await pdf.append(`${x} ${bottom + (vertical?.bottom ?? 0)} ${cellWidth} ${Math.max(0, height - (vertical?.top ?? 0) - (vertical?.bottom ?? 0))} re W n\n`);
+            if (exactHeight !== undefined) await pdf.append(`${x + overflow} ${bottom + (vertical?.bottom ?? 0)} ${cellWidth - overflow} ${Math.max(0, height - (vertical?.top ?? 0) - (vertical?.bottom ?? 0))} re W n\n`);
             await pdf.shapedLine(paragraph.shaped, x + (paragraph.inset ?? 6), top - 16 - paragraph.top! - offsetY);
             await pdf.append("Q\n");
             continue;
@@ -868,7 +869,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const matrix = transform.join(" ");
           const clipBottom = bottom + (exactHeight === undefined ? 0 : vertical?.bottom ?? 0);
           const clipHeight = exactHeight === undefined ? height : Math.max(0, height - (vertical?.top ?? 0) - (vertical?.bottom ?? 0));
-          await pdf.append(`q\n${exactHeight === undefined && !direction ? "" : `${x} ${clipBottom} ${cellWidth} ${clipHeight} re\nW n\n`}0 0 0 rg\nBT\n/Body 10 Tf\n${matrix} Tm\n${runX ? `${runX} 0 Td\n` : ""}`);
+          await pdf.append(`q\n${exactHeight === undefined && !direction ? "" : `${x + overflow} ${clipBottom} ${cellWidth - overflow} ${clipHeight} re\nW n\n`}0 0 0 rg\nBT\n/Body 10 Tf\n${matrix} Tm\n${runX ? `${runX} 0 Td\n` : ""}`);
           const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
           const styles = paragraph.styles?.[Symbol.asyncIterator]();
           let style = await styles?.next(), position = 0;

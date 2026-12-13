@@ -29,12 +29,14 @@ export class DocxCellLines {
   private emptyDescent = 0;
   height = 0;
   paragraphAdvance = 0;
-  constructor(public maximum: number, private readonly spacing?: DocxLineSpacing, private readonly paragraphFontHeight?: number) {}
+  constructor(public maximum: number, private readonly spacing?: DocxLineSpacing, private readonly paragraphFontHeight?: number, private firstLine = 0) {}
   private line(start: number, end: number, width: number, size: number, descent: number) {
     if (!size) {
       size = this.emptyAscent || (this.spacing ? docxParagraphAscent(10) : 10);
       descent = this.emptyAscent ? this.emptyDescent : this.spacing ? Math.round(docxFontHeight(10) * 20) / 20 - size : 0;
     }
+    const left = this.firstLine;
+    this.firstLine = 0;
     const advance = this.spacing ? docxLineAdvance(size + descent, this.spacing) : size * 1.5;
     // Writer's first paragraph line uses the paragraph style's proportional
     // leading; directly formatted runs still supply the occupied ascent/descent.
@@ -49,7 +51,7 @@ export class DocxCellLines {
     // Following paragraphs use the last text line's leading; only the row's
     // terminal occupied height uses the paragraph-font adjustment.
     this.paragraphAdvance = this.height + leadingAdjustment;
-    return {start, end, width, top, height: this.spacing ? advance - ascent + 10 - leadingAdjustment : 10 + Math.max(0, (size - 10) * 0.5)};
+    return {start, end, width, top, left, height: this.spacing ? advance - ascent + 10 - leadingAdjustment : 10 + Math.max(0, (size - 10) * 0.5)};
   }
   *add(character: string, length: number, advance: number, size = 10, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxRunBorder, font?: ParsedTrueTypeFont) {
     const leadingTracking = tracking < 0 && tracking === this.previousTracking ? tracking : 0;
@@ -85,7 +87,7 @@ export class DocxCellLines {
       this.beforeBreakDescent = Math.max(this.beforeBreakDescent, descent);
       this.breakEnd = this.position + length;
       this.breakWidth = this.width + advance;
-    } else if (this.end > this.start && this.width + advance > this.maximum) {
+    } else if (this.end > this.start && this.width + advance > this.maximum - this.firstLine) {
       if (this.breakStart > this.start) {
         yield this.line(this.start, this.breakStart, this.beforeBreak, this.beforeBreakSize, this.beforeBreakDescent);
         this.start = this.breakEnd;

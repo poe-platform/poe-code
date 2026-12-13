@@ -31,6 +31,7 @@ export interface PdfObjectReaderOptions extends Omit<ParseCosRangeOptions, "reso
   readonly maxTraversalStagingBytes?: number;
 }
 interface ObjectStream {
+  readonly releases: Array<() => void>;
   readonly data: PdfFileSource | Uint8Array;
   readonly size: number;
   readonly chunkBytes: number;
@@ -60,7 +61,7 @@ export class PdfObjectReader {
   private readonly streams = new Map<number, ObjectStream>();
   // One parser window per privately staged header/data source. Repeated member
   // lookups share checked bytes without a metadata request for every record.
-  private readonly windows = new WeakMap<PdfFileSource, { start: number; bytes: Uint8Array }>();
+  private readonly windows = new WeakMap<PdfFileSource, { start: number; bytes: Uint8Array; release: (() => void) | undefined }>();
   // Recursive length/object-stream lookups share one failure identity so an
   // outer recovery pass cannot mistake a caller-storage error for PDF syntax.
   private readonly backingFailures = new WeakMap<Set<number>, { error: unknown }>();
@@ -254,9 +255,15 @@ export class PdfObjectReader {
     length = Math.min(length, source.size - position);
     let window = this.windows.get(source);
     if (!window || position < window.start || position + length > window.start + window.bytes.length) {
-      const bytes = await source.read(position, Math.min(source.chunkBytes, source.size - position), signal ?? this.options.signal);
-      window = { start: position, bytes };
-      this.windows.set(source, window);
+      window?.release?.();
+      this.windows.delete(source);
+      const size = Math.min(source.chunkBytes, source.size - position);
+      const release = this.options.memoryBudget?.reserve(size);
+      try {
+        const bytes = await source.read(position, size, signal ?? this.options.signal);
+        window = { start: position, bytes, release };
+        this.windows.set(source, window);
+      } catch (error) { release?.(); throw error; }
     }
     return window.bytes.slice(position - window.start, position - window.start + length);
   }
@@ -269,8 +276,13 @@ export class PdfObjectReader {
   }
 
   private async release(stream: ObjectStream): Promise<void> {
-    if (stream.header instanceof PdfFileSource) this.windows.delete(stream.header);
-    if (stream.data instanceof PdfFileSource) this.windows.delete(stream.data);
+    for (const source of [stream.header, stream.data]) {
+      if (source instanceof PdfFileSource) {
+        this.windows.get(source)?.release?.();
+        this.windows.delete(source);
+      }
+    }
+    for (const release of stream.releases) release();
     const results = await Promise.allSettled([stream.header instanceof Uint8Array ? undefined : stream.header.close(), stream.data instanceof Uint8Array ? undefined : stream.data.close()]);
     this.stagedBytes -= (stream.header instanceof Uint8Array ? stream.header.length : stream.header.size) + stream.size;
     for (const result of results) if (result.status === "rejected") throw result.reason;
@@ -300,6 +312,7 @@ export class PdfObjectReader {
     const maxDecodedBytes = Math.min(available, maximum(this.options.maxDecodedBytes, "maxDecodedBytes"));
     let data: PdfFileSource | Uint8Array | undefined;
     let header: PdfFileSource | Uint8Array | undefined;
+    const releases: Array<() => void> = [];
     try {
       const span = object.stream;
       const input = () => this.source.stream(span.start, span.end - span.start, this.options.signal);
@@ -311,6 +324,8 @@ export class PdfObjectReader {
       if (chunkBytes > (this.options.cacheBytes ?? defaultStorageCacheBytes)) throw new RangeError("cacheBytes must hold at least one nonempty chunk");
       // Reuse the existing one-window allowance for small decoded bodies. Once
       // it fills, transfer it and the remaining decoder output to caller storage.
+      const releaseWindow = this.options.memoryBudget?.reserve(chunkBytes);
+      if (releaseWindow) releases.push(releaseWindow);
       const window = new Uint8Array(chunkBytes);
       let buffered = 0;
       const chunks = decoded[Symbol.asyncIterator]();
@@ -334,6 +349,7 @@ export class PdfObjectReader {
           }
         }
       } finally { await chunks.return(undefined); }
+      if (data instanceof PdfFileSource) releaseWindow?.();
       const size = data instanceof Uint8Array ? data.length : data.size;
       if (first > size || (count && first === size)) throw new PdfError("E_PARSE", "Invalid object stream /First");
       const body = data;
@@ -343,34 +359,46 @@ export class PdfObjectReader {
         const lexer = new CosRangeLexer(source, { start: 0, end: first, maxTokenBytes: 32, ...(options.signal ? { signal: options.signal } : {}) });
         let previous = -1;
         const chunkBytes = Math.floor(source.chunkBytes / 16) * 16;
-        let bytes = new Uint8Array(chunkBytes);
-        let written = 0;
-        for (let i = 0; i < count; i++) {
-          const id = await lexer.nextToken();
-          const offset = await lexer.nextToken();
-          if (id?.kind !== "number" || !Number.isSafeInteger(id.value) || id.value < 1 ||
-              offset?.kind !== "number" || !Number.isSafeInteger(offset.value) || offset.value <= previous || offset.value >= source.size - first) throw new PdfError("E_PARSE", "Invalid object stream header");
-          previous = offset.value;
-          const view = new DataView(bytes.buffer, written, 16); view.setFloat64(0, id.value); view.setFloat64(8, offset.value);
-          written += 16;
-          if (written === bytes.length) { yield bytes; bytes = new Uint8Array(chunkBytes); written = 0; }
-        }
-        if (written) yield bytes.subarray(0, written);
-        if (await lexer.nextToken()) throw new PdfError("E_PARSE", "Extra object stream header entries");
+        const release = options.memoryBudget?.reserve(chunkBytes);
+        try {
+          let bytes = new Uint8Array(chunkBytes);
+          let written = 0;
+          for (let i = 0; i < count; i++) {
+            const id = await lexer.nextToken();
+            const offset = await lexer.nextToken();
+            if (id?.kind !== "number" || !Number.isSafeInteger(id.value) || id.value < 1 ||
+                offset?.kind !== "number" || !Number.isSafeInteger(offset.value) || offset.value <= previous || offset.value >= source.size - first) throw new PdfError("E_PARSE", "Invalid object stream header");
+            previous = offset.value;
+            const view = new DataView(bytes.buffer, written, 16); view.setFloat64(0, id.value); view.setFloat64(8, offset.value);
+            written += 16;
+            if (written === bytes.length) { yield bytes; bytes = new Uint8Array(chunkBytes); written = 0; }
+          }
+          if (written) yield bytes.subarray(0, written);
+          if (await lexer.nextToken()) throw new PdfError("E_PARSE", "Extra object stream header entries");
+        } finally { release?.(); }
       }
       if (reservedHeader <= source.chunkBytes) {
         // This replaces the header's existing parser window, without increasing
         // its resident byte bound. Large header tapes still use caller storage.
+        const release = this.options.memoryBudget?.reserve(reservedHeader);
+        if (release) releases.push(release);
         header = new Uint8Array(reservedHeader);
         let offset = 0;
         for await (const bytes of rows()) { header.set(bytes, offset); offset += bytes.length; }
       } else header = await PdfFileSource.fromStream(this.storage.fs, this.storage.directory, rows(), { ...this.options, maxInputBytes: reservedHeader });
-      const result = { data, header, count, first, size, chunkBytes };
+      const result = { data, header, count, first, size, chunkBytes, releases };
       this.stagedBytes += size + reservedHeader;
       this.streams.set(number, result);
       return result;
     } catch (error) {
-      for (const source of [header, data]) { try { if (!(source instanceof Uint8Array)) await source?.close(); } catch { /* Preserve the decoding/storage error. */ } }
+      for (const release of releases) release();
+      for (const source of [header, data]) {
+        if (source instanceof PdfFileSource) {
+          this.windows.get(source)?.release?.();
+          this.windows.delete(source);
+          try { await source.close(); } catch { /* Preserve the decoding/storage error. */ }
+        }
+      }
       throw error;
     }
   }

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { dictGet, type PdfXRefEntry } from "../ast.js";
 import { PdfError } from "../errors.js";
+import { PdfMemoryBudget } from "../memory-budget.js";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { openPdfCrossReference } from "./cross-reference.js";
@@ -37,6 +38,56 @@ function objectStream(body = "1 0 2 5 <<>> [1 0 R]", count = 2, first = 8) {
 }
 
 describe("range-backed PDF object reader", () => {
+  it("keeps resident object-stream buffers charged until reader close", async () => {
+    const memoryBudget = new PdfMemoryBudget(512);
+    const f = await fixture(objectStream("1 0 <<>>", 1, 4), [plain(10), compressed(1, 0)],
+      { chunkBytes: 64, cacheBytes: 64, memoryBudget });
+    try {
+      expect((await f.reader.get(1))?.value.kind).toBe("dict");
+      expect(memoryBudget.liveBytes).toBe(80);
+      expect((await f.reader.get(1))?.value.kind).toBe("dict");
+      expect(memoryBudget.liveBytes).toBe(80);
+    } finally { await f.close(); }
+    expect(memoryBudget.liveBytes).toBe(0);
+  });
+
+  it("releases object-stream working buffers when header parsing fails", async () => {
+    const memoryBudget = new PdfMemoryBudget(512);
+    const f = await fixture(objectStream("x 0 <<>>", 1, 4), [plain(10), compressed(1, 0)],
+      { chunkBytes: 64, cacheBytes: 64, memoryBudget });
+    try { await expect(f.reader.get(1)).rejects.toThrow("Invalid object stream header"); }
+    finally { await f.close(); }
+    expect(memoryBudget.liveBytes).toBe(0);
+  });
+
+  it("shares resident object-stream memory across readers", async () => {
+    const memoryBudget = new PdfMemoryBudget(160);
+    const text = objectStream("1 0 <<>>", 1, 4), entries = [plain(10), compressed(1, 0)];
+    const options = { chunkBytes: 64, cacheBytes: 64, memoryBudget };
+    const first = await fixture(text, entries, options), second = await fixture(text, entries, options);
+    try {
+      expect((await first.reader.get(1))?.value.kind).toBe("dict");
+      await expect(second.reader.get(1)).rejects.toThrow("PDF working-memory");
+      expect(memoryBudget.liveBytes).toBe(80);
+      await first.reader.close();
+      expect((await second.reader.get(1))?.value.kind).toBe("dict");
+    } finally { await first.close(); await second.close(); }
+    expect(memoryBudget.liveBytes).toBe(0);
+  });
+
+  it("spills object streams while retaining only charged working windows", async () => {
+    const memoryBudget = new PdfMemoryBudget(4096);
+    const f = await fixture(objectStream(), [plain(10), compressed(1, 0), compressed(2, 1)], { memoryBudget });
+    try {
+      expect((await f.reader.get(1))?.value.kind).toBe("dict");
+      expect((await f.reader.get(2))?.value.kind).toBe("array");
+      expect(f.live.size).toBeGreaterThan(0);
+      expect(memoryBudget.liveBytes).toBeGreaterThan(0);
+      expect(memoryBudget.liveBytes).toBeLessThan(4096);
+    } finally { await f.close(); }
+    expect(memoryBudget.liveBytes).toBe(0);
+  });
+
   it("selects native image payloads per call without changing subsequent decoding", async () => {
     const f = await fixture("1 0 obj << /Filter [/ASCIIHexDecode /DCTDecode /Unsupported] /Length 13 >>\nstream\nFFD81117FFD9>\nendstream\nendobj", [plain(1)]);
     const result: number[] = [];

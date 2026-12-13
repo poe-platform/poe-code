@@ -740,6 +740,10 @@ suspension and are released on completion, early return, failure, or cancellatio
 Consumers retaining chunks after advancing the iterator must account for them.
 Raw/gzip compatibility decoding reserves native inflater storage and output buffers.
 Buffered decoding and parser/edit state are not yet covered by this admission.
+Object readers charge resident decoded object-stream backing buffers and header
+tapes until eviction or close, plus header construction buffers and retained read
+windows. Spilled sources share the same allowance. Returned ASTs and parser-owned
+copies remain outside this accounting.
 
 `PdfObjectIndex.build(entries, { fs, directory }, options)` sorts streamed
 cross-reference entries into caller-backed retained storage. Supply revisions

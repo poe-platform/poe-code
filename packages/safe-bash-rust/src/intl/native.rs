@@ -440,6 +440,11 @@ impl ZoneFormatter {
         }
         let value = String::from_utf16(text.get(..usize::try_from(n).ok()?)?).ok()?;
         let (offset, label) = value.split_once('|')?;
+        // ICU short names are localized display labels, not IANA abbreviations.
+        // Resolve the abbreviation at this epoch, including historical transitions.
+        let label = tzdb::tz_by_name(&self.name)
+            .and_then(|zone| zone.find_local_time_type(seconds).ok())
+            .map_or(label, |local| local.time_zone_designation());
         let mut parts = offset.get(1..)?.split(':');
         let h = parts.next()?.parse::<i64>().ok()?;
         let m = parts.next()?.parse::<i64>().ok()?;

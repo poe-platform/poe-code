@@ -171,3 +171,53 @@ fn printf_uses_the_same_epoch_specific_zone_fields() {
         "2024-01-02T03:04:06|-0600|CST\n2024-07-02T04:04:06|-0500|CDT\n"
     );
 }
+
+#[test]
+fn date_uses_iana_abbreviations_in_explicit_default_reference_and_batch_output() {
+    let mut shell = Shell::new(
+        Arc::new(MemoryVfs::new().fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    // Recorded GNU date abbreviations, including historical and fractional offsets.
+    for (zone, epoch, abbreviation, offset) in [
+        ("Australia/Sydney", "1719756000", "AEST", "+1000"),
+        ("America/St_Johns", "1704412800", "NST", "-0330"),
+        ("Europe/Paris", "1720000000", "CEST", "+0200"),
+        ("Asia/Shanghai", "0", "CST", "+0800"),
+        ("Asia/Kathmandu", "1704186246", "+0545", "+0545"),
+        ("Pacific/Chatham", "1704186246", "+1345", "+1345"),
+        ("Pacific/Chatham", "1719911046", "+1245", "+1245"),
+        ("America/Chicago", "-1", "CST", "-0600"),
+        ("America/Chicago", "1710057599", "CST", "-0600"),
+        ("America/Chicago", "1710057600", "CDT", "-0500"),
+        (":australia/sydney", "1719756000", "AEST", "+1000"),
+        ("US/Central", "-1", "CST", "-0600"),
+    ] {
+        let setup = shell.exec(&format!("touch -d @{epoch} reference")).unwrap();
+        assert_eq!(setup.exit_code, 0, "{setup:?}");
+        for input in [format!("-d @{epoch}"), "-r reference".into(), "-f -".into()] {
+            for format in [" '+%Z|%z'", ""] {
+                let command = format!("printf '@{epoch}\\n' | TZ={zone} date {input}{format}");
+                let result = shell.exec(&command).unwrap();
+                assert_eq!(result.exit_code, 0, "{command}: {result:?}");
+                assert_eq!(result.stderr, "", "{command}");
+                assert!(!result.used_typescript_bridge, "{command}");
+                if format.is_empty() {
+                    assert!(
+                        result.stdout.contains(&format!(" {abbreviation} ")),
+                        "{command}: {result:?}"
+                    );
+                } else {
+                    assert_eq!(
+                        result.stdout,
+                        format!("{abbreviation}|{offset}\n"),
+                        "{command}"
+                    );
+                }
+            }
+        }
+    }
+}

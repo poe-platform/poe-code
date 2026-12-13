@@ -164,7 +164,16 @@ it("keeps one wave across a kerned word boundary", async () => {
   const source = prefix + String.raw`\pard Before {\ulwave Two A} After\par}`;
   const actual = await convert(source, "command"), single = await convert(source.replaceAll("\\ulwave", "\\ul"), "command");
   assert.deepEqual(actual.glyphs, single.glyphs);
-  assert.equal(actual.paths.filter(path => path.segments.some(segment => segment.kind === "cubic")).length, 1);
+  const waves = actual.paths.filter(path => path.segments.some(segment => segment.kind === "cubic"));
+  const curves = waves.flatMap(path => path.segments.slice(1));
+  const first = actual.glyphs.find(glyph => glyph.unicode === "T")!;
+  assert.equal(curves.length, 13, "kerning must not add overlapping half-waves");
+  for (const [index, curve] of curves.entries()) {
+    assert.ok(curve.kind === "cubic");
+    assert.ok(Math.abs(curve.x1 - first.matrix[4] - index * 2.6) < 0.001, "continue at the previous half-wave endpoint");
+    assert.ok(Math.abs(curve.y2 - (first.baselineY - 1.3) - (index % 2 ? -1.3 : 1.3)) < 0.001, "keep the alternating wave phase across the kerned space");
+  }
+  assert.equal(waves.length, 1);
 });
 
 for (const mode of modes)

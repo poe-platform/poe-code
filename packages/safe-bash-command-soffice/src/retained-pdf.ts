@@ -1900,7 +1900,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                         + (tracking < 0 && paintedCharacter && previousStyle?.characterSpacing === active.characterSpacing ? tracking : 0);
                       kernEnabled = !!active.autoKerning;
                       if (firstCharacter && active.underline === 3) runLeft += kern;
-                      if (firstWaveCharacter) patternLeft += kern;
+                      if (firstWaveCharacter) {
+                        // A continued word moves the shared endpoint with its first glyph.
+                        if (patternUnderline?.active === active && !part.text.startsWith("\u00a0")
+                          && Math.abs(patternUnderline.right - patternLeft) < 0.001) patternUnderline.right += kern;
+                        patternLeft += kern;
+                      }
                       firstWaveCharacter = false;
                       firstCharacter = false;
                       if (kern) {

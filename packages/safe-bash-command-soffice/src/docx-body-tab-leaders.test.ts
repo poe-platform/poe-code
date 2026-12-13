@@ -74,6 +74,32 @@ for (const route of routes) for (const [font, alignment, count, dotCount, unders
   }
 });
 
+// Recorded Matbee LibreOffice WASM 2.7.2 Arial controls. All three one-twip
+// neighbors share these counts; the right-aligned controls must not lose a dot.
+for (const route of routes) for (const [size, leftCount, rightCount, baseline, rightBeta] of [
+  [10, 44, 37, 710.6, 220.75], [11, 40, 32, 709.7, 218.65],
+  [12, 35, 28, 708.75, 216.6], [14, 29, 22, 706.85, 212.5]
+] as const) for (const alignment of ["left", "right"] as const) {
+  // Sync and retained file rendering are distinct; async/command share those paths.
+  const positions = route === "sync" || route === "file" ? [3023, 3024, 3025] : [3024];
+  for (const position of positions) it(`measures dotted fills in layout twips at ${size}pt ${alignment} ${position} (${route})`, async () => {
+    const input = (leader: string) => document(paragraph(run("Alpha\tBeta", "Arial", size), tab(position, alignment, leader)));
+    const plain = await convert(input("none"), route), glyphs = await convert(input("dot"), route);
+    const dots = glyphs.filter(g => g.unicode === "."), words = glyphs.filter(g => g.unicode !== ".");
+    assert.equal(dots.length, alignment === "left" ? leftCount : rightCount);
+    const appearance = (items: typeof glyphs) => items.map(g => [g.unicode, g.matrix, g.fontName, g.fontSize, g.color, g.baselineY]);
+    assert.deepEqual(appearance(words), appearance(plain));
+    assert.equal(words.map(g => g.unicode).join(""), "AlphaBeta");
+    near(words[0]!.matrix[4], 90); near(words[0]!.baselineY, baseline);
+    near(words[5]!.matrix[4], (alignment === "left" ? 241.3 : rightBeta) + (position - 3024) / 20, 0.16);
+    for (const dot of dots) {
+      assert.equal(dot.fontName, "LiberationSans"); assert.equal(dot.fontSize, size);
+      assert.equal(dot.baselineY, words[0]!.baselineY);
+      assert.deepEqual(dot.color, words[0]!.color);
+    }
+  });
+}
+
 // Recorded Courier controls from Matbee LibreOffice WASM 2.7.2, including
 // one-twip neighbors of exact fills and translations of the same tab span.
 for (const route of routes) for (const [size, alignment, stop, expected] of [

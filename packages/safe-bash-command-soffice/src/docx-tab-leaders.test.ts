@@ -42,7 +42,12 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.equal(dotted[number]!.matrix[4], 360);
     const previous = dotted[5]!;
     assert.ok(dots[0]!.matrix[4] >= previous.matrix[4] + previous.advanceWidth - 0.001);
-    assert.ok(dots.every(g => g.matrix[4] + g.advanceWidth <= 360.001));
+    // Whole-twip counts can put the fractional PDF side bearing past the anchor;
+    // the visible dot ink must still stay inside the gap.
+    for (const dot of dots) {
+      assert.ok(dot.outline);
+      assert.ok(dot.outline.segments.every(segment => !("x" in segment) || segment.x <= 360.001));
+    }
     assert.ok(dots.every(g => g.baselineY === previous.baselineY && g.fontName === previous.fontName));
   });
 

@@ -30,12 +30,10 @@ export function docxTabLeader(stops: readonly DocxTabStop[], position: number, e
   const character = next?.leader === "dot" ? "." : next?.leader === "hyphen" ? "-" : next?.leader === "middleDot" ? "·" : next?.leader === "underscore" ? "_" : "";
   if (!character) return "";
   const width = glyphWidth(character);
-  // Writer counts hyphens and middle dots in whole twips; floating-point division can lose
-  // the last glyph when a monospace gap is exactly a multiple of its width.
-  // Dots keep their font advance. Allow only floating-point roundoff from
-  // coordinate subtraction and division, not a fraction of a layout twip.
-  const roundoff = Number.EPSILON * (Math.abs(end) + Math.abs(position)) / width;
-  const count = character !== "." ? Math.round((end - position) * 20) / Math.max(1, Math.round(width * 20)) : (end - position) / width + roundoff;
+  // Writer's GetTextSize reads rounded logical advances from KernArray (twips),
+  // then SwTabPortion::Paint divides its integer width by that glyph width.
+  // Whole-twip division also preserves exact monospace fills after subtraction.
+  const count = Math.round((end - position) * 20) / Math.max(1, Math.round(width * 20));
   // Underscores overlap slightly so their ink covers the entire tab portion.
   return character.repeat(Math.max(0, Math.floor(count) + (character === "_" && end > position ? 1 : 0)));
 }

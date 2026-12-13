@@ -6,7 +6,7 @@ import {RetainedSpans} from "./retained-spans.js";
 
 /** Paragraph positions within a cell, retained without collecting the cell's text. */
 export async function retainDocxCell(xml: OfficeXml, cell: OfficeElement, storage: PagedStorage, signal: AbortSignal,
-  margins: DocxCellVertical, alignments: IntegerTable | undefined, text: (element: OfficeElement) => Promise<SofficeSnapshot & {styles?: SofficeSnapshot; trim?: number}>, indents?: IntegerTable): Promise<SofficeSnapshot | undefined> {
+  margins: DocxCellVertical, alignments: IntegerTable | undefined, text: (element: OfficeElement) => Promise<SofficeSnapshot & {styles?: SofficeSnapshot; trim?: number}>, indents?: IntegerTable, omitParagraphs?: IntegerTable): Promise<SofficeSnapshot | undefined> {
   let nested = false;
   for await (const table of xml.elements(cell.open + 1, cell.end, ["tbl"])) { nested = !!table; break; }
   if (!nested) for await (const special of xml.elements(cell.open + 1, cell.end, ["drawing", "textDirection"], true)) {
@@ -24,7 +24,9 @@ export async function retainDocxCell(xml: OfficeXml, cell: OfficeElement, storag
     for await (const block of xml.elements(cell.open + 1, cell.end, ["p", "tbl"], true)) {
       signal.throwIfAborted();
       if (await xml.name(block.name) === "p") {
-        const span = await text(block), bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
+        const span = await text(block);
+        if (await omitParagraphs?.get(BigInt(block.first))) continue;
+        const bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
         const indentPosition = await indents?.get(BigInt(block.first));
         const indentBytes = indentPosition === undefined ? undefined : await storage.read(Number(indentPosition), 24);
         const indent = indentBytes ? new DataView(indentBytes.buffer, indentBytes.byteOffset, 24) : undefined;

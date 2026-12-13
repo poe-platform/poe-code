@@ -216,6 +216,37 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
   const fonts = pdf ? new DocxRunFonts(styleRoot, fontTheme ? parseXml(new TextDecoder().decode(fontTheme)) : undefined) : undefined;
   const source = new TextDecoder().decode(docXmlBytes);
   const root = parseXml(`<root xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r">${source.startsWith('<?xml') ? source.slice(source.indexOf('?>') + 2) : source}</root>`);
+  const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.namespace !== "http://www.w3.org/2000/xmlns/" && attr.localName === name)?.value;
+  // Normalize legacy horizontal groups only in the PDF view, never in package bytes.
+  if (pdf) for (const row of pptxElements(root, "tr")) {
+    let first: XmlElement | undefined, span = 0;
+    const cells = row.children.filter(cell => {
+      if (cell.localName !== "tc") return true;
+      const properties = cell.children.find(child => child.localName === "tcPr");
+      const merge = properties?.children.find(child => child.localName === "hMerge");
+      const value = merge && attribute(merge, "val");
+      const grid = properties?.children.find(child => child.localName === "gridSpan");
+      const count = Number(grid && attribute(grid, "val"));
+      const occupied = Number.isSafeInteger(count) && count > 1 ? count : 1;
+      if (first && merge && (value === undefined || value === "continue")) {
+        span += occupied;
+        const firstProperties = first.children.find(child => child.localName === "tcPr")!;
+        const previousSpan = firstProperties.children.findIndex(child => child.localName === "gridSpan");
+        if (previousSpan >= 0) firstProperties.children.splice(previousSpan, 1);
+        firstProperties.children.push(parseXml(`<w:gridSpan xmlns:w="w" w:val="${span}"/>`));
+        const content = cell.children.filter(child => child.localName !== "tcPr");
+        const empty = content.length === 1 && content[0]!.localName === "p" &&
+          ![...pptxElements(content[0]!, "r")].some(run => run.children.some(part =>
+            part.localName !== "rPr" && (part.localName !== "t" || part.text.length > 0)));
+        if (!empty) first.children.push(...content);
+        return false;
+      }
+      first = value === "restart" ? cell : undefined;
+      span = occupied;
+      return true;
+    });
+    row.children.splice(0, row.children.length, ...cells);
+  }
   const settings = entries.get("word/settings.xml");
   const settingsRoot = settings ? parseXml(new TextDecoder().decode(settings)) : undefined;
   const defaultTab = settingsRoot && [...pptxElements(settingsRoot, "defaultTabStop")][0];
@@ -235,7 +266,6 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
   const tableProperties = docxTableProperties(styleRoot, Number(compatibility ? compatibility.attributes.find(attribute => attribute.localName === "val")?.value : 0));
   if (pdf && !pptxElements(root, "chart").next().done)
     throw new Error("Unsupported DOCX chart in PDF export: replace the chart with an image before converting.");
-  const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.namespace !== "http://www.w3.org/2000/xmlns/" && attr.localName === name)?.value;
   const background = root.children.find(child => child.localName === "document")?.children.find(child => child.localName === "background");
   const pageBackground = pdf ? docxPageBackground(background && attribute(background, "color")) : undefined;
   const pageSizes = docxPageSizes(root);

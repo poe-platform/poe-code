@@ -5,6 +5,7 @@ import type { PdfPathSegment, PdfPixelStorage } from "../ast.js";
 import { PdfFileSource } from "../source.js";
 import { parseContentRangeEvents } from "./range-events.js";
 import { StoredPathWriter, readStoredPath, readStoredPathBlocks } from "./stored-path.js";
+import { transformPathSegment } from "./path-transform.js";
 
 function backing() {
   const bytes = new Uint8Array(2 ** 20); let end = 0, peak = 0;
@@ -222,4 +223,42 @@ it("rejects cancellation accepted while reading a path block before exposing it"
   await writer.append({ kind: "line", x: 1, y: 2 });
   const path = await writer.finish();
   await expect(readStoredPathBlocks(path, controller.signal).next()).rejects.toBe(reason);
+});
+
+it("replays placed glyph coordinates without temporary array iterators", async () => {
+  const f = backing(), writer = new StoredPathWriter(f.storage);
+  await writer.append({ kind: "move", x: 1, y: 2 });
+  await writer.append({ kind: "line", x: 3, y: 4 });
+  await writer.append({ kind: "cubic", x: 5, y: 6, x1: 7, y1: 8, x2: 9, y2: 10 });
+  const path = { ...await writer.finish(), matrix: [2, 0.5, -0.25, 3, 10, 20] as const };
+  const block = (await readStoredPathBlocks(path).next()).value!;
+  const iterator = Array.prototype[Symbol.iterator];
+  let arrays = 0;
+  Array.prototype[Symbol.iterator] = function () { arrays++; return iterator.call(this); };
+  const actual = [];
+  try { for (const segment of block) actual.push(segment); }
+  finally { Array.prototype[Symbol.iterator] = iterator; }
+  expect(actual).toEqual([
+    { kind: "move", x: 11.5, y: 26.5 },
+    { kind: "line", x: 15, y: 33.5 },
+    { kind: "cubic", x: 18.5, y: 40.5, x1: 22, y1: 47.5, x2: 25.5, y2: 54.5 }
+  ]);
+  expect(arrays).toBe(0);
+});
+
+it.each([
+  [1, 0, 0, 1, 0, 0], [-2, 0, 0, 3, 10, 20],
+  [0, 1, -1, 0, 0, 0], [2, 1e-7, -1e-7, 3, 1e20, -1e20],
+  [0, -0, -0, 0, -0, -0], [Infinity, 0, 0, -Infinity, NaN, 0]
+] as const)("matches shared path transforms for matrix %j", async (...matrix) => {
+  const f = backing(), writer = new StoredPathWriter(f.storage);
+  const segments: PdfPathSegment[] = [
+    { kind: "move", x: -0, y: 2 }, { kind: "line", x: 1e100, y: -1e-100 },
+    { kind: "cubic", x: 3, y: 4, x1: -5, y1: 6, x2: 7, y2: -8 },
+    { kind: "rect", x: 1, y: 2, width: -3, height: 4 }, { kind: "close" }
+  ];
+  for (const segment of segments) await writer.append(segment);
+  const actual = [];
+  for await (const segment of readStoredPath({ ...await writer.finish(), matrix })) actual.push(segment);
+  expect(actual).toEqual(segments.flatMap(segment => transformPathSegment(segment, matrix)));
 });

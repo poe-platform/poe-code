@@ -82,15 +82,31 @@ export async function* readStoredPathBlocks(path: PdfStoredPath, signal?: AbortS
     for (let i = 0; i < count; i++) {
       signal?.throwIfAborted();
       const at = 8 + i * RECORD_BYTES, kind = kinds[view.getFloat64(at, true)];
-      const value = (n: number) => view.getFloat64(at + 8 + n * 8, true);
       let segment: PdfPathSegment;
       if (kind === "close") segment = {kind};
-      else if (kind === "move" || kind === "line") segment = {kind,x:value(0),y:value(1)};
-      else if (kind === "rect") segment = {kind,x:value(0),y:value(1),width:value(2),height:value(3)};
-      else if (kind === "cubic") segment = {kind,x:value(0),y:value(1),x1:value(2),y1:value(3),x2:value(4),y2:value(5)};
+      else if (kind === "move" || kind === "line" || kind === "cubic") {
+        const x = view.getFloat64(at + 8, true), y = view.getFloat64(at + 16, true), m = path.matrix;
+        // Decode straight into the placed segment, without intermediate points
+        // or an unplaced segment. Preserve the shared transform's arithmetic.
+        const placedX = m ? x * m[0] + y * m[2] + m[4] : x;
+        const placedY = m ? x * m[1] + y * m[3] + m[5] : y;
+        if (kind === "cubic") {
+          const x1 = view.getFloat64(at + 24, true), y1 = view.getFloat64(at + 32, true);
+          const x2 = view.getFloat64(at + 40, true), y2 = view.getFloat64(at + 48, true);
+          segment = { kind, x: placedX, y: placedY,
+            x1: m ? x1 * m[0] + y1 * m[2] + m[4] : x1,
+            y1: m ? x1 * m[1] + y1 * m[3] + m[5] : y1,
+            x2: m ? x2 * m[0] + y2 * m[2] + m[4] : x2,
+            y2: m ? x2 * m[1] + y2 * m[3] + m[5] : y2 };
+        } else segment = { kind, x: placedX, y: placedY };
+      }
+      else if (kind === "rect") {
+        segment = { kind, x: view.getFloat64(at + 8, true), y: view.getFloat64(at + 16, true),
+          width: view.getFloat64(at + 24, true), height: view.getFloat64(at + 32, true) };
+        if (path.matrix) { yield* transformPathSegment(segment, path.matrix); continue; }
+      }
       else throw new Error("Invalid PDF path record");
-      if (path.matrix) yield* transformPathSegment(segment, path.matrix);
-      else yield segment;
+      yield segment;
     }
     }};
     remaining -= count;

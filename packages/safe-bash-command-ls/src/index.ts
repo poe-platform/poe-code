@@ -1,4 +1,4 @@
-import { readlinkFusePath, realpathFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readlinkFusePath, realpathFusePath, resolveFusePath, statFusePath, toFsError, validatePath, type FuseInode } from "@poe-code/safe-fs/runtime-core";
 import { FsError, joinPath, type CommandDefinition, type DirectoryEntry, type FuseStat, type VirtualShellPlugin } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
@@ -9,7 +9,7 @@ import { admitFilesystemModes, filesystemCommandRequirements } from "safe-bash-i
 import { createDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
 import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { formatDate } from "safe-bash-calendar-engine/time-env/format";
-import { ownEnvironment, settings, type TimeEnvLimits } from "safe-bash-calendar-engine/time-env/shared";
+import { settings, type TimeEnvLimits } from "safe-bash-calendar-engine/time-env/shared";
 
 export interface LsLimits extends Pick<TimeEnvLimits, "maxOutputBytes" | "maxFormatWidth"> {
   readonly maxDirectoryEntries: number;
@@ -201,7 +201,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         else if (matches[0] === "iso") timeFormats = ["%Y-%m-%d ", "%m-%d %H:%M"];
       }
     }
-    const timeZone = parsed.flags.has("l") ? new TimeZone(ownEnvironment(context, "TZ") ?? "UTC") : undefined;
+    const timeZone = parsed.flags.has("l") ? new TimeZone((Object.hasOwn(context.env, "TZ") ? context.env.TZ : undefined) ?? "UTC") : undefined;
     if (sort === "name" && timeKey !== "mtimeNs" && !parsed.flags.has("l")) sort = "time";
     const locale = (context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C").toLowerCase();
     const utf8 = locale.includes("utf-8") || locale.includes("utf8");
@@ -238,9 +238,26 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     const operands = parsed.operands.length ? parsed.operands : ["."];
     interface ListingEntry { path: string; display: string; stat: FuseStat | Pick<DirectoryEntry, "type"> }
     let outputWritten = false;
-    const inspect = async (path: string, display: string, operand = false): Promise<ListingEntry> => {
+    const inspect = async (path: string, display: string, operand = false, parent?: FuseInode): Promise<ListingEntry> => {
       admitFilesystemModes(context, "ls", ["entry"]);
-      let stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: parsed.flags.has("L") });
+      if (parent !== undefined) validatePath(path, context.fs.pathLimits);
+      // Parent-relative inspection never follows links: absolute targets and ..
+      // must retain the original filesystem view, including mount boundaries.
+      let stat = await statFusePath(context.fs, parent === undefined ? path : display, {
+        signal: context.signal, followFinal: parent === undefined && parsed.flags.has("L"),
+        ...(parent === undefined ? {} : { root: parent }),
+      }).catch(error => {
+        if (parent !== undefined && error instanceof FsError && error.path === display
+          && error.cause instanceof FsError && error.cause.path === undefined) {
+          const annotated = toFsError(error.cause, { path });
+          annotated.message = `${error.cause.message} '${path}'`;
+          throw annotated;
+        }
+        throw error;
+      });
+      if (parent !== undefined && stat.type === "symlink" && parsed.flags.has("L")) {
+        stat = await statFusePath(context.fs, path, { signal: context.signal });
+      }
       context.signal.throwIfAborted();
       if (operand && stat.type === "symlink" && !parsed.flags.has("L") && !parsed.flags.has("d") && !parsed.flags.has("l") && indicator !== "classify") {
         try {
@@ -407,20 +424,28 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         }
         const needsStat = parsed.flags.has("l") || parsed.flags.has("i") || sort === "time" || sort === "size";
         const children: ListingEntry[] = [];
-        for (const [index, name] of names.entries()) {
-          if (index % 128 === 0) await yieldTurn(context.signal);
-          const childPath = joinPath(path, name);
-          const entryType = byName.get(name) ?? "directory";
-          if (needsStat || (parsed.flags.has("L") && entryType === "symlink") || (indicator === "classify" && entryType === "file")) {
-            children.push(await inspect(childPath, name));
-          } else {
-            children.push({
-              path: childPath,
-              display: name,
-              stat: name === "." ? stat : { type: entryType },
-            });
+        let parent: Awaited<ReturnType<typeof resolveFusePath>> | undefined;
+        let failed = false;
+        try {
+          for (const [index, name] of names.entries()) {
+            if (index % 128 === 0) await yieldTurn(context.signal);
+            const childPath = joinPath(path, name);
+            const entryType = byName.get(name) ?? "directory";
+            if (needsStat || (parsed.flags.has("L") && entryType === "symlink") || (indicator === "classify" && entryType === "file")) {
+              // Symlinked directory paths still need full follow confirmation
+              // and expanded path budgets on each inspection.
+              if (path === physical && name !== "." && name !== "..") parent ??= await resolveFusePath(context.fs, path, { signal: context.signal });
+              children.push(await inspect(childPath, name, false, name === "." || name === ".." ? undefined : parent?.ino));
+            } else {
+              children.push({
+                path: childPath,
+                display: name,
+                stat: name === "." ? stat : { type: entryType },
+              });
+            }
           }
-        }
+        } catch (error) { failed = true; throw error; }
+        finally { await parent?.forget().catch(error => { if (!failed) throw error; }); }
         await order(children, true);
         if (parsed.flags.has("l")) {
           let totalBytes = 0n;

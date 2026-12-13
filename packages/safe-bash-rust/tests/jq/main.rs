@@ -6,6 +6,7 @@ mod jq_computed_paths;
 mod jq_delpaths;
 mod jq_destructuring_alternatives;
 mod jq_from_entries;
+mod jq_fromstream;
 mod jq_getpath_assignment;
 mod jq_implode;
 mod jq_iso_week;

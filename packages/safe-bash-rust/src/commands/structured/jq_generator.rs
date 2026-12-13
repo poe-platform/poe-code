@@ -661,6 +661,32 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                 )?)
             });
         }
+        if let ("fromstream", Some(filter)) = (name, args) {
+            let mut result = JVal::Null;
+            return visit_jq(filter, input, vars, &mut |event| {
+                let JVal::Array(event) = event else {
+                    return Ok(Continue(()));
+                };
+                let Some(JVal::Array(path)) = event.first() else {
+                    return if event.len() == 2 {
+                        Err("Path must be specified as an array".into())
+                    } else {
+                        Ok(Continue(()))
+                    };
+                };
+                if event.len() == 2 {
+                    super::set_jq_jval_path(&mut result, path, event[1].clone())?;
+                }
+                // Root leaves and final top-level endings complete a document.
+                if (event.len() == 2 && path.is_empty())
+                    || (event.len() == 1 && path.len() == 1)
+                {
+                    emit(std::mem::replace(&mut result, JVal::Null))
+                } else {
+                    Ok(Continue(()))
+                }
+            });
+        }
         if let ("getpath", Some(filter)) = (name, args) {
             return visit_jq(filter, input, vars, &mut |candidate| {
                 let JVal::Array(path) = candidate else {

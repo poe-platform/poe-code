@@ -32,6 +32,7 @@ export interface RetainedLine {
 }
 
 export interface RetainedTextBlocks {
+  renumberFootnotes?(numbers: import("@poe-code/safe-fs/storage").IntegerTable): Promise<{text: RetainedTextBlocks; snapshot: RetainedTextSnapshot}>;
   readonly slidesAndNotes?: boolean;
   readonly documentKeywords?: {position: number; size: number} | undefined;
   readonly documentSubject?: {position: number; size: number} | undefined;

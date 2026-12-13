@@ -2,7 +2,7 @@ import type { DocxStoryLine, DocxStoryStyle } from "./docx-stories.js";
 import { docxEmphasisMetrics, docxFontDescent, docxFontHeight, docxPosition } from "./docx-font-height.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 
-export type FootnoteLine = string | (DocxStoryLine<never> & {fontStrike?: boolean; descent?: number; before?: number; after?: number; separatorHeight?: number; leading?: number});
+export type FootnoteLine = string | (DocxStoryLine<never> & {numbering?: {source: number; value: number; start: number}; fontStrike?: boolean; descent?: number; before?: number; after?: number; separatorHeight?: number; leading?: number});
 
 export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], spacing: DocxLineSpacing | undefined, before: number, after: number, separatorHeight: number, paragraphFont: DocxStoryStyle): FootnoteLine[] {
   return lines.map((line, index) => {
@@ -58,6 +58,7 @@ export function validateNoteSetting(name: string, value: string | undefined, kin
       throw new Error(`Invalid DOCX ${kind} starting number`);
     return;
   }
+  if (kind === "footnote" && name === "numRestart" && (value === "continuous" || value === "eachPage")) return;
   if (kind === "endnote" && name === "pos" && (value === "docEnd" || value === "sectEnd")) return;
   throw new Error(`Unsupported DOCX ${kind} settings: ${name}`);
 }

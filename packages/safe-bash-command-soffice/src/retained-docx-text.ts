@@ -58,7 +58,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** DOCX text extraction retains archive names, relationships, tokens and output. */
-export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks, inlinePictures = false): Promise<SofficeSnapshot> {
+export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks, inlinePictures = false, footnoteNumbers?: IntegerTable): Promise<SofficeSnapshot> {
   const { signal } = context, encoder = new TextEncoder(), names = new SpanMap(storage, signal), relationships = new SpanMap(storage, signal), hyperlinks = new SpanMap(storage, signal);
   const retain = async (source: AsyncIterable<Uint8Array>): Promise<SofficeSnapshot> => {
     const position = storage.allocate(0); let size = 0;
@@ -994,6 +994,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
       for (const kind of ["footnote", "endnote"] as const) {
         let referenceCount = 0, resolvedNotes = 0, defaultNoteStart = 1;
+        let defaultNoteRestart = "continuous";
         let defaultNoteFormat = kind === "endnote" ? "lowerRoman" : "decimal";
         for await (const ignored of xml.elements(0, xml.count, [`${kind}Reference`], true)) referenceCount++;
         if (!referenceCount) continue;
@@ -1010,9 +1011,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               for await (const child of owner.elements(index, properties.end, [name], true)) {
                 const setting = await value(owner, child, "val");
                 validateNoteSetting(name, setting, kind);
-                if (owner !== xml && name === "pos") defaultEndnotePosition = setting!;
-                if (owner !== xml && name === "numStart") defaultNoteStart = Number(setting);
-                if (owner !== xml && name === "numFmt") defaultNoteFormat = setting!;
+                if (owner !== xml) {
+                  if (name === "pos") defaultEndnotePosition = setting!;
+                  if (name === "numStart") defaultNoteStart = Number(setting);
+                  if (name === "numFmt") defaultNoteFormat = setting!;
+                  if (name === "numRestart") defaultNoteRestart = setting!;
+                }
                 index = child.end; break;
               }
             }
@@ -1181,12 +1185,21 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (kind === "footnote" && previous || await value(xml, reference, "customMarkFollows")) throw new Error(`Unsupported DOCX ${kind} reference`);
           remainingNotes--;
           if (previous) return previous;
-          let start = defaultNoteStart, format = defaultNoteFormat;
+          let start = defaultNoteStart, format = defaultNoteFormat, restart = defaultNoteRestart;
           if (!currentSection.done) for await (const properties of xml.elements(currentSection.value.open + 1, currentSection.value.end, [`${kind}Pr`])) {
             for await (const setting of xml.elements(properties.open + 1, properties.end, ["numStart"], true)) start = Number(await value(xml, setting, "val"));
             for await (const numbering of xml.elements(properties.open + 1, properties.end, ["numFmt"], true)) format = (await value(xml, numbering, "val"))!;
+            for await (const numbering of xml.elements(properties.open + 1, properties.end, ["numRestart"], true)) restart = (await value(xml, numbering, "val"))!;
           }
-          const marker = formatCounter(start + resolvedNotes++, format), markerSpan = await literal(marker);
+          const eachPage = kind === "footnote" && restart === "eachPage";
+          const number = start + resolvedNotes++;
+          const resolved = eachPage ? Number(await footnoteNumbers?.get(BigInt(reference.name.start)) ?? BigInt(start)) : number;
+          const marker = formatCounter(resolved, format), markerSpan = await literal(marker);
+          if (eachPage) documentBlocks.renumberFootnotes ??= async numbers => {
+            const text = new RetainedOfficeBlocks(storage, signal);
+            await retainDocxText(storage, source, context, separator, markup, text, inlinePictures, numbers);
+            return {text, snapshot: text.snapshot()};
+          };
           await used.set(key, markerSpan);
           const labelRun = (await labelRuns.get(BigInt(note.position)))!;
           const labelStrike = await labelDoubleStrikes.get(BigInt(note.position)) ? "double" : Boolean(labelRun & (1n << 42n));
@@ -1226,6 +1239,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             await endnoteParagraphs.set(key, (await noteParagraphs.get(await literal(id)))!);
             return markerSpan;
           }
+          const noteStart = segmentNotes.length;
           const lines = new DocxStoryLines(layout.contentWidth, documentBlocks.pageSize.height);
           lines.doNotExpandShiftReturn = documentBlocks.doNotExpandShiftReturn ?? false;
           try {
@@ -1287,6 +1301,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             signal.throwIfAborted();
             throw new Error(`Unsupported DOCX ${kind}: note does not fit on page`, {cause: error});
           }
+          const first = segmentNotes[noteStart];
+          if (eachPage && first && typeof first !== "string") first.numbering = {source: reference.name.start, value: resolved, start};
           return markerSpan;
         });
         for await (const table of xml.elements(0, xml.count, ["tbl"]))

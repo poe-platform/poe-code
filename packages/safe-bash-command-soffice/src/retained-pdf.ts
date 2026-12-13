@@ -42,7 +42,7 @@ import type { RetainedSofficeContext } from "./retained-input.js";
 /** Preserve Writer's wrapping and page layout while words, page content and
  * output objects live in caller storage, including arbitrarily long words. */
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
-  title: string | { position: number; size: number } | undefined, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
+  title: string | { position: number; size: number } | undefined, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable, footnotePass = 0): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
   const { signal } = context, wordBorders = new IntegerTable(storage), paintAdjustments = new IntegerTable(storage), words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
   const retainGaps = !(text instanceof RetainedPlainText);
   let exportNotes = true, losslessImages = true, imageQuality = 90, maxImageResolution = 0;
@@ -100,6 +100,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let hasPageFields = false;
   let page = 1, layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins, 1, pageNumberFormat);
   let {contentWidth, left} = layout;
+  const footnoteNumbers = text.renumberFootnotes ? new IntegerTable(storage) : undefined;
+  let changedFootnotes = false, pageFootnoteCount = 0;
   let y = layout.top, column = 0, previousAfter = 0, previousLeading = 0, pageNotes: FootnoteLine[] = [];
   let frameY = 0;
   let imageAdvance = 0, imageLineHeight = 0, imageLineAscent = 0, imageParagraphTop = 0;
@@ -201,7 +203,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     await sectionPages.set(BigInt(page), BigInt(page + 1 - sectionStart));
     await pdf.finishPage(await text.notesPageSizeAt?.(snapshot, pageBlock) ?? {width, height});
     layout = docxStoryLayout(width, height, stories, ++page, storyPageCount, ++pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat);
-    y = layout.top; column = 0; previousAfter = 0; previousLeading = 0;
+    y = layout.top; column = 0; previousAfter = 0; previousLeading = 0; pageFootnoteCount = 0;
   };
   const nextColumn = async () => {
     if (column + 1 < (stories?.columnCount ?? 1)) { column++; y = layout.top; previousAfter = 0; previousLeading = 0; }
@@ -1183,6 +1185,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const needed = lines * docxLineAdvance(docxFontHeight(size, heading), spacingRule) + (spacingRule?.rule === "exact" ? 0 : mathHeight * lineSpacing) + 11 + footnoteHeight(notes) + 10;
       if (layout.top - needed < layout.bottom) throw new Error("Unsupported DOCX footnote paragraph: does not fit on page");
       if (y - needed < bodyBottom()) await finishPage();
+      for (const note of notes) if (typeof note !== "string" && note.numbering && footnoteNumbers) {
+        const number = note.numbering.start + pageFootnoteCount++;
+        await footnoteNumbers.set(BigInt(note.numbering.source), BigInt(number));
+        changedFootnotes ||= note.numbering.value !== number;
+      }
       pageNotes.push(...notes);
     }
     const comments = exportNotes && !measuring ? text.comments?.(snapshot, block)[Symbol.asyncIterator]() : undefined;
@@ -1911,9 +1918,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   }
   }
   await finishPage();
+  // Rebuild both citations and note lines: changed marker widths participate in
+  // wrapping and pagination, rather than being replaced in the painted PDF.
+  if (changedFootnotes && text.renumberFootnotes && footnoteNumbers) {
+    signal.throwIfAborted();
+    if (footnotePass >= 16) throw new Error("DOCX footnote numbering did not converge");
+    const next = await text.renumberFootnotes(footnoteNumbers);
+    return retainTextPdf(storage, next.text, next.snapshot, title, context, filterOptions, pdf.pageCount, fieldValues, footnotePass + 1);
+  }
   // Re-measure fields with enough digits for the complete page span, including numbering restarts.
   if (hasPageFields && pdf.pageCount > storyPageCount)
-    return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount, fieldValues);
+    return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount, fieldValues, footnotePass);
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
   for (let page = 1; stories && page <= pdf.pageCount; page++) {
     signal.throwIfAborted();
@@ -1926,7 +1941,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const before = docxStoryLayout(width, height, stories, page, storyPageCount, number, size?.margins, sectionPage, pageNumberFormat);
     const after = docxStoryLayout(width, height, stories, page, pdf.pageCount, number, size?.margins, sectionPage, pageNumberFormat);
     if (after.top < before.top || after.bottom > before.bottom)
-      return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount, fieldValues);
+      return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount, fieldValues, footnotePass);
   }
   let imageSection: number | undefined;
   if (stories || text.pageBackground || text.pageBackgroundAt) await pdf.decoratePages(async (page, total) => {

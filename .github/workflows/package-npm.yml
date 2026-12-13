@@ -300,6 +300,9 @@ jobs:
           const packed = JSON.parse(readFileSync('../pack.json','utf8'))[0];
           execFileSync('npm', ['install', '--package-lock-only', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund', '../' + packed.filename, ...peers], {stdio:'inherit'});
           NODE
+          mkdir -p "$runtime/bun-consumer"
+          cp package.json .npmrc safe-packages-* "$runtime/bun-consumer/"
+          (
           cp package-lock.json ../expected-lock.json
           npm ci --ignore-scripts --no-audit --no-fund --cache ../fresh-cache
           cmp package-lock.json ../expected-lock.json
@@ -321,8 +324,9 @@ jobs:
             safe-js) node safe-packages-js-only.mjs ;;
             safe-bash) node safe-packages-bash-only.mjs ;;
           esac
-          mkdir -p "$runtime/bun-consumer"
-          cp package.json .npmrc safe-packages-* "$runtime/bun-consumer/"
+          ) &
+          npm_pid=$!
+          (
           cd "$runtime/bun-consumer"
           export BUN_INSTALL_CACHE_DIR="$runtime/fresh-bun-cache"
           bun install --lockfile-only --ignore-scripts --no-cache
@@ -330,6 +334,12 @@ jobs:
           bun install --ignore-scripts --frozen-lockfile --no-cache
           cmp bun.lock ../expected-bun.lock
           node "safe-packages-${PACKAGE#safe-}-only.mjs"
+          ) &
+          bun_pid=$!
+          status=0
+          wait "$npm_pid" || status=$?
+          wait "$bun_pid" || status=$?
+          exit "$status"
         env:
           NODE_AUTH_TOKEN: ""
           NPM_TOKEN: ""

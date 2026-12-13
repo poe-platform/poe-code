@@ -4,6 +4,7 @@ mod restore;
 mod materialize;
 mod create;
 mod link;
+mod links;
 mod metadata;
 mod publication;
 mod removal;
@@ -457,7 +458,7 @@ impl OverlayFuse {
             cleanup
         }
     }
-    fn qualify(&self, id: u64, layer: usize, mut stat: FuseStat) -> Result<FuseStat, String> {
+    fn qualify(&self, id: u64, layer: usize, mut stat: FuseStat, options: &FuseOptions<'_>) -> Result<FuseStat, String> {
         let node = self.shared.state.lock().unwrap().nodes[&id].clone();
         let upper = &self.shared.layers[0];
         let atomic = upper.supports_atomic_observations() && self.shared.layers[1].supports_atomic_observations();
@@ -515,6 +516,9 @@ impl OverlayFuse {
                 version,
                 backing: Some(Arc::new(backing)),
             });
+        }
+        if layer == 1 && stat.metadata.kind == VfsEntryKind::File {
+            stat.metadata.nlink = self.visible_link_count(&stat, options)?;
         }
         stat.recursive_removal = false;
         Ok(stat)
@@ -829,7 +833,7 @@ impl OverlayFuse {
             let Some((id, boundary, _)) = acquired? else {
                 continue;
             };
-            let stat = match self.qualify(id, side, stat) {
+            let stat = match self.qualify(id, side, stat, options) {
                 Ok(stat) => stat,
                 Err(error) => { self.record(self.forget(self.inode(id), 1)); return Err(error); }
             };
@@ -1051,7 +1055,7 @@ impl FuseFileSystem for OverlayFuse {
         if let Some(fh) = fh {
             let (file, _operation) = self.file(ino, fh)?;
             let stat = self.shared.layers[file.layer].getattr(file.ino, Some(file.fh), options)?;
-            self.qualify(ino.id, file.layer, stat)
+            self.qualify(ino.id, file.layer, stat, &options.operation)
         } else {
             let (node, _operation) = self.admit(ino)?;
             let (layer, backing) = node.selected();
@@ -1071,7 +1075,7 @@ impl FuseFileSystem for OverlayFuse {
                 }
             }
             let stat = self.shared.layers[layer].getattr(backing, None, &mapped)?;
-            let stat = self.qualify(ino.id, layer, stat)?;
+            let stat = self.qualify(ino.id, layer, stat, &options.operation)?;
             if stat.metadata.kind == VfsEntryKind::Directory && let Some(expected) = &options.expected {
                 let current = stat.revision.as_ref().ok_or("ENOTSUP: overlay directory revision unavailable")?;
                 if current.scope != expected.scope || current.identity != expected.identity || current.version != expected.version {

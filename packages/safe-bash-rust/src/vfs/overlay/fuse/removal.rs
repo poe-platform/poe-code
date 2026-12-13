@@ -206,7 +206,7 @@ impl OverlayFuse {
                 self.hide_entry(parent, name, entry.ino, whiteout, directory);
                 self.release_origins(entry.ino.id, true);
                 drop(_removing);
-                receipt.map(|receipt| Ok(FuseRemovalReceipt { entry: self.qualify(entry.ino.id, 0, receipt.entry)?, parent: self.qualify(parent.id, 0, receipt.parent)? })).transpose()
+                receipt.map(|receipt| Ok(FuseRemovalReceipt { entry: self.qualify(entry.ino.id, 0, receipt.entry, &options.mutation.operation)?, parent: self.qualify(parent.id, 0, receipt.parent, &options.mutation.operation)? })).transpose()
             } else {
                 observations.push(self.shared.layers[0].observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: upper, name: name.to_vec(), expected: None }))?);
                 let parent_stat = if options.return_receipt {
@@ -218,8 +218,11 @@ impl OverlayFuse {
                 self.release_origins(entry.ino.id, true);
                 drop(_removing);
                 parent_stat.map(|parent_stat| {
-                    let mut stat = entry.stat; stat.metadata.nlink = Some(0); stat.revision = selected_revision;
-                    Ok(FuseRemovalReceipt { entry: self.qualify(entry.ino.id, 1, stat)?, parent: self.qualify(parent.id, 0, parent_stat)? })
+                    let mut stat = entry.stat;
+                    stat.metadata.nlink = if directory { Some(0) } else { stat.metadata.nlink.map(|count| count.saturating_sub(1)) };
+                    stat.revision = selected_revision;
+                    if directory { stat = self.qualify(entry.ino.id, 1, stat, &controls)?; }
+                    Ok(FuseRemovalReceipt { entry: stat, parent: self.qualify(parent.id, 0, parent_stat, &controls)? })
                 }).transpose()
             }
         }.await;

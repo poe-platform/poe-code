@@ -201,7 +201,7 @@ impl OverlayFuse {
         }
         Ok(FuseEntry {
             ino: self.inode(id),
-            stat: self.qualify(id, 0, entry.stat)?,
+            stat: self.qualify(id, 0, entry.stat, &Default::default())?,
             boundary: boundary.map(|id| self.inode(id)),
         })
     }
@@ -403,7 +403,7 @@ impl OverlayFuse {
                             node.version = node.version.wrapping_add(1);
                             state.generation = state.generation.wrapping_add(1);
                         }
-                        entry.stat = self.qualify(entry.ino.id, 0, self.shared.layers[0].getattr(upper, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?)?;
+                        entry.stat = self.qualify(entry.ino.id, 0, self.shared.layers[0].getattr(upper, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?, &controls)?;
                     }
                     // Transfer the retained lookup to the caller only on success.
                     std::mem::forget(retained);

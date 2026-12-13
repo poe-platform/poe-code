@@ -237,6 +237,31 @@ impl FuseAtomicObservation {
         Ok(false)
     }
 
+    // Trusted overlay metadata inspection must not acquire directory read
+    // permission or follow symlinks while counting names hidden by a whiteout.
+    pub(crate) fn count_file_links(
+        &self, identity: &EntryIdentity, maximum: usize, options: &FuseOptions<'_>,
+    ) -> Result<usize, String> {
+        options.check()?;
+        if self.cancellation.is_cancelled() { return Err("EBADF: observed filesystem destroyed".into()); }
+        let storage = self.memory.storage.state.read().map_err(|_| "EIO: storage lock poisoned")?;
+        self.memory.check(&storage)?;
+        let Pin::Directory(directory) = &self.memory.pin else { return Err("ENOTDIR: expected a directory".into()); };
+        let location = directory.location.lock().map_err(|_| "EIO: directory lock poisoned")?;
+        let Some(path) = &location.path else { return Ok(0); };
+        if storage.devices == Devices::Mounted { return Err("ENOTSUP: mounted device inspection unavailable".into()); }
+        let EntryIdentity::Memory(device, inode) = identity else { return Err("ENOTSUP: foreign file identity".into()); };
+        if *device != self.memory.storage.id { return Ok(0); }
+        let prefix = if path == "/" { "/".to_owned() } else { format!("{path}/") };
+        let mut count = 0;
+        for (name, node) in storage.nodes.range(prefix.clone()..) {
+            options.check()?;
+            if !name.starts_with(&prefix) || count == maximum { break; }
+            if matches!(node, MemoryNode::File { ino } if ino == inode) { count += 1; }
+        }
+        Ok(count)
+    }
+
     // Overlay-only namespace effects must commit under the same backing locks
     // as their retained conditions. The callback must not call a provider.
     pub(crate) fn commit<T>(

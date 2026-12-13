@@ -91,7 +91,7 @@ impl OverlayFuse {
                     },
                 )
                 .await?;
-            self.qualify(ino.id, 0, stat)
+            self.qualify(ino.id, 0, stat, &options.mutation.operation)
         }
         .await;
         result.map_err(|reason: String| {

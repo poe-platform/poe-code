@@ -287,6 +287,9 @@ function specialNumericFormat(value: number, pattern: string, host: FormatHost):
   const leapDay = !use1904 && serial === 60;
   const date = new Date(Date.UTC(use1904 ? 1904 : 1899, use1904 ? 0 : 11, use1904 ? 1 : 31) + (serial - (!use1904 && serial >= 60 ? 1 : 0)) * 86400000);
   if ((hasDate || !unit) && (date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999 || !Number.isFinite(date.getTime()))) return error("#VALUE!");
+  // Excel's serial zero is January 0, 1900, which a Gregorian Date cannot represent.
+  const zeroDay = !use1904 && serial === 0;
+  const year = zeroDay ? 1900 : date.getUTCFullYear(), month = zeroDay ? 0 : date.getUTCMonth();
   const profile = host.locale ?? formattingLocale(host.context.environment.locale);
   const needsDateNames = tokens.some(token => !token.literal && token.text.length > 2 && "md".includes(token.text[0]!));
   const calendar = host.dateLocale && needsDateNames ? dateLocale(host.dateLocale).profile : profile;
@@ -318,19 +321,19 @@ function specialNumericFormat(value: number, pattern: string, host: FormatHost):
       if (c === "s") secondsTriggerMinutes = false;
       continue;
     }
-    if (c === "y") number = count <= 2 ? date.getUTCFullYear() % 100 : date.getUTCFullYear();
+    if (c === "y") number = count <= 2 ? year % 100 : year;
     else if (c === "d") {
       if (count > 2) { result += count === 3 ? calendar.shortWeekdays[date.getUTCDay()]! : weekdays[date.getUTCDay()]!; continue; }
-      number = leapDay ? 29 : date.getUTCDate();
+      number = zeroDay ? 0 : leapDay ? 29 : date.getUTCDate();
     } else if (c === "h") { number = ampm ? hour % 12 || 12 : hour; minutes = true; }
     else if (c === "s") { number = second; if (secondsTriggerMinutes) { minutes = true; secondsTriggerMinutes = false; } }
     else {
       const next = tokens.slice(index + 1).find(item => !item.literal)?.text[0];
       if (count <= 2 && (minutes || next === "s")) { number = minute; secondsTriggerMinutes = false; }
       else if (count > 2) {
-        const month = months[date.getUTCMonth()]!;
-        result += count === 3 ? ("shortMonths" in calendar ? calendar.shortMonths?.[date.getUTCMonth()] : undefined) ?? month.slice(0, 3) : count === 5 ? month[0] : month; continue;
-      } else number = date.getUTCMonth() + 1;
+        const name = months[month]!;
+        result += count === 3 ? ("shortMonths" in calendar ? calendar.shortMonths?.[month] : undefined) ?? name.slice(0, 3) : count === 5 ? name[0] : name; continue;
+      } else number = month + 1;
       minutes = false;
     }
     result += number.toString().padStart(c === "y" ? count <= 2 ? 2 : 1 : count === 1 ? 1 : 2, "0");

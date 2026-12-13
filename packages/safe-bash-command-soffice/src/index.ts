@@ -635,6 +635,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       if (pdf && marker) {
         styles[0]!.autoKerning = labelCase!.autoKerning;
         styles[0]!.italic = labelCase!.italic;
+        styles[0]!.verticalAlign = labelCase!.verticalAlign;
         styles[0]!.strike = labelCase!.strike;
         styles[0]!.highlight = labelCase!.highlight || labelCase!.shading;
         styles[0]!.tabShading = labelCase!.shading;
@@ -643,7 +644,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         styles[0]!.turkishCase = labelCase!.turkishCase;
       }
       const markerWidth = (text: string, small: boolean | undefined, turkish: boolean | undefined) => {
-        const label = styles[0]!, size = label.size ?? (kind === "heading" ? 18 : 11);
+        const label = styles[0]!;
+        const size = docxScript(label.size ?? (kind === "heading" ? 18 : 11), label.verticalAlign, kind === "heading" || label.bold, !!label.italic, label.fontFamily).size;
         let width = 0, previous = "";
         for (const part of small ? docxSmallCaps(text, size, turkish) : [{text, size}])
           for (const character of part.text) {
@@ -680,7 +682,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const labelAdjust = labelAlignment && attribute(labelAlignment, "val");
       if (pdf && marker && (labelAdjust === "center" || labelAdjust === "right" || labelAdjust === "end")) {
         const label = styles[0]!, prefix = marker + (list!.suffix === " " ? " " : "");
-        const size = label.size ?? (kind === "heading" ? 18 : 11);
+        const size = docxScript(label.size ?? (kind === "heading" ? 18 : 11), label.verticalAlign, kind === "heading" || label.bold, !!label.italic, label.fontFamily).size;
         let lastSize = size;
         if (label.smallCaps) for (const part of docxSmallCaps(prefix, size, label.turkishCase)) lastSize = part.size;
         // Alignment uses the label's ink extent; body advance includes positive terminal spacing.

@@ -1893,6 +1893,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   // Body styles keep their existing prefix shift; the label starts before it.
                   view.setFloat64(0, -prefix.length);
                   view.setFloat64(8, prefix.length);
+                  const inheritedAlignment = (inherited >> 48n & 15n) / 5n;
+                  const verticalAlign = list.verticalAlign ?? (inheritedAlignment === 1n ? "superscript" : inheritedAlignment === 2n ? "subscript" : "baseline");
+                  view.setFloat64(64, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0);
                   view.setFloat64(24, Number(list.italic ?? Boolean(inherited & 4n)));
                   view.setFloat64(16, Number(list.bold ?? Boolean(inherited & 2n)));
                   view.setInt32(112, list.characterSpacing ?? (Number(await runProperties?.spacing.get(BigInt(block.name.start)) ?? 2147483648n) - 2147483648));
@@ -1912,9 +1915,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const turkishCase = list.turkishCase ?? Boolean(await runProperties?.turkishCase.get(BigInt(block.name.start)));
                   label[90] = Number(smallCaps);
                   if (smallCaps && turkishCase) label[88]! |= 128;
+                  const markerSize = docxScript(view.getFloat64(72), verticalAlign === "superscript" || verticalAlign === "subscript" ? verticalAlign : undefined, !!view.getFloat64(16), !!view.getFloat64(24), docxFontFamilies[label[89]! - 1]).size;
                   const markerWidth = (text: string, small: boolean, turkish: boolean) => {
                     let width = 0, previous = "";
-                    for (const part of small ? docxSmallCaps(text, view.getFloat64(72), turkish) : [{text, size: view.getFloat64(72)}])
+                    for (const part of small ? docxSmallCaps(text, markerSize, turkish) : [{text, size: markerSize}])
                       for (const character of part.text) {
                         const tracking = docxCharacterSpacing(view.getInt32(112), part.size);
                         width += docxRunWidth(character, part.size, !!view.getFloat64(16), !!view.getFloat64(24), docxFontFamilies[label[89]! - 1])
@@ -1928,7 +1932,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     // Align the label and its space suffix, then resume the original
                     // paragraph indent on wrapped lines. Tabs retain their own stops.
                     const text = marker! + (list.suffix === " " ? " " : "");
-                    const size = view.getFloat64(72);
+                    const size = markerSize;
                     let lastSize = size;
                     if (smallCaps) for (const part of docxSmallCaps(text, size, turkishCase)) lastSize = part.size;
                     // Alignment excludes the positive terminal advance retained for body placement.

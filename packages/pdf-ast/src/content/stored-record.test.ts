@@ -456,3 +456,19 @@ it.each([31, 32, 33, 64])("preserves fields when resident decoding reaches depth
   const at = await writeStoredRecord(storage, input, 123);
   expect(await readStoredRecord(storage, at)).toEqual({ value: input, next: 123 });
 });
+
+it.each([30, 31, 32, 33])("preserves mixed capture keys at depth %i across bounded and streaming encoding", async depth => {
+  const storage = backing(16384);
+  let value: unknown = Object.fromEntries([
+    ["kind", "glyph"], ["unknown", "\ud800tail"], ["__proto__", { value: -0 }],
+    ["constructor", [NaN, Infinity]], ["storage", storage]
+  ]);
+  for (let i = 0; i < depth; i++) value = { value, after: i };
+  const compact = await writeStoredRecord(storage, value, 42);
+  const streamed = await writeStoredRecord(storage, value, 42, undefined, new Uint8Array(128));
+  const header = await storage.read(compact, 16);
+  const length = 16 + new DataView(header.buffer, header.byteOffset, header.byteLength).getFloat64(8, true);
+  expect(await storage.read(compact, length)).toEqual(await storage.read(streamed, length));
+  expect(await readStoredRecord(storage, compact)).toEqual({ value, next: 42 });
+  expect(await readStoredRecord(storage, streamed)).toEqual({ value, next: 42 });
+});

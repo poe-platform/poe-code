@@ -80,7 +80,14 @@ function encodeSmall(value: unknown, storage: PdfPixelStorage, bytes: Uint8Array
           if (!Object.hasOwn(value, name)) continue;
           const child = (value as Record<string, unknown>)[name];
           if (name !== "storage" && (child === undefined || typeof child === "function" || typeof child === "symbol")) continue;
-          if (!visit(name, depth + 1) || !visit(child, depth + 1, name)) return false;
+          const tag = stringTags.get(name);
+          if (tag === undefined) {
+            if (!visit(name, depth + 1)) return false;
+          } else {
+            if (++work > 4096 || depth >= 32 || used + 9 > bytes.length) return false;
+            bytes[used++] = tag;
+          }
+          if (!visit(child, depth + 1, name)) return false;
         }
         if (used === bytes.length) return false;
         bytes[used++] = Tag.End;
@@ -273,8 +280,11 @@ function decodeSmall(bytes: Uint8Array, view: DataView, storage: PdfPixelStorage
         if (keyTag === Tag.End) { offset++; break; }
         if (keyTag === undefined) throw new Error("Invalid capture field length");
         if (keyTag !== Tag.String && strings[keyTag - Tag.KnownString] === undefined) throw new Error("Invalid capture key");
-        if (!visit(depth + 1)) return false;
-        const key = value as string;
+        let key = strings[keyTag - Tag.KnownString];
+        if (key === undefined) {
+          if (!visit(depth + 1)) return false;
+          key = value as string;
+        } else offset++;
         if (!visit(depth + 1)) return false;
         if (key in Object.prototype) Object.defineProperty(object, key, { value, enumerable: true, writable: true, configurable: true });
         else object[key] = value;

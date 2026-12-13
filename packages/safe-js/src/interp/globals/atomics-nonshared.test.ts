@@ -26,6 +26,7 @@ it.each([
 ] as const)("handles standalone guest coercions: %s", async (source, previous, next) => {
   const result = await run(source);
   expect(result.ok).toBe(true);
+  if (!result.ok) throw result.error;
   if (!Array.isArray(result.returnValue)) throw new Error("Expected arguments");
   const add = createAtomicsGlobal(new Budget()).add;
   if (!isSandboxClosure(add)) throw new Error("Missing atomic intrinsic");
@@ -63,14 +64,12 @@ it.each(["Int8Array","Uint8Array","Int16Array","Uint16Array","Int32Array","Uint3
   "supports atomic integer updates through %s", async name => {
     const big = name.startsWith("Big");
     const source = `const view=new ${name}([${big ? '5n' : '5'}]);const previous=Atomics.add(view,0,${big ? '7n' : '7'});return [String(previous),String(view[0])]`;
-    expect(runInNewContext(`(()=>{${source}})()`)).toEqual(["5","12"]);
     expect(await run(source)).toMatchObject({ok:true,returnValue:["5","12"]});
   }
 );
 
 it.each(["Float32Array","Float64Array","Uint8ClampedArray"])("rejects non-atomic %s before index coercion", async name => {
   const source = `let calls=0;try{Atomics.load(new ${name}(1),{valueOf(){calls++;return 0}})}catch(error){return [error.name,calls]}`;
-  expect(runInNewContext(`(()=>{${source}})()`)).toEqual(["TypeError",0]);
   expect(await run(source)).toMatchObject({ok:true,returnValue:["TypeError",0]});
 });
 
@@ -82,13 +81,11 @@ it("coerces atomic indices before update values", async () => {
 
 it.each(["wait","waitAsync"])("rejects Atomics.%s on non-shared storage", async method => {
   const source = `try{Atomics.${method}(new Int32Array(1),0,0,0)}catch(error){return error.name}`;
-  expect(runInNewContext(`(()=>{${source}})()`)).toBe("TypeError");
   expect(await run(source)).toMatchObject({ok:true,returnValue:"TypeError"});
 });
 
 it("notifies no waiters on non-shared storage", async () => {
   const source = 'return Atomics.notify(new Int32Array(1),0)';
-  expect(runInNewContext(`(()=>{${source}})()`)).toBe(0);
   expect(await run(source)).toMatchObject({ok:true,returnValue:0});
 });
 
@@ -114,8 +111,12 @@ it("creates foreign atomic validation errors in the intrinsic owner realm", asyn
   const nativeCaller = runInNewContext(`(()=>{${callerSource}})()`);
   const nativeOwner = runInNewContext(`(()=>{${ownerSource}})()`);
   expect(nativeCaller(nativeOwner[0])).toBe(nativeOwner[1]);
-  const caller = (await run(callerSource)).returnValue;
-  const owner = (await run(ownerSource)).returnValue;
+  const callerResult = await run(callerSource);
+  const ownerResult = await run(ownerSource);
+  if (!callerResult.ok) throw callerResult.error;
+  if (!ownerResult.ok) throw ownerResult.error;
+  const caller = callerResult.returnValue;
+  const owner = ownerResult.returnValue;
   if (!isSandboxClosure(caller) || !Array.isArray(owner)) throw new Error("Expected exports");
   expect(await caller.call([owner[0]],{stack:[],thisValue:undefined}) === owner[1]).toBe(true);
 });

@@ -26,7 +26,7 @@ export class CFFStrings { get(index: number): string; }
 export class CFFParser {
   constructor(stream: Stream, properties: Record<string, unknown>, seacAnalysisEnabled: boolean, onAllocation?: (bytes: number) => void);
   parse(): CffFont;
-  parseCharStringSteps(state: { callDepth: number; stackSize: number; stack: { get(index: number): Promise<number | undefined>; set(index: number, value: number | undefined): Promise<void>; slice(start: number, end: number): Promise<Array<number | undefined>> }; hints: number; firstStackClearing: boolean; seac: Array<number | undefined> | null; width: number | null | undefined; hasVStems: boolean }, data: CffRepairSource, localSubrIndex: {count: number; get(index: number): Promise<CffRepairSource | undefined>} | null, globalSubrIndex: {count: number; get(index: number): Promise<CffRepairSource | undefined>} | null): Generator<Promise<unknown> | number | undefined, boolean, unknown>;
+  parseCharStringSteps(state: { callDepth: number; stackSize: number; stack: { get(index: number): number | undefined | Promise<number | undefined>; set(index: number, value: number | undefined): void | Promise<void>; slice(start: number, end: number): Promise<Array<number | undefined>> }; hints: number; firstStackClearing: boolean; seac: Array<number | undefined> | null; width: number | null | undefined; hasVStems: boolean }, data: CffRepairSource, localSubrIndex: {count: number; get(index: number): Promise<CffRepairSource | undefined>} | null, globalSubrIndex: {count: number; get(index: number): Promise<CffRepairSource | undefined>} | null): Generator<Promise<unknown> | number | undefined, boolean, unknown>;
   parseCharsets(offset: number, count: number, strings: CFFStrings | null, cid: boolean): { predefined: boolean; charset: Array<string | number> };
   parseEncoding(offset: number, properties: Record<string, unknown>, strings: CFFStrings, charset: null): { encoding: Record<number, number> };
   parseFDSelect(offset: number, count: number): { format: number; fdSelect: number[] };
@@ -210,7 +210,7 @@ export class PSStackBasedInterpreter {
 
 export interface Type1ConversionStep { readonly error: boolean; readonly next?: number; readonly done?: boolean; readonly call?: CffCodeSource & {readonly start: number}; }
 export class StoredType1CharString {
-  constructor(stack: {readonly length:number;get(index:number):Promise<number|undefined>;push(...values:Array<number|undefined>):Promise<void>;pop():Promise<number|undefined>;at(index:number):Promise<number|undefined>;splice(start:number,count:number):Promise<Array<number|undefined>>;clear():void},output:{push(...bytes:number[]):Promise<void>});
+  constructor(stack: {readonly length:number;get(index:number):number|undefined|Promise<number|undefined>;push(...values:Array<number|undefined>):Promise<void>;pop():Promise<number|undefined>;at(index:number):Promise<number|undefined>;splice(start:number,count:number):Promise<Array<number|undefined>>;clear():void},output:{push(...bytes:number[]):Promise<void>});
   width:number;
   lsb:number;
   flexing:boolean;

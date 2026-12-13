@@ -83,8 +83,14 @@ export class StoredFontValues {
     const owned = bytes.slice();
     return { position, bytes: owned, view: new DataView(owned.buffer), dirty: false };
   }
-  private async seek(index: number): Promise<Page> {
-    if (++this.requests % 4096 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  private seek(index: number): Page | Promise<Page> {
+    this.signal?.throwIfAborted();
+    const pause = ++this.requests % 4096 === 0;
+    if (!pause && this.page && index >= this.base && index < this.base + CAPACITY) return this.page;
+    return this.loadPage(index, pause);
+  }
+  private async loadPage(index: number, pause: boolean): Promise<Page> {
+    if (pause) await new Promise<void>((resolve) => setTimeout(resolve, 0));
     this.signal?.throwIfAborted();
     if (!this.page) {
       this.page = this.allocate();
@@ -117,29 +123,36 @@ export class StoredFontValues {
     }
     return this.page;
   }
-  async get(index: number): Promise<number | undefined> {
+  get(index: number): number | undefined | Promise<number | undefined> {
     this.signal?.throwIfAborted();
     if (!Number.isSafeInteger(index) || index < 0 || index >= this.size) return undefined;
-    const page = await this.seek(index),
-      at = 16 + (index - this.base) * 9;
+    const page = this.seek(index);
+    if (page instanceof Promise) return page.then(() => this.get(index));
+    const at = 16 + (index - this.base) * 9;
     return page.bytes[at] ? page.view.getFloat64(at + 1, true) : undefined;
   }
-  async set(index: number, value: number | undefined): Promise<void> {
+  set(index: number, value: number | undefined): void | Promise<void> {
     this.signal?.throwIfAborted();
     if (!Number.isSafeInteger(index) || index < 0) throw new RangeError("Invalid font value index");
-    while (this.size < index) {
-      const page = await this.seek(this.size),
-        count = Math.min(index - this.size, this.base + CAPACITY - this.size);
-      for (let i = 0; i < count; i++) page.bytes[16 + (this.size + i - this.base) * 9] = 0;
-      page.dirty = true;
-      this.size += count;
-    }
-    const page = await this.seek(index),
-      at = 16 + (index - this.base) * 9;
+    if (this.size < index) return this.fillGap(index, value);
+    const page = this.seek(index);
+    if (page instanceof Promise) return page.then(() => this.set(index, value));
+    const at = 16 + (index - this.base) * 9;
     page.bytes[at] = value === undefined ? 0 : 1;
     if (value !== undefined) page.view.setFloat64(at + 1, value, true);
     page.dirty = true;
     this.size = Math.max(this.size, index + 1);
+  }
+  private async fillGap(index: number, value: number | undefined): Promise<void> {
+    // Traverse sparse pages iteratively without retaining a promise per page.
+    while (this.size < index) {
+      const pending = this.seek(this.size), page = pending instanceof Promise ? await pending : pending;
+      const count = Math.min(index - this.size, this.base + CAPACITY - this.size);
+      for (let i = 0; i < count; i++) page.bytes[16 + (this.size + i - this.base) * 9] = 0;
+      page.dirty = true;
+      this.size += count;
+    }
+    return this.set(index, value);
   }
   async slice(start: number, end: number): Promise<Array<number | undefined>> {
     start = start < 0 ? Math.max(0, this.size + start) : Math.min(start, this.size);

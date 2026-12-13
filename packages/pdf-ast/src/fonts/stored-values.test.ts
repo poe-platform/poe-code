@@ -68,3 +68,41 @@ it("preserves Type1 stack tail operations across caller-backed pages", async () 
   stack.clear();
   expect(await stack.pop()).toBeUndefined();
 });
+
+it("reads and writes resident validation operands without suspending", async () => {
+  const values = new StoredFontValues({
+    allocate: () => 0,
+    async read() { throw new Error("Unexpected backing read"); },
+    async write() { throw new Error("Unexpected backing write"); }
+  });
+  await values.set(0, 1);
+  for (let index = 1; index < 128; index++) {
+    expect(values.set(index, index)).toBeUndefined();
+    expect(values.get(index)).toBe(index);
+  }
+  await values.set(200, -0);
+  expect(values.get(199)).toBeUndefined();
+  expect(Object.is(values.get(200), -0)).toBe(true);
+});
+
+it.each(["get", "set"])("yields to timer cancellation during resident operand %s", async operation => {
+  const controller = new AbortController(), reason = new Error("cancel validation");
+  const values = new StoredFontValues({
+    allocate: () => 0,
+    async read() { throw new Error("Unexpected backing read"); },
+    async write() { throw new Error("Unexpected backing write"); }
+  }, controller.signal);
+  await values.set(0, 1);
+  const timer = setTimeout(() => controller.abort(reason), 0);
+  let calls = 0;
+  try {
+    await expect((async () => {
+      for (;;) {
+        calls++;
+        const pending = operation === "get" ? values.get(0) : values.set(0, calls);
+        if (pending instanceof Promise) await pending;
+      }
+    })()).rejects.toBe(reason);
+    expect(calls).toBeLessThanOrEqual(4096);
+  } finally { clearTimeout(timer); }
+});

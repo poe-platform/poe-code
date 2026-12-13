@@ -632,6 +632,7 @@ fn sequential_whole_file_capability_allows_finite_prefix_reads_without_seeking_o
         fuse_async::block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(),
         b"abcdef"
     );
+    fs.read_offsets.lock().unwrap().clear();
     assert!(
         fuse_async::block_on(read_fuse_file(
             &fs,
@@ -644,7 +645,7 @@ fn sequential_whole_file_capability_allows_finite_prefix_reads_without_seeking_o
         .unwrap_err()
         .starts_with("EFBIG:")
     );
-    fs.read_offsets.lock().unwrap().clear();
+    assert!(fs.read_offsets.lock().unwrap().is_empty());
     let stream = fuse_async::block_on(read_fuse_file_stream(
         &fs,
         b"/file",

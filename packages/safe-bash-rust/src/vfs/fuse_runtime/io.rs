@@ -373,7 +373,7 @@ async fn read_resolved<'a>(
         } else {
             file.path.entry.stat.metadata.size.min(end).saturating_sub(options.start)
         };
-        if info.is_some_and(|info| info.seekable)
+        if info.is_some_and(|info| info.seekable || whole_file && info.whole_file)
             && options.max_bytes.is_some_and(|limit| selected_size > limit as u64)
         {
             return Err("EFBIG: file exceeds read byte limit".into());

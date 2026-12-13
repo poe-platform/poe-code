@@ -622,18 +622,19 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const cells = await table.cells(row);
         const tableLeft = left + (table.alignment === "center" ? (contentWidth - tableWidth) / 2 :
           table.alignment === "right" ? contentWidth - tableWidth : table.indent ?? 0);
-        let fillX = tableLeft;
+        let fillX = tableLeft + (table.bidiVisual ? tableWidth : 0);
         for (let cell = 0, column = 0; cell < cells; cell++) {
           signal.throwIfAborted();
           const colSpan = await table.colSpan?.(row, cell) ?? 1;
           const cellWidth = table.columnWidths?.slice(column, column + colSpan).reduce((sum, width) => sum + width, 0) ?? width * colSpan;
           column += colSpan;
+          if (table.bidiVisual) fillX -= cellWidth;
           const fill = await table.fill?.(row, cell);
           if (fill) {
             const height = await cellHeight(row, cell);
             await pdf.append(`q\n${[0, 2, 4].map(offset => Number.parseInt(fill.slice(offset, offset + 2), 16) / 255).join(" ")} rg\n${fillX} ${top - height} ${cellWidth} ${height} re\nf\nQ\n`);
           }
-          fillX += cellWidth;
+          if (!table.bidiVisual) fillX += cellWidth;
         }
         if (table.borders) {
           const bordersForRow = async (index: number) => {
@@ -642,22 +643,23 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               signal.throwIfAborted();
               const borders = await table.cellBorders(index, cell), span = await table.colSpan?.(index, cell) ?? 1;
               for (let offset = 0; offset < span; offset++) result.push({...borders,
-                ...(offset ? {left: null} : {}), ...(offset + 1 < span ? {right: null} : {})});
+                ...((table.bidiVisual ? offset + 1 < span : offset > 0) ? {left: null} : {}), ...((table.bidiVisual ? offset > 0 : offset + 1 < span) ? {right: null} : {})});
             }
             return result;
           };
           const cellBorders = await bordersForRow(row), above = first ? undefined : await bordersForRow(row - 1);
-          for (const line of docxTableBorderLines(table.borders, tableLeft, top, tableWidth, height, table.columns, first, last, table.columnWidths, borderPageTop, cellBorders, above)) {
+          for (const line of docxTableBorderLines(table.borders, tableLeft, top, tableWidth, height, table.columns, first, last, table.columnWidths, borderPageTop, cellBorders, above, table.bidiVisual)) {
             signal.throwIfAborted();
             await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n0 J\n[${line.dashArray.join(" ")}] ${line.dashPhase} d\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
           }
         } else if (!cellBorderLines) await pdf.append(row === 0 ? `q\n0.5 0.55 0.62 RG\n0.75 w\n${tableLeft} ${bottom} ${tableWidth} ${height} re\nS\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${tableLeft} ${bottom} ${tableWidth} ${height} re\nS\nQ\n`);
-        let x = tableLeft;
+        let x = tableLeft + (table.bidiVisual ? tableWidth : 0);
         for (let cell = 0, column = 0; cell < cells; cell++) {
           const colSpan = await table.colSpan?.(row, cell) ?? 1;
           const cellWidth = table.columnWidths?.slice(column, column + colSpan).reduce((sum, width) => sum + width, 0) ?? width * colSpan;
           column += colSpan;
-          if ((await table.rowSpan?.(row, cell) ?? 1) === 0) { x += cellWidth; continue; }
+          if (table.bidiVisual) x -= cellWidth;
+          if ((await table.rowSpan?.(row, cell) ?? 1) === 0) { if (!table.bidiVisual) x += cellWidth; continue; }
           const height = await cellHeight(row, cell);
           if (cell && !table.borders && !cellBorderLines) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${top} l\nS\nQ\n`);
           const cellTag = await pdf.tags?.structure("TD", rowTag, colSpan);
@@ -929,7 +931,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.append("Q\n");
             imageTop -= imageHeight;
           }
-          x += cellWidth;
+          if (!table.bidiVisual) x += cellWidth;
         }
         if (cellBorderLines) for await (const line of cellBorderLines.rowLines(row, tableLeft, top, bottom, width, first, last)) {
           signal.throwIfAborted();

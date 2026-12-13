@@ -8,7 +8,7 @@ import { docxTableBorder, docxTableEdges, type DocxTableBorders } from "./docx-t
 import { docxShading } from "./docx-shading.js";
 
 export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, settings?: OfficeXml) {
-  const directions = new IntegerTable(storage);
+  const directions = new IntegerTable(storage), bidiVisuals = new IntegerTable(storage);
   const borders = new IntegerTable(storage);
   const alignments = new IntegerTable(storage);
   const cellMargins = new IntegerTable(storage);
@@ -74,15 +74,17 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
   const properties = async (owner: OfficeXml, element: OfficeElement) => {
     const borders: DocxTableBorders = {};
     let indent: number | undefined, alignment: string | undefined, margin: number | undefined, border: number | undefined;
+    let bidiVisual: boolean | undefined;
     let top: number | undefined, bottom: number | undefined, right: number | undefined, firstRow: boolean | undefined;
     for await (const group of owner.elements(element.open + 1, element.end, ["tblPr", "tr", "tblStylePr"], true)) {
       if (await owner.name(group.name) !== "tblPr") break;
-      for await (const property of owner.elements(group.open + 1, group.end, ["tblInd", "jc", "tblCellMar", "tblBorders", "tblPrChange", "tblLook"], true)) {
+      for await (const property of owner.elements(group.open + 1, group.end, ["tblInd", "jc", "tblCellMar", "tblBorders", "tblPrChange", "tblLook", "bidiVisual"], true)) {
         const name = await owner.name(property.name);
         if (name === "tblLook") {
           const flag = await value(owner, property, "firstRow"), mask = await value(owner, property, "val");
           firstRow = flag === undefined ? (Number.parseInt(mask ?? "0", 16) & 0x20) !== 0 : ["1", "true", "on"].includes(flag);
         }
+        if (name === "bidiVisual") bidiVisual = [undefined, "1", "true", "on"].includes(await value(owner, property, "val"));
         if (name === "tblInd") indent = docxTableIndent(await value(owner, property, "w"), await value(owner, property, "type"));
         if (name === "jc") alignment = await value(owner, property, "val");
         if (name === "tblBorders") {
@@ -106,11 +108,11 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       }
       break;
     }
-    return {indent, alignment, margin, border, borders, top, bottom, right, firstRow};
+    return {indent, alignment, margin, border, borders, top, bottom, right, firstRow, bidiVisual};
   };
   for await (const table of xml.elements(0, xml.count, ["tbl"])) {
     let style = await lookup(xml, table, "tblStyle") ?? fallback;
-    let {indent, alignment, margin, border, borders: tableBorders, top, bottom, right, firstRow} = await properties(xml, table);
+    let {indent, alignment, margin, border, borders: tableBorders, top, bottom, right, firstRow, bidiVisual} = await properties(xml, table);
     let fill: OfficeElement | undefined, firstRowShading: OfficeElement | undefined, resolvedDirection = false;
     for (let visited = 0; style && styles; visited++) {
       context.signal.throwIfAborted();
@@ -136,7 +138,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       indent ??= inherited.indent; alignment ??= inherited.alignment;
       margin ??= inherited.margin; border ??= inherited.border;
       top ??= inherited.top; bottom ??= inherited.bottom;
-      right ??= inherited.right;
+      right ??= inherited.right; bidiVisual ??= inherited.bidiVisual;
       firstRow ??= inherited.firstRow;
       tableBorders = {...inherited.borders, ...tableBorders};
       style = await lookup(styles, style, "basedOn");
@@ -170,6 +172,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       view.setFloat64(16, margin ?? 5.4); view.setFloat64(24, right ?? 5.4);
       await cellMargins.set(BigInt(table.first), BigInt(await storage.append(bytes)));
     }
+    if (bidiVisual) await bidiVisuals.set(BigInt(table.first), 1n);
     const paint = new TextEncoder().encode(JSON.stringify(tableBorders));
     await borders.set(BigInt(table.first * 2), BigInt(await storage.append(paint)));
     await borders.set(BigInt(table.first * 2 + 1), BigInt(paint.length));
@@ -195,5 +198,5 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       await indents.set(BigInt(table.first), BigInt(await storage.append(bytes)));
     }
   }
-  return {fills, indents, alignments, borders, cellMargins, directions};
+  return {fills, indents, alignments, borders, cellMargins, directions, bidiVisuals};
 }

@@ -96,6 +96,7 @@ export interface RetainedTable {
   cellBorders?(row: number, column: number): Promise<import("./odp-cell-borders.js").OdpCellBorders>;
   readonly columnWidths?: number[] | undefined;
   readonly indent?: number;
+  readonly bidiVisual?: boolean;
   readonly alignment?: "left" | "center" | "right";
   images?(row: number, column: number): AsyncIterable<RetainedImage & {readonly textOffset: number}>;
   sourceParagraphs?(row: number, column: number): AsyncIterable<{size?: number | undefined; sourceFontFamily?: string | undefined; before: number | undefined; after: number | undefined; lineSpacing?: DocxLineSpacing | undefined; alignment: "left" | "center" | "right" | "both"; text: AsyncIterable<Uint8Array>; styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>}>;

@@ -77,6 +77,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly tableWidths: IntegerTable;
   private readonly tableBorderModels: IntegerTable;
   private readonly tableAlignments: IntegerTable;
+  private readonly tableBidiVisuals: IntegerTable;
   private readonly tableIndents: IntegerTable;
   private readonly rows: IntegerTable;
   private readonly minimumRowHeights: IntegerTable;
@@ -122,6 +123,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.tableWidths = new IntegerTable(storage);
     this.tableBorderModels = new IntegerTable(storage);
     this.tableAlignments = new IntegerTable(storage);
+    this.tableBidiVisuals = new IntegerTable(storage);
     this.tableIndents = new IntegerTable(storage);
     this.tableBorders = new IntegerTable(storage);
     this.outlines = new IntegerTable(storage);
@@ -603,9 +605,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     for (let cell = this.rowFirst; cell < this.cellCount; cell++) columns += Number(await this.cellColSpans.get(BigInt(cell)) || 1n) - 1;
     this.columns = Math.max(this.columns, columns); this.rowFirst = this.cellCount;
   }
-  async endTable(preserveEmpty = false, rows = this.rowCount - this.tableFirst, columnWidths?: number[], borders?: DocxTableBorders, indent = 0, alignment = 0n): Promise<void> {
+  async endTable(preserveEmpty = false, rows = this.rowCount - this.tableFirst, columnWidths?: number[], borders?: DocxTableBorders, indent = 0, alignment = 0n, bidiVisual = false): Promise<void> {
     if (!preserveEmpty && rows === 0) return;
     if (this.cellBorderModel) await this.tableBorderModels.set(BigInt(this.count), this.cellBorderModel === "separating" ? 1n : 2n);
+    if (bidiVisual) await this.tableBidiVisuals.set(BigInt(this.count), 1n);
     if (alignment) await this.tableAlignments.set(BigInt(this.count), alignment);
     if (indent) {
       const bytes = new Uint8Array(8);
@@ -737,7 +740,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const indent = indentBytes ? new DataView(indentBytes.buffer, indentBytes.byteOffset, 8).getFloat64(0) : 0;
     const alignment = await this.tableAlignments.get(BigInt(snapshot.firstBlock + index));
     const borderModel = await this.tableBorderModels.get(BigInt(snapshot.firstBlock + index));
-    return { rows, columns, headerRows, borders, columnWidths, indent, cellBorderModel: borderModel === 1n ? "separating" : borderModel === 2n ? "collapsing" : undefined, alignment: alignment === 1n ? "center" : alignment === 2n ? "right" : "left",
+    return { rows, columns, headerRows, borders, columnWidths, indent, bidiVisual: await this.tableBidiVisuals.get(BigInt(snapshot.firstBlock + index)) === 1n, cellBorderModel: borderModel === 1n ? "separating" : borderModel === 2n ? "collapsing" : undefined, alignment: alignment === 1n ? "center" : alignment === 2n ? "right" : "left",
       ...(hasCellBorders ? {async cellBorders(row: number, column: number): Promise<OdpCellBorders> {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const size = Number(await cellBorders.get(BigInt(cell * 2 + 1)));

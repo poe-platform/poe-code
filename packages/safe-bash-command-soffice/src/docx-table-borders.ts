@@ -23,7 +23,12 @@ export function resolveDocxTableBorder(fallback: DocxTableBorders["top"], a: Odp
 }
 
 /** Draw shared horizontal borders after the lower row fill, once per boundary. */
-export function* docxTableBorderLines(borders: DocxTableBorders, left: number, top: number, width: number, height: number, columns: number, first: boolean, last: boolean, columnWidths?: readonly number[], pageTop = top, cells?: readonly OdpCellBorders[], above?: readonly OdpCellBorders[]) {
+export function* docxTableBorderLines(borders: DocxTableBorders, left: number, top: number, width: number, height: number, columns: number, first: boolean, last: boolean, columnWidths?: readonly number[], pageTop = top, cells?: readonly OdpCellBorders[], above?: readonly OdpCellBorders[], bidiVisual = false) {
+  if (bidiVisual) {
+    columnWidths = columnWidths?.slice().reverse();
+    cells = cells?.slice().reverse();
+    above = above?.slice().reverse();
+  }
   const right = left + width, bottom = top - height;
   const line = (edge: typeof docxTableEdges[number], x1: number, y1: number, x2: number, y2: number, phase = 0, border: OdpCellBorders["top"] = borders[edge]) => {
     if (!border) return undefined;

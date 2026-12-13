@@ -17,6 +17,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
   }
   return (table: XmlElement) => {
     const properties = child(table, "tblPr");
+    let bidiVisual = child(properties, "bidiVisual");
     let indentation = child(properties, "tblInd"), alignment = attribute(child(properties, "jc"), "val");
     let margin = child(child(properties, "tblCellMar"), "start") ?? child(child(properties, "tblCellMar"), "left");
     let right = child(child(properties, "tblCellMar"), "end") ?? child(child(properties, "tblCellMar"), "right");
@@ -47,6 +48,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       const inherited = child(style, "tblPr");
       look ??= child(inherited, "tblLook");
       resolveBorders(inherited);
+      bidiVisual ??= child(inherited, "bidiVisual");
       margin ??= child(child(inherited, "tblCellMar"), "start") ?? child(child(inherited, "tblCellMar"), "left");
       right ??= child(child(inherited, "tblCellMar"), "end") ?? child(child(inherited, "tblCellMar"), "right");
       border ??= child(child(inherited, "tblBorders"), "start") ?? child(child(inherited, "tblBorders"), "left");
@@ -69,7 +71,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     // Writer defaults the table border distance to 0.19 cm when no margin is authored.
     const halfBorder = border ? (docxTableBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"))?.width ?? 0) / 2 : 0;
     const offset = compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(docxCellMargin(attribute(margin, "w"), 190 * 72 / 2540), halfBorder) : halfBorder;
-    return {fills, borders, direction: attribute(direction, "val"), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
+    return {fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), direction: attribute(direction, "val"), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
       indent: alignment === "center" || alignment === "right" || alignment === "end" ? 0 : docxTableIndent(attribute(indentation, "w"), attribute(indentation, "type")) + offset};
   };
 }

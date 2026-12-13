@@ -506,7 +506,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         }
         const span = cellColSpans[rowIndex]![cellIndex]!;
         return Array.from({length: span}, (_, offset) => ({...borders,
-          ...(offset ? {left: null} : {}), ...(offset + 1 < span ? {right: null} : {})}));
+          ...((resolvedTable?.bidiVisual ? offset + 1 < span : offset > 0) ? {left: null} : {}), ...((resolvedTable?.bidiVisual ? offset > 0 : offset + 1 < span) ? {right: null} : {})}));
       })) : undefined;
       const cellDirections = tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
         const property = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "textDirection");
@@ -610,7 +610,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       let columnWidths: number[] | undefined;
       const properties = element.children.find(child => child.localName === "tblPr");
       const grid = element.children.find(child => child.localName === "tblGrid")?.children.filter(child => child.localName === "gridCol");
-      if (pdf && (properties?.children.some(child => child.localName === "tblLayout" && attribute(child, "type") === "fixed") || grid?.length && rows.every(row => row.length === grid.length))) {
+      if (pdf && (properties?.children.some(child => child.localName === "tblLayout" && attribute(child, "type") === "fixed") || grid?.length && cellColSpans.every(row => row.reduce((sum, span) => sum + span, 0) === grid.length))) {
         const geometry = new DocxTableWidths();
         for (const width of properties?.children.filter(child => child.localName === "tblW") ?? []) geometry.add("tblW", attribute(width, "w"), attribute(width, "type"));
         for (const width of element.children.find(child => child.localName === "tblGrid")?.children ?? [])
@@ -619,8 +619,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           const width = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "tcW");
           if (width) geometry.add("tcW", attribute(width, "w"), attribute(width, "type"));
         }
-        columnWidths = geometry.finish(rows[0]?.length ?? 0);
-        if (rows.some(row => row.length !== columnWidths!.length)) throw new Error("Unsupported DOCX fixed table grid");
+        columnWidths = geometry.finish(cellColSpans[0]?.reduce((sum, span) => sum + span, 0) ?? 0);
+        if (cellColSpans.some(row => row.reduce((sum, span) => sum + span, 0) !== columnWidths!.length)) throw new Error("Unsupported DOCX fixed table grid");
       }
       const borders = resolvedTable?.borders;
       const exactRowHeights: (number | undefined)[] = [], minimumRowHeights: (number | undefined)[] = [];
@@ -630,7 +630,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         exactRowHeights.push(pdf && height ? docxExactRowHeight(value, rule) : undefined);
         minimumRowHeights.push(pdf && height && (rule === undefined || rule === "atLeast") ? docxExactRowHeight(value, "exact") : undefined);
       }
-      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, tableIndent: resolvedTable?.indent, exactRowHeights, minimumRowHeights, cellStyles, cellParagraphs, cellDirections, cellVerticals, cellColSpans, ...(cellBorders ? {cellBorders} : {}), borders, ...(cellFills ? {cellFills} : {})});
+      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, tableIndent: resolvedTable?.indent, bidiVisual: resolvedTable?.bidiVisual, exactRowHeights, minimumRowHeights, cellStyles, cellParagraphs, cellDirections, cellVerticals, cellColSpans, ...(cellBorders ? {cellBorders} : {}), borders, ...(cellFills ? {cellFills} : {})});
     } else if (element.localName === "p") {
       const style = [...pptxElements(element, "pStyle")][0];
       const styleName = style ? (attribute(style, "val") ?? "").toLowerCase() : "";
@@ -2218,9 +2218,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const tableTopInset = layout.baselineInset;
       const rowClearance = block.htmlCellPadding === undefined ? 6 : -tableTopInset;
       const columnWidths = block.htmlAutoWidth ? htmlTableWidths(undefined, block.rows, block.cellStyles ?? [], cellPadding, layout.contentWidth, block.cellParagraphs, block.htmlLayoutBorder, block.htmlCellSpacing) : block.columnWidths;
-      const colCount = Math.max(1, ...block.rows.map((r) => r.length));
+      const colCount = Math.max(1, ...block.rows.map((row, index) => block.cellColSpans?.[index]?.reduce((sum, span) => sum + span, 0) ?? row.length));
       const tableWidth = columnWidths?.reduce((sum, width) => sum + width, 0) ?? layout.contentWidth;
       const colWidth = tableWidth / colCount;
+      const cellWidths = block.rows.map((row, index) => {
+        let column = 0;
+        return row.map((_, cell) => {
+          const span = block.cellColSpans?.[index]?.[cell] ?? 1;
+          const width = columnWidths?.slice(column, column + span).reduce((sum, width) => sum + width, 0) ?? colWidth * span;
+          column += span;
+          return width;
+        });
+      });
       const cellParagraphs = block.rows.map((row, rowIndex) => row.map((text, column) => {
         const paragraphs: NonNullable<DocBlock["cellParagraphs"]>[number][number] = block.cellParagraphs?.[rowIndex]?.[column]?.length
           ? block.cellParagraphs[rowIndex]![column]!
@@ -2230,7 +2239,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         return paragraphs.flatMap(paragraph => {
           if (paragraph.image) {
             const margins = paragraph.image.margins;
-            const scale = Math.min(1, Math.max(1, (columnWidths?.[column] ?? colWidth) - cellPadding * 2 - (margins?.left ?? 0) - (margins?.right ?? 0)) / paragraph.image.width);
+            const scale = Math.min(1, Math.max(1, cellWidths[rowIndex]![column]! - cellPadding * 2 - (margins?.left ?? 0) - (margins?.right ?? 0)) / paragraph.image.width);
             const image = {...paragraph.image, width: paragraph.image.width * scale, height: paragraph.image.height * scale};
             // Adjacent images share their paragraph; apply its after-spacing to following text.
             const top = paragraphTop + (paragraph.before ?? 0) + (margins?.top ?? 0);
@@ -2241,7 +2250,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             return [{...paragraph, top, image}];
           }
           if (!paragraph.margins) return [paragraph];
-          const available = block.cellDirections?.[rowIndex]?.[column] ? Infinity : Math.max(1, (columnWidths?.[column] ?? colWidth) - (paragraph.margins[0] + paragraph.margins[1]));
+          const available = block.cellDirections?.[rowIndex]?.[column] ? Infinity : Math.max(1, cellWidths[rowIndex]![column]! - (paragraph.margins[0] + paragraph.margins[1]));
           const byteOffsets: number[] = [];
           let byte = 0, index = 0;
           for (const character of paragraph.text) {
@@ -2332,17 +2341,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (first) borderPageTop = rowTop;
         const rowBottom = rowTop - height;
         const tableLeft = layout.left + (block.tableIndent ?? 0);
-        let fillX = tableLeft;
+        let fillX = tableLeft + (block.bidiVisual ? tableWidth : 0);
         block.cellFills?.[rIdx]?.forEach((fill, cIdx) => {
-          const width = columnWidths?.[cIdx] ?? colWidth;
+          const width = cellWidths[rIdx]![cIdx]!;
+          if (block.bidiVisual) fillX -= width;
           if (fill) page.drawRect({x: fillX, y: rowBottom, width, height: height,
             fill: rgb(Number.parseInt(fill.slice(0, 2), 16) / 255, Number.parseInt(fill.slice(2, 4), 16) / 255, Number.parseInt(fill.slice(4, 6), 16) / 255)});
-          fillX += width;
+          if (!block.bidiVisual) fillX += width;
         });
         if (block.htmlBorder) {
           for (const line of htmlTableBorderLines(block.htmlBorder, tableLeft, rowTop, tableWidth, height, colCount, first, last, columnWidths)) page.drawLine(line);
         } else if (block.borders) {
-          for (const line of docxTableBorderLines(block.borders, tableLeft, rowTop, tableWidth, height, colCount, first, last, columnWidths, borderPageTop, block.cellBorders?.[rIdx], first ? undefined : block.cellBorders?.[rIdx - 1])) {
+          for (const line of docxTableBorderLines(block.borders, tableLeft, rowTop, tableWidth, height, colCount, first, last, columnWidths, borderPageTop, block.cellBorders?.[rIdx], first ? undefined : block.cellBorders?.[rIdx - 1], block.bidiVisual)) {
             const content = page.getContentAst();
             content.push({kind: "graphics-group", ops: [
               {kind: "state-op", operator: "RG", operands: [line.stroke.r, line.stroke.g, line.stroke.b].map(value => cosNumber(value))},
@@ -2372,8 +2382,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             strokeWidth: 0.5
           });
         }
-        let cellX = tableLeft;
+        let cellX = tableLeft + (block.bidiVisual ? tableWidth : 0);
         row.forEach((cellText, cIdx) => {
+          const cellWidth = cellWidths[rIdx]![cIdx]!;
+          if (block.bidiVisual) cellX -= cellWidth;
           if (cIdx > 0 && !block.borders) {
             page.drawLine({
               x1: cellX,
@@ -2389,7 +2401,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const offsetY = vertical ? docxCellVerticalOffset(vertical, height, cellHeights[rIdx]![cIdx]!) : cellPadding - 6;
           const paragraphs = cellParagraphs[rIdx]![cIdx]!;
           const direction = block.cellDirections?.[rIdx]?.[cIdx];
-          const cellWidth = columnWidths?.[cIdx] ?? colWidth;
           const offsetX = direction && vertical ? docxCellVerticalOffset(vertical, cellWidth,
             paragraphs.reduce((extent, paragraph) => Math.max(extent, paragraph.top + (paragraph.height ?? 10)), 0), direction) : 0;
           const contents = paragraphs?.length ? paragraphs : [{shaped: undefined, left: 0, top: undefined, continuation: false, inset: undefined, image: undefined, text: cellText, styles: block.cellStyles?.[rIdx]?.[cIdx] ?? []}];
@@ -2571,7 +2582,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           tags?.add(page, cellBlock, 0, paragraphStart);
           }
           tags?.wrap(page, "TD", cellStart, block.cellColSpans?.[rIdx]?.[cIdx]);
-          cellX += columnWidths?.[cIdx] ?? colWidth;
+          if (!block.bidiVisual) cellX += cellWidth;
         });
         tags?.wrap(page, "TR", rowStart);
         y -= height;

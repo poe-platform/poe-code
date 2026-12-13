@@ -66,6 +66,7 @@ export interface DocBlock {
   htmlLayoutBorder?: number;
   htmlBorder?: HtmlTableBorder;
   tableIndent?: number | undefined;
+  bidiVisual?: boolean | undefined;
   exactRowHeights?: (number | undefined)[];
   minimumRowHeights?: (number | undefined)[];
   imageBytes?: Uint8Array;

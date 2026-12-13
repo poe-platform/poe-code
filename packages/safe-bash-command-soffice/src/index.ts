@@ -304,7 +304,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         if (element.localName === "r" && paragraph) {
           const style = styleFonts(paragraph, element);
           if (style.hidden) return false;
-          const property = style.boldCs ? "bCs" : style.italicCs ? "iCs" : style.sizeCs !== undefined ? "szCs" : undefined;
+          const property = style.italicCs ? "iCs" : style.boldCs ? "bCs" : style.sizeCs !== undefined ? "szCs" : undefined;
           if (property) for (const text of pptxElements(element, "t")) validateNoteComplexProperty(text.text, kind, property);
         }
         let removed = false;

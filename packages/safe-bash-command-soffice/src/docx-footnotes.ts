@@ -148,13 +148,13 @@ export function docxNoteSeparator(left: number, width: number, printTop: number,
     width: Math.min(144, width), height: 0.5, fill: {r: 0, g: 0, b: 0}, stroke: {r: 0, g: 0, b: 0}, strokeWidth: 0.1};
 }
 
-/** Complex formatting remains dormant only for the supported Western note text. */
+/** Admit complex formatting supported by the shared note shaper. */
 export function validateNoteComplexProperty(text: string, kind: "footnote" | "endnote", property: "bCs" | "iCs" | "szCs"): void {
   // The shared note shaper retains and applies complex-script size.
   if (property === "szCs") return;
   for (const char of text) {
     const cp = char.codePointAt(0)!;
-    if (cp >= 0x590 && !isDocxSimpleScript(cp))
+    if (cp >= 0x590 && !isDocxSimpleScript(cp) && !(property === "bCs" && cp < 0x700))
       throw new Error(`Unsupported DOCX ${kind} content: ${property}`);
   }
 }

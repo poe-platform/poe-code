@@ -78,7 +78,7 @@ it(`keeps inherited ${source} complex size dormant in Latin ${kind} (${route})`,
 });
 
 for (const route of ["async", "sync"] as const) for (const kind of ["footnote", "endnote"] as const)
-for (const [text, property] of [["ABC", '<w:szCs w:val="48"/><w:cs/>'], ["אבג", '<w:bCs/>'], ["אבג", '<w:iCs/>']] as const)
+for (const [text, property] of [["ABC", '<w:szCs w:val="48"/><w:cs/>'], ["אבג", '<w:iCs/>']] as const)
 it(`rejects unsupported active note semantics ${text} ${property} (${kind}, ${route})`, async () => {
   const input = note(kind, property, "", text), saved = Uint8Array.of(1, 2, 3), files = new Map([["/input.docx", input], ["/input.pdf", saved]]);
   const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);

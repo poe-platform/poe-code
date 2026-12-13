@@ -1165,11 +1165,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const turkishCase = Boolean(await noteRuns?.turkishCase.get(BigInt(element.name.start)));
                   let span = name === "t" ? await runText(noteXml, element) : name === "tab" ? tab : newline;
                   if (name === "t") {
-                    const property = await noteRuns?.boldsCs.get(BigInt(element.name.start)) ? "bCs"
-                      : await noteRuns?.italicsCs.get(BigInt(element.name.start)) ? "iCs"
+                    const property = await noteRuns?.italicsCs.get(BigInt(element.name.start)) ? "iCs"
+                      : await noteRuns?.boldsCs.get(BigInt(element.name.start)) ? "bCs"
                         : await noteRuns?.sizesCs.get(BigInt(element.name.start)) ? "szCs" : undefined;
-                    // Only admit dormant complex formatting on Western text until
-                    // note shaping consumes complex properties.
+                    // Validate active complex properties against note shaping support.
                     if (property) {
                       const decoder = new TextDecoder();
                       for await (const bytes of read(span)) validateNoteComplexProperty(decoder.decode(bytes, {stream: true}), kind, property);

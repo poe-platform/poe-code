@@ -6,6 +6,8 @@ import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseF
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
+import recorded from "./fixtures/docx-note-active-bcs/wasm.json" with {type: "json"};
+
 const encode = (text: string) => new TextEncoder().encode(text);
 type Route = "command" | "file" | "async" | "sync";
 async function convert(input: Uint8Array, route: Route) {
@@ -88,7 +90,7 @@ it(`${kind} still rejects unsupported structures alongside bCs`, () => {
 });
 for (const kind of ["footnote", "endnote"] as const) for (const failure of ["input limit", "output limit", "cancellation"] as const)
 it(`${kind} bCs preserves input and previous output on ${failure}`, async () => {
-  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), input = note(kind, "<w:bCs/>"), previous = encode("existing PDF");
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), input = note(kind, "<w:bCs/>", "", "character", "سلام שלום"), previous = encode("existing PDF");
   try {
     await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
     const operation = runSofficeFileCli(["--convert-to", "pdf", "/input.docx"], {
@@ -107,7 +109,7 @@ for (const kind of ["footnote", "endnote"] as const)
 for (const failure of ["none", "storage limit", "cancel publication"] as const)
 it(`${kind} bCs preserves bounded storage and atomic output: ${failure}`, async () => {
   // Force backing-store IO beyond both published and current retained caches.
-  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(note(kind, "<w:bCs/>"))), "padding.bin": new Uint8Array(9 * 1024 * 1024)}), fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF");
+  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(note(kind, "<w:bCs/>", "", "character", "café سلام שלום"))), "padding.bin": new Uint8Array(9 * 1024 * 1024)}), fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF");
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", saved);
   const controller = new AbortController(), stopped = new Error(failure);
   const scratch = new Set<unknown>(); let created = 0, closed = 0, writes = 0, largest = 0;
@@ -146,7 +148,7 @@ it(`${kind} bCs preserves bounded storage and atomic output: ${failure}`, async 
 });
 
 for (const kind of ["footnote", "endnote"] as const)
-for (const text of ["سلام", "שלום", "हिन्दी", "ABC € سلام ™ xyz"])
+for (const text of ["हिन्दी"])
 for (const scope of ["direct", "character", "paragraph"])
 for (const route of ["sync", "async"] as const)
 it(`rejects active ${kind} complex bold (${scope}, ${text}, ${route}) atomically`, async () => {
@@ -175,4 +177,80 @@ it(`keeps ${kind} Western bold independent of complex bold resets`, async () => 
       assert.equal(display.glyphs[text.indexOf("café")]!.fontName.includes("Bold"), western === "1");
     }
   }
+});
+
+// Supplied LibreOffice WASM 24.8.8.0.0 PDFs, converter 2.7.2, core
+// d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Coordinates and outlines
+// are recorded independently of our font selection and shaping implementation.
+for (const route of ["command", "file", "async", "sync"] as const)
+for (const sample of recorded)
+it(`renders ${sample.kind} ${sample.script} bCs ${sample.mode} (${route})`, async () => {
+  const name = `note-active-ctl-next-${sample.kind}-${sample.script}-bCs-${sample.mode}`;
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-active-bcs/${name}.docx`, import.meta.url)));
+  const pdf = await convert(input, route);
+  assert.equal(pdf.pageCount, 1);
+  const display = pdf.getPage(0).evaluateDisplayList();
+  const actual = display.glyphs.filter(g => g.unicode.trim()).sort((a, b) => b.baselineY - a.baselineY || a.matrix[4] - b.matrix[4]);
+  const expected = [...sample.glyphs].sort((a, b) => b.y - a.y || a.x - b.x);
+  assert.equal(actual.length, expected.length);
+  for (const [i, g] of actual.entries()) {
+    const e = expected[i]!;
+    if (sample.script !== "arabic" || !e.font.includes("DejaVu")) assert.equal(g.unicode, e.text);
+    assert.equal(g.fontName.split("+").at(-1), e.font);
+    assert.equal(g.fontSize, e.size);
+    assert.ok(Math.abs(g.matrix[4] - e.x) < 0.4, `${g.unicode} x: ${g.matrix[4]} expected ${e.x}`);
+    assert.ok(Math.abs(g.baselineY - e.y) < 0.25, `${g.unicode} baseline: ${g.baselineY} expected ${e.y}`);
+    assert.ok(Math.abs(g.advanceWidth - e.advance) < 0.025, `${g.unicode} advance`);
+    if (!e.outline) continue;
+    assert.equal(g.outline?.segments.length, e.outline.length);
+    // Font subsetting can rotate the starting point of an Arabic contour.
+    // Compare its real curve bounds and segment count independently of that order.
+    for (const axis of ["x", "y"]) {
+      const values = g.outline!.segments.flatMap(segment => Object.entries(segment)
+        .filter(([key, value]) => key.startsWith(axis) && typeof value === "number")
+        .map(([, value]) => (Number(value) - (axis === "x" ? g.matrix[4] : g.baselineY)) / g.fontSize));
+      const reference = e.outline.flatMap(segment => Object.entries(segment)
+        .filter(([key, value]) => key.startsWith(axis) && typeof value === "number").map(([, value]) => Number(value)));
+      assert.ok(Math.abs(Math.min(...values) - Math.min(...reference)) < 0.0002, `${g.unicode} ${axis} outline minimum`);
+      assert.ok(Math.abs(Math.max(...values) - Math.max(...reference)) < 0.0002, `${g.unicode} ${axis} outline maximum`);
+    }
+  }
+  assert.equal(display.paths.length, sample.paths.length);
+  for (const [i, path] of display.paths.entries()) {
+    const rect = path.segments[0]!, oracle = sample.paths[i]!;
+    assert.equal(rect.kind, "rect");
+    if (rect.kind === "rect") {
+      assert.equal(rect.x, oracle.segments[0]!.x);
+      assert.equal(rect.width, 144);
+      assert.equal(rect.height, 0.5);
+      assert.ok(Math.abs(rect.y - oracle.segments[0]!.y!) < 0.1);
+    }
+  }
+});
+
+for (const kind of ["footnote", "endnote"] as const)
+for (const scope of ["direct", "character", "paragraph"])
+for (const reset of [false, true])
+it(`wraps mixed ${kind} text with ${scope} complex bold and reset=${reset}`, async () => {
+  const phrase = "سلام שלום ABC ", text = phrase.repeat(24).trim();
+  const input = note(kind, '<w:rFonts w:ascii="Arial" w:cs="DejaVu Sans"/><w:sz w:val="22"/>' + (reset ? '<w:bCs w:val="0"/>' : scope === "direct" ? '<w:bCs/>' : ""),
+    scope === "direct" ? "" : '<w:bCs/>', scope, text);
+  const pdf = await convert(input, "file");
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  const complex = glyphs.filter(g => g.fontName.includes("DejaVu") && g.unicode.trim());
+  assert.ok(new Set(complex.map(g => g.baselineY)).size > 2);
+  assert.ok(complex.every(g => g.fontName.endsWith(reset ? "DejaVuSans" : "DejaVuSans-Bold")));
+  assert.ok(glyphs.filter(g => "ABC".includes(g.unicode) && g.fontName.includes("LiberationSans")).every(g => g.fontName.includes("Bold") === (scope !== "direct")));
+  assert.equal(complex.length, 24 * 7, "all shaped Arabic and Hebrew glyphs survive wrapping");
+  for (const glyph of complex) assert.ok(glyph.matrix[4] >= 54 && glyph.matrix[4] + glyph.advanceWidth <= 558.05);
+});
+for (const route of ["sync", "async"] as const)
+it(`does not hide unsupported active complex italic behind bold (${route})`, async () => {
+  const input = note("footnote", "<w:bCs/><w:iCs/>", "", "character", "سلام");
+  const files = new Map([["/input.docx", input]]);
+  const args = ["--convert-to", "pdf", "/input.docx"];
+  const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("iCs"), result.stderr);
+  assert.equal(files.size, 1);
 });

@@ -1,6 +1,7 @@
 import {createZipCodec, type ZipSealedArchive} from "@poe-code/office-package";
 import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import {yieldTurn} from "safe-bash-contracts/yield";
+import {resolveDocxTableBorder} from "./docx-table-borders.js";
 import {RetainedSpans} from "./retained-spans.js";
 import {RetainedOfficeBlocks} from "./retained-office-blocks.js";
 import type {FootnoteLine} from "./docx-footnotes.js";
@@ -248,7 +249,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     else await closeLists(0);
     if (table) {
       const width = table.columnWidths?.reduce((total, width) => total + width, 0);
-      const tableStyle = await style("table", `<style:table-properties table:align="left"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, changed ? "Page" : "");
+      const leftBorder = resolveDocxTableBorder(table.borders?.left, table.rows ? (await table.cellBorders?.(0, 0))?.left : undefined);
+      const tableStyle = await style("table", `<style:table-properties table:align="left"${leftBorder ? ` fo:margin-left="${leftBorder.width / 2}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, changed ? "Page" : "");
       await append(body, `<table:table table:name="Table${block}" table:style-name="${tableStyle}">`);
       for (let column = 0; column < table.columns; column++) {
         const width = table.columnWidths?.[column];
@@ -259,9 +261,22 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         if (row === 0 && table.headerRows) await append(body, "<table:table-header-rows>");
         if (row === table.headerRows && row > 0) await append(body, "</table:table-header-rows>");
         await append(body, "<table:table-row>");
-        for (let column = 0; column < await table.cells(row); column++) {
+        for (let column = 0, gridColumn = 0; column < await table.cells(row); column++) {
           const colSpan = await table.colSpan?.(row, column) ?? 1;
-          const fill = await table.fill?.(row, column), name = await style("table-cell", `<style:table-cell-properties fo:padding="0pt"${fill ? ` fo:background-color="#${fill}"` : ""}/>`);
+          const cells = await table.cellBorders?.(row, column);
+          let borders = "";
+          for (const side of ["top", "right", "bottom", "left"] as const) {
+            const edge = side === "top" ? row === 0 ? "top" : "insideH"
+              : side === "bottom" ? row + 1 === table.rows ? "bottom" : "insideH"
+              : side === "left" ? gridColumn === 0 ? "left" : "insideV"
+              : gridColumn + colSpan === table.columns ? "right" : "insideV";
+            const border = resolveDocxTableBorder(table.borders?.[edge], cells?.[side]);
+            if (border === undefined) continue;
+            const pattern = border && ({single: "solid", dotted: "dotted", dashed: "dashed", double: "double", dotDash: "dash-dot", dotDotDash: "dash-dot-dot", dashSmallGap: "fine-dashed"} as const)[border.style ?? "single"];
+            borders += ` fo:border-${side}="${border ? `${border.width}pt ${pattern} #${border.color}` : "none"}"`;
+          }
+          gridColumn += colSpan;
+          const fill = await table.fill?.(row, column), name = await style("table-cell", `<style:table-cell-properties fo:padding="0pt"${borders}${fill ? ` fo:background-color="#${fill}"` : ""}/>`);
           await append(body, `<table:table-cell table:style-name="${name}" office:value-type="string"${colSpan > 1 ? ` table:number-columns-spanned="${colSpan}"` : ""}><text:p>`);
           await styledText(body, table.streamCell(row, column), table.styles!(row, column));
           if (table.images) for await (const image of table.images(row, column)) await picture(body, image);

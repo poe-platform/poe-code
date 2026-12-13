@@ -32,9 +32,8 @@ const close = (actual: number, expected: number) => assert.ok(Math.abs(actual - 
 // Recorded LibreOffice WASM 24.8.8.0 (@matbee/libreoffice-converter 2.7.2).
 for (const route of ["command", "sync", "file", "async"] as const)
 for (const [name, expected] of Object.entries(cases))
-if (route === "command" || route === "sync" || name === "firstRow" || name === "disabled")
 it(`inherits table paragraph left indentation with selection and direct resets: ${name} (${route})`, async () => {
-  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-left/table-style-indent-next-left-${name}.docx`, import.meta.url)));
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-left/${name.includes("-") ? "table-paragraph-returned-next-left" : "table-style-indent-next-left"}-${name}.docx`, import.meta.url)));
   const page = await convert(input, route);
   assert.equal(page.paths.length, 0);
   assert.equal(page.glyphs.map(g => g.unicode).join(""), expected.map(s => String(s[0]).trimEnd()).join(""));
@@ -53,14 +52,14 @@ it(`inherits table paragraph left indentation with selection and direct resets: 
 });
 
 
-function authored({whole = "360", derived = "", normal = "", paragraph = "", direct = "", numbering = "", styleNumbering = false, table = true} = {}) {
+function authored({conditional = "", defaults = "120", whole = "360", derived = "", normal = "", paragraph = "", direct = "", numbering = "", styleNumbering = false, table = true} = {}) {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   const indent = (value: string) => value === "" ? "" : `<w:ind w:left="${value}"/>`;
   const list = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>';
   const run = (text: string) => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr><w:t>${text}</w:t></w:r>`;
   return createStoredZipArchive({
-    "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${run("Outside")}</w:p><w:tbl><w:tblPr>${table ? '<w:tblStyle w:val="Derived"/>' : ""}<w:tblLook w:val="0600"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc><w:p><w:pPr>${paragraph || styleNumbering ? '<w:pStyle w:val="Para"/>' : ""}${indent(direct)}${numbering && !styleNumbering ? list : ""}</w:pPr>${run("Alpha beta gamma delta epsilon zeta")}</w:p></w:tc></w:tr></w:tbl><w:p>${run("After")}</w:p></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:pPrDefault><w:pPr>${indent("120")}</w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:pPr>${indent(normal)}</w:pPr></w:style><w:style w:type="paragraph" w:styleId="ParaBase"><w:pPr>${indent(paragraph)}${styleNumbering ? list : ""}</w:pPr></w:style><w:style w:type="paragraph" w:styleId="Para"><w:basedOn w:val="ParaBase"/></w:style><w:style w:type="table" w:styleId="Base"><w:pPr>${indent(whole)}</w:pPr></w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/><w:pPr>${indent(derived)}</w:pPr></w:style></w:styles>`),
+    "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${run("Outside")}</w:p><w:tbl><w:tblPr>${table ? '<w:tblStyle w:val="Derived"/>' : ""}<w:tblLook w:val="0620"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc><w:p><w:pPr>${paragraph || styleNumbering ? '<w:pStyle w:val="Para"/>' : ""}${indent(direct)}${numbering && !styleNumbering ? list : ""}</w:pPr>${run("Alpha beta gamma delta epsilon zeta")}</w:p></w:tc></w:tr></w:tbl><w:p>${run("After")}</w:p></w:body></w:document>`),
+    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:pPrDefault><w:pPr>${indent(defaults)}</w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:pPr>${indent(normal)}</w:pPr></w:style><w:style w:type="paragraph" w:styleId="ParaBase"><w:pPr>${indent(paragraph)}${styleNumbering ? list : ""}</w:pPr></w:style><w:style w:type="paragraph" w:styleId="Para"><w:basedOn w:val="ParaBase"/></w:style><w:style w:type="table" w:styleId="Base">${conditional ? `<w:tblStylePr w:type="${conditional}"><w:pPr>${indent(whole)}</w:pPr></w:tblStylePr>` : `<w:pPr>${indent(whole)}</w:pPr>`}</w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/><w:pPr>${indent(derived)}</w:pPr></w:style></w:styles>`),
     "word/numbering.xml": encode(`<w:numbering ${ns}><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="none"/><w:pPr>${indent(numbering)}</w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`)
   });
 }
@@ -70,7 +69,12 @@ it(`resolves inherited table left indentation below paragraph and numbering over
   const control = await convert(authored({table: false, direct: "0"}), route);
   const firstX = control.glyphs.find(g => g.unicode === "A")!.matrix[4];
   for (const [label, options, expected] of [
-    ["table basedOn over document defaults", {}, "360"],
+    ["document defaults seed derived table style", {}, "120"],
+    ["inherited wholeTable conditional over default", {conditional: "wholeTable", defaults: "0"}, "360"],
+    ["inherited firstRow conditional over default", {conditional: "firstRow", defaults: "0"}, "360"],
+    ["parent inheritance without competing default", {defaults: ""}, "360"],
+    ["parent matches document default", {defaults: "360"}, "360"],
+    ["explicit derived value over default", {derived: "360"}, "360"],
     ["derived table zero", {derived: "0"}, "0"],
     ["signed table indentation", {derived: "-120"}, "-120"],
     ["Normal paragraph style zero", {normal: "0"}, "0"],

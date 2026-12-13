@@ -11,6 +11,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
   const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(entry => entry.localName === name)?.value;
   const defaults = child(styles, "docDefaults");
   const defaultAlignment = defaults ? attribute(child(child(child(defaults, "pPrDefault"), "pPr"), "jc"), "val") ?? "left" : undefined;
+  const defaultLeftIndent = attribute(child(child(child(defaults, "pPrDefault"), "pPr"), "ind"), "left");
   const defaultBefore = attribute(child(child(child(child(styles, "docDefaults"), "pPrDefault"), "pPr"), "spacing"), "before");
   const defaultSpacing = child(child(child(defaults, "pPrDefault"), "pPr"), "spacing");
   const defaultRule = attribute(defaultSpacing, "lineRule");
@@ -55,7 +56,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const corners: (XmlElement | undefined)[] = [];
     const bands: (XmlElement | undefined)[] = [], columnBands: (XmlElement | undefined)[] = [];
     const rightIndents: (string | undefined)[] = [], hangingIndents: (string | undefined)[] = [];
-    let wholeJustification: string | undefined;
+    let wholeJustification: string | undefined, wholeLeftIndent: string | undefined;
     const justifications: (string | undefined)[] = [], afterSpacings: (string | undefined)[] = [], beforeSpacing: (string | undefined)[] = [];
     const leftIndents: (string | undefined)[] = [], firstLineIndents: (string | undefined)[] = [];
     const lines: (string | undefined)[] = [], lineRules: (string | undefined)[] = [];
@@ -85,7 +86,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
         const columnBand = ["band1Vert", "band2Vert"].indexOf(attribute(conditional, "type") ?? "");
         if (columnBand >= 0) columnBands[columnBand] ??= child(child(conditional, "tcPr"), "shd");
       }
-      leftIndents[0] ??= attribute(child(child(style, "pPr"), "ind"), "left");
+      // Seed each style before parent inheritance; conditional properties inherit separately.
+      wholeLeftIndent ??= attribute(child(child(style, "pPr"), "ind"), "left") ?? defaultLeftIndent;
       firstLineIndents[0] ??= attribute(child(child(style, "pPr"), "ind"), "firstLine");
       hangingIndents[0] ??= attribute(child(child(style, "pPr"), "ind"), "hanging");
       rightIndents[0] ??= attribute(child(child(style, "pPr"), "ind"), "end") ?? attribute(child(child(style, "pPr"), "ind"), "right");
@@ -144,6 +146,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       bottom ??= child(child(inherited, "tblCellMar"), "bottom");
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
     }
+    if (wholeLeftIndent !== undefined) leftIndents[0] ??= wholeLeftIndent;
     if (wholeJustification !== undefined) justifications[0] ??= wholeJustification;
     const flag = attribute(look, "firstRow");
     const firstRow = flag === undefined ? (Number.parseInt(attribute(look, "val") ?? "0", 16) & 0x20) !== 0 : ["1", "true", "on"].includes(flag);

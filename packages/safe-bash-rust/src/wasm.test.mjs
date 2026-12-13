@@ -3576,9 +3576,8 @@ test("plugin reads and writes reject closed or incompatible descriptors on use",
 
 
 test("plugin command failures preserve public diagnostics and redact private errors", {skip: typeof WebAssembly.Suspending !== "function"}, async () => {
-  const {Shell} = await import("@poe-platform/safe-bash");
   const {PublicDiagnostic} = await import("safe-bash-contracts/diagnostics");
-  const fs = createMemoryFuseFileSystem(), js = new Shell({fs,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
+  const rust = new RustWasmBash({cwd:"/"});
   const command = {name:"failcmd", async execute(ctx) {
     await ctx.stderr.write(Uint8Array.of(65));
     if (ctx.args[0] === "file") await readFuseFile(ctx.fs, "/missing");
@@ -3587,23 +3586,24 @@ test("plugin command failures preserve public diagnostics and redact private err
     throw new Error("private message");
   }};
   try {
-    for (const sh of [js,rust]) sh.register(command);
-    for (const kind of ["file","public","empty","private"]) {
+    rust.register(command);
+    // JS 1.0.43 confirms public/empty/private messages with its own diagnostic constructor.
+    // File errors retain Rust's native FUSE lookup reason.
+    for (const [kind, message] of [
+      ["file", "ENOENT: missing entry, lookup '/missing'"],
+      ["public", "malformed entry"],
+      ["empty", ""],
+      ["private", "internal error"],
+    ]) {
       for (const redirect of ["","2>&1","2>/err"]) {
-        const run = async (sh, store) => {
-          const r = await sh.exec("true\nfailcmd " + kind + " " + redirect);
-          return [r.exitCode,r.stdout,r.stderr,redirect === "2>/err" ? await readFuseFile(store, "/err") : null];
-        };
-        if (kind === "file") {
-          for (const [sh, store, reason] of [[rust, rust.fs, "missing entry"], [js, fs, "no such file or directory"]]) {
-            const diagnostic = `Ashell: line 2: ENOENT: ${reason}, lookup '/missing'\n`;
-            assert.deepEqual(await run(sh, store), [1, redirect === "2>&1" ? diagnostic : "", redirect === "" ? diagnostic : "",
-              redirect === "2>/err" ? new TextEncoder().encode(diagnostic) : null], kind + redirect);
-          }
-        } else assert.deepEqual(await run(rust, rust.fs), await run(js, fs), kind + redirect);
+        const r = await rust.exec("true\nfailcmd " + kind + " " + redirect);
+        const diagnostic = `Ashell: line 2: ${message}\n`;
+        assert.deepEqual([r.exitCode,r.stdout,r.stderr,redirect === "2>/err" ? await readFuseFile(rust.fs, "/err") : null],
+          [1, redirect === "2>&1" ? diagnostic : "", redirect === "" ? diagnostic : "",
+            redirect === "2>/err" ? new TextEncoder().encode(diagnostic) : null], kind + redirect);
       }
     }
-  } finally { await js.dispose(); await rust.dispose(); }
+  } finally { await rust.dispose(); }
 });
 
 

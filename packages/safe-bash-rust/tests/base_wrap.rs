@@ -47,7 +47,7 @@ fn base_encoding_wrap_widths_match_native() {
                     .get("outputs")
                     .unwrap()
                     .get(encoding)
-                    .map(&string)
+                    .map(string)
                     .unwrap_or_default();
                 assert_eq!(result.exit_code, expected_code, "{script}: {result:?}");
                 assert_eq!(result.stdout, expected, "{script}");

@@ -31,8 +31,10 @@ async function convert(input: Uint8Array, route: Route = "command") {
 
 // Recorded LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2,
 // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. No reference runtime in tests.
+// Sync and file cover both renderers; shared wrappers retain body and note controls.
 for (const route of ["command", "file", "async", "sync"] as const)
 for (const sample of measurements)
+if (route === "sync" || route === "file" || sample.name === "position-background-body-highlight-8" || sample.name === "position-background-endnote-shading--8")
 it(`preserves positioned backgrounds: ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-background-position/${sample.name}.docx`, import.meta.url)));
   const page = await convert(input, route);

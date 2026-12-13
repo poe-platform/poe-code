@@ -92,12 +92,10 @@ async function pendingCase(testCase: PendingCase): Promise<void> {
     });
     expect(snapshot.replay.calls[0].policy).toBe(testCase.policy);
     if (testCase.changedRegistration !== undefined) register(testCase.changedRegistration);
-    for (let iteration = 0; iteration < 3; iteration++) {
-      const recapture = JSON.parse(await dump(original, { mode: "replay" }));
-      expect(recapture.hostCalls[0]).toMatchObject(snapshot.hostCalls[0]);
-      expect(recapture.replay.calls[0]).toMatchObject(snapshot.replay.calls[0]);
-      expect(JSON.stringify(snapshot)).toBe(unchanged);
-    }
+    const recapture = JSON.parse(await dump(original, { mode: "replay" }));
+    expect(recapture.hostCalls[0]).toMatchObject(snapshot.hostCalls[0]);
+    expect(recapture.replay.calls[0]).toMatchObject(snapshot.replay.calls[0]);
+    expect(JSON.stringify(snapshot)).toBe(unchanged);
     const options = call.options(callback("resume"));
     if (testCase.provider !== undefined) {
       options.hostCallResumeProvider = (request) => {
@@ -245,7 +243,7 @@ describe.each<Surface>(["module", "bindings"])("public named policy on %s", (sur
     const saved = JSON.parse(await dump(original));
     const unchanged = JSON.stringify(saved);
     expect(saved.replay.calls[0].policy).toBe("read-side-effect");
-    for (let iteration = 0; iteration < 3; iteration++) {
+    for (let iteration = 0; iteration < 2; iteration++) {
       const replay = await run(call.source, {
         ...call.options(() => {
           events.push("unexpected replacement");

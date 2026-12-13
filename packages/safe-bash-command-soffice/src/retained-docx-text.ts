@@ -1654,19 +1654,19 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           return value;
         };
         if (documentBlocks) {
-          for await (const properties of xml.elements(block.open + 1, block.end, ["tblPr", "tr"])) {
-            if (await xml.name(properties.name) === "tr") break;
-            for await (const layout of xml.elements(properties.open + 1, properties.end, ["tblLayout"], true))
-              if (await tableAttribute(layout, "type") === "fixed") geometry = new DocxTableWidths();
-            if (geometry) for await (const width of xml.elements(properties.open + 1, properties.end, ["tblW"], true))
-              geometry.add("tblW", await tableAttribute(width, "w"), await tableAttribute(width, "type"));
-          }
           for await (const grid of xml.elements(block.open + 1, block.end, ["tblGrid", "tr"])) {
             if (await xml.name(grid.name) === "tr") break;
             geometry ??= new DocxTableWidths();
             for await (const width of xml.elements(grid.open + 1, grid.end, ["gridCol"], true)) {
               geometry.add("gridCol", await tableAttribute(width, "w"));
             }
+          }
+          for await (const properties of xml.elements(block.open + 1, block.end, ["tblPr", "tr"])) {
+            if (await xml.name(properties.name) === "tr") break;
+            for await (const layout of xml.elements(properties.open + 1, properties.end, ["tblLayout"], true))
+              if (await tableAttribute(layout, "type") === "fixed") geometry ??= new DocxTableWidths();
+            if (geometry) for await (const width of xml.elements(properties.open + 1, properties.end, ["tblW"], true))
+              geometry.add("tblW", await tableAttribute(width, "w"), await tableAttribute(width, "type"));
           }
         }
         documentBlocks?.beginTable();

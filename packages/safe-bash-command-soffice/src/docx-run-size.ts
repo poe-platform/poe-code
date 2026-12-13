@@ -76,3 +76,9 @@ export function docxRunWidth(character: string, size: number, bold: boolean, ita
   return font === "cjk" ? size : font === "standard" ? measureStandard14TextWidth(character, docxFontName(family, bold, italic), size)
     : font.measureTextWidth(character, size);
 }
+
+/** XML text boundaries do not split a portion with identical resolved properties. */
+export function sameDocxRunProperties<T extends object>(left: T | undefined, right: T | undefined): boolean {
+  return left === right || !!left && !!right && (Object.keys({...left, ...right}) as (keyof T)[]).every(key =>
+    key === "start" || key === "length" || key === "end" || key === "preserveSpace" || left[key] === right[key]);
+}

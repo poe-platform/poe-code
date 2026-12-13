@@ -3,13 +3,13 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from "./index.js";
 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const font = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/>';
 const run = (text: string, properties = "") => `<w:r><w:rPr>${font}${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 
-async function convert(context: "body" | "endnote", spacing: number, background: string) {
+async function convert(context: "body" | "endnote", spacing: number, background: string, route: "command" | "sync") {
   const paragraph = `<w:p>${run("Before ")}${run("HH HH", `<w:color w:val="CC0000"/><w:spacing w:val="${spacing}"/>${background}`)}${run(" After")}</w:p>`;
   const input = createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body>${context === "body" ? paragraph : `<w:p>${run("Body")}<w:r><w:endnoteReference w:id="1"/></w:r></w:p>`}<w:p>${run("Second paragraph.")}</w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:left="1800" w:right="1800" w:bottom="1440"/></w:sectPr></w:body></w:document>`,
@@ -20,13 +20,15 @@ async function convert(context: "body" | "endnote", spacing: number, background:
   try {
     await writeFuseFile(fs, "/input.docx", input);
     let stderr = "";
-    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
-      ...createCommandArguments(["--headless", "--convert-to", "pdf", "/input.docx"]),
+    const files = new Map([["/input.docx", input]]), args = ["--headless", "--convert-to", "pdf", "/input.docx"];
+    const result = route === "sync" ? runSofficeCliSync(args, files) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
       stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}});
-    assert.equal(result.exitCode, 0, stderr);
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    assert.deepEqual(files.get("/input.docx"), input);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
-    const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
+    const pdf = PdfDocument.load(route === "sync" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
     assert.equal(pdf.pageCount, 1);
     return pdf.getPage(0).evaluateDisplayList();
   } finally { await fs.destroy(); }
@@ -35,13 +37,14 @@ async function convert(context: "body" | "endnote", spacing: number, background:
 // Recorded LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2)
 // body and endnote background unions for Arial 12 "HH HH". The +40 reference
 // has a 0.05pt device-rounding seam; rectangle counts are not part of parity.
+for (const route of ["command", "sync"] as const)
 for (const context of ["body", "endnote"] as const)
 for (const [spacing, width] of [[-20, 33.95], [0, 37.95], [40, 47.95]] as const)
-it(`covers tracked spaces and the final advance in ${context} at ${spacing} twips`, async () => {
-  const plain = await convert(context, spacing, "");
+it(`covers tracked spaces and the final advance in ${context} at ${spacing} twips (${route})`, async () => {
+  const plain = await convert(context, spacing, "", route);
   assert.equal(plain.paths.filter(p => p.fillColor && (p.fillColor.r || p.fillColor.g || p.fillColor.b)).length, 0);
   for (const background of ['<w:highlight w:val="yellow"/>', '<w:shd w:val="clear" w:fill="FFFF00"/>', '<w:shd w:val="solid" w:color="0000FF"/>']) {
-    const page = await convert(context, spacing, background);
+    const page = await convert(context, spacing, background, route);
     assert.equal(page.glyphs.length, plain.glyphs.length);
     page.glyphs.forEach((glyph, index) => {
       const expected = plain.glyphs[index]!;

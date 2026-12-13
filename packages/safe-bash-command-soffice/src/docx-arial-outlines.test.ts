@@ -19,8 +19,6 @@ for (const style of ["regular", "bold", "italic", "bolditalic"] as const) for (c
   it(`embeds Arial ${style} outlines and preserves PDF/A (${mode}, archival=${archival})`, async () => {
     const fixture = `./fixtures/arial-outlines/font-outline-arial-${style}`;
     const input = readFileSync(new URL(`${fixture}.docx`, import.meta.url));
-    const standard = PdfDocument.create();
-    standard.addPage().drawText("HiMm0123", {x: 0, y: 0, size: 24, font: ({regular: "Helvetica", bold: "Helvetica-Bold", italic: "Helvetica-Oblique", bolditalic: "Helvetica-BoldOblique"} as const)[style]});
     const reference = PdfDocument.load(readFileSync(new URL(`${fixture}.pdf`, import.meta.url))).getPage(0).evaluateDisplayList().glyphs;
     const args = ["--headless", "--convert-to", archival ? `pdf:writer_pdf_Export:{"SelectPdfVersion":${archival}}` : "pdf", "--outdir", "/", "/input.docx"];
     let output: Uint8Array;
@@ -49,9 +47,9 @@ for (const style of ["regular", "bold", "italic", "bolditalic"] as const) for (c
     assert.equal(glyphs.length, reference.length);
     for (const [index, glyph] of glyphs.entries()) {
       assert.equal(glyph.fontSize, 24);
-      const prior = standard.getPage(0).evaluateDisplayList().glyphs[index]!;
+      const prior = reference[index]!;
       assert.ok(Math.abs(glyph.advanceWidth - prior.advanceWidth) < 0.001);
-      assert.ok(Math.abs(glyph.matrix[4] - glyphs[0]!.matrix[4] - prior.matrix[4]) < 0.001);
+      assert.ok(Math.abs(glyph.matrix[4] - glyphs[0]!.matrix[4] - prior.matrix[4] + reference[0]!.matrix[4]) < 0.001);
       assert.equal(glyph.fontName.includes("LiberationSans"), true, glyph.fontName);
       assert.ok(glyph.outline?.segments.length);
       assert.deepEqual(localOutline(glyph), localOutline(reference[index]!));

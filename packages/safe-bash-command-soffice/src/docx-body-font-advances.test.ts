@@ -55,16 +55,17 @@ it(`paints embedded body font advances: ${sample.name} (${route})`, async () => 
 });
 
 // Independently read with fontkit from the bundled hmtx tables (2048 UPEM),
-// expressed as Writer's integer PDF widths for t, f, a in each face.
+// for t, f, a in each face. PDF advances truncate these to units of 1/1000;
+// styled portion origins retain their original layout precision.
 const faces = [
-  {family: "Arial", style: "Regular", widths: [277, 277, 556]},
-  {family: "Arial", style: "Bold", widths: [333, 333, 556]},
-  {family: "Arial", style: "Italic", widths: [277, 277, 556]},
-  {family: "Arial", style: "BoldItalic", widths: [333, 333, 556]},
-  {family: "Times New Roman", style: "Regular", widths: [277, 333, 443]},
-  {family: "Times New Roman", style: "Bold", widths: [333, 333, 500]},
-  {family: "Times New Roman", style: "Italic", widths: [277, 277, 500]},
-  {family: "Times New Roman", style: "BoldItalic", widths: [277, 333, 500]},
+  {family: "Arial", style: "Regular", advances: [569, 569, 1139]},
+  {family: "Arial", style: "Bold", advances: [682, 682, 1139]},
+  {family: "Arial", style: "Italic", advances: [569, 569, 1139]},
+  {family: "Arial", style: "BoldItalic", advances: [682, 682, 1139]},
+  {family: "Times New Roman", style: "Regular", advances: [569, 682, 909]},
+  {family: "Times New Roman", style: "Bold", advances: [682, 682, 1024]},
+  {family: "Times New Roman", style: "Italic", advances: [569, 569, 1024]},
+  {family: "Times New Roman", style: "BoldItalic", advances: [569, 682, 1024]},
 ];
 for (const route of ["sync", "command"] as const)
 it(`preserves mixed-face paint positions and decoration at 9 and 18pt (${route})`, async () => {
@@ -73,19 +74,24 @@ it(`preserves mixed-face paint positions and decoration at 9 and 18pt (${route})
   const {glyphs, paths} = await convert(input, route);
   assert.equal(glyphs.map(g => g.unicode).join(""), "tfa".repeat(faces.length * 2));
   for (const [line, size] of [9, 18].entries()) {
-    let x = 90;
-    for (const [index, face] of faces.entries()) for (const [character, width] of face.widths.entries()) {
-      const glyph = glyphs[line * faces.length * 3 + index * 3 + character]!;
-      assert.equal(glyph.fontSize, size);
-      assert.ok(glyph.fontName.includes(face.family === "Arial" ? "LiberationSans" : "LiberationSerif"));
-      assert.ok(Math.abs(glyph.matrix[4] - x) < 0.00001, "next glyph/run follows painted width");
-      assert.ok(Math.abs(glyph.advanceWidth - width * size / 1000) < 0.00001);
-      const center = x + glyph.advanceWidth / 2;
-      assert.ok(paths.some(path => {
-        const [start, end] = path.segments;
-        return start?.kind === "move" && end?.kind === "line" && Math.abs(start.y - glyph.baselineY) < 3 && start.x < center && end.x > center;
-      }), "underline covers each painted glyph");
-      x += width * size / 1000;
+    let x = 90, layoutX = 90;
+    for (const [index, face] of faces.entries()) {
+      x = layoutX;
+      for (const [character, advance] of face.advances.entries()) {
+        const width = Math.trunc(advance * 1000 / 2048);
+        const glyph = glyphs[line * faces.length * 3 + index * 3 + character]!;
+        assert.equal(glyph.fontSize, size);
+        assert.ok(glyph.fontName.includes(face.family === "Arial" ? "LiberationSans" : "LiberationSerif"));
+        assert.ok(Math.abs(glyph.matrix[4] - x) < 0.00001, "glyph follows integer paint advances at the portion layout origin");
+        assert.ok(Math.abs(glyph.advanceWidth - width * size / 1000) < 0.00001);
+        const center = x + glyph.advanceWidth / 2;
+        assert.ok(paths.some(path => {
+          const [start, end] = path.segments;
+          return start?.kind === "move" && end?.kind === "line" && Math.abs(start.y - glyph.baselineY) < 3 && start.x < center && end.x > center;
+        }), "underline covers each painted glyph");
+        x += width * size / 1000;
+        layoutX += advance * size / 2048;
+      }
     }
     const baseline = glyphs[line * faces.length * 3]!.baselineY;
     const ends = paths.flatMap(path => path.segments.filter(segment => segment.kind === "line" && Math.abs(segment.y - baseline) < 3).map(segment => segment.kind === "line" ? segment.x : 0));

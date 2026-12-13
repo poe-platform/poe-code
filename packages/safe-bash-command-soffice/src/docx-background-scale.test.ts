@@ -60,7 +60,11 @@ for (const sample of measurements) it(`preserves background glyph scaling: ${sam
     assert.ok(Math.abs(rect.y - anchor.baselineY + 2.55) < 0.06, "unchanged background baseline");
     right = rect.x + rect.width;
   }
-  assert.ok(Math.abs(right - anchor.matrix[4] - 37.992 * scale) < 0.001, "background retains measured scaled width");
+  // The body portion uses the original 2048-UPEM hmtx (H=1479, space=569),
+  // independently of the integer PDF widths. Endnote metrics are unchanged.
+  const width = sample.name.includes("endnote") ? 37.992 : (4 * 1479 + 569) * 12 / 2048;
+  assert.ok(Math.abs(right - anchor.matrix[4] - width * scale) < 0.001, "background retains measured scaled width");
+  assert.ok(Math.abs(right - anchor.matrix[4] - sample.origins[last + 1]![0]! + origin[0]!) < 0.06, "background span matches recorded WASM portion");
   assert.ok(Math.abs(right - glyphs[last + 1]!.matrix[4]) < 0.001, "background ends before the unscaled neighbor");
   const entries = readZipArchiveEntries(input);
   for (const path of ["word/document.xml", "word/endnotes.xml"]) {

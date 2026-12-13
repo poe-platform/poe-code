@@ -67,7 +67,10 @@ for (const script of ["baseline", "superscript", "subscript"] as const)
       assert.ok(Math.abs(left - target[0]!.matrix[4]) < 0.001);
       const following = page.glyphs[page.glyphs.indexOf(target.at(-1)!) + 1]!;
       assert.ok(Math.abs(right - following.matrix[4]) < 0.001, "background ends at the following unshaded run");
-      assert.ok(Math.abs(right - left - (script === "baseline" ? 37.992 : 22.0072)) < 0.001, "background follows the script layout width");
+      // Full-precision body hmtx: four H glyphs (1479) and one space (569),
+      // at 12pt / 2048 UPEM. Reduced scripts and endnotes retain their metrics.
+      const width = script !== "baseline" ? 22.0072 : context === "body" ? (4 * 1479 + 569) * 12 / 2048 : 37.992;
+      assert.ok(Math.abs(right - left - width) < 0.001, "background follows the script layout width");
       for (let i = 1; i < rectangles.length; i++)
         assert.ok(Math.abs(rectangles[i]!.x - rectangles[i - 1]!.x - rectangles[i - 1]!.width) < 0.001, "spaces keep a continuous background");
       const covered = page.glyphs.filter(g => g.matrix[4] + g.advanceWidth / 2 > left && g.matrix[4] + g.advanceWidth / 2 < right && g.baselineY > rectangles[0]!.y && g.baselineY < rectangles[0]!.y + rectangles[0]!.height);

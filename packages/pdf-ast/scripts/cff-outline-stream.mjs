@@ -24,6 +24,12 @@ export function streamCffOutlines(source) {
   function* readOperand(method) {
     return Array.isArray(stack) ? stack[method]() : yield* cffResolved(stack[method]());
   }`);
+  // Subroutines and seac share this budget, even when they emit no drawing
+  // commands. Only caller-backed execution is asynchronous.
+  parser = parser.replace("    while (i < code.length) {", `    while (i < code.length) {
+      if (cmds.createStack && ++cmds.work % 4096 === 0) {
+        yield new Promise(resolve => setTimeout(resolve, 0));
+      }`);
   parser = parser.replace("const view = new DataView(code.buffer, code.byteOffset, code.byteLength);", "const view = ArrayBuffer.isView(code) ? new DataView(code.buffer, code.byteOffset, code.byteLength) : null;")
     .replaceAll("code[i++]", "(ArrayBuffer.isView(code) ? code[i++] : (yield* cffResolved(code.byte(i++))))")
     .replaceAll("view.getInt16(i)", "(view ? view.getInt16(i) : (yield code.int(i, 2)))")
@@ -68,6 +74,7 @@ function* cffIndexValue(index, key) { return yield* cffResolved(Array.isArray(in
     const cmds = new Commands();
     cmds.streaming = true;
     cmds.createStack = createStack;
+    cmds.work = 0;
     cmds.maxDepth = 1;
     cmds.maxSubrDepth = 10;
     cmds.maxOperands = 48;

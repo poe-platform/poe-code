@@ -136,8 +136,11 @@ export function createCffGlyphRenderer(
         while (!step.done) {
           if (++requests % 4096 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
           signal?.throwIfAborted();
-          if (step.value instanceof Promise) step = program.next(await step.value);
-          else {
+          if (step.value instanceof Promise) {
+            const value = await step.value;
+            signal?.throwIfAborted();
+            step = program.next(value);
+          } else {
             yield* commandSegments(step.value);
             step = program.next();
           }

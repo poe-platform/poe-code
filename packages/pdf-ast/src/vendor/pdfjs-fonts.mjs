@@ -10381,6 +10381,9 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
     const view = ArrayBuffer.isView(code) ? new DataView(code.buffer, code.byteOffset, code.byteLength) : null;
     let i = 0;
     while (i < code.length) {
+      if (cmds.createStack && ++cmds.work % 4096 === 0) {
+        yield new Promise(resolve => setTimeout(resolve, 0));
+      }
       let stackClean = false;
       let v = (ArrayBuffer.isView(code) ? code[i++] : (yield* cffResolved(code.byte(i++))));
       let xa, xb, ya, yb, y1, y2, y3, n, subrCode;
@@ -10860,6 +10863,7 @@ var Type2Compiled = class extends CompiledFont {
     const cmds = new Commands();
     cmds.streaming = true;
     cmds.createStack = createStack;
+    cmds.work = 0;
     cmds.maxDepth = 1;
     cmds.maxSubrDepth = 10;
     cmds.maxOperands = 48;

@@ -211,7 +211,8 @@ for (const route of routes) {
     ["negative gap", p("Body"), '<w:cols w:num="2" w:space="-20"/>'],
     ["duplicate columns", p("Body"), columns + columns],
     ["drawing", `<w:p><w:r><w:drawing/></w:r></w:p>`, columns],
-    ["rtl columns", p("Body"), `${columns}<w:bidi/>`]
+    ["rtl gutter", p("Body"), `${columns}<w:rtlGutter/>`],
+    ["paragraph bidi", '<w:p><w:pPr><w:bidi/></w:pPr><w:r><w:t>Body</w:t></w:r></w:p>', columns]
   ]) it(`rejects unsupported ${name} atomically (${route})`, async () => {
     const result = await convert(document(body!, cols!), route);
     assert.equal(result.exitCode, 1);

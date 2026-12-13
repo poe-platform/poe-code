@@ -48,6 +48,7 @@ export interface DocxStories<Image = Uint8Array> {
   columnGap?: number;
   columnCount?: number;
   columnSeparator?: boolean;
+  columnRtl?: boolean;
   titlePage?: boolean;
   first?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean; footerPresent?: boolean };
   even?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean; footerPresent?: boolean };
@@ -833,10 +834,13 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       if (gap !== undefined) { columnGap = gap; columnCount = Number(attribute(cols, "num")); columnSeparator = ["1", "true", "on"].includes(attribute(cols, "sep") ?? ""); }
     }
   }
+  const sectionBidi = sections[0]?.children.find(child => child.localName === "bidi");
+  const columnRtl = !!sectionBidi && !["0", "false", "off"].includes(attribute(sectionBidi, "val") ?? "");
   if (columnGap !== undefined) {
     if (sections.length !== 1 || [...elements(root)].some(element => element.localName === "pPr" && element.children.some(child => child.localName === "sectPr")))
       throw new Error("Unsupported DOCX columns in multiple or paragraph sections");
     for (const element of elements(root)) {
+      if (element === sectionBidi && !explicitColumns) continue;
       if (explicitColumns && ["tbl", "drawing", "footnoteReference", "endnoteReference"].includes(element.localName))
         throw new Error(`Unsupported DOCX explicit columns: ${element.localName}`);
       if (element.localName === "drawing") {
@@ -865,7 +869,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
   for (const section of sections) {
     const previous = result.at(-1);
     const stories: DocxStories = {
-      ...(columnGap === undefined ? {} : {columnGap, columnCount, columnSeparator}),
+      ...(columnGap === undefined ? {} : {columnGap, columnCount, columnSeparator, columnRtl}),
       ...(explicitColumns ? {columns: explicitColumns} : {}),
       headerFontMetrics: true,
       header: previous?.header ?? [], footer: previous?.footer ?? [],

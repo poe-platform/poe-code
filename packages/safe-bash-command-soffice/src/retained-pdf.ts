@@ -109,7 +109,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let imageAdvance = 0, imageLineHeight = 0, imageLineAscent = 0, imageParagraphTop = 0, imageLineOffset = 0;
   const columnLeft = (index = column) => left + (stories?.columns
     ? stories.columns.slice(0, index).reduce((sum, column) => sum + column.width + column.gap, 0)
-    : index * (contentWidth + (stories?.columnGap ?? 0)));
+    : (stories?.columnRtl ? (stories.columnCount ?? 1) - 1 - index : index) * (contentWidth + (stories?.columnGap ?? 0)));
   const storyImages = new Map<string, NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>>();
   const bodyBottom = () => layout.bottom + (pageNotes.length ? footnoteHeight(pageNotes) + 10 : 0);
   const finishColumnNotes = async () => {
@@ -248,7 +248,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const top = layout.top + layout.baselineInset;
       for (let boundary = 1; boundary < (stories.columnCount ?? 1) && bottom < top; boundary++) {
         signal.throwIfAborted();
-        const x = columnLeft(boundary) - (stories.columns?.[boundary - 1]?.gap ?? stories.columnGap ?? 0) / 2;
+        const x = columnLeft(stories.columnRtl ? boundary - 1 : boundary) - (stories.columns?.[boundary - 1]?.gap ?? stories.columnGap ?? 0) / 2;
         await pdf.append(`q\n0 g 0 G 0.1 w\n${x} ${bottom} 0.1 ${top - bottom} re B\nQ\n`);
       }
     }

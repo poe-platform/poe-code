@@ -1336,7 +1336,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   const contentWidth = () => stories?.columns?.[column]?.width ?? layout.contentWidth;
   const left = (index = column) => layout.left + (stories?.columns
     ? stories.columns.slice(0, index).reduce((sum, column) => sum + column.width + column.gap, 0)
-    : index * (contentWidth() + (stories?.columnGap ?? 0)));
+    : (stories?.columnRtl ? (stories.columnCount ?? 1) - 1 - index : index) * (contentWidth() + (stories?.columnGap ?? 0)));
   // Retain the lowest cursor across columns before each column resets it.
   let columnBottom = layout.top;
   const finishColumnSeparators = () => {
@@ -1344,7 +1344,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const bottom = Math.max(layout.bottom, Math.min(columnBottom, y) + layout.baselineInset);
       const top = layout.top + layout.baselineInset;
       for (let boundary = 1; boundary < (stories.columnCount ?? 1) && bottom < top; boundary++) {
-        const x = left(boundary) - (stories.columns?.[boundary - 1]?.gap ?? stories.columnGap ?? 0) / 2;
+        const x = left(stories.columnRtl ? boundary - 1 : boundary) - (stories.columns?.[boundary - 1]?.gap ?? stories.columnGap ?? 0) / 2;
         page.drawRect({x, y: bottom, width: 0.1, height: top - bottom, fill: rgb(0, 0, 0), stroke: rgb(0, 0, 0), strokeWidth: 0.1});
       }
     }

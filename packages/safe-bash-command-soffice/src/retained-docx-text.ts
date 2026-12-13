@@ -783,9 +783,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
         }
       }
-      let columnGap: number | undefined, columnCount = 1, columnSeparator = false;
+      let columnGap: number | undefined, columnCount = 1, columnSeparator = false, columnRtl = false;
+      let sectionBidi = -1;
       let explicitColumns: DocxStories["columns"];
       for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
+        for await (const bidi of xml.elements(section.open + 1, section.end, ["bidi"], true)) {
+          sectionBidi = bidi.open;
+          columnRtl = !["0", "false", "off"].includes(await value(xml, bidi, "val") ?? "");
+        }
         let count = 0;
         for await (const cols of xml.elements(section.open + 1, section.end, ["cols"], true)) {
           if (++count > 1) throw new Error("Unsupported DOCX duplicate columns");
@@ -821,11 +826,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             if (inline === 1 && blips === 1) continue;
           }
+          if (element.open === sectionBidi && !explicitColumns) continue;
           validateDocxColumnElement(name, await value(xml, element, name === "br" ? "type" : "val"));
         }
       }
       if (hasStories || hasMargins || columnGap !== undefined) {
-        const stories: DocxStories<SofficeSnapshot> = {...(columnGap === undefined ? {} : {columnGap, columnCount, columnSeparator}), ...(explicitColumns ? {columns: explicitColumns} : {}), headerFontMetrics: true, header: [], footer: [], first: {header: [], footer: []}, margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
+        const stories: DocxStories<SofficeSnapshot> = {...(columnGap === undefined ? {} : {columnGap, columnCount, columnSeparator, columnRtl}), ...(explicitColumns ? {columns: explicitColumns} : {}), headerFontMetrics: true, header: [], footer: [], first: {header: [], footer: []}, margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
         const settings = await names.get(await literal("word/settings.xml"));
         if (hasStories && settings) {
           const owner = await open(settings);

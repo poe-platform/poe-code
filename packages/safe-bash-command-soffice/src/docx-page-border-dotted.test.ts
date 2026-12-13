@@ -102,15 +102,17 @@ it(`matches recorded page-border patterns and solid controls (${route}, ${fixtur
   checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture);
 });
 for (const route of ["file", "async"] as const)
-for (const fixture of reference.cases.filter(value => value.input.startsWith("dotDash-") || value.input.startsWith("single-")))
-it(`matches recorded dotDash borders and solid controls (${route}, ${fixture.input})`, async () => {
+for (const fixture of reference.cases.filter(value => value.input.startsWith("dotDotDash-") || value.input.startsWith("dotDash-") || value.input.startsWith("single-")))
+it(`matches recorded dash-dot borders and solid controls (${route}, ${fixture.input})`, async () => {
   checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture);
 });
 for (const [input, styles] of [
+  ["mixed-dotDotDash.docx", ["single", "dashed", "dotted", "dotDotDash"]],
+  ["mixed-dotDotDash-horizontal.docx", ["dotDotDash", "single", "dotDotDash", "single"]],
   ["mixed-dotDash.docx", ["single", "dashed", "dotted", "dotDash"]],
   ["mixed-dotDash-horizontal.docx", ["dotDash", "single", "dotDash", "single"]]
 ] as const)
-for (const route of ["command", "sync"] as const) it(`keeps dotDash page sides independent (${route}, ${input})`, async () => {
+for (const route of ["command", "sync"] as const) it(`keeps dash-dot page sides independent (${route}, ${input})`, async () => {
   // Recorded frames use clockwise order: top, right, bottom, left.
   const lines = styles.map((style, index) =>
     reference.cases.find(value => value.input === `${style}-sz24-sp12.docx`)!.lines[index]!);
@@ -176,7 +178,7 @@ for (const route of ["command", "sync"] as const) it(`keeps double, dashed and s
   }
 });
 
-for (const style of ["dotted", "dashed", "double", "dotDash"])
+for (const style of ["dotted", "dashed", "double", "dotDash", "dotDotDash"])
 for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
 it(`retains bounded I/O and atomic ${style} page-border publication (${route}, ${failure})`, async () => {
   const source = readFileSync(new URL(`${style}-sz24-sp12.docx`, fixtures));

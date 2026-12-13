@@ -58,9 +58,9 @@ export function* docxPageBorderLines(borders: DocxPageBorders | undefined, width
     const y = edge === "top" ? top - border.width / 2 : bottom + border.width / 2;
     let x1 = horizontal ? left : x, x2 = horizontal ? right : x;
     // Solid vertical edges must span patterned and double-border gaps at each corner.
-    let y1 = horizontal ? y : bottom + (borders.bounds || borders.bottom?.style === "dotted" || borders.bottom?.style === "dashed" || borders.bottom?.style === "dotDash" || borders.bottom?.style === "double" ? 0 : borders.bottom?.width ?? 0);
-    let y2 = horizontal ? y : top - (borders.bounds || borders.top?.style === "dotted" || borders.top?.style === "dashed" || borders.top?.style === "dotDash" || borders.top?.style === "double" ? 0 : borders.top?.width ?? 0);
-    const dashArray = border.style === "dotted" ? [0.5, 1] : border.style === "dashed" ? [8, 2.5] : border.style === "dotDash" ? [8, 2.5, 2.5, 2.5] : [];
+    let y1 = horizontal ? y : bottom + (borders.bounds || borders.bottom?.style === "dotted" || borders.bottom?.style === "dashed" || borders.bottom?.style === "dotDash" || borders.bottom?.style === "dotDotDash" || borders.bottom?.style === "double" ? 0 : borders.bottom?.width ?? 0);
+    let y2 = horizontal ? y : top - (borders.bounds || borders.top?.style === "dotted" || borders.top?.style === "dashed" || borders.top?.style === "dotDash" || borders.top?.style === "dotDotDash" || borders.top?.style === "double" ? 0 : borders.top?.width ?? 0);
+    const dashArray = border.style === "dotted" ? [0.5, 1] : border.style === "dashed" ? [8, 2.5] : border.style === "dotDash" ? [8, 2.5, 2.5, 2.5] : border.style === "dotDotDash" ? [8, 2.5, 2.5, 2.5, 2.5, 2.5] : [];
     // Writer starts each patterned edge at phase zero, clockwise, with inclusive
     // twip bounds on the right and bottom. Vertical patterns reach the corners.
     if (dashArray.length) {

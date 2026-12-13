@@ -13147,6 +13147,7 @@ fn cmd_magick(
                     match arg.as_str() {
                         "-sample" => Kernel::Sample,
                         "-scale" => Kernel::Scale,
+                        "-thumbnail" if kernel == Kernel::Default => Kernel::LanczosSharp,
                         _ => kernel,
                     },
                 ));

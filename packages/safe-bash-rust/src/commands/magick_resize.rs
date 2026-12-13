@@ -14,6 +14,7 @@ pub(super) enum Kernel {
     Mitchell,
     Lanczos2,
     Lanczos3,
+    LanczosSharp,
 }
 impl Kernel {
     pub fn parse(raw: &str) -> Self {
@@ -26,6 +27,7 @@ impl Kernel {
             "cubic" | "spline" => Self::Cubic,
             "mitchell" => Self::Mitchell,
             "lanczos2" => Self::Lanczos2,
+            "lanczossharp" => Self::LanczosSharp,
             _ => Self::Lanczos3,
         }
     }
@@ -33,7 +35,7 @@ impl Kernel {
         match self {
             Self::Box => 0.5,
             Self::Linear | Self::Hermite => 1.,
-            Self::Lanczos3 => 3.,
+            Self::Lanczos3 | Self::LanczosSharp => 3.,
             _ => 2.,
         }
     }
@@ -57,7 +59,7 @@ impl Kernel {
                     + (8. / 3. + 8.))
                     / 6.
             }
-            Self::Lanczos2 | Self::Lanczos3 => {
+            Self::Lanczos2 | Self::Lanczos3 | Self::LanczosSharp => {
                 let n = if self == Self::Lanczos2 { 2. } else { 3. };
                 let sinc = |x: f64| {
                     if x.abs() < 1e-7 {
@@ -81,7 +83,14 @@ fn weights(
     target: usize,
     position: usize,
 ) -> impl Iterator<Item = (usize, f64)> + Clone {
-    let shrink = (source as f64 / target as f64).max(1.);
+    // Native ThumbnailImage defaults to LanczosSharp, whose window is narrowed
+    // by this blur factor. An explicit Lanczos filter keeps its original support.
+    let blur = if kernel == Kernel::LanczosSharp {
+        0.9812505644269356
+    } else {
+        1.
+    };
+    let shrink = (source as f64 / target as f64).max(1.) * blur;
     let support = kernel.support() * shrink;
     let center = (position as f64 + 0.5) * source as f64 / target as f64;
     let start = (center - support + 0.5).max(0.) as usize;

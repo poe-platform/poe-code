@@ -4,6 +4,7 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createQuotaFuseFileSystem } from "@poe-code/safe-fs/fs/quota";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
@@ -93,11 +94,11 @@ function checkPdf(pdf: PdfDocument, fixture: typeof reference.cases[number]) {
   }
 }
 for (const route of ["command", "sync"] as const) for (const fixture of reference.cases)
-it(`matches recorded page-border dots and solid controls (${route}, ${fixture.input})`, async () => {
+it(`matches recorded page-border patterns and solid controls (${route}, ${fixture.input})`, async () => {
   checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture);
 });
-for (const route of ["file", "async"] as const) it(`exports dotted page borders through ${route}`, async () => {
-  const fixture = reference.cases.find(value => value.input === "dotted-sz24-sp12.docx")!;
+for (const style of ["dotted", "dashed"]) for (const route of ["file", "async"] as const) it(`exports ${style} page borders through ${route}`, async () => {
+  const fixture = reference.cases.find(value => value.input === `${style}-sz24-sp12.docx`)!;
   checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture);
 });
 for (const route of ["command", "sync"] as const) it(`keeps dotted and solid page sides independent (${route})`, async () => {
@@ -116,10 +117,33 @@ for (const route of ["command", "sync"] as const) it(`keeps dotted and solid pag
   }
 });
 
+for (const route of ["command", "sync"] as const) it(`keeps dashed, dotted and solid page sides independent (${route})`, async () => {
+  const pdf = await convert(readFileSync(new URL("mixed-dashed.docx", fixtures)), route);
+  const dashed = reference.cases.find(value => value.input === "dashed-sz24-sp12.docx")!;
+  const dotted = reference.cases.find(value => value.input === "dotted-sz24-sp12.docx")!;
+  for (let index = 0; index < pdf.pageCount; index++) {
+    const page = pdf.getPage(index), lines: Line[] = [];
+    for (const path of page.evaluateDisplayList().paths) {
+      const [a, b] = path.segments;
+      assert.ok(a && b && "x" in a && "x" in b);
+      const dash = a.x === b.x ? [8, 2.5] : a.y > 396 ? [] : [0.5, 1];
+      assert.deepEqual(path.dashArray ?? [], dash);
+      assert.equal(path.dashPhase ?? 0, 0);
+      assert.equal(path.lineCap ?? 0, 0);
+      assert.equal(path.strokeWidth, 3);
+      lines.push({start: [a.x, page.height - a.y], end: [b.x, page.height - b.y], width: path.strokeWidth!, dash: path.dashArray ?? [], phase: path.dashPhase ?? 0});
+    }
+    const expected = dashed.lines.map((line, i) => i === 0 ? {...line, dash: []} : i === 2 ? dotted.lines[i]! : line);
+    assert.ok(Buffer.from(ink(lines)).equals(Buffer.from(ink(expected))), "mixed sides retain their own corner ink");
+  }
+});
+
+for (const style of ["dotted", "dashed"])
 for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
-it(`retains bounded I/O and atomic page-border publication (${route}, ${failure})`, async () => {
-  const source = readFileSync(new URL("dotted-sz24-sp12.docx", fixtures));
-  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(256 * 1024)});
+it(`retains bounded I/O and atomic ${style} page-border publication (${route}, ${failure})`, async () => {
+  const source = readFileSync(new URL(`${style}-sz24-sp12.docx`, fixtures));
+  // Reach the injected eighth spill write, while keeping input-limit rejection small.
+  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(failure === "input limit" ? 0 : defaultStorageCacheBytes + 256 * 1024)});
   const fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
   const scratch = new Set<unknown>(); let created = 0, closed = 0, writes = 0, largest = 0;
   const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), read = fs.read.bind(fs), write = fs.write!.bind(fs), publish = fs.publish!.bind(fs);
@@ -157,7 +181,7 @@ it(`retains bounded I/O and atomic page-border publication (${route}, ${failure}
     assert.equal(closed, created);
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/input.pdf"), saved);
     else {
-      checkPdf(PdfDocument.load(await readFuseFile(fs, "/input.pdf")), reference.cases.find(value => value.input === "dotted-sz24-sp12.docx")!);
+      checkPdf(PdfDocument.load(await readFuseFile(fs, "/input.pdf")), reference.cases.find(value => value.input === `${style}-sz24-sp12.docx`)!);
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);

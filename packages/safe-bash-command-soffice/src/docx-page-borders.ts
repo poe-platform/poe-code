@@ -39,10 +39,10 @@ export function* docxPageBorderLines(borders: DocxPageBorders | undefined, width
     let x1 = horizontal ? left : x, x2 = horizontal ? right : x;
     let y1 = horizontal ? y : bottom + (borders.bounds ? 0 : borders.bottom?.width ?? 0);
     let y2 = horizontal ? y : top - (borders.bounds ? 0 : borders.top?.width ?? 0);
-    const dotted = border.style === "dotted";
-    // Writer starts each dotted edge at phase zero, clockwise, with inclusive
-    // twip bounds on the right and bottom. Vertical dots reach the corners.
-    if (dotted) {
+    const dashArray = border.style === "dotted" ? [0.5, 1] : border.style === "dashed" ? [8, 2.5] : [];
+    // Writer starts each patterned edge at phase zero, clockwise, with inclusive
+    // twip bounds on the right and bottom. Vertical patterns reach the corners.
+    if (dashArray.length) {
       if (edge === "top") x2 -= 0.05;
       else if (edge === "bottom") { x1 = right - 0.05; x2 = left; y1 = y2 = y + 0.05; }
       else {
@@ -53,7 +53,7 @@ export function* docxPageBorderLines(borders: DocxPageBorders | undefined, width
     }
     yield {
       x1, x2, y1, y2,
-      strokeWidth: border.width, dashArray: dotted ? [0.5, 1] : [],
+      strokeWidth: border.width, dashArray,
       stroke: {r: parseInt(border.color.slice(0, 2), 16) / 255, g: parseInt(border.color.slice(2, 4), 16) / 255, b: parseInt(border.color.slice(4, 6), 16) / 255}
     };
   }

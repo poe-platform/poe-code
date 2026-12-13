@@ -5,6 +5,8 @@ on:
       - main
     paths:
       - packages/safe-js/**
+      - "!packages/safe-js/test/**"
+      - "!packages/safe-js/src/**/*.test.ts"
       - .github/workflows/release-safe-js.yml
       - .github/workflows/package-npm.yml
       - scripts/isolated-package.mjs
@@ -33,6 +35,8 @@ on:
   pull_request:
     paths:
       - packages/safe-js/**
+      - "!packages/safe-js/test/**"
+      - "!packages/safe-js/src/**/*.test.ts"
       - .github/workflows/release-safe-js.yml
       - .github/workflows/package-npm.yml
       - scripts/isolated-package.mjs

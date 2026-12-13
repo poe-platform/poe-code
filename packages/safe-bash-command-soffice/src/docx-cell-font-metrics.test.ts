@@ -26,8 +26,9 @@ const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - e
 const run = (text: string, family = "Arial", size = 12) => `<w:r><w:rPr><w:rFonts w:ascii="${family}"/><w:sz w:val="${size * 2}"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const paragraph = (content: string, spacing = '', alignment = '') => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" ${spacing}/>${alignment}</w:pPr>${content}</w:p>`;
 function fixture(content: string, width = 216, height = '') {
-  // These uniform-font spacing controls use 12pt for both Normal and the runs.
-  return createStoredZipArchive({'word/styles.xml': new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr></w:style></w:styles>'), 'word/document.xml': new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblLayout w:type="fixed"/><w:tblBorders><w:top w:val="single" w:sz="8"/><w:bottom w:val="single" w:sz="8"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="${width * 20}"/></w:tblGrid><w:tr><w:trPr>${height}</w:trPr><w:tc>${content}</w:tc></w:tr></w:tbl></w:body></w:document>`)});
+  // Uniform-font controls use 12pt for Normal and runs. Side borders expose
+  // row height without introducing top-border clearance into font baselines.
+  return createStoredZipArchive({'word/styles.xml': new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr></w:style></w:styles>'), 'word/document.xml': new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblLayout w:type="fixed"/><w:tblBorders><w:left w:val="single" w:sz="8"/><w:right w:val="single" w:sz="8"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="${width * 20}"/></w:tblGrid><w:tr><w:trPr>${height}</w:trPr><w:tc>${content}</w:tc></w:tr></w:tbl></w:body></w:document>`)});
 }
 for (const route of ['command', 'sync']) {
   // Recorded LibreOffice WASM 24.8.8.0.0, @matbee/libreoffice-converter 2.7.2;

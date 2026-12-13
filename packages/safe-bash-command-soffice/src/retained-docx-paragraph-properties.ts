@@ -8,7 +8,7 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** Resolve paragraph alignment, indentation, spacing, tab stops and page breaks in bounded storage. */
-export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, numbering?: DocxNumbering, tableAlignments?: IntegerTable, overrideTableStyleJustification = false, tableAfterSpacings?: IntegerTable, tableBefore?: IntegerTable) {
+export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, numbering?: DocxNumbering, tableAlignments?: IntegerTable, overrideTableStyleJustification = false, tableAfterSpacings?: IntegerTable, tableBefore?: IntegerTable, tableLineSpacing?: IntegerTable) {
   const spacing = new IntegerTable(storage);
   const breaks = new IntegerTable(storage), alignments = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const directions = new IntegerTable(storage), widows = new IntegerTable(storage), tabStops = new IntegerTable(storage);
@@ -198,6 +198,10 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     const after = docxParagraphSpacing(paragraphSpacing[1])
       ?? (inheritedAfter === undefined ? undefined : Number(inheritedAfter) / 20)
       ?? docxParagraphSpacing(defaultSpacing[1]);
+    const inheritedLine = await tableLineSpacing?.get(BigInt(paragraph.first) * 2n);
+    const inheritedRule = await tableLineSpacing?.get(BigInt(paragraph.first) * 2n + 1n);
+    if (inheritedLine !== undefined) paragraphSpacing[2] ??= String(inheritedLine);
+    if (inheritedRule !== undefined) paragraphSpacing[3] ??= inheritedRule === 1n ? "exact" : inheritedRule === 2n ? "atLeast" : "auto";
     for (let index = 2; index < paragraphSpacing.length; index++) paragraphSpacing[index] ??= defaultSpacing[index];
     const line = docxLineSpacing(paragraphSpacing[2], paragraphSpacing[3]), index = BigInt(paragraph.first) * 4n;
     if (before !== undefined) await spacing.set(index, BigInt(Math.round(before * 20)) + 1n);

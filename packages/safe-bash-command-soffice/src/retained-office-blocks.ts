@@ -819,7 +819,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           previousAfter = after ? (after - 1) / 20 : 0;
           const last = line(lines.finish());
           yield {...last, height: last.height + previousAfter};
-          paragraphTop += lines.height;
+          paragraphTop += lines.paragraphAdvance;
         }
       },
       async *images(row, column) {

@@ -28,6 +28,7 @@ export class DocxCellLines {
   private emptyAscent = 0;
   private emptyDescent = 0;
   height = 0;
+  paragraphAdvance = 0;
   constructor(public maximum: number, private readonly spacing?: DocxLineSpacing, private readonly paragraphFontHeight?: number) {}
   private line(start: number, end: number, width: number, size: number, descent: number) {
     if (!size) {
@@ -45,6 +46,9 @@ export class DocxCellLines {
     // leading stays in the occupied height, including after the final line.
     const top = this.height + (this.height ? leadingAdjustment : 0) + ascent - 10;
     this.height += advance - (this.height ? 0 : leadingAdjustment);
+    // Following paragraphs use the last text line's leading; only the row's
+    // terminal occupied height uses the paragraph-font adjustment.
+    this.paragraphAdvance = this.height + leadingAdjustment;
     return {start, end, width, top, height: this.spacing ? advance - ascent + 10 - leadingAdjustment : 10 + Math.max(0, (size - 10) * 0.5)};
   }
   *add(character: string, length: number, advance: number, size = 10, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxRunBorder, font?: ParsedTrueTypeFont) {

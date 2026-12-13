@@ -572,7 +572,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             visit(paragraph);
             if (nested || horizontal) {
               const value = text.slice(first), trim = value.length - value.trimStart().length;
-              const {alignment, spacing, direction} = paragraphProperties(paragraph, undefined, resolvedTable?.paragraphAlignments[rowIndex]?.[column], resolvedTable?.paragraphAfterSpacings[rowIndex]?.[column], resolvedTable?.paragraphBefore[rowIndex]?.[column]);
+              const {alignment, spacing, direction} = paragraphProperties(paragraph, undefined, resolvedTable?.paragraphAlignments[rowIndex]?.[column], resolvedTable?.paragraphAfterSpacings[rowIndex]?.[column], resolvedTable?.paragraphBefore[rowIndex]?.[column], resolvedTable?.paragraphLineSpacing[rowIndex]?.[column]);
               const font = styleFonts(paragraph, paragraph, resolvedTable?.bolds[rowIndex], resolvedTable?.colors[rowIndex], resolvedTable?.sizes[rowIndex], resolvedTable?.italics[rowIndex], resolvedTable?.strikes[rowIndex]);
               layout.push({left, top, direction, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex])), ...(nested ? {} : {margins, alignment: alignment === "both" ? undefined : alignment,
                 lineSpacing: docxLineSpacing(spacing[2], spacing[3]) ?? {line: 240, rule: "auto"}, before: docxParagraphSpacing(spacing[0]), after: docxParagraphSpacing(spacing[1])}), text: value.trim(),
@@ -2289,7 +2289,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             styles: paragraph.styles.filter(style => style.end > span.start && style.start < span.end).map(style => ({...style, start: style.start - span.start, end: style.end - span.start}))};
           });
           extraTop += lines.height - 15;
-          paragraphTop += lines.height;
+          paragraphTop += lines.paragraphAdvance;
           previousAfter = paragraph.after ?? 0;
           return result;
         });

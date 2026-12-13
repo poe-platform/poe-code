@@ -157,7 +157,10 @@ run the same imports and installed FUSE consumer in both runtimes for each
 installation: inode lookup
 and retained handles, directory cookies and rewind,
 conditional atomic publication, independent snapshots/history, failed-stream
-rollback, and handle/path cleanup. The fixture resolves only consumer-installed
+rollback, read/publication cancellation with error identity and stream cleanup,
+and handle/path cleanup. Canceled reads must stop pulling bytes; canceled
+publication must preserve committed contents and history without creating a backup.
+The fixture resolves only consumer-installed
 packages, with Node filesystem permissions denying checkout access. Bun execution
 disables automatic installation and dotenv loading. Each installed layout also
 compiles a strict TypeScript producer using the canonical SafeFS instance with

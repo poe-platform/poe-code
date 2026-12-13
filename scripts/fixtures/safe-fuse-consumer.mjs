@@ -3,6 +3,7 @@ import {
   createMemoryFuseFileSystem,
   FsError,
   readFuseFile,
+  readFuseFileStream,
   removeFusePath,
   renameFusePath,
   toByteSource,
@@ -14,6 +15,39 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 try {
   await writeFuseFile(fs, "/file", encoder.encode("original"));
+  const read = fs.read;
+  const release = fs.release;
+  let reads = 0;
+  let releases = 0;
+  fs.read = (...args) => {
+    reads++;
+    return read.call(fs, ...args);
+  };
+  fs.release = (...args) => {
+    releases++;
+    return release.call(fs, ...args);
+  };
+  const readController = new AbortController();
+  const readCanceled = new Error("cancel installed FUSE read");
+  const stream = readFuseFileStream(fs, "/file", { chunkSize: 2, signal: readController.signal });
+  try {
+    assert.equal(reads, 0, "FUSE stream must acquire lazily");
+    assert.deepEqual((await stream.next()).value, encoder.encode("or"), "FUSE stream first chunk");
+    assert.equal(reads, 1, "FUSE stream must preserve backpressure");
+    const beforeRelease = releases;
+    readController.abort(readCanceled);
+    await assert.rejects(stream.next(), error => error === readCanceled,
+      "FUSE stream must preserve cancellation identity");
+    assert.equal(reads, 1, "Canceled FUSE stream must not read again");
+    assert.equal(releases, beforeRelease + 1, "Canceled FUSE stream must release its handle");
+  } finally {
+    try {
+      await stream.return(undefined);
+    } finally {
+      fs.read = read;
+      fs.release = release;
+    }
+  }
   const original = await fs.lookup(fs.root, encoder.encode("file"));
   try {
     assert.ok(original.attr.revision, "Published FUSE entries need revisions");
@@ -44,6 +78,30 @@ try {
           await assert.rejects(fs.publish(fs.root, encoder.encode("file"), toByteSource(encoder.encode("stale")), {
             expected: original.attr.revision
           }), error => error instanceof FsError && error.code === "EAGAIN", "Stale FUSE publication must reject");
+
+          const controller = new AbortController();
+          const canceled = new Error("cancel installed FUSE publication");
+          let closed = false;
+          await assert.rejects(fs.publish(fs.root, encoder.encode("file"), (async function* () {
+            try {
+              yield encoder.encode("partial");
+              controller.abort(canceled);
+              yield encoder.encode("canceled");
+            } finally {
+              closed = true;
+            }
+          })(), {
+            expected: published.attr.revision,
+            backup: { parent: fs.root, name: encoder.encode("canceled-history"), expected: null },
+            signal: controller.signal
+          }), error => error === canceled, "Canceled FUSE publication must preserve cancellation identity");
+          assert.ok(closed, "Canceled FUSE publication must close its producer");
+          assert.equal(decoder.decode(await readFuseFile(fs, "/file")), "published contents",
+            "Canceled FUSE publication changed committed contents");
+          assert.equal(decoder.decode(await readFuseFile(fs, "/history")), "original",
+            "Canceled FUSE publication changed existing history");
+          await assert.rejects(readFuseFile(fs, "/canceled-history"),
+            error => error instanceof FsError && error.code === "ENOENT", "Canceled FUSE publication created history");
 
           const failure = new Error("published consumer stream failed");
           await assert.rejects(fs.publish(fs.root, encoder.encode("file"), (async function* () {

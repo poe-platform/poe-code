@@ -5,6 +5,77 @@ afterEach(() => {
   vi.resetModules();
 });
 
+it.each([
+  ["ignored signal", "FUSE stream must preserve cancellation identity"],
+  ["extra read", "Canceled FUSE stream must not read again"],
+  ["leaked handle", "Canceled FUSE stream must release its handle"]
+] as const)("rejects canceled reads with %s", async (failure, message) => {
+  vi.doMock("@poe-platform/safe-fs/core", async importOriginal => {
+    const original = await importOriginal<typeof import("@poe-platform/safe-fs/core")>();
+    return {
+      ...original,
+      readFuseFileStream(fs, path, options = {}) {
+        const stream = original.readFuseFileStream(fs, path, { ...options, signal: undefined });
+        if (failure === "ignored signal") return stream;
+        return (async function* () {
+          try {
+            yield (await stream.next()).value;
+            if (failure === "extra read") await stream.next();
+            throw options.signal?.reason;
+          } finally {
+            if (failure !== "leaked handle") await stream.return(undefined);
+          }
+        })();
+      }
+    } satisfies typeof original;
+  });
+  await expect(import("./fixtures/safe-fuse-consumer.mjs")).rejects.toThrow(message);
+});
+
+it.each([
+  ["ignored signal", "Canceled FUSE publication must preserve cancellation identity"],
+  ["unclosed producer", "Canceled FUSE publication must close its producer"],
+  ["changed contents", "Canceled FUSE publication changed committed contents"],
+  ["changed history", "Canceled FUSE publication changed existing history"],
+  ["created history", "Canceled FUSE publication created history"]
+] as const)("rejects canceled publication with %s", async (failure, message) => {
+  let producer: AsyncIterator<Uint8Array> | undefined;
+  vi.doMock("@poe-platform/safe-fs/core", async importOriginal => {
+    const original = await importOriginal<typeof import("@poe-platform/safe-fs/core")>();
+    return {
+      ...original,
+      createMemoryFuseFileSystem() {
+        const fs = original.createMemoryFuseFileSystem();
+        const publish = fs.publish!.bind(fs);
+        fs.publish = async (parent, name, source, options) => {
+          if (!options.signal) return publish(parent, name, source, options);
+          if (failure === "ignored signal") return publish(parent, name, source, { ...options, signal: undefined });
+          const iterator = source[Symbol.asyncIterator]();
+          if (failure === "unclosed producer") producer = iterator;
+          const input = failure === "unclosed producer" ? {
+            [Symbol.asyncIterator]: () => ({ next: () => iterator.next() })
+          } : source;
+          try {
+            return await publish(parent, name, input, options);
+          } catch (error) {
+            const target = failure === "changed contents" ? "/file"
+              : failure === "changed history" ? "/history"
+              : failure === "created history" ? "/canceled-history" : undefined;
+            if (target) await original.writeFuseFile(fs, target, new TextEncoder().encode("corrupt"));
+            throw error;
+          }
+        };
+        return fs;
+      }
+    };
+  });
+  try {
+    await expect(import("./fixtures/safe-fuse-consumer.mjs")).rejects.toThrow(message);
+  } finally {
+    await producer?.return?.();
+  }
+});
+
 it("exercises the public FUSE contract and destroys its filesystem", async () => {
   const destroy = vi.fn();
   vi.doMock("@poe-platform/safe-fs/core", async importOriginal => {

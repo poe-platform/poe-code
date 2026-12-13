@@ -1,6 +1,10 @@
+import { createHash } from "node:crypto";
+import { docxListSymbolFont } from "./docx-list-symbol-font.js";
+import mapping from "./fixtures/docx-symbol-repertoire/mapping.json" with {type: "json"};
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
+import repertoire from "./fixtures/docx-symbol-repertoire/reference.json" with {type: "json"};
 import outlines from "./fixtures/docx-symbol-bullets/outlines.json" with {type: "json"};
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { PdfDocument } from "@poe-code/pdf-ast";
@@ -87,26 +91,27 @@ for (const mode of modes) it(`inherits symbol marker fonts and sizes with level 
   const styled = '<w:pStyle w:val="Child"/>';
   const input = document(paragraph("Inherited", styled) + paragraph("Direct", `<w:rPr>${face("Wingdings")}<w:sz w:val="40"/></w:rPr>`) +
     paragraph("Override", styled, 2) + paragraph("Reset", styled), level("\uf0a7"), styles,
-    level("\uf0b7", '<w:rStyle w:val="SymbolChild"/><w:sz w:val="24"/>'));
+    level("\uf041", '<w:rStyle w:val="SymbolChild"/><w:sz w:val="24"/>'));
   const glyphs = (await convert(input, mode)).getPage(0).evaluateDisplayList().glyphs;
   const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
   assert.equal(lines.length, 4);
   for (const [index, size] of [16, 20, 12, 16].entries()) {
     const line = lines[index]!, marker = line[0]!;
-    assert.equal(marker.unicode, index === 2 ? "\uf0b7" : "\uf0a7");
+    assert.equal(marker.unicode, index === 2 ? "\uf041" : "\uf0a7");
     assert.equal(marker.fontName, "OpenSymbol");
     assert.equal(marker.fontSize, size);
-    assert.ok(Math.abs(line[2]!.matrix[4] - marker.matrix[4] - size * ((index === 2 ? 843 : 946) / 2048 + 0.5)) < 0.03);
+    assert.ok(Math.abs(line[2]!.matrix[4] - marker.matrix[4] - size * ((index === 2 ? 1572 : 946) / 2048 + 0.5)) < 0.03);
     assert.ok(line.slice(2).every(g => g.fontName === "LiberationSans" && g.fontSize === 11));
   }
 });
 
-for (const mode of modes) it(`uses actual symbol advances for suffixes, alignment and wrapping (${mode})`, async () => {
+for (const [family, code, width] of [["Wingdings", "\uf06f", 1851], ["Symbol", "\uf041", 1572]] as const)
+for (const mode of modes) it(`uses actual ${family} advances for suffixes, alignment and wrapping (${mode})`, async () => {
   for (const [suffix, alignment, markerX, bodyX] of [
-    ["space", "left", 50, 65.44], ["nothing", "right", 40.06, 50], ["space", "center", 42.28, 57.72], ["tab", "left", 50, 86]
+    ["space", "left", 50, 50 + 11 * (width / 2048 + 0.5)], ["nothing", "right", 50 - 11 * width / 2048, 50], ["space", "center", 50 - 11 * (width / 2048 + 0.5) / 2, 50 + 11 * (width / 2048 + 0.5) / 2], ["tab", "left", 50, 86]
   ] as const) {
     const section = '<w:sectPr><w:pgSz w:w="3000" w:h="6000"/><w:pgMar w:left="1000" w:right="1000" w:top="1000" w:bottom="1000"/></w:sectPr>';
-    const input = document(paragraph("Body Body"), level("\uf06f", face("Wingdings"), suffix, alignment), "", "", section);
+    const input = document(paragraph("Body Body"), level(code, face(family), suffix, alignment), "", "", section);
     const glyphs = (await convert(input, mode)).getPage(0).evaluateDisplayList().glyphs;
     const marker = glyphs[0]!, body = glyphs.filter(g => g.unicode === "B");
     assert.equal(body.length, 2);
@@ -122,7 +127,7 @@ for (const mode of modes) it(`uses actual symbol advances for suffixes, alignmen
 
 for (const failure of ["none", "storage", "cancel publication", "output limit"] as const)
 it(`symbol labels retain bounded storage and atomic output (${failure})`, async t => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-symbol-bullets/symbol-bullets-next-wingdings-box.docx`, import.meta.url))), fs = createMemoryFuseFileSystem(), previous = encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-symbol-repertoire/f0f2.docx`, import.meta.url))), fs = createMemoryFuseFileSystem(), previous = encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
   const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
   let reads = 0, writes = 0;
   t.mock.method(PagedStorage.prototype, "read", async function (this: PagedStorage, position: number, length: number) {
@@ -154,7 +159,7 @@ it(`symbol labels retain bounded storage and atomic output (${failure})`, async 
 });
 
 for (const mode of modes) it(`does not guess unknown symbol fonts or borrow another font's cmap (${mode})`, async () => {
-  for (const [family, marker] of [[undefined, "\uf0b7"], ["UnknownSymbol", "\uf0a7"], ["Arial", "\ue000"], ["Symbol", "\uf0a7"], ["Wingdings", "\uf0b7"]]) {
+  for (const [family, marker] of [[undefined, "\uf0b7"], ["UnknownSymbol", "\uf0a7"], ["Arial", "\ue000"], ["Symbol", "\uf080"], ["Symbol", "\uf0f0"], ["Symbol", "\uf100"], ["Wingdings", "\uf0b7"]]) {
     const input = document(paragraph("Body"), level(marker!, family ? face(family) : ""));
     const previous = encode("previous PDF"), files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]), fs = createMemoryFuseFileSystem();
     const args = ["--convert-to", "pdf", "/doc.docx"], io = {stdout: {async write() {}}, stderr: {async write() {}}};
@@ -170,5 +175,64 @@ for (const mode of modes) it(`does not guess unknown symbol fonts or borrow anot
       assert.deepEqual(files.get("/doc.docx"), input);
       assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
     } finally { await fs.destroy(); }
+  }
+});
+
+for (const mode of modes) for (const [code, reference] of Object.entries(repertoire))
+it(`retains mapped Symbol ${code} outlines and advances (${mode})`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-symbol-repertoire/${code}.docx`, import.meta.url)));
+  const pdf = await convert(input, mode), glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(pdf.pageCount, 1);
+  const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
+  assert.equal(lines.length, 3);
+  for (const [index, line] of lines.entries()) {
+    const marker = line[0]!;
+    assert.equal(line.map(g => g.unicode).join(""), `${String.fromCodePoint(Number.parseInt(code, 16))} Item ${index + 1}`);
+    assert.equal(marker.fontName, "OpenSymbol");
+    assert.equal(marker.fontSize, 11);
+    assert.ok(marker.outline?.segments.length);
+    const relative = marker.outline.segments.map(segment => Object.fromEntries(Object.entries(segment).map(([key, value]) =>
+      [key, typeof value === "number" ? Math.round((value - (key.startsWith("x") ? marker.matrix[4] : marker.baselineY)) * 100000) / 100000 : value])));
+    assert.deepEqual(relative, reference.outline);
+    assert.ok(Math.abs(line[2]!.matrix[4] - marker.matrix[4] - reference.advance) < 0.06);
+    assert.ok(Math.abs(marker.matrix[4] - 108) < 0.01);
+    assert.ok(Math.abs(marker.baselineY - (709.7 - index * 24.5)) < 0.06);
+  }
+});
+
+// Independent records from the canonical OpenSymbol 102.12 font and the pinned
+// LibreOffice aAdobeSymbolTab (see docx-list-symbol-font.ts). Zero slots stay absent.
+it("retains the entire Symbol mapping, original outlines and hmtx", () => {
+  const font = docxListSymbolFont("Symbol");
+  assert.equal(font.unitsPerEm, 2048);
+  assert.equal(font.getAdvanceWidthUnits(font.getGlyphId(32)), 1024);
+  for (const [source, target, advance, outline] of mapping) {
+    assert.equal(typeof source, "number");
+    const cp = source as number, gid = font.getGlyphId(cp);
+    if (!target) { assert.equal(gid, 0); continue; }
+    assert.ok(gid, `mapped U+${cp.toString(16)}`);
+    assert.equal(font.getAdvanceWidthUnits(gid), advance);
+    assert.equal(createHash("sha256").update(JSON.stringify(font.getGlyphOutline(cp))).digest("hex"), outline);
+  }
+  const wingdings = docxListSymbolFont("Wingdings");
+  for (const cp of [0xf0a7, 0xf06f, 0xf0fc]) {
+    assert.ok(font.getGlyphId(cp));
+    assert.ok(wingdings.getGlyphId(cp));
+    assert.notDeepEqual(font.getGlyphOutline(cp), wingdings.getGlyphOutline(cp));
+  }
+});
+
+it("renders unlisted Symbol mappings alongside the same Wingdings code", async () => {
+  for (const cp of [0xf042, 0xf062, 0xf0a7, 0xf0d2, 0xf0fe]) {
+    const marker = String.fromCodePoint(cp);
+    const input = document(paragraph("Symbol") + paragraph("Wingdings", "", 2),
+      level(marker, face("Symbol")), "", level("\uf0a7", face("Wingdings")));
+    const glyphs = (await convert(input, "sync")).getPage(0).evaluateDisplayList().glyphs;
+    const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
+    assert.equal(lines[0]!.map(g => g.unicode).join(""), `${marker} Symbol`);
+    assert.equal(lines[1]!.map(g => g.unicode).join(""), "\uf0a7 Wingdings");
+    assert.ok(lines.every(line => line[0]!.outline!.segments.length > 0));
+    assert.ok(Math.abs(lines[0]![2]!.matrix[4] - lines[0]![0]!.matrix[4] -
+      11 * (docxListSymbolFont("Symbol").getAdvanceWidth1000(cp) / 1000 + 0.5)) < 0.03);
   }
 });

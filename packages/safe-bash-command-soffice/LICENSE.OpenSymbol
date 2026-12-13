@@ -8,7 +8,11 @@ List-marker subsets retain the Symbol round bullet and Wingdings filled square,
 empty box and checkmark outlines and advances, plus the half-em suffix space,
 from LibreOffice WASM 24.8.8 PDFs. Their separate character maps restore the
 authored Symbol/Wingdings codes; OS/2 metrics come from OpenSymbol 102.12.
-These subsets were prepared with fonttools 4.69.1.
+The Wingdings subset was prepared with fonttools 4.69.1. The Symbol subset
+was expanded with fonttools 4.60.2 to all 189 nonzero aAdobeSymbolTab mappings
+in the pinned LibreOffice source below, using the canonical font bytes below.
+It retains the original outlines, advances, metrics and half-em space; the cmap
+uses the authored F020-F0FE codes rather than the mapped OpenSymbol codepoints.
 
 Canonical source (including the original font and its MPL license):
 https://github.com/LibreOffice/core/tree/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1/extras/source/truetype/symbol

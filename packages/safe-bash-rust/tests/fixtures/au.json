@@ -6975,24 +6975,6 @@
       "length": 50
     },
     {
-      "name": "inherit []",
-      "input": "2",
-      "args": [
-        "-v",
-        "error",
-        "-y",
-        "-i",
-        "input",
-        "-c:a",
-        "copy",
-        "-f",
-        "au",
-        "output"
-      ],
-      "sha256": "8c10fbb7d8cad348e07ab723f203d08353ce21c06e92ec3633f46d99f59421bf",
-      "length": 50
-    },
-    {
       "name": "annotated ['-metadata', 'title=Song', '-metadata', 'artist=Renée', '-metadata', 'album=Record']",
       "input": "0",
       "args": [

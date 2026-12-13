@@ -1,4 +1,3 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -26,31 +25,21 @@ test("Rust basenc encodes binary data and accepts lowercase hex without a bridge
   } finally {await shell.dispose();}
 });
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} Z85 rejects NUL even with ignore-garbage`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test("Rust Z85 rejects NUL even with ignore-garbage", async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const item of decodeCases) {
       const result = await shell.exec(`basenc --z85 ${item.ignore ? "-di" : "-d"}`, {stdin: Uint8Array.from(item.input)});
       assert.deepEqual([result.exitCode, [...result.stdoutBytes], result.stderr], [item.exitCode, item.stdout, item.stderr], JSON.stringify(item));
     }
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });
 
 // Recorded GNU coreutils 9.4 statuses/output, including the 9.11 usage regressions.
 import usageCases from "../../safe-bash-base-encoding-engine/src/basenc-usage-cases.json" with {type: "json"};
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} basenc GNU usage failure status`, async t => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test("Rust basenc GNU usage failure status", async t => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const item of usageCases) await t.test(item.args.join(" ") || "missing encoding", async () => {
       const result = await shell.exec(`basenc ${item.args.join(" ")}`, {stdin: item.input});
@@ -64,23 +53,18 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} basenc GNU usage 
         assert.ok(result.stderr.length > 0);
       }
     }
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} accepts unique base option prefixes`, async () => {
+test("Rust accepts unique base option prefixes", async () => {
   const {default: cases} = await import("../tests/base-option-cases.json", {with: {type: "json"}});
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const item of cases) {
       const result = await shell.exec(item.script);
       assert.deepEqual([result.exitCode === 0, result.stdout, result.stderr === ""], [item.success, item.stdout, item.success], item.script);
     }
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

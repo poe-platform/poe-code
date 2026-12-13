@@ -639,9 +639,16 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       }
       const borders = resolvedTable?.borders;
       const exactRowHeights: (number | undefined)[] = [], minimumRowHeights: (number | undefined)[] = [];
-      for (const row of tableRows) {
+      for (const [rowIndex, row] of tableRows.entries()) {
         const height = row.children.find(child => child.localName === "trPr")?.children.find(child => child.localName === "trHeight");
-        const value = height && attribute(height, "val"), rule = height && attribute(height, "hRule");
+        const cells = row.children.filter(child => child.localName === "tc");
+        const hideEmptyRowMarks = cells.length > 0 && rows[rowIndex]!.every(text => text.length === 0) && cells.every(cell => {
+          const properties = cell.children.find(child => child.localName === "tcPr");
+          const hideMark = properties?.children.find(child => child.localName === "hideMark");
+          return hideMark && [undefined, "1", "true", "on"].includes(attribute(hideMark, "val"))
+            && !properties?.children.some(child => child.localName === "vMerge");
+        });
+        const value = height && attribute(height, "val"), rule = hideEmptyRowMarks ? "exact" : height && attribute(height, "hRule");
         exactRowHeights.push(pdf && height ? docxExactRowHeight(value, rule) : undefined);
         minimumRowHeights.push(pdf && height && (rule === undefined || rule === "atLeast") ? docxExactRowHeight(value, "exact") : undefined);
       }

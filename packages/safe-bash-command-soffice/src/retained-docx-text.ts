@@ -1727,7 +1727,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             await above.return();
           }
-          let cells = 0, bottomMargin = 0;
+          let cells = 0, bottomMargin = 0, hideEmptyRowMarks = true;
           for await (const cell of xml.elements(row.open + 1, row.end, ["tc"])) {
             if (geometry && !columnWidths) for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
               if (await xml.name(properties.name) !== "tcPr") break;
@@ -1769,7 +1769,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
               const inheritedAlignment = await tableProperties?.cellAlignments.get(BigInt(cell.first));
               if (inheritedAlignment === 1n || inheritedAlignment === 2n) vertical.alignment = inheritedAlignment === 1n ? "center" : "bottom";
-              let colSpan = 1;
+              let colSpan = 1, hideMark = false, verticallyMerged = false;
               const inheritedFill = await tableProperties?.fills.get(BigInt(cell.first)) ?? await tableProperties?.fills.get(BigInt(row.first)) ?? await tableProperties?.fills.get(BigInt(block.first));
               let fill = inheritedFill ? (Number(inheritedFill) - 1).toString(16).padStart(6, "0") : undefined;
               const inheritedDirection = await tableProperties?.directions.get(BigInt(block.first));
@@ -1779,6 +1779,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 for await (const property of xml.elements(properties.open + 1, properties.end, ["gridSpan"], true)) {
                   const value = Number(await tableAttribute(property, "val"));
                   if (Number.isSafeInteger(value) && value > 1) colSpan = value;
+                }
+                for await (const property of xml.elements(properties.open + 1, properties.end, ["hideMark", "vMerge"], true)) {
+                  if (await xml.name(property.name) === "vMerge") verticallyMerged = true;
+                  else {
+                    const value = await tableAttribute(property, "val");
+                    hideMark = value === undefined || ["1", "true", "on"].includes(value);
+                  }
                 }
                 for await (const property of xml.elements(properties.open + 1, properties.end, ["vAlign"], true)) {
                   const value = await tableAttribute(property, "val");
@@ -1830,6 +1837,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (!layout) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"], true)) await retainParagraph(paragraph);
               await documentBlocks.setCellParagraphs(await paragraphs.finish());
               const cellText = await text(cell, true, cell, false, true);
+              hideEmptyRowMarks &&= hideMark && !verticallyMerged && cellText.size === 0;
               await addImages(cell, true);
               bottomMargin = Math.max(bottomMargin, vertical.bottom);
               await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical, colSpan, cellBorders); cells += colSpan;
@@ -1863,8 +1871,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   return value;
                 };
                 const value = await attribute("val"), rule = await attribute("hRule");
-                exactHeight = docxExactRowHeight(value, rule);
-                minimumHeight = rule === undefined || rule === "atLeast" ? docxExactRowHeight(value, "exact")! / 20 : undefined;
+                const effectiveRule = cells > 0 && hideEmptyRowMarks ? "exact" : rule;
+                exactHeight = docxExactRowHeight(value, effectiveRule);
+                minimumHeight = effectiveRule === undefined || effectiveRule === "atLeast" ? docxExactRowHeight(value, "exact")! / 20 : undefined;
               }
               for await (const header of xml.elements(properties.open + 1, properties.end, ["tblHeader"], true)) {
                 const value = await xml.attribute(header, "val");

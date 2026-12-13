@@ -51,7 +51,7 @@ export function validateNoteElement(name: string, kind: "footnote" | "endnote", 
   if ([kind, "p", "r", "t", "tab", "tabs", `${kind}Ref`, "pPr", "ind", "spacing", "rPr", "pStyle", "rStyle", "rFonts", "lang", "noProof", "sz", "caps", "smallCaps", "w", "position", "b", "i", "color", "strike", "dstrike", "highlight", "shd", "outline", "shadow", "emboss", "imprint", "em"].includes(name)) return;
   // Hidden runs are filtered before note validation; retained resets are visible.
   if (name === "vanish" && ["0", "false", "off"].includes(value ?? "")) return;
-  if (name === "bdr" && ["single", "double", "none", "nil"].includes(value ?? "")) return;
+  if (name === "bdr" && ["single", "double", "dotted", "none", "nil"].includes(value ?? "")) return;
   if (name === "vertAlign" && ["superscript", "subscript", "baseline"].includes(value ?? "")) return;
   if (name === "jc" && ["left", "center", "right", "both"].includes(value ?? "")) return;
   if (name === "u" && [undefined, "single", "none"].includes(value)) return;

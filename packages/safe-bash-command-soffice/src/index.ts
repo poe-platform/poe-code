@@ -388,7 +388,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
             const directPosition = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "position");
             const position = directPosition ? docxRunPosition(attribute(directPosition, "val") ?? "") : undefined;
-            const runMetrics = {border: inherited.border?.style === "dotted" ? undefined : inherited.border, imprint: inherited.imprint, emboss: inherited.emboss, shadow: inherited.shadow, emphasis: inherited.emphasis, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? {escapementSize: size ?? (lines ? 11 : 12), ...docxScript(size ?? (lines ? 11 : 12), inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily, inherited.emphasis)} : {})};
+            const runMetrics = {border: inherited.border, imprint: inherited.imprint, emboss: inherited.emboss, shadow: inherited.shadow, emphasis: inherited.emphasis, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? {escapementSize: size ?? (lines ? 11 : 12), ...docxScript(size ?? (lines ? 11 : 12), inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily, inherited.emphasis)} : {})};
             const underline = inherited.underline;
             const highlight = inherited.highlight || inherited.shading;
             for (const node of run.children) {
@@ -1179,7 +1179,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
       }
     for (const [index, line] of pageNotes.entries()) if (typeof line !== "string")
-      for (const border of docxStoryBorderLines(line, layout.left, baselines[index]!)) page.drawLine(border);
+      for (const border of docxStoryBorderLines(line, layout.left, baselines[index]!)) {
+        if (border.style !== "dotted") { page.drawLine(border); continue; }
+        const content = page.getContentAst();
+        content.push({kind: "graphics-group", ops: [
+          {kind: "state-op", operator: "RG", operands: [border.stroke.r, border.stroke.g, border.stroke.b].map(value => cosNumber(value))},
+          {kind: "state-op", operator: "w", operands: [cosNumber(border.strokeWidth)]},
+          {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
+          {kind: "state-op", operator: "d", operands: [{kind: "array", items: [0.5, 1].map(value => cosNumber(value))}, cosNumber(0)]},
+          {kind: "path-op", paint: "S", segments: [{kind: "move", x: border.x1, y: border.y1}, {kind: "line", x: border.x2, y: border.y2}]}
+        ]});
+        page.setContentAst(content);
+      }
     pageNotes = []; pageFootnoteCount = 0;
   };
 

@@ -1154,7 +1154,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   if ((properties >> 17n) & 33554431n) bytes.set(encoder.encode((Number((properties >> 17n) & 33554431n) - 1).toString(16).padStart(6, "0")), 80);
                   if (highlight) { bytes[88]! |= 2; view.setUint32(48, parseInt(highlight, 16)); }
                   const border = unpackRunBorder(await noteRuns?.borders.get(BigInt(element.name.start)) ?? 0n);
-                  if (border && border.style !== "dotted") {
+                  if (border) {
                     bytes[118]! |= 2; bytes[88]! &= ~2;
                     const payload = await literal(JSON.stringify({border, shading: highlight}));
                     view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);

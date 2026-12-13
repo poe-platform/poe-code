@@ -148,7 +148,7 @@ for (const route of ["command", "sync"] as const) {
 
 for (const route of ["command", "sync"] as const)
 for (const context of ["header", "footer", "footnote", "endnote"] as const) {
-  it(`preserves dotted border scope beside ${context} (${route})`, async () => {
+  it(`checks dotted border support in ${context} (${route})`, async () => {
     const displays = [];
     for (const border of [blue, '<w:bdr w:val="none"/>']) {
       const namespace = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -158,7 +158,7 @@ for (const context of ["header", "footer", "footnote", "endnote"] as const) {
       const parts: Record<string, Uint8Array> = {
         "word/document.xml": encode(`<w:document xmlns:w="${namespace}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}<w:sectPr>${story ? `<w:${context}Reference w:type="default" r:id="story"/>` : ""}<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`)
       };
-      // Direct dotted note borders already fail validation; inherited styles must also stay outside this body-only feature.
+      // Exercise inherited note borders alongside direct story borders.
       if (note) parts["word/styles.xml"] = encodeXml(`<w:style w:type="character" w:styleId="OutsideBorder"><w:rPr>${border}</w:rPr></w:style>`);
       if (story || note) {
         const part = story ? `${context}.xml` : `${context}s.xml`;
@@ -169,13 +169,9 @@ for (const context of ["header", "footer", "footnote", "endnote"] as const) {
       displays.push((await convert(createStoredZipArchive(parts), route)).getPage(0).evaluateDisplayList());
     }
     assert.ok(displays[0]!.glyphs.map(g => g.unicode).join("").includes("Outside"));
-    if (context === "header" || context === "footer") {
-      assert.equal(displays[0]!.paths.length, 4);
-      for (const path of displays[0]!.paths) assert.deepEqual(path.dashArray, [0.5, 1]);
-      assert.equal(displays[1]!.paths.length, 0);
-      return;
-    }
-    assert.deepEqual(displays[0]!.paths, displays[1]!.paths, "note dotted borders keep their previous unsupported behavior");
-    assert.deepEqual(displays[0]!.glyphs.map(g => [g.unicode, ...g.matrix]), displays[1]!.glyphs.map(g => [g.unicode, ...g.matrix]));
+    const paths = displays[0]!.paths.filter(path => path.dashArray?.length);
+    assert.equal(paths.length, 4);
+    for (const path of paths) assert.deepEqual(path.dashArray, [0.5, 1]);
+    assert.equal(displays[1]!.paths.filter(path => path.dashArray?.length).length, 0);
   });
 }

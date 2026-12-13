@@ -37,7 +37,7 @@ it(`preserves the supplied Latin ${kind} display list (${route})`, async () => {
     assert.deepEqual(actual.getPage(page).evaluateDisplayList(), control.getPage(page).evaluateDisplayList());
 });
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-function note(kind: "footnote" | "endnote", properties: string, inherited = "", scope = "character", text = "café Abc xyz") {
+function note(kind: "footnote" | "endnote", properties: string, inherited = "", scope = "character", text = "café Abc € ™ xyz") {
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Body</w:t><w:${kind}Reference w:id="1"/></w:r></w:p></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
@@ -45,6 +45,20 @@ function note(kind: "footnote" | "endnote", properties: string, inherited = "", 
     "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="${scope}" w:styleId="Base"><w:rPr><w:rFonts w:ascii="Courier New"/><w:b/><w:sz w:val="28"/>${inherited}</w:rPr></w:style><w:style w:type="${scope}" w:styleId="Derived"><w:basedOn w:val="Base"/></w:style></w:styles>`
   }).map(([name, xml]) => [name, encode(xml)])));
 }
+// LibreOffice WASM's paired Latin controls also keep currency and trademark
+// symbols unchanged. Exercise both standard and embedded Western font paths.
+for (const route of ["command", "file", "async", "sync"] as const)
+for (const kind of ["footnote", "endnote"] as const)
+it(`preserves Latin ${kind} symbols with dormant bCs (${route})`, async () => {
+  for (const family of ["Courier New", "Arial"]) {
+    const properties = `<w:rFonts w:ascii="${family}"/>`;
+    const actual = await convert(note(kind, `${properties}<w:bCs/>`), route);
+    const control = await convert(note(kind, properties), route);
+    const display = actual.getPage(0).evaluateDisplayList();
+    assert.deepEqual(display, control.getPage(0).evaluateDisplayList());
+    assert.ok(display.glyphs.map(g => g.unicode).join("").includes("café Abc € ™ xyz"));
+  }
+});
 for (const kind of ["footnote", "endnote"] as const)
 for (const value of [undefined, "0", "1", "false", "true", "off", "on"])
 it(`${kind} bCs ${value ?? "implicit"} preserves the complete plain display list`, async () => {
@@ -132,7 +146,7 @@ it(`${kind} bCs preserves bounded storage and atomic output: ${failure}`, async 
 });
 
 for (const kind of ["footnote", "endnote"] as const)
-for (const text of ["سلام", "שלום", "हिन्दी"])
+for (const text of ["سلام", "שלום", "हिन्दी", "ABC € سلام ™ xyz"])
 for (const scope of ["direct", "character", "paragraph"])
 for (const route of ["sync", "async"] as const)
 it(`rejects active ${kind} complex bold (${scope}, ${text}, ${route}) atomically`, async () => {

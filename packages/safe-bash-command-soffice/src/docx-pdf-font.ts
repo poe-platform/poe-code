@@ -71,6 +71,14 @@ export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold
   return font;
 }
 
+export function isDocxSimpleScript(cp: number): boolean {
+  // Match the simple-script PDF writer's repertoire; combining and bidi controls
+  // need shaping, even when a font happens to contain an isolated glyph.
+  return cp >= 32 && cp <= 126 || cp >= 160 && cp <= 0x2af || cp === 0x2c6 ||
+    cp >= 0x370 && cp <= 0x52f && !(cp >= 0x483 && cp <= 0x489) ||
+    cp >= 0x1e00 && cp <= 0x1fff || cp >= 0x2010 && cp <= 0x2027 || cp >= 0x2030 && cp <= 0x2bff;
+}
+
 /** Standard text, an embedded simple-script font, or the checked Japanese CMap. */
 export function docxPdfFont(character: string, bold: boolean, italic: boolean, family?: DocxFontFamily): ParsedTrueTypeFont | "standard" | "cjk" {
   const cp = character.codePointAt(0)!;
@@ -79,12 +87,7 @@ export function docxPdfFont(character: string, bold: boolean, italic: boolean, f
   // Retained table text keeps the same WinAnsi whitespace bytes as the buffered writer.
   if (character === "\n" || character === "\r" || character === "\t") return "standard";
   const unsupported = (): never => { throw new PdfError("E_CAPABILITY", `E_CAPABILITY: Word PDF has no supported font/shaping path for U+${cp.toString(16).toUpperCase().padStart(4, "0")}; use a converter with a font and shaping support for this character, or export to DOCX/text`); };
-  // Match the simple-script PDF writer's repertoire; combining and bidi controls
-  // need shaping, even when a font happens to contain an isolated glyph.
-  const simple = cp >= 32 && cp <= 126 || cp >= 160 && cp <= 0x2af || cp === 0x2c6 ||
-    cp >= 0x370 && cp <= 0x52f && !(cp >= 0x483 && cp <= 0x489) ||
-    cp >= 0x1e00 && cp <= 0x1fff || cp >= 0x2010 && cp <= 0x2027 || cp >= 0x2030 && cp <= 0x2bff;
-  if (simple) {
+  if (isDocxSimpleScript(cp)) {
     if (family !== "Noto Sans" && family !== "DejaVu Sans" && family !== "Times New Roman" && family !== "Arial" && family !== "NotoSerif" && family !== "Caladea" && family !== "Carlito" && (encodeWinAnsiChar(character) !== 63 || character === "?")) return "standard";
     const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
     let font = docxEmbeddedFont(style, family);

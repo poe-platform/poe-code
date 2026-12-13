@@ -1,3 +1,4 @@
+import { isDocxSimpleScript } from "./docx-pdf-font.js";
 import { docxCircleFont } from "./docx-circle-font.js";
 import { formatDocxCounter } from "./retained-docx-numbering.js";
 import type { DocxStoryLine, DocxStoryStyle } from "./docx-stories.js";
@@ -138,7 +139,7 @@ export function validateNoteComplexProperty(text: string, kind: "footnote" | "en
   if (property === "szCs") return;
   for (const char of text) {
     const cp = char.codePointAt(0)!;
-    if (cp >= 0x590 && !(cp >= 0x2010 && cp <= 0x2027) && !(cp >= 0x2030 && cp <= 0x205e))
+    if (cp >= 0x590 && !isDocxSimpleScript(cp))
       throw new Error(`Unsupported DOCX ${kind} content: ${property}`);
   }
 }

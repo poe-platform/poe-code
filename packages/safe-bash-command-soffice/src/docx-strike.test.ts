@@ -10,6 +10,49 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const document = (body: string) => createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
 
+for (const mode of ["command", "file", "async", "sync"] as const)
+it(`inherits body double strike from paragraph and character styles (${mode})`, async t => {
+  for (const [name, struck] of [
+    ["plain", false], ["direct", true], ["paragraph", true], ["character", true],
+    ["paragraph-parent-valid", true], ["character-parent", true],
+    ["paragraph-reset", false], ["character-reset", false]
+  ] as const) await t.test(name, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-body-style-double-strike/body-dstrike-inheritance-next-${name}.docx`, import.meta.url)));
+    const original = input.slice(), result = await convert(input, mode);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(input, original);
+    const pdf = PdfDocument.load(result.output), page = pdf.getPage(0);
+    assert.equal(pdf.pageCount, 1);
+    assert.deepEqual([page.width, page.height], [612, 792]);
+    const {glyphs, paths} = page.evaluateDisplayList();
+    assert.equal(glyphs.map(g => g.unicode).join(""), "Mix Ab12");
+    // Recorded LibreOffice WASM 24.8.8.0, converter 2.7.2. Compare painted
+    // coverage because body text splits each continuous reference stroke.
+    const origins = [90.1, 100.096, 102.76, 108.76, 112.084, 120.076, 126.748, 133.42];
+    for (const [index, glyph] of glyphs.entries()) {
+      assert.equal(glyph.fontSize, 12);
+      assert.equal(glyph.fontName, "LiberationSans");
+      assert.ok(Math.abs(glyph.matrix[4] - origins[index]!) < 0.101);
+      assert.ok(Math.abs(page.height - glyph.baselineY - 83.25) < 0.001);
+      const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+      const covering = paths.filter(path => {
+        const start = path.segments[0]!, end = path.segments[1]!;
+        return "x" in start && "x" in end && start.x <= middle && end.x >= middle;
+      });
+      assert.equal(covering.length, struck ? 2 : 0, glyph.unicode);
+      for (const [stroke, path] of covering.entries()) {
+        const start = path.segments[0]!, end = path.segments[1]!;
+        assert.ok("y" in start && "y" in end);
+        assert.equal(start.y, end.y);
+        assert.ok(Math.abs(start.y - glyph.baselineY - [3.5, 2.2][stroke]!) < 0.001);
+        assert.equal(path.strokeWidth, 0.4);
+        assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+      }
+    }
+    if (!struck) assert.equal(paths.length, 0);
+  });
+});
+
 async function convert(input: Uint8Array, mode: "command" | "libreoffice" | "file" | "async" | "sync") {
   const previous = encode("existing output"), files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]);
   const fs = createMemoryFuseFileSystem();

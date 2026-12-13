@@ -1676,6 +1676,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
           const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
           const leader = docxTabLeader(tabStops, x - columnLeft(), next - columnLeft(), () => docxRunWidth(".", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
+          if (active?.tabShading) await highlight(next - x, {...active, highlight: active.tabShading}, paintSize, rise);
           if (active?.underlineTab && active.underline === 4) {
             await finishWave();
             const color = active.underlineColor ?? active.color;

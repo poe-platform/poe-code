@@ -1,3 +1,4 @@
+import { docxNoteHighlight } from "./docx-highlight.js";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import type { SofficeSnapshot } from "./retained-input.js";
@@ -141,7 +142,7 @@ export class DocxNumbering {
     if (!definition) return;
     return {key, instance, level, definitions, starts, definition, abstractDefinition, xml: this.xml};
   }
-  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; characterSpacing: number | undefined; caps: boolean | undefined; smallCaps: boolean | undefined; turkishCase: boolean | undefined; strike: boolean | undefined; doubleStrike: boolean | undefined; underline: number; underlineColor: string | undefined; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
+  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; characterSpacing: number | undefined; caps: boolean | undefined; smallCaps: boolean | undefined; turkishCase: boolean | undefined; strike: boolean | undefined; doubleStrike: boolean | undefined; underline: number; underlineColor: string | undefined; highlight: string | false | undefined; shading: string | false | undefined; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
     const resolved = await this.resolve(owner, paragraph);
     if (!resolved) return;
     const {key, instance, level, definitions, starts, definition} = resolved;
@@ -174,6 +175,10 @@ export class DocxNumbering {
     const caps = properties && await this.child(this.xml, properties, "caps");
     const language = properties && await this.child(this.xml, properties, "lang");
     const underline = properties && await this.child(this.xml, properties, "u");
+    const highlight = properties && await this.child(this.xml, properties, "highlight");
+    const shading = properties && await this.child(this.xml, properties, "shd");
+    const shadingKind = shading && await this.value(this.xml, await this.xml.attribute(shading, "val"));
+    const shadingFill = shading && await this.value(this.xml, await this.xml.attribute(shading, "fill"));
     const underlineValue = underline && await this.value(this.xml, await this.xml.attribute(underline, "val"));
     const underlineKind = underlineValue === "wave" ? 4 : underlineValue === "words" ? 3 : underlineValue === "double" ? 2 : underlineValue === "" || underlineValue === "single" ? 1 : 0;
     const underlinePaint = underline && underlineKind ? await this.xml.attribute(underline, "color") : undefined;
@@ -195,6 +200,8 @@ export class DocxNumbering {
     const suffix = await this.value(this.xml, await this.property(this.xml, definition, "suff"));
     const alignment = await this.value(this.xml, await this.property(this.xml, definition, "lvlJc"));
     return { id: instance.position, level, ordered, number: counts[level]!, marker, alignment, strike: strike ? docxRunStrike("strike", strikeValue ? await this.value(this.xml, strikeValue) : undefined) === true : undefined, italic: italic ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(italic, "val"))) : undefined, color, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t",
+      shading: shading ? (!shadingKind || shadingKind === "clear") && shadingFill && shadingFill !== "auto" ? docxRunColor(shadingFill, false) : false : undefined,
+      highlight: highlight ? docxNoteHighlight(await this.value(this.xml, await this.xml.attribute(highlight, "val"))) ?? false : undefined,
       doubleStrike: doubleStrike ? docxRunStrike("dstrike", doubleStrikeValue ? await this.value(this.xml, doubleStrikeValue) : undefined) === "double" : undefined,
       underline: underlineKind, underlineColor,
       smallCaps: smallCaps ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(smallCaps, "val"))) : undefined,

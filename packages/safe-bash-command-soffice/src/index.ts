@@ -635,6 +635,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       if (pdf && marker) {
         styles[0]!.italic = labelCase!.italic;
         styles[0]!.strike = labelCase!.strike;
+        styles[0]!.highlight = labelCase!.highlight || labelCase!.shading;
+        styles[0]!.tabShading = labelCase!.shading;
         styles[0]!.characterSpacing = list!.characterSpacing ?? styles[0]!.characterSpacing;
         styles[0]!.smallCaps = labelCase!.smallCaps;
         styles[0]!.turkishCase = labelCase!.turkishCase;
@@ -1793,6 +1795,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
               font = runFont(active?.fontFamily, active?.bold ?? heading, active?.italic);
               const leader = docxTabLeader(tabStops, x - left(), next - left(), () => font.widthOfTextAtSize(".", paintSize));
+              if (active?.tabShading) {
+                const {ascent, descent} = docxHighlightMetrics(paintSize, active.bold, !!active.italic, active.fontFamily);
+                background = undefined;
+                fillBackground(x, y + rise - descent, next - x, ascent + descent, {...active, highlight: active.tabShading});
+              }
               const paint = active?.color;
               if (active?.underlineTab && active.underline === 4) {
                 finishWave();

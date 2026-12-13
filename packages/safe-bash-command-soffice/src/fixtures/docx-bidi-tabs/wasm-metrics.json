@@ -1,0 +1,114 @@
+{
+  "bidi-tabs-next-ltr-latin-left": {
+    "before": {
+      "x": 90.0999984741211,
+      "y": 708.75,
+      "font": "LiberationSans",
+      "size": 12.0
+    },
+    "after": {
+      "x": 234.10000610351562,
+      "y": 708.75,
+      "font": "LiberationSans",
+      "size": 12.0
+    }
+  },
+  "bidi-tabs-next-ltr-latin-right": {
+    "before": {
+      "x": 90.0999984741211,
+      "y": 708.75,
+      "font": "LiberationSans",
+      "size": 12.0
+    },
+    "after": {
+      "x": 208.75,
+      "y": 708.75,
+      "font": "LiberationSans",
+      "size": 12.0
+    }
+  },
+  "bidi-tabs-next-ltr-arabic-left": {
+    "before": {
+      "x": 104.81800079345703,
+      "y": 708.8499755859375,
+      "font": "DejaVuSans",
+      "size": 12.0
+    },
+    "after": {
+      "x": 249.52598571777344,
+      "y": 708.8499755859375,
+      "font": "DejaVuSans",
+      "size": 12.0
+    }
+  },
+  "bidi-tabs-next-ltr-arabic-right": {
+    "before": {
+      "x": 104.81800079345703,
+      "y": 708.8499755859375,
+      "font": "DejaVuSans",
+      "size": 12.0
+    },
+    "after": {
+      "x": 227.07598876953125,
+      "y": 708.8499755859375,
+      "font": "DejaVuSans",
+      "size": 12.0
+    }
+  },
+  "bidi-tabs-next-rtl-latin-left": {
+    "before": {
+      "x": 486.6000061035156,
+      "y": 708.75,
+      "font": "LiberationSans",
+      "size": 12.0
+    },
+    "after": {
+      "x": 352.6000061035156,
+      "y": 708.75,
+      "font": "LiberationSans",
+      "size": 12.0
+    }
+  },
+  "bidi-tabs-next-rtl-latin-right": {
+    "before": {
+      "x": 486.6000061035156,
+      "y": 708.75,
+      "font": "LiberationSans",
+      "size": 12.0
+    },
+    "after": {
+      "x": 377.95001220703125,
+      "y": 708.75,
+      "font": "LiberationSans",
+      "size": 12.0
+    }
+  },
+  "bidi-tabs-next-rtl-arabic-left": {
+    "before": {
+      "x": 512.0180053710938,
+      "y": 708.8499755859375,
+      "font": "DejaVuSans",
+      "size": 12.0
+    },
+    "after": {
+      "x": 370.926025390625,
+      "y": 708.8499755859375,
+      "font": "DejaVuSans",
+      "size": 12.0
+    }
+  },
+  "bidi-tabs-next-rtl-arabic-right": {
+    "before": {
+      "x": 512.0180053710938,
+      "y": 708.8499755859375,
+      "font": "DejaVuSans",
+      "size": 12.0
+    },
+    "after": {
+      "x": 393.37603759765625,
+      "y": 708.8499755859375,
+      "font": "DejaVuSans",
+      "size": 12.0
+    }
+  }
+}

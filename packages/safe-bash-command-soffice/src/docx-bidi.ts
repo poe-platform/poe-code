@@ -181,10 +181,15 @@ export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "ma
     start = end;
   }
   byteOffsets[text.length] = byte; indices.set(byte, text.length);
-  const shape = (first: number, end: number) => {
+  const shape = (first: number, end: number, tabs?: ReadonlyMap<number, number>) => {
     const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number; border?: DocxShapedBorder; image?: NonNullable<T["image"]>; math?: NonNullable<T["math"]>}[] = [];
     for (let start = first; start < end;) {
       signal.throwIfAborted();
+      if (tabs?.has(byteOffsets[start]!)) {
+        runs.push({first: start, end: start + 1, glyphs: [], width: 0});
+        start++;
+        continue;
+      }
       const {font, style, size, skew, baselineRise, citationSize} = selected[start]!;
       if (!font && style?.image) {
         const image = style.image;
@@ -200,7 +205,7 @@ export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "ma
       if (!font) throw new Error("Missing bidi text font");
       const level = style?.footnoteReference ? 0 : embedding.levels[start]!;
       let stop = start + 1;
-      while (stop < end && (style?.footnoteReference || embedding.levels[stop] === level) && selected[stop]!.font === font && (selected[stop]!.style === style || selected[stop]!.attached) && selected[stop]!.size === size && selected[stop]!.skew === skew) stop++;
+      while (stop < end && !tabs?.has(byteOffsets[stop]!) && (style?.footnoteReference || embedding.levels[stop] === level) && selected[stop]!.font === font && (selected[stop]!.style === style || selected[stop]!.attached) && selected[stop]!.size === size && selected[stop]!.skew === skew) stop++;
       let value = "";
       for (const char of text.slice(start, stop)) if (!control(char.codePointAt(0)!))
         value += level % 2 ? bidi.getMirroredCharacter(char) ?? char : char;
@@ -277,6 +282,17 @@ export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "ma
       runs.push({first: start, end: stop, glyphs, width: x, ...(box ? {border: box} : {})});
       start = stop;
     }
+    // Tab positions already include stop alignment and following-span width.
+    // Keep their advances in logical order; bidi reorders these empty portions
+    // along with text so RTL paragraphs measure from the right edge.
+    if (tabs) {
+      let position = 0;
+      for (const run of runs) {
+        const tab = tabs.get(byteOffsets[run.first]!);
+        if (tab !== undefined) run.width = Math.max(0, tab - position);
+        position += run.width;
+      }
+    }
     return runs;
   };
   const widths = new Map<number, number>();
@@ -305,25 +321,25 @@ export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "ma
     textAscent, textDescent, mathAscent, mathDescent,
     fontAt(byte: number) { return selected[indices.get(byte)!]; },
     widthAt(byte: number) { return widths.get(byte) ?? 0; },
-    line(startByte: number, endByte: number, availableWidth = Infinity) {
+    line(startByte: number, endByte: number, availableWidth = Infinity, tabs?: ReadonlyMap<number, number>) {
       const first = indices.get(startByte)!, logicalEnd = indices.get(endByte)!;
       let end = logicalEnd;
       // A wrapped RTL run carries its trailing space on the visual left.
       // Keep only the extent that fits, though the breaker omits separator text.
       while (text[end] === " " && embedding.levels[end]! % 2) end++;
-      let runs = shape(first, end);
+      let runs = shape(first, end, tabs);
       if (end > logicalEnd && runs.reduce((width, run) => width + run.width, 0) > availableWidth) {
         // Search shaped extents so tracking and run-border edges participate in
         // the fit. Binary search bounds work even for long whitespace runs.
         let low = logicalEnd, high = end;
         while (low < high) {
           const middle = Math.ceil((low + high) / 2);
-          const width = shape(first, middle).reduce((sum, run) => sum + run.width, 0);
+          const width = shape(first, middle, tabs).reduce((sum, run) => sum + run.width, 0);
           if (width <= availableWidth) low = middle;
           else high = middle - 1;
         }
         end = low;
-        runs = shape(first, end);
+        runs = shape(first, end, tabs);
       }
       const membership = new Map<number, typeof runs[number]>();
       for (const run of runs) for (let i = run.first; i < run.end; i++) membership.set(i, run);
@@ -359,7 +375,8 @@ export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "ma
       // glyph. Whole-line ActualText makes PDFium reorder logical Arabic again.
       for (let i = 0; i < glyphs.length; i++) {
         const glyph = glyphs[i]!;
-        const logical = text.slice(i ? glyph.index : first, glyphs[i + 1]?.index ?? logicalEnd).replaceAll("\ufffc", "");
+        const source = text.slice(i ? glyph.index : first, glyphs[i + 1]?.index ?? logicalEnd).replaceAll("\ufffc", "");
+        const logical = tabs ? source.replaceAll("\t", "") : source;
         if (logical !== glyph.unicode) glyph.actualText = logical;
       }
       const anchors = [...glyphs, ...images, ...equations].sort((a, b) => a.index - b.index);

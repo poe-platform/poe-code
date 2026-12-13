@@ -1875,6 +1875,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const rgb = (inherited >> 17n) & 33554431n;
                   const color = list.color ?? (rgb ? (Number(rgb) - 1).toString(16).padStart(6, "0") : undefined);
                   if (color) label.set(encoder.encode(color), 80);
+                  // Numbering decoration comes from the level, never the paragraph.
+                  label[87] = list.underline;
                   label[89] = Number(await fonts?.markers.get(BigInt(block.first)) ?? 0n);
                   if (list.alignment === "center" || list.alignment === "right" || list.alignment === "end") {
                     // Align the label and its space suffix, then resume the original

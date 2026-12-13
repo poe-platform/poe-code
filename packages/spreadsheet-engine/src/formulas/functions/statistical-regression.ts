@@ -50,9 +50,13 @@ function fit(ys:readonly number[], predictors:readonly (readonly number[])[], af
   return {coefficients:affine ? coefficients : [0,...coefficients],errors:affine ? errors : [NaN,...errors],residual,regression,total,df,dimensions:dim,rank};
 }
 function regression(name:string,args:readonly (Value | undefined)[],host:FunctionHost):Value {
+  const excel = name.startsWith("EXCEL.");
+  if (excel) name = name.slice(6);
   const yMatrix = host.matrix(args[0]!), yCells = collect(args[0]!,host); if (!yCells.length || yCells.some(c => c.kind !== 'number')) return error('#VALUE!');
   let ys = yCells.map(c => c.kind === 'number' ? c.value : NaN);
-  const xMatrix = args[1] ? host.matrix(args[1]) : {kind:'matrix' as const,rows:ys.map((_,i) => [numericResult(i + 1)])};
+  // Excel defaults follow known_y's row orientation; native Gnumeric uses a column.
+  const xMatrix = args[1] ? host.matrix(args[1]) : {kind:'matrix' as const,rows:excel && yMatrix.rows.length === 1
+    ? [ys.map((_,i) => numericResult(i + 1))] : ys.map((_,i) => [numericResult(i + 1)])};
   let xs:number[][]; const vertical = !!args[1] && (yMatrix.rows[0]?.length ?? 0) === 1, horizontal = !!args[1] && yMatrix.rows.length === 1 && !vertical;
   if (!args[1]) xs = ys.map((_,i) => [i + 1]);
   else if (vertical) { if (xMatrix.rows.length !== yMatrix.rows.length) return error('#REF!'); xs = xMatrix.rows.map(row => row.map(c => c.kind === 'number' ? c.value : NaN)); }
@@ -92,7 +96,7 @@ function logarithmicFit(args:readonly (Value | undefined)[],host:FunctionHost):V
   return sign * (result[3]! - end) < 1.1 * accuracy ? error('#NUM!') : admitMatrix([result.map(numericResult)],host);
 }
 export const regressionFunctions: Readonly<Record<string,FunctionImplementation>> = {
-  ...Object.fromEntries(['LINEST','LOGEST','LOGREG','TREND','GROWTH'].map(name => [name,(a,h) => regression(name,a,h)])),
+  ...Object.fromEntries(['LINEST','LOGEST','LOGREG','TREND','GROWTH','EXCEL.TREND','EXCEL.GROWTH'].map(name => [name,(a,h) => regression(name,a,h)])),
   LOGFIT:logarithmicFit,
   LEVERAGE:(a,h) => {
     const rows = h.matrix(a[0]!).rows;

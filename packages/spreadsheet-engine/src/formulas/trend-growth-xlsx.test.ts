@@ -18,7 +18,7 @@ it("matches independent Excel TREND and GROWTH spill caches and multivariate con
   const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
   const after = read(bytes);
   for (const [name, ranges] of [
-    ["TREND", ["F22:G22", "F23:G23", "F24:F25", "F26:F27", "F28:G29", "F31", "F32", "F33:F34"]],
+    ["TREND", ["F20:H20", "F21:H21", "F22:G22", "F23:G23", "F24:F25", "F26:F27", "F28:G29", "F31", "F32", "F33:F34"]],
     ["GROWTH", ["F29:F30", "F31:G31", "F32:G33", "F34", "F35:F36", "F37:G37"]]
   ] as const) {
     for (const range of ranges) {

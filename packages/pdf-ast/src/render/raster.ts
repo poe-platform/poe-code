@@ -1009,7 +1009,7 @@ function *fillEdgesScanline4x4Steps(
   degenerateEdges?: Iterable<Edge | undefined>,
   alignGlyphStems = false
 ): Generator<void, void, void> {
-  if (degenerateEdges) degenerateEdges = yield* cacheEdgesSteps(degenerateEdges);
+  if (degenerateEdges && !Array.isArray(degenerateEdges)) degenerateEdges = yield* cacheEdgesSteps(degenerateEdges);
   if (thinStrokeWidths || alignGlyphStems) {
     const outline = edges;
     // Unhinted embedded glyphs can have stems thinner than half a pixel.
@@ -1111,7 +1111,7 @@ function *fillEdgesScanline4x4Steps(
   let band = edges;
   for (let py = startRow; py <= endRow; py++) {
     if (++work % 256 === 0) yield;
-    if ((py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);
+    if (!Array.isArray(edges) && (py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);
     rowCounts.fill(0);
     for (let si = 0; si < 4; si++) {
       if (intersections) computeResidentScanlineCounts(band, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4);
@@ -1217,7 +1217,7 @@ function *fillMaskScanline4x4Steps(
   let band = edges;
   for (let py = startRow; py <= endRow; py++) {
     if (++work % 256 === 0) yield;
-    if ((py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);
+    if (!Array.isArray(edges) && (py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);
     rowCounts.fill(0);
     for (let si = 0; si < 4; si++) {
       if (intersections) computeResidentScanlineCounts(band, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4);

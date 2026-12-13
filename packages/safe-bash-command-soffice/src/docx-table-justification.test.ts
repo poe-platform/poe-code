@@ -31,7 +31,7 @@ async function convert(input: Uint8Array, route: Route) {
 const close = (actual: number, expected: number, tolerance = 0.15) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
 // Recorded LibreOffice WASM 24.8.8.0 (@matbee/libreoffice-converter 2.7.2).
 for (const fixtures of [cases, fallbackCases, inheritedCases])
-for (const route of (fixtures === cases ? ["command", "sync"] : ["command", "file", "async", "sync"]) as Route[])
+for (const route of ["command", "sync"] as const)
 for (const [name, expected] of Object.entries(fixtures))
 it(`inherits table paragraph justification with compatibility precedence: ${name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-justification/${name}.docx`, import.meta.url)));

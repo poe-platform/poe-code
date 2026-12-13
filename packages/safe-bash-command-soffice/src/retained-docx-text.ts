@@ -1490,7 +1490,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         try {
           if (documentBlocks) {
             tableProperties = await retainDocxTableProperties(xml, owner, storage, context, settings);
-            paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context, lists, tableProperties.paragraphAlignments, tableProperties.overrideTableStyleFontSize, tableProperties.paragraphAfterSpacings, tableProperties.paragraphBefore, tableProperties.paragraphLineSpacing);
+            paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context, lists, tableProperties.paragraphAlignments, tableProperties.overrideTableStyleFontSize, tableProperties.paragraphAfterSpacings, tableProperties.paragraphBefore, tableProperties.paragraphLineSpacing, tableProperties.paragraphRightIndents);
             outlineLevels = await retainDocxOutline(xml, owner, storage, context);
             runProperties = await retainDocxRunProperties(xml, owner, storage, context, !!documentBlocks, tableProperties?.bolds, tableProperties.colors, tableProperties.sizes, tableProperties.overrideTableStyleFontSize, tableProperties.italics, tableProperties.strikes, tableProperties.underlines);
             fonts = await retainDocxFonts(xml, owner, storage, context, theme, lists, tableProperties.fonts);
@@ -1797,7 +1797,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 return span;
               };
               if (!direction) vertical.top += rowTopBorder;
-              const layout = direction ? undefined : await retainDocxCell(xml, cell, storage, signal, vertical, paragraphProperties?.alignments, retainParagraph);
+              const layout = direction ? undefined : await retainDocxCell(xml, cell, storage, signal, vertical, paragraphProperties?.alignments, retainParagraph, paragraphProperties?.indents);
               if (!layout) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"], true)) await retainParagraph(paragraph);
               await documentBlocks.setCellParagraphs(await paragraphs.finish());
               const cellText = await text(cell, true, cell, false, true);

@@ -42181,10 +42181,37 @@ fn write_workbook_to_file(
             "fd://1" => result.stdout = crate::vfs::bytes_to_stream_string(bytes),
             "fd://2" => result.stderr = crate::vfs::bytes_to_stream_string(bytes),
             _ => budget.fuse_path_options(&full).and_then(|resolution| {
-                crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::write_fuse_file(
-                    fs, &crate::vfs::stream_string_to_bytes(&full), bytes,
-                    &crate::vfs::fuse_runtime::OpenFuseOutputOptions { resolution, ..Default::default() },
-                ))
+                use crate::vfs::fuse::{FuseAccessOptions, FuseMutationOptions, FusePublicationOptions};
+                use crate::vfs::fuse_runtime::{combine_cleanup, resolve_fuse_publication_target, run_fuse_future};
+                let mut target = resolve_fuse_publication_target(
+                    fs, &crate::vfs::stream_string_to_bytes(&full), &resolution,
+                )?;
+                let publication = (|| {
+                    if let Some(entry) = &target.entry {
+                        if entry.stat.metadata.kind != crate::vfs::VfsEntryKind::File {
+                            return Err("EISDIR: spreadsheet output requires a regular file".into());
+                        }
+                        fs.access(entry.ino, 2, &FuseAccessOptions {
+                            operation: resolution.operation.clone(), ..Default::default()
+                        })?;
+                    }
+                    let options = FusePublicationOptions {
+                        mutation: FuseMutationOptions {
+                            operation: resolution.operation,
+                            ancestors: &target.ancestors,
+                            ..Default::default()
+                        },
+                        expected: target.expected_revision()?,
+                        mode: target.entry.as_ref().map(|entry| entry.stat.metadata.mode & 0o7777),
+                        max_bytes: Some(budget.limits.max_output_bytes as u64),
+                        ..Default::default()
+                    };
+                    let published = run_fuse_future(fs.publish(
+                        target.parent, &target.name, Box::new(super::FuseBytesSource::new(bytes)), &options,
+                    ))?;
+                    fs.forget(published.entry.ino, 1)
+                })();
+                combine_cleanup(publication, target.forget())
             }).map_err(|e| format!("ssconvert: {path}: {e}\n"))?,
         }
         Ok(result)

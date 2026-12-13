@@ -63,12 +63,6 @@ const scanners = [
     rootBundle: false
   },
   {
-    name: "terminal-pilot-mcp",
-    script: "packages/terminal-pilot-mcp/scripts/build.mjs",
-    packageName: "terminal-pilot-mcp",
-    rootBundle: false
-  },
-  {
     name: "root bundle",
     script: "scripts/bundle.mjs",
     packageName: "terminal-pilot",

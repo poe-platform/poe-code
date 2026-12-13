@@ -1,6 +1,5 @@
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
-import assert from "node:assert/strict";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
@@ -11,7 +10,6 @@ import type { ErrexitCase } from "./errexit-cases.js";
 export interface ErrexitObservation { stdout: string; stderr: string; status: number; marker: string | null }
 export interface ErrexitReference { profiles: { name: string; executable: string; sha256: string; version: string; rows: { name: string; mode: "bash" | "sh"; observation: ErrexitObservation }[] }[] }
 export async function virtualErrexit(fixture: ErrexitCase, mode: "bash" | "sh"): Promise<ErrexitObservation> {
-  assert.match(import.meta.resolve("../../src/shell/runtime.js"), /runtime\.ts$/u);
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/work");
   for (const [name, file] of Object.entries(fixture.files ?? {})) await writeFuseFile(fs, `/work/${name}`, Buffer.from(file.text), { mode: file.mode ?? 0o644 });

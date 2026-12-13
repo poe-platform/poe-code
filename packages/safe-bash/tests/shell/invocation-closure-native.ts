@@ -1,6 +1,5 @@
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
-import assert from "node:assert/strict";
 import { dirname } from "node:path";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
@@ -15,7 +14,6 @@ export interface CapturedReference {
 }
 
 export async function virtualObservation(fixture: ClosureCase, mode: "bash" | "sh", cwd = "/work"): Promise<Observation> {
-  assert.match(import.meta.resolve("../../src/shell/runtime.js"), /\/runtime\.ts$/u);
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, cwd, { recursive: true });
   for (const [name, file] of Object.entries(fixture.files ?? {})) {

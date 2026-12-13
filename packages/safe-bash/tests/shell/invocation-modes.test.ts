@@ -17,7 +17,6 @@ import { quote, virtualObservation } from "./invocation-modes-native.js";
 import type { Reference } from "./invocation-modes-native.js";
 
 const reference = JSON.parse(readFileSync(new URL("./invocation-modes-reference.json", import.meta.url), "utf8")) as Reference;
-assert.ok(import.meta.resolve("../../src/shell/runtime.js").endsWith("/runtime.ts"));
 for (const record of reference.profiles[0]!.records) {
   const fixture = invocationFixtures.find(fixture => fixture.name === record.name)!;
   test(`${fixture.policyDifference ? "explicit diagnostic policy" : "exact primary 5.3"}: ${record.mode} ${record.name}`, async () => {

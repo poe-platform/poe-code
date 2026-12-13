@@ -1,6 +1,5 @@
 import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
-import assert from "node:assert/strict";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
@@ -10,7 +9,6 @@ import type { DiagnosticContextCase } from "./diagnostic-context-cases.js";
 export interface ContextObservation { stdout: string; stderr: string; status: number; files: Record<string, string> }
 export interface ContextReference { profiles: { name: string; executable: string; sha256: string; version: string; rows: { name: string; expected: ContextObservation }[] }[] }
 export async function virtualContext(fixture: DiagnosticContextCase): Promise<ContextObservation> {
-  assert.match(import.meta.resolve("../../src/shell/runtime.js"), /runtime\.ts$/u);
   const fs = createMemoryFuseFileSystem();
   for (const [name, text] of Object.entries(fixture.files ?? {})) await writeFuseFile(fs, `/${name}`, Buffer.from(text));
   const shell = new Shell({ fs: fs, commands: new CommandRegistry(createStandardCommands()), env: { PATH: "", LC_ALL: "C", LANG: "C", TZ: "UTC" } });

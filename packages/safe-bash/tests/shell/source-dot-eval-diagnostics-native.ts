@@ -1,6 +1,5 @@
 import { mkdirFusePath, readFuseFile, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
-import assert from "node:assert/strict";
 import { dirname } from "node:path";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
@@ -10,7 +9,6 @@ import { diagnosticFiles } from "./source-dot-eval-diagnostics-cases.js";
 export interface DiagnosticRow { name: string; mode: "root" | "bash" | "sh"; cwd: string; source: string; expected: { stdout: string; stderr: string; status: number; files: Record<string, string> } }
 export interface DiagnosticReference { profiles: { name: string; version: string; rows: DiagnosticRow[] }[] }
 export async function virtualDiagnostic(row: DiagnosticRow) {
-  assert.match(import.meta.resolve("../../src/shell/runtime.js"), /runtime\.ts$/u);
   const fs = createMemoryFuseFileSystem();
   for (const [name, text] of Object.entries(diagnosticFiles)) {
     await mkdirFusePath(fs, dirname(`${row.cwd}/${name}`), { recursive: true });

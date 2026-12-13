@@ -20,7 +20,7 @@
   ],
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc && cp LICENSE dist/",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "typecheck": "tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "node --import tsx --test src/*.test.ts",
     "test:unit": "node --import tsx --test src/*.test.ts",

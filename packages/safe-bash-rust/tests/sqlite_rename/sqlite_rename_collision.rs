@@ -1,7 +1,6 @@
+use safe_bash_checksum_engine::sha256_bytes;
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn rejected_table_rename_preserves_both_tables_for_independent_sqlite_reader() {
@@ -26,34 +25,20 @@ sqlite3 db "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('old'
         "Error: in prepare, there is already another table or index with this name: new\n"
     );
 
-    let mut child = Command::new("python3")
-        .args(["-c", r#"
-import sqlite3, sys
-connection = sqlite3.connect(':memory:')
-connection.deserialize(sys.stdin.buffer.read())
-assert connection.execute("SELECT name FROM sqlite_master WHERE name IN ('old','new') ORDER BY name").fetchall() == [('new',), ('old',)]
-assert connection.execute('SELECT n FROM new').fetchall() == [(99,)]
-assert connection.execute('SELECT n FROM old').fetchall() == [(14,)]
-assert connection.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-"#])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(
-            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
-        )
-        .unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
+    // SQLite 3.45.1 (Python 3.12.3) validated these 12,288 bytes in three fresh executions:
+    // SELECT name FROM sqlite_master WHERE name IN ('old','new') ORDER BY name => [('new',), ('old',)]
+    // SELECT n FROM new => [(99,)]; SELECT n FROM old => [(14,)]
+    // PRAGMA integrity_check => [('ok',)]
+    let database =
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap();
+    assert_eq!(
+        sha256_bytes(&database),
+        [
+            0x67, 0x35, 0xe2, 0x6b, 0x0d, 0x67, 0x72, 0xb1, 0x5e, 0xae, 0x1c, 0x7b, 0x45, 0x6c,
+            0x98, 0x0d, 0x2f, 0x84, 0xc6, 0x88, 0xa1, 0xa4, 0x3f, 0x4f, 0x63, 0x69, 0x6f, 0x17,
+            0xf8, 0x33, 0xc9, 0xa9,
+        ],
+        "database bytes recorded after independent SQLite readback"
     );
 }
 

@@ -16,6 +16,7 @@ import {
 } from "@poe-platform/safe-fs/core";
 import { Shell } from "poe-code/safe-bash/shell";
 import { makeFsModule, run } from "poe-code/safe-js/core";
+import { createConfigStore, defineScope } from "poe-code/config";
 
 const fs: FuseFileSystem = createMemoryFuseFileSystem();
 const publicFs: PublicFileSystem = fs;
@@ -27,6 +28,20 @@ try {
   await renameFusePath(fs, "/before", "/after");
   if (new TextDecoder().decode(await publicRead(publicFs, "/after")) !== "FUSE consumer") {
     throw new Error("Public SafeFS could not read the root consumer's renamed file");
+  }
+  await writeFuseFile(publicFs, "/config.json", new TextEncoder().encode(JSON.stringify({
+    consumer: { value: "FUSE consumer" }
+  })));
+  const config = createConfigStore({ fs: publicFs, filePath: "/config.json" }).scope(defineScope("consumer", {
+    value: { type: "string", default: "", doc: "Installed FUSE consumer value" }
+  }));
+  if (await config.get("value") !== "FUSE consumer") {
+    throw new Error("Root configuration could not read public SafeFS");
+  }
+  await config.set("value", "updated");
+  const stored = JSON.parse(new TextDecoder().decode(await publicRead(publicFs, "/config.json")));
+  if (stored.consumer?.value !== "updated") {
+    throw new Error("Root configuration did not write to public SafeFS");
   }
   const guest = await run(`
     import * as fs from "fs";
@@ -57,7 +72,8 @@ try {
   await removeFusePath(fs, "/shell-created");
   await removeFusePath(fs, "/safejs-created");
   await removeFusePath(fs, "/after");
-  for (const filename of ["/before", "/after", "/shell-created", "/safejs-before", "/safejs-created"]) {
+  await removeFusePath(fs, "/config.json");
+  for (const filename of ["/before", "/after", "/shell-created", "/safejs-before", "/safejs-created", "/config.json"]) {
     try {
       await readFuseFile(fs, filename);
     } catch (error) {

@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 afterEach(() => {
   vi.doUnmock("poe-code/safe-bash/shell");
   vi.doUnmock("poe-code/safe-js/core");
+  vi.doUnmock("poe-code/config");
   vi.resetModules();
 });
 
@@ -48,4 +49,23 @@ it("rejects SafeJS success without writing to the shared filesystem", async () =
     run: async () => ({ ok: true, returnValue: "FUSE consumer" })
   }));
   await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+it("rejects configuration reads that ignore the shared filesystem", async () => {
+  vi.doMock("poe-code/config", async importOriginal => ({
+    ...await importOriginal<typeof import("poe-code/config")>(),
+    createConfigStore: () => ({ scope: () => ({ get: async () => "wrong value" }) })
+  }));
+  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("Root configuration could not read public SafeFS");
+});
+
+it("rejects configuration writes that report success without updating the shared filesystem", async () => {
+  vi.doMock("poe-code/config", async importOriginal => ({
+    ...await importOriginal<typeof import("poe-code/config")>(),
+    createConfigStore: () => ({ scope: () => ({
+      get: async () => "FUSE consumer",
+      set: async () => {}
+    }) })
+  }));
+  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("Root configuration did not write to public SafeFS");
 });

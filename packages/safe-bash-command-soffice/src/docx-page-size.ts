@@ -47,18 +47,20 @@ export interface DocxPageSize {
   margins?: DocxStories["margins"] | undefined;
   pageNumberStart?: number | undefined;
   pageNumberFormat?: string;
-  lineNumbering?: {distance: number; interval: number} | undefined;
+  lineNumbering?: {distance: number; interval: number; start: number} | undefined;
 }
 
 /** Count every physical line; the interval only controls label painting. */
 export function docxLineNumbering(attributes: Readonly<Record<string, string | undefined>>): DocxPageSize["lineNumbering"] {
-  if (attributes.start !== "0" || attributes.restart !== "newPage") return undefined;
+  if (attributes.restart !== "newPage") return undefined;
+  const authoredStart = attributes.start?.trim(), start = Number(authoredStart);
+  if (!authoredStart || [...authoredStart].some(character => character < "0" || character > "9") || !Number.isSafeInteger(start) || start < 0) return undefined;
   const countBy = attributes.countBy?.trim(), interval = Number(countBy);
   if (!countBy || [...countBy].some(character => character < "0" || character > "9") || !Number.isSafeInteger(interval) || interval <= 0) return undefined;
   const distance = attributes.distance?.trim();
   if (!distance || [...distance].some(character => character < "0" || character > "9")) return undefined;
   const twips = Number(distance);
-  return Number.isSafeInteger(twips) && twips <= 288000 ? {distance: twips / 20, interval} : undefined;
+  return Number.isSafeInteger(twips) && twips <= 288000 ? {distance: twips / 20, interval, start} : undefined;
 }
 
 export const docxMarginNames = ["top", "bottom", "left", "right", "header", "footer"] as const;

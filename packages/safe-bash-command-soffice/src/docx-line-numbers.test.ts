@@ -60,7 +60,7 @@ it(`preserves body geometry and matches recorded WASM line numbers (${route}, ${
     checkGlyphs(numbers, expected.numbers, page.height, 0.11);
     assert.deepEqual(body.map(geometry), plain.getPage(index).evaluateDisplayList().glyphs.filter(glyph => glyph.unicode.trim()).map(geometry), "numbering preserves exact body geometry");
     checkGlyphs(body, expected.wasmBody, page.height, 0.11);
-    for (const number of numbers) assert.ok(Math.abs(90 - number.matrix[4] - number.advanceWidth - 9) < 0.05);
+    for (const number of numbers.filter((glyph, index) => numbers[index + 1]?.baselineY !== glyph.baselineY)) assert.ok(Math.abs(90 - number.matrix[4] - number.advanceWidth - 9) < 0.05);
   }
 });
 
@@ -94,14 +94,14 @@ it(`right-aligns two-digit labels and restarts on natural overflow (${route}, ${
   }
   assert.equal(total, count);
 });
-for (const route of ["file", "async"] as const) it(`paints interval labels through ${route}`, async () => {
-  const pdf = await convert(readFileSync(new URL("line-number-options-next-count2-start0-newPage.docx", fixtures)), route);
-  checkGlyphs(pdf.getPage(0).evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-options-next-count2-start0-newPage.docx")!.pages[0]!.numbers, pdf.getPage(0).height, 0.11);
+for (const route of ["file", "async"] as const) for (const input of ["line-number-options-next-count2-start0-newPage.docx", "line-number-options-next-count1-start9-newPage.docx"]) it(`paints authored line numbers through ${route}: ${input}`, async () => {
+  const pdf = await convert(readFileSync(new URL(input, fixtures)), route);
+  checkGlyphs(pdf.getPage(0).evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === input)!.pages[0]!.numbers, pdf.getPage(0).height, 0.11);
 });
 
 for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
 it(`retains bounded I/O and atomic line-number publication (${route}, ${failure})`, async () => {
-  const source = readFileSync(new URL("line-number-options-next-count2-start0-newPage.docx", fixtures));
+  const source = readFileSync(new URL("line-number-options-next-count1-start9-newPage.docx", fixtures));
   // Spill enough pages to reach the injected eighth-write failure; reject small inputs before spilling.
   const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(failure === "input limit" ? 0 : defaultStorageCacheBytes + 256 * 1024)});
   const fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
@@ -143,7 +143,7 @@ it(`retains bounded I/O and atomic line-number publication (${route}, ${failure}
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/output/input.pdf"), saved);
     else {
       const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf")), page = pdf.getPage(0);
-      checkGlyphs(page.evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-options-next-count2-start0-newPage.docx")!.pages[0]!.numbers, page.height, 0.11);
+      checkGlyphs(page.evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-options-next-count1-start9-newPage.docx")!.pages[0]!.numbers, page.height, 0.11);
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "output"]);

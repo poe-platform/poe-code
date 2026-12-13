@@ -102,7 +102,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let sectionIndex = initialSize.sectionIndex ?? 0, sectionStart = 1;
   let stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
   let pageBorders = await text.sectionPageBorders?.(sectionIndex) ?? text.pageBorders;
-  let pageNumber = initialPageNumber, lineNumber = 0;
+  let pageNumber = initialPageNumber, lineNumber = initialSize.lineNumbering?.start ?? 0;
   let hasPageFields = false;
   let page = 1, layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins, 1, pageNumberFormat, signal);
   let {contentWidth, left} = layout;

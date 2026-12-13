@@ -1329,7 +1329,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   const storyImages = new Map<Uint8Array, ReturnType<typeof doc.embedPng>>();
   let columnTop = layout.top, columnBottom = layout.top, lineNumber = 0;
   const addPage = () => {
-    lineNumber = 0;
+    lineNumber = doc.pageCount === 0 ? currentSize.lineNumbering?.start ?? 0 : 0;
     const number = doc.pageCount + 1 + pageNumberOffset;
     pageNumbers[doc.pageCount] = number;
     pageNumberFormats[doc.pageCount] = pageNumberFormat;

@@ -310,6 +310,34 @@ describe("isolated Safe Bash shared runtime", () => {
     expect(memoryFs.readFileSync("packages/safe-bash-contracts/src/command.ts", "utf8")).toBe("source runtime");
   });
 
+  it("does not inspect newer runtimes inside a discarded package", async () => {
+    const selectedRuntimes = new Map<string, { directory: string; manifest: Record<string, unknown> }>(selected);
+    selectedRuntimes.set("safe-bash-io-engine", { directory: "safe-bash-io-engine", manifest: { name: "safe-bash-io-engine" } });
+    selectedRuntimes.set("@poe-platform/safe-bash", { directory: "safe-bash", manifest: {
+      name: "@poe-platform/safe-bash", devDependencies: {
+        "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
+        "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.2"
+      }
+    } });
+    const retained = "node_modules/safe-bash-io-engine";
+    const discarded = "node_modules/command/node_modules/safe-bash-io-engine";
+    const hidden = process.cwd() + "/" + discarded + "/dist/node_modules/safe-bash-contracts/package.json";
+    const selectedManifest = JSON.stringify({ name: "@poe-platform/safe-bash-io-engine", version: "0.0.2" });
+    vol.fromJSON({
+      [retained + "/package.json"]: selectedManifest,
+      [discarded + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash-io-engine", version: "0.0.1" }),
+      [hidden]: JSON.stringify({ name: "@poe-platform/safe-bash-contracts", version: "0.0.99" })
+    }, process.cwd());
+    const read = vi.spyOn(fs, "readFileSync");
+    try {
+      await normalizeSharedRuntimes("safe-bash", selectedRuntimes);
+      expect(read).not.toHaveBeenCalledWith(hidden, "utf8");
+    } finally { read.mockRestore(); }
+    expect(memoryFs.existsSync(discarded)).toBe(false);
+    expect(memoryFs.readFileSync(retained + "/package.json", "utf8")).toBe(selectedManifest);
+    expect(memoryFs.readFileSync(canonical + "/dist/command.js", "utf8")).toBe("canonical runtime");
+  });
+
   it("waits for issued removals before rejecting and leaves later mutations untouched", async () => {
     const filesystemPackages = new Map<string, { directory: string; manifest: Record<string, unknown> }>(selected);
     filesystemPackages.set("@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } });

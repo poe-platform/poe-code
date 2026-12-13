@@ -37,6 +37,7 @@ export async function normalizeSharedRuntimes(directory, packages) {
   const selected = [...packages.values()].find(pkg => pkg.directory === directory).manifest;
   const pins = { ...selected.devDependencies, ...selected.dependencies };
   const removals = [];
+  const nestedRuntimes = new Map();
   const aliases = [];
   const promotions = [];
   for (const { directory: owner, manifest } of packages.values()) {
@@ -75,9 +76,7 @@ export async function normalizeSharedRuntimes(directory, packages) {
       for (const filename of installedManifests) {
         const parent = path.dirname(filename);
         if (parent === canonical || !parent.endsWith(path.sep + path.join("node_modules", name))) continue;
-        const nested = read(filename);
-        assert.equal(nested.name, installed.name, "Unexpected nested shared runtime: " + parent);
-        assert.ok(semver.lte(nested.version, installed.version), "Nested shared runtime is newer than the selected published pin: " + parent);
+        nestedRuntimes.set(parent, installed);
         removals.push(parent);
       }
     }
@@ -90,6 +89,14 @@ export async function normalizeSharedRuntimes(directory, packages) {
         break;
       }
     }
+  }
+  // Descendants of a discarded package cannot constrain the retained runtime.
+  for (const directory of removalRoots) {
+    const installed = nestedRuntimes.get(directory);
+    if (installed === undefined) continue;
+    const nested = read(path.join(directory, "package.json"));
+    assert.equal(nested.name, installed.name, "Unexpected nested shared runtime: " + directory);
+    assert.ok(semver.lte(nested.version, installed.version), "Nested shared runtime is newer than the selected published pin: " + directory);
   }
   const lock = fs.existsSync("package-lock.json") ? read("package-lock.json") : undefined;
   if (lock) {

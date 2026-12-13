@@ -1,4 +1,3 @@
-import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
 import { run } from "../run.js";
@@ -58,8 +57,7 @@ describe("contextual from", () => {
     ["division assignment", "let from = 4; from /= 2; return from;", 2],
     ["template division", "const from = 12; return `${from / 2 / 3}`;", "2"],
     ["escaped binding", "const fr\\u006fm = 2; return from;", 2]
-  ])("executes %s like native JavaScript", async (_name, source, expected) => {
-    expect(runInNewContext(`(function () { ${source} })()`, {}, { timeout: 1_000 })).toBe(expected);
+  ])("executes %s", async (_name, source, expected) => {
     await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
   });
 

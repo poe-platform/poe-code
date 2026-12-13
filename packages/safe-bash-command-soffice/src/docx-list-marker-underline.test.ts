@@ -77,19 +77,19 @@ for (const route of routes) for (const name of ["plain", "paragraph", "level", "
   }
 });
 
-function document(suffix = "space") {
+function document(suffix = "space", decoration = "single") {
   const namespace = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   const level = (index: number, underline: string) => `<w:lvl w:ilvl="${index}"><w:numFmt w:val="decimal"/><w:lvlText w:val="${index ? "%1.%2)" : "%1)"}"/><w:suff w:val="${suffix}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="28"/>${underline}</w:rPr></w:lvl>`;
   const paragraph = (id: number, index = 0) => `<w:p><w:pPr><w:pStyle w:val="Child"/><w:numPr><w:numId w:val="${id}"/><w:ilvl w:val="${index}"/></w:numPr></w:pPr><w:r><w:rPr><w:u w:val="none"/></w:rPr><w:t>Body words wrap onto another line and END</w:t></w:r></w:p>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${namespace}><w:body>${paragraph(1)}${paragraph(1, 1)}${paragraph(1, 1)}${paragraph(1)}${paragraph(1, 1)}${paragraph(2)}${paragraph(3)}<w:sectPr><w:pgSz w:w="5760" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
     "word/styles.xml": encode(`<w:styles ${namespace}><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:u w:val="single"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`),
-    "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1">${level(0, '<w:u w:val="single"/>')}${level(1, '<w:u/>')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="9"/></w:lvlOverride></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0">${level(0, '<w:u w:val="none"/>')}</w:lvlOverride></w:num><w:num w:numId="3"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0">${level(0, '')}</w:lvlOverride></w:num></w:numbering>`)
+    "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1">${level(0, `<w:u w:val="${decoration}"/>`)}${level(1, decoration === "single" ? '<w:u/>' : `<w:u w:val="${decoration}"/>`)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="9"/></w:lvlOverride></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0">${level(0, '<w:u w:val="none"/>')}</w:lvlOverride></w:num><w:num w:numId="3"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0">${level(0, '')}</w:lvlOverride></w:num></w:numbering>`)
   });
 }
 
-for (const route of ["command", "sync"] as const) for (const suffix of ["space", "nothing", "tab"]) it(`preserves level inheritance, resets, multilevel counters and wrapping with ${suffix} (${route})`, async () => {
-  const pdf = await convert(document(suffix), route), {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
+for (const decoration of ["single", "double"]) for (const route of routes) for (const suffix of ["space", "nothing", "tab"]) it(`preserves level inheritance, resets, multilevel counters and wrapping with ${decoration} ${suffix} (${route})`, async () => {
+  const pdf = await convert(document(suffix, decoration), route), {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
   assert.equal(pdf.pageCount, 1);
   const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
   const markers = lines.filter(line => line.some(g => g.unicode === ")"));
@@ -101,20 +101,22 @@ for (const route of ["command", "sync"] as const) for (const suffix of ["space",
     assert.ok(label.every(g => g.fontSize === 14 && g.fontName === "LiberationMono"));
     const strokes = paths.filter(path => {
       const start = path.segments[0]!;
-      return start.kind === "move" && Math.abs(start.y - (label[0]!.baselineY - 2.2)) < 0.001;
+      return start.kind === "move" && (decoration === "double" ? [1.6, 3.4] : [2.2]).some(offset => Math.abs(start.y - (label[0]!.baselineY - offset)) < 0.001);
     });
     assert.equal(strokes.length > 0, index < 5);
+    const expectedEnd = suffix === "tab" && decoration === "double" ? line.find(g => g.unicode === "B")!.matrix[4] : label[0]!.matrix[4] + (label.length + Number(suffix === "space")) * 8.4;
     for (const stroke of strokes) {
       const [start, end] = stroke.segments;
       assert.ok(start?.kind === "move" && end?.kind === "line");
-      assert.ok(Math.abs(stroke.strokeWidth - 1) < 0.001);
+      assert.ok(Math.abs(stroke.strokeWidth - (decoration === "double" ? 0.6 : 1)) < 0.001);
       assert.ok(start.x >= label[0]!.matrix[4]);
-      assert.ok(end.x <= label[0]!.matrix[4] + (label.length + Number(suffix === "space")) * 8.4 + 0.001);
+      assert.ok(end.x <= expectedEnd + 0.001);
     }
     if (index < 5) {
+      assert.deepEqual([...new Set(strokes.map(path => Math.round((label[0]!.baselineY - (path.segments[0] as {y: number}).y) * 10) / 10))], decoration === "double" ? [1.6, 3.4] : [2.2]);
       const endpoints = strokes.flatMap(path => path.segments.map(segment => "x" in segment ? segment.x : 0));
       assert.ok(Math.abs(Math.min(...endpoints) - label[0]!.matrix[4]) < 0.001);
-      assert.ok(Math.abs(Math.max(...endpoints) - label[0]!.matrix[4] - (label.length + Number(suffix === "space")) * 8.4) < 0.001);
+      assert.ok(Math.abs(Math.max(...endpoints) - expectedEnd) < 0.001);
     }
   }
   assert.ok(lines.length > markers.length);
@@ -125,7 +127,7 @@ for (const route of ["command", "sync"] as const) for (const suffix of ["space",
 });
 
 for (const failure of ["input limit", "output limit", "cancel"] as const) it(`preserves underlined-list source and existing PDF on ${failure}`, async t => {
-  const input = document(), previous = encode("saved PDF"), fs = createMemoryFuseFileSystem();
+  const input = document("space", "double"), previous = encode("saved PDF"), fs = createMemoryFuseFileSystem();
   const controller = new AbortController(), reason = new Error("cancel numbering underline");
   let cancelled = false;
   if (failure === "cancel") {
@@ -147,4 +149,41 @@ for (const failure of ["input limit", "output limit", "cancel"] as const) it(`pr
     assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
   } finally { await fs.destroy(); }
+});
+
+// Compact measurements from the supplied LibreOffice WASM 24.8.8.0.0 PDFs
+// (@matbee/libreoffice-converter 2.7.2); no reference process runs in tests.
+const reference = JSON.parse(readFileSync(new URL("./fixtures/docx-list-double-underline/wasm.json", import.meta.url), "utf8")) as Record<string, {glyphs: [string, number, number, number][]; strokes: number[][]}>;
+for (const route of routes) for (const suffix of ["space", "tab", "nothing"]) it(`matches recorded double numbering paint and unchanged controls with ${suffix} (${route})`, async () => {
+  const load = (style: string) => new Uint8Array(readFileSync(new URL(`./fixtures/docx-list-double-underline/${style}-${suffix}.docx`, import.meta.url)));
+  const pdf = await convert(load("double"), route), page = pdf.getPage(0).evaluateDisplayList();
+  for (const style of ["none", "single"]) {
+    const control = (await convert(load(style), route)).getPage(0).evaluateDisplayList();
+    assert.deepEqual(page.glyphs, control.glyphs, "decoration preserves every glyph and its layout");
+    assert.equal(control.paths.length === 0, style === "none");
+  }
+  const recorded = reference[suffix]!;
+  const glyphs = page.glyphs.filter(g => g.unicode.trim());
+  assert.equal(glyphs.length, recorded.glyphs.length);
+  for (const [index, glyph] of glyphs.entries()) {
+    const [text, x, y, size] = recorded.glyphs[index]!;
+    assert.equal(glyph.unicode, text); assert.equal(glyph.fontSize, size);
+    assert.ok(Math.abs(glyph.matrix[4] - x) < 0.15);
+    assert.ok(Math.abs(glyph.baselineY - y) < 0.001);
+  }
+  const strokes = page.paths.map(path => {
+    const [a, b] = path.segments;
+    assert.ok(a?.kind === "move" && b?.kind === "line");
+    assert.equal(a.y, b.y);
+    return [path.strokeWidth, a.x, a.y, b.x, b.y];
+  });
+  // Adjacent glyph portions may split a stroke; compare their combined coverage.
+  for (const [width, x, y, end] of recorded.strokes) {
+    const matching = strokes.filter(s => Math.abs(s[2]! - y!) < 0.001 && s[1]! >= x! - 0.15 && s[3]! <= end! + 0.15).sort((a,b) => a[1]! - b[1]!);
+    assert.ok(matching.length > 0);
+    let right = x!;
+    for (const stroke of matching) { assert.equal(stroke[0], width); assert.ok(Math.abs(stroke[1]! - right) < 0.15); right = stroke[3]!; }
+    assert.ok(Math.abs(right - end!) < 0.15);
+  }
+  for (const stroke of strokes) assert.ok(recorded.strokes.some(([width, x, y, end]) => width === stroke[0] && Math.abs(y! - stroke[2]!) < 0.001 && stroke[1]! >= x! - 0.15 && stroke[3]! <= end! + 0.15), "no paint outside label and suffix");
 });

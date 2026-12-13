@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { SpawnSyncOptionsWithBufferEncoding, SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns, ExecFileSyncOptionsWithStringEncoding, ExecFileSyncOptionsWithBufferEncoding } from "node:child_process";
 
@@ -15,7 +16,8 @@ export function recordedNative(fixture: string, id: number, command: string, arg
     fixtures.set(url.href, records!);
   }
   const env = Object.fromEntries(Object.entries(options.env ?? {}).sort(([a], [b]) => a.localeCompare(b)));
-  const key = JSON.stringify([id, command.split('/').at(-1), args, env, options.input === undefined ? null : (typeof options.input === 'string' ? Buffer.from(options.input) : Buffer.from(options.input.buffer, options.input.byteOffset, options.input.byteLength)).toString('hex'), options.argv0 ?? null, options.cwd ?? null]);
+  const input = options.input === undefined ? null : createHash('sha256').update(typeof options.input === 'string' ? Buffer.from(options.input) : Buffer.from(options.input.buffer, options.input.byteOffset, options.input.byteLength)).digest('hex');
+  const key = JSON.stringify([id, command.split('/').at(-1), args, env, input, options.argv0 ?? null, options.cwd ?? null]);
   const record = records![key];
   assert.ok(record, `Missing recorded native result in ${url.pathname}: ${key}`);
   const stdout = Buffer.from(record.stdout, 'base64');

@@ -159,67 +159,67 @@
     "stderr": "",
     "status": 0
   },
-  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -ra PIPESTATUS; echo \\\"$?:${PIPESTATUS[*]}\\\"; true; echo \\\"${PIPESTATUS[*]}\\\"\"],{\"LC_ALL\":\"C\"},\"5820590a\",null,null]": {
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -ra PIPESTATUS; echo \\\"$?:${PIPESTATUS[*]}\\\"; true; echo \\\"${PIPESTATUS[*]}\\\"\"],{\"LC_ALL\":\"C\"},\"6075baa56aa1e1aa49d997660420755f90db68cd9412c779cdda64dab8cd4af5\",null,null]": {
     "stdout": "MDowCjAK",
     "stderr": "",
     "status": 0
   },
-  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ read -u0 'a[1]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[1]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ read -u0 'a[1]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[1]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MHxvbmUgdHdvfHRocmVlfA==",
     "stderr": "",
     "status": 0
   },
-  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A a; { read -u0 'a[key]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[key]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A a; { read -u0 'a[key]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[key]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MHxvbmUgdHdvfHRocmVlfA==",
     "stderr": "",
     "status": 0
   },
-  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A a; { read -u0 first 'a[key]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[key]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A a; { read -u0 first 'a[key]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[key]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MHx0d298dGhyZWV8b25l",
     "stderr": "",
     "status": 0
   },
-  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ read -u0 first 'a[1]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[1]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ read -u0 first 'a[1]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[1]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MHx0d298dGhyZWV8b25l",
     "stderr": "",
     "status": 0
   },
-  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ read -u0 -a a 'unused[2]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[1]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ read -u0 -a a 'unused[2]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[1]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MHx0d298dGhyZWV8",
     "stderr": "",
     "status": 0
   },
-  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; { read -u0 'a[i++]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[0]-unset}\\\" \\\"$rest\\\" \\\"$i\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; { read -u0 'a[i++]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[0]-unset}\\\" \\\"$rest\\\" \\\"$i\\\"; }\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MHxvbmUgdHdvfHRocmVlfDE=",
     "stderr": "",
     "status": 0
   },
-  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ read -t1 'a[1]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[1]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ read -t1 'a[1]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[1]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MHxvbmUgdHdvfHRocmVlfA==",
     "stderr": "",
     "status": 0
   },
-  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A a; { read -t1 'a[key]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[key]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A a; { read -t1 'a[key]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[key]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MHxvbmUgdHdvfHRocmVlfA==",
     "stderr": "",
     "status": 0
   },
-  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A a; { read -t1 first 'a[key]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[key]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A a; { read -t1 first 'a[key]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[key]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MHx0d298dGhyZWV8b25l",
     "stderr": "",
     "status": 0
   },
-  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ read -t1 first 'a[1]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[1]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ read -t1 first 'a[1]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[1]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MHx0d298dGhyZWV8b25l",
     "stderr": "",
     "status": 0
   },
-  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ read -t1 -a a 'unused[2]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[1]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ read -t1 -a a 'unused[2]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[1]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MHx0d298dGhyZWV8",
     "stderr": "",
     "status": 0
   },
-  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; { read -t1 'a[i++]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[0]-unset}\\\" \\\"$rest\\\" \\\"$i\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; { read -t1 'a[i++]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[0]-unset}\\\" \\\"$rest\\\" \\\"$i\\\"; }\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MHxvbmUgdHdvfHRocmVlfDE=",
     "stderr": "",
     "status": 0
@@ -354,97 +354,97 @@
     "stderr": "",
     "status": 0
   },
-  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -u 0 first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"616263640a5441494c0a\",null,null]": {
+  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -u 0 first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"3a4bacd5f06baf6e03b73f12e42bb4e45ffbd617dbe3c456ca6c02145dfb2f41\",null,null]": {
     "stdout": "WyJhYmNkIiwiVEFJTCJd",
     "stderr": "",
     "status": 0
   },
-  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -u0 first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"616263640a5441494c0a\",null,null]": {
+  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -u0 first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"3a4bacd5f06baf6e03b73f12e42bb4e45ffbd617dbe3c456ca6c02145dfb2f41\",null,null]": {
     "stdout": "WyJhYmNkIiwiVEFJTCJd",
     "stderr": "",
     "status": 0
   },
-  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -u +00 first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"616263640a5441494c0a\",null,null]": {
+  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -u +00 first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"3a4bacd5f06baf6e03b73f12e42bb4e45ffbd617dbe3c456ca6c02145dfb2f41\",null,null]": {
     "stdout": "WyJhYmNkIiwiVEFJTCJd",
     "stderr": "",
     "status": 0
   },
-  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -p SYNTHETIC_PROMPT first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"616263640a5441494c0a\",null,null]": {
+  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -p SYNTHETIC_PROMPT first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"3a4bacd5f06baf6e03b73f12e42bb4e45ffbd617dbe3c456ca6c02145dfb2f41\",null,null]": {
     "stdout": "WyJhYmNkIiwiVEFJTCJd",
     "stderr": "",
     "status": 0
   },
-  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -pSYNTHETIC_PROMPT first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"616263640a5441494c0a\",null,null]": {
+  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -pSYNTHETIC_PROMPT first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"3a4bacd5f06baf6e03b73f12e42bb4e45ffbd617dbe3c456ca6c02145dfb2f41\",null,null]": {
     "stdout": "WyJhYmNkIiwiVEFJTCJd",
     "stderr": "",
     "status": 0
   },
-  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -p '' first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"616263640a5441494c0a\",null,null]": {
+  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -p '' first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"3a4bacd5f06baf6e03b73f12e42bb4e45ffbd617dbe3c456ca6c02145dfb2f41\",null,null]": {
     "stdout": "WyJhYmNkIiwiVEFJTCJd",
     "stderr": "",
     "status": 0
   },
-  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -s first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"616263640a5441494c0a\",null,null]": {
+  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -s first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"3a4bacd5f06baf6e03b73f12e42bb4e45ffbd617dbe3c456ca6c02145dfb2f41\",null,null]": {
     "stdout": "WyJhYmNkIiwiVEFJTCJd",
     "stderr": "",
     "status": 0
   },
-  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -rsu0 first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"616263640a5441494c0a\",null,null]": {
+  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -rsu0 first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"3a4bacd5f06baf6e03b73f12e42bb4e45ffbd617dbe3c456ca6c02145dfb2f41\",null,null]": {
     "stdout": "WyJhYmNkIiwiVEFJTCJd",
     "stderr": "",
     "status": 0
   },
-  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -n9 -s -p prompt -u0 first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"616263640a5441494c0a\",null,null]": {
+  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -n9 -s -p prompt -u0 first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"3a4bacd5f06baf6e03b73f12e42bb4e45ffbd617dbe3c456ca6c02145dfb2f41\",null,null]": {
     "stdout": "WyJhYmNkIiwiVEFJTCJd",
     "stderr": "",
     "status": 0
   },
-  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a bad-name; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a bad-name; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MXx0aHJlZXxvbGQ=",
     "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZDogYGJhZC1uYW1lJzogbm90IGEgdmFsaWQgaWRlbnRpZmllcgo=",
     "status": 0
   },
-  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -abad-name; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -abad-name; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MXx0aHJlZXxvbGQ=",
     "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZDogYGJhZC1uYW1lJzogbm90IGEgdmFsaWQgaWRlbnRpZmllcgo=",
     "status": 0
   },
-  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a ''; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a ''; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MXx0aHJlZXxvbGQ=",
     "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZDogYCc6IG5vdCBhIHZhbGlkIGlkZW50aWZpZXIK",
     "status": 0
   },
-  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a 'items[0]'; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a 'items[0]'; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MXx0aHJlZXxvbGQ=",
     "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZDogYGl0ZW1zWzBdJzogbm90IGEgdmFsaWQgaWRlbnRpZmllcgo=",
     "status": 0
   },
-  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -N 2 -a bad-name; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -N 2 -a bad-name; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MXxlIHR3b3xvbGQ=",
     "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZDogYGJhZC1uYW1lJzogbm90IGEgdmFsaWQgaWRlbnRpZmllcgo=",
     "status": 0
   },
-  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -n 0 -a bad-name; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -n 0 -a bad-name; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MXxvbmUgdHdvfG9sZA==",
     "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZDogYGJhZC1uYW1lJzogbm90IGEgdmFsaWQgaWRlbnRpZmllcgo=",
     "status": 0
   },
-  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a items bad-name; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a items bad-name; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MXxvbmUgdHdvfG9sZA==",
     "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZDogYGJhZC1uYW1lJzogbm90IGEgdmFsaWQgaWRlbnRpZmllcgo=",
     "status": 0
   },
-  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a bad-name other-bad; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a bad-name other-bad; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MXxvbmUgdHdvfG9sZA==",
     "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZDogYG90aGVyLWJhZCc6IG5vdCBhIHZhbGlkIGlkZW50aWZpZXIK",
     "status": 0
   },
-  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a items; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a items; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MHx0aHJlZXxvbmUgdHdv",
     "stderr": "",
     "status": 0
   },
-  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a items ignored bad-name; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a items ignored bad-name; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6481b98de00b3b8c0eccd56b3877aa72d7cbb9c2b97142fa35f7177f9456926d\",null,null]": {
     "stdout": "MHx0aHJlZXxvbmUgdHdv",
     "stderr": "",
     "status": 0

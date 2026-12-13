@@ -4,32 +4,32 @@
     "stderr": "",
     "status": 1
   },
-  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS='é'; read -n3 -a a; code=$?; IFS= read -r rest; IFS= read -r tail; printf '%s\\\\n' \\\"$code\\\" \\\"${a[@]}\\\" \\\"$rest\\\" \\\"$tail\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\"},\"615cc3a962c3a9630a5441494c0a\",null,null]": {
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS='é'; read -n3 -a a; code=$?; IFS= read -r rest; IFS= read -r tail; printf '%s\\\\n' \\\"$code\\\" \\\"${a[@]}\\\" \\\"$rest\\\" \\\"$tail\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\"},\"b0338566f28d4f92d7b9131814fc150442fc70cf146a4807104a2861d85d69c3\",null,null]": {
     "stdout": "MAphwwpiw6ljClRBSUwK",
     "stderr": "",
     "status": 0
   },
-  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS='€'; read -n3 -a a; code=$?; IFS= read -r rest; IFS= read -r tail; printf '%s\\\\n' \\\"$code\\\" \\\"${a[@]}\\\" \\\"$rest\\\" \\\"$tail\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\"},\"615ce282ac62e282ac630a5441494c0a\",null,null]": {
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS='€'; read -n3 -a a; code=$?; IFS= read -r rest; IFS= read -r tail; printf '%s\\\\n' \\\"$code\\\" \\\"${a[@]}\\\" \\\"$rest\\\" \\\"$tail\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\"},\"ad86829d7da7073ec31fdeac5c7dfdde0de838b8878b24ae15f7cc91314804c2\",null,null]": {
     "stdout": "MAph4gqsYuKCrGMKVEFJTAo=",
     "stderr": "",
     "status": 0
   },
-  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS='🎈'; read -n3 -a a; code=$?; IFS= read -r rest; IFS= read -r tail; printf '%s\\\\n' \\\"$code\\\" \\\"${a[@]}\\\" \\\"$rest\\\" \\\"$tail\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\"},\"615cf09f8e8862f09f8e88630a5441494c0a\",null,null]": {
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS='🎈'; read -n3 -a a; code=$?; IFS= read -r rest; IFS= read -r tail; printf '%s\\\\n' \\\"$code\\\" \\\"${a[@]}\\\" \\\"$rest\\\" \\\"$tail\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\"},\"b26ce0e9f0865f55c734ff4d6c2ee5e95ea4d0b64270856753010700eb1b66d2\",null,null]": {
     "stdout": "MAph8AqOiGLwn46IYwpUQUlMCg==",
     "stderr": "",
     "status": 0
   },
-  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS='é'; read -n3 -a a; code=$?; IFS= read -r rest; IFS= read -r tail; printf '%s\\\\n' \\\"$code\\\" \\\"${a[@]}\\\" \\\"$rest\\\" \\\"$tail\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C.UTF-8\"},\"615cc3a962c3a9630a5441494c0a\",null,null]": {
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS='é'; read -n3 -a a; code=$?; IFS= read -r rest; IFS= read -r tail; printf '%s\\\\n' \\\"$code\\\" \\\"${a[@]}\\\" \\\"$rest\\\" \\\"$tail\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C.UTF-8\"},\"b0338566f28d4f92d7b9131814fc150442fc70cf146a4807104a2861d85d69c3\",null,null]": {
     "stdout": "MAphwwpiCsOpYwpUQUlMCg==",
     "stderr": "",
     "status": 0
   },
-  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS='€'; read -n3 -a a; code=$?; IFS= read -r rest; IFS= read -r tail; printf '%s\\\\n' \\\"$code\\\" \\\"${a[@]}\\\" \\\"$rest\\\" \\\"$tail\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C.UTF-8\"},\"615ce282ac62e282ac630a5441494c0a\",null,null]": {
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS='€'; read -n3 -a a; code=$?; IFS= read -r rest; IFS= read -r tail; printf '%s\\\\n' \\\"$code\\\" \\\"${a[@]}\\\" \\\"$rest\\\" \\\"$tail\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C.UTF-8\"},\"ad86829d7da7073ec31fdeac5c7dfdde0de838b8878b24ae15f7cc91314804c2\",null,null]": {
     "stdout": "MAph4goKYgrigqxjClRBSUwK",
     "stderr": "",
     "status": 0
   },
-  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS='🎈'; read -n3 -a a; code=$?; IFS= read -r rest; IFS= read -r tail; printf '%s\\\\n' \\\"$code\\\" \\\"${a[@]}\\\" \\\"$rest\\\" \\\"$tail\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C.UTF-8\"},\"615cf09f8e8862f09f8e88630a5441494c0a\",null,null]": {
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS='🎈'; read -n3 -a a; code=$?; IFS= read -r rest; IFS= read -r tail; printf '%s\\\\n' \\\"$code\\\" \\\"${a[@]}\\\" \\\"$rest\\\" \\\"$tail\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C.UTF-8\"},\"b26ce0e9f0865f55c734ff4d6c2ee5e95ea4d0b64270856753010700eb1b66d2\",null,null]": {
     "stdout": "MAph8AoKCmIK8J+OiGMKVEFJTAo=",
     "stderr": "",
     "status": 0

@@ -184,12 +184,12 @@
     "stderr": "",
     "status": 0
   },
-  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\". /dev/stdin; printf after\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"7472617020277072696e74662022657869743a2573222022243f222720455849543b2072657475726e2034\",null,null]": {
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\". /dev/stdin; printf after\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"93b7b621cfb7a02c8f65c844883071c5695b298f92a22692eb354cf4008d86b2\",null,null]": {
     "stdout": "YWZ0ZXJleGl0OjA=",
     "stderr": "",
     "status": 0
   },
-  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\". /dev/stdin; printf bad\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"7472617020277072696e74662022657869743a2573222022243f222720455849543b20657869742034\",null,null]": {
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\". /dev/stdin; printf bad\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"22ab8d481ebb73e846a3ff1a6c7238b3df54dfa1f3cc341b75ddabb27cf29be4\",null,null]": {
     "stdout": "ZXhpdDo0",
     "stderr": "",
     "status": 4
@@ -209,12 +209,12 @@
     "stderr": "",
     "status": 0
   },
-  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"trap 'printf parent' EXIT; \\\"$BASH\\\" /dev/stdin; printf after\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"7472617020277072696e7466206368696c642720455849543b20657869742033\",null,null]": {
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"trap 'printf parent' EXIT; \\\"$BASH\\\" /dev/stdin; printf after\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"ebbeddd566cfc783e73a55fc3aef86d92cf3728fc68ece159c9fb6b072c9f35d\",null,null]": {
     "stdout": "Y2hpbGRhZnRlcnBhcmVudA==",
     "stderr": "",
     "status": 0
   },
-  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"trap 'printf parent' EXIT; \\\"$BASH\\\" -s; printf after\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"7472617020277072696e7466206368696c642720455849543b20657869742033\",null,null]": {
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"trap 'printf parent' EXIT; \\\"$BASH\\\" -s; printf after\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"ebbeddd566cfc783e73a55fc3aef86d92cf3728fc68ece159c9fb6b072c9f35d\",null,null]": {
     "stdout": "Y2hpbGRhZnRlcnBhcmVudA==",
     "stderr": "",
     "status": 0
@@ -359,12 +359,12 @@
     "stderr": "",
     "status": 0
   },
-  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"trap 'printf \\\"return:%s;\\\" \\\"$?\\\"' RETURN; . /dev/stdin; printf 'after:%s' \\\"$?\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"7072696e746620626f64793b2072657475726e2037\",null,null]": {
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"trap 'printf \\\"return:%s;\\\" \\\"$?\\\"' RETURN; . /dev/stdin; printf 'after:%s' \\\"$?\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"0dc64e5509a1b764d23677ccdd7cb94923d01bc710ee408d8b6a03d27d96cbc2\",null,null]": {
     "stdout": "Ym9keXJldHVybjowO2FmdGVyOjc=",
     "stderr": "",
     "status": 0
   },
-  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"trap 'printf d;' DEBUG; . /dev/stdin; trap - DEBUG\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"7072696e746620626f64793b203a\",null,null]": {
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"trap 'printf d;' DEBUG; . /dev/stdin; trap - DEBUG\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"87474cafc49bf7231647190b6cdac82bf113feffca819521f06f4f6b7a812ff7\",null,null]": {
     "stdout": "ZGJvZHlk",
     "stderr": "",
     "status": 0
@@ -429,12 +429,12 @@
     "stderr": "",
     "status": 0
   },
-  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"set -T; trap 'printf d;' DEBUG; . /dev/stdin; :; trap - DEBUG\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"7472617020277072696e746620783b272044454255473b203a\",null,null]": {
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"set -T; trap 'printf d;' DEBUG; . /dev/stdin; :; trap - DEBUG\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"705102db6d6904a35322ff2fa41625943383987568d80d9fc9796371701419e8\",null,null]": {
     "stdout": "ZGR4eHg=",
     "stderr": "",
     "status": 0
   },
-  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"trap 'printf d;' DEBUG; . /dev/stdin; :; trap - DEBUG\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"7472617020277072696e746620783b272044454255473b203a\",null,null]": {
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"trap 'printf d;' DEBUG; . /dev/stdin; :; trap - DEBUG\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"705102db6d6904a35322ff2fa41625943383987568d80d9fc9796371701419e8\",null,null]": {
     "stdout": "ZHh4eA==",
     "stderr": "",
     "status": 0
@@ -459,7 +459,7 @@
     "stderr": "",
     "status": 0
   },
-  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"trap 'printf err;' ERR; . /dev/stdin; printf after\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"66616c73653b207072696e746620626f6479\",null,null]": {
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"trap 'printf err;' ERR; . /dev/stdin; printf after\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"69a1bac757f489385e5a654837c049649c8b30cd3ac6d48107d028b84b185a38\",null,null]": {
     "stdout": "ZXJyYm9keWFmdGVy",
     "stderr": "",
     "status": 0
@@ -514,12 +514,12 @@
     "stderr": "",
     "status": 0
   },
-  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"set -- outer; trap 'printf \\\"return:%s;\\\" \\\"$1\\\"' RETURN; . /dev/stdin inner; printf 'after:%s' \\\"$1\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"72657475726e2037\",null,null]": {
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"set -- outer; trap 'printf \\\"return:%s;\\\" \\\"$1\\\"' RETURN; . /dev/stdin inner; printf 'after:%s' \\\"$1\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"ea66986c22b11851d150829053c4b9d8d62c55a8c68d3d2aaff3b45526527579\",null,null]": {
     "stdout": "cmV0dXJuOmlubmVyO2FmdGVyOm91dGVy",
     "stderr": "",
     "status": 0
   },
-  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"set -- outer; trap 'printf \\\"exit:%s;\\\" \\\"$1\\\"' EXIT; . /dev/stdin inner\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"657869742037\",null,null]": {
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"set -- outer; trap 'printf \\\"exit:%s;\\\" \\\"$1\\\"' EXIT; . /dev/stdin inner\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"9c56e8c42a9af6de518120b69aac591acee69fd36859619fd38542a6a795cfed\",null,null]": {
     "stdout": "ZXhpdDpvdXRlcjs=",
     "stderr": "",
     "status": 7
@@ -624,7 +624,7 @@
     "stderr": "",
     "status": 0
   },
-  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"trap 'printf \\\"return:%s;\\\" \\\"$?\\\"' RETURN; set -T; f() { local value=local; . /dev/stdin; printf \\\"f:%s;\\\" \\\"$value\\\"; }; f; printf end\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"76616c75653d736f757263653b2072657475726e2033\",null,null]": {
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\\"$BASH\\\" --noprofile --norc -c \\\"$1\\\" shell < <(/bin/cat 2>/dev/null); status=$?; producer=$!; kill \\\"$producer\\\" 2>/dev/null || :; wait \\\"$producer\\\" 2>/dev/null || :; exit \\\"$status\\\"\",\"oracle\",\"trap 'printf \\\"return:%s;\\\" \\\"$?\\\"' RETURN; set -T; f() { local value=local; . /dev/stdin; printf \\\"f:%s;\\\" \\\"$value\\\"; }; f; printf end\"],{\"LC_ALL\":\"C\",\"PATH\":\"/__safe_bash_oracle_no_path__\"},\"783c3f59ce74fe757423d443491b927111a42767d720350f2af294ffcdda4d10\",null,null]": {
     "stdout": "cmV0dXJuOjA7Zjpzb3VyY2U7cmV0dXJuOjA7ZW5k",
     "stderr": "",
     "status": 0

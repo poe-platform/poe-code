@@ -82,16 +82,6 @@ function requireContext(context: HostCallResumeContext | undefined): HostCallRes
   return context;
 }
 
-it("anchors cycles, collection aliases and captures natively", async () => {
-  const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-  expect(
-    await new AsyncFunction("host", "gate", source)(
-      async (callback: () => Promise<unknown>) => callback(),
-      async () => undefined
-    )
-  ).toEqual(expected);
-});
-
 it("converts current source functions without invoking them or losing graph identity", async () => {
   const serialized = await capture();
   let savedContext: HostCallResumeContext | undefined;

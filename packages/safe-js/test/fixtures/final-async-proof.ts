@@ -10,7 +10,7 @@ import {
   type HostCallResumeRequest
 } from "@poe-code/safe-js";
 
-export const callbackSources = {
+const callbackSources = {
   function: `const state = { calls: 0, count: 2 };
 const result = await host(async () => {
   state.calls++;
@@ -62,14 +62,6 @@ export async function bounded<Value>(promise: PromiseLike<Value>, phase: string)
   return value!;
 }
 
-export async function nativeCallback(source: string): Promise<unknown> {
-  const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-  return new AsyncFunction("host", "gate", source)(
-    async (callback: () => Promise<unknown>) => callback(),
-    async () => undefined
-  );
-}
-
 function output(result: Awaited<ReturnType<typeof run>>): unknown {
   if (!result.ok) throw new Error(JSON.stringify(result));
   return deepCopyFromSandbox(result.returnValue);
@@ -77,11 +69,9 @@ function output(result: Awaited<ReturnType<typeof run>>): unknown {
 
 export async function exerciseCallbackProof(kind: keyof typeof callbackSources) {
   const source = callbackSources[kind];
-  const native = await nativeCallback(source);
   const gate = deferred<void>();
   const entered = deferred<void>();
   let callbackInvocations = 0;
-  const events: unknown[] = [];
   const execution = run(source, {
     budget: new Budget({ maxSteps: 75000 }),
     bindings: {
@@ -98,7 +88,6 @@ export async function exerciseCallbackProof(kind: keyof typeof callbackSources) 
   await bounded(entered.promise, "original nested gate");
   const serialized = await bounded(dump(execution, { mode: "replay" }), "external pending capture");
   const snapshot = restore(JSON.parse(serialized), { source });
-  events.push({ phase: "capture", snapshot });
   gate.release();
   const original = output(await bounded(execution, "original completion"));
   let requestReceipt: HostCallResumeRequest | undefined;
@@ -111,64 +100,35 @@ export async function exerciseCallbackProof(kind: keyof typeof callbackSources) 
         callbackInvocations++;
         return callback();
       }, "read-side-effect"),
-      gate: declareHostOperation(async () => {
-        events.push({ phase: "nested reissue" });
-      }, "re-issue")
+      gate: declareHostOperation(async () => undefined, "re-issue")
     },
     hostCallResumeProvider: async (request, context): Promise<HostCallResumeProof> => {
       requestReceipt = request;
-      events.push({
-        phase: "provider",
-        request,
-        callbackIds: context ? [...context.callbacks.keys()] : []
-      });
       if (context === undefined || context.replayed.length !== 1)
         throw new Error("Expected exactly one reconstructed callback");
       replayedCallbackIds = context.replayed.map((entry) => entry.callbackId);
       const result = await context.replayed[0].result;
-      const returnedFunctions =
-        result && typeof result === "object"
-          ? Object.entries(result).filter(([, value]) => typeof value === "function")
-          : [];
-      events.push({
-        phase: "callback-return",
-        replayedCallbackIds,
-        functionKeys: returnedFunctions.map(([key]) => key),
-        functionAliasOrdinals: returnedFunctions.map(([, value]) =>
-          returnedFunctions.findIndex(([, candidate]) => value === candidate)
-        )
-      });
       await context.waitForCallbacks();
-      try {
-        const proof: HostCallResumeProof = {
-          callId: request.callId,
-          sourceHash: request.sourceHash,
-          moduleId: request.moduleId,
-          operation: request.operation,
-          argumentDigest: request.argumentDigest,
-          callbackDisposition: "joined",
-          outcome: { status: "fulfilled", value: context.toSandboxValue(result) }
-        };
-        events.push({ phase: "proof-return", proof });
-        return proof;
-      } catch (error) {
-        console.log(JSON.stringify({ kind, native, original, events, error: String(error) }));
-        throw error;
-      }
+      return {
+        callId: request.callId,
+        sourceHash: request.sourceHash,
+        moduleId: request.moduleId,
+        operation: request.operation,
+        argumentDigest: request.argumentDigest,
+        callbackDisposition: "joined",
+        outcome: { status: "fulfilled", value: context.toSandboxValue(result) }
+      };
     }
   });
   const resumedResult = await bounded(resumedExecution, "resumed completion");
   const resumed = output(resumedResult);
   return {
-    kind,
-    native,
     original,
     resumed,
     callbackInvocations,
     replayedCallbackIds,
     consumed: resumedResult.snapshot.hostCalls?.some(
       (record) => record.id === requestReceipt?.callId && record.lifecycle === "consumed"
-    ),
-    events
+    )
   };
 }

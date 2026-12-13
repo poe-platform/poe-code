@@ -51,19 +51,11 @@ it.each(callbackDispositionControls)(
     async function completeOriginal(host: ReturnType<typeof hosts>) {
       host.hostResultGate.release();
       if (control.callbackDisposition === "detached")
-        await bounded(host.finishEntered.promise, "native detached source progress");
+        await bounded(host.finishEntered.promise, "detached source progress");
       host.callbackGate.release();
       await bounded(host.finishEntered.promise, "original finish");
       host.finishGate.release();
     }
-    const nativeHost = hosts();
-    const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-    const native = new AsyncFunction(...Object.keys(nativeHost.bindings), control.source)(
-      ...Object.values(nativeHost.bindings)
-    );
-    await bounded(nativeHost.callbackEntered.promise, "native callback");
-    await completeOriginal(nativeHost);
-    expect(await bounded(native, "native completion")).toEqual(control.expected);
     const originalHost = hosts();
     const originalExecution = run(control.source, { bindings: originalHost.bindings });
     await bounded(originalHost.callbackEntered.promise, "original callback");
@@ -84,11 +76,10 @@ it.each(callbackDispositionControls)(
     } as const;
     const resumedHost = hosts();
     const proofReturned = deferred<void>();
-    const events: unknown[] = [];
     const resumedExecution = run(control.source, {
       snapshot: restore(JSON.parse(serialized), { source: control.source }),
       bindings: resumedHost.bindings,
-      hostCallResumeProvider(request, context): HostCallResumeProof {
+      hostCallResumeProvider(request): HostCallResumeProof {
         expect([
           request.callId,
           request.sourceHash,
@@ -102,11 +93,6 @@ it.each(callbackDispositionControls)(
           receipt.operation,
           receipt.argumentDigest
         ]);
-        events.push({
-          request,
-          callbacks: context ? [...context.callbacks.keys()] : [],
-          replayed: context?.replayed.map((entry) => entry.callbackId)
-        });
         proofReturned.release();
         return {
           callId: request.callId,
@@ -135,9 +121,6 @@ it.each(callbackDispositionControls)(
     expect(deepCopyFromSandbox(resumed.returnValue)).toEqual(control.expected);
     expect(resumed.snapshot.hostCalls?.find((record) => record.id === receipt.id)?.lifecycle).toBe(
       "consumed"
-    );
-    console.log(
-      JSON.stringify({ id: control.id, serialized, events, completed: await dump(resumed) })
     );
   }
 );

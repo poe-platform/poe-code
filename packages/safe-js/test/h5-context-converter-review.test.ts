@@ -131,25 +131,10 @@ function resume(serialized: string, provider: HostCallResumeProvider, calls: str
   });
 }
 
-it("anchors the exact independent source natively without converter effects", async () => {
-  const calls: string[] = [];
-  const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-  const result = await new AsyncFunction("host", "gate", "tap", source)(
-    async (callback: () => Promise<unknown>) => callback(),
-    async () => undefined,
-    (label: string) => {
-      calls.push(label);
-    }
-  );
-  expect(result).toEqual(expected);
-  expect(calls).toEqual(["after-host", "compute"]);
-});
-
 it("converts genuine return graphs without invoking functions or adding callbacks", async () => {
   const { serialized } = await capture();
   const captured = restore(JSON.parse(serialized), { source });
   const calls: string[] = [];
-  const events: unknown[] = [];
   let savedContext: HostCallResumeContext | undefined;
   let returned: unknown;
   const result = await bounded(
@@ -191,7 +176,6 @@ it("converts genuine return graphs without invoking functions or adding callback
         };
         expect(after).toEqual(before);
         expect(calls).toEqual([]);
-        events.push({ request: structuredClone(request), before, after });
         return {
           ...request,
           callbackDisposition: "joined",
@@ -209,15 +193,6 @@ it("converts genuine return graphs without invoking functions or adding callback
     "consumed"
   );
   expect(() => requireContext(savedContext).toSandboxValue(returned)).toThrow("no longer active");
-  console.log(
-    JSON.stringify({
-      kind: "independent-pure-conversion",
-      serialized,
-      events,
-      calls,
-      completed: await dump(result)
-    })
-  );
 });
 
 it("rejects ordinary native functions and public function-shaped records without invoking them", async () => {

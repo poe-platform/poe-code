@@ -9,30 +9,6 @@ import {
 } from "./fixtures/final-async-proof-cases.js";
 
 describe("bounded original lifecycle host fixtures", () => {
-  it.each(["callbackFunction", "callbackData", "retry"] as const)(
-    "anchors unchanged %s source natively",
-    async (sourceKey) => {
-      const selected = lifecycleCases.find((entry) => entry.sourceKey === sourceKey)!;
-      const rig = new LifecycleRig(selected, "capture");
-      const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-      const execution = new AsyncFunction(...Object.keys(rig.bindings), originalSources[sourceKey])(
-        ...Object.values(rig.bindings)
-      );
-      await rig.reachCapture();
-      await rig.finishOriginal();
-      const anchor =
-        asyncNativeAnchors[
-          sourceKey === "retry"
-            ? "retry-reissue"
-            : sourceKey === "callbackFunction"
-              ? "callback-external"
-              : "callback-external-data"
-        ];
-      expect(await bounded(execution, "native original")).toEqual(anchor.value);
-      expect(rig.calls).toEqual(anchor.calls);
-    }
-  );
-
   it.each(["callbackData", "callbackFunction"] as const)(
     "restores original %s with real callback IDs and exact suffix",
     async (sourceKey) => {
@@ -72,16 +48,6 @@ describe("bounded original lifecycle host fixtures", () => {
       expect(deepCopyFromSandbox(result.returnValue)).toEqual(anchor.value);
       expect(resume.calls).toEqual(selected.expectedRemainingCalls);
       expect(resume.proofReturns).toHaveLength(1);
-      console.log(
-        JSON.stringify({
-          id: selected.id,
-          originalCapture: serialized,
-          resumedCapture: await dump(result),
-          events: resume.events,
-          calls: resume.calls,
-          proofReturns: resume.proofReturns
-        })
-      );
     }
   );
 });

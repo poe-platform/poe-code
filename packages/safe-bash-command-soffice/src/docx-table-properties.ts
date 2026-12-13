@@ -11,6 +11,11 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
   const child = (node: XmlElement | undefined, name: string) => node?.children.find(entry => entry.localName === name);
   const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(entry => entry.localName === name)?.value;
   const marginWidth = (edge: XmlElement | undefined) => edge ? attribute(edge, "w") ?? "0" : undefined;
+  const runShadingProperty = (properties: XmlElement | undefined) => {
+    const shading = child(properties, "shd");
+    // A style's bare nil supplies no background property; explicit auto still resets.
+    return attribute(shading, "val") === "nil" && attribute(shading, "fill") === undefined ? undefined : shading;
+  };
   const defaults = child(styles, "docDefaults");
   const defaultRightIndent = attribute(child(child(child(defaults, "pPrDefault"), "pPr"), "ind"), "end") ?? attribute(child(child(child(defaults, "pPrDefault"), "pPr"), "ind"), "right");
   const defaultFirstLineIndent = attribute(child(child(child(defaults, "pPrDefault"), "pPr"), "ind"), "firstLine");
@@ -139,7 +144,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
         if (region >= 0) regionalHidden[region] ??= child(child(conditional, "rPr"), "vanish");
         if (region >= 0) regionalShadows[region] ??= child(child(conditional, "rPr"), "shadow");
         if (region >= 0) regionalImprints[region] ??= child(child(conditional, "rPr"), "imprint");
-        if (region >= 0) regionalRunShadings[region] ??= child(child(conditional, "rPr"), "shd");
+        if (region >= 0) regionalRunShadings[region] ??= runShadingProperty(child(conditional, "rPr"));
         if (region >= 0) regionalEmphasis[region] ??= child(child(conditional, "rPr"), "em");
         if (region >= 0) regionalVerticalAligns[region] ??= child(child(conditional, "rPr"), "vertAlign");
         if (region >= 0) regionalStrikes[region] ??= child(child(conditional, "rPr"), "strike");
@@ -212,7 +217,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       hidden ??= child(child(style, "rPr"), "vanish") ?? child(child(child(defaults, "rPrDefault"), "rPr"), "vanish");
       shadow ??= child(child(style, "rPr"), "shadow") ?? child(child(child(defaults, "rPrDefault"), "rPr"), "shadow");
       imprint ??= child(child(style, "rPr"), "imprint") ?? child(child(child(defaults, "rPrDefault"), "rPr"), "imprint");
-      runShading ??= child(child(style, "rPr"), "shd") ?? child(child(child(defaults, "rPrDefault"), "rPr"), "shd");
+      runShading ??= runShadingProperty(child(style, "rPr")) ?? runShadingProperty(child(child(defaults, "rPrDefault"), "rPr"));
       emphasis ??= child(child(style, "rPr"), "em") ?? child(child(child(defaults, "rPrDefault"), "rPr"), "em");
       verticalAlign ??= child(child(style, "rPr"), "vertAlign") ?? child(child(child(defaults, "rPrDefault"), "rPr"), "vertAlign");
       strike ??= child(child(style, "rPr"), "strike") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "strike");

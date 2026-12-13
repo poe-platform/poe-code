@@ -82,7 +82,9 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
       for (let count = 0; style; count++) {
         if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
         const property = child(child(style, "rPr"), name);
-        if (property && (!field || attribute(property, field) !== undefined) && (name !== "highlight" || attribute(style, "type") === "paragraph")) return property;
+        if (property && (!field || attribute(property, field) !== undefined)
+          && (name !== "highlight" || attribute(style, "type") === "paragraph")
+          && (name !== "shd" || attribute(property, "val") !== "nil" || attribute(property, "fill") !== undefined)) return property;
         style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
       }
       return undefined;
@@ -99,7 +101,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     const shading = pdf ? child(properties, "shd") ?? inheritedProperty(characterStyle, "shd") ?? inheritedProperty(paragraphStyle, "shd") ?? tableShading ?? child(defaults, "shd") : undefined;
     const shadingKind = attribute(shading, "val") ?? "clear";
     const shadingColor = attribute(shading, shadingKind === "solid" ? "color" : "fill") ?? "auto";
-    const background = shading && ["clear", "solid"].includes(shadingKind) && !(shadingKind === "clear" && shadingColor === "auto") ? docxRunColor(shadingColor, false) : undefined;
+    const background = shading && ["clear", "solid", "nil"].includes(shadingKind) && !(shadingKind !== "solid" && shadingColor === "auto") ? docxRunColor(shadingColor, false) : undefined;
     const highlight = pdf ? child(properties, "highlight") ?? inheritedProperty(paragraphStyle, "highlight") ?? tableHighlight : undefined;
     const doubleStrike = pdf ? child(properties, "dstrike") ?? inheritedProperty(characterStyle, "dstrike") ?? inheritedProperty(paragraphStyle, "dstrike") ?? tableDoubleStrike ?? child(defaults, "dstrike") : undefined;
     const underline = pdf ? child(properties, "u") ?? inheritedProperty(characterStyle, "u") ?? inheritedProperty(paragraphStyle, "u") ?? tableUnderline ?? child(defaults, "u") : undefined;

@@ -40,7 +40,7 @@ const regions = [
   ["nwCell", "06a0", [0]], ["neCell", "0720", [1]], ["swCell", "06c0", [6]], ["seCell", "0740", [7]]
 ] as const;
 
-const shade = '<w:shd w:val="clear" w:fill="99CCFF"/>', reset = '<w:shd w:val="nil" w:fill="99CCFF"/>';
+const shade = '<w:shd w:val="clear" w:fill="99CCFF"/>', reset = '<w:shd w:val="nil" w:fill="auto"/>';
 function paint(pdf: PdfDocument, selected: readonly number[], length = 6, prefix = 6) {
   assert.equal(pdf.pageCount, 1);
   const {paths, glyphs} = pdf.getPage(0).evaluateDisplayList();
@@ -80,6 +80,31 @@ it(`renders supplied table-style run shading controls (${route})`, async () => {
   }
 });
 
+// Recorded Matbee LibreOffice WASM 2.7.2 reset controls: a bare nil in a
+// style supplies no background; direct bare nil clears, and explicit fill wins.
+for (const route of ['command', 'sync'] as const)
+for (const placement of ['defaults', 'derived', 'paragraph', 'character', 'direct'] as const)
+it(`resolves omitted, automatic and explicit table run fills in ${placement} (${route})`, async () => {
+  for (const [property, blue] of [
+    ['<w:shd w:val="nil"/>', placement !== 'direct'],
+    ['<w:shd w:val="nil" w:fill="auto"/>', false],
+    ['<w:shd w:val="nil" w:fill="99CCFF"/>', true],
+    ['<w:shd w:val="clear" w:fill="auto"/>', false],
+    ['<w:shd w:val="clear" w:fill="99CCFF"/>', true]
+  ] as const) {
+    const options = placement === 'defaults' ? {defaults: property}
+      : placement === 'derived' ? {derived: `<w:rPr>${property}</w:rPr>`}
+      : placement === 'paragraph' ? {paragraph: '<w:pStyle w:val="P"/>', definitions: `<w:style w:type="paragraph" w:styleId="P"><w:name w:val="Paragraph"/><w:rPr>${property}</w:rPr></w:style>`}
+      : placement === 'character' ? {run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="character" w:styleId="C"><w:name w:val="Character"/><w:rPr>${property}</w:rPr></w:style>`}
+      : {run: property};
+    // Explicit default fills also paint surrounding paragraphs, so compare the
+    // entire output with the same defaults and an explicit table-level control.
+    const actual = await convert(authored(options), route);
+    const expected = await convert(authored({...options, run: blue ? shade : reset}), route);
+    assert.deepEqual(actual.getPage(0).evaluateDisplayList(), expected.getPage(0).evaluateDisplayList(), property);
+  }
+});
+
 for (const route of ['command', 'sync'] as const) {
   it(`keeps wrapped shading identical to direct formatting (${route})`, async () => {
     const text = 'Long words wrap across several lines in this narrow cell';
@@ -114,19 +139,19 @@ for (const route of ['command', 'sync'] as const) {
     assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join(''), 'BeforeTargetTargetTargetAfter');
     paint(pdf, selected);
   });
-  for (const mode of ['inherited', 'disabled', 'derived reset', 'conditional reset'] as const)
+  for (const mode of ['inherited', 'disabled', 'derived reset', 'conditional reset', 'derived bare nil', 'conditional bare nil'] as const)
   it(`resolves all run shading regions with ${mode} (${route})`, async () => {
     for (const [region, mask, selected] of regions) {
       const conditional = (value: string) => `<w:tblStylePr w:type="${region}"><w:rPr>${value}</w:rPr></w:tblStylePr>`;
       const pdf = await convert(authored({columns: 2, rows: 4, otherTable: true,
-        defaults: mode === 'conditional reset' ? '' : reset,
-        base: mode === 'conditional reset' ? `<w:rPr>${shade}</w:rPr>${conditional(reset)}` : conditional(shade),
-        derived: mode === 'derived reset' ? conditional(reset) : '',
+        defaults: mode.startsWith('conditional') ? '' : reset,
+        base: mode.startsWith('conditional') ? `<w:rPr>${shade}</w:rPr>${conditional(mode === 'conditional reset' ? reset : '<w:shd w:val="nil"/>')}` : conditional(shade),
+        derived: mode === 'derived reset' ? conditional(reset) : mode === 'derived bare nil' ? conditional('<w:shd w:val="nil"/>') : '',
         look: `w:val="${mode === 'disabled' ? '0600' : mask}"`
       }), route);
       assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join(''), `Before${'Target'.repeat(8)}OtherAfter`);
-      paint(pdf, mode === 'conditional reset' ? [0,1,2,3,4,5,6,7].filter(i => !(selected as readonly number[]).includes(i))
-        : mode === 'inherited' || mode === 'disabled' && region === 'wholeTable' ? selected : []);
+      paint(pdf, mode === 'conditional bare nil' ? [0,1,2,3,4,5,6,7] : mode === 'conditional reset' ? [0,1,2,3,4,5,6,7].filter(i => !(selected as readonly number[]).includes(i))
+        : mode === 'inherited' || mode === 'derived bare nil' || mode === 'disabled' && region === 'wholeTable' ? selected : []);
     }
   });
 }

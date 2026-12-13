@@ -107,7 +107,10 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
   const runProperty = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     for await (const group of owner.elements(element.open + 1, element.end, ["rPr", "tblStylePr"])) {
       if (await owner.name(group.name) !== "rPr") continue;
-      for await (const property of owner.elements(group.open + 1, group.end, [name], true)) return property;
+      for await (const property of owner.elements(group.open + 1, group.end, [name], true)) {
+        if (name === "shd" && await value(owner, property, "val") === "nil" && !await owner.attribute(property, "fill")) return undefined;
+        return property;
+      }
     }
     return undefined;
   };
@@ -510,7 +513,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
             if (selectedRunShading) {
               const kind = await value(styles, selectedRunShading, "val") ?? "clear";
               const color = await value(styles, selectedRunShading, kind === "solid" ? "color" : "fill") ?? "auto";
-              runBackground = ["clear", "solid"].includes(kind) && !(kind === "clear" && color === "auto")
+              runBackground = ["clear", "solid", "nil"].includes(kind) && !(kind !== "solid" && color === "auto")
                 ? BigInt(parseInt(docxRunColor(color, false)!, 16) + 1) : 0n;
             }
             const selectedEmphasis = docxTableParagraphProperty(regionalEmphasis, look, index, !!next.done, header, column, !!following.done);

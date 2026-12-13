@@ -108,10 +108,11 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (!property) return undefined;
       const value = await attribute(owner, property, "val");
       const kind = value ? await small(owner.text(value)) : "clear";
-      if (kind !== "clear" && kind !== "solid") return 0n;
+      if (kind !== "clear" && kind !== "solid" && kind !== "nil") return 0n;
       const color = await attribute(owner, property, kind === "solid" ? "color" : "fill");
+      if (kind === "nil" && !color && owner === definitions) return undefined;
       const text = color ? await small(owner.text(color)) : "auto";
-      if (text === "auto" && kind === "clear") return 0n;
+      if (text === "auto" && kind !== "solid") return 0n;
       return BigInt(parseInt(docxRunColor(text, false)!, 16) + 1);
     };
     const emphasisKind = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {

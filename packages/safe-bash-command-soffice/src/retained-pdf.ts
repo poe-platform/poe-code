@@ -1123,10 +1123,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           // Impress paints list labels against the body line without enlarging it.
           if (!active?.presentationMarker) {
             if (active?.border && !math && !image) {
-              const a = docxParagraphAscent(lineSize, active.bold ?? heading, !!active.italic, active.fontFamily, bidiFont?.font);
+              const positioned = active.position === undefined ? undefined : docxPosition(active.position, runSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+              const a = positioned?.ascent ?? docxParagraphAscent(lineSize, active.bold ?? heading, !!active.italic, active.fontFamily, bidiFont?.font);
+              const d = positioned?.descent ?? runHeight - a;
               ascent = Math.max(ascent, a + borderClearance + ascentOffset);
-              descent = Math.max(descent, runHeight - a + borderClearance);
-              natural = Math.max(natural, runHeight + 2 * borderClearance);
+              descent = Math.max(descent, d + borderClearance);
+              natural = Math.max(natural, a + d + 2 * borderClearance);
             } else if (active?.emphasis && !math && !image) {
               const bounds = docxEmphasisMetrics(active.emphasis, lineSize, active.bold ?? heading, !!active.italic, active.fontFamily, bidiFont?.font);
               ascent = Math.max(ascent, bounds.ascent + ascentOffset);
@@ -1437,8 +1439,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (!sameRunBorder(runBox?.border, active?.border)) await finishRunBorder();
         if (!active?.border) return;
         const border = active.border, clearance = border.width + border.space;
-        const a = docxParagraphAscent(active.size ?? size, active.bold ?? heading, !!active.italic, active.fontFamily) + clearance;
-        const d = docxFontHeight(active.size ?? size, active.bold ?? heading, !!active.italic, active.fontFamily) + 2 * clearance - a;
+        const positioned = active.position === undefined ? undefined : docxPosition(active.position, active.size ?? size, active.bold ?? heading, !!active.italic, active.fontFamily);
+        const a = (positioned?.ascent ?? docxParagraphAscent(active.size ?? size, active.bold ?? heading, !!active.italic, active.fontFamily)) + clearance;
+        const d = positioned ? positioned.descent + clearance : docxFontHeight(active.size ?? size, active.bold ?? heading, !!active.italic, active.fontFamily) + 2 * clearance - a;
         if (!runBox) {
           runBox = {border, left: x, right: x + clearance, ascent: a, descent: d};
           x += clearance;

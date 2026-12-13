@@ -1448,7 +1448,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           covered = Math.max(covered, style.end);
           if (style.border) {
             const clearance = style.border.width + style.border.space;
-            const a = docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily), height = docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily);
+            const positioned = style.position === undefined ? undefined : docxPosition(style.position, runSize, style.bold, !!style.italic, style.fontFamily);
+            const a = positioned?.ascent ?? docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily);
+            const height = positioned ? positioned.ascent + positioned.descent : docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily);
             ascent = Math.max(ascent, a + clearance + ascentOffset);
             descent = Math.max(descent, height - a + clearance);
             natural = Math.max(natural, height + 2 * clearance);
@@ -1619,8 +1621,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (!active?.border) return;
             const border = active.border, clearance = border.width + border.space;
             const portionSize = active.escapementSize ?? active.size ?? size;
-            const a = docxParagraphAscent(portionSize, active.bold, !!active.italic, active.fontFamily) + clearance;
-            const d = docxFontHeight(portionSize, active.bold, !!active.italic, active.fontFamily) + 2 * clearance - a;
+            const positioned = active.position === undefined ? undefined : docxPosition(active.position, portionSize, active.bold, !!active.italic, active.fontFamily);
+            const a = (positioned?.ascent ?? docxParagraphAscent(portionSize, active.bold, !!active.italic, active.fontFamily)) + clearance;
+            const d = positioned ? positioned.descent + clearance : docxFontHeight(portionSize, active.bold, !!active.italic, active.fontFamily) + 2 * clearance - a;
             if (!runBox) { runBox = {border, left: x, right: x + clearance, ascent: a, descent: d}; x += clearance; }
             else { runBox.ascent = Math.max(runBox.ascent, a); runBox.descent = Math.max(runBox.descent, d); }
           };

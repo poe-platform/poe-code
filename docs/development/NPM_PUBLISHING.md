@@ -194,12 +194,10 @@ access confined to the consumer. Combine all four `--with-*` selections to check
 the nine packages together; no dependency pins are overridden.
 
 This repeats the archive, provenance, fresh-install, import and Cloudflare
-artifact gates without publishing anything. npm first resolves a lockfile with
-`--package-lock-only`, then installs it with `npm ci` using a separate empty
-cache. After checking that installation, it removes the npm dependency tree
-and lockfile, resolves independently with `bun install --lockfile-only`, and runs
-`bun install --frozen-lockfile` with a separate empty cache. Both installers use
-public npm without credentials; consumers run only after each frozen installation
+artifact gates without publishing anything. Each package manager resolves its
+lockfile and installs in one command with an empty cache: `npm install`, then
+`bun install` after removing npm's dependency tree and lockfile. Both installers
+use public npm without credentials; consumers run only after each installation
 succeeds. Both locks must match the verified package versions and archive
 integrities. Before executing consumers, `npm audit signatures --json
 --include-attestations` authenticates registry signatures and provenance using a

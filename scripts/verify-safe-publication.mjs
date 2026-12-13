@@ -397,26 +397,21 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
       const args = ["--ignore-scripts", "--no-audit", "--no-fund", "--workspaces=false", "--package-lock=true",
         "--prefer-online", "--prefer-offline=false", "--offline=false", "--fetch-retries=0", "--fetch-timeout=30000",
         `--registry=${registry}`];
-      log("Resolving a public npm lockfile before a fresh-cache frozen installation");
-      await run("npm", ["install", "--package-lock-only", "--save-exact", ...args,
-        `--cache=${path.join(directory, "resolution-cache")}`, ...releases.map(({ name, version }) => `${name}@${version}`)],
-        { cwd: consumer, env, signal, timeout: 120_000 });
       for (const installer of ["npm", "bun"]) {
+        log(`Resolving and installing public ${installer} dependencies with an empty cache`);
         if (installer === "npm") {
-          await run("npm", ["ci", ...args.filter(arg => !withTerminalPilot || arg !== "--ignore-scripts"), `--cache=${path.join(directory, "install-cache")}`],
+          await run("npm", ["install", "--save-exact", ...args.filter(arg => !withTerminalPilot || arg !== "--ignore-scripts"),
+            `--cache=${path.join(directory, "install-cache")}`, ...releases.map(({ name, version }) => `${name}@${version}`)],
             { cwd: consumer, env, signal, timeout: 120_000 });
         } else {
           await files.rm(path.join(consumer, "node_modules"), { recursive: true, force: true });
           await files.rm(path.join(consumer, "package-lock.json"));
           await files.writeFile(path.join(consumer, ".npmrc"),
             `registry=${registry}\n@poe-platform:registry=${registry}\n@poe-code:registry=${registry}\n`);
-          log("Resolving an independent public Bun lock before a fresh-cache frozen installation");
-          for (const stage of ["--lockfile-only", "--frozen-lockfile"]) {
-            await run("bun", ["install", stage, ...(withTerminalPilot && stage === "--frozen-lockfile" ? [] : ["--ignore-scripts"]), "--no-cache", `--registry=${registry}`], {
-              cwd: consumer, env: { ...env, BUN_INSTALL_CACHE_DIR: path.join(directory, `bun${stage}-cache`) },
-              signal, timeout: 120_000
-            });
-          }
+          await run("bun", ["install", ...(withTerminalPilot ? [] : ["--ignore-scripts"]), "--no-cache", `--registry=${registry}`], {
+            cwd: consumer, env: { ...env, BUN_INSTALL_CACHE_DIR: path.join(directory, "bun-install-cache") },
+            signal, timeout: 120_000
+          });
         }
         await verifyInstalled(files, consumer, identities.values(), installer);
         if (installer === "npm") {
@@ -536,7 +531,7 @@ rootFsModule({ adapter: canonical });` : ""}
         }
       }
       signal.throwIfAborted();
-      log(`Verified ${description}: public archives, integrity, authenticated provenance source, fresh-cache npm ci and Bun frozen installation, Node and Bun imports and FUSE behavior, strict public types and emitted declarations`);
+      log(`Verified ${description}: public archives, integrity, authenticated provenance source, independent fresh-cache npm and Bun installations, Node and Bun imports and FUSE behavior, strict public types and emitted declarations`);
       return;
     } catch (error) {
       lastFailure = String(error.stdout?.trim() || (error.message ?? error)).slice(0, 2_048);

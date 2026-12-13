@@ -154,7 +154,7 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
     for (const item of metadata) {
       packages[`node_modules/${item.name}`] = { version: item.version, resolved: item.dist.tarball, integrity: item.dist.integrity };
     }
-    if (args.includes("--lockfile-only")) {
+    if (command === "bun") {
       await files.writeFile(join(options.cwd, "bun.lock"), JSON.stringify({
         lockfileVersion: 2,
         workspaces: { "": packages[""] },
@@ -162,11 +162,8 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
           `${item.name}@${item.version}`, "", {}, item.dist.integrity
         ]]))
       }));
-      return;
-    }
-    if (args.includes("--package-lock-only")) {
+    } else {
       await files.writeFile(join(options.cwd, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages }));
-      return;
     }
     for (const item of metadata) {
       const directory = join(options.cwd, "node_modules", item.name);
@@ -193,12 +190,24 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
 }
 
 describe("public safe-package verification", () => {
+  it.each(["npm", "bun"])("resolves and installs with one fresh %s command", async installer => {
+    const context = fixture();
+    await context.verify({ maxAttempts: 1 });
+    const calls = context.run.mock.calls.filter(([command, args]) =>
+      command === installer && ["install", "ci"].includes(args[0]));
+    expect(calls).toHaveLength(1);
+    expect(calls[0][1][0]).toBe("install");
+    expect(calls[0][1]).not.toContain("--package-lock-only");
+    expect(calls[0][1]).not.toContain("--lockfile-only");
+    expect(calls[0][1]).not.toContain("--frozen-lockfile");
+  });
+
   it.each(["safe-bash", "safe-js"])("authenticates every selected %s archive before running consumers", async selectedPackage => {
     const context = fixture(false, selectedPackage, selectedPackage === "safe-bash", selectedPackage === "safe-bash", selectedPackage === "safe-bash", selectedPackage === "safe-bash");
     await context.verify({ maxAttempts: 1 });
     const calls = context.run.mock.calls;
     const index = calls.findIndex(([command, args]) => command === "npm" && args[0] === "audit");
-    expect(index).toBe(2);
+    expect(index).toBe(1);
     const [, args, options] = calls[index];
     expect(args).toEqual(expect.arrayContaining(["audit", "signatures", "--json", "--include-attestations", `--registry=${registry}`, `--prefix=${options.cwd}`, "--fetch-retries=0"]));
     // npm's workspace exclusion omits direct root dependencies from this audit.
@@ -258,7 +267,7 @@ describe("public safe-package verification", () => {
     const checked: string[] = [];
     context.run.mockImplementation(async (command, args, options) => {
       const output = await execute(command, args, options);
-      if (args.includes("--package-lock-only")) expect(args).toContain(`poe-code@${rootVersion}`);
+      if (command === "npm" && args[0] === "install") expect(args).toContain(`poe-code@${rootVersion}`);
       if (args.at(-1) === "producer.mts") {
         expect(await context.files.readFile(join(options.cwd, "producer.mts"), "utf8"))
           .toContain('export { fs as rootFs, Shell as RootShell, makeFsModule as rootFsModule } from "./root-fuse-consumer.mjs"');
@@ -302,7 +311,7 @@ describe("public safe-package verification", () => {
       let currentInstaller = "npm";
       context.run.mockImplementation(async (command, args, options) => {
         const output = await execute(command, args, options);
-        if (args.includes("--frozen-lockfile")) currentInstaller = "bun";
+        if (command === "bun" && args[0] === "install") currentInstaller = "bun";
         const target = stage === "runtime" ? join(options.cwd, "root-fuse-consumer.mts") : stage;
         if (currentInstaller === installer && args.at(-1) === target) throw new Error("Root SDK consumer failed");
         return output;
@@ -327,13 +336,12 @@ describe("public safe-package verification", () => {
     expect(context.fetch).not.toHaveBeenCalled();
   });
 
-  it.each(["npm", "bun"])("builds TerminalPilot native dependencies during the frozen %s install only", async installer => {
+  it.each(["npm", "bun"])("builds TerminalPilot native dependencies during the fresh %s install", async installer => {
     const context = fixture(false, "safe-bash", false, false, true);
     await context.verify({ maxAttempts: 1 });
-    const calls = context.run.mock.calls.filter(([command, args]) => command === installer && (command === "npm" || args[0] === "install"));
-    const resolution = calls.find(([, args]) => args.includes(installer === "npm" ? "--package-lock-only" : "--lockfile-only"))!;
-    const installation = calls.find(([, args]) => args.includes(installer === "npm" ? "ci" : "--frozen-lockfile"))!;
-    expect(resolution[1]).toContain("--ignore-scripts");
+    const calls = context.run.mock.calls.filter(([command, args]) => command === installer && args[0] === "install");
+    expect(calls).toHaveLength(1);
+    const installation = calls[0];
     expect(installation[1]).not.toContain("--ignore-scripts");
     expect(installation[2].env.HOME).toBe(join(installation[2].cwd, "../home"));
   });
@@ -344,7 +352,7 @@ describe("public safe-package verification", () => {
     const checked: string[] = [];
     context.run.mockImplementation(async (command, args, options) => {
       const output = await execute(command, args, options);
-      if (args.includes("--package-lock-only")) {
+      if (command === "npm" && args[0] === "install") {
         for (const name of terminalPilotNames) expect(args).toContain(`${name}@${terminalPilotVersion}`);
       }
       if (args.at(-1) === "producer.mts") {
@@ -395,7 +403,7 @@ describe("public safe-package verification", () => {
       let currentInstaller = "npm";
       context.run.mockImplementation(async (command, args, options) => {
         const output = await execute(command, args, options);
-        if (args.includes("--frozen-lockfile")) currentInstaller = "bun";
+        if (command === "bun" && args[0] === "install") currentInstaller = "bun";
         const target = stage === "runtime" ? join(options.cwd, "terminal-pilot-consumer.mts") : stage;
         if (currentInstaller === installer && args.at(-1) === target) throw new Error("TerminalPilot consumer failed");
         return output;
@@ -411,7 +419,7 @@ describe("public safe-package verification", () => {
     const execute = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await execute(command, args, options);
-      if (command === installer && (args[0] === "ci" || args.includes("--frozen-lockfile"))) {
+      if (command === installer && args[0] === "install") {
         const directory = join(options.cwd, "node_modules/terminal-pilot/dist/node_modules/@poe-code/safe-fs");
         await context.files.mkdir(directory, { recursive: true });
         await context.files.writeFile(join(directory, "package.json"), JSON.stringify({ name: "@poe-platform/safe-fs", version }));
@@ -443,7 +451,7 @@ describe("public safe-package verification", () => {
     const checked: string[] = [];
     context.run.mockImplementation(async (command, args, options) => {
       const output = await execute(command, args, options);
-      if (args.includes("--package-lock-only")) {
+      if (command === "npm" && args[0] === "install") {
         for (const name of toolcraftNames) expect(args).toContain(`${name}@${toolcraftVersion}`);
       }
       if (args.includes("--eval")) {
@@ -494,7 +502,7 @@ describe("public safe-package verification", () => {
     const execute = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await execute(command, args, options);
-      if (command === installer && (args[0] === "ci" || args.includes("--frozen-lockfile"))) {
+      if (command === installer && args[0] === "install") {
         const directory = join(options.cwd, "node_modules/toolcraft/node_modules/@poe-platform/safe-fs");
         await context.files.mkdir(directory, { recursive: true });
         await context.files.writeFile(join(directory, "package.json"), JSON.stringify({ name: "@poe-platform/safe-fs", version }));
@@ -541,7 +549,7 @@ describe("public safe-package verification", () => {
     const checked: string[] = [];
     context.run.mockImplementation(async (command, args, options) => {
       const output = await execute(command, args, options);
-      if (args.includes("--package-lock-only")) {
+      if (command === "npm" && args[0] === "install") {
         expect(args).toContain(`@poe-platform/safe-js@${safeJsVersion}`);
       }
       if (args.includes("--eval")) {
@@ -611,7 +619,7 @@ describe("public safe-package verification", () => {
     const execute = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await execute(command, args, options);
-      if (command === installer && (args[0] === "ci" || args.includes("--frozen-lockfile"))) {
+      if (command === installer && args[0] === "install") {
         const directory = join(options.cwd, "node_modules/@poe-platform/safe-js/node_modules/@poe-platform/safe-fs");
         await context.files.mkdir(directory, { recursive: true });
         await context.files.writeFile(join(directory, "package.json"), JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.71" }));
@@ -641,7 +649,7 @@ describe("public safe-package verification", () => {
     const compilations: string[] = [];
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
-      if (args.includes("--package-lock-only")) {
+      if (command === "npm" && args[0] === "install") {
         const manifest = JSON.parse(await context.files.readFile(join(options.cwd, "package.json"), "utf8") as string);
         expect(manifest.devDependencies).toEqual({
           typescript: "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
@@ -693,7 +701,7 @@ describe("public safe-package verification", () => {
     let installed = "npm";
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
-      if (command === "bun" && args.includes("--frozen-lockfile")) installed = "bun";
+      if (command === "bun" && args[0] === "install") installed = "bun";
       if (installed === installer && args.includes(`${stage}.mts`)) {
         throw new Error("installed declarations are incompatible");
       }
@@ -709,7 +717,7 @@ describe("public safe-package verification", () => {
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
-      if (command !== "bun" || !args.includes("--frozen-lockfile")) return output;
+      if (command !== "bun" || args[0] !== "install") return output;
       const filename = join(options.cwd, "bun.lock");
       const lock = JSON.parse(await context.files.readFile(filename, "utf8") as string);
       lock.packages["alias"] = ["@public/helper@1.0.0", "", {}, integrity];
@@ -728,7 +736,7 @@ describe("public safe-package verification", () => {
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
-      if (command === "bun" && args.includes("--frozen-lockfile")) {
+      if (command === "bun" && args[0] === "install") {
         await context.files.writeFile(join(options.cwd, "bun.lock"), content);
       }
       return output;
@@ -738,14 +746,11 @@ describe("public safe-package verification", () => {
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
-  it.each([
-    ["safe-bash", "--lockfile-only"], ["safe-bash", "--frozen-lockfile"],
-    ["safe-js", "--lockfile-only"], ["safe-js", "--frozen-lockfile"]
-  ])("rejects %s when Bun %s fails", async (selectedPackage, stage) => {
+  it.each(["safe-bash", "safe-js"])("rejects %s when Bun installation fails", async selectedPackage => {
     const context = fixture(false, selectedPackage);
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
-      if (command === "bun" && args.includes(stage)) throw new Error("Bun installation failed");
+      if (command === "bun" && args[0] === "install") throw new Error("Bun installation failed");
       return await install(command, args, options);
     });
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Bun installation failed");
@@ -756,7 +761,6 @@ describe("public safe-package verification", () => {
   it("resolves Bun independently before checking both runtimes with no npm tree or warm cache", async () => {
     const context = fixture();
     const install = context.run.getMockImplementation()!;
-    let resolutionCache: string | undefined;
     let bunInstalled = false;
     const consumers: string[] = [];
     context.run.mockImplementation(async (command, args, options) => {
@@ -771,16 +775,8 @@ describe("public safe-package verification", () => {
           `registry=${registry}\n@poe-platform:registry=${registry}\n@poe-code:registry=${registry}\n`
         );
         await expect(context.files.stat(join(options.cwd, "package-lock.json"))).rejects.toMatchObject({ code: "ENOENT" });
-        if (args.includes("--lockfile-only")) {
-          await expect(context.files.stat(join(options.cwd, "bun.lock"))).rejects.toMatchObject({ code: "ENOENT" });
-          resolutionCache = cache;
-          await context.files.mkdir(cache, { recursive: true });
-          await context.files.writeFile(join(cache, "resolved-archive"), archive);
-        } else {
-          expect(resolutionCache).toBeDefined();
-          expect(cache).not.toBe(resolutionCache);
-          bunInstalled = true;
-        }
+        await expect(context.files.stat(join(options.cwd, "bun.lock"))).rejects.toMatchObject({ code: "ENOENT" });
+        bunInstalled = true;
       }
       const output = await install(command, args, options);
       if (args.includes("--eval")) consumers.push(`${bunInstalled ? "bun" : "npm"}:${command}`);
@@ -796,7 +792,7 @@ describe("public safe-package verification", () => {
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
-      if (command !== "bun" || !args.includes("--frozen-lockfile")) return output;
+      if (command !== "bun" || args[0] !== "install") return output;
       const filename = join(options.cwd, "bun.lock");
       const lock = JSON.parse(await context.files.readFile(filename, "utf8") as string);
       if (defect === "missing") delete lock.packages[names[0]];
@@ -824,7 +820,7 @@ describe("public safe-package verification", () => {
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
-      if (command !== "bun" || !args.includes("--frozen-lockfile")) return output;
+      if (command !== "bun" || args[0] !== "install") return output;
       const filename = join(options.cwd, "bun.lock");
       const lock = JSON.parse(await context.files.readFile(filename, "utf8") as string);
       lock.packages["public-helper/helper"] = entry;
@@ -841,7 +837,7 @@ describe("public safe-package verification", () => {
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
-      if (command !== "bun" || !args.includes("--frozen-lockfile")) return output;
+      if (command !== "bun" || args[0] !== "install") return output;
       const root = join(options.cwd, "node_modules/@poe-platform/safe-bash");
       if (defect === "duplicate") {
         const nested = join(root, "dist/node_modules/embedded-filesystem");
@@ -916,23 +912,22 @@ describe("public safe-package verification", () => {
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
-  it("rejects a release whose resolved lock cannot be installed", async () => {
+  it("rejects a release that cannot be installed", async () => {
     const context = fixture();
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
-      if (command === "npm" && args[0] === "ci") throw new Error("locked archive unavailable");
+      if (command === "npm" && args[0] === "install") throw new Error("registry archive unavailable");
       return await install(command, args, options);
     });
-    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("locked archive unavailable");
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("registry archive unavailable");
     expect(context.run.mock.calls.every(([command]) => command === "npm")).toBe(true);
     expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
-  it("installs the generated lock with an empty cache before running consumers", async () => {
+  it("resolves npm independently with no tree, lock or warm cache before running consumers", async () => {
     const context = fixture();
     const install = context.run.getMockImplementation()!;
-    let resolutionCache: string | undefined;
     let installed = false;
     context.run.mockImplementation(async (command, args, options) => {
       if (command !== "npm") {
@@ -941,18 +936,10 @@ describe("public safe-package verification", () => {
         return;
       }
       const cache = args.find(arg => arg.startsWith("--cache="))!.slice("--cache=".length);
-      if (args.includes("--package-lock-only")) {
-        resolutionCache = cache;
-        await context.files.mkdir(cache, { recursive: true });
-        await context.files.writeFile(join(cache, "resolved-archive"), archive);
-      } else if (args[0] === "ci") {
-        expect(resolutionCache).toBeDefined();
-        expect(cache).not.toBe(resolutionCache);
+      if (args[0] === "install") {
         await expect(context.files.stat(cache)).rejects.toMatchObject({ code: "ENOENT" });
         await expect(context.files.stat(join(options.cwd, "node_modules"))).rejects.toMatchObject({ code: "ENOENT" });
-        expect(JSON.parse(await context.files.readFile(join(options.cwd, "package-lock.json"), "utf8") as string).packages[""]).toEqual({
-          dependencies: Object.fromEntries(names.map(name => [name, version]))
-        });
+        await expect(context.files.stat(join(options.cwd, "package-lock.json"))).rejects.toMatchObject({ code: "ENOENT" });
         installed = true;
       }
       return await install(command, args, options);
@@ -967,7 +954,7 @@ describe("public safe-package verification", () => {
     await context.verify({ maxAttempts: 1 });
     const requested = context.fetch.mock.calls.map(([url]) => url);
     const args = context.run.mock.calls[0][1];
-    const smoke = context.run.mock.calls[3][1].at(-1)!;
+    const smoke = context.run.mock.calls[2][1].at(-1)!;
     const excluded = selectedPackage === "safe-js" ? names : ["@poe-platform/safe-js"];
     for (const name of excluded) {
       expect(requested).not.toContain(`${registry}/${encodeURIComponent(name)}/${version}`);
@@ -975,8 +962,8 @@ describe("public safe-package verification", () => {
       expect(smoke).not.toContain(`from "${name}"`);
     }
     expect(args).toEqual(expect.arrayContaining(context.metadata.map(item => `${item.name}@${item.version}`)));
-    expect(context.run.mock.calls[3][1]).toEqual(expect.arrayContaining([
-      "--permission", "--allow-fs-read=" + context.run.mock.calls[3][2].cwd
+    expect(context.run.mock.calls[2][1]).toEqual(expect.arrayContaining([
+      "--permission", "--allow-fs-read=" + context.run.mock.calls[2][2].cwd
     ]));
     expect(await context.files.readdir("/out")).toEqual([]);
   });
@@ -997,7 +984,7 @@ describe("public safe-package verification", () => {
     }
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("provenance");
     await context.verify({ sourceRef, maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(13);
+    expect(context.run).toHaveBeenCalledTimes(11);
   });
 
   it.each(["workflow", "dependency", "commit", "archive"])("rejects a frozen branch with mismatched %s", async field => {
@@ -1025,11 +1012,11 @@ describe("public safe-package verification", () => {
   it("runs portable profile imports after verifying published adapter assets", async () => {
     const context = fixture(true);
     await context.verify({ cloudflare: true });
-    expect(context.run).toHaveBeenCalledTimes(15);
-    expect(context.run.mock.calls[4][1]).toEqual(expect.arrayContaining([
-      "--permission", "--allow-fs-read=" + context.run.mock.calls[4][2].cwd
+    expect(context.run).toHaveBeenCalledTimes(13);
+    expect(context.run.mock.calls[3][1]).toEqual(expect.arrayContaining([
+      "--permission", "--allow-fs-read=" + context.run.mock.calls[3][2].cwd
     ]));
-    expect(context.run.mock.calls[4][1].join(" ")).toContain("parseBrowserProfile(encodeBrowserProfile");
+    expect(context.run.mock.calls[3][1].join(" ")).toContain("parseBrowserProfile(encodeBrowserProfile");
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
@@ -1046,7 +1033,7 @@ describe("public safe-package verification", () => {
   it("requires adapter artifacts when verifying a Cloudflare release", async () => {
     const context = fixture();
     await expect(context.verify({ cloudflare: true, maxAttempts: 1 })).rejects.toThrow("optional Cloudflare");
-    expect(context.run).toHaveBeenCalledTimes(3);
+    expect(context.run).toHaveBeenCalledTimes(2);
   });
   it("downloads every exact archive, binds provenance, then installs exact registry specs and imports", async () => {
     const context = fixture();
@@ -1060,10 +1047,10 @@ describe("public safe-package verification", () => {
     expect(options).toMatchObject({ env: { HOME: expect.stringContaining("/out/"), npm_config_userconfig: expect.stringContaining("/out/") }, timeout: 120_000 });
     expect(Object.keys(options.env).sort()).toEqual(["HOME", "PATH", "TMPDIR", "npm_config_globalconfig", "npm_config_userconfig"]);
     expect(context.run.mock.calls[1][0]).toBe("npm");
-    expect(context.run.mock.calls[1][1]).toEqual(expect.arrayContaining(["ci", `--registry=${registry}`, "--ignore-scripts", "--workspaces=false"]));
+    expect(context.run.mock.calls[1][1]).toEqual(expect.arrayContaining(["audit", "signatures", `--registry=${registry}`]));
     expect(context.run.mock.calls[1][2]).toEqual(options);
-    expect(context.run.mock.calls[3][0]).toBe(process.execPath);
-    expect(context.run.mock.calls[3][2].env.PATH).toBe("");
+    expect(context.run.mock.calls[2][0]).toBe(process.execPath);
+    expect(context.run.mock.calls[2][2].env.PATH).toBe("");
     expect(context.run.mock.calls[3][1].join(" ")).toContain("@poe-platform/safe-bash/commands/");
     expect(await context.files.readdir("/out")).toEqual([]);
   });
@@ -1088,7 +1075,7 @@ describe("public safe-package verification", () => {
     });
     await context.verify();
     expect(context.sleep).toHaveBeenCalledTimes(1);
-    expect(context.run).toHaveBeenCalledTimes(13);
+    expect(context.run).toHaveBeenCalledTimes(11);
   });
 
   it("does not let available SafeFS hide the Safe Bash archive's 404", async () => {
@@ -1149,7 +1136,7 @@ describe("public safe-package verification", () => {
     const context = fixture();
     context.run.mockRejectedValueOnce(new Error("npm ETARGET"));
     await context.verify();
-    const calls = context.run.mock.calls.filter(([command, args]) => command === "npm" && args.includes("--package-lock-only"));
+    const calls = context.run.mock.calls.filter(([command, args]) => command === "npm" && args[0] === "install");
     expect(calls).toHaveLength(2);
     expect(calls[0][2].cwd).not.toBe(calls[1][2].cwd);
     expect(calls[0][1].find(arg => arg.startsWith("--cache="))).not.toBe(calls[1][1].find(arg => arg.startsWith("--cache=")));
@@ -1180,7 +1167,7 @@ describe("public safe-package verification", () => {
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
-      if (command !== "npm" || args[0] !== "ci") return output;
+      if (command !== "npm" || args[0] !== "install") return output;
       const lockPath = join(options.cwd, "package-lock.json");
       const lock = JSON.parse(await context.files.readFile(lockPath, "utf8") as string);
       const key = `node_modules/${names[0]}`;
@@ -1191,7 +1178,7 @@ describe("public safe-package verification", () => {
       return output;
     });
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("installed identity");
-    expect(context.run).toHaveBeenCalledTimes(2);
+    expect(context.run).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -1211,7 +1198,7 @@ describe("public safe-package verification", () => {
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
-      if (command !== "npm" || args[0] !== "ci") return output;
+      if (command !== "npm" || args[0] !== "install") return output;
       const filename = join(options.cwd, "package-lock.json");
       const lock = JSON.parse(await context.files.readFile(filename, "utf8") as string);
       lock.packages["node_modules/public-helper/node_modules/transitive-helper"] = { version: "1.0.0", ...entry };
@@ -1219,7 +1206,7 @@ describe("public safe-package verification", () => {
       return output;
     });
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Non-public npm dependency");
-    expect(context.run).toHaveBeenCalledTimes(2);
+    expect(context.run).toHaveBeenCalledTimes(1);
     expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
     expect(await context.files.readdir("/out")).toEqual([]);
   });
@@ -1229,7 +1216,7 @@ describe("public safe-package verification", () => {
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
-      if (command !== "npm" || args[0] !== "ci") return output;
+      if (command !== "npm" || args[0] !== "install") return output;
       const filename = join(options.cwd, "package-lock.json");
       const lock = JSON.parse(await context.files.readFile(filename, "utf8") as string);
       lock.packages["node_modules/public-helper"] = {
@@ -1240,7 +1227,7 @@ describe("public safe-package verification", () => {
       return output;
     });
     await context.verify({ maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(13);
+    expect(context.run).toHaveBeenCalledTimes(11);
   });
 
   it("does not report success when import exits unsuccessfully", async () => {
@@ -1265,7 +1252,7 @@ describe("public safe-package verification", () => {
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
-      if (command !== "npm" || args[0] !== "ci") return output;
+      if (command !== "npm" || args[0] !== "install") return output;
       // Bundled package manifests are absent from npm's dependency lock.
       const directory = join(options.cwd, "node_modules/@poe-platform", selectedPackage, "dist/node_modules/embedded-filesystem");
       await context.files.mkdir(directory, { recursive: true });
@@ -1273,7 +1260,7 @@ describe("public safe-package verification", () => {
       return output;
     });
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Duplicate SafeFS runtime");
-    expect(context.run).toHaveBeenCalledTimes(2);
+    expect(context.run).toHaveBeenCalledTimes(1);
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
@@ -1282,7 +1269,7 @@ describe("public safe-package verification", () => {
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
-      if (command !== "npm" || args[0] !== "ci") return output;
+      if (command !== "npm" || args[0] !== "install") return output;
       const modules = join(options.cwd, "node_modules");
       const directory = join(modules, "@poe-platform", selectedPackage, "dist/node_modules");
       await context.files.mkdir(directory, { recursive: true });
@@ -1290,7 +1277,7 @@ describe("public safe-package verification", () => {
       return output;
     });
     await context.verify({ maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(13);
+    expect(context.run).toHaveBeenCalledTimes(11);
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
@@ -1313,7 +1300,7 @@ describe("public safe-package verification", () => {
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
-      if (command !== "npm" || args[0] !== "ci") return output;
+      if (command !== "npm" || args[0] !== "install") return output;
       const filename = join(options.cwd, "node_modules/@poe-platform", selectedPackage, "package.json");
       const manifest = JSON.parse(await context.files.readFile(filename, "utf8") as string);
       // A valid peer must not hide a local dependency with the same name.
@@ -1323,7 +1310,7 @@ describe("public safe-package verification", () => {
       return output;
     });
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Local runtime dependency");
-    expect(context.run).toHaveBeenCalledTimes(2);
+    expect(context.run).toHaveBeenCalledTimes(1);
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
@@ -1332,7 +1319,7 @@ describe("public safe-package verification", () => {
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
-      if (command !== "npm" || args[0] !== "ci") return output;
+      if (command !== "npm" || args[0] !== "install") return output;
       const directory = join(options.cwd, "node_modules/@poe-platform/safe-bash/dist/node_modules/helper");
       await context.files.mkdir(directory, { recursive: true });
       await context.files.writeFile(join(directory, "package.json"), JSON.stringify({
@@ -1341,7 +1328,7 @@ describe("public safe-package verification", () => {
       return output;
     });
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Local runtime dependency");
-    expect(context.run).toHaveBeenCalledTimes(2);
+    expect(context.run).toHaveBeenCalledTimes(1);
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
@@ -1350,7 +1337,7 @@ describe("public safe-package verification", () => {
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
-      if (command !== "npm" || args[0] !== "ci") return output;
+      if (command !== "npm" || args[0] !== "install") return output;
       const filename = join(options.cwd, "node_modules", names[1], "package.json");
       await context.files.writeFile(filename, JSON.stringify({ name: names[1], version,
         dependencies: { one: "1.2.3", two: "^1.2.3", three: "npm:public-helper@1.2.3" },
@@ -1361,7 +1348,7 @@ describe("public safe-package verification", () => {
       return output;
     });
     await context.verify({ maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(13);
+    expect(context.run).toHaveBeenCalledTimes(11);
   });
 
   it.each(["safe-bash-command-example", "safe-bash-engine-pdf", "safe-bash-contracts"])("rejects an installed bare private requirement %s", async name => {
@@ -1369,13 +1356,13 @@ describe("public safe-package verification", () => {
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
-      if (command !== "npm" || args[0] !== "ci") return output;
+      if (command !== "npm" || args[0] !== "install") return output;
       const filename = join(options.cwd, "node_modules", names[1], "package.json");
       await context.files.writeFile(filename, JSON.stringify({ name: names[1], version, dependencies: { [name]: "0.0.1" } }));
       return output;
     });
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Private safe-bash requirement");
-    expect(context.run).toHaveBeenCalledTimes(2);
+    expect(context.run).toHaveBeenCalledTimes(1);
   });
 
   it.each(["safe-bash-command-example", "@private/safe-bash-engine-pdf", "safe-bash-contracts"])("rejects a transitive private installation %s", async name => {
@@ -1383,7 +1370,7 @@ describe("public safe-package verification", () => {
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
-      if (command !== "npm" || args[0] !== "ci") return output;
+      if (command !== "npm" || args[0] !== "install") return output;
       const filename = join(options.cwd, "package-lock.json");
       const lock = JSON.parse(await context.files.readFile(filename, "utf8") as string);
       lock.packages[`node_modules/public-helper/node_modules/${name}`] = { version: "0.0.1" };
@@ -1391,7 +1378,7 @@ describe("public safe-package verification", () => {
       return output;
     });
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Private safe-bash installation");
-    expect(context.run).toHaveBeenCalledTimes(2);
+    expect(context.run).toHaveBeenCalledTimes(1);
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
@@ -1400,7 +1387,7 @@ describe("public safe-package verification", () => {
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
-      if (command !== "npm" || args[0] !== "ci") return output;
+      if (command !== "npm" || args[0] !== "install") return output;
       const filename = join(options.cwd, "package-lock.json");
       const lock = JSON.parse(await context.files.readFile(filename, "utf8") as string);
       lock.packages["node_modules/public-safe-bash-command-helper"] = {
@@ -1410,7 +1397,7 @@ describe("public safe-package verification", () => {
       return output;
     });
     await context.verify({ maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(13);
+    expect(context.run).toHaveBeenCalledTimes(11);
   });
 
   it.each([{ package: "safe-fs" }, { package: "safe-js", cloudflare: true }, { version: "latest" }, { version: "^0.1.669" }, { source: "main" }, { maxAttempts: 0 }, { timeoutMs: Infinity }])("rejects unbounded or non-exact inputs %j", async overrides => {

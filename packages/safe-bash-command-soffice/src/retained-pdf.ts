@@ -126,7 +126,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
     let noteBidi: ReturnType<typeof docxBidiText<StoryBidiStyle>>;
     for (const [index, line] of pageNotes.entries()) {
-      if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, signal, line.bidi.direction);
+      if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, signal, line.bidi.direction, line.bidi.paragraphFont);
       if (typeof line !== "string" && line.bidiSpan && noteBidi) {
         const span = line.bidiSpan;
         await pdf.shapedLine(noteBidi.line(span.start, span.end, span.width), left + span.x, baselines[index]!);
@@ -972,7 +972,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
     }
     const heading = await text.isHeading(snapshot, block), columns = stories?.columnGap !== undefined;
-    const bidi = await docxBidiParagraph(() => text.streamBlock(snapshot, block), text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, await text.direction?.(snapshot, block));
+    const paragraphFont = await text.paragraphFont?.(snapshot, block);
+    const bidi = await docxBidiParagraph(() => text.streamBlock(snapshot, block), text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, await text.direction?.(snapshot, block), {...paragraphFont, fontFamily: docxRunFont(paragraphFont?.sourceFontFamily)});
     const outline = await text.outline?.(snapshot, block);
     const bodyFit = !frame && endnoteSeparator === undefined;
     const measureFit = bodyFit ? docxFitWidth : docxRunWidth;
@@ -1370,6 +1371,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         units += (end > first ? space : 0) + next; end++;
       }
+      const shapedTabs = bidi && hasTab ? new Map<number, number>() : undefined;
+      if (shapedTabs) for (let word = first; word < end; word++) {
+        if (await words.get(BigInt(word * 9 + 7)) === 1n)
+          shapedTabs.set(Number(await words.get(BigInt(word * 9))), Number(await words.get(BigInt(word * 9 + 8))) / unitScale);
+      }
+      const shaped = bidi && end > first ? bidi.line(Number(await words.get(BigInt(first * 9))),
+        Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1))), lineWidth(firstLine), shapedTabs) : undefined;
+      for (const glyph of shaped?.glyphs ?? []) if (glyph.style?.noteLabel && glyph.combineMetrics) {
+        ascent = Math.max(ascent, glyph.combineMetrics.ascent + ascentOffset);
+        descent = Math.max(descent, glyph.combineMetrics.descent);
+        natural = Math.max(natural, glyph.combineMetrics.ascent + glyph.combineMetrics.descent);
+      }
       const paintWidth = (units + paintAdjustment) / unitScale;
       let justificationWidth = paintWidth;
       if (endnoteSeparator !== undefined && alignment === "both" && end > first) {
@@ -1440,13 +1453,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (paragraphBox && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported ODT paragraph box: does not fit on page with its line");
       if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
       const next = end < count && await words.get(BigInt(end * 9 + 2)) === 0n ? end + 1 : end;
-      return {end, next, paintWidth, justificationWidth, ascent, descent, natural, leading, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
+      return {end, next, shaped, paintWidth, justificationWidth, ascent, descent, natural, leading, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
     };
     const widowControl = !frame && await text.widowControl?.(snapshot, block);
     let first = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
     let currentLine: Awaited<ReturnType<typeof measureLine>> | undefined = await measureLine(first, firstLine);
     while (currentLine) {
-      const {end, paintWidth, justificationWidth, ascent, descent, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset}: Awaited<ReturnType<typeof measureLine>> = currentLine;
+      const {end, shaped, paintWidth, justificationWidth, ascent, descent, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset}: Awaited<ReturnType<typeof measureLine>> = currentLine;
       const following: Awaited<ReturnType<typeof measureLine>> | undefined = end < count ? await measureLine(currentLine.next, false) : undefined;
       const leading = currentLine.leading;
       // Subsequent lines take proportional leading from their own font height.
@@ -1543,13 +1556,6 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (firstLine && outline) await pdf.outline(outline.level, outline.title, y + ascent - ascentOffset);
       const defaultPaint = heading ? "0.1 0.15 0.28" : "0 0 0";
       let paint = defaultPaint;
-      const shapedTabs = bidi && hasTab ? new Map<number, number>() : undefined;
-      if (shapedTabs) for (let word = first; word < end; word++) {
-        if (await words.get(BigInt(word * 9 + 7)) === 1n)
-          shapedTabs.set(Number(await words.get(BigInt(word * 9))), Number(await words.get(BigInt(word * 9 + 8))) / unitScale);
-      }
-      const shaped = bidi && end > first ? bidi.line(Number(await words.get(BigInt(first * 9))),
-        Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1))), lineWidth(firstLine), shapedTabs) : undefined;
       let hasRevision = !!shaped?.glyphs.some(glyph => glyph.style?.revision);
       // DOCX start/end indentation follows paragraph direction; justification stays physical.
       const lineLeft = columnLeft() + (rtl ? (indent?.right ?? 0) + inset("left") : lineIndent(firstLine)) + (alignment && alignment !== "both" ? (lineWidth(firstLine) - (shaped?.width ?? paintWidth)) / (alignment === "center" ? 2 : 1) : 0);

@@ -34,7 +34,7 @@ export interface DocxShapedBorder {
 /** Resolve a paragraph once, then reorder and reshape only its wrapped lines.
  * The synchronous Unicode resolver and fontkit have a fixed working-set ceiling;
  * document text and output continue to live in caller-owned paged storage. */
-export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>, runs: (() => AsyncIterable<Style>) | undefined, heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
+export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>, runs: (() => AsyncIterable<Style>) | undefined, heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>) {
   let needed = direction === "rtl";
   if (!needed) {
     const decoder = new TextDecoder();
@@ -65,11 +65,11 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
     if (styles.length >= 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
     styles.push(style);
   }
-  return docxBidiText(text, styles, heading, signal, direction);
+  return docxBidiText(text, styles, heading, signal, direction, paragraphFont);
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combine" | "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
+export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combine" | "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>) {
   // Buffered body output also uses this shaper for authored pair kerning.
   let needed = direction === "rtl" || styles.some(style => style.ruby || style.autoKerning || style.combine);
   for (const char of text) if (char.codePointAt(0)! > 0x3000 && docxCircleFont(char.codePointAt(0)!) || isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
@@ -364,10 +364,12 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
       // Writer initializes an empty second row at the portion's end, using
       // that boundary's font at 50%, even when it belongs to the following run.
       if (split === glyphs.length) {
-        const boundary = selected[runs[end - 1]!.end] ?? selected[runs[end - 1]!.end - 1]!;
-        const size = boundary.style?.combine ? boundary.size : boundary.size / 2;
-        ascents[1] = docxParagraphAscent(size, false, false, undefined, boundary.font);
-        heights[1] = docxFontHeight(size, false, false, undefined, boundary.font);
+        // At paragraph end the invisible mark supplies the font, independently
+        // of the last visible run and any empty runs that follow it.
+        const boundary = selected[runs[end - 1]!.end];
+        const size = boundary ? boundary.style?.combine ? boundary.size : boundary.size / 2 : (paragraphFont?.size ?? (heading ? 18 : 11)) / 2;
+        ascents[1] = docxParagraphAscent(size, paragraphFont?.bold, paragraphFont?.italic, paragraphFont?.fontFamily, boundary?.font);
+        heights[1] = docxFontHeight(size, paragraphFont?.bold, paragraphFont?.italic, paragraphFont?.fontFamily, boundary?.font);
       }
       const combineMetrics = {ascent: ascents[0]! + ascents[1]!, descent: heights[0]! + heights[1]! - ascents[0]! - ascents[1]!};
       for (const [j, glyph] of glyphs.entries()) {
@@ -511,6 +513,19 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
         }
         if (run.border) borders.push({...run.border, left: run.border.left + width, right: run.border.right + width});
         width += run.width;
+      }
+      // CalcLine enlarges a note's number portion with the font restored after
+      // a terminal multiportion. Its full-size band is independent of the empty
+      // second row's paragraph-mark font. Apply it only on the label's line.
+      const terminal = logicalEnd === text.length ? selected[logicalEnd - 1] : undefined;
+      if (terminal?.style?.combine) for (const glyph of glyphs) if (glyph.style?.noteLabel) {
+        const ascent = docxParagraphAscent(glyph.size, false, false, undefined, glyph.font);
+        const restoredAscent = docxParagraphAscent(terminal.size * 2, false, false, undefined, terminal.font);
+        glyph.combineMetrics = {
+          ascent: Math.max(ascent, restoredAscent),
+          descent: Math.max(docxFontHeight(glyph.size, false, false, undefined, glyph.font) - ascent,
+            docxFontHeight(terminal.size * 2, false, false, undefined, terminal.font) - restoredAscent)
+        };
       }
       // Paint in logical order at visual coordinates, also helping readers that
       // use ToUnicode and content order without consulting ActualText.

@@ -30,7 +30,7 @@ export interface DocxStoryStyle { ruby?: DocxRuby | undefined; rotation?: boolea
 export type StoryBidiStyle = Omit<DocxStoryStyle, "underline" | "bold" | "italic"> & {image?: never; math?: never; start: number; length: number; end: number; bold: boolean; italic: boolean; underline: number};
 export interface DocxStoryLine<Image> {
   /** Retain paragraph context once, then reshape its wrapped spans when painting. */
-  bidi?: {text: string; styles: StoryBidiStyle[]; direction: "ltr" | "rtl"};
+  bidi?: {text: string; styles: StoryBidiStyle[]; direction: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "size" | "bold" | "italic" | "fontFamily"> | undefined};
   bidiSpan?: {start: number; end: number; width: number; x: number};
   fontAscent?: number;
   fontDescent?: number;
@@ -340,9 +340,9 @@ export class DocxStoryLines<Image = never> {
     this.paragraphStyle = style;
     this.paragraphText += text; this.paragraphBytes += length;
   }
-  endParagraph(signal: AbortSignal): void {
+  endParagraph(signal: AbortSignal, paragraphFont?: Pick<DocxStoryStyle, "size" | "bold" | "italic" | "fontFamily">): void {
     const text = this.paragraphText, styles = this.paragraphStyles;
-    const bidi = docxBidiText(text, styles, false, signal, this.direction);
+    const bidi = docxBidiText(text, styles, false, signal, this.direction, paragraphFont);
     this.paragraphText = ""; this.paragraphStyles = []; this.paragraphBytes = 0; this.paragraphStyle = undefined;
     if (!bidi) {
       const bytes = new TextEncoder().encode(text), decoder = new TextDecoder();
@@ -372,7 +372,7 @@ export class DocxStoryLines<Image = never> {
       const height = ascent + descent || 15;
       if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
       this.lines.push({height, runs: [], fontAscent: ascent, fontDescent: descent, fontHeight: natural,
-        ...(this.lines.length === firstLine ? {bidi: {text, styles, direction: this.direction}} : {}),
+        ...(this.lines.length === firstLine ? {bidi: {text, styles, direction: this.direction, paragraphFont}} : {}),
         bidiSpan: {...span, width, x: x + (width - shaped.width) * (this.alignment === "center" ? 0.5 : this.alignment === "right" ? 1 : 0)}});
       this.usedHeight += height;
       x = this.left; breaker.maximum = this.maximum - this.right - x;

@@ -444,7 +444,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               destination.at(-1)!.spaceAfter = docxParagraphSpacing(spacing?.[1]) ?? 0;
             }
           } else if (lines) {
-            text += "\n"; lines.endParagraph(new AbortController().signal);
+            text += "\n"; lines.endParagraph(new AbortController().signal, {...paragraphFont, size: paragraphFont.size ?? 11});
             pendingFootnotes.push(...docxFootnoteParagraph(lines.lines.slice(firstLine), noteLineSpacing,
               docxParagraphSpacing(spacing?.[0]) ?? 0, docxParagraphSpacing(spacing?.[1]) ?? 0, noteSeparatorHeight,
               {...paragraphFont, size: paragraphFont.size ?? 11}));
@@ -702,12 +702,17 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         const width = markerWidth(prefix, label.smallCaps, label.turkishCase) - Math.max(0, docxCharacterSpacing(label.characterSpacing, lastSize));
         indent = {...indent, left: indent?.left ?? 0, firstLine: (indent?.firstLine ?? 0) - width / (labelAdjust === "center" ? 2 : 1)};
       }
+      const mark = element.children.find(child => child.localName === "pPr") ?? element;
+      const markFont = styleFonts(element, mark);
+      const markSize = mark.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
+      const paragraphFont = {size: markSize ? docxRunSize(attribute(markSize, "val") ?? "") : markFont.size,
+        bold: markFont.bold, italic: markFont.italic, fontFamily: fonts?.resolve(element, mark)};
       const flush = () => {
         const value = text.split("\n").map(line => line.trim()).join("\n");
         if (value) {
           // Resolve the legacy DOCX heading face before sharing the run renderer.
           if (kind === "heading") for (const style of styles) style.bold = true;
-          blocks.push({... (pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles} : {kind, text: value}), alignment, direction: properties?.direction, doNotExpandShiftReturn, indent, tabStops, defaultTabStop, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
+          blocks.push({... (pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles} : {kind, text: value}), alignment, direction: properties?.direction, doNotExpandShiftReturn, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
         text = ""; styles = []; pendingFootnotes = [];
@@ -1234,7 +1239,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const baselines = footnoteBaselines(pageNotes, layout.bottom);
     let noteBidi: ReturnType<typeof docxBidiText<StoryBidiStyle>>;
     for (const [index, line] of pageNotes.entries()) {
-      if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, new AbortController().signal, line.bidi.direction);
+      if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, new AbortController().signal, line.bidi.direction, line.bidi.paragraphFont);
       if (typeof line !== "string" && line.bidiSpan && noteBidi) {
         const span = line.bidiSpan;
         drawDocxBidiLine(doc, page, noteBidi.line(span.start, span.end, span.width), layout.left + span.x, baselines[index]!, 11);
@@ -1438,7 +1443,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         byte += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4; index += length;
       }
       byteOffsets[text.length] = byte;
-      const bidi = docxBidiText(text, styles.map(style => ({...style, start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!})), heading, new AbortController().signal, block.direction);
+      const bidi = docxBidiText(text, styles.map(style => ({...style, start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!})), heading, new AbortController().signal, block.direction, block.paragraphFont);
       const graphicOnly = twipSpacing && styles.length > 0 && styles.every(style => style.image) && text === "\ufffc".repeat(styles.length);
       let textAscent = bidi?.textAscent ?? 0, textDescent = bidi?.textDescent ?? 0;
       if (!textAscent && styles.some(style => style.rotation || style.math)) for (const style of styles) {

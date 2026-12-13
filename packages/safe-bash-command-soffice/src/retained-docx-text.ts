@@ -1386,14 +1386,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const finishParagraph = async () => {
               const bytes = await storage.read(paragraphs.position + paragraph++ * 104, 104), view = new DataView(bytes.buffer, bytes.byteOffset, 104);
               lines.direction = bytes[81] ? "rtl" : "ltr";
-              lines.endParagraph(signal);
+              const paragraphFont = {size: Number((view.getBigUint64(72) >> 5n) & 2047n) / 2 || 11,
+                bold: Boolean(view.getBigUint64(72) & 2n), italic: Boolean(view.getBigUint64(72) & 4n),
+                fontFamily: docxFontFamilies[bytes[80]! - 1]};
+              lines.endParagraph(signal, paragraphFont);
               const before = view.getFloat64(0), after = view.getFloat64(8), line = view.getFloat64(16), rule = view.getFloat64(24);
               segmentNotes.push(...docxFootnoteParagraph(lines.lines.slice(firstLine),
                 line ? {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"} : undefined,
                 before ? (before - 1) / 20 : 0, after ? (after - 1) / 20 : 0, noteSeparatorHeight,
-                {size: Number((view.getBigUint64(72) >> 5n) & 2047n) / 2 || 11,
-                  bold: Boolean(view.getBigUint64(72) & 2n), italic: Boolean(view.getBigUint64(72) & 4n),
-                  fontFamily: docxFontFamilies[bytes[80]! - 1]}));
+                paragraphFont));
               if (paragraph * 104 < paragraphs.size) {
                 const bytes = await storage.read(paragraphs.position + paragraph * 104 + 32, 40);
                 const indentView = new DataView(bytes.buffer, bytes.byteOffset, 40);

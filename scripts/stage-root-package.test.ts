@@ -5,7 +5,7 @@ import { stageRootPackage } from "./stage-root-package.mjs";
 
 vi.mock("node:fs", async () => {
   const memory = await import("memfs");
-  return { default: { ...memory.fs, cpSync(source: string, target: string) {
+  return { ...memory.fs, default: { ...memory.fs, cpSync(source: string, target: string) {
     if (memory.fs.statSync(source).isFile()) memory.fs.copyFileSync(source, target);
     else memory.vol.fromJSON(Object.fromEntries(Object.entries(memory.vol.toJSON(source))
       .map(([filename, contents]) => [target + filename.slice(source.length), contents])));
@@ -65,6 +65,43 @@ it("resolves canonical peers once instead of installing an additional tarball de
     expect(published.peerDependencies).toEqual({ public: "2.0.0" });
   }
   expect(fs.existsSync("/stage/dist/node_modules/public")).toBe(false);
+});
+
+it.each(["@poe-code/safe-fs", "@poe-platform/safe-fs"])("migrates nested %s consumers to the canonical peer", async name => {
+  const nested = "node_modules/internal/node_modules/" + name;
+  const originalRuntime = `export { FsError } from "${name}/runtime-core";`;
+  const originalTypes = `export type FS = import("${name}/contracts").FuseFileSystem;`;
+  vol.fromJSON({
+    "/repo/package.json": JSON.stringify({ ...manifest,
+      dependencies: { ...manifest.dependencies, [name]: "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz" },
+      peerDependencies: { "@poe-platform/safe-fs": "1.0.43" } }),
+    "/repo/node_modules/internal/package.json": JSON.stringify({ name: "@private/internal", dependencies: { [name]: "1.0.0" } }),
+    "/repo/node_modules/internal/index.js": originalRuntime,
+    "/repo/node_modules/internal/index.d.ts": originalTypes,
+    ["/repo/" + nested + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.0" }),
+    ["/repo/" + nested + "/core.js"]: "export class FsError extends Error {}"
+  });
+  await stageRootPackage("/repo", "/stage", [
+    { ...dependencies[0], dependencies: { [name]: "1.0.0" }, to: [nested] },
+    { location: nested, path: "/repo/" + nested, dependencies: {}, to: [] },
+    dependencies[1]
+  ]);
+  expect(fs.existsSync("/stage/dist/" + nested)).toBe(false);
+  for (const filename of ["/stage/package.json", "/stage/dist/package.json"]) {
+    const published = JSON.parse(fs.readFileSync(filename, "utf8").toString());
+    expect(published.dependencies).not.toHaveProperty(name);
+    expect(published.dependencies).not.toHaveProperty("@poe-platform/safe-fs");
+    expect(published.peerDependencies).toEqual({ "@poe-platform/safe-fs": "1.0.43" });
+  }
+  expect(fs.readFileSync("/stage/dist/node_modules/internal/index.js", "utf8"))
+    .toBe('export { FsError } from "@poe-platform/safe-fs/core";');
+  expect(fs.readFileSync("/stage/dist/node_modules/internal/index.d.ts", "utf8"))
+    .toBe('export type FS = import("@poe-platform/safe-fs/contracts").FuseFileSystem;');
+  expect(JSON.parse(fs.readFileSync("/stage/dist/node_modules/internal/package.json", "utf8").toString()).dependencies)
+    .toEqual({ "@poe-platform/safe-fs": "1.0.43" });
+  expect(fs.readFileSync("/repo/node_modules/internal/index.js", "utf8")).toBe(originalRuntime);
+  expect(fs.readFileSync("/repo/node_modules/internal/index.d.ts", "utf8")).toBe(originalTypes);
+  expect(fs.existsSync("/repo/" + nested + "/core.js")).toBe(true);
 });
 
 it("stages a public root with one dependency tree shared by dist and workspace outputs", async () => {

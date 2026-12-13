@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { collectPackageFiles } from "../packages/package-lint/dist/bundle-policy.js";
+import { canonicalFs, collectPackageFiles, publicFsSpecifier } from "../packages/package-lint/dist/bundle-policy.js";
 import { bundledRuntimeNodes, finalizePublicPackage, publicBundledManifest } from "./finalize-public-package.mjs";
+import { externalizeBundledFilesystem } from "./manage-bundled-workspace-deps.mjs";
 
 function stagedTargets(target) {
   if (typeof target === "string") return "./dist/" + (target.startsWith("./") ? target.slice(2) : target);
@@ -20,9 +21,16 @@ export async function stageRootPackage(root, destination, dependencies) {
   // A tarball dependency alongside a canonical peer gives Bun two runtime
   // instances even at the same version. Consumers resolve these through peers.
   for (const name of Object.keys(runtime.peerDependencies ?? {})) delete runtime.dependencies?.[name];
+  const filesystemPeer = runtime.peerDependencies?.[canonicalFs.specifier];
+  if (filesystemPeer) for (const name of Object.keys(runtime.dependencies ?? {})) {
+    if (publicFsSpecifier(name)) delete runtime.dependencies[name];
+  }
   const external = new Set([
     ...Object.keys(runtime.dependencies ?? {}), ...Object.keys(runtime.peerDependencies ?? {})
   ].map(name => "node_modules/" + name));
+  if (filesystemPeer) for (const node of dependencies) {
+    if (publicFsSpecifier(node.location.split("node_modules/").at(-1))) external.add(node.location);
+  }
   dependencies = dependencies.filter(node => !external.has(node.location)).map(node => {
     const bundled = structuredClone(node);
     for (const field of ["dependencies", "optionalDependencies"]) {
@@ -68,5 +76,6 @@ export async function stageRootPackage(root, destination, dependencies) {
     bundleDependencies: manifest.bundleDependencies ?? manifest.bundledDependencies
   }, null, 2) + "\n");
   finalizePublicPackage(destination, stagedDependencies);
+  if (filesystemPeer) externalizeBundledFilesystem(path.join(destination, "dist"), filesystemPeer);
   fs.rmSync(path.join(destination, "node_modules"), { recursive: true, force: true });
 }

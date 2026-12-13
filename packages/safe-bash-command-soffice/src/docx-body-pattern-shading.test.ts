@@ -6,13 +6,15 @@ import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import {docxShading} from "./docx-shading.js";
-import samples from "./docx-body-percentage-colors.json" with {type: "json"};
+import percentages from "./docx-body-percentage-colors.json" with {type: "json"};
+import hatches from "./docx-body-hatch-colors.json" with {type: "json"};
 
 const encode = (text: string) => new TextEncoder().encode(text);
 // Pin authored black so this background matrix is independent of automatic contrast.
 function document(name: string) {
-  const [kind, palette] = name.split("-");
-  const shading = kind === "plain" ? "" : `<w:shd w:val="${kind}" w:fill="99CCFF" w:color="${palette === "auto" ? "auto" : "CC3300"}"/>`;
+  const [kind, palette, blend] = name.split("-");
+  const fill = blend === "blend" ? palette === "red" ? "A999AA" : "6688AA" : "99CCFF";
+  const shading = kind === "plain" ? "" : `<w:shd w:val="${kind}" w:fill="${fill}" w:color="${palette === "auto" ? "auto" : "CC3300"}"/>`;
   return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/><w:color w:val="000000"/>${shading}</w:rPr><w:t>Mix Ab12</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800"/></w:sectPr></w:body></w:document>`)});
 }
 function bounds(path: PdfEvaluatedPath) {
@@ -23,9 +25,10 @@ function bounds(path: PdfEvaluatedPath) {
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM, gitHead
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0: all 23 percentages with
-// CC3300/auto foreground and 99CCFF background, plus four controls.
+// CC3300/auto foreground and 99CCFF background, plus controls.
+// The twelve hatch/stripe names have the same measured blended backgrounds.
 for (const route of ["sync", "file", "async", "command"] as const)
-it(`matches body percentage run backgrounds and preserves glyphs (${route})`, async () => {
+it(`matches body percentage and hatch run backgrounds and preserves glyphs (${route})`, async () => {
   async function convert(name: string) {
     const input = document(name), original = input.slice(), files = new Map([["/doc.docx", input]]);
     const fs = createMemoryFuseFileSystem();
@@ -49,7 +52,10 @@ it(`matches body percentage run backgrounds and preserves glyphs (${route})`, as
   }
   const plain = await convert("plain"), clear = await convert("clear");
   assert.equal(plain.glyphs.map(glyph => glyph.unicode).join(""), "Mix Ab12");
-  for (const [name, rgb] of samples as [string, number[] | null][]) {
+  const samples = [...percentages, ...hatches] as [string, number[] | null][];
+  for (const [name, rgb] of samples) {
+    // The wrappers share these renderers; exercise the full matrix once per renderer.
+    if ((route === "async" || route === "command") && !["pct50-red", "horzStripe-red", "horzStripe-auto"].includes(name)) continue;
     const display = await convert(name);
     const fills = display.paths.filter(path => path.fillColor);
     assert.equal(fills.length, rgb ? 1 : 0, name);
@@ -66,8 +72,8 @@ it(`matches body percentage run backgrounds and preserves glyphs (${route})`, as
 
 for (const route of ["command", "file"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
-it(`keeps body percentage shading bounded and atomic on ${failure} (${route})`, async t => {
-  const input = document("pct50-red"), previous = encode("existing PDF"), backing = createMemoryFuseFileSystem(), controller = new AbortController();
+it(`keeps body hatch shading bounded and atomic on ${failure} (${route})`, async t => {
+  const input = document("horzStripe-red"), previous = encode("existing PDF"), backing = createMemoryFuseFileSystem(), controller = new AbortController();
   let largestRead = 0, largestWrite = 0, written = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "read", async function (this: PagedStorage, position: number, length: number) {

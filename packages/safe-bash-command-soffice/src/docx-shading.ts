@@ -10,9 +10,16 @@ const percentages = new Map([
   ["pct87", 875], ["pct90", 900], ["pct95", 950]
 ]);
 
-/** Clear uses the background, solid the foreground, and cell/run percentages blend both. */
+// LibreOffice renders these run patterns as a solid 333/1000 foreground blend.
+const hatches = new Set([
+  "horzStripe", "vertStripe", "reverseDiagStripe", "diagStripe", "horzCross", "diagCross",
+  "thinHorzStripe", "thinVertStripe", "thinReverseDiagStripe", "thinDiagStripe", "thinHorzCross", "thinDiagCross"
+]);
+
+/** Clear uses the background, solid the foreground, and supported patterns blend both. */
 export function docxShading(value: string | undefined, fill: string | undefined, color: string | undefined, themed: boolean, scope: "cell" | "paragraph" | "run", inherited?: string, tableFill?: string): string | undefined {
-  const weight = scope !== "paragraph" ? percentages.get(value ?? "") : undefined;
+  const weight = scope === "paragraph" ? undefined
+    : percentages.get(value ?? "") ?? (scope === "run" && hatches.has(value ?? "") ? 333 : undefined);
   if (scope === "run" && weight === undefined) {
     if (value !== undefined && !["clear", "solid", "nil"].includes(value)) return undefined;
     const paint = (value === "solid" ? color : fill) ?? "auto";

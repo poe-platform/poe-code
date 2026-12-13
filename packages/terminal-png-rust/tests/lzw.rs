@@ -22,7 +22,7 @@ fn output_limits_preserve_prefix_and_error_precedence() {
             vec![256, 65, 511],
             2,
             vec![42, 65],
-            Some("LZW output exceeds byte limit"),
+            Some("Invalid LZW code"),
         ),
         (
             vec![256, 65, 511],

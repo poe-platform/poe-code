@@ -732,7 +732,9 @@ pub(in super::super) fn rewrite(
                 let mut c = super::Cursor(&body);
                 let mut dict = c.value(0, &mut objects.tokens, true).ok_or(INVALID)?;
                 let raw = reader.stream(&dict, c).ok_or(INVALID)?;
-                let data = reader.decode(&dict, raw.into()).ok_or(INVALID)?;
+                let data = reader.decode(&dict, raw.into());
+                objects.decoded_byte_limit_exceeded |= reader.decoded_byte_limit_exceeded;
+                let data = data.ok_or(INVALID)?;
                 objects.remaining_bytes = reader.remaining_bytes;
                 let data = normalize_content(&data, &mut objects.tokens)?;
                 let mut normalized = Vec::new();
@@ -825,7 +827,9 @@ pub(in super::super) fn rewrite(
     }
     finish_classic(out, dense_rows, &trailer_entries, root.0, generate && !edits.normalize_content, limit, None)
     })();
-    if objects.tokens.exceeded { Err(super::TOKEN_LIMIT.into()) } else { result }
+    if objects.tokens.exceeded { Err(super::TOKEN_LIMIT.into()) }
+    else if objects.decoded_byte_limit_exceeded { Err(super::DECODED_BYTE_LIMIT.into()) }
+    else { result }
 }
 
 #[path = "pdf_qdf.rs"]

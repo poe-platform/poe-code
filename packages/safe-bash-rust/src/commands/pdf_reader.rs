@@ -198,6 +198,7 @@ fn uint(s: &[u8]) -> Option<usize> {
 }
 
 const TOKEN_LIMIT: &str = "PDF parser token limit exceeded";
+const DECODED_BYTE_LIMIT: &str = "PDF decoded byte limit exceeded";
 
 #[derive(Clone, Copy)]
 struct Tokens {
@@ -550,6 +551,7 @@ struct Objects<'a> {
     loading: BTreeSet<usize>,
     tokens: Tokens,
     remaining_bytes: usize,
+    decoded_byte_limit_exceeded: bool,
     preserve_hex: bool,
     decode_error: Option<String>,
     recovered_trailer: Option<Value<'a>>,
@@ -582,6 +584,7 @@ impl<'a> Objects<'a> {
             } else {
                 limits.max_input_bytes.min(limits.max_memory_bytes)
             },
+            decoded_byte_limit_exceeded: false,
             preserve_hex: false,
             decode_error: None,
             recovered_trailer: None,
@@ -1025,16 +1028,17 @@ pub(super) fn encryption_status(bytes: &[u8], password: &str) -> Result<bool, &'
 }
 
 fn index<'a>(bytes: &'a [u8], password: &str, qpdf: bool, limits: &crate::ShellLimits) -> Result<(Objects<'a>, Value<'a>), &'static str> {
-    if let Some((mut objects, trailer)) = strict_index(bytes, qpdf, limits) {
+    let mut objects = Objects::new(bytes, limits);
+    let trailer = strict_index(&mut objects, qpdf);
+    if objects.decoded_byte_limit_exceeded { return Err(DECODED_BYTE_LIMIT); }
+    if let Some(trailer) = trailer {
         objects.qpdf = qpdf;
         objects.authenticate(&trailer, password)?;
         objects.offset_repair = OffsetRepair::OnError;
         let root = trailer.get(b"Root").and_then(Value::reference);
-        if let Some(catalog) = root
-            .and_then(|id| objects.object(id))
-            .map(|(value, _)| value)
-            && matches!(catalog, Value::Dict(_))
-        {
+        let catalog = root.and_then(|id| objects.object(id)).map(|(value, _)| value);
+        if objects.decoded_byte_limit_exceeded { return Err(DECODED_BYTE_LIMIT); }
+        if matches!(catalog, Some(Value::Dict(_))) {
             return Ok((objects, trailer));
         }
         if root.is_some() || qpdf {
@@ -1047,13 +1051,16 @@ fn index<'a>(bytes: &'a [u8], password: &str, qpdf: bool, limits: &crate::ShellL
         .and_then(Value::reference)
         .ok_or(NO_CATALOG)?;
     if qpdf && !matches!(objects.object(root), Some((Value::Dict(_), _))) {
-        return Err(NO_ROOT);
+        return Err(if objects.decoded_byte_limit_exceeded { DECODED_BYTE_LIMIT } else { NO_ROOT });
     }
     Ok((objects, trailer))
 }
 
 fn unauthenticated_index(bytes: &[u8]) -> Result<(Objects<'_>, Value<'_>), &'static str> {
-    if let Some((mut objects, trailer)) = strict_index(bytes, true, &Default::default()) {
+    let mut objects = Objects::new(bytes, &Default::default());
+    let trailer = strict_index(&mut objects, true);
+    if objects.decoded_byte_limit_exceeded { return Err(DECODED_BYTE_LIMIT); }
+    if let Some(trailer) = trailer {
         objects.qpdf = true;
         objects.offset_repair = OffsetRepair::OnError;
         Ok((objects, trailer))
@@ -1210,13 +1217,13 @@ pub(super) fn recovery_warnings(bytes: &[u8], password: &str, input: &str, inspe
     warnings
 }
 
-fn strict_index<'a>(bytes: &'a [u8], qpdf: bool, limits: &crate::ShellLimits) -> Option<(Objects<'a>, Value<'a>)> {
+fn strict_index<'a>(objects: &mut Objects<'a>, qpdf: bool) -> Option<Value<'a>> {
+    let bytes = objects.bytes;
     // PDF offsets start at the header, even when the file has a leading prefix.
     let header = bytes[..bytes.len().min(1024)]
         .windows(5)
         .position(|w| w == b"%PDF-")?;
     let mut offset = last_xref(bytes)?.checked_add(header)?;
-    let mut objects = Objects::new(bytes, limits);
     // Keep the first traversal position for inspection, but the last row
     // in that revision determines the object's generation, offset or deletion.
     let mut rows = BTreeMap::new();
@@ -1291,7 +1298,7 @@ fn strict_index<'a>(bytes: &'a [u8], qpdf: bool, limits: &crate::ShellLimits) ->
             *offset = offset.checked_add(header)?;
         }
     }
-    Some((objects, trailer))
+    Some(trailer)
 }
 
 #[path = "pdf_metadata.rs"]
@@ -1560,7 +1567,8 @@ mod tests {
             include_bytes!("../../../pdf-ast/src/fixtures/qpdf-prefixed-unindexed.pdf").as_slice(),
             include_bytes!("../../../pdf-ast/src/fixtures/qpdf-prefixed-linearized.pdf").as_slice(),
         ] {
-            let (mut objects, trailer) = strict_index(bytes, false, &Default::default()).expect("header-relative xref");
+            let mut objects = Objects::new(bytes, &Default::default());
+            let trailer = strict_index(&mut objects, false).expect("header-relative xref");
             let expected = read(&bytes[14..], "").unwrap().0;
             let actual = read_pages(bytes, &mut objects, trailer).unwrap();
             assert_eq!(actual.pages.len(), 1);

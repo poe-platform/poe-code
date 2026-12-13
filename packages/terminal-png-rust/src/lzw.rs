@@ -119,7 +119,7 @@ pub async fn decode_async(
         out.extend_from_slice(&buffer[..step.written]);
         match step.status {
             Status::End => return Ok(()),
-            Status::Invalid | Status::Output if out.len() >= limit => {
+            Status::Output if out.len() >= limit => {
                 return Err("LZW output exceeds byte limit");
             }
             Status::Invalid => return Err("Invalid LZW code"),

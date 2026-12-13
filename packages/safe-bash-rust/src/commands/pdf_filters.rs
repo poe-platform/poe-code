@@ -74,7 +74,9 @@ impl<'a> Objects<'a> {
                                 None => 1.,
                             };
                             let mut out = Vec::new();
-                            decode_lzw(&bytes, early, limit, &mut out).ok()?;
+                            decode_lzw(&bytes, early, limit, &mut out).inspect_err(|error| {
+                                self.decoded_byte_limit_exceeded |= *error == "LZW output exceeds byte limit";
+                            }).ok()?;
                             out
                         } else {
                             if self.qpdf {
@@ -94,7 +96,9 @@ impl<'a> Objects<'a> {
                                     return None;
                                 }
                             }
-                            flate(&bytes, limit)?
+                            flate(&bytes, limit).inspect_err(|error| {
+                                self.decoded_byte_limit_exceeded |= error == "inflated data exceeds input limit";
+                            }).ok()?
                         };
                         if let Some(parms) = &parms {
                             let inflated = data.len();
@@ -103,19 +107,14 @@ impl<'a> Objects<'a> {
                         }
                         data
                     }
-                    b"ASCIIHexDecode" | b"AHx" => match byte_filter(&bytes, PdfFilterFormat::Hex, limit) {
-                        Ok(data) => data,
-                        Err((CodecStatus::InvalidHex, position)) => {
-                            let invalid = *bytes.get(position.checked_sub(1)?)?;
-                            self.decode_error = Some(format!("character out of range during base Hex decode: {}", String::from_utf8_lossy(&[invalid])));
-                            return None;
-                        }
-                        Err(_) => return None,
-                    },
-                    b"ASCII85Decode" | b"A85" => byte_filter(&bytes, PdfFilterFormat::Ascii85, limit).ok()?,
-                    b"RunLengthDecode" | b"RL" => {
+                    b"ASCIIHexDecode" | b"AHx" | b"ASCII85Decode" | b"A85" | b"RunLengthDecode" | b"RL" => {
+                        let format = match name {
+                            b"ASCIIHexDecode" | b"AHx" => PdfFilterFormat::Hex,
+                            b"ASCII85Decode" | b"A85" => PdfFilterFormat::Ascii85,
+                            _ => PdfFilterFormat::RunLength,
+                        };
                         let mut data = bytes.as_ref();
-                        if self.qpdf {
+                        if self.qpdf && matches!(format, PdfFilterFormat::RunLength) {
                             let mut at = 0;
                             while let Some(&control) = data.get(at) {
                                 if control == 128 { break; }
@@ -126,18 +125,35 @@ impl<'a> Objects<'a> {
                                 at += if control < 128 { control as usize + 2 } else { 2 };
                             }
                         }
-                        byte_filter(data, PdfFilterFormat::RunLength, limit).ok()?
+                        match byte_filter(data, format, limit) {
+                            Ok(data) => data,
+                            Err((CodecStatus::InvalidHex, position)) => {
+                                let invalid = *bytes.get(position.checked_sub(1)?)?;
+                                self.decode_error = Some(format!("character out of range during base Hex decode: {}", String::from_utf8_lossy(&[invalid])));
+                                return None;
+                            }
+                            Err((status, _)) => {
+                                self.decoded_byte_limit_exceeded |= status == CodecStatus::Output;
+                                return None;
+                            }
+                        }
                     }
                     b"DCTDecode" | b"DCT" | b"JPXDecode" | b"JBIG2Decode" | b"Crypt" => continue,
                     b"Identity" if !self.qpdf => continue,
                     _ => return None,
                 };
-                self.remaining_bytes = self.remaining_bytes.checked_sub(decoded.len())?;
+                self.remaining_bytes = self.remaining_bytes.checked_sub(decoded.len()).or_else(|| {
+                    self.decoded_byte_limit_exceeded = true;
+                    None
+                })?;
                 bytes = Cow::Owned(decoded);
             }
         }
         if matches!(bytes, Cow::Borrowed(_)) {
-            self.remaining_bytes = self.remaining_bytes.checked_sub(bytes.len())?;
+            self.remaining_bytes = self.remaining_bytes.checked_sub(bytes.len()).or_else(|| {
+                self.decoded_byte_limit_exceeded = true;
+                None
+            })?;
         }
         Some(bytes)
     }
@@ -170,12 +186,16 @@ impl<'a> Objects<'a> {
         let width = row_bits.div_ceil(8);
         let stride = (colors * bits).div_ceil(8);
         if width > limit {
+            self.decoded_byte_limit_exceeded = true;
             return None;
         }
         if predictor == 2 {
             if self.qpdf {
                 let padded = data.len().div_ceil(width).checked_mul(width)?;
-                if padded > limit { return None; }
+                if padded > limit {
+                    self.decoded_byte_limit_exceeded = true;
+                    return None;
+                }
                 data.resize(padded, 0);
             } else {
                 data.truncate(data.len() / width * width);
@@ -242,22 +262,23 @@ impl<'a> Objects<'a> {
     }
 }
 
-pub(super) fn flate(bytes: &[u8], limit: usize) -> Option<Vec<u8>> {
+fn flate(bytes: &[u8], limit: usize) -> Result<Vec<u8>, String> {
+    let invalid = "invalid Flate stream";
     if bytes.starts_with(&[31, 139]) {
-        return gzip_decompress_bounded(bytes, limit).ok();
+        return gzip_decompress_bounded(bytes, limit);
     }
     if let [cmf, flags, payload @ ..] = bytes
         && cmf & 15 == 8
         && u16::from_be_bytes([*cmf, *flags]) % 31 == 0
     {
         if flags & 32 != 0 {
-            return None;
+            return Err(invalid.into());
         }
-        let (decoded, consumed) = inflate_raw_bounded(payload, limit).ok()?;
-        return (payload.get(consumed..consumed + 4)? == adler32(&decoded, 1).to_be_bytes())
-            .then_some(decoded);
+        let (decoded, consumed) = inflate_raw_bounded(payload, limit)?;
+        return (payload.get(consumed..consumed + 4).ok_or(invalid)? == adler32(&decoded, 1).to_be_bytes())
+            .then_some(decoded).ok_or_else(|| invalid.into());
     }
-    Some(inflate_raw_bounded(bytes, limit).ok()?.0)
+    Ok(inflate_raw_bounded(bytes, limit)?.0)
 }
 
 fn byte_filter(bytes: &[u8], format: PdfFilterFormat, limit: usize) -> Result<Vec<u8>, (CodecStatus, usize)> {

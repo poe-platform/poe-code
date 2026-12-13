@@ -229,6 +229,7 @@ pub(super) fn recover<'a>(
     let Value::Dict(mut trailer) = trailer else { return Err(INVALID); };
     for container in packed {
         let Some(stream) = objects.object_stream(container) else {
+            if objects.decoded_byte_limit_exceeded { return Err(super::DECODED_BYTE_LIMIT); }
             continue;
         };
         for (ordinal, &(n, _)) in stream.members.iter().enumerate() {

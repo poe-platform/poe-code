@@ -101,6 +101,64 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     expressions.set(cell, root);
     if (work - checkpoint >= WORK_QUANTUM) { checkpoint = work; yield; }
   }
+  type Calculation = Generator<CalculationRequest, Value, Value>;
+  interface CalculationRequest { steps: Calculation; depth: number }
+  interface EvaluationResult { value?: Value; end: number }
+  let replay: { results: EvaluationResult[]; cursor: number };
+  let suspended: { request: CalculationRequest; result: EvaluationResult } | undefined;
+
+  // Function hosts are synchronous. Suspend at an actual cell read, retaining
+  // completed expression calls so retrying a parent does not repeat RAND, host
+  // callbacks, or earlier reads (including circular-reference seed values).
+  function remember(run: () => Value): Value {
+    const index = replay.cursor++;
+    const result = replay.results[index] ??= { end: replay.cursor };
+    if (result.value !== undefined) { replay.cursor = result.end; return result.value; }
+    const value = run();
+    result.value = value; result.end = replay.cursor;
+    return value;
+  }
+  function suspend(steps: Calculation): Value {
+    return remember(() => {
+      const result = replay.results[replay.cursor - 1]!;
+      suspended = { request: { steps, depth }, result };
+      throw suspended;
+    });
+  }
+  function* evaluateSteps(run: () => Value): Calculation {
+    const results: EvaluationResult[] = [];
+    while (true) {
+      const previous = replay;
+      replay = { results, cursor: 0 };
+      let waiting: NonNullable<typeof suspended>;
+      try { return run(); }
+      catch (cause) {
+        if (!suspended || cause !== suspended) throw cause;
+        waiting = suspended; suspended = undefined;
+      } finally { replay = previous; }
+      waiting.result.value = yield waiting.request;
+    }
+  }
+  function* calculateSteps(cell: Cell, sheet: Sheet): Generator<void> {
+    const stack = [{ steps: calculate(cell, sheet), depth: 0, value: blank as Value }];
+    try {
+      while (stack.length) {
+        context.signal.throwIfAborted();
+        const frame = stack[stack.length - 1]!;
+        depth = frame.depth;
+        const next = frame.steps.next(frame.value);
+        if (next.done) {
+          stack.pop();
+          if (stack.length) stack[stack.length - 1]!.value = next.value;
+        } else stack.push({ ...next.value, value: blank });
+        if (work - checkpoint >= WORK_QUANTUM) { checkpoint = work; yield; }
+      }
+    } finally {
+      // Closing on cancellation must unwind TABLE substitutions and visiting cells.
+      for (let index = stack.length - 1; index >= 0; index--) stack[index]!.steps.return(blank);
+      depth = 0;
+    }
+  }
   function read(sheet: Sheet, row: number, column: number, rowOffset = 0): CellValue {
     tick(); const cell = indexes.get(sheet)?.get(`${row}:${column}`);
     if (rowOffset && cell?.formula) {
@@ -112,7 +170,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
       const output = group ? matrix(value) : undefined;
       return output ? output.rows[output.rows.length === 1 ? 0 : row - source.row]?.[(output.rows[0]?.length ?? 0) === 1 ? 0 : column - source.column] ?? error("#N/A") : scalar(value, position);
     }
-    const value = cell ? calculate(cell, sheet) : blank;
+    const value = cell ? suspend(calculate(cell, sheet)) as CellValue : blank;
     return typeof options === "object" && options.ignoreReferenceLineBreaks && !cell?.formula && !cell?.cachedResult && value.kind === "string"
       ? { ...value, value: value.value.replaceAll("\n", "") } : value;
   }
@@ -196,17 +254,28 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
   function matrix(value: Value): Matrix {
     if (value.kind === "matrix") return value;
     if (value.kind !== "range") return { kind: "matrix", rows: [[value.kind === "set" ? error("#VALUE!") : value]] };
+    return suspend(rangeMatrix(value)) as Matrix;
+  }
+  function* rangeMatrix(value: Reference): Calculation {
     const area = value.sheets.length * (value.lastRow - value.firstRow + 1) * (value.lastColumn - value.firstColumn + 1);
     if (area > context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation range limit exceeded");
     const rows: CellValue[][] = [];
     for (const sheet of value.sheets) for (let row = value.firstRow; row <= value.lastRow; row++) {
       const values: CellValue[] = [];
-      for (let column = value.firstColumn; column <= value.lastColumn; column++) values.push(read(sheet, row, column));
+      for (let column = value.firstColumn; column <= value.lastColumn; column++) {
+        values.push((yield { steps: evaluateSteps(() => read(sheet, row, column)), depth }) as CellValue);
+      }
       rows.push(values);
     }
     return { kind: "matrix", rows };
   }
   function* storedRangeValues(value: Reference, onPosition?: (offset: number) => void): IterableIterator<CellValue> {
+    for (const { sheet, row, column, offset } of storedRangePositions(value)) {
+      onPosition?.(offset);
+      yield read(sheet, row, column);
+    }
+  }
+  function* storedRangePositions(value: Reference): IterableIterator<{ sheet: Sheet; row: number; column: number; offset: number }> {
     const width = value.lastColumn - value.firstColumn + 1;
     const area = (value.lastRow - value.firstRow + 1) * width;
     for (const [sheetIndex, sheet] of value.sheets.entries()) {
@@ -216,8 +285,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         for (let row = value.firstRow; row <= value.lastRow; row++) for (let column = value.firstColumn; column <= value.lastColumn; column++) {
           tick();
           if (index.has(`${row}:${column}`)) {
-            onPosition?.(sheetIndex * area + (row - value.firstRow) * width + column - value.firstColumn);
-            yield read(sheet, row, column);
+            yield { sheet, row, column, offset: sheetIndex * area + (row - value.firstRow) * width + column - value.firstColumn };
           }
         }
       } else {
@@ -229,8 +297,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         }
         cells.sort((a, b) => { tick(); return a.row - b.row || a.column - b.column; });
         for (const cell of cells) {
-          onPosition?.(sheetIndex * area + (cell.row - value.firstRow) * width + cell.column - value.firstColumn);
-          yield read(sheet, cell.row, cell.column);
+          yield { sheet, row: cell.row, column: cell.column, offset: sheetIndex * area + (cell.row - value.firstRow) * width + cell.column - value.firstColumn };
         }
       }
     }
@@ -257,6 +324,9 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     return { kind: "matrix", rows: Array.from({ length: rows }, (_, r) => Array.from({ length: columns }, (_, c) => { tick(); return apply(at(x, r, c), at(y, r, c)); })) };
   }
   function evaluate(node: FormulaNode, position: ParsePosition, array = false, names = new Set<object>(), wantReference = true, aggregate = false, locals?: ReadonlyMap<string, Value>): Value {
+    return remember(() => evaluateExpression(node, position, array, names, wantReference, aggregate, locals));
+  }
+  function evaluateExpression(node: FormulaNode, position: ParsePosition, array: boolean, names: Set<object>, wantReference: boolean, aggregate: boolean, locals?: ReadonlyMap<string, Value>): Value {
     tick();
     if (++depth > (context.limits.formulaDependencyDepth ?? Infinity)) { depth--; throw new SsconvertError("resource-limit", "ssconvert formula dependency depth limit exceeded"); }
     try {
@@ -605,38 +675,9 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         const branch = yes ? 1 : 2, child = node.args[branch];
         return child === undefined ? { kind: "boolean", value: yes } : child.kind === "omitted" ? numericResult(0) : evaluate(child, position, array, names, wantReference, undefined, locals);
       }
-      if (node.name === "SUM" || node.name === "PRODUCT") {
-        const values: number[] = [];
-        let failure: CellValue | undefined;
-        const collect = (v: Value) => {
-          if (v.kind === "set") { for (const child of v.values) collect(child); return; }
-          if (v.kind === "string" || v.kind === "boolean") {
-            const number = numeric(v);
-            if (number === undefined) { failure ??= error("#VALUE!"); return; }
-            v = numericResult(number);
-          }
-          if (v.kind === "range" && (v.lastRow - v.firstRow + 1) * (v.lastColumn - v.firstColumn + 1) * v.sheets.length >
-            v.sheets.reduce((count, sheet) => count + indexes.get(sheet)!.size, 0)) {
-            // Evaluate the entire range before propagating its first error.
-            let failed = false;
-            for (const item of storedRangeValues(v)) {
-              if (failed) continue;
-              if (item.kind === "error") { failure ??= item; failed = true; }
-              else if (item.kind === "number") values.push(item.value);
-            }
-            return;
-          }
-          for (const row of matrix(v).rows) for (const item of row) { tick(); if (item.kind === "error") { failure ??= item; return; } if (item.kind === "number") values.push(item.value); }
-        };
-        for (const arg of node.args) {
-          collect(evaluate(arg, position, array, names, true, true, locals));
-          if (failure) return failure;
-        }
-        if (node.name === "SUM") return numericResult(sum(values, tick));
-        return numericResult(product(values));
-      }
+      if (node.name === "SUM" || node.name === "PRODUCT") return suspend(aggregateValues(node, position, array, names, locals));
       if (node.name === "GNUMERIC_VERSION") return node.args.length ? error("#N/A") : { kind: "string", value: "1.12.61" };
-      if (node.name === "TABLE") return table(node.args, position, array);
+      if (node.name === "TABLE") return suspend(table(node.args, position, array));
       if (node.name === "RAND") {
         if (node.args.length) return error("#N/A");
         if (node.name === "RAND") {
@@ -696,7 +737,49 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
       throw new SsconvertError("unsupported-feature", `Unsupported ssconvert feature: formula function ${node.name}`);
     } finally { depth--; }
   }
-  function table(args: readonly FormulaNode[], position: ParsePosition, array: boolean): Value {
+  function* aggregateValues(node: Extract<FormulaNode, { kind: "call" }>, position: ParsePosition, array: boolean, names: Set<object>, locals?: ReadonlyMap<string, Value>): Calculation {
+    const values: number[] = [];
+    let failure: CellValue | undefined;
+    for (const arg of node.args) {
+      const pending = [yield { steps: evaluateSteps(() => evaluate(arg, position, array, names, true, true, locals)), depth }];
+      while (pending.length) {
+        let value = pending.pop()!;
+        if (value.kind === "set") {
+          for (let index = value.values.length - 1; index >= 0; index--) pending.push(value.values[index]!);
+          continue;
+        }
+        if (value.kind === "string" || value.kind === "boolean") {
+          const number = numeric(value);
+          if (number === undefined) { failure ??= error("#VALUE!"); continue; }
+          value = numericResult(number);
+        }
+        if (value.kind === "range" && (value.lastRow - value.firstRow + 1) * (value.lastColumn - value.firstColumn + 1) * value.sheets.length >
+          value.sheets.reduce((count, sheet) => count + indexes.get(sheet)!.size, 0)) {
+          // Evaluate the entire sparse range before propagating its first error.
+          let failed = false;
+          for (const { sheet, row, column } of storedRangePositions(value)) {
+            const item = (yield { steps: evaluateSteps(() => read(sheet, row, column)), depth }) as CellValue;
+            if (failed) continue;
+            if (item.kind === "error") { failure ??= item; failed = true; }
+            else if (item.kind === "number") values.push(item.value);
+          }
+          continue;
+        }
+        const input = value;
+        const output = (yield { steps: evaluateSteps(() => matrix(input)), depth }) as Matrix;
+        let failed = false;
+        for (const row of output.rows) for (const item of row) {
+          if (failed) continue;
+          tick();
+          if (item.kind === "error") { failure ??= item; failed = true; }
+          else if (item.kind === "number") values.push(item.value);
+        }
+      }
+      if (failure) return failure;
+    }
+    return numericResult(node.name === "SUM" ? sum(values, tick) : product(values));
+  }
+  function* table(args: readonly FormulaNode[], position: ParsePosition, array: boolean): Calculation {
     const sheet = book.sheets.find(s => s.id === position.sheet);
     const group = sheet?.formulaGroups?.find(g => g.kind === "array" && g.range.startRow === position.row && g.range.startColumn === position.column);
     if (!sheet || !group || !array || args.length !== 2 || position.row < 1 || position.column < 1) return error("#REF!");
@@ -755,15 +838,15 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         tick();
         if (!indexes.get(sheet)!.has(`${position.row - 1}:${column}`)) continue;
         restoreInputs();
-        const x = read(sheet, position.row - 1, column);
+        const x = (yield { steps: evaluateSteps(() => read(sheet, position.row - 1, column)), depth }) as CellValue;
         for (let row = group.range.endRow; row >= group.range.startRow; row--) {
           tick();
           if (!indexes.get(sheet)!.has(`${row}:${position.column - 1}`)) continue;
           restoreInputs();
           if (inputs[0]) substitute(inputs[0], x);
-          const y = read(sheet, row, position.column - 1);
+          const y = (yield { steps: evaluateSteps(() => read(sheet, row, position.column - 1)), depth }) as CellValue;
           if (inputs[1]) substitute(inputs[1], y);
-          const result = inputs[0] && inputs[1] ? read(sheet, position.row - 1, position.column - 1) : inputs[1] ? read(sheet, position.row - 1, column) : y;
+          const result = (yield { steps: evaluateSteps(() => inputs[0] && inputs[1] ? read(sheet, position.row - 1, position.column - 1) : inputs[1] ? read(sheet, position.row - 1, column) : y), depth }) as CellValue;
           rows[row - position.row]![column - position.column] = result;
         }
       }
@@ -781,7 +864,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     return book.fullPrecision === false && value.kind === "number" && format
       ? { ...value, value: precisionAsDisplayed(value.value, format, { book, context, tick }) } : value;
   }
-  function calculate(cell: Cell, sheet: Sheet): CellValue {
+  function* calculate(cell: Cell, sheet: Sheet): Calculation {
     tick();
     const cached = results.get(cell); if (cached) return cached;
     if (cleared.has(cell)) return currentValues.get(cell) ?? cell.cachedResult ?? cell.value;
@@ -816,9 +899,12 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         tick();
         const key = `${sheet.id}:${group?.id ?? ""}`;
         let value = group ? matrices.get(key) : undefined;
-        if (!value) { onEvaluate?.(position); value = evaluate(node, position, Boolean(group)); if (group) matrices.set(key, value); }
-        const output = group ? matrix(value) : undefined;
-        const next = output ? output.rows[output.rows.length === 1 ? 0 : cell.row - position.row]?.[(output.rows[0]?.length ?? 0) === 1 ? 0 : cell.column - position.column] ?? error("#N/A") : scalar(value, position);
+        if (!value) { onEvaluate?.(position); value = yield { steps: evaluateSteps(() => evaluate(node, position, Boolean(group))), depth }; if (group) matrices.set(key, value); }
+        const evaluated = value;
+        const next = (yield { steps: evaluateSteps(() => {
+          const output = group ? matrix(evaluated) : undefined;
+          return output ? output.rows[output.rows.length === 1 ? 0 : cell.row - position.row]?.[(output.rows[0]?.length ?? 0) === 1 ? 0 : cell.column - position.column] ?? error("#N/A") : scalar(evaluated, position);
+        }), depth }) as CellValue;
         const nonempty = displayedPrecision(cell, next.kind === "blank" && (value.kind === "range" || !functionEmptyValues.has(next) && !functionEmptyValues.has(value)) ? numericResult(0) : next);
         if (iterationRoot !== cell) { result = nonempty; break; }
         const tolerance = book.iteration!.tolerance;
@@ -863,11 +949,10 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
       tick();
       const sheet = book.sheets.find(sheet => sheet.id === target.sheet);
       const cell = sheet && indexes.get(sheet)?.get(`${target.row}:${target.column}`);
-      if (cell && sheet) calculate(cell, sheet);
+      if (cell && sheet) yield* calculateSteps(cell, sheet);
     }
   } else for (const sheet of book.sheets) for (const cell of sheet.cells) {
-    calculate(cell, sheet);
-    if (work - checkpoint >= WORK_QUANTUM) { checkpoint = work; yield; }
+    yield* calculateSteps(cell, sheet);
   }
   const dependencies = [...book.dependencies ?? []].filter(dependency => !dependency.dynamic || !book.sheets.some(sheet => sheet.id === dependency.dependent.sheet && sheet.cells.some(cell =>
     results.has(cell) && pending.has(cell) && cell.row >= dependency.dependent.startRow && cell.row <= dependency.dependent.endRow && cell.column >= dependency.dependent.startColumn && cell.column <= dependency.dependent.endColumn)));

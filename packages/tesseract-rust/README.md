@@ -21,6 +21,8 @@ node packages/tesseract-rust/dist/ocrmypdf-cli.js scan.pdf searchable.pdf --side
 | `ocrmypdf --skip-text INPUT.pdf OUTPUT.pdf` | Preserve pages that already contain text |
 
 `tesseract` accepts `stdin`/`-` as input and `stdout`/`-` as output.
+Multipage TIFFs are recognized in source order: TXT separates pages with form feeds,
+TSV has one header and numbered pages, and hOCR retains each page and its coordinates.
 `ocrmypdf` uses `-` for either stream. Run each command with `--help` for options.
 The PDF pipeline supports sidecar text, minimum-resolution `--oversample DPI`,
 `--deskew`, `--force-ocr`, and optimization levels 0–3.
@@ -51,6 +53,9 @@ await writeFile('searchable.pdf', searchable.pdf);
 Defaults bound input/model bytes to 64 MiB each, decoded pixels to 40 million,
 output to 16 MiB, and processing to 30 seconds. Override these with `limits`:
 `maxInputBytes`, `maxModelBytes`, `maxPixels`, `maxOutputBytes`, `timeoutMs`.
+For TIFFs, pixels, output bytes, and processing time are cumulative across the
+whole document. A failed or cancelled page rejects the entire result. The JavaScript
+result's `width`, `height`, and `confidence` describe the first page.
 Cancellation is cooperative; native decoding and PDF parsing cannot be forcibly
 interrupted. These limits are not an OS memory or process isolation boundary.
 

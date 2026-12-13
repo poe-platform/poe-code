@@ -1,7 +1,8 @@
 //! Optional Rust OCR engine. Models and images enter as bytes; no host file or network access.
-use image::ImageReader;
+use image::{ImageFormat, ImageReader};
 use kreuzberg_tesseract::{TessPageSegMode, TesseractAPI};
 use std::{
+    borrow::Cow,
     ffi::{CString, c_void},
     io::Cursor,
     sync::atomic::{AtomicBool, Ordering},
@@ -84,44 +85,11 @@ fn prepare(
 ) -> Result<(TesseractAPI, u32, u32, Instant), String> {
     validate_options(options)?;
     let started = Instant::now();
-    let limits = options.limits;
-    if bytes.len() > limits.max_input_bytes {
+    if bytes.len() > options.limits.max_input_bytes {
         return Err("OCR input byte limit exceeded".into());
     }
-    let language = options.model.language;
-    let image_error = |error: image::ImageError| format!("Invalid OCR image: {error}");
-    let reader = || {
-        ImageReader::new(Cursor::new(bytes))
-            .with_guessed_format()
-            .map_err(|e| e.to_string())
-    };
-    let (width, height) = reader()?.into_dimensions().map_err(image_error)?;
-    let pixels = u64::from(width) * u64::from(height);
-    if pixels == 0
-        || pixels > limits.max_pixels as u64
-        || width > i32::MAX as u32 / 3
-        || height > i32::MAX as u32
-    {
-        return Err("OCR pixel limit exceeded".into());
-    }
-    let mut decoder = reader()?;
-    let mut decode_limits = image::Limits::default();
-    decode_limits.max_alloc = Some((limits.max_pixels as u64).saturating_mul(8));
-    decode_limits.max_image_width = Some(width);
-    decode_limits.max_image_height = Some(height);
-    decoder.limits(decode_limits);
-    let mut rgba = decoder.decode().map_err(image_error)?.to_rgba8();
-    // Composite transparency onto white so transparent document backgrounds remain readable.
-    for pixel in rgba.pixels_mut() {
-        let alpha = u32::from(pixel[3]);
-        for channel in &mut pixel.0[..3] {
-            *channel = ((u32::from(*channel) * alpha + 255 * (255 - alpha) + 127) / 255) as u8;
-        }
-        pixel[3] = 255;
-    }
-    let rgb = image::DynamicImage::ImageRgba8(rgba).into_rgb8();
-    remaining_time(options, started)?;
     let engine = TesseractAPI::new().map_err(|e| e.to_string())?;
+    let language = options.model.language;
     let language_name = CString::new(language).map_err(|e| e.to_string())?;
     let handle = engine
         .handle
@@ -143,64 +111,142 @@ fn prepare(
     engine
         .set_page_seg_mode(TessPageSegMode::from_int(options.psm as i32))
         .map_err(|e| e.to_string())?;
+    let mut pixels_left = options.limits.max_pixels;
+    let (width, height) = set_image(&engine, bytes, options, &mut pixels_left)?;
+    remaining_time(options, started)?;
+    Ok((engine, width, height, started))
+}
+
+fn set_image(
+    engine: &TesseractAPI,
+    bytes: &[u8],
+    options: &Options<'_>,
+    pixels_left: &mut usize,
+) -> Result<(u32, u32), String> {
+    let limits = options.limits;
+    let image_error = |error: image::ImageError| format!("Invalid OCR image: {error}");
+    let reader = || {
+        ImageReader::new(Cursor::new(bytes))
+            .with_guessed_format()
+            .map_err(|e| e.to_string())
+    };
+    let (width, height) = reader()?.into_dimensions().map_err(image_error)?;
+    let pixels = u64::from(width) * u64::from(height);
+    if pixels == 0
+        || pixels > *pixels_left as u64
+        || width > i32::MAX as u32 / 3
+        || height > i32::MAX as u32
+    {
+        return Err("OCR pixel limit exceeded".into());
+    }
+    *pixels_left -= pixels as usize;
+    let mut decoder = reader()?;
+    let mut decode_limits = image::Limits::default();
+    decode_limits.max_alloc = Some((limits.max_pixels as u64).saturating_mul(8));
+    decode_limits.max_image_width = Some(width);
+    decode_limits.max_image_height = Some(height);
+    decoder.limits(decode_limits);
+    let mut rgba = decoder.decode().map_err(image_error)?.to_rgba8();
+    // Composite transparency onto white so transparent document backgrounds remain readable.
+    for pixel in rgba.pixels_mut() {
+        let alpha = u32::from(pixel[3]);
+        for channel in &mut pixel.0[..3] {
+            *channel = ((u32::from(*channel) * alpha + 255 * (255 - alpha) + 127) / 255) as u8;
+        }
+        pixel[3] = 255;
+    }
+    let rgb = image::DynamicImage::ImageRgba8(rgba).into_rgb8();
     engine
         .set_image(
             rgb.as_raw(),
-            width as i32,
-            height as i32,
+            rgb.width() as i32,
+            rgb.height() as i32,
             3,
-            width as i32 * 3,
+            rgb.width() as i32 * 3,
         )
         .map_err(|e| e.to_string())?;
     engine
         .set_source_resolution(options.dpi as i32)
         .map_err(|e| e.to_string())?;
-    Ok((engine, width, height, started))
+    Ok((rgb.width(), rgb.height()))
 }
 
 pub fn recognize(bytes: &[u8], options: &Options<'_>) -> Result<Recognition, String> {
     let (engine, width, height, started) = prepare(bytes, options)?;
-    let monitor = Monitor::new(options, remaining_time(options, started)?)?;
-    let handle = engine
-        .handle
-        .lock()
-        .map_err(|_| "OCR engine lock poisoned")?;
-    // The engine and monitor live through this synchronous call; the borrowed cancellation flag
-    // remains valid until recognition returns. Tesseract calls the callback only during recognition.
-    let status = unsafe { TessBaseAPIRecognize(*handle, monitor.0) };
-    drop(handle);
-    if options
-        .cancellation
-        .is_some_and(|c| c.load(Ordering::Relaxed))
-    {
-        return Err("OCR cancelled".into());
-    }
-    if status != 0 {
-        return Err("OCR recognition failed or exceeded its deadline".into());
-    }
-    let text = engine.get_utf8_text().map_err(|e| e.to_string())?;
-    let tsv = format!(
-        "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n{}",
-        engine.get_tsv_text(0).map_err(|e| e.to_string())?
-    );
-    let hocr = engine.get_hocr_text(0).map_err(|e| e.to_string())?;
-    remaining_time(options, started)?;
-    if text
-        .len()
-        .saturating_add(tsv.len())
-        .saturating_add(hocr.len())
-        > options.limits.max_output_bytes
-    {
-        return Err("OCR output byte limit exceeded".into());
-    }
-    Ok(Recognition {
-        text,
-        tsv,
-        hocr,
+    let tiff_error = |error| format!("Invalid OCR TIFF: {error}");
+    let mut pages = if image::guess_format(bytes).ok() == Some(ImageFormat::Tiff) {
+        Some(tiff::decoder::Decoder::new(Cursor::new(bytes)).map_err(tiff_error)?)
+    } else {
+        None
+    };
+    let mut page_bytes = Cow::Borrowed(bytes);
+    let mut pixels_left = options.limits.max_pixels - width as usize * height as usize;
+    let mut result = Recognition {
+        text: String::new(),
+        tsv: "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n".into(),
+        hocr: String::new(),
         width,
         height,
-        confidence: engine.mean_text_conf().map_err(|e| e.to_string())?,
-    })
+        confidence: 0,
+    };
+    let mut page = 0;
+    loop {
+        let monitor = Monitor::new(options, remaining_time(options, started)?)?;
+        let handle = engine
+            .handle
+            .lock()
+            .map_err(|_| "OCR engine lock poisoned")?;
+        // The engine, monitor and borrowed cancellation flag live through this call.
+        let status = unsafe { TessBaseAPIRecognize(*handle, monitor.0) };
+        drop(handle);
+        remaining_time(options, started)?;
+        if status != 0 {
+            return Err("OCR recognition failed or exceeded its deadline".into());
+        }
+        let text = engine.get_utf8_text().map_err(|e| e.to_string())?;
+        let tsv = engine.get_tsv_text(page).map_err(|e| e.to_string())?;
+        let hocr = engine.get_hocr_text(page).map_err(|e| e.to_string())?;
+        let separator = if page == 0 { "" } else { "\u{c}" };
+        let total = [
+            result.text.len(),
+            result.tsv.len(),
+            result.hocr.len(),
+            separator.len(),
+            text.len(),
+            tsv.len(),
+            hocr.len(),
+        ]
+        .into_iter()
+        .fold(0usize, usize::saturating_add);
+        if total > options.limits.max_output_bytes {
+            return Err("OCR output byte limit exceeded".into());
+        }
+        result.text.push_str(separator);
+        result.text.push_str(&text);
+        result.tsv.push_str(&tsv);
+        result.hocr.push_str(&hocr);
+        if page == 0 {
+            result.confidence = engine.mean_text_conf().map_err(|e| e.to_string())?;
+        }
+        remaining_time(options, started)?;
+        let Some(pages) = pages.as_mut().filter(|pages| pages.more_images()) else {
+            return Ok(result);
+        };
+        pages.next_image().map_err(tiff_error)?;
+        // image's TIFF decoder only reads the first IFD. Select the validated
+        // directory in a single reusable copy, retaining image's color/depth
+        // conversions and decode limits. TIFF owns traversal and cycle checks.
+        let offset = pages.ifd_pointer().ok_or("Missing OCR TIFF directory")?.0;
+        let selected = page_bytes.to_mut();
+        match &bytes[..4] {
+            b"II*\0" => selected[4..8].copy_from_slice(&(offset as u32).to_le_bytes()),
+            b"MM\0*" => selected[4..8].copy_from_slice(&(offset as u32).to_be_bytes()),
+            _ => unreachable!("TIFF header was validated by its decoder"),
+        }
+        remaining_time(options, started)?;
+        set_image(&engine, &page_bytes, options, &mut pixels_left)?;
+        page = page.checked_add(1).ok_or("OCR page count exceeded")?;
+    }
 }
 
 #[cfg(feature = "pdf")]

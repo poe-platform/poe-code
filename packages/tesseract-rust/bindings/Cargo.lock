@@ -1614,6 +1614,7 @@ dependencies = [
  "kreuzberg-tesseract",
  "lopdf",
  "safe-bash-rust",
+ "tiff",
  "ttf-parser",
 ]
 

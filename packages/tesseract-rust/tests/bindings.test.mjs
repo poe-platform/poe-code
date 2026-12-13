@@ -85,3 +85,12 @@ test('force OCR reads visible text from embedded symbolic TrueType fonts', async
   const result = await recognizePdf(input, { forceOcr: true, outputType: 'pdf' });
   assert.equal(result.text.trim(), 'Dummy PDF file');
 });
+
+test('JavaScript recognizes every TIFF page and rejects cumulative pixel overflow', async () => {
+  const input = await readFile(new URL('./fixtures/two-pages.tiff', import.meta.url));
+  const result = await recognize(input);
+  assert.equal(result.text, 'HELLO WORLD 12345\n\fSECOND PAGE 67890\n');
+  assert.ok(result.tsv.includes('1\t2\t0\t0\t0\t0\t'));
+  assert.ok(result.hocr.includes("id='page_2'"));
+  await assert.rejects(recognize(input, { limits: { maxPixels: 1200 * 220 * 2 - 1 } }), /pixel limit/);
+});

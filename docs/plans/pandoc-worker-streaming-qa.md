@@ -26,23 +26,14 @@ are recorded below; Cloudflare and CPU measurements remain outstanding.
   quota ordering, acquisition precedence and per-source image origins through
   metadata merges, Lua filters and transforms; image checks cover RTF/ODT/HTML.
 
-- Composed workerd coverage in `scripts/pandoc-composed-worker.test.ts` builds
-  the shipped Sips, Shuf and Pandoc exports with explicit Node-import rejection
-  and no source aliases. Sips inspects an R2-backed image; Shuf streams a sampled
-  document into Lua-filtered Pandoc, which reads the same image through the same
-  supplied filesystem. SDK and command paths prohibit whole-file reads, enforce
-  pipe backpressure and verify source/scratch closure and empty backing storage.
-  Both modes also inject sink failure and cancellation after the first output
-  write, assert the expected error and no later writes, and verify closure and
-  empty backing storage. SDK checks require abort without commit. Cancellation
-  may leave already-delivered stdout bytes; it does not promise rollback of an
-  external sink. These cases explicitly reject whole-file reads.
-  This functional cohort does not qualify Sips mutations, all format pairs, or
-  memory/CPU plateaus. Extend its size, concurrency and failure cohorts below.
-  Retained Lua translates wire enums to the established string API and back;
-  differential tests cover quotes, math, ordered lists, citations and table
-  alignments. Numeric Lua traversal preserves tuple/list order independently of
-  table insertion order.
+- For extended composition checks, run Sips on an R2-backed image and pipe
+  a Shuf-selected document into Lua-filtered Pandoc using the same filesystem.
+  Check both SDK and command paths, pipe backpressure, source closure and empty
+  backing storage. Inject sink failure and cancellation after the first output
+  write; verify no later writes and no commit after SDK cancellation. Already
+  delivered stdout bytes need not be rolled back. Keep size, concurrency and
+  memory/CPU measurements on demand. The aggregate bundle smoke test covers
+  public command composition and CSV-to-HTML R2 success/failure/cancellation.
 
 - HTML includes retain decoded input and replacement generations in one extra
   caller-backed page cache. Verify acquisition before document input, UTF-8

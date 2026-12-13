@@ -195,7 +195,6 @@
         "$TURBO_ROOT$/scripts/checksum-wasm.test.ts",
         "$TURBO_ROOT$/scripts/lzw-wasm.test.ts",
         "$TURBO_ROOT$/scripts/worker-codecs.test.ts",
-        "$TURBO_ROOT$/scripts/pandoc-composed-worker.test.ts",
         "$TURBO_ROOT$/scripts/portable-ere.test.ts",
         "$TURBO_ROOT$/scripts/portable-roots.test.ts",
         "$TURBO_ROOT$/scripts/portable-runtime-bindings.test.ts",

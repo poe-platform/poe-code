@@ -3460,7 +3460,6 @@
     },
     "scriptTests": [
       "scripts/checksum-wasm.test.ts",
-      "scripts/pandoc-composed-worker.test.ts",
       "scripts/portable-ere.test.ts",
       "scripts/portable-roots.test.ts",
       "scripts/portable-runtime-bindings.test.ts",

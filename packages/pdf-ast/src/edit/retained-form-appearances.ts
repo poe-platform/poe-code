@@ -198,7 +198,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
             }
             if (valid && (selected.includes(exported) || selected.includes(label))) { indices.push(i); if (multi) for (let j = 0; j < selected.length; j++) { if (selected[j] === label) exports[j] = exported; } if (!multi) { if (label) text = label; break; } }
           }
-          if (indices.length || isList) dictSet(field.value, "I", cosArray(indices.map(value => cosNumber(value))));
+          dictSet(field.value, "I", cosArray(indices.map(value => cosNumber(value))));
         }
         dictSet(field.value, "V", multi ? cosArray(exports.map(value => cosString(value))) : cosString(String(value)));
         await store.set(field.owner);

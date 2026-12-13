@@ -24,7 +24,7 @@ for (const format of ["xfdf", "xfdf-empty", "fdf", "fdf-scalar", "shorthand"]) {
       ? `<xfdf><fields><field name="field">${values.length ? values.map(v => `<value>${v}</value>`).join("") : format === "xfdf-empty" ? "<value></value>" : "<value/>"}</field></fields></xfdf>`
       : format === "fdf-scalar" ? `%FDF-1.2\n<< /Fields [<< /T (field) /V (${values[0]}) >>] >>` : format === "fdf" ? `%FDF-1.2\n<< /Fields [<< /T (field) /V [${values.map(v => `(${v})`).join(" ")}] >>] >>` : `field=${values.join(",")}`);
     const original = PdfDocument.create(); const page = original.addPage();
-    const field = cosDict({ FT: cosName("Ch"), T: cosString("field"), Ff: cosNumber(1 << 21), Rect: cosArray([0, 0, 200, 120].map(v => cosNumber(v))), Opt: cosArray(options.map(pair => cosArray(pair.map(v => cosString(v))))) });
+    const field = cosDict({ FT: cosName("Ch"), T: cosString("field"), Ff: cosNumber(1 << 21), V: cosArray([cosString("NY")]), I: cosArray([cosNumber(1)]), Rect: cosArray([0, 0, 200, 120].map(v => cosNumber(v))), Opt: cosArray(options.map(pair => cosArray(pair.map(v => cosString(v))))) });
     const ref = original.cos.allocateObject(field);
     dictSet(page.pageDict, "Annots", cosArray([ref]));
     dictSet(original.cos.resolveDict(original.cos.rootRef)!, "AcroForm", cosDict({ Fields: cosArray([ref]) }));

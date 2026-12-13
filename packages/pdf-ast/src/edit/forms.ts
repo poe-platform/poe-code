@@ -445,7 +445,7 @@ export function setDocumentFormField(
       const strVal = Array.isArray(value) ? value[0] ?? "" : String(value);
       let displayVal = strVal;
       const isList = existingFt === "Ch" && !(existing.inheritedFf & (1 << 17));
-      if (isList) dictSet(existing.dict, "I", cosArray([]));
+      if (existingFt === "Ch") dictSet(existing.dict, "I", cosArray([]));
       const isMultiSelectChoice = existingFt === "Ch" && (existing.inheritedFf & (1 << 21)) !== 0;
       if (isMultiSelectChoice) {
         const selParts = Array.isArray(value) ? value : strVal.split(",").map(s => s.trim()).filter(Boolean);

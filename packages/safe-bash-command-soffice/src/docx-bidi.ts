@@ -166,7 +166,9 @@ export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "ma
         }
         continue;
       }
-      const trailing = char === " " && selected[i - 1]?.complexScript && style === selected[i - 1]?.style
+      // Numeric script overrides stop at the embedding boundary; a following
+      // Latin segment keeps the space's original Western font and metrics.
+      const trailing = i > start && char === " " && selected[i - 1]?.complexScript && style === selected[i - 1]?.style
         && (style?.fontFamilyCs === "DejaVu Sans" || style?.sizeCs !== undefined && style.sizeCs !== (style.size ?? (heading ? 18 : 11)));
       // Neutral spaces inside a resolved RTL segment use its authored CTL face,
       // including the logical space before Hebrew/Arabic. Keep omitted-font fallback.

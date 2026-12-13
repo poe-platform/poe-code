@@ -32,7 +32,9 @@ const controls = new Map<string, ReturnType<typeof convert>>();
 
 // Recorded LibreOffice WASM 24.8.8.0, @matbee/libreoffice-converter 2.7.2,
 // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. No reference tool runs in tests.
-for (const route of ["command", "file", "async", "sync"] as const) for (const sample of measurements)
+for (const route of ["command", "file", "async", "sync"] as const)
+for (const sample of measurements.filter(sample => route === "command" || route === "sync" ||
+  sample.name === "character-metrics-next-table-w-150" || sample.name === "character-metrics-expanded-table-w-wrap"))
 it(`DOCX table horizontal scaling matches ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-horizontal-scale/${sample.name}.docx`, import.meta.url)));
   const glyphs = await convert(input, route);

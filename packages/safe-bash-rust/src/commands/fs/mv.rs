@@ -936,6 +936,18 @@ pub(super) fn cmd_mv(
                         }
                     }
                     let backup = if previous.is_some() && backup_mode != BackupMode::None {
+                        if backup_mode != BackupMode::Numbered {
+                            let (simple, _) = backup_path(&target, BackupMode::Simple, &backup_suffix, fs, budget)?;
+                            if from.name == stream_string_to_bytes(&basename_posix_path(&simple))
+                                && fs.same_inode(from.parent, to.parent, controls)? != Some(false)
+                            {
+                                return Err(format!(
+                                    "backing up {} might destroy source;  {} not moved",
+                                    shell_quoted_operand(&display),
+                                    shell_quoted_operand(operand)
+                                ));
+                            }
+                        }
                         Some(backup_path(
                             &target,
                             backup_mode,
@@ -948,7 +960,7 @@ pub(super) fn cmd_mv(
                     };
                     let install = |vacant: bool, source_revision: Option<&FuseRevision>| -> Result<bool, String> {
                         let dest = if vacant { None } else { previous };
-                        let rename = if interactive || (update_only && !no_clobber) || vacant {
+                        let rename = if interactive || (update_only && !no_clobber) || source_revision.is_some() {
                             rename_observed(
                                 fs,
                                 controls,
@@ -1011,7 +1023,7 @@ pub(super) fn cmd_mv(
                                     .as_ref()
                                     .map(|e| fs.same_inode(source.ino, e.ino, controls))
                                     .transpose()?
-                                    .is_some_and(|same| same != Some(false))
+                                    .is_some_and(|same| same.is_none())
                             {
                                 return Err(format!(
                                     "backing up {} might destroy source;  {} not moved",
@@ -1019,9 +1031,8 @@ pub(super) fn cmd_mv(
                                     shell_quoted_operand(operand)
                                 ));
                             }
-                            let aliases_source = fs.same_inode(source.ino, previous.unwrap().ino, controls)? == Some(true);
-                            with_rename_backup(fs, controls, to, slot, |revision| {
-                                install(true, aliases_source.then_some(revision))
+                            with_rename_backup(fs, controls, to, from, slot, |vacant, revision| {
+                                install(vacant, Some(revision))
                             })
                         })?
                     } else {

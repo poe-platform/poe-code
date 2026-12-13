@@ -218,16 +218,45 @@ fn rename_observed(
 // revision on failure only while the original destination is still vacant.
 fn with_rename_backup<T>(
     fs: &dyn FuseFileSystem, controls: &FuseOptions<'_>, target: &FusePublicationTarget<'_>,
-    backup: &FusePublicationTarget<'_>, install: impl FnOnce(&FuseRevision) -> Result<T, String>,
+    source: &FusePublicationTarget<'_>, backup: &FusePublicationTarget<'_>,
+    install: impl FnOnce(bool, &FuseRevision) -> Result<T, String>,
 ) -> Result<T, String> {
     let old = target.entry.as_ref().ok_or("ENOENT: missing backup source")?;
-    if same_binding(fs, target, backup, controls)? || backup.entry.as_ref()
-        .map(|entry| fs.same_inode(old.ino, entry.ino, controls)).transpose()?.is_some_and(|same| same != Some(false))
-    { return Err("EEXIST: backup aliases the destination".into()); }
-    rename_observed(fs, controls, target, expected_revision(Some(old))?.unwrap(), backup, expected_revision(backup.entry.as_ref())?, false)?;
+    let original = source.entry.as_ref().ok_or("ENOENT: missing move source")?;
+    let aliases_source = fs.same_inode(original.ino, old.ino, controls)? == Some(true);
+    let aliases_backup = backup.entry.as_ref()
+        .map(|entry| fs.same_inode(original.ino, entry.ino, controls)).transpose()?.flatten() == Some(true);
+    let backup_keeps_target = backup.entry.as_ref()
+        .map(|entry| fs.same_inode(old.ino, entry.ino, controls)).transpose()?.flatten() == Some(true);
+    // Staging can change the source revision through either hard-link alias.
+    // Guard all three bindings before staging, then use the retained inode's
+    // new revision only for the aliases affected by that rename.
+    let entries = [
+        FuseEntryBinding { parent: source.parent, name: source.name.clone(), expected: expected_revision(Some(original))? },
+        FuseEntryBinding { parent: target.parent, name: target.name.clone(), expected: expected_revision(Some(old))? },
+        FuseEntryBinding { parent: backup.parent, name: backup.name.clone(), expected: expected_revision(backup.entry.as_ref())? },
+    ];
+    let mut ancestors = parent_bindings(source).to_vec();
+    ancestors.extend_from_slice(parent_bindings(target));
+    ancestors.extend_from_slice(parent_bindings(backup));
+    run_fuse_future(fs.rename(target.parent, &target.name, backup.parent, &backup.name, &FuseRenameOptions {
+        mutation: FuseMutationOptions { operation: controls.clone(), entries: &entries, ancestors: &ancestors, ..Default::default() },
+        ..Default::default()
+    }))?;
     let cleanup = FuseOptions::default();
     let moved = fs.getattr(old.ino, None, &crate::vfs::fuse::FuseGetattrOptions { operation: cleanup.clone(), expected: None })?.revision.ok_or("ENOTSUP: backup lacks a conditional revision")?;
-    match install(&moved) {
+    let result = (|| {
+        let revision = if aliases_source {
+            moved.clone()
+        } else if aliases_backup {
+            fs.getattr(original.ino, None, &crate::vfs::fuse::FuseGetattrOptions { operation: cleanup.clone(), expected: None })?
+                .revision.ok_or("ENOTSUP: move source lacks a conditional revision")?
+        } else {
+            expected_revision(Some(original))?.unwrap()
+        };
+        install(!backup_keeps_target, &revision)
+    })();
+    match result {
         Ok(value) => Ok(value),
         Err(error) => {
             let restore = match fs.lookup(target.parent, &target.name, &cleanup) {

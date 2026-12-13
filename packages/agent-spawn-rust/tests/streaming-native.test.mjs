@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test, mock } from "node:test";
 import { EventQueue } from "../dist/event-queue.js";
+// Use the runtime's in-memory job registry alongside the mocked process/filesystem.
+process.env.VITEST = "true";
 test("stream delivery abandonment releases unread objects and settles pending readers", async () => {
   const q = new EventQueue();
   q.push({ opaque: true });

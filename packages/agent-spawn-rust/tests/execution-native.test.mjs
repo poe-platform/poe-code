@@ -6,6 +6,8 @@ import { syncBuiltinESMExports } from "node:module";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { Volume, createFsFromVolume } from "memfs";
+// Use the runtime's in-memory job registry alongside the mocked process/filesystem.
+process.env.VITEST = "true";
 const own = await import("../dist/index.js"),
   original = await import("@poe-code/agent-spawn");
 const volume = new Volume(),

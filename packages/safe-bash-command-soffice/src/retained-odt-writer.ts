@@ -102,7 +102,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             await close();
             current = active;
             if (active?.uri) {
-              await append(output, '<text:a xlink:type="simple" xlink:href="');
+              await append(output, '<text:a text:style-name="Hyperlink" text:visited-style-name="Hyperlink" xlink:type="simple" xlink:href="');
               const uriDecoder = new TextDecoder("utf-8", {ignoreBOM: true});
               for await (const bytes of read(active.uri)) {
                 await append(output, escape(uriDecoder.decode(bytes, {stream: true})));
@@ -237,7 +237,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     yield encoder.encode("</office:text></office:body></office:document-content>");
   })(), attributes);
   await writer.addSource("styles.xml", (async function* () {
-    yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${namespaces} office:version="1.3"><office:styles><style:default-style style:family="paragraph"><style:text-properties fo:font-family="Liberation Sans" fo:font-size="11pt"/></style:default-style></office:styles><office:automatic-styles>`);
+    yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${namespaces} office:version="1.3"><office:styles><style:default-style style:family="paragraph"><style:text-properties fo:font-family="Liberation Sans" fo:font-size="11pt"/></style:default-style><style:style style:name="Hyperlink" style:family="text"/></office:styles><office:automatic-styles>`);
     yield* read(styleSpan);
     yield encoder.encode("</office:automatic-styles><office:master-styles>"); yield* read(masterSpan);
     yield encoder.encode("</office:master-styles></office:document-styles>");

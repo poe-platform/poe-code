@@ -1,0 +1,154 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {it} from "node:test";
+import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
+
+const encode = (text: string) => new TextEncoder().encode(text);
+const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
+const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-hyperlink/source.docx", import.meta.url)));
+const target = "https://example.test/report?q=alpha#details";
+const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
+function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
+function text(node: XmlElement): string {
+  if (node.localName === "s") return " ".repeat(Number(attr(node, "c") ?? 1));
+  if (node.localName === "tab") return "\t";
+  if (node.localName === "line-break") return "\n";
+  return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
+}
+function inspect(output: Uint8Array) {
+  const parts = readZipArchiveEntries(output), header = new DataView(output.buffer, output.byteOffset);
+  assert.equal(decode(parts.get("mimetype")), "application/vnd.oasis.opendocument.text");
+  assert.equal(header.getUint16(8, true), 0);
+  assert.equal(header.getUint16(28, true), 0);
+  assert.equal(decode(output.subarray(30, 38)), "mimetype");
+  const content = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
+  const styles = [...elements(parseXml(decode(parts.get("styles.xml"))))];
+  const manifest = [...elements(parseXml(decode(parts.get("META-INF/manifest.xml"))))];
+  for (const node of manifest.filter(node => node.localName === "file-entry")) {
+    const path = attr(node, "full-path")!;
+    if (path !== "/") assert.ok(parts.has(path), path);
+  }
+  for (const node of [...content, ...styles]) {
+    const name = attr(node, "style-name");
+    if (name) assert.ok([...content, ...styles].some(style => attr(style, "name") === name), name);
+  }
+  for (const link of content.filter(node => node.localName === "a")) {
+    assert.equal(link.namespace, "urn:oasis:names:tc:opendocument:xmlns:text:1.0");
+    assert.equal(attr(link, "type"), "simple");
+    assert.equal(link.attributes.find(attribute => attribute.localName === "href")?.namespace, "http://www.w3.org/1999/xlink");
+    // An explicit common style prevents readers from adding blue/underlined defaults.
+    const name = attr(link, "style-name");
+    assert.ok(name);
+    assert.equal(attr(link, "visited-style-name"), name);
+    assert.ok(styles.some(node => node.localName === "style" && attr(node, "name") === name && attr(node, "family") === "text"));
+  }
+  return content;
+}
+
+for (const route of ["async", "file", "command"] as const) it(`preserves the supplied external hyperlink in ODT (${route})`, async () => {
+  const fs = createMemoryFuseFileSystem(), saved = encode("previous"), original = input.slice();
+  const files = new Map([["/source.docx", input], ["/source.odt", saved]]);
+  await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", saved);
+  const args = ["--headless", "--convert-to", "odt", "/source.docx"];
+  const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(decode(bytes));}};
+  const result = route === "async" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr
+  });
+  assert.equal(result.exitCode, 0);
+  assert.deepEqual(route === "async" ? files.get("/source.docx") : await readFuseFile(fs, "/source.docx"), original);
+  const content = inspect(route === "async" ? files.get("/source.odt")! : await readFuseFile(fs, "/source.odt"));
+  // Recorded @matbee/libreoffice-converter 2.7.2 WASM: this exact label and URL.
+  assert.deepEqual(content.filter(node => node.localName === "a").map(node => ({text: text(node), href: attr(node, "href")})), [{text: "Open report", href: target}]);
+  assert.deepEqual(content.filter(node => node.localName === "p").map(text), ["BODY marker", "Open report"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+});
+
+function document(body: string, uri = target) {
+  return createStoredZipArchive({
+    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}</w:body></w:document>`),
+    "word/_rels/document.xml.rels": encode(`<Relationships><Relationship Id="link" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" TargetMode="External" Target="${escape(uri)}"/><Relationship Id="other" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" TargetMode="External" Target="${target}"/></Relationships>`)
+  });
+}
+it("keeps escaped destinations, mixed styles and whitespace inside exactly the linked runs", async t => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => {throw new Error("Must not fetch hyperlinks");});
+  const uri = 'https://example.test/é?q=1&literal=&amp;&quote="<>#details';
+  const source = document('<w:p><w:r><w:t xml:space="preserve">Before </w:t></w:r><w:hyperlink r:id="link"><w:r><w:rPr><w:b/><w:color w:val="123456"/></w:rPr><w:t xml:space="preserve">Read  </w:t></w:r><w:r><w:rPr><w:i/><w:u w:val="double"/></w:rPr><w:t>café</w:t><w:tab/><w:t>report</w:t><w:br/><w:t>next</w:t></w:r></w:hyperlink><w:hyperlink r:id="other"><w:r><w:t>Other</w:t></w:r></w:hyperlink><w:r><w:t xml:space="preserve"> after.</w:t></w:r><w:hyperlink w:anchor="bookmark"><w:r><w:t>Internal</w:t></w:r></w:hyperlink><w:hyperlink r:id="missing"><w:r><w:t>Missing</w:t></w:r></w:hyperlink><w:hyperlink r:id="link"/></w:p>', uri);
+  const files = new Map([["/source.docx", source]]);
+  const result = await runSofficeCli(["--convert-to", "odt:writer8", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const content = inspect(files.get("/source.odt")!);
+  const links = content.filter(node => node.localName === "a");
+  assert.equal(links.slice(0, -1).map(text).join(""), "Read  café\treport\nnext");
+  assert.ok(links.slice(0, -1).every(node => attr(node, "href") === uri));
+  assert.deepEqual([text(links.at(-1)!), attr(links.at(-1)!, "href")], ["Other", target]);
+  assert.equal(text(content.find(node => node.localName === "p")!), "Before Read  café\treport\nnextOther after.InternalMissing");
+  const properties = links.map(link => content.find(node => node.localName === "style" && attr(node, "name") === attr(link.children[0]!, "style-name"))!.children[0]!);
+  assert.equal(attr(properties[0]!, "font-weight"), "bold");
+  assert.equal(attr(properties[0]!, "color"), "#123456");
+  assert.equal(attr(properties[1]!, "font-style"), "italic");
+  assert.equal(attr(properties[1]!, "text-underline-type"), "double");
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+it("streams long UTF-8 targets and labels through table cells and final runs", async () => {
+  const uri = "https://example.test/" + "é".repeat(17000) + '?a=&amp;"#end', label = "café ".repeat(5000);
+  const source = document(`<w:tbl><w:tr><w:tc><w:p><w:hyperlink r:id="link"><w:r><w:t xml:space="preserve">${label}</w:t></w:r></w:hyperlink></w:p></w:tc></w:tr></w:tbl>`, uri);
+  const files = new Map([["/source.docx", source]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const content = inspect(files.get("/source.odt")!);
+  const links = content.filter(node => node.localName === "a");
+  assert.equal(links.length, 1);
+  assert.equal(attr(links[0]!, "href"), uri);
+  assert.equal(text(links[0]!), label);
+  assert.ok([...elements(content.find(node => node.localName === "table-cell")!)].includes(links[0]!));
+});
+
+for (const mode of ["success", "input limit", "output limit", "storage", "publish", "cancel"] as const) it(`bounds hyperlink ODT I/O and cleans up on ${mode}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), saved = encode("previous");
+  const source = mode === "storage" || mode === "success" ? createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(input)), "word/padding.bin": new Uint8Array(9 * 1024 * 1024)}) : input;
+  await writeFuseFile(fs, "/source.docx", source); await writeFuseFile(fs, "/source.odt", saved);
+  const handles = new Set<unknown>();
+  let created = 0, closed = 0, chunks = 0;
+  const filesystem = new Proxy(fs, {get(target, key) {
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<typeof fs.createAnonymous>>) => {
+      const entry = await target.createAnonymous!(...args); created++; handles.add(entry.fh); return entry;
+    };
+    if (key === "release") return async (...args: Parameters<typeof fs.release>) => {
+      if (handles.delete(args[1])) closed++;
+      return target.release(...args);
+    };
+    if (key === "write" && mode === "storage") return async () => {throw failure;};
+    if (key === "publish") return async (parent: Parameters<NonNullable<typeof fs.publish>>[0], name: Uint8Array, source: AsyncIterable<Uint8Array>, options: Parameters<NonNullable<typeof fs.publish>>[3]) => {
+      if (mode === "publish") throw failure;
+      return target.publish!(parent, name, (async function* () {
+        for await (const bytes of source) {
+          chunks++; assert.ok(bytes.length <= 16384);
+          if (mode === "cancel") controller.abort(failure);
+          yield bytes;
+        }
+      })(), options);
+    };
+    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
+  }});
+  const operation = runSofficeFileCli(["--convert-to", "odt", "/source.docx"], {filesystem, signal: controller.signal,
+    limits: mode === "input limit" ? {maxInputBytes: 10} : mode === "output limit" ? {maxOutputBytes: 100} : {},
+    stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(decode(bytes));}}
+  });
+  if (mode === "success") {
+    assert.equal((await operation).exitCode, 0);
+    assert.ok(chunks > 0);
+    assert.equal(inspect(await readFuseFile(fs, "/source.odt")).filter(node => node.localName === "a").length, 1);
+  } else {
+    await assert.rejects(operation, error => mode === "input limit" || mode === "output limit" ? error instanceof RangeError : error === failure);
+    assert.deepEqual(await readFuseFile(fs, "/source.odt"), saved);
+  }
+  assert.deepEqual(await readFuseFile(fs, "/source.docx"), source);
+  if (mode === "storage" || mode === "success") assert.ok(created > 0);
+  assert.equal(closed, created);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+});

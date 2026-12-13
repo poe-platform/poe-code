@@ -33,7 +33,7 @@ import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { DocxStoryTable } from "./docx-story-table.js";
-import { formatNoteCounter, docxFootnoteParagraph, footnoteHeight, validateNoteElement, validateNoteSetting } from "./docx-footnotes.js";
+import { formatNoteCounter, docxFootnoteParagraph, footnoteHeight, validateNoteBoldCs, validateNoteElement, validateNoteSetting } from "./docx-footnotes.js";
 import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories, type DocxStoryStyle } from "./docx-stories.js";
 import { retainedDocxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
@@ -1134,6 +1134,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (name === "t" || name === "tab" || name === "cr" || name === "br" && setting !== "page") {
                   const turkishCase = Boolean(await noteRuns?.turkishCase.get(BigInt(element.name.start)));
                   let span = name === "t" ? await runText(noteXml, element) : name === "tab" ? tab : newline;
+                  if (name === "t" && await noteRuns?.boldsCs.get(BigInt(element.name.start))) {
+                    // Only admit dormant complex bold on Western text. Keep other
+                    // scripts strict until note shaping consumes complex properties.
+                    const decoder = new TextDecoder();
+                    for await (const bytes of read(span)) validateNoteBoldCs(decoder.decode(bytes, {stream: true}), kind);
+                  }
                   if (name === "t" && properties & 1n) {
                     const source = span, decoder = new TextDecoder("utf-8", {ignoreBOM: true});
                     span = await retain((async function* () {

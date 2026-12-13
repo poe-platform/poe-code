@@ -62,7 +62,7 @@ import { docxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotation.js";
-import { formatNoteCounter, docxNoteSeparator, docxFootnoteParagraph, footnoteHeight, footnoteBaselines, validateNoteSetting, validateNoteElement } from "./docx-footnotes.js";
+import { formatNoteCounter, docxNoteSeparator, docxFootnoteParagraph, footnoteHeight, footnoteBaselines, validateNoteBoldCs, validateNoteSetting, validateNoteElement } from "./docx-footnotes.js";
 import { DocxStoryContent, parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageBackground } from "./docx-page-background.js";
 import { sameDocxPageSize, type DocxPageSize, docxPageDimension, docxPageSizes } from "./docx-page-size.js";
@@ -299,6 +299,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const visible = (element: XmlElement, paragraph?: XmlElement): boolean => {
         if (element.localName === "p") paragraph = element;
         if (element.localName === "r" && paragraph && styleFonts(paragraph, element).hidden) return false;
+        if (element.localName === "r" && paragraph && styleFonts(paragraph, element).boldCs)
+          for (const text of pptxElements(element, "t")) validateNoteBoldCs(text.text, kind);
         let removed = false;
         for (let index = element.children.length - 1; index >= 0; index--) {
           if (!visible(element.children[index]!, paragraph)) {element.children.splice(index, 1); removed = true;}

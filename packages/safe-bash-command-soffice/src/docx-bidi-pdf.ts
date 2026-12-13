@@ -16,7 +16,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
     const style = glyph.style, color = style?.color, scale = (style?.horizontalScale ?? 100) / 100;
     const rise = style?.baselineRise ?? docxScript(style?.size ?? size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;
     const text: PdfContentNode = {kind: "text-object", commands: [
-      {kind: "state-op", operator: "rg", operands: (color ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255) : [0.15, 0.15, 0.15]).map(value => cosNumber(value))},
+      {kind: "state-op", operator: "rg", operands: (color ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255) : [0, 0, 0]).map(value => cosNumber(value))},
       {kind: "font", fontName: font.name, size: glyph.size},
       {kind: "matrix", matrix: [scale, 0, glyph.skew * scale, 1, x + glyph.x, y + glyph.y + rise]},
       {kind: "show-text", token: cosHexString(glyph.id.toString(16).padStart(4, "0"))}

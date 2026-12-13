@@ -1,54 +1,57 @@
-import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { Budget, run } from "../../core.js";
 import { callArrayMethod } from "./array.js";
 import { createSandboxClosure } from "../values.js";
 
+// Expected values recorded with Node.js 26.15.0 (V8 14.6.202.34-node.58).
 const methods = [
-  ["map", "x=>x*2"],
-  ["filter", "x=>x>1"],
-  ["find", "x=>x>1"],
-  ["findIndex", "x=>x>1"],
-  ["findLast", "x=>x>1"],
-  ["findLastIndex", "x=>x>1"],
-  ["some", "x=>x===1"],
-  ["every", "x=>x>1"],
-  ["reduce", "(sum,x)=>sum+x,0"],
-  ["reduceRight", "(sum,x)=>sum-x,0"],
-  ["forEach", "(x,i,receiver)=>seen.push([x,i,receiver===b])"],
-  ["flatMap", "x=>[x,x]"],
-  ["flat", ""],
-  ["includes", "1"],
-  ["indexOf", "1"],
-  ["lastIndexOf", "1"],
-  ["join", "'-'"],
-  ["slice", "1"],
-  ["concat", "[5]"],
-  ["splice", "1,1,7"],
-  ["fill", "7,1"],
-  ["copyWithin", "0,1"],
-  ["at", "1"],
-  ["sort", "(a,b)=>a-b"],
-  ["reverse", ""],
-  ["toSorted", "(a,b)=>a-b"],
-  ["toReversed", ""],
-  ["toSpliced", "1,1,7"],
-  ["with", "1,9"],
-  ["push", "7"],
-  ["pop", ""],
-  ["shift", ""],
-  ["unshift", "7"]
+  // eslint-disable-next-line no-sparse-arrays -- Preserve holes in the recorded native result.
+  ["map", "x=>x*2", [[6, 2, 4], false, [9, 8], [3, 1, 2], []], [[6, , 4], false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [[6, 2, 4], false, [3, 1, 2], []]],
+  ["filter", "x=>x>1", [[3, 2], false, [9, 8], [3, 1, 2], []], [[3, 2], false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [[3, 2], false, [3, 1, 2], []]],
+  ["find", "x=>x>1", [3, false, [9, 8], [3, 1, 2], []], [3, false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [3, false, [3, 1, 2], []]],
+  ["findIndex", "x=>x>1", [0, false, [9, 8], [3, 1, 2], []], [0, false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [0, false, [3, 1, 2], []]],
+  ["findLast", "x=>x>1", [2, false, [9, 8], [3, 1, 2], []], [2, false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [2, false, [3, 1, 2], []]],
+  ["findLastIndex", "x=>x>1", [2, false, [9, 8], [3, 1, 2], []], [2, false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [2, false, [3, 1, 2], []]],
+  ["some", "x=>x===1", [true, false, [9, 8], [3, 1, 2], []], [false, false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [true, false, [3, 1, 2], []]],
+  ["every", "x=>x>1", [false, false, [9, 8], [3, 1, 2], []], [true, false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [false, false, [3, 1, 2], []]],
+  ["reduce", "(sum,x)=>sum+x,0", [6, false, [9, 8], [3, 1, 2], []], [5, false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [6, false, [3, 1, 2], []]],
+  ["reduceRight", "(sum,x)=>sum-x,0", [-6, false, [9, 8], [3, 1, 2], []], [-5, false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [-6, false, [3, 1, 2], []]],
+  ["forEach", "(x,i,receiver)=>seen.push([x,i,receiver===b])", [undefined, false, [9, 8], [3, 1, 2], [[3, 0, true], [1, 1, true], [2, 2, true]]], [undefined, false, [9, 8], {"0": 3, "2": 2, "length": 3}, [[3, 0, true], [2, 2, true]]], [undefined, false, [3, 1, 2], [[3, 0, true], [1, 1, true], [2, 2, true]]]],
+  ["flatMap", "x=>[x,x]", [[3, 3, 1, 1, 2, 2], false, [9, 8], [3, 1, 2], []], [[3, 3, 2, 2], false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [[3, 3, 1, 1, 2, 2], false, [3, 1, 2], []]],
+  ["flat", "", [[3, 1, 2], false, [9, 8], [3, 1, 2], []], [[3, 2], false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [[3, 1, 2], false, [3, 1, 2], []]],
+  ["includes", "1", [true, false, [9, 8], [3, 1, 2], []], [false, false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [true, false, [3, 1, 2], []]],
+  ["indexOf", "1", [1, false, [9, 8], [3, 1, 2], []], [-1, false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [1, false, [3, 1, 2], []]],
+  ["lastIndexOf", "1", [1, false, [9, 8], [3, 1, 2], []], [-1, false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [1, false, [3, 1, 2], []]],
+  ["join", "'-'", ["3-1-2", false, [9, 8], [3, 1, 2], []], ["3--2", false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], ["3-1-2", false, [3, 1, 2], []]],
+  // eslint-disable-next-line no-sparse-arrays
+  ["slice", "1", [[1, 2], false, [9, 8], [3, 1, 2], []], [[, 2], false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [[1, 2], false, [3, 1, 2], []]],
+  ["concat", "[5]", [[3, 1, 2, 5], false, [9, 8], [3, 1, 2], []], [[{"0": 3, "2": 2, "length": 3}, 5], false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [[3, 1, 2, 5], false, [3, 1, 2], []]],
+  // eslint-disable-next-line no-sparse-arrays
+  ["splice", "1,1,7", [[1], false, [9, 8], [3, 7, 2], []], [[,], false, [9, 8], {"0": 3, "1": 7, "2": 2, "length": 3}, []], [[1], false, [3, 7, 2], []]],
+  ["fill", "7,1", [[3, 7, 7], true, [9, 8], [3, 7, 7], []], [{"0": 3, "1": 7, "2": 7, "length": 3}, true, [9, 8], {"0": 3, "1": 7, "2": 7, "length": 3}, []], [[3, 7, 7], true, [3, 7, 7], []]],
+  ["copyWithin", "0,1", [[1, 2, 2], true, [9, 8], [1, 2, 2], []], [{"1": 2, "2": 2, "length": 3}, true, [9, 8], {"1": 2, "2": 2, "length": 3}, []], [[1, 2, 2], true, [1, 2, 2], []]],
+  ["at", "1", [1, false, [9, 8], [3, 1, 2], []], [undefined, false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [1, false, [3, 1, 2], []]],
+  ["sort", "(a,b)=>a-b", [[1, 2, 3], true, [9, 8], [1, 2, 3], []], [{"0": 2, "1": 3, "length": 3}, true, [9, 8], {"0": 2, "1": 3, "length": 3}, []], [[1, 2, 3], true, [1, 2, 3], []]],
+  ["reverse", "", [[2, 1, 3], true, [9, 8], [2, 1, 3], []], [{"0": 2, "2": 3, "length": 3}, true, [9, 8], {"0": 2, "2": 3, "length": 3}, []], [[2, 1, 3], true, [2, 1, 3], []]],
+  ["toSorted", "(a,b)=>a-b", [[1, 2, 3], false, [9, 8], [3, 1, 2], []], [[2, 3, undefined], false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [[1, 2, 3], false, [3, 1, 2], []]],
+  ["toReversed", "", [[2, 1, 3], false, [9, 8], [3, 1, 2], []], [[2, undefined, 3], false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [[2, 1, 3], false, [3, 1, 2], []]],
+  ["toSpliced", "1,1,7", [[3, 7, 2], false, [9, 8], [3, 1, 2], []], [[3, 7, 2], false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [[3, 7, 2], false, [3, 1, 2], []]],
+  ["with", "1,9", [[3, 9, 2], false, [9, 8], [3, 1, 2], []], [[3, 9, 2], false, [9, 8], {"0": 3, "2": 2, "length": 3}, []], [[3, 9, 2], false, [3, 1, 2], []]],
+  ["push", "7", [4, false, [9, 8], [3, 1, 2, 7], []], [4, false, [9, 8], {"0": 3, "2": 2, "3": 7, "length": 4}, []], [4, false, [3, 1, 2, 7], []]],
+  ["pop", "", [2, false, [9, 8], [3, 1], []], [2, false, [9, 8], {"0": 3, "length": 2}, []], [2, false, [3, 1], []]],
+  ["shift", "", [3, false, [9, 8], [1, 2], []], [3, false, [9, 8], {"1": 2, "length": 2}, []], [3, false, [1, 2], []]],
+  ["unshift", "7", [4, false, [9, 8], [7, 3, 1, 2], []], [4, false, [9, 8], {"0": 7, "1": 3, "3": 2, "length": 4}, []], [4, false, [7, 3, 1, 2], []]]
 ] as const;
 
 describe.each([
   ["array", "[3,1,2]"],
   ["array-like object", "{0:3,2:2,length:3}"]
 ])("borrowed Array methods on %s receivers", (_kind, receiver) => {
-  it.each(methods)("%s uses the call receiver", async (method, args) => {
+  it.each(methods)("%s uses the call receiver", async (method, args, arrayExpected, arrayLikeExpected) => {
     const source = `const a=[9,8];const b=${receiver};const seen=[];
       const result=a.${method}.call(b${args ? `,${args}` : ""});
       return [result,result===b,a,b,seen];`;
-    const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
+    const expected = _kind === "array" ? arrayExpected : arrayLikeExpected;
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 });
@@ -58,44 +61,43 @@ describe.each(["undefined", "null"])("Array methods with %s receivers", receiver
     const source = `const a=[9,8];const b=${receiver};const seen=[];
       try { a.${method}.call(b${args ? `,${args}` : ""});return ['accepted',a]; }
       catch(error){return [error.name,a];}`;
-    const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
+    const expected = ["TypeError", [9, 8]];
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 });
 
 describe("Array method direct-call controls", () => {
-  it.each(methods)("%s preserves direct calls", async (method, args) => {
+  it.each(methods)("%s preserves direct calls", async (method, args, ignoredArray, ignoredArrayLike, expected) => {
     const source = `const b=[3,1,2];const seen=[];const result=b.${method}(${args});
       return [result,result===b,b,seen];`;
-    const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 });
 
 describe("Array receiver property and invocation semantics", () => {
   it.each([
-    "const a=[9];const b=[1,2];return [a.slice.apply(b,[1]),a.map.bind(b)(x=>x*2),a,b]",
-    "const a=[9];const method=a.push;try{method(1)}catch(error){return [error.name,a]}",
-    "const a=[9];const b=[1,2];const context={sum:0};const values=a.map.call(b,function(x,i,receiver){this.sum+=x;return [receiver===b,i,x]},context);return [values,context.sum,a,b]",
-    "const a=[9];const b=[1,2];b.push='shadow';const n=a.push.call(b,3);return [n,b[0],b[1],b[2],b.length,b.push,a]",
-    "const a=[9];const b=[1,2];b.pop='shadow';const n=a.pop.call(b);return [n,b[0],b.length,b.pop,a]",
-    "const b=Object.create({0:7,length:2});b[1]=3;return [].slice.call(b)",
-    "const b={0:7,1:3,length:'2.9'};return [Array.from([].map.call(b,x=>x*2)),b.length]",
-    "const b={0:7,1:3,length:'2.9'};const result=[].pop.call(b);return [result,b]",
-    "const b={0:7,length:-2};return [].map.call(b,x=>x*2)",
-    "const seen=[];const b={0:7,length:{valueOf(){seen.push('length');return 1}}};const result=[].map.call(b,x=>{seen.push('callback');return x*2});return [result,seen]",
-    "const b={0:7,length:1};Object.defineProperty(b,'length',{writable:false});try{[].push.call(b,3)}catch(error){return [error.name,b[0],b[1],b.length]}",
-    "const b={0:7,1:3,length:2};Object.defineProperty(b,'1',{configurable:false});try{[].pop.call(b)}catch(error){return [error.name,b[0],b[1],b.length]}",
-    "const b=[7,3,1];const start={valueOf(){b.length=1;return 0}};const result=b.slice(start);return [result,result.length,Object.keys(result),b]",
-    "const b=[7,3,1];const start={valueOf(){b.length=1;return 1}};return [b.toSpliced(start,1,9),b]",
-    "const b={0:7,1:3,length:2};return [[].toSpliced.call(b),[].toSpliced.call(b,1),[].toSpliced.call(b,1,undefined,9)]",
-    "function b(x,y){}b[0]=7;b[1]=3;return [].map.call(b,x=>x*2)",
-    "function b(x,y){}b[0]=7;b[1]=3;return [].reduce.call(b,(sum,x,i,receiver)=>sum+x+(receiver===b?1:0),0)",
-    "function b(x,y){}b[0]=7;b[1]=3;try{[].pop.call(b)}catch(error){return [error.name,Object.hasOwn(b,1),b.length]}",
-    "return [].map.call(new Float32Array([1,2]),x=>x*2)",
-    "const b={0:7,1:3,length:2};return [].reduce.call(b,(sum,x,i,receiver)=>sum+x+(receiver===b?1:0),0)"
-  ])("matches native behavior: %s", async source => {
-    const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
+    ["const a=[9];const b=[1,2];return [a.slice.apply(b,[1]),a.map.bind(b)(x=>x*2),a,b]", [[2], [2, 4], [9], [1, 2]]],
+    ["const a=[9];const method=a.push;try{method(1)}catch(error){return [error.name,a]}", ["TypeError", [9]]],
+    ["const a=[9];const b=[1,2];const context={sum:0};const values=a.map.call(b,function(x,i,receiver){this.sum+=x;return [receiver===b,i,x]},context);return [values,context.sum,a,b]", [[[true, 0, 1], [true, 1, 2]], 3, [9], [1, 2]]],
+    ["const a=[9];const b=[1,2];b.push='shadow';const n=a.push.call(b,3);return [n,b[0],b[1],b[2],b.length,b.push,a]", [3, 1, 2, 3, 3, "shadow", [9]]],
+    ["const a=[9];const b=[1,2];b.pop='shadow';const n=a.pop.call(b);return [n,b[0],b.length,b.pop,a]", [2, 1, 1, "shadow", [9]]],
+    ["const b=Object.create({0:7,length:2});b[1]=3;return [].slice.call(b)", [7, 3]],
+    ["const b={0:7,1:3,length:'2.9'};return [Array.from([].map.call(b,x=>x*2)),b.length]", [[14, 6], "2.9"]],
+    ["const b={0:7,1:3,length:'2.9'};const result=[].pop.call(b);return [result,b]", [3, {"0": 7, "length": 1}]],
+    ["const b={0:7,length:-2};return [].map.call(b,x=>x*2)", []],
+    ["const seen=[];const b={0:7,length:{valueOf(){seen.push('length');return 1}}};const result=[].map.call(b,x=>{seen.push('callback');return x*2});return [result,seen]", [[14], ["length", "callback"]]],
+    ["const b={0:7,length:1};Object.defineProperty(b,'length',{writable:false});try{[].push.call(b,3)}catch(error){return [error.name,b[0],b[1],b.length]}", ["TypeError", 7, 3, 1]],
+    ["const b={0:7,1:3,length:2};Object.defineProperty(b,'1',{configurable:false});try{[].pop.call(b)}catch(error){return [error.name,b[0],b[1],b.length]}", ["TypeError", 7, 3, 2]],
+    // eslint-disable-next-line no-sparse-arrays
+    ["const b=[7,3,1];const start={valueOf(){b.length=1;return 0}};const result=b.slice(start);return [result,result.length,Object.keys(result),b]", [[7, , ,], 3, ["0"], [7]]],
+    ["const b=[7,3,1];const start={valueOf(){b.length=1;return 1}};return [b.toSpliced(start,1,9),b]", [[7, 9, undefined], [7]]],
+    ["const b={0:7,1:3,length:2};return [[].toSpliced.call(b),[].toSpliced.call(b,1),[].toSpliced.call(b,1,undefined,9)]", [[7, 3], [7], [7, 9, 3]]],
+    ["function b(x,y){}b[0]=7;b[1]=3;return [].map.call(b,x=>x*2)", [14, 6]],
+    ["function b(x,y){}b[0]=7;b[1]=3;return [].reduce.call(b,(sum,x,i,receiver)=>sum+x+(receiver===b?1:0),0)", 12],
+    ["function b(x,y){}b[0]=7;b[1]=3;try{[].pop.call(b)}catch(error){return [error.name,Object.hasOwn(b,1),b.length]}", ["TypeError", false, 2]],
+    ["return [].map.call(new Float32Array([1,2]),x=>x*2)", [2, 4]],
+    ["const b={0:7,1:3,length:2};return [].reduce.call(b,(sum,x,i,receiver)=>sum+x+(receiver===b?1:0),0)", 12]
+  ])("matches native behavior: %s", async (source, expected) => {
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 });

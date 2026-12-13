@@ -49,12 +49,13 @@ for (const {underline, pattern, prefix} of [
   {underline: "dashLong", pattern: [8, 2], prefix: "underline-more-next"},
   {underline: "dashLongHeavy", pattern: [8, 2], prefix: "underline-heavy-next"},
   {underline: "dashDotDotHeavy", pattern: [4, 2, 1, 2, 1, 2], prefix: "underline-heavy-next"},
-  {underline: "dashedHeavy", pattern: [4, 2], prefix: "underline-heavy-next"}
+  {underline: "dashedHeavy", pattern: [4, 2], prefix: "underline-heavy-next"},
+  {underline: "dashDotHeavy", pattern: [4, 2, 1, 2], prefix: "underline-heavy-next"}
 ]) {
 for (const route of ["command", "sync", "file", "async"] as const)
 for (const kind of ["body", "footnote", "endnote"] as const)
 it(`renders recorded ${kind} ${underline} (${route})`, async () => {
-  const input = async (value: string) => new Uint8Array(await readFile(new URL(`./fixtures/${underline === "dashLongHeavy" ? "docx-dashlongheavy-underline" : "docx-dash-underline"}/${prefix}-${kind}-${value}.docx`, import.meta.url)));
+  const input = async (value: string) => new Uint8Array(await readFile(new URL(`./fixtures/${underline === "dashDotHeavy" ? "docx-dashdotheavy-underline" : underline === "dashLongHeavy" ? "docx-dashlongheavy-underline" : "docx-dash-underline"}/${prefix}-${kind}-${value}.docx`, import.meta.url)));
   const actual = await convert(await input(underline), route), single = await convert(await input("single"), route);
   assert.deepEqual(layout(actual), layout(single));
   assert.equal(dashes(actual).length, 1);
@@ -200,7 +201,7 @@ it("continues rejecting unsupported DOCX underline kinds", () => {
     assert.equal(runSofficeCliSync(["--convert-to", "pdf", "/input.docx"], new Map([["/input.docx", fixture("body", run("HH", `<w:u w:val="${value}"/>`))]])).exitCode, 1);
 });
 
-for (const underline of ["dashLong", "dashedHeavy", "dashDotDotHeavy"]) {
+for (const underline of ["dashLong", "dashedHeavy", "dashDotDotHeavy", "dashDotHeavy"]) {
 for (const route of ["command", "file", "async"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage"] as const) {
   if (route === "async" && (failure === "input limit" || failure === "output limit")) continue;
@@ -217,7 +218,7 @@ for (const failure of ["none", "input limit", "output limit", "cancellation", "s
     });
     t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
       used.add(this); assert.ok(bytes.length <= 16384);
-      if (new TextDecoder().decode(bytes).includes(underline === "dashDotDotHeavy" ? "[5.2 2.6 1.3 2.6 1.3 2.6] 0 d" : underline.endsWith("Heavy") ? "[5.2 2.6] 0 d" : "[4.8 1.2] 0 d")) {
+      if (new TextDecoder().decode(bytes).includes(underline === "dashDotHeavy" ? "[5.2 2.6 1.3 2.6] 0 d" : underline === "dashDotDotHeavy" ? "[5.2 2.6 1.3 2.6 1.3 2.6] 0 d" : underline.endsWith("Heavy") ? "[5.2 2.6] 0 d" : "[4.8 1.2] 0 d")) {
         await this.prepare();
         painted = true;
         if (failure === "cancellation") controller.abort();
@@ -302,4 +303,14 @@ it(`keeps adjacent dash-dot-dot and heavy dash identities in ${kind} (${route})`
   assert.deepEqual(paths.map(path => path.dashArray), [[2.4, 1.2, 0.6, 1.2, 0.6, 1.2], [5.2, 2.6, 1.3, 2.6, 1.3, 2.6], [5.2, 2.6]]);
   assert.deepEqual(paths.map(path => path.strokeWidth), [0.6, 1.3, 1.3]);
   assert.deepEqual(paths.map(path => Object.values(path.strokeColor!).map(value => Math.round(value * 255))), [[255, 0, 0], [0, 128, 255], [0, 0, 0]]);
+});
+
+for (const route of ["command", "sync", "file", "async"] as const)
+for (const kind of ["body", "footnote", "endnote"] as const)
+it(`keeps dash-dot and heavy dash identities in ${kind} (${route})`, async () => {
+  const content = ["dotDash", "dashDotHeavy", "dashedHeavy", "dotDotDash", "dashLong", "none"]
+    .map(underline => run("HH", font("Arial", 12) + `<w:u w:val="${underline}"/>`)).join("");
+  const paths = dashes(await convert(fixture(kind, content), route));
+  assert.deepEqual(paths.map(path => path.dashArray), [[2.4, 1.2, 0.6, 1.2], [5.2, 2.6, 1.3, 2.6], [5.2, 2.6], [2.4, 1.2, 0.6, 1.2, 0.6, 1.2], [4.8, 1.2]]);
+  assert.deepEqual(paths.map(path => path.strokeWidth), [0.6, 1.3, 1.3, 0.6, 0.6]);
 });

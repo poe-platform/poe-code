@@ -43,7 +43,19 @@ test(`Word PDF embeds drawable selectable Unicode: ${text} ${properties}`, async
   }
   assert.deepEqual(await readFuseFile(run.fs, "/input.docx"), run.input);
 });
-for (const text of ["नमस्ते", "😀", "Cafe\u0302", "а\u0483", "\u200d", "\u0378", "\u9fff"])
+test("Word PDF shapes supported Latin combining accents", async () => {
+  const text = "Cafe\u0302", run = await convert(text);
+  try {
+    assert.equal((await run.execute()).exitCode, 0, run.errors());
+    const pdf = PdfDocument.load(await readFuseFile(run.fs, "/input.pdf"));
+    assert.equal(pdf.extractText().trim(), text);
+    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "Cafê");
+    assert.ok(glyphs.every(glyph => glyph.outline?.segments.length));
+    assert.deepEqual(await readFuseFile(run.fs, "/input.docx"), run.input);
+  } finally { await run.fs.destroy(); }
+});
+for (const text of ["नमस्ते", "😀", "а\u0483", "\u200d", "\u0378", "\u9fff"])
 test(`Word PDF refuses unsupported text without replacing source or destination: ${text}`, async () => {
   const run = await convert(text);
   assert.equal((await run.execute()).exitCode, 1);

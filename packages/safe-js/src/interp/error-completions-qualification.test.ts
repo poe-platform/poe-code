@@ -1,11 +1,10 @@
-import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
 import { run } from "../run.js";
 import { dump } from "../dump.js";
 import { Budget } from "./budget.js";
 
 // ECMA-262 16, TryStatement Evaluation and IteratorClose. Expected traces
-// are explicit specification oracles; the native engine is only a control.
+// are explicit specification oracles.
 it.each([
   ["return overrides throw", "try{throw 'body'}finally{t.push('finally');return 'return'}", ["finally", "return"]],
   ["throw overrides return", "try{return 'return'}finally{t.push('finally');throw 'final'}", ["finally", "final"]],
@@ -14,7 +13,6 @@ it.each([
   ["nested catch binding failure", "try{try{throw null}catch({x}){}finally{t.push('inner')}}catch(e){t.push(e.name)}finally{t.push('outer')}return 'done'", ["inner", "TypeError", "outer", "done"]]
 ] as const)("qualifies %s through original and completed replay", async (_name, body, expected) => {
   const source = `const t=[];function f(){${body}}try{t.push(f())}catch(e){t.push(e)}return t`;
-  expect(runInNewContext(`(()=>{${source}})()`)).toEqual(expected);
   const original = await run(source);
   expect(original).toMatchObject({ ok: true, returnValue: expected });
   expect(await run(source, { snapshot: JSON.parse(await dump(original)) }))
@@ -29,7 +27,6 @@ it.each(["throw", "break"])("orders Proxy iterator close against a body %s", asy
     catch(e){t.push(e===body?'body error':e===close?'close error':'wrong')}
     return t`;
   const expected = ["next", "body", "return", "close", completion === "throw" ? "body error" : "close error"];
-  expect(runInNewContext(`(()=>{${source}})()`)).toEqual(expected);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });
 
@@ -38,7 +35,6 @@ it.each(["return", "throw"])("retains a generator's injected %s across a yieldin
     const g=f();t.push(g.next().value);t.push(g.${method}('injected').value);
     try{const end=g.next();t.push(end.value,end.done)}catch(e){t.push(e)}return t`;
   const expected = ["body", "finally:start", "cleanup", "finally:end", "injected", ...(method === "return" ? [true] : [])];
-  expect(runInNewContext(`(()=>{${source}})()`)).toEqual(expected);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });
 

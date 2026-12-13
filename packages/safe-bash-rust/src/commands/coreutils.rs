@@ -13163,7 +13163,9 @@ fn cmd_fold(
     for value in widths {
         let digits = value.strip_prefix('+').unwrap_or(value);
         let Some(n) = digits.parse::<u64>().ok().filter(|n| {
-            (1..=9_007_199_254_740_991).contains(n) && digits.bytes().all(|b| b.is_ascii_digit())
+            // The CLI limit leaves headroom for advancing a column to the next tab stop.
+            (1..=18_446_744_073_709_551_606).contains(n)
+                && digits.bytes().all(|b| b.is_ascii_digit())
         }) else {
             return err_out(&format!("fold: invalid number '{value}'\n"), 1);
         };
@@ -25103,7 +25105,7 @@ mod tests {
     }
 
     #[test]
-    fn fold_checks_widths_after_parsing_options_and_accepts_safe_integers() {
+    fn fold_checks_widths_after_parsing_options_and_accepts_u64_widths() {
         let budget = crate::ExecutionBudget::new(Default::default(), None);
         let fs = MemoryVfs::new();
         let session = fs.fuse();
@@ -25117,8 +25119,8 @@ mod tests {
             (vec!["-w0", "-w2"], "fold: invalid number '0'\n"),
             (vec!["-w", " 2"], "fold: invalid number ' 2'\n"),
             (
-                vec!["-9007199254740992"],
-                "fold: invalid number '9007199254740992'\n",
+                vec!["-18446744073709551607"],
+                "fold: invalid number '18446744073709551607'\n",
             ),
         ] {
             let result =
@@ -25128,7 +25130,7 @@ mod tests {
         }
         let result = try_run_coreutil(
             "fold",
-            &args(&["--ch", "--width=+9007199254740991"]),
+            &args(&["--ch", "--width=+18446744073709551606"]),
             "abc",
             "/",
             &BTreeMap::new(),

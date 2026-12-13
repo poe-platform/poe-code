@@ -154,6 +154,16 @@ async function verifyInstalled(files, consumer, identities) {
       throw new Error(`${identity.name}: installed identity differs from verified public archive`);
     }
   }
+  for (const [location, entry] of Object.entries(lock.packages ?? {})) {
+    if (!location) continue;
+    try {
+      if (entry.link) throw new Error("Linked dependency");
+      if (entry.inBundle === true && entry.resolved === undefined) continue;
+      registryUrl(entry.resolved);
+    } catch {
+      throw new Error(`Non-public npm dependency: ${location}`);
+    }
+  }
   // Bundled runtimes do not appear in npm's lockfile or necessarily in imports.
   const modules = path.join(consumer, "node_modules");
   const canonical = await files.realpath(path.join(modules, "@poe-platform/safe-fs"));

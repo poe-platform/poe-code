@@ -143,8 +143,10 @@ This repeats the archive, provenance, fresh-install, import and Cloudflare
 artifact gates without publishing anything. npm first resolves a lockfile with
 `--package-lock-only`, then installs it with `npm ci` using a separate empty
 cache. Both steps use public npm without credentials; consumers run only after
-the frozen installation succeeds. Installed package manifests are
-also checked for duplicate SafeFS runtimes and local-path runtime dependencies,
+the frozen installation succeeds. Every resolved transitive dependency must
+come from public npm without embedded credentials; linked dependencies are
+rejected. Bundled dependencies may omit a separate archive URL. Installed package
+manifests are also checked for duplicate SafeFS runtimes and local-path runtime dependencies,
 including bundled packages absent from npm's lockfile. Development dependencies
 do not affect installed consumers. Do not dispatch another release
 or substitute the current branch tip or registry latest version. Keep consumer

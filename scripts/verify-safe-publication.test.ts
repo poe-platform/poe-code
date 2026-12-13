@@ -425,6 +425,53 @@ describe("public safe-package verification", () => {
     expect(context.run).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    { resolved: "https://npm.pkg.github.com/download/@poe-code/helper/1.0.0/archive" },
+    { resolved: "https://example.com/helper.tgz" },
+    { resolved: "http://registry.npmjs.org/helper/-/helper-1.0.0.tgz" },
+    { resolved: "https://token@registry.npmjs.org/helper/-/helper-1.0.0.tgz" },
+    { resolved: "git+https://github.com/example/helper.git#commit" },
+    { resolved: "file:../helper.tgz" },
+    { resolved: "../helper", link: true },
+    { resolved: `${registry}/helper/-/helper-1.0.0.tgz`, link: true },
+    { inBundle: true, link: true },
+    {},
+    { inBundle: true, resolved: "https://example.com/helper.tgz" }
+  ])("rejects a transitive dependency outside public npm: %j", async entry => {
+    const context = fixture();
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await install(command, args, options);
+      if (command !== "npm" || args[0] !== "ci") return;
+      const filename = join(options.cwd, "package-lock.json");
+      const lock = JSON.parse(await context.files.readFile(filename, "utf8") as string);
+      lock.packages["node_modules/public-helper/node_modules/transitive-helper"] = { version: "1.0.0", ...entry };
+      await context.files.writeFile(filename, JSON.stringify(lock));
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Non-public npm dependency");
+    expect(context.run).toHaveBeenCalledTimes(2);
+    expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it("accepts public npm transitive archives and dependencies carried inside the verified bundle", async () => {
+    const context = fixture();
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await install(command, args, options);
+      if (command !== "npm" || args[0] !== "ci") return;
+      const filename = join(options.cwd, "package-lock.json");
+      const lock = JSON.parse(await context.files.readFile(filename, "utf8") as string);
+      lock.packages["node_modules/public-helper"] = {
+        version: "1.0.0", resolved: `${registry}/public-helper/-/public-helper-1.0.0.tgz`, integrity
+      };
+      lock.packages[`node_modules/${names[1]}/node_modules/bundled-helper`] = { version: "1.0.0", inBundle: true };
+      await context.files.writeFile(filename, JSON.stringify(lock));
+    });
+    await context.verify({ maxAttempts: 1 });
+    expect(context.run).toHaveBeenCalledTimes(3);
+  });
+
   it("does not report success when import exits unsuccessfully", async () => {
     const context = fixture();
     const install = context.run.getMockImplementation()!;
@@ -578,7 +625,9 @@ describe("public safe-package verification", () => {
       if (command !== "npm" || args[0] !== "ci") return;
       const filename = join(options.cwd, "package-lock.json");
       const lock = JSON.parse(await context.files.readFile(filename, "utf8") as string);
-      lock.packages["node_modules/public-safe-bash-command-helper"] = { version: "1.0.0" };
+      lock.packages["node_modules/public-safe-bash-command-helper"] = {
+        version: "1.0.0", resolved: `${registry}/public-safe-bash-command-helper/-/public-safe-bash-command-helper-1.0.0.tgz`, integrity
+      };
       await context.files.writeFile(filename, JSON.stringify(lock));
     });
     await context.verify({ maxAttempts: 1 });

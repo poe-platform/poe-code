@@ -10,6 +10,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
   const child = (node: XmlElement | undefined, name: string) => node?.children.find(entry => entry.localName === name);
   const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(entry => entry.localName === name)?.value;
   const defaults = child(styles, "docDefaults");
+  const defaultRightIndent = attribute(child(child(child(defaults, "pPrDefault"), "pPr"), "ind"), "end") ?? attribute(child(child(child(defaults, "pPrDefault"), "pPr"), "ind"), "right");
   const defaultFirstLineIndent = attribute(child(child(child(defaults, "pPrDefault"), "pPr"), "ind"), "firstLine");
   const defaultAlignment = defaults ? attribute(child(child(child(defaults, "pPrDefault"), "pPr"), "jc"), "val") ?? "left" : undefined;
   const defaultLeftIndent = attribute(child(child(child(defaults, "pPrDefault"), "pPr"), "ind"), "left");
@@ -57,6 +58,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const corners: (XmlElement | undefined)[] = [];
     const bands: (XmlElement | undefined)[] = [], columnBands: (XmlElement | undefined)[] = [];
     const rightIndents: (string | undefined)[] = [], hangingIndents: (string | undefined)[] = [];
+    let wholeRightIndent: string | undefined;
     let wholeFirstLineIndent: string | undefined;
     let wholeJustification: string | undefined, wholeLeftIndent: string | undefined;
     const justifications: (string | undefined)[] = [], afterSpacings: (string | undefined)[] = [], beforeSpacing: (string | undefined)[] = [];
@@ -92,7 +94,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       wholeLeftIndent ??= attribute(child(child(style, "pPr"), "ind"), "left") ?? defaultLeftIndent;
       wholeFirstLineIndent ??= attribute(child(child(style, "pPr"), "ind"), "firstLine") ?? defaultFirstLineIndent;
       hangingIndents[0] ??= attribute(child(child(style, "pPr"), "ind"), "hanging");
-      rightIndents[0] ??= attribute(child(child(style, "pPr"), "ind"), "end") ?? attribute(child(child(style, "pPr"), "ind"), "right");
+      wholeRightIndent ??= attribute(child(child(style, "pPr"), "ind"), "end") ?? attribute(child(child(style, "pPr"), "ind"), "right") ?? defaultRightIndent;
       const spacing = child(child(style, "pPr"), "spacing"), rule = attribute(spacing, "lineRule");
       // Each table style includes document defaults before inheriting its parent.
       beforeSpacing[0] ??= attribute(spacing, "before") ?? defaultBefore;
@@ -150,6 +152,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     }
     if (wholeLeftIndent !== undefined) leftIndents[0] ??= wholeLeftIndent;
     if (wholeFirstLineIndent !== undefined) firstLineIndents[0] ??= wholeFirstLineIndent;
+    if (wholeRightIndent !== undefined) rightIndents[0] ??= wholeRightIndent;
     if (wholeJustification !== undefined) justifications[0] ??= wholeJustification;
     const flag = attribute(look, "firstRow");
     const firstRow = flag === undefined ? (Number.parseInt(attribute(look, "val") ?? "0", 16) & 0x20) !== 0 : ["1", "true", "on"].includes(flag);

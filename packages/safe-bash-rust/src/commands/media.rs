@@ -15961,7 +15961,11 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                 let selector = name.strip_suffix('#').unwrap_or(name);
                 if let Some(v) = value {
                     updates.push((
-                        format!("{}{operation}", known(selector).unwrap_or(selector)),
+                        format!(
+                            "{}{}{operation}",
+                            known(selector).unwrap_or(selector),
+                            if selector != name { "#" } else { "" }
+                        ),
                         v.to_owned(),
                     ));
                 } else if let Some(tag) =
@@ -16071,6 +16075,10 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
     } else {
         None
     };
+    let warnings = exiftool_jpeg::convert_write_values(&mut updates, numeric);
+    if writing_mode && updates.is_empty() && tags_from_file.is_none() {
+        return err_out(&format!("{warnings}Nothing to do.\n"), 1);
+    }
     if let [(key, value)] = updates.as_slice()
         && let Some(error) = exiftool_shift_error(key, value)
     {
@@ -16325,7 +16333,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
         }
         return BuiltinOutcome {
             stdout: stdout_str,
-            stderr: err_out.clone(),
+            stderr: format!("{warnings}{err_out}"),
             exit_code: if err_out.is_empty() { 0 } else { 1 },
         };
     }

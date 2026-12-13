@@ -214,7 +214,7 @@ fn jpeg_new_exif_deletion_copy_and_repeated_edits() {
     );
     let mut length = 0;
     for i in 0..25 {
-        let r = sh.exec("exiftool -overwrite_original -Artist=Alice -Software=Camera '-UserComment=東京' -Orientation=6 -XResolution=72.5 /source.jpg").unwrap();
+        let r = sh.exec("exiftool -overwrite_original -Artist=Alice -Software=Camera '-UserComment=東京' -Orientation#=6 -XResolution=72.5 /source.jpg").unwrap();
         assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
         let bytes =
             run_fuse_future(read_fuse_file(&*fs, b"/source.jpg", &Default::default())).unwrap();
@@ -386,4 +386,243 @@ fn jpeg_preserves_big_endian_opaque_values_and_rejects_oversized_metadata() {
         run_fuse_future(read_fuse_file(&*fs, b"/photo.jpg", &Default::default())).unwrap(),
         before
     );
+}
+
+// Recorded native ExifTool results, including partial numeric label matches.
+#[test]
+fn jpeg_enum_write_print_conversion() {
+    let orientations = [
+        "Horizontal (normal)",
+        "Mirror horizontal",
+        "Rotate 180",
+        "Mirror vertical",
+        "Mirror horizontal and rotate 270 CW",
+        "Rotate 90 CW",
+        "Mirror horizontal and rotate 90 CW",
+        "Rotate 270 CW",
+    ];
+    for (tag, id, labels) in [
+        ("Orientation", 0x112, orientations.as_slice()),
+        ("ResolutionUnit", 0x128, ["None", "inches", "cm"].as_slice()),
+    ] {
+        for (index, label) in labels.iter().enumerate() {
+            let raw = index as u16 + 1;
+            for mode in ["description", "numeric", "hash", "bare"] {
+                let fs = Arc::new(MemoryVfs::new().fuse());
+                run_fuse_future(write_fuse_file(
+                    &*fs,
+                    b"/photo.jpg",
+                    JPEG,
+                    &Default::default(),
+                ))
+                .unwrap();
+                let mut sh = Shell::new(
+                    fs.clone(),
+                    ShellOptions {
+                        mode: BackendMode::NativeOnly,
+                        ..Default::default()
+                    },
+                );
+                let assignment = match mode {
+                    "description" => format!("'-{tag}={label}'"),
+                    "numeric" => format!("-{tag}={raw} -n"),
+                    "hash" => format!("-{tag}#={raw}"),
+                    _ => format!("-{tag}={raw}"),
+                };
+                let expected = if mode != "bare" {
+                    Some(raw)
+                } else if tag == "Orientation" && [1, 8].contains(&raw) {
+                    Some(3)
+                } else {
+                    None
+                };
+                let r = sh
+                    .exec(&format!(
+                        "exiftool -overwrite_original {assignment} /photo.jpg"
+                    ))
+                    .unwrap();
+                let context = format!("{tag} {raw} {mode}");
+                let bytes =
+                    run_fuse_future(read_fuse_file(&*fs, b"/photo.jpg", &Default::default()))
+                        .unwrap();
+                if let Some(expected) = expected {
+                    assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""), "{context}");
+                    assert_eq!(enum_tag(&bytes, id), Some(expected), "{context}");
+                    assert_eq!(scan(&bytes), scan(JPEG));
+                } else {
+                    let reason = if tag == "Orientation" && [2, 7].contains(&raw) {
+                        "matches more than one PrintConv"
+                    } else {
+                        "not in PrintConv"
+                    };
+                    assert_eq!(r.exit_code, 1, "{context}");
+                    assert_eq!(
+                        r.stderr,
+                        format!("Warning: Can't convert IFD0:{tag} ({reason})\nNothing to do.\n"),
+                        "{context}"
+                    );
+                    assert_eq!(bytes, JPEG, "{context}");
+                    assert_eq!(sh.exec("test -e /photo.jpg_original").unwrap().exit_code, 1);
+                }
+            }
+        }
+    }
+}
+
+fn enum_tag(bytes: &[u8], tag: u16) -> Option<u16> {
+    let mut p = 2;
+    while ![218, 217].contains(&bytes[p + 1]) {
+        let size = u16::from_be_bytes(bytes[p + 2..p + 4].try_into().unwrap()) as usize;
+        if bytes[p + 1] == 225 && bytes[p + 4..].starts_with(b"Exif\0\0") {
+            let t = &bytes[p + 10..p + 2 + size];
+            let le = &t[..2] == b"II";
+            let short = |i| {
+                let b = t[i..i + 2].try_into().unwrap();
+                if le {
+                    u16::from_le_bytes(b)
+                } else {
+                    u16::from_be_bytes(b)
+                }
+            };
+            let b = t[4..8].try_into().unwrap();
+            let root = if le {
+                u32::from_le_bytes(b)
+            } else {
+                u32::from_be_bytes(b)
+            } as usize;
+            for i in 0..short(root) as usize {
+                let e = root + 2 + 12 * i;
+                if short(e) == tag {
+                    assert_eq!(short(e + 2), 3);
+                    return Some(short(e + 8));
+                }
+            }
+        }
+        p += size + 2;
+    }
+    None
+}
+
+#[test]
+fn jpeg_enum_conversion_skips_only_invalid_assignments() {
+    let fs = Arc::new(MemoryVfs::new().fuse());
+    run_fuse_future(write_fuse_file(
+        &*fs,
+        b"/photo.jpg",
+        JPEG,
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut sh = Shell::new(
+        fs.clone(),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    let r = sh
+        .exec("exiftool -FileSize# -Orientation=6 /photo.jpg")
+        .unwrap();
+    assert_eq!(r.exit_code, 1);
+    assert_eq!(
+        r.stderr,
+        "Warning: Can't convert IFD0:Orientation (not in PrintConv)\nNothing to do.\n"
+    );
+    let r = sh
+        .exec("exiftool -overwrite_original -Orientation=6 -Artist=Alice /photo.jpg")
+        .unwrap();
+    assert_eq!(r.exit_code, 0);
+    assert_eq!(
+        r.stderr,
+        "Warning: Can't convert IFD0:Orientation (not in PrintConv)\n"
+    );
+    let bytes = run_fuse_future(read_fuse_file(&*fs, b"/photo.jpg", &Default::default())).unwrap();
+    assert_eq!(enum_tag(&bytes, 0x112), enum_tag(JPEG, 0x112));
+    assert_eq!(artist(&bytes).as_deref(), Some("Alice"));
+    for (assignment, expected) in [
+        ("-Orientation=180", Some(3)),
+        ("'-Orientation=mirror HORIZONTAL'", Some(2)),
+        ("-Orientation=", None),
+    ] {
+        let r = sh
+            .exec(&format!(
+                "exiftool -overwrite_original {assignment} /photo.jpg"
+            ))
+            .unwrap();
+        assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
+        let bytes =
+            run_fuse_future(read_fuse_file(&*fs, b"/photo.jpg", &Default::default())).unwrap();
+        assert_eq!(enum_tag(&bytes, 0x112), expected);
+    }
+}
+
+#[test]
+fn jpeg_enum_in_place_updates_aliases_and_retained_readers() {
+    use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
+    use safe_bash_rust::vfs::overlay::OverlayFuse;
+    for profile in ["memory", "mount", "overlay"] {
+        let storage = Arc::new(MemoryVfs::new().fuse());
+        let fs: Arc<dyn FuseFileSystem> = match profile {
+            "mount" => Arc::new(
+                MountFuse::new(vec![FuseMount {
+                    path: "/".into(),
+                    core: storage,
+                    read_only: false,
+                }])
+                .unwrap(),
+            ),
+            "overlay" => {
+                Arc::new(OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), storage).unwrap())
+            }
+            _ => storage,
+        };
+        run_fuse_future(write_fuse_file(
+            &*fs,
+            b"/photo.jpg",
+            JPEG,
+            &Default::default(),
+        ))
+        .unwrap();
+        let mut sh = Shell::new(
+            fs.clone(),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        assert_eq!(sh.exec("ln /photo.jpg /alias.jpg").unwrap().exit_code, 0);
+        let mut held = run_fuse_future(open_fuse_file(
+            &*fs,
+            b"/photo.jpg",
+            &FuseOpenOptions {
+                synchronization: None,
+                write_operation: None,
+                access: FuseAccess::Read,
+                special: None,
+            },
+            &Default::default(),
+        ))
+        .unwrap();
+        let r = sh.exec("exiftool -overwrite_original_in_place '-Orientation=Rotate 90 CW' -ResolutionUnit=inches /photo.jpg").unwrap();
+        assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""), "{profile}");
+        let edited =
+            run_fuse_future(read_fuse_file(&*fs, b"/photo.jpg", &Default::default())).unwrap();
+        let alias =
+            run_fuse_future(read_fuse_file(&*fs, b"/alias.jpg", &Default::default())).unwrap();
+        let reader = fs
+            .read(
+                held.path.entry.ino,
+                held.fh,
+                0,
+                edited.len(),
+                &Default::default(),
+            )
+            .unwrap();
+        for bytes in [&edited, &alias, &reader] {
+            assert_eq!(enum_tag(bytes, 0x112), Some(6), "{profile}");
+            assert_eq!(enum_tag(bytes, 0x128), Some(2), "{profile}");
+            assert_eq!(scan(bytes), scan(JPEG));
+        }
+        held.release(&Default::default()).unwrap();
+    }
 }

@@ -301,6 +301,64 @@ struct Value {
     count: u32,
     bytes: Vec<u8>,
 }
+// ExifTool resolves exact descriptions first, then unambiguous partial matches.
+// Numeric-looking labels use this same conversion unless -n or TAG# was given.
+pub(super) fn convert_write_values(updates: &mut Vec<(String, String)>, numeric: bool) -> String {
+    let mut warnings = String::new();
+    updates.retain_mut(|(name, value)| {
+        let end = name.trim_end_matches(['+', '-']).len();
+        let raw = name[..end].ends_with('#');
+        if raw {
+            name.remove(end - 1);
+        }
+        if numeric || raw || value.is_empty() {
+            return true;
+        }
+        let labels: &[&str] = match name.as_str() {
+            "Orientation" => &[
+                "Horizontal (normal)",
+                "Mirror horizontal",
+                "Rotate 180",
+                "Mirror vertical",
+                "Mirror horizontal and rotate 270 CW",
+                "Rotate 90 CW",
+                "Mirror horizontal and rotate 90 CW",
+                "Rotate 270 CW",
+            ],
+            "ResolutionUnit" => &["None", "inches", "cm"],
+            _ => return true,
+        };
+        if let Some(index) = labels
+            .iter()
+            .position(|label| label.eq_ignore_ascii_case(value))
+        {
+            *value = (index + 1).to_string();
+            return true;
+        }
+        let lower = value.to_ascii_lowercase();
+        let mut matches = labels
+            .iter()
+            .enumerate()
+            .filter(|(_, label)| label.to_ascii_lowercase().contains(&lower));
+        let first = matches.next();
+        let ambiguous = matches.next().is_some();
+        if let Some((index, _)) = first
+            && !ambiguous
+        {
+            *value = (index + 1).to_string();
+            return true;
+        }
+        let reason = if ambiguous {
+            "matches more than one PrintConv"
+        } else {
+            "not in PrintConv"
+        };
+        warnings.push_str(&format!("Warning: Can't convert IFD0:{name} ({reason})\n"));
+        false
+    });
+    warnings
+}
+
 fn encode(id: u16, value: &str, little: bool) -> Result<Option<Value>> {
     if value.contains('\0') {
         return Err("EXIF text cannot contain NUL");

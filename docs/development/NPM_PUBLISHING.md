@@ -161,8 +161,8 @@ filesystem dependency fails verification; the verifier never overrides its pin.
 Registry receipt and archive propagation are retried within the configured bounds.
 After those checks pass, only npm's structured missing-release errors (`E404` and
 `ETARGET`) start another installation attempt. Dependency conflicts, invalid
-signatures, installed identities, runtime failures and type failures stop the
-check immediately; a later successful attempt must not hide a consumer failure.
+installed identities, runtime failures and type failures stop the check
+immediately; a later successful attempt must not hide a consumer failure.
 Failed consumers are cleaned before the verifier exits.
 
 Add `--with-toolcraft <exact-version>@<40-character-commit>` to include the matching
@@ -204,17 +204,15 @@ the nine packages together; no dependency pins are overridden.
 
 This repeats the archive, provenance, fresh-install, import and Cloudflare
 artifact gates without publishing anything. Each package manager resolves its
-lockfile and installs in one command with an empty cache: `npm install`, then
-`bun install` after removing npm's dependency tree and lockfile. Both installers
-use public npm without credentials; consumers run only after each installation
+lockfile and installs in one command with an empty cache: `npm install` and
+`bun install` in separate empty consumers. Both installers use public npm without
+credentials; consumers run only after each installation
 succeeds. Both locks must match the verified package versions and archive
-integrities. Before executing consumers, `npm audit signatures --json
---include-attestations` authenticates registry signatures and provenance using a
-separate cache. Every selected release must appear in its verified attestations;
-those signed statements must match the downloaded archive, source commit, ref and
-publishing workflow. Bun installs the same verified archive identities from its
-independently resolved lock. Every resolved transitive dependency in either lock must
-come from public npm without embedded credentials; linked dependencies are
+integrities. Downloaded provenance statements must match the archive, source
+commit, ref and publishing workflow. This checks provenance consistency without
+cryptographic signature verification. Bun installs the same verified archive
+identities from its independently resolved lock. Every resolved transitive
+dependency in either lock must come from public npm without embedded credentials; linked dependencies are
 rejected. Bundled dependencies may omit a separate archive URL. Installed package
 manifests are also checked for duplicate SafeFS runtimes and local-path runtime dependencies,
 including bundled packages absent from npm's lockfile. Development dependencies

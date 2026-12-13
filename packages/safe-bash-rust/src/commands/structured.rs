@@ -23791,9 +23791,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                     resolve_posix_path(cwd, rest.trim().trim_matches('\'').trim_matches('"'));
                 if let Ok(bytes) = collect_operand(fs, budget, &rpath) {
                     expand_dot_reads(&String::from_utf8_lossy(&bytes), cwd, fs, budget, out);
+                    // The .read command finishes after its nested script, even when empty.
+                    out.push_str(".read\n");
+                } else {
+                    // Report failures in statement order, using the current .bail setting.
+                    out.push_str(trimmed);
+                    out.push('\n');
                 }
-                // The .read command finishes after its nested script, even when empty.
-                out.push_str(".read\n");
                 continue;
             }
             if trimmed.starts_with('.') {
@@ -23908,6 +23912,16 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             .as_ref()
             .and_then(|parts| parts.first())
             .map(String::as_str);
+        if dot_command == Some(".read") {
+            // Successful reads were expanded above and leave an argument-free end marker.
+            if let Some(path) = dot_parts.as_ref().unwrap().get(1) {
+                errors.push_str(&format!("Error: cannot open \"{path}\"\n"));
+                if bail {
+                    break;
+                }
+            }
+            continue;
+        }
         if let Some(cmd @ (".headers" | ".header" | ".bail" | ".echo" | ".changes")) = dot_command {
             let parts = dot_parts.as_ref().unwrap();
             if parts.len() != 2 {

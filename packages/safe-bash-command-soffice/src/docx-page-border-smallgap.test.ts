@@ -97,17 +97,17 @@ for (const style of ["thinThickSmallGap", "thickThinSmallGap", "thinThickMediumG
   const fixtures = new URL(`./fixtures/docx-page-border-${style.toLowerCase()}/`, import.meta.url);
   const reference: Reference = JSON.parse(readFileSync(new URL("reference.json", fixtures), "utf8"));
   for (const route of ["command", "sync"] as const) for (const fixture of reference.cases)
-  it(`matches ${style} page borders and single/nil controls (${route}, ${fixture.input})`, async () => {
+  it(`matches ${style} page borders and controls (${route}, ${fixture.input})`, async () => {
     checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture, reference.glyphs);
   });
-  for (const route of ["file", "async"] as const) it(`exports ${style} page borders through ${route}`, async () => {
-    const fixture = reference.cases.find(value => value.input.endsWith(`${style}-sz24-sp12.docx`))!;
+  const ioCases = reference.cases.filter(value => value.input.endsWith(`${style}-sz24-sp12.docx`) || value.input.endsWith("mixed-top-large-page-12.docx") || value.input.endsWith("mixed-bottom-small-text-24.docx"));
+  for (const route of ["file", "async"] as const) for (const fixture of ioCases) it(`exports ${style} page borders through ${route} (${fixture.input})`, async () => {
     checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture, reference.glyphs);
   });
 
-  for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
-  it(`retains bounded I/O and atomic ${style} page-border publication (${route}, ${failure})`, async () => {
-    const source = readFileSync(new URL(`page-border-compound-next-${style}-sz24-sp12.docx`, fixtures));
+  for (const fixture of ioCases) for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
+  it(`retains bounded I/O and atomic ${style} page-border publication (${route}, ${failure}, ${fixture.input})`, async () => {
+    const source = readFileSync(new URL(fixture.input, fixtures));
     // Reach the injected eighth spill write, while keeping input-limit rejection small.
     const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(failure === "input limit" ? 0 : defaultStorageCacheBytes + 256 * 1024)});
     const fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
@@ -147,7 +147,7 @@ for (const style of ["thinThickSmallGap", "thickThinSmallGap", "thinThickMediumG
       assert.equal(closed, created);
       if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/input.pdf"), saved);
       else {
-        checkPdf(PdfDocument.load(await readFuseFile(fs, "/input.pdf")), reference.cases.find(value => value.input === `page-border-compound-next-${style}-sz24-sp12.docx`)!, reference.glyphs);
+        checkPdf(PdfDocument.load(await readFuseFile(fs, "/input.pdf")), fixture, reference.glyphs);
       }
       assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
       assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);

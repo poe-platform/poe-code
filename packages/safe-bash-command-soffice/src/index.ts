@@ -388,7 +388,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
             const directPosition = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "position");
             const position = directPosition ? docxRunPosition(attribute(directPosition, "val") ?? "") : undefined;
-            const runMetrics = {border: inherited.border, imprint: inherited.imprint, emboss: inherited.emboss, shadow: inherited.shadow, emphasis: inherited.emphasis, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? {escapementSize: size ?? (lines ? 11 : 12), ...docxScript(size ?? (lines ? 11 : 12), inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily, inherited.emphasis)} : {})};
+            const runMetrics = {border: inherited.border?.style === "dotDotDash" ? undefined : inherited.border, imprint: inherited.imprint, emboss: inherited.emboss, shadow: inherited.shadow, emphasis: inherited.emphasis, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? {escapementSize: size ?? (lines ? 11 : 12), ...docxScript(size ?? (lines ? 11 : 12), inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily, inherited.emphasis)} : {})};
             const underline = inherited.underline;
             const highlight = inherited.highlight || inherited.shading;
             for (const node of run.children) {
@@ -501,6 +501,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               const run = part.localName === "fldSimple" ? [...pptxElements(part, "r")][0] : part;
               if (run?.localName === "r") {
                 ({bold, italic, smallCaps, caps, turkishCase, size, verticalAlign, characterSpacing, horizontalScale, outline = false, color, emphasis, shadow = false, emboss = false, imprint = false, strike, border, shading: highlight = false} = styleFonts(paragraph, run));
+                if (border?.style === "dotDotDash") border = undefined;
                 fontFamily = fonts?.resolve(paragraph, run);
                 for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
                   const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
@@ -1626,7 +1627,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               {kind: "state-op", operator: "RG", operands: [stroke.r, stroke.g, stroke.b].map(value => cosNumber(value))},
               {kind: "state-op", operator: "w", operands: [cosNumber(border.style === "double" ? border.width / 3 : border.width)]},
               {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
-              {kind: "state-op", operator: "d", operands: [{kind: "array", items: (border.style === "dashed" ? [8, 2.5] : border.style === "dotted" ? [0.5, 1] : []).map(value => cosNumber(value))}, cosNumber(0)]},
+              {kind: "state-op", operator: "d", operands: [{kind: "array", items: (border.style === "dotDotDash" ? [8, 2.5, 2.5, 2.5, 2.5, 2.5] : border.style === "dashed" ? [8, 2.5] : border.style === "dotted" ? [0.5, 1] : []).map(value => cosNumber(value))}, cosNumber(0)]},
               ...Array.from(runBorderLines(border, left, right + border.width + border.space, y + ascent, y - descent), ([x1, y1, x2, y2]) => ({
                 kind: "path-op" as const, paint: "S" as const, segments: [{kind: "move" as const, x: x1, y: y1}, {kind: "line" as const, x: x2, y: y2}]
               }))

@@ -23,9 +23,9 @@ const samples = [
   "/empty/ /bad#xx /trailing# <0z1> (unterminated",
 ];
 
-it.each(["number", "keyword"])("scans long %s tokens without a generator dispatch per cached byte", async kind => {
+it.each(["number", "keyword", "name"])("scans long %s tokens without a generator dispatch per cached byte", async kind => {
   const length = 16384, chunkBytes = 1024;
-  const bytes = new TextEncoder().encode((kind === "number" ? "0" : "z").repeat(length) + " ET");
+  const bytes = new TextEncoder().encode((kind === "name" ? "/" : "") + (kind === "number" ? "0" : "z").repeat(length) + " ET");
   const source = { size: bytes.length, chunkBytes, async read(at: number, count: number) { return bytes.subarray(at, at + count); } };
   const lexer = new CosRangeLexer(source, { compactNumbers: true, compactKeywords: true });
   const prototype = Object.getPrototypeOf(Object.getPrototypeOf((function* () {})())) as Generator;
@@ -35,11 +35,26 @@ it.each(["number", "keyword"])("scans long %s tokens without a generator dispatc
   let token: CosToken | undefined;
   try { token = await lexer.nextToken(); }
   finally { prototype.next = next; }
-  expect(token).toMatchObject({ kind, span: { start: 0, end: length } });
+  expect(token).toMatchObject({ kind, span: { start: 0, end: length + (kind === "name" ? 1 : 0) } });
   if (kind === "number") expect(token).toMatchObject({ value: 0, raw: "0" });
+  else if (kind === "name") expect(token).toMatchObject({ decoded: "z".repeat(length), rawBytes: new TextEncoder().encode("z".repeat(length)) });
   else expect(token).toMatchObject({ value: "z".repeat(64) + "…", truncated: true });
   expect(calls).toBeLessThan(256);
   expect(await lexer.nextToken()).toMatchObject({ kind: "keyword", value: "ET" });
+});
+
+it("resets UTF-8 and BOM decoding between names across input windows", async () => {
+  const text = "/#C3 /#A9 /#EF#BB#BFName /#EF#BB#BFOther /caf#C3#A9 /#00#FF /bad#xx";
+  const bytes = new TextEncoder().encode(text);
+  const source = { size: bytes.length, chunkBytes: 2, async read(at: number, count: number) { return bytes.slice(at, at + count); } };
+  const range = new CosRangeLexer(source), buffered = new CosByteLexer(bytes);
+  const expected = ["�", "�", "Name", "Other", "café", "\0�", "bad#xx"];
+  for (const decoded of expected) {
+    const token = await range.nextToken();
+    expect(token).toEqual(buffered.nextToken());
+    expect(token).toMatchObject({ kind: "name", decoded });
+  }
+  expect(await range.nextToken()).toBeUndefined();
 });
 
 describe("retained range COS lexer", () => {

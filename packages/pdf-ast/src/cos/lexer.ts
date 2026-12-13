@@ -81,6 +81,9 @@ function hexValue(byte: number): number {
   return -1;
 }
 
+// Each non-streaming decode resets UTF-8/BOM state between PDF names.
+const nameDecoder = new TextDecoder("utf-8", { fatal: false });
+
 type LexWork<T> = Generator<number | Uint8Array, T, Uint8Array>;
 type StringMode = "buffer" | "count" | "stream";
 
@@ -399,11 +402,11 @@ class CosLexerState {
     const decodedBytes: number[] = [];
 
     while (this.pos < this.end) {
-      const b = (yield* this.byte(this.pos))!;
+      const b = this.window[this.pos - this.windowStart] ?? (yield* this.byte(this.pos))!;
       if (isPdfWhitespace(b) || isPdfDelimiter(b)) break;
       if (b === 0x23 && this.pos + 2 < this.end) {
-        const h1 = hexValue((yield* this.byte(this.pos + 1))!);
-        const h2 = hexValue((yield* this.byte(this.pos + 2))!);
+        const h1 = hexValue(this.window[this.pos + 1 - this.windowStart] ?? (yield* this.byte(this.pos + 1))!);
+        const h2 = hexValue(this.window[this.pos + 2 - this.windowStart] ?? (yield* this.byte(this.pos + 2))!);
         if (h1 >= 0 && h2 >= 0) {
           if (this.pos - start + 3 > this.maxTokenBytes)
             throw new PdfError("E_LIMIT", "PDF name token exceeds maximum byte length");
@@ -421,7 +424,7 @@ class CosLexerState {
     }
 
     const rawBytes = Uint8Array.from(decodedBytes);
-    const decoded = new TextDecoder("utf-8", { fatal: false }).decode(rawBytes);
+    const decoded = nameDecoder.decode(rawBytes);
     return {
       kind: "name",
       decoded,

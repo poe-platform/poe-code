@@ -1911,9 +1911,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const double = active?.underline === 2 ? docxDoubleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               for (const shift of double?.offsets ?? (active?.underline === 1 ? [single ? -single.offset : paintSize * (active.underlineOffset ?? -0.1)] : []))
                 page.drawLine({x1: x, x2: x + width, y1: y + rise + shift, y2: y + rise + shift, stroke, strokeWidth: single?.width ?? double?.width ?? paintSize * 0.05});
+              if (runBox && sameRunBorder(runBox.border, active?.border)
+                && backgroundX + physicalWidth + runBox.border.width + runBox.border.space <= left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0)) {
+                runBox.right = backgroundX + physicalWidth;
+              }
               x += width;
               backgroundX += physicalWidth;
-              if (runBox) runBox.right = x;
               offset++;
             }
           }

@@ -1935,7 +1935,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const rise = active.baselineRise ?? docxScript(active.size ?? size, active.verticalAlign, active.bold ?? heading, !!active.italic, active.fontFamily, active.emphasis).baselineRise;
             await decorate(active, left, left + width, rise, color, true);
           }
-          if (runBox && sameRunBorder(runBox.border, active?.border)) { x += width; runBox.right = x; }
+          if (runBox && sameRunBorder(runBox.border, active?.border) && physicalWidth > 0) {
+            const spaceWidth = physicalWidth / (next - offset);
+            const available = columnLeft() + lineIndent(firstLine) + lineWidth(firstLine) - backgroundLeft - runBox.border.width - runBox.border.space;
+            // Fit whole authored blanks, including a prefix of a multi-space gap.
+            const spaces = Math.min(next - offset, Math.floor(available / spaceWidth));
+            if (spaces > 0) runBox.right = backgroundLeft + spaces * spaceWidth;
+          }
           left += width;
           backgroundLeft += physicalWidth;
           offset = next;

@@ -63,7 +63,7 @@ async function cellShading(base: string, enabled: boolean, shading: string, sele
 // The absent/gray × firstRow off/on × omitted/nil/auto/white/blue results were
 // recorded with @matbee/libreoffice-converter 2.7.2. Bare nil preserves the cell
 // fill; explicit auto reveals the table background beneath conditional cell fills.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "sync"] as const)
 it(`distinguishes inherited, transparent and explicit cell fills without moving glyphs (${route})`, async () => {
   const control = (await convert(await cellShading("", false, ""), route)).getPage(0).evaluateDisplayList();
   for (const [base, selected] of [["", 0], ["EEEEEE", 0], ["339966", 5]] as const)

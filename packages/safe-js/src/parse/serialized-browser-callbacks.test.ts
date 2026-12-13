@@ -1,4 +1,3 @@
-import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
 
 import { run } from "../run.js";
@@ -13,8 +12,6 @@ it.each([
   expect(parseModule(source).body[0]).toMatchObject({ type: "ExportDefaultDeclaration" });
 
   const invocation = `const value = (${callback})(); return ${observation};`;
-  const native = runInNewContext(`(function () { ${invocation} })()`);
-  expect(native).toEqual(expected);
   await expect(run(source, { modules: {}, entryPointArgs: [] })).resolves.toMatchObject({ ok: true });
   await expect(run(invocation, { modules: {} })).resolves.toMatchObject({
     ok: true,

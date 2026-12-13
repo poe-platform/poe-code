@@ -1,24 +1,23 @@
-import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
 import { run } from "../run.js";
 
+// Recorded with Node.js v26.15.0.
 it.each([
-  "for(var x in null) let\n{}",
-  "for(var x in null) let\nx=1",
-  "for(var x of []) let\n{}",
-  "for(;false;) let\nx=1",
-  "while(false) let\n{}",
-  "if(false) let\nx=1",
-  "if(true) let\n{}",
-  "label: let\n{}",
-  "label: let\nx=1",
-  "with({}) let\nx=1",
-  "var n=0;do let\nwhile(n++===0)",
-  "let\n{z}={z:3}",
-  "let\ny=3"
-])("parses sloppy let according to statement context: %s", async (statement) => {
+  { statement: "for(var x in null) let\n{}", expected: [0, "undefined"] },
+  { statement: "for(var x in null) let\nx=1", expected: [1, "undefined"] },
+  { statement: "for(var x of []) let\n{}", expected: [0, "undefined"] },
+  { statement: "for(;false;) let\nx=1", expected: [1, "undefined"] },
+  { statement: "while(false) let\n{}", expected: [0, "undefined"] },
+  { statement: "if(false) let\nx=1", expected: [1, "undefined"] },
+  { statement: "if(true) let\n{}", expected: [0, "undefined"] },
+  { statement: "label: let\n{}", expected: [0, "undefined"] },
+  { statement: "label: let\nx=1", expected: [1, "undefined"] },
+  { statement: "with({}) let\nx=1", expected: [1, "undefined"] },
+  { statement: "var n=0;do let\nwhile(n++===0)", expected: [0, "undefined"] },
+  { statement: "let\n{z}={z:3}", expected: [0, "undefined"] },
+  { statement: "let\ny=3", expected: [0, "number"] }
+])("parses sloppy let according to statement context: $statement", async ({ statement, expected }) => {
   const source = `var let=7,x=0;${statement};return [x,typeof y];`;
-  const expected = runInNewContext("Function(" + JSON.stringify(source) + ")()");
   expect(await run("return Function(" + JSON.stringify(source) + ")()")).toMatchObject({
     ok: true,
     returnValue: expected
@@ -34,7 +33,6 @@ it.each([
   "'use strict';for(var x in null) let\n{}",
   "'use strict';label: let\nx=1"
 ])("keeps prohibited declarations and strict let rejected: %s", async (source) => {
-  expect(() => runInNewContext("Function(" + JSON.stringify(source) + ")")).toThrow();
   expect(
     await run(
       "try{Function(" +

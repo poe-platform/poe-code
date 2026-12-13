@@ -1002,6 +1002,27 @@ function* computeSubScanlineCountsSteps(edges: Iterable<Edge | undefined>, scanY
   }
 }
 
+/** Composite one bounded row outside the resumable geometry traversal. */
+function blendScanline(rgba: Uint8Array, width: number, height: number, py: number, startColumn: number,
+  rowCounts: Uint8Array, color: PdfRgbColor, alpha: number, antialias: boolean,
+  blendMode: string | undefined, clipMask: Uint8Array | undefined, groupAlpha: Float32Array | undefined,
+  solid: number[] | undefined): void {
+  const endColumn = startColumn + rowCounts.length - 1;
+  for (let px = startColumn; px <= endColumn; px++) {
+    const count = rowCounts[px - startColumn]!;
+    if (count > 0) {
+      const index = (py * width + px) * 4;
+      if (solid && (antialias ? count === 16 : count >= 8) && rgba[index + 3] === 255 &&
+          (!clipMask || clipMask[clipMask.length === width * height ? index / 4 : index + 3] === 255)) {
+        rgba[index] = solid[0]!; rgba[index + 1] = solid[1]!; rgba[index + 2] = solid[2]!;
+      } else {
+        const cov = antialias ? count / 16 : count >= 8 ? 1 : 0;
+        blendPixel(rgba, width, height, px, py, color, cov * alpha, blendMode, clipMask, groupAlpha);
+      }
+    }
+  }
+}
+
 function *fillEdgesScanline4x4Steps(
   rgba: Uint8Array,
   width: number,
@@ -1115,6 +1136,13 @@ function *fillEdgesScanline4x4Steps(
   // Keep absolute subpixel arithmetic (including inclusive crossing ties), but
   // allocate and scan only columns the outline can paint.
   const columns = endColumn - startColumn + 1;
+  // Full coverage over an opaque destination replaces its RGB directly.
+  // Convert the fixed paint once; partial coverage and compositing retain the
+  // exact blend arithmetic below.
+  const solid = alpha >= 1 && !groupAlpha &&
+    (!blendMode || blendMode === "Normal" || blendMode === "Compatible")
+    ? [color.r, color.g, color.b].map(value => Math.round(Math.min(1, Math.max(0, value)) * 255))
+    : undefined;
   const rowCounts = new Uint8Array(columns);
   const intersections = Array.isArray(edges) && edges.length <= 128 ? new Float64Array(edges.length * 2) : undefined;
   const deltas = intersections ? undefined : new Float64Array(columns * 4);
@@ -1152,13 +1180,7 @@ function *fillEdgesScanline4x4Steps(
         rowCounts[px - startColumn] = Math.max(rowCounts[px - startColumn]!, antialias ? 2 : 16);
       }
     }
-    for (let px = startColumn; px <= endColumn; px++) {
-      const count = rowCounts[px - startColumn]!;
-      if (count > 0) {
-        const cov = antialias ? count / 16 : count >= 8 ? 1 : 0;
-        blendPixel(rgba, width, height, px, py, color, cov * alpha, blendMode, clipMask, groupAlpha);
-      }
-    }
+    blendScanline(rgba, width, height, py, startColumn, rowCounts, color, alpha, antialias, blendMode, clipMask, groupAlpha, solid);
   }
 }
 

@@ -1050,7 +1050,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const active = measurementStyle && !measurementStyle.done && measurementStyle.value.start <= position ? measurementStyle.value : undefined;
         const measuredBorder = bidi ? undefined : active?.border;
         hasPageFields ||= !!active?.pageField;
-        const bidiFont = bidi?.fontAt(position);
+        // Writer TXT fallback glyphs keep the authored Courier line metrics.
+        const bidiFont = text instanceof RetainedPlainText && text.stories ? undefined : bidi?.fontAt(position);
         const runSize = active?.math ? docxMathSize : bidiFont?.size ?? active?.size ?? size;
         const lineSize = active?.citationSize ?? runSize;
         const frameMetrics = frame ? odpFontMetrics(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) : undefined;

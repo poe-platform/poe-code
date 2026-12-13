@@ -45,6 +45,34 @@ describe("standalone public npm artifacts", () => {
     expect(fs.existsSync(nested + "/moment")).toBe(condition !== "matching");
     expect(fs.existsSync(nested + "/moment-timezone")).toBe(condition !== "matching");
   });
+  for (const [name, version] of [["zod", "4.1.8"], ["hyperdyperid", "1.2.0"]]) {
+    it.each(["matching", "missing outer", "different version", "dependent leaf", "shadowed package"])(`shares the qualified ${name} leaf independently (%s)`, condition => {
+      const root = "/package", modules = root + "/dist/node_modules";
+      const nested = modules + "/@poe-code/safe-js/dist/node_modules";
+      vol.reset();
+      vol.fromJSON({
+        [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }),
+        [nested + "/unrelated/index.js"]: "unrelated runtime"
+      });
+      for (const parent of [modules, nested]) vol.fromJSON({
+        [parent + "/" + name + "/package.json"]: JSON.stringify({ name, version, dependencies: condition === "dependent leaf" ? { other: "1.0.0" } : {} }),
+        [parent + "/" + name + "/index.js"]: "exports.value = 42;",
+        [parent + "/" + name + "/index.d.ts"]: "export declare const value: number;",
+        [parent + "/" + name + "/LICENSE"]: name + " license"
+      });
+      if (condition === "missing outer") fs.rmSync(modules + "/" + name, { recursive: true });
+      if (condition === "different version") fs.writeFileSync(modules + "/" + name + "/package.json", JSON.stringify({ name, version: "9.9.9" }));
+      if (condition === "shadowed package") vol.fromJSON({ [modules + "/@poe-code/node_modules/" + name + "/package.json"]: JSON.stringify({ name, version }) });
+      const expected = vol.toJSON();
+      if (condition === "matching") for (const filename of Object.keys(expected)) {
+        if (filename.startsWith(nested + "/" + name + "/")) delete expected[filename];
+      }
+      removeDevelopmentArtifacts(root);
+      removeDevelopmentArtifacts(root);
+      expect(vol.toJSON()).toEqual(expected);
+      expect(fs.existsSync(nested + "/" + name)).toBe(condition !== "matching");
+    });
+  }
   it.each([
     ["@poe-platform/safe-js", "dist"],
     ["@poe-platform/safe-bash", "dist/node_modules/@poe-code/safe-js/dist"]

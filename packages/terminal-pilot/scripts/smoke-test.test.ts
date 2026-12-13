@@ -1,0 +1,95 @@
+import path from "node:path";
+import { vol } from "memfs";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const { execFileSync } = vi.hoisted(() => ({ execFileSync: vi.fn() }));
+vi.mock("node:child_process", () => ({ execFileSync }));
+vi.mock("node:fs", async () => (await import("memfs")).fs);
+
+const root = path.resolve(import.meta.dirname, "../../..");
+const originalArguments = process.argv;
+let consumerDirs: string[];
+
+beforeEach(() => {
+  vi.resetModules();
+  vi.clearAllMocks();
+  consumerDirs = [];
+  vol.reset();
+  vol.fromJSON({
+    [path.join(root, "package.json")]: JSON.stringify({ devDependencies: { typescript: "compiler-tarball" } }),
+    [path.join(root, "node_modules/@types/node/package.json")]: JSON.stringify({ version: "25.2.2" }),
+    [path.join(import.meta.dirname, "fuse-consumer.mts")]: "consumer fixture"
+  });
+  process.argv = [process.execPath, "smoke-test.ts"];
+  execFileSync.mockImplementation((command: string, args: string[], options?: { cwd: string }) => {
+    if (command === "tar") return JSON.stringify({
+      dependencies: { toolcraft: "^1.0.0" }, peerDependencies: { "@poe-platform/safe-fs": "^1.0.43" }
+    });
+    if (command === "npm" && args[0] === "pack") return JSON.stringify([{ filename: "terminal-pilot.tgz" }]);
+    if (args.includes("-p")) consumerDirs.push(options!.cwd);
+    return "";
+  });
+});
+
+afterEach(() => {
+  process.argv = originalArguments;
+  vol.reset();
+});
+
+it("checks isolated npm and Bun consumers without touching the global installation", async () => {
+  await import("./smoke-test.js");
+  expect(execFileSync.mock.calls.some(([, args]) => args.includes("-g"))).toBe(false);
+  expect(consumerDirs.map(directory => path.basename(directory))).toEqual(["npm", "bun"]);
+  for (const directory of consumerDirs) {
+    expect(execFileSync).toHaveBeenCalledWith(process.execPath, expect.arrayContaining([
+      "--permission", "--allow-fs-read=" + directory, path.join(directory, "fuse-consumer.mjs")
+    ]), expect.objectContaining({ cwd: directory }));
+    expect(execFileSync).toHaveBeenCalledWith("bun", [path.join(directory, "fuse-consumer.mjs")], expect.objectContaining({ cwd: directory }));
+    expect(vol.existsSync(directory)).toBe(false);
+  }
+});
+
+it.each(["install", "types", "Node", "Bun"])("propagates %s failures and cleans the consumer", async stage => {
+  const failure = new Error(stage + " failure");
+  const execute = execFileSync.getMockImplementation()!;
+  let consumer = "";
+  execFileSync.mockImplementation((command, args, options) => {
+    if ((stage === "install" && args[0] === "ci") ||
+        (stage === "types" && args.includes("-p")) ||
+        (stage === "Node" && command === process.execPath && args.at(-1).endsWith("fuse-consumer.mjs")) ||
+        (stage === "Bun" && command === "bun" && args[0].endsWith("fuse-consumer.mjs"))) {
+      consumer = options.cwd;
+      throw failure;
+    }
+    return execute(command, args, options);
+  });
+  await expect(import("./smoke-test.js")).rejects.toBe(failure);
+  expect(consumer).not.toBe("");
+  expect(vol.existsSync(consumer)).toBe(false);
+});
+
+it("uses the inspected artifact's peers and anonymous public registry installs", async () => {
+  const tarball = path.join(root, "out", "published terminal-pilot.tgz");
+  vol.fromJSON({ [tarball]: "original tarball" });
+  process.argv.push("--tarball", tarball);
+  const execute = execFileSync.getMockImplementation()!;
+  execFileSync.mockImplementation((command, args, options) => {
+    if (args[0] === "ci" || args.includes("--frozen-lockfile")) {
+      const manifest = JSON.parse(String(vol.readFileSync(path.join(options.cwd, "package.json"))));
+      expect(manifest.dependencies["@poe-platform/safe-fs"]).toBe("^1.0.43");
+      expect(manifest.dependencies["terminal-pilot"]).toBe("file:" + tarball);
+      expect(options.env).not.toHaveProperty("NODE_AUTH_TOKEN");
+      expect(options.env).not.toHaveProperty("GH_PACKAGES_TOKEN");
+      expect(options.env.NPM_CONFIG_REGISTRY).toBe("https://registry.npmjs.org/");
+    }
+    if (args.includes("-p")) {
+      const config = JSON.parse(String(vol.readFileSync(path.join(options.cwd, "tsconfig.json"))));
+      expect(config.compilerOptions.strict).toBe(true);
+      expect(config.compilerOptions.skipLibCheck).not.toBe(true);
+    }
+    return execute(command, args, options);
+  });
+  await import("./smoke-test.js");
+  expect(execFileSync.mock.calls.some(([, args]) => args[0] === "pack")).toBe(false);
+  expect(vol.readFileSync(tarball, "utf8")).toBe("original tarball");
+});

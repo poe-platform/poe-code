@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { Command } from "commander";
@@ -70,6 +70,17 @@ assert.ok(group.children.every(command => command.scope?.includes("mcp")));
     } else {
       execFileSync("bun", ["install", "--lockfile-only", "--no-cache"], execution);
       execFileSync("bun", ["install", "--frozen-lockfile", "--no-cache"], execution);
+    }
+    // Successful public imports cannot reveal unused cores inside bundled dependencies.
+    const modules = path.join(cwd, "node_modules");
+    const canonicalFs = realpathSync(path.join(modules, "@poe-platform/safe-fs"));
+    for (const entry of readdirSync(modules, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile() || entry.name !== "package.json") continue;
+      const dependency = JSON.parse(readFileSync(path.join(entry.parentPath, entry.name), "utf8"));
+      if (dependency.name !== "@poe-platform/safe-fs" && dependency.name !== "@poe-code/safe-fs") continue;
+      if (realpathSync(entry.parentPath) !== canonicalFs) {
+        throw new Error("Duplicate SafeFS runtime: " + entry.parentPath);
+      }
     }
     writeFileSync(path.join(cwd, "fuse-consumer.mts"), fixture);
     writeFileSync(path.join(cwd, "tsconfig.json"), JSON.stringify({

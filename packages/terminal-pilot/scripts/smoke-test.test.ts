@@ -27,9 +27,58 @@ beforeEach(() => {
       dependencies: { toolcraft: "^1.0.0" }, peerDependencies: { "@poe-platform/safe-fs": "^1.0.43" }
     });
     if (command === "npm" && args[0] === "pack") return JSON.stringify([{ filename: "terminal-pilot.tgz" }]);
+    if (args[0] === "ci" || args.includes("--frozen-lockfile")) {
+      vol.fromJSON({
+        [path.join(options!.cwd, "node_modules/@poe-platform/safe-fs/package.json")]:
+          JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.43" })
+      });
+    }
     if (args.includes("-p")) consumerDirs.push(options!.cwd);
     return "";
   });
+});
+
+it.each([
+  ["npm", "@poe-platform/safe-fs"],
+  ["npm", "@poe-code/safe-fs"],
+  ["bun", "@poe-platform/safe-fs"],
+  ["bun", "@poe-code/safe-fs"]
+])("rejects an unused nested %s SafeFS runtime named %s", async (installer, name) => {
+  const execute = execFileSync.getMockImplementation()!;
+  let nested = "";
+  let consumer = "";
+  execFileSync.mockImplementation((command, args, options) => {
+    const result = execute(command, args, options);
+    if ((installer === "npm" && args[0] === "ci") ||
+        (installer === "bun" && args.includes("--frozen-lockfile"))) {
+      consumer = options.cwd;
+      nested = path.join(consumer, "node_modules/terminal-pilot/node_modules/agent-skill-config/node_modules/@poe-code/safe-fs");
+      vol.fromJSON({ [path.join(nested, "package.json")]: JSON.stringify({ name, version: "1.0.0" }) });
+    }
+    return result;
+  });
+  await expect(import("./smoke-test.js")).rejects.toThrow("Duplicate SafeFS runtime:");
+  expect(nested).not.toBe("");
+  expect(consumerDirs).not.toContain(consumer);
+  expect(vol.existsSync(consumer)).toBe(false);
+});
+
+it("accepts an installed store linked to the same canonical SafeFS runtime", async () => {
+  const execute = execFileSync.getMockImplementation()!;
+  execFileSync.mockImplementation((command, args, options) => {
+    const result = execute(command, args, options);
+    if (args[0] === "ci" || args.includes("--frozen-lockfile")) {
+      const modules = path.join(options.cwd, "node_modules");
+      const canonical = path.join(modules, "@poe-platform/safe-fs");
+      const stored = path.join(modules, ".bun/safe-fs/node_modules/@poe-platform/safe-fs");
+      vol.mkdirSync(path.dirname(stored), { recursive: true });
+      vol.renameSync(canonical, stored);
+      vol.symlinkSync(stored, canonical);
+    }
+    return result;
+  });
+  await expect(import("./smoke-test.js")).resolves.toBeDefined();
+  expect(consumerDirs).toHaveLength(2);
 });
 
 it("checks the MCP artifact with its published TerminalPilot dependency and public commands", async () => {

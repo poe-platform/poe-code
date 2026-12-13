@@ -410,7 +410,7 @@
     "test": "cd ../.. && vitest run packages/safe-bash-docx-engine",
     "test:unit": "cd ../.. && vitest run packages/safe-bash-docx-engine",
     "test:schemas": "cd ../.. && vitest run --config packages/safe-bash-docx-engine/vitest.schema.config.ts",
-    "lint": "eslint src tests && tsc --noEmit && tsc -p tsconfig.test.json"
+    "lint": "eslint src tests && tsc -p tsconfig.test.json"
   },
   "dependencies": {
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",

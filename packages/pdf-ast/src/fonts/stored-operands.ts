@@ -63,45 +63,45 @@ export class StoredFontOperands {
     const bytes = response.slice();
     return { position, bytes, view: new DataView(bytes.buffer) };
   }
-  async push(value: number): Promise<void> {
+  push(value: number): void | Promise<void> {
     this.signal?.throwIfAborted();
     if (!this.count) {
       this.length = 0;
       this.first = this.last ??= this.allocate();
     }
-    if (this.end === VALUES) {
-      const next = this.allocate(this.last!.position);
-      this.last!.view.setFloat64(8, next.position, true);
-      await this.storage.write(
-        this.last!.position,
-        this.last!.bytes,
-        this.signal ? { signal: this.signal } : undefined
-      );
-      this.signal?.throwIfAborted();
-      this.last = next;
-      this.end = 0;
-    }
+    if (this.end === VALUES) return this.extend(value);
     this.last!.view.setFloat64(16 + this.end++ * 8, value, true);
     this.count++;
   }
-  async pop(): Promise<number | undefined> {
+  private async extend(value: number): Promise<void> {
+    const next = this.allocate(this.last!.position);
+    this.last!.view.setFloat64(8, next.position, true);
+    await this.storage.write(this.last!.position, this.last!.bytes, this.signal ? {signal:this.signal} : undefined);
+    this.signal?.throwIfAborted();
+    this.last = next;
+    this.end = 0;
+    this.push(value);
+  }
+  pop(): number | undefined | Promise<number | undefined> {
     this.signal?.throwIfAborted();
     if (!this.count) return undefined;
-    if (!this.end) {
-      this.last = await this.read(this.last!.view.getFloat64(0, true));
+    if (!this.end) return this.read(this.last!.view.getFloat64(0, true)).then(page => {
+      this.last = page;
       this.end = VALUES;
       this.last.view.setFloat64(8, -1, true);
-    }
+      return this.pop();
+    });
     this.count--;
     return this.last!.view.getFloat64(16 + --this.end * 8, true);
   }
-  async shift(): Promise<number | undefined> {
+  shift(): number | undefined | Promise<number | undefined> {
     this.signal?.throwIfAborted();
     if (!this.count) return undefined;
-    if (this.start === VALUES) {
-      this.first = await this.read(this.first!.view.getFloat64(8, true));
+    if (this.start === VALUES) return this.read(this.first!.view.getFloat64(8, true)).then(page => {
+      this.first = page;
       this.start = 0;
-    }
+      return this.shift();
+    });
     this.count--;
     return this.first!.view.getFloat64(16 + this.start++ * 8, true);
   }

@@ -92,9 +92,9 @@ export class FontProgramStore {
   async flush(): Promise<void> {
     for (const page of this.pages.values()) await this.save(page);
   }
-  async byte(position: number): Promise<number> {
-    const pending = this.page(position), page = pending instanceof Promise ? await pending : pending;
-    return page.bytes[position - page.start]!;
+  byte(position: number): number | Promise<number> {
+    const page = this.page(position);
+    return page instanceof Promise ? page.then(value => value.bytes[position - value.start]!) : page.bytes[position - page.start]!;
   }
   async writeByte(position: number, value: number): Promise<void> {
     const pending = this.page(position), page = pending instanceof Promise ? await pending : pending;
@@ -151,7 +151,7 @@ export class FontProgramRange {
     end = index(end, this.length);
     return new FontProgramRange(this.program, this.start + start, Math.max(0, end - start));
   }
-  async byte(at: number): Promise<number | undefined> {
+  byte(at: number): number | undefined | Promise<number | undefined> {
     if (!Number.isInteger(at) || at < 0 || at >= this.length) return undefined;
     return this.program.byte(this.start + at);
   }

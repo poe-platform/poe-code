@@ -94,7 +94,7 @@ it("propagates read failures and cancellation without replacing their identity",
     { storage: f.storage, position: 0, byteLength: f.data.length },
     { signal: controller.signal }
   );
-  await expect(stopped.range().byte(0)).rejects.toBe(reason);
+  expect(() => stopped.range().byte(0)).toThrow(reason);
 });
 
 it("interprets backed charstrings and subroutines without reading whole programs", async () => {
@@ -200,5 +200,30 @@ it("keeps sequential font-byte reads on the current page without per-byte LRU ch
     for (let i = 1; i < 128; i++) expect(await program.byte(i)).toBe(f.data[i]);
     expect(remove).not.toHaveBeenCalled();
   } finally { remove.mockRestore(); }
+  expect(f.reads).toBe(1);
+});
+
+it("returns resident font bytes without creating promises", async () => {
+  const f = fixture(), program = new FontProgramStore({ storage: f.storage, position: 0, byteLength: f.data.length });
+  const range = program.range(17, 9001);
+  await range.byte(0);
+  for (let i = 1; i < 128; i++) expect(range.byte(i)).toBe(f.data[17 + i]);
+  expect(f.reads).toBe(1);
+});
+
+it("allows timer cancellation while reading only resident font bytes", async () => {
+  const f = fixture(), controller = new AbortController(), reason = new Error("stop resident font");
+  const program = new FontProgramStore({ storage: f.storage, position: 0, byteLength: f.data.length }, { signal: controller.signal });
+  const range = program.range();
+  await range.byte(0);
+  const timer = setTimeout(() => controller.abort(reason), 0);
+  try {
+    await expect((async () => {
+      for (let i = 0; i < 65536; i++) {
+        const byte = range.byte(i % 128);
+        if (byte instanceof Promise) await byte;
+      }
+    })()).rejects.toBe(reason);
+  } finally { clearTimeout(timer); }
   expect(f.reads).toBe(1);
 });

@@ -17,15 +17,15 @@ export function streamCffOutlines(source) {
     .replaceAll("stack.shift()", '(yield* readOperand("shift"))')
     .replace("  const stack = [];", `  const stack = cmds.createStack?.(cmds.depth) ?? [];
   function* pushOperand(value) {
-    if (!Array.isArray(stack)) { yield stack.push(value); return; }
+    if (!Array.isArray(stack)) { yield* cffResolved(stack.push(value)); return; }
     if (cmds.streaming && stack.length + 1 > cmds.maxOperands) { cmds.onFrameAllocation?.(16); cmds.maxOperands = stack.length + 1; }
     stack.push(value);
   }
   function* readOperand(method) {
-    return Array.isArray(stack) ? stack[method]() : yield stack[method]();
+    return Array.isArray(stack) ? stack[method]() : yield* cffResolved(stack[method]());
   }`);
   parser = parser.replace("const view = new DataView(code.buffer, code.byteOffset, code.byteLength);", "const view = ArrayBuffer.isView(code) ? new DataView(code.buffer, code.byteOffset, code.byteLength) : null;")
-    .replaceAll("code[i++]", "(ArrayBuffer.isView(code) ? code[i++] : (yield code.byte(i++)))")
+    .replaceAll("code[i++]", "(ArrayBuffer.isView(code) ? code[i++] : (yield* cffResolved(code.byte(i++))))")
     .replaceAll("view.getInt16(i)", "(view ? view.getInt16(i) : (yield code.int(i, 2)))")
     .replaceAll("view.getInt32(i)", "(view ? view.getInt32(i) : (yield code.int(i, 4)))");
   parser = parser.replaceAll("font.fdSelect.getFDIndex(glyphId)", "(yield* cffResolved(font.fdSelect.getFDIndex(glyphId)))")
@@ -58,7 +58,7 @@ function* cffIndexValue(index, key) { return yield* cffResolved(Array.isArray(in
   const method = `  *glyphCommands(code, glyphId, onAllocation, createStack) {
     onAllocation?.(16384);
     if (!code?.length) return;
-    if ((ArrayBuffer.isView(code) ? code[0] : (yield code.byte(0))) === 14) return;
+    if ((ArrayBuffer.isView(code) ? code[0] : (yield* cffResolved(code.byte(0)))) === 14) return;
     let matrix = this.fontMatrix;
     if (this.isCFFCIDFont) {
       const index = yield* cffResolved(this.fdSelect.getFDIndex(glyphId));

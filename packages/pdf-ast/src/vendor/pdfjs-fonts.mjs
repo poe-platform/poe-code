@@ -10365,12 +10365,12 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
   }
   const stack = cmds.createStack?.(cmds.depth) ?? [];
   function* pushOperand(value) {
-    if (!Array.isArray(stack)) { yield stack.push(value); return; }
+    if (!Array.isArray(stack)) { yield* cffResolved(stack.push(value)); return; }
     if (cmds.streaming && stack.length + 1 > cmds.maxOperands) { cmds.onFrameAllocation?.(16); cmds.maxOperands = stack.length + 1; }
     stack.push(value);
   }
   function* readOperand(method) {
-    return Array.isArray(stack) ? stack[method]() : yield stack[method]();
+    return Array.isArray(stack) ? stack[method]() : yield* cffResolved(stack[method]());
   }
   let x = 0, y = 0;
   let stems = 0;
@@ -10382,7 +10382,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
     let i = 0;
     while (i < code.length) {
       let stackClean = false;
-      let v = (ArrayBuffer.isView(code) ? code[i++] : (yield code.byte(i++)));
+      let v = (ArrayBuffer.isView(code) ? code[i++] : (yield* cffResolved(code.byte(i++))));
       let xa, xb, ya, yb, y1, y2, y3, n, subrCode;
       switch (v) {
         case 1:
@@ -10466,7 +10466,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
         case 11:
           return;
         case 12:
-          v = (ArrayBuffer.isView(code) ? code[i++] : (yield code.byte(i++)));
+          v = (ArrayBuffer.isView(code) ? code[i++] : (yield* cffResolved(code.byte(i++))));
           switch (v) {
             case 34:
               xa = x + (yield* readOperand("shift"));
@@ -10711,9 +10711,9 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
           if (v < 247) {
             yield* pushOperand(v - 139);
           } else if (v < 251) {
-            yield* pushOperand((v - 247) * 256 + (ArrayBuffer.isView(code) ? code[i++] : (yield code.byte(i++))) + 108);
+            yield* pushOperand((v - 247) * 256 + (ArrayBuffer.isView(code) ? code[i++] : (yield* cffResolved(code.byte(i++)))) + 108);
           } else if (v < 255) {
-            yield* pushOperand(-(v - 251) * 256 - (ArrayBuffer.isView(code) ? code[i++] : (yield code.byte(i++))) - 108);
+            yield* pushOperand(-(v - 251) * 256 - (ArrayBuffer.isView(code) ? code[i++] : (yield* cffResolved(code.byte(i++)))) - 108);
           } else {
             yield* pushOperand((view ? view.getInt32(i) : (yield code.int(i, 4))) / 65536);
             i += 4;
@@ -10850,7 +10850,7 @@ var Type2Compiled = class extends CompiledFont {
   *glyphCommands(code, glyphId, onAllocation, createStack) {
     onAllocation?.(16384);
     if (!code?.length) return;
-    if ((ArrayBuffer.isView(code) ? code[0] : (yield code.byte(0))) === 14) return;
+    if ((ArrayBuffer.isView(code) ? code[0] : (yield* cffResolved(code.byte(0)))) === 14) return;
     let matrix = this.fontMatrix;
     if (this.isCFFCIDFont) {
       const index = yield* cffResolved(this.fdSelect.getFDIndex(glyphId));

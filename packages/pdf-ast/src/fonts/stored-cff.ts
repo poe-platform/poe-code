@@ -212,7 +212,7 @@ export async function parseStoredCffFont(
         while (!step.done) {
           if (++requests % 4096 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
           signal?.throwIfAborted();
-          step = steps.next(await step.value);
+          step = steps.next(step.value instanceof Promise ? await step.value : step.value);
         }
         valid = step.value;
       } finally {

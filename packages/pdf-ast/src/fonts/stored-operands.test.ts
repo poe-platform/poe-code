@@ -81,7 +81,7 @@ it("propagates backend failures and cancellation", async () => {
   ).rejects.toBe(failure);
   const stopped = new StoredFontOperands(storage, controller.signal);
   controller.abort(failure);
-  await expect(stopped.push(1)).rejects.toBe(failure);
+  expect(() => stopped.push(1)).toThrow(failure);
 });
 
 it("preserves a deque across repeated partial-page turns", async () => {
@@ -117,4 +117,15 @@ it("preserves backend read errors while traversing interior pages", async () => 
       while (stack.length) await stack.pop();
     })()
   ).rejects.toBe(failure);
+});
+
+it("executes resident font operands without scheduling I/O", () => {
+  const f = backing(), stack = new StoredFontOperands(f.storage);
+  for (let i = 0; i < 128; i++) expect(stack.push(i)).toBeUndefined();
+  for (let i = 0; i < 64; i++) {
+    expect(stack.shift()).toBe(i);
+    expect(stack.pop()).toBe(127 - i);
+  }
+  expect(stack.length).toBe(0);
+  expect(f.calls).toBe(0);
 });

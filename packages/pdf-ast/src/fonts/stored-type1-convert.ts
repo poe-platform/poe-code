@@ -61,7 +61,7 @@ export class StoredType1Converter {
         let step = steps.next();
         while (!step.done) {
           this.signal?.throwIfAborted();
-          step = steps.next(await step.value);
+          step = steps.next(step.value instanceof Promise ? await step.value : step.value);
         }
         result = step.value;
       } finally {

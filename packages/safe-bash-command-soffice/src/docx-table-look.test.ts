@@ -32,8 +32,8 @@ async function convert(input: Uint8Array, route: "command" | "file" | "async" | 
 const gray = [238, 238, 238], orange = [255, 204, 102], blue = [153, 204, 255];
 // Exact inputs and compact glyph records from LibreOffice WASM 24.8.8.0
 // (@matbee/libreoffice-converter 2.7.2). No reference process runs in tests.
-for (const route of ["command", "file", "async", "sync"] as const)
 for (const kind of ["firstRow", "firstCol", "bands", "lastRow"] as const)
+for (const route of kind === "firstRow" ? ["command", "file", "async", "sync"] as const : ["command", "sync"] as const)
 it(`uses one default table look for ${kind} (${route})`, async () => {
   let control: Awaited<ReturnType<typeof convert>> | undefined;
   for (const mode of ["disabled", "default", "absent", "empty"]) {

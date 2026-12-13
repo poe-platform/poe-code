@@ -416,8 +416,8 @@ impl super::png_pixels::Raster {
                     let a = u32::from(p[3]);
                     for i in 0..3 {
                         let background = bg[if *channels == 2 { 0 } else { i }];
-                        p[i] =
-                            ((u32::from(p[i]) * a + u32::from(background) * (255 - a)) / 255) as u8;
+                        p[i] = ((u32::from(p[i]) * a + u32::from(background) * (255 - a) + 127)
+                            / 255) as u8;
                     }
                     p[3] = 255;
                 }

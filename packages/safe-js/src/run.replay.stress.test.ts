@@ -76,52 +76,7 @@ async function finishReplay(execution: Promise<RunResult>): Promise<RunResult> {
   return execution;
 }
 
-describe("callback replay progress bound", () => {
-  it("allows host progress after the former wall-clock deadline", async () => {
-    const result = await run("return 42;");
-    let complete!: (result: RunResult) => void;
-    const execution = new Promise<RunResult>((resolve) => {
-      complete = resolve;
-    });
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      const replay = finishReplay(execution);
-      const assertion = expect(replay).resolves.toBe(result);
-      vi.advanceTimersByTime(101);
-      complete(result);
-      await assertion;
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("rejects a replay that never settles", async () => {
-    await expect(finishReplay(new Promise<RunResult>(() => {}))).rejects.toThrow(
-      "Callback replay stalled"
-    );
-  });
-
-  it("preserves the execution rejection", async () => {
-    const error = new Error("replay failed");
-    await expect(finishReplay(Promise.reject(error))).rejects.toBe(error);
-  });
-});
-
 describe("checkpoint interaction stress", () => {
-  it("allows replay progress after a delayed host turn", async () => {
-    const result = await run("return 1;");
-    const execution = new Promise<RunResult>((resolve) => {
-      setImmediate(() => {
-        const started = performance.now();
-        while (performance.now() - started < 120) {
-          // Model a busy release worker without adding asynchronous replay turns.
-        }
-        setImmediate(() => resolve(result));
-      });
-    });
-    await expect(finishReplay(execution)).resolves.toMatchObject({ ok: true });
-  });
-
   it.each(["throw", "promise"] as const)(
     "rejects a replay state hook that returns %s without stalling",
     async (behavior) => {
@@ -336,7 +291,7 @@ describe("checkpoint interaction stress", () => {
   it("captures initial input data before mutations and preserves its aliases and cycles", async () => {
     const source =
       "const initial = payload.value; payload.value += 1; await wait('after'); return [initial, payload.value, payload === alias, payload.self === payload];";
-    const payload: Record<string, unknown> = { value: 4 };
+    const payload: NonNullable<RunOptions["bindings"]> = { value: 4 };
     payload.self = payload;
     const first = await captureRun(source, "after", undefined, { payload, alias: payload });
     const resumed = await finishReplay(

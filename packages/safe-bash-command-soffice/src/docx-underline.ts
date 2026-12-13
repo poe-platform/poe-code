@@ -66,8 +66,12 @@ export function* patternUnderlineRanges(text: string, measure: (text: string) =>
   if (x > left) yield [left, x];
 }
 
-/** Writer paints thick, dotted, dashed and wave underlines over the same text portions. */
-export function docxPatternUnderline(kind: number, left: number, right: number, baseline: number, size: number, bold = false, italic = false, family?: DocxFontFamily, resolved?: ParsedTrueTypeFont): {segments: Iterable<Extract<PdfPathSegment, {kind: "move" | "line" | "cubic"}>>; strokeWidth: number; dashArray?: number[]} {
+/** Writer paints outlined single, thick, dotted, dashed and wave underlines over the same text portions. */
+export function docxPatternUnderline(kind: number, left: number, right: number, baseline: number, size: number, bold = false, italic = false, family?: DocxFontFamily, resolved?: ParsedTrueTypeFont): {segments: Iterable<Extract<PdfPathSegment, {kind: "move" | "line" | "cubic" | "rect"}>>; strokeWidth: number; dashArray?: number[]; fill?: PdfRgbColor} {
+  if (kind === 1) {
+    const {width, offset} = docxSingleUnderline(size, bold, italic, family, resolved);
+    return {segments: [{kind: "rect", x: left, y: baseline - offset - width / 2, width: right - left, height: width}], strokeWidth: 0.25, fill: {r: 1, g: 1, b: 1}};
+  }
   if (kind >= 5 && kind !== 16 && kind !== 17) {
     const {width, offset} = docxSingleUnderline(size, bold, italic, family, resolved, (kind >= 9 && kind <= 12) || kind === 14 || kind === 15);
     return {segments: [{kind: "move", x: left, y: baseline - offset}, {kind: "line", x: right, y: baseline - offset}], strokeWidth: width, dashArray: kind === 10 ? [] : kind === 9 || kind === 13 ? [8 * width, 2 * width] : kind === 8 || kind === 14 ? [4 * width, 2 * width, width, 2 * width, width, 2 * width] : kind === 7 || kind === 15 ? [4 * width, 2 * width, width, 2 * width] : kind === 6 || kind === 11 ? [4 * width, 2 * width] : [width]};
@@ -76,9 +80,9 @@ export function docxPatternUnderline(kind: number, left: number, right: number, 
 }
 
 export function drawDocxPatternUnderline(page: PdfPage, pattern: ReturnType<typeof docxPatternUnderline>, color: PdfRgbColor): void {
-  const paths: {kind: "path-op"; segments: PdfPathSegment[]; paint: "S"}[] = [];
+  const paths: {kind: "path-op"; segments: PdfPathSegment[]; paint: "S" | "B"}[] = [];
   for (const segment of pattern.segments) {
-    if (segment.kind === "move") paths.push({kind: "path-op", segments: [], paint: "S"});
+    if (segment.kind === "move" || segment.kind === "rect") paths.push({kind: "path-op", segments: [], paint: pattern.fill ? "B" : "S"});
     paths.at(-1)!.segments.push(segment);
   }
   page.setContentAst([...page.getContentAst(), {kind: "graphics-group", ops: [
@@ -88,6 +92,7 @@ export function drawDocxPatternUnderline(page: PdfPage, pattern: ReturnType<type
       {kind: "state-op" as const, operator: "d", operands: [cosArray(pattern.dashArray.map(value => cosNumber(value))), cosNumber(0)]},
       {kind: "state-op" as const, operator: "J", operands: [cosNumber(0)]}
     ] : []),
+    ...(pattern.fill ? [{kind: "state-op" as const, operator: "rg", operands: [pattern.fill.r, pattern.fill.g, pattern.fill.b].map(value => cosNumber(value))}] : []),
     ...paths
   ]}]);
 }

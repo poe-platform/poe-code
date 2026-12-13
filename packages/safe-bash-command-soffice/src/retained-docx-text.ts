@@ -45,7 +45,7 @@ import { docxImageCrop } from "./docx-image-crop.js";
 import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation } from "./docx-image-rotation.js";
 import { docxPageBackground } from "./docx-page-background.js";
-import { docxMarginNames, type DocxPageSize, docxPageDimension, docxPageNumberStart } from "./docx-page-size.js";
+import { docxLineNumberDistance, docxMarginNames, type DocxPageSize, docxPageDimension, docxPageNumberStart } from "./docx-page-size.js";
 import { DocxNumbering } from "./retained-docx-numbering.js";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
@@ -724,6 +724,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       let value = "";
       for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
       if (value === "oddPage" || value === "evenPage") dimensions.sectionType = value;
+    }
+    if (section) for await (const numbering of xml.elements(section.open + 1, section.end, ["lnNumType"], true)) {
+      const attributes: Record<string, string> = {};
+      for (const name of ["countBy", "start", "restart", "distance"]) {
+        const range = await xml.attribute(numbering, name);
+        if (!range || range.length > 64) continue;
+        let value = "";
+        for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+        attributes[name] = value;
+      }
+      dimensions.lineNumberDistance = docxLineNumberDistance(attributes);
     }
     dimensions.sectionIndex = sectionIndex;
     return dimensions;

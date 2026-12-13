@@ -100,7 +100,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let pageNumberFormat = initialPageNumberFormat;
   let sectionIndex = initialSize.sectionIndex ?? 0, sectionStart = 1;
   let stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
-  let pageNumber = initialPageNumber;
+  let pageNumber = initialPageNumber, lineNumber = 0;
   let hasPageFields = false;
   let page = 1, layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins, 1, pageNumberFormat, signal);
   let {contentWidth, left} = layout;
@@ -270,7 +270,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     await pdf.finishPage(await text.notesPageSizeAt?.(snapshot, pageBlock) ?? {width, height});
     layout = docxStoryLayout(width, height, stories, ++page, storyPageCount, ++pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat, signal);
     ({contentWidth, left} = layout);
-    y = layout.top; columnTop = layout.top; columnBottom = layout.top; column = 0; previousAfter = 0; previousLeading = 0; pageFootnoteCount = 0;
+    y = layout.top; columnTop = layout.top; columnBottom = layout.top; column = 0; previousAfter = 0; previousLeading = 0; pageFootnoteCount = 0; lineNumber = 0;
   };
   const nextColumn = async () => {
     columnBottom = Math.min(columnBottom, y);
@@ -1689,6 +1689,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // four-fifths ascent. Restore this displacement after painting so the
       // next line/paragraph still starts at the line-box advance.
       y -= extraAbove + baselineOffset;
+      if (!frame && dimensions?.lineNumberDistance !== undefined) {
+        const label = String(++lineNumber);
+        const x = columnLeft() - dimensions.lineNumberDistance - Math.round(docxRunWidth(label, 12, false, false, "Arial") * 20) / 20;
+        await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+        await pdf.text(label, false, 12, false, "Arial");
+        await pdf.append("ET\nQ\n");
+      }
       // Anchor above the painted first line, after pagination, padding and leading.
       if (firstLine && outline) await pdf.outline(outline.level, outline.title, y + ascent - ascentOffset);
       const defaultPaint = heading ? "0.1 0.15 0.28" : "0 0 0";

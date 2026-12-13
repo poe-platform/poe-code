@@ -66,6 +66,10 @@ and emits nested HTML lists with their starting numbers. DOCX PDF list labels re
 paragraph and default text colors, with numbering-level overrides and automatic black resets.
 Numbering highlights inherit paragraph styles, support level overrides and `none` resets,
 and cover labels and space suffixes while leaving tab gaps unpainted.
+DOCX PDF export paints explicitly enabled per-line numbers for plain body text, including
+hard breaks and wrapping, restarting at 1 on each page. The supported setting is
+`countBy="1" start="0" restart="newPage"` with an explicit distance from the text edge;
+labels use black 12pt Liberation Sans and remain right-aligned for multiple digits.
 DOCX HTML exports preserve
 inline bold and italic text in paragraphs, headings, lists, and tables.
 DOCX PDF export retains ordinary paragraph comments as Text annotations at their range endpoints, including Unicode text and author metadata. `ExportNotes=false` suppresses comments without changing body layout. Asynchronous Writer PDF export accepts `ReduceImageResolution:true` with `MaxImageResolution` in DPI (300 when omitted). PNG and JPEG pictures are downsampled from their placed size without upscaling; placement and PNG transparency are preserved. Images with either source dimension at most 50 pixels retain their original samples. Set `ReduceImageResolution:false` to retain the original samples.

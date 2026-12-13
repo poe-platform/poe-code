@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { it } from "node:test";
+import { PdfDocument, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+
+const fixtures = new URL("./fixtures/docx-line-numbers/", import.meta.url);
+type Glyph = [string, number, number, string, number, number[]];
+const reference: {cases: {input: string; pages: {body: Glyph[]; wasmBody: Glyph[]; numbers: Glyph[]}[]}[]} = JSON.parse(readFileSync(new URL("reference.json", fixtures), "utf8"));
+type Route = "command" | "file" | "async" | "sync";
+async function convert(input: Uint8Array, route: Route) {
+  const fs = createMemoryFuseFileSystem(), original = new Uint8Array(input), files = new Map([["/input.docx", input]]);
+  const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.docx"];
+  let stderr = "";
+  const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }}};
+  try {
+    await mkdirFusePath(fs, "/output");
+    await writeFuseFile(fs, "/input.docx", input);
+    const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
+      : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
+      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    assert.equal(Buffer.compare(files.get("/input.docx")!, original), 0);
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
+    const retained = route === "command" || route === "file";
+    assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => new TextDecoder().decode(entry.name)), retained ? ["input.pdf"] : []);
+    return PdfDocument.load(retained ? await readFuseFile(fs, "/output/input.pdf") : files.get("/output/input.pdf")!);
+  } finally { await fs.destroy(); }
+}
+function checkGlyphs(actual: readonly PdfPlacedGlyph[], expected: Glyph[], height: number, tolerance: number) {
+  assert.equal(actual.length, expected.length);
+  for (const [index, [char, x, y, font, size, color]] of expected.entries()) {
+    const glyph = actual[index]!;
+    assert.equal(glyph.unicode, char);
+    assert.ok(Math.abs(glyph.matrix[4] - x) <= tolerance, `${char}: x=${glyph.matrix[4]}, expected ${x}`);
+    assert.ok(Math.abs(height - glyph.baselineY - y) <= tolerance, `${char}: y=${height - glyph.baselineY}, expected ${y}`);
+    assert.equal(glyph.fontSize, size);
+    assert.ok(glyph.fontName.includes(font), glyph.fontName);
+    assert.deepEqual([glyph.color.r, glyph.color.g, glyph.color.b], color);
+  }
+}
+// The command and synchronous SDK own separate renderers; wrappers get smoke coverage below.
+for (const route of ["command", "sync"] as const) for (const fixture of reference.cases)
+it(`preserves body geometry and matches recorded WASM line numbers (${route}, ${fixture.input})`, async () => {
+  const pdf = await convert(readFileSync(new URL(fixture.input, fixtures)), route);
+  assert.equal(pdf.pageCount, fixture.pages.length);
+  for (const [index, expected] of fixture.pages.entries()) {
+    const page = pdf.getPage(index), glyphs = page.evaluateDisplayList().glyphs.filter(glyph => glyph.unicode.trim());
+    const numbers = glyphs.filter(glyph => glyph.matrix[4] < 89), body = glyphs.filter(glyph => glyph.matrix[4] >= 89);
+    checkGlyphs(numbers, expected.numbers, page.height, 0.11);
+    checkGlyphs(body, expected.body, page.height, 0.001);
+    checkGlyphs(body, expected.wasmBody, page.height, 0.11);
+    for (const number of numbers) assert.ok(Math.abs(90 - number.matrix[4] - number.advanceWidth - 9) < 0.05);
+  }
+});
+
+function repeatedLines(count: number, numbered = true) {
+  const entries = Object.fromEntries(readZipArchiveEntries(readFileSync(new URL("line-number-next-paragraphs-count1.docx", fixtures))));
+  const properties = '<w:pPr><w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="exact"/></w:pPr>';
+  const run = '<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>Alpha</w:t></w:r>';
+  entries["word/document.xml"] = new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${`<w:p>${properties}${run}</w:p>`.repeat(count)}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/>${numbered ? '<w:lnNumType w:countBy="1" w:start="0" w:restart="newPage" w:distance="180"/>' : ""}</w:sectPr></w:body></w:document>`);
+  return createStoredZipArchive(entries);
+}
+for (const route of ["command", "sync"] as const) for (const count of [12, 40])
+it(`right-aligns two-digit labels and restarts on natural overflow (${route}, ${count} lines)`, async () => {
+  const pdf = await convert(repeatedLines(count), route), plain = await convert(repeatedLines(count, false), route);
+  assert.equal(pdf.pageCount, count === 12 ? 1 : 2);
+  assert.equal(pdf.pageCount, plain.pageCount);
+  let total = 0;
+  for (let index = 0; index < pdf.pageCount; index++) {
+    const glyphs = pdf.getPage(index).evaluateDisplayList().glyphs, body = glyphs.filter(glyph => glyph.matrix[4] >= 89), numbers = glyphs.filter(glyph => glyph.matrix[4] < 89);
+    const geometry = (glyph: PdfPlacedGlyph) => [glyph.unicode, glyph.matrix, glyph.bbox, glyph.advanceWidth, glyph.fontName, glyph.fontSize, glyph.color];
+    assert.deepEqual(body.map(geometry), plain.getPage(index).evaluateDisplayList().glyphs.map(geometry));
+    const baselines = [...new Set(body.map(glyph => glyph.baselineY))];
+    assert.equal(numbers.map(glyph => glyph.unicode).join(""), baselines.map((_, line) => String(line + 1)).join(""));
+    for (const [line, baseline] of baselines.entries()) {
+      const label = numbers.filter(glyph => glyph.baselineY === baseline);
+      assert.equal(label.map(glyph => glyph.unicode).join(""), String(line + 1));
+      const last = label.at(-1)!;
+      assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - 81) < 0.05);
+      for (const glyph of label) { assert.ok(glyph.fontName.includes("LiberationSans")); assert.equal(glyph.fontSize, 12); assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0}); }
+    }
+    total += baselines.length;
+  }
+  assert.equal(total, count);
+});
+for (const route of ["file", "async"] as const) it(`paints physical hard-break lines through ${route}`, async () => {
+  const pdf = await convert(readFileSync(new URL("line-number-next-hardbreaks-count1.docx", fixtures)), route);
+  checkGlyphs(pdf.getPage(0).evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-next-hardbreaks-count1.docx")!.pages[0]!.numbers, pdf.getPage(0).height, 0.11);
+});
+
+for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
+it(`retains bounded I/O and atomic line-number publication (${route}, ${failure})`, async () => {
+  const source = readFileSync(new URL("line-number-next-hardbreaks-count1.docx", fixtures));
+  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(256 * 1024)});
+  const fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
+  const scratch = new Set<unknown>(); let created = 0, closed = 0, writes = 0, largest = 0;
+  const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), read = fs.read.bind(fs), write = fs.write!.bind(fs), publish = fs.publish!.bind(fs);
+  try {
+    await mkdirFusePath(fs, "/output");
+    await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/output/input.pdf", saved);
+    fs.createAnonymous = async (...args) => { const entry = await createAnonymous(...args); scratch.add(entry.fh); created++; return entry; };
+    fs.release = async (...args) => { if (scratch.delete(args[1])) closed++; return release(...args); };
+    fs.read = async (...args) => { assert.ok(args[3] <= 16384); return read(...args); };
+    fs.write = async (...args) => {
+      if (scratch.has(args[1])) {
+        assert.ok(args[3].length <= 16384);
+        if (++writes === 8 && failure === "storage failure") throw stopped;
+      }
+      return write(...args);
+    };
+    fs.publish = async (parent, name, chunks, options) => publish(parent, name, (async function* () {
+      for await (const bytes of chunks) {
+        largest = Math.max(largest, bytes.length);
+        if (failure === "cancel publication") controller.abort(stopped);
+        yield bytes;
+      }
+    })(), options);
+    const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.docx"];
+    const limits = failure === "output limit" ? {maxOutputBytes: 10} : failure === "input limit" ? {maxInputBytes: input.length - 1} : {};
+    const io = {stdout: {async write() {}}, stderr: {async write() {}}};
+    const operation = async () => route === "file" ? runSofficeFileCli(args, {filesystem: fs, signal: controller.signal, limits, ...io})
+      : createSofficeCommand({limits}).execute({fs, signal: controller.signal, command: "soffice", cwd: "/", env: {}, ...createCommandArguments(args), stdin: toByteSource(""), ...io});
+    if (failure === "none") {
+      assert.equal((await operation()).exitCode, 0);
+      assert.ok(largest > 0 && largest <= 16384);
+    } else await assert.rejects(operation, failure === "output limit" ? {message: "Output byte limit exceeded"} : failure === "input limit" ? {message: "Input byte limit exceeded"} : (error: unknown) => error === stopped);
+    fs.read = read;
+    if (failure === "input limit") assert.equal(created, 0);
+    else assert.ok(created > 0 && writes > 0);
+    assert.equal(closed, created);
+    if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/output/input.pdf"), saved);
+    else {
+      const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf")), page = pdf.getPage(0);
+      checkGlyphs(page.evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-next-hardbreaks-count1.docx")!.pages[0]!.numbers, page.height, 0.11);
+    }
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "output"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => new TextDecoder().decode(entry.name)), ["input.pdf"]);
+  } finally { await fs.destroy(); }
+});

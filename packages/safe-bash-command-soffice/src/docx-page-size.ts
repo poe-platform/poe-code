@@ -31,6 +31,16 @@ export interface DocxPageSize {
   margins?: DocxStories["margins"] | undefined;
   pageNumberStart?: number | undefined;
   pageNumberFormat?: string;
+  lineNumberDistance?: number | undefined;
+}
+
+/** Only the qualified per-page, every-line mode enables painting. */
+export function docxLineNumberDistance(attributes: Readonly<Record<string, string | undefined>>): number | undefined {
+  if (attributes.countBy !== "1" || attributes.start !== "0" || attributes.restart !== "newPage") return undefined;
+  const distance = attributes.distance?.trim();
+  if (!distance || [...distance].some(character => character < "0" || character > "9")) return undefined;
+  const twips = Number(distance);
+  return Number.isSafeInteger(twips) && twips <= 288000 ? twips / 20 : undefined;
 }
 
 export const docxMarginNames = ["top", "bottom", "left", "right", "header", "footer"] as const;
@@ -61,6 +71,8 @@ export function docxPageSizes(document: XmlElement) {
       size = {margins, width: docxPageDimension(attribute("w"), 612), height: docxPageDimension(attribute("h"), 792),
         pageNumberStart: docxPageNumberStart(numbering?.attributes.find(entry => entry.localName === "start")?.value),
         pageNumberFormat: numbering?.attributes.find(entry => entry.localName === "fmt")?.value ?? "decimal"};
+      const lineNumbering = section.children.find(child => child.localName === "lnNumType");
+      if (lineNumbering) size.lineNumberDistance = docxLineNumberDistance(Object.fromEntries(lineNumbering.attributes.map(entry => [entry.localName, entry.value])));
       const type = section.children.find(child => child.localName === "type")?.attributes.find(entry => entry.localName === "val")?.value;
       if (type === "oddPage" || type === "evenPage") size.sectionType = type;
       sections.push(size);

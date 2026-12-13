@@ -1315,8 +1315,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   let layout = docxStoryLayout(width, height, stories, 1, storyPageCount, 1 + pageNumberOffset, currentSize.margins, 1, pageNumberFormat);
   let imageAdvance = 0, imageLineHeight = 0, imageLineOffset = 0;
   const storyImages = new Map<Uint8Array, ReturnType<typeof doc.embedPng>>();
-  let columnTop = layout.top, columnBottom = layout.top;
+  let columnTop = layout.top, columnBottom = layout.top, lineNumber = 0;
   const addPage = () => {
+    lineNumber = 0;
     const number = doc.pageCount + 1 + pageNumberOffset;
     pageNumbers[doc.pageCount] = number;
     pageNumberFormats[doc.pageCount] = pageNumberFormat;
@@ -1947,6 +1948,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // Match retained layout: minimum leading is above the natural line,
         // while exact line boxes use a four-fifths ascent.
         y -= extraAbove + baselineOffset;
+        if (!block.pagePosition && block.pageSize?.lineNumberDistance !== undefined) {
+          const label = String(++lineNumber), font = runFont("Arial");
+          page.drawText(label, {x: left() - block.pageSize.lineNumberDistance - Math.round(font.widthOfTextAtSize(label, 12) * 20) / 20, y, size: 12, font, color: rgb(0, 0, 0)});
+        }
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
         const lineLeft = left() + (block.direction === "rtl" ? block.indent?.right ?? 0 : lineIndent(lineIndex === 0)) + (alignment === "center" || alignment === "right" ? (lineWidth(lineIndex === 0) - (shaped?.width ?? lineWidths[lineIndex]!)) / (alignment === "center" ? 2 : 1) : 0);
         const contentStart = tags ? page.getContentAst().length : 0;

@@ -7,14 +7,14 @@ import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeC
 
 // Reduced from recorded Matbee LibreOffice WASM 2.7.2 inputs. The reference
 // scales complete grid ratios to tblW for omitted, autofit and fixed layouts.
-function fixture(layout: string, widths: number[], total?: number, type = "dxa") {
+function fixture(layout: string, widths: number[] | undefined, total?: number, type = "dxa", cells: (number | undefined)[] = widths?.length ? widths : [80, 160]) {
   return createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
     `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr>` +
     `${total === undefined ? "" : `<w:tblW w:type="${type}" w:w="${total * 20}"/>`}${layout ? `<w:tblLayout w:type="${layout}"/>` : ""}` +
     `<w:tblCellMar>${["top", "left", "bottom", "right"].map(side => `<w:${side} w:type="dxa" w:w="0"/>`).join("")}</w:tblCellMar></w:tblPr>` +
-    `<w:tblGrid>${widths.map(width => `<w:gridCol w:w="${width * 20}"/>`).join("")}</w:tblGrid>` +
+    (widths ? `<w:tblGrid>${widths.map(width => `<w:gridCol w:w="${width * 20}"/>`).join("")}</w:tblGrid>` : "") +
     [1, 2].map(row => `<w:tr><w:trPr><w:trHeight w:val="2000" w:hRule="exact"/></w:trPr>` +
-      ["CCFFFF", "FFDDCC"].map((fill, col) => `<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="${(widths[col] ?? 120) * 20}"/><w:shd w:val="clear" w:fill="${fill}"/></w:tcPr>` +
+      ["CCFFFF", "FFDDCC"].map((fill, col) => `<w:tc><w:tcPr>${row === 1 && cells[col] !== undefined ? `<w:tcW w:type="dxa" w:w="${cells[col]! * 20}"/>` : row === 2 ? `<w:tcW w:type="dxa" w:w="0"/>` : ""}<w:shd w:val="clear" w:fill="${fill}"/></w:tcPr>` +
         `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>Row ${row} cell ${col + 1}</w:t></w:r></w:p></w:tc>`).join("") + `</w:tr>`).join("") +
     `</w:tbl><w:p/><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800"/></w:sectPr></w:body></w:document>`
   )});
@@ -77,4 +77,44 @@ it("rejects incomplete automatic grids without replacing an existing PDF", async
 
 for (const type of ["auto", "pct", "nil"]) it(`does not interpret ${type} table widths as dxa`, async () => {
   check((await convert(fixture("autofit", [80, 160], 360, type)))!, [80, 160]);
+});
+
+// Recorded gridless WASM separators are x=210 for a 360pt table and x=234
+// for the default 432pt table, starting at x=90. Later rows omit usable tcW.
+for (const route of ["command", "sync"]) for (const layout of ["", "autofit"]) for (const grid of [undefined, []])
+for (const total of [360, undefined]) it(`preserves gridless cell ratios (${route}, ${layout || "omitted"}, grid=${grid ? "empty" : "absent"}, total=${total})`, async () => {
+  check((await convert(fixture(layout, grid, total), route))!, total ? [120, 240] : [144, 288]);
+});
+
+for (const route of ["async", "file"]) it(`preserves gridless ratios through ${route}`, async () => {
+  check((await convert(fixture("autofit", undefined, 360), route))!, [120, 240]);
+});
+
+for (const route of ["command", "sync"]) for (const cells of [[0, 0], [undefined, undefined]])
+it(`retains default columns without usable cell widths (${route}, ${cells})`, async () => {
+  check((await convert(fixture("autofit", undefined, undefined, "dxa", cells), route))!, [216, 216]);
+});
+
+for (const route of ["command", "sync"]) for (const cells of [[0, 160], [80, undefined]])
+it(`rejects incomplete cell ratios without inventing equal columns (${route}, ${cells})`, async () => {
+  await convert(fixture("autofit", undefined, 360, "dxa", cells), route, false);
+});
+
+for (const failure of ["input limit", "output limit", "cancel"] as const)
+it(`preserves gridless source and existing output on ${failure}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  const input = fixture("autofit", undefined, 360), previous = new TextEncoder().encode("Existing PDF"), reason = new Error("cancel gridless table PDF");
+  try {
+    await writeFuseFile(fs, "/input.docx", input);
+    await writeFuseFile(fs, "/input.pdf", previous);
+    const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});
+    await assert.rejects(async () => command.execute({command: "soffice", cwd: "/", env: {},
+      fs: {...fs, async publish(...args) {controller.abort(reason); return fs.publish!(...args);}},
+      ...createCommandArguments(["--convert-to", "pdf", "/input.docx"]), signal: controller.signal,
+      stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}}),
+      error => failure === "cancel" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
+  } finally {await fs.destroy();}
 });

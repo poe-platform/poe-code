@@ -1365,7 +1365,7 @@ fn run_head_or_tail(
         let skip = name == "tail" && positive;
         let prefix = (name == "head" && !negative) || skip;
         let mut remaining = if skip { count.saturating_sub(1) } else { count };
-        if prefix && remaining == 0 && !skip {
+        if (prefix || name == "tail") && remaining == 0 && !skip {
             continue;
         }
         let limits = &budget.limits;

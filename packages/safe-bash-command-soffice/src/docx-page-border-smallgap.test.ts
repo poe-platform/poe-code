@@ -10,10 +10,9 @@ import { docxPageBorder } from "./docx-page-borders.js";
 import { docxTableBorder } from "./docx-table-borders.js";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
-const fixtures = new URL("./fixtures/docx-page-border-thinthicksmallgap/", import.meta.url);
 type Route = "command" | "file" | "async" | "sync";
 type Line = {start: number[]; end: number[]; width: number};
-const reference: {glyphs: [string, number, number][][]; cases: {input: string; lines: Line[]}[]} = JSON.parse(readFileSync(new URL("reference.json", fixtures), "utf8"));
+type Reference = {glyphs: [string, number, number][][]; cases: {input: string; lines: Line[]}[]};
 async function convert(input: Uint8Array, route: Route) {
   const fs = createQuotaFuseFileSystem(createMemoryFuseFileSystem(), {maxBytes: 16 * 1024 * 1024});
   const original = new Uint8Array(input), previous = new TextEncoder().encode("previous PDF");
@@ -49,7 +48,7 @@ function ink(lines: Line[]) {
   }
   return pixels;
 }
-function checkPdf(pdf: PdfDocument, fixture: typeof reference.cases[number], glyphs = reference.glyphs) {
+function checkPdf(pdf: PdfDocument, fixture: Reference["cases"][number], glyphs: Reference["glyphs"]) {
   assert.equal(pdf.pageCount, 2);
   const expected = ink(fixture.lines);
   for (let index = 0; index < pdf.pageCount; index++) {
@@ -81,7 +80,7 @@ function checkPdf(pdf: PdfDocument, fixture: typeof reference.cases[number], gly
         } else assert.fail("page border must contain straight strokes");
       }
     }
-    if (fixture.input.includes("thinThickSmallGap")) {
+    if (fixture.input.includes("SmallGap")) {
       assert.equal(lines.length, fixture.lines.length);
       for (const expected of fixture.lines) {
         assert.ok(lines.some(line => line.width === expected.width && [false, true].some(reverse =>
@@ -94,70 +93,74 @@ function checkPdf(pdf: PdfDocument, fixture: typeof reference.cases[number], gly
     assert.ok(Buffer.from(actual).equals(Buffer.from(expected)), `page ${index + 1}: resolved border ink must match the recorded WASM frame, including corners`);
   }
 }
-for (const route of ["command", "sync"] as const) for (const fixture of reference.cases)
-it(`matches thinThickSmallGap page borders and single/nil controls (${route}, ${fixture.input})`, async () => {
-  checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture);
-});
-for (const route of ["file", "async"] as const) it(`exports thinThickSmallGap page borders through ${route}`, async () => {
-  const fixture = reference.cases.find(value => value.input.endsWith("thinThickSmallGap-sz24-sp12.docx"))!;
-  checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture);
-});
+for (const style of ["thinThickSmallGap", "thickThinSmallGap"]) {
+  const fixtures = new URL(`./fixtures/docx-page-border-${style.toLowerCase()}/`, import.meta.url);
+  const reference: Reference = JSON.parse(readFileSync(new URL("reference.json", fixtures), "utf8"));
+  for (const route of ["command", "sync"] as const) for (const fixture of reference.cases)
+  it(`matches ${style} page borders and single/nil controls (${route}, ${fixture.input})`, async () => {
+    checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture, reference.glyphs);
+  });
+  for (const route of ["file", "async"] as const) it(`exports ${style} page borders through ${route}`, async () => {
+    const fixture = reference.cases.find(value => value.input.endsWith(`${style}-sz24-sp12.docx`))!;
+    checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture, reference.glyphs);
+  });
 
-for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
-it(`retains bounded I/O and atomic thinThickSmallGap page-border publication (${route}, ${failure})`, async () => {
-  const source = readFileSync(new URL("page-border-compound-next-thinThickSmallGap-sz24-sp12.docx", fixtures));
-  // Reach the injected eighth spill write, while keeping input-limit rejection small.
-  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(failure === "input limit" ? 0 : defaultStorageCacheBytes + 256 * 1024)});
-  const fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
-  const scratch = new Set<unknown>(); let created = 0, closed = 0, writes = 0, largest = 0;
-  const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), read = fs.read.bind(fs), write = fs.write!.bind(fs), publish = fs.publish!.bind(fs);
-  try {
-    await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", saved);
-    fs.createAnonymous = async (...args) => { const entry = await createAnonymous(...args); scratch.add(entry.fh); created++; return entry; };
-    fs.release = async (...args) => { if (scratch.delete(args[1])) closed++; return release(...args); };
-    fs.read = async (...args) => { assert.ok(args[3] <= 16384); return read(...args); };
-    fs.write = async (...args) => {
-      if (scratch.has(args[1])) {
-        assert.ok(args[3].length <= 16384);
-        if (++writes === 8 && failure === "storage failure") throw stopped;
+  for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
+  it(`retains bounded I/O and atomic ${style} page-border publication (${route}, ${failure})`, async () => {
+    const source = readFileSync(new URL(`page-border-compound-next-${style}-sz24-sp12.docx`, fixtures));
+    // Reach the injected eighth spill write, while keeping input-limit rejection small.
+    const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(failure === "input limit" ? 0 : defaultStorageCacheBytes + 256 * 1024)});
+    const fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
+    const scratch = new Set<unknown>(); let created = 0, closed = 0, writes = 0, largest = 0;
+    const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), read = fs.read.bind(fs), write = fs.write!.bind(fs), publish = fs.publish!.bind(fs);
+    try {
+      await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", saved);
+      fs.createAnonymous = async (...args) => { const entry = await createAnonymous(...args); scratch.add(entry.fh); created++; return entry; };
+      fs.release = async (...args) => { if (scratch.delete(args[1])) closed++; return release(...args); };
+      fs.read = async (...args) => { assert.ok(args[3] <= 16384); return read(...args); };
+      fs.write = async (...args) => {
+        if (scratch.has(args[1])) {
+          assert.ok(args[3].length <= 16384);
+          if (++writes === 8 && failure === "storage failure") throw stopped;
+        }
+        return write(...args);
+      };
+      fs.publish = async (parent, name, chunks, options) => publish(parent, name, (async function* () {
+        for await (const bytes of chunks) {
+          largest = Math.max(largest, bytes.length);
+          if (failure === "cancel publication") controller.abort(stopped);
+          yield bytes;
+        }
+      })(), options);
+      const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
+      const limits = failure === "output limit" ? {maxOutputBytes: 10} : failure === "input limit" ? {maxInputBytes: input.length - 1} : {};
+      const io = {stdout: {async write() {}}, stderr: {async write() {}}};
+      const operation = async () => route === "file" ? runSofficeFileCli(args, {filesystem: fs, signal: controller.signal, limits, ...io})
+        : createSofficeCommand({limits}).execute({fs, signal: controller.signal, command: "soffice", cwd: "/", env: {}, ...createCommandArguments(args), stdin: toByteSource(""), ...io});
+      if (failure === "none") {
+        assert.equal((await operation()).exitCode, 0);
+        assert.ok(largest > 0 && largest <= 16384);
+      } else await assert.rejects(operation, failure === "output limit" ? {message: "Output byte limit exceeded"} : failure === "input limit" ? {message: "Input byte limit exceeded"} : (error: unknown) => error === stopped);
+      fs.read = read;
+      if (failure === "input limit") assert.equal(created, 0);
+      else assert.ok(created > 0 && writes > 0);
+      assert.equal(closed, created);
+      if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/input.pdf"), saved);
+      else {
+        checkPdf(PdfDocument.load(await readFuseFile(fs, "/input.pdf")), reference.cases.find(value => value.input === `page-border-compound-next-${style}-sz24-sp12.docx`)!, reference.glyphs);
       }
-      return write(...args);
-    };
-    fs.publish = async (parent, name, chunks, options) => publish(parent, name, (async function* () {
-      for await (const bytes of chunks) {
-        largest = Math.max(largest, bytes.length);
-        if (failure === "cancel publication") controller.abort(stopped);
-        yield bytes;
-      }
-    })(), options);
-    const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
-    const limits = failure === "output limit" ? {maxOutputBytes: 10} : failure === "input limit" ? {maxInputBytes: input.length - 1} : {};
-    const io = {stdout: {async write() {}}, stderr: {async write() {}}};
-    const operation = async () => route === "file" ? runSofficeFileCli(args, {filesystem: fs, signal: controller.signal, limits, ...io})
-      : createSofficeCommand({limits}).execute({fs, signal: controller.signal, command: "soffice", cwd: "/", env: {}, ...createCommandArguments(args), stdin: toByteSource(""), ...io});
-    if (failure === "none") {
-      assert.equal((await operation()).exitCode, 0);
-      assert.ok(largest > 0 && largest <= 16384);
-    } else await assert.rejects(operation, failure === "output limit" ? {message: "Output byte limit exceeded"} : failure === "input limit" ? {message: "Input byte limit exceeded"} : (error: unknown) => error === stopped);
-    fs.read = read;
-    if (failure === "input limit") assert.equal(created, 0);
-    else assert.ok(created > 0 && writes > 0);
-    assert.equal(closed, created);
-    if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/input.pdf"), saved);
-    else {
-      checkPdf(PdfDocument.load(await readFuseFile(fs, "/input.pdf")), reference.cases.find(value => value.input === "page-border-compound-next-thinThickSmallGap-sz24-sp12.docx")!);
-    }
-    assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
-    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
-  } finally { await fs.destroy(); }
-});
+      assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
+    } finally { await fs.destroy(); }
+  });
 
-it("keeps compound page borders separate from table styles and validates their attributes", () => {
-  assert.throws(() => docxTableBorder("thinThickSmallGap", "24", "D02030"), {message: "Unsupported DOCX table border style"});
-  for (const style of ["thickThinSmallGap", "thinThickMediumGap", "triple", "wave"])
-    assert.throws(() => docxPageBorder(style, "24", "D02030", "12"));
-  for (const size of ["", "1", "97", "8.5", "-8"])
-    assert.throws(() => docxPageBorder("thinThickSmallGap", size, "D02030", "12"));
-  assert.throws(() => docxPageBorder("thinThickSmallGap", "24", "invalid", "12"));
-  assert.throws(() => docxPageBorder("thinThickSmallGap", "24", "D02030", "32"));
-});
+  it(`keeps ${style} page borders separate from table styles and validates their attributes`, () => {
+    assert.throws(() => docxTableBorder(style, "24", "D02030"), {message: "Unsupported DOCX table border style"});
+    for (const unsupported of ["thinThickMediumGap", "triple", "wave"])
+      assert.throws(() => docxPageBorder(unsupported, "24", "D02030", "12"));
+    for (const size of ["", "1", "97", "8.5", "-8"])
+      assert.throws(() => docxPageBorder(style, size, "D02030", "12"));
+    assert.throws(() => docxPageBorder(style, "24", "invalid", "12"));
+    assert.throws(() => docxPageBorder(style, "24", "D02030", "32"));
+  });
+}

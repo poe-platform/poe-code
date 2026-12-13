@@ -8,7 +8,7 @@ fn matroska_pcm_output_trim_matches_native_samples() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/input.mkv",
-        include_bytes!("fixtures/matroska-pcm-trim.mkv"),
+        include_bytes!("../fixtures/matroska-pcm-trim.mkv"),
         &Default::default(),
     ))
     .unwrap();
@@ -53,7 +53,7 @@ fn matroska_pcm_output_trim_matches_native_samples() {
         }
         let size = u32::from_le_bytes(wav[offset + 4..offset + 8].try_into().unwrap()) as usize;
         // System FFmpeg reference: 2,800 mono frames at 8 kHz, starting -3998, -3997, -3996.
-        let expected = include_bytes!("fixtures/matroska-pcm-trim.s16le");
+        let expected = include_bytes!("../fixtures/matroska-pcm-trim.s16le");
         assert_eq!(size, 2800 * 2);
         assert_eq!(&wav[offset + 8..offset + 8 + size], expected, "{args}");
     }

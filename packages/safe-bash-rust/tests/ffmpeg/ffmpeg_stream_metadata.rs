@@ -7,7 +7,7 @@ fn shell() -> Shell {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/two.mka",
-        include_bytes!("fixtures/two-audio-metadata.mka"),
+        include_bytes!("../fixtures/two-audio-metadata.mka"),
         &Default::default(),
     ))
     .unwrap();

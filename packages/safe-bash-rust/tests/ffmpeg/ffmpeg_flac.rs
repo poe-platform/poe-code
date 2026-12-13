@@ -6,7 +6,7 @@ use std::sync::Arc;
 fn unsupported_flac_never_creates_or_replaces_audio() {
     // System FFmpeg fixture: 8,000 mono samples at 8 kHz; the first 4,000
     // are +1000 and the remainder -2000. Native Rust has no FLAC decoder.
-    let recording = include_bytes!("fixtures/unsupported-recording.flac");
+    let recording = include_bytes!("../fixtures/unsupported-recording.flac");
     for input in [
         "-i recording.flac",
         "-i recording.bin",

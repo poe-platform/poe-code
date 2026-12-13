@@ -365,7 +365,7 @@ pub fn gnu_information_sync(
             "Print symbolic link targets or canonical virtual paths.",
             "-f, --canonicalize|-e, --canonicalize-existing|-m, --canonicalize-missing|-n, --no-newline|-z, --zero",
             "[OPTION]... FILE...",
-            0,
+            2,
         ),
         "realpath" => (
             "Print canonical virtual paths.",

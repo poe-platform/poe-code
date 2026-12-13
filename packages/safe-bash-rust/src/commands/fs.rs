@@ -87,7 +87,7 @@ pub(super) fn try_run_fs_with_input(
         "mv" => cmd_mv(args, stdin, cwd, env, fs, budget),
         "touch" => cmd_touch(args, cwd, env, fs, budget),
         "ln" => cmd_ln(args, stdin, cwd, env, fs, budget),
-        "readlink" => cmd_readlink(args, cwd, fs, budget),
+        "readlink" => cmd_readlink(args, cwd, env, fs, budget),
         "realpath" => cmd_realpath(args, cwd, fs, budget),
         "chmod" => cmd_chmod(args, cwd, env, fs, budget),
         "stat" => cmd_stat(args, cwd, env, fs, budget),
@@ -2187,7 +2187,7 @@ fn cmd_ln(
         exit_code: if declined { 1 } else { code },
     }
 }
-fn cmd_readlink(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+fn cmd_readlink(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut mode = 'L';
     let mut no_newline = false;
     let mut zero = false;
@@ -2232,7 +2232,10 @@ fn cmd_readlink(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Ex
             s if s.starts_with("--") => {
                 return err_out(&format!("readlink: unrecognized option '{s}'\n"), 2);
             }
-            _ => targets.push(a.clone()),
+            _ => {
+                targets.push(a.clone());
+                ended = env.contains_key("POSIXLY_CORRECT");
+            }
         }
     }
     if targets.is_empty() {

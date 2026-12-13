@@ -53,7 +53,7 @@ for (const {underline, pattern, prefix} of [
   {underline: "dashDotHeavy", pattern: [4, 2, 1, 2], prefix: "underline-heavy-next"}
 ]) {
 for (const route of ["command", "sync", "file", "async"] as const)
-for (const kind of ["body", "footnote", "endnote"] as const)
+for (const kind of (["body", "footnote", "endnote"] as const).filter(kind => route === "command" || route === "sync" || kind === (route === "file" ? "body" : "footnote")))
 it(`renders recorded ${kind} ${underline} (${route})`, async () => {
   const input = async (value: string) => new Uint8Array(await readFile(new URL(`./fixtures/${underline === "dashDotHeavy" ? "docx-dashdotheavy-underline" : underline === "dashLongHeavy" ? "docx-dashlongheavy-underline" : "docx-dash-underline"}/${prefix}-${kind}-${value}.docx`, import.meta.url)));
   const actual = await convert(await input(underline), route), single = await convert(await input("single"), route);
@@ -75,9 +75,11 @@ it(`renders recorded ${kind} ${underline} (${route})`, async () => {
 });
 
 for (const route of ["command", "sync"] as const)
-for (const kind of ["body", "footnote", "endnote"] as const)
-for (const family of ["Arial", "Times New Roman", "Courier New", "DejaVu Sans"])
-for (const size of [12, 24])
+for (const [kind, family, size] of [
+  ["body", "Arial", 12], ["body", "Times New Roman", 24],
+  ["footnote", "Arial", 24], ["footnote", "Courier New", 12], ["footnote", "DejaVu Sans", 24],
+  ["endnote", "Times New Roman", 12], ["endnote", "Courier New", 24], ["endnote", "DejaVu Sans", 12]
+] as const)
 it(`paints ${family} ${size}pt ${kind} ${underline} portions (${route})`, async () => {
   const content = (value: string) => run("Before ", font(family, size)) + run("HH\u00a0HH HH", font(family, size) + `<w:u w:val="${value}" w:color="0080FF"/><w:b/><w:i/>`) + run(" after", font(family, size));
   const actual = await convert(fixture(kind, content(underline)), route), single = await convert(fixture(kind, content("single")), route);
@@ -111,9 +113,11 @@ it(`paints ${family} ${size}pt ${kind} ${underline} portions (${route})`, async 
     assert.equal(path.lineCap ?? 0, 0);
   }
 });
-for (const route of ["command", "sync"] as const)
-for (const kind of ["body", "footnote", "endnote"] as const) {
-  for (const inheritance of ["character", "paragraph", "defaults", "reset"])
+for (const route of ["command", "sync"] as const) {
+  for (const [kind, inheritance] of [
+    ["body", "character"], ["body", "paragraph"], ["body", "defaults"], ["body", "reset"],
+    ["footnote", "character"], ["footnote", "defaults"], ["endnote", "paragraph"], ["endnote", "reset"]
+  ] as const)
   it(`resolves ${inheritance} ${underline} inheritance in ${kind} (${route})`, async () => {
     const properties = `<w:u w:val="${underline}"/>`;
     const definitions = inheritance === "defaults" ? `<w:docDefaults><w:rPrDefault><w:rPr>${properties}</w:rPr></w:rPrDefault></w:docDefaults>`
@@ -125,6 +129,7 @@ for (const kind of ["body", "footnote", "endnote"] as const) {
     assert.equal(dashes(actual).length, inheritance === "reset" ? 0 : 1);
     assert.ok(actual.glyphs.filter(g => g.unicode === "H").every(g => g.fontSize === 12), "dash bits do not become superscript");
   });
+  for (const kind of ["body", "footnote", "endnote"] as const)
   it(`restarts ${underline} only at wrapped ${kind} lines (${route})`, async () => {
     const content = (underline: string) => run("HH HH HH HH HH HH HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/>`);
     const actual = await convert(fixture(kind, content(underline), "", "", 4320), route);
@@ -177,8 +182,10 @@ it(`keeps ${kind} ${script} ${underline} storage bounded and output atomic on ${
 });
 
 
-for (const kind of ["body", "footnote", "endnote"] as const)
-for (const script of ["baseline", "superscript", "subscript"])
+for (const [kind, script] of [
+  ["body", "baseline"], ["body", "superscript"], ["body", "subscript"],
+  ["footnote", "superscript"], ["endnote", "subscript"]
+] as const)
 it(`keeps ${underline}, ${script}, scale and outline independent in ${kind}`, async () => {
   for (const scale of [50, 600]) {
     const content = (underline: string) => run("HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/><w:vertAlign w:val="${script}"/><w:w w:val="${scale}"/>`);

@@ -1202,9 +1202,10 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
         }
         if (!parsed.noframes && !stdoutOutput && (parsed.complex || !parsed.singleDocument)) {
             const stem = outPath.slice(0, -5);
+            const navigationTitle = escapeHtmlXml(meta.title ?? stem.slice(stem.lastIndexOf("/") + 1));
             for (const index of [false, true]) {
                 const name = index ? stem + "_ind.html" : outPath;
-                const navigation = `<!DOCTYPE html>\n<html>\n<head><meta charset="utf-8"/><title>${index ? "" : title}</title></head>\n`
+                const navigation = `<!DOCTYPE html>\n<html>\n<head><meta charset="utf-8"/><title>${index ? "" : navigationTitle}</title></head>\n`
                     + [...htmlNavigationBody(stem, firstPage, endPage, index, parsed.complex, outlineTree.length > 0)].join("");
                 files.set(name, new TextEncoder().encode(applyPopplerOutputEncoding(navigation, encoding)));
             }

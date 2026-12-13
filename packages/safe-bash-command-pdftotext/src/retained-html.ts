@@ -161,14 +161,14 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
       if (depth && !plan.xmlMode) yield "</li>\n";
       for (let at = depth; at > 0; at--) { if (plan.xmlMode) yield* indent(at); yield plan.xmlMode ? "</outline>\n" : at > 1 ? "</ul>\n</li>\n" : "</ul>\n"; }
     }
-    async function* title() {
+    async function* title(fallback = plan.inputPath) {
       let hasTitle = false;
       for await (const part of doc.streamInfoValue("Title")) { hasTitle = true; yield escapeHtmlXml(part); }
-      if (!hasTitle) for (let at = 0; at < plan.inputPath.length; at += 2048) yield escapeHtmlXml(plan.inputPath.slice(at, at + 2048));
+      if (!hasTitle) for (let at = 0; at < fallback.length; at += 2048) yield escapeHtmlXml(fallback.slice(at, at + 2048));
     }
     async function* navigation(index: boolean, hasOutline = false) {
       yield '<!DOCTYPE html>\n<html>\n<head><meta charset="utf-8"/><title>';
-      if (!index) yield* title();
+      if (!index) yield* title(plan.outPath.slice(plan.outPath.lastIndexOf("/") + 1, -5));
       yield '</title></head>\n';
       yield* htmlNavigationBody(plan.outPath.slice(0, -5), plan.firstPage, endPage, index, plan.complex, hasOutline);
     }

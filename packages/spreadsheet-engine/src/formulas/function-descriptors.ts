@@ -5,6 +5,7 @@ import { numericFunctionDescriptors } from "./numeric-function-descriptors.js";
 /** Released Gnumeric 1.12.61 descriptors; source binding in function-coverage.json. */
 export const functionDescriptors: Readonly<Record<string, { readonly signature: string | null; readonly flags: string; readonly group: string }>> = {
   ...numericFunctionDescriptors,
+  "EXCEL.BIN2OCT": numericFunctionDescriptors.BIN2OCT,
   ...Object.fromEntries(Object.entries(excelMathImports).map(([name, internal]) => [internal, {
     ...numericFunctionDescriptors[name as keyof typeof numericFunctionDescriptors], signature: "N"
   }])),

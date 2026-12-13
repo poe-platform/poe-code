@@ -84,6 +84,11 @@ export const engineeringFunctions: Readonly<Record<string, FunctionImplementatio
   ...Object.fromEntries(Object.entries(conversions).map(([name, config]) => [name, ((args, host) =>
     convert(scalarArg(args, 0, host), args[1] === undefined ? undefined : host.scalar(args[1]),
       { ...config, generalString: config.source === 10 }, host)) satisfies FunctionImplementation])),
+  "EXCEL.BIN2OCT": (args, host) => {
+    const value = scalarArg(args, 0, host);
+    return convert(value.kind === "blank" ? { kind: "number", value: 0 } : value,
+      args[1] === undefined ? undefined : host.scalar(args[1]), conversions.BIN2OCT!, host);
+  },
   BASE: (args, host) => {
     const number = numberArg(args, 0, host);
     if (!Number.isFinite(number) || number < 0 || number >= 2 ** 53) return error("#NUM!");

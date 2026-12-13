@@ -2406,6 +2406,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           const cellStart = tags ? page.getContentAst().length : 0;
           const vertical = block.cellVerticals?.[rIdx]?.[cIdx];
+          const undersized = exact && cellHeights[rIdx]![cIdx]! > Math.max(0, height - (vertical?.top ?? cellPadding) - (vertical?.bottom ?? cellPadding));
           const offsetY = vertical ? docxCellVerticalOffset(vertical, height, cellHeights[rIdx]![cIdx]!) : cellPadding - 6;
           const paragraphs = cellParagraphs[rIdx]![cIdx]!;
           const direction = block.cellDirections?.[rIdx]?.[cIdx];
@@ -2578,12 +2579,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             offset = end;
           }
           finishCellBorder();
-          if ((exact || direction) && draws) {
+          if ((undersized || direction) && draws) {
             const nodes = page.getContentAst(), text = nodes.splice(-draws);
             const overflow = direction ? 0 : Math.min(0, paragraph.inset ?? 0);
             nodes.push({kind: "graphics-group", ops: [
-              {kind: "path-op", segments: [{kind: "rect", x: cellX + overflow, y: rowBottom + (direction && exact ? vertical?.bottom ?? 0 : 0), width: cellWidth - overflow,
-                height: direction && exact ? Math.max(0, height - (vertical?.top ?? 0) - (vertical?.bottom ?? 0)) : height}], paint: "n", clip: "W"},
+              {kind: "path-op", segments: [{kind: "rect", x: cellX + overflow, y: rowBottom + (exact ? vertical?.bottom ?? 0 : 0), width: cellWidth - overflow,
+                height: exact ? Math.max(0, height - (vertical?.top ?? 0) - (vertical?.bottom ?? 0)) : height}], paint: "n", clip: "W"},
               ...(direction ? [{kind: "state-op" as const, operator: "cm", operands: (direction === "tbRl"
                 ? [0, -1, 1, 0, cellX + cellWidth - 16 - offsetX, rowTop - (vertical?.top ?? 6)]
                 : [0, 1, -1, 0, cellX + 16 + offsetX, rowBottom + (vertical?.bottom ?? 6)]).map(value => cosNumber(value))}] : []), ...text

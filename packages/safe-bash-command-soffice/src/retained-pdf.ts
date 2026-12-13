@@ -680,7 +680,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             textAscent = Math.max(textAscent, ascent);
             textDescent = Math.max(textDescent, docxFontHeight(size, !!style.bold, !!style.italic, style.fontFamily) - ascent);
           }
-          const offsetY = vertical && !direction ? docxCellVerticalOffset(vertical, height, Number(await cellHeights.get(BigInt(row * table.columns + cell))) / 1000) : 0;
+          const contentHeight = Number(await cellHeights.get(BigInt(row * table.columns + cell))) / 1000;
+          // Exact rows clip undersized text frames, not ink extending beyond a
+          // fitting line box (for example, emphasis marks above the ascent).
+          const clip = exactHeight !== undefined && (direction || contentHeight > Math.max(0, height - (vertical?.top ?? 6) - (vertical?.bottom ?? 6)));
+          const offsetY = vertical && !direction ? docxCellVerticalOffset(vertical, height, contentHeight) : 0;
           const images = table.images?.(row, cell)[Symbol.asyncIterator]();
           let nextImage = await images?.next(), textY = top - 16 - offsetY, previousText = 0;
           async function* contents() {
@@ -697,7 +701,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const overflow = direction ? 0 : Math.min(0, paragraph.inset ?? 0);
           if (paragraph.shaped) {
             await pdf.append("q\n");
-            if (exactHeight !== undefined) await pdf.append(`${x + overflow} ${bottom + (vertical?.bottom ?? 0)} ${cellWidth - overflow} ${Math.max(0, height - (vertical?.top ?? 0) - (vertical?.bottom ?? 0))} re W n\n`);
+            if (clip) await pdf.append(`${x + overflow} ${bottom + (vertical?.bottom ?? 0)} ${cellWidth - overflow} ${Math.max(0, height - (vertical?.top ?? 0) - (vertical?.bottom ?? 0))} re W n\n`);
             await pdf.shapedLine(paragraph.shaped, x + (paragraph.inset ?? 6), top - 16 - paragraph.top! - offsetY);
             await pdf.append("Q\n");
             continue;
@@ -876,7 +880,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const matrix = transform.join(" ");
           const clipBottom = bottom + (exactHeight === undefined ? 0 : vertical?.bottom ?? 0);
           const clipHeight = exactHeight === undefined ? height : Math.max(0, height - (vertical?.top ?? 0) - (vertical?.bottom ?? 0));
-          await pdf.append(`q\n${exactHeight === undefined && !direction ? "" : `${x + overflow} ${clipBottom} ${cellWidth - overflow} ${clipHeight} re\nW n\n`}0 0 0 rg\nBT\n/Body 10 Tf\n${matrix} Tm\n${runX ? `${runX} 0 Td\n` : ""}`);
+          await pdf.append(`q\n${!clip && !direction ? "" : `${x + overflow} ${clipBottom} ${cellWidth - overflow} ${clipHeight} re\nW n\n`}0 0 0 rg\nBT\n/Body 10 Tf\n${matrix} Tm\n${runX ? `${runX} 0 Td\n` : ""}`);
           const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
           const styles = paragraph.styles?.[Symbol.asyncIterator]();
           let style = await styles?.next(), position = 0;

@@ -7,6 +7,7 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import measurements from "./fixtures/docx-table-emphasis-marks/metrics.json" with {type: "json"};
 import scriptMeasurements from "./fixtures/docx-table-emphasis-marks/script-metrics.json" with {type: "json"};
+import clipMeasurements from "./fixtures/docx-table-emphasis-marks/clip-metrics.json" with {type: "json"};
 
 type Route = "command" | "file" | "async" | "sync";
 async function convert(input: Uint8Array, route: Route) {
@@ -38,7 +39,7 @@ async function convert(input: Uint8Array, route: Route) {
       assert.equal(scratch.size, 0, "all temporary handles released");
       assert.ok(largestWrite <= 65536, `bounded writes: ${largestWrite}`);
     }
-    return pdf.getPage(0).evaluateDisplayList();
+    return pdf.getPage(0);
   } finally { await fs.destroy(); }
 }
 function close(actual: number, expected: number, label: string, tolerance = 0.001) {
@@ -49,7 +50,7 @@ function close(actual: number, expected: number, label: string, tolerance = 0.00
 for (const route of ["command", "file", "async", "sync"] as const) for (const sample of [...measurements, ...scriptMeasurements])
 it(`retains DOCX table character emphasis ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-emphasis-marks/${sample.name}.docx`, import.meta.url)));
-  const {glyphs, paths} = await convert(input, route);
+  const {glyphs, paths} = (await convert(input, route)).evaluateDisplayList();
   assert.equal(glyphs.map(g => g.unicode).join(""), "Before HH HH AfterSecond body paragraph.");
   const marked = glyphs.filter(g => g.unicode === "H"), next = glyphs.find(g => g.unicode === "S")!;
   close(792 - marked[0]!.baselineY, sample.bodyY, "first baseline", 0.051);
@@ -69,7 +70,7 @@ it(`retains DOCX table character emphasis ${sample.name} (${route})`, async () =
 });
 
 for (const route of ["command", "file"] as const) for (const failure of ["input limit", "output limit", "cancellation"] as const) it(`keeps table emphasis conversion atomic on ${failure} (${route})`, async () => {
-  const input = new Uint8Array(await readFile(new URL("./fixtures/docx-table-emphasis-marks/direct.docx", import.meta.url)));
+  const input = new Uint8Array(await readFile(new URL("./fixtures/docx-table-emphasis-marks/clip-dot-exact-top100.docx", import.meta.url)));
   const fs = createMemoryFuseFileSystem(), previous = Uint8Array.of(1, 2, 3), controller = new AbortController();
   try {
     await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
@@ -104,7 +105,7 @@ it(`preserves colored inherited marks, reset runs and following rows (${kind}, $
       <w:style w:type="character" w:styleId="Marked"><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>
       <w:color w:val="CC0000"/><w:em w:val="${marked ? kind : "none"}"/></w:rPr></w:style></w:styles>`)
   });
-  const actual = await convert(input(true), route), plain = await convert(input(false), route);
+  const actual = (await convert(input(true), route)).evaluateDisplayList(), plain = (await convert(input(false), route)).evaluateDisplayList();
   assert.equal(actual.glyphs.map(g => g.unicode).join(""), "HH HHResetFollowing paragraphNext rowBody");
   const marks = actual.paths.filter(p => p.fillColor?.r === 0.8 && p.fillColor.g === 0 && p.fillColor.b === 0);
   assert.equal(marks.length, 4);
@@ -118,5 +119,35 @@ it(`preserves colored inherited marks, reset runs and following rows (${kind}, $
     const expected = plain.glyphs.find(g => g.unicode === character)!;
     const glyph = actual.glyphs.find(g => g.unicode === character)!;
     close(expected.baselineY - glyph.baselineY, 3.35, "clearance reaches following paragraphs, rows and body", 0.051);
+  }
+});
+
+// Visible ink recorded from the supplied LibreOffice WASM PDFs, including its
+// legitimate clipping in the undersized 10pt-top-padding controls. Sampling a
+// cropped mark-only raster catches paint lost to clipping, unlike path bounds.
+for (const route of ["command", "file", "async", "sync"] as const) for (const sample of clipMeasurements)
+it(`preserves visible table emphasis in ${sample.name} (${route})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-emphasis-marks/clip-${sample.name}.docx`, import.meta.url)));
+  const page = await convert(input, route), {glyphs, paths} = page.evaluateDisplayList();
+  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "Mix Ab12".repeat(8));
+  assert.ok(glyphs.every(glyph => glyph.fontSize === 12), "keep the source font size");
+  const baselines = [...new Set(glyphs.map(glyph => 792 - glyph.baselineY))];
+  assert.equal(baselines.length, sample.baselines.length);
+  for (const [index, baseline] of baselines.entries()) close(baseline, sample.baselines[index]!, "row baseline", 0.051);
+  for (const [index, glyph] of glyphs.entries()) close(glyph.matrix[4], [95, 104.996, 107.66, 113.66, 116.996, 125, 131.672, 138.344][index % 8]! + (Math.floor(index / 8) % 2) * 120, "glyph origin", 0.15);
+  const marks = paths.filter(path => path.fillColor?.r === 0 && path.fillColor.g === 0 && path.fillColor.b === 0);
+  assert.equal(marks.length, sample.name.startsWith("none-") ? 0 : 56, "seven marks per cell, spaces unmarked");
+  const bitmap = page.renderToBitmap({scale: 10, hideText: true, cropRect: {x: 940, y: 680, width: 540, height: 340}});
+  const expected = new Map(sample.inkBands.map(([band, pixels]) => [band!, pixels!]));
+  // Half-point bands tolerate Writer's rounded path coordinates while retaining
+  // the missing upper/lower ink and the circle/comma shape after clipping.
+  for (let band = 0; band < bitmap.height / 5; band++) {
+    let pixels = 0;
+    for (let y = band * 5; y < (band + 1) * 5; y++) for (let x = 0; x < bitmap.width; x++) {
+      const offset = (y * bitmap.width + x) * 4;
+      if (bitmap.data[offset]! < 128 && bitmap.data[offset + 1]! < 128 && bitmap.data[offset + 2]! < 128) pixels++;
+    }
+    const reference = expected.get(band) ?? 0;
+    close(pixels, reference, `visible mark pixels in band ${band}`, Math.max(35, reference * 0.15));
   }
 });

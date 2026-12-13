@@ -1805,7 +1805,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   for await (const edge of xml.elements(margins.open + 1, margins.end, ["top", "bottom", "left", "right", "start", "end"], true)) {
                     const name = await xml.name(edge.name);
                     const side = (name === "start" ? "left" : name === "end" ? "right" : name) as "top" | "bottom" | "left" | "right";
-                    vertical[side] = docxCellMargin(await tableAttribute(edge, "w"), vertical[side]!);
+                    vertical[side] = docxCellMargin(await tableAttribute(edge, "w"), 0);
                   }
               }
               const inheritedAlignment = await tableProperties?.cellAlignments.get(BigInt(cell.first));

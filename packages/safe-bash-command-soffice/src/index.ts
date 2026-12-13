@@ -574,7 +574,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           const cellMargins = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "tcMar");
           for (const edge of cellMargins?.children ?? []) {
             const index = ["left", "start"].includes(edge.localName) ? 0 : ["right", "end"].includes(edge.localName) ? 1 : undefined;
-            if (index !== undefined) margins[index] = docxCellMargin(attribute(edge, "w"), margins[index]);
+            if (index !== undefined) margins[index] = docxCellMargin(attribute(edge, "w"), 0);
           }
           for (const {paragraph, left, top} of nested || horizontal ? docxCellParagraphs(cell) : [...pptxElements(cell, "p")].map(paragraph => ({paragraph, left: 0, top: 0}))) {
             paragraphCount++;
@@ -647,7 +647,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         for (const edge of margins?.children ?? []) {
           const side = edge.localName === "start" ? "left" : edge.localName === "end" ? "right" : edge.localName;
           if (side === "top" || side === "bottom" || side === "left" || side === "right")
-            vertical[side] = docxCellMargin(attribute(edge, "w"), vertical[side]!);
+            vertical[side] = docxCellMargin(attribute(edge, "w"), 0);
         }
         if (pdf && !cellDirections?.[rowIndex]?.[cellIndex]) vertical.top += rowTopBorders?.[rowIndex] ?? 0;
         return vertical;

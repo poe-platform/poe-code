@@ -10,6 +10,7 @@ import { docxShading } from "./docx-shading.js";
 export function docxTableProperties(styles: XmlElement | undefined, compatibilityMode = 0) {
   const child = (node: XmlElement | undefined, name: string) => node?.children.find(entry => entry.localName === name);
   const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(entry => entry.localName === name)?.value;
+  const marginWidth = (edge: XmlElement | undefined) => edge ? attribute(edge, "w") ?? "0" : undefined;
   const defaults = child(styles, "docDefaults");
   const defaultRightIndent = attribute(child(child(child(defaults, "pPrDefault"), "pPr"), "ind"), "end") ?? attribute(child(child(child(defaults, "pPrDefault"), "pPr"), "ind"), "right");
   const defaultFirstLineIndent = attribute(child(child(child(defaults, "pPrDefault"), "pPr"), "ind"), "firstLine");
@@ -147,8 +148,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
         const conditionalSize = child(child(conditional, "rPr"), "sz");
         if (region >= 0 && conditionalSize) regionalSizes[region] ??= attribute(conditionalSize, "val") ?? "";
         const margins = child(child(conditional, "tcPr"), "tcMar");
-        if (region >= 0) leftMargins[region] ??= attribute(child(margins, "start") ?? child(margins, "left"), "w");
-        if (region >= 0) rightMargins[region] ??= attribute(child(margins, "end") ?? child(margins, "right"), "w");
+        if (region >= 0) leftMargins[region] ??= marginWidth(child(margins, "start") ?? child(margins, "left"));
+        if (region >= 0) rightMargins[region] ??= marginWidth(child(margins, "end") ?? child(margins, "right"));
         if (region >= 0) hangingIndents[region] ??= attribute(child(child(conditional, "pPr"), "ind"), "hanging");
         if (region >= 0) rightIndents[region] ??= attribute(child(child(conditional, "pPr"), "ind"), "end") ?? attribute(child(child(conditional, "pPr"), "ind"), "right");
         if (region >= 0) {
@@ -158,8 +159,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
           const capsProperty = child(child(conditional, "rPr"), "caps");
           if (smallCapsProperty) smallCapsRegions[region] ??= [undefined, "1", "true", "on"].includes(attribute(smallCapsProperty, "val"));
           if (capsProperty) capsRegions[region] ??= [undefined, "1", "true", "on"].includes(attribute(capsProperty, "val"));
-          topMargins[region] ??= attribute(child(child(child(conditional, "tcPr"), "tcMar"), "top"), "w");
-          bottomMargins[region] ??= attribute(child(child(child(conditional, "tcPr"), "tcMar"), "bottom"), "w");
+          topMargins[region] ??= marginWidth(child(child(child(conditional, "tcPr"), "tcMar"), "top"));
+          bottomMargins[region] ??= marginWidth(child(child(child(conditional, "tcPr"), "tcMar"), "bottom"));
           directions[region] ??= attribute(child(child(conditional, "tcPr"), "textDirection"), "val");
           verticals[region] ??= attribute(child(child(conditional, "tcPr"), "vAlign"), "val");
           leftIndents[region] ??= attribute(child(child(conditional, "pPr"), "ind"), "left");
@@ -179,8 +180,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
         const columnBand = ["band1Vert", "band2Vert"].indexOf(attribute(conditional, "type") ?? "");
         if (columnBand >= 0) columnBands[columnBand] ??= child(child(conditional, "tcPr"), "shd");
       }
-      topMargins[0] ??= attribute(child(child(child(style, "tcPr"), "tcMar"), "top"), "w");
-      bottomMargins[0] ??= attribute(child(child(child(style, "tcPr"), "tcMar"), "bottom"), "w");
+      topMargins[0] ??= marginWidth(child(child(child(style, "tcPr"), "tcMar"), "top"));
+      bottomMargins[0] ??= marginWidth(child(child(child(style, "tcPr"), "tcMar"), "bottom"));
       verticals[0] ??= attribute(child(child(style, "tcPr"), "vAlign"), "val");
       // Seed each style before parent inheritance; conditional properties inherit separately.
       wholeLeftIndent ??= attribute(child(child(style, "pPr"), "ind"), "left") ?? defaultLeftIndent;
@@ -227,8 +228,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       // Seed this style before consulting its parent; conditional colors inherit separately.
       color ??= child(child(style, "rPr"), "color") ?? defaultColor;
       const margins = child(child(style, "tcPr"), "tcMar");
-      wholeLeftMargin ??= attribute(child(margins, "start") ?? child(margins, "left"), "w");
-      wholeRightMargin ??= attribute(child(margins, "end") ?? child(margins, "right"), "w");
+      wholeLeftMargin ??= marginWidth(child(margins, "start") ?? child(margins, "left"));
+      wholeRightMargin ??= marginWidth(child(margins, "end") ?? child(margins, "right"));
       directions[0] ??= attribute(child(child(style, "tcPr"), "textDirection"), "val");
       const shading = child(child(style, "tcPr"), "shd");
       if (!resolvedFill && shading) { fill = docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
@@ -410,8 +411,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     border = child(cellBorders, "start") ?? child(cellBorders, "left") ?? border;
     // Writer defaults the table border distance to 0.19 cm when no margin is authored.
     const halfBorder = border ? (docxTableBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"))?.width ?? 0) / 2 : 0;
-    const offset = compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(docxCellMargin(attribute(margin, "w"), 190 * 72 / 2540), halfBorder) : halfBorder;
-    return {emphases, scales, hiddenCells, fill, runShadings, highlights, spacings, shadows, imprints, cellDirections, rowCellBorders, cellBottomMargins, cellTopMargins, cellAlignments, cellRightMargins, cellLeftMargins, paragraphHangingIndents, paragraphRightIndents, doubleStrikes, outlines, embosses, strikes, italics, smallCaps, caps, verticalAligns, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
+    const offset = compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(docxCellMargin(marginWidth(margin), 190 * 72 / 2540), halfBorder) : halfBorder;
+    return {emphases, scales, hiddenCells, fill, runShadings, highlights, spacings, shadows, imprints, cellDirections, rowCellBorders, cellBottomMargins, cellTopMargins, cellAlignments, cellRightMargins, cellLeftMargins, paragraphHangingIndents, paragraphRightIndents, doubleStrikes, outlines, embosses, strikes, italics, smallCaps, caps, verticalAligns, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), left: docxCellMargin(marginWidth(margin), 5.4), right: docxCellMargin(marginWidth(right), 5.4), top: docxCellMargin(marginWidth(top), 0), bottom: docxCellMargin(marginWidth(bottom), 0),
       indent: alignment === "center" || alignment === "right" || alignment === "end" ? 0 : docxTableIndent(attribute(indentation, "w"), attribute(indentation, "type")) + offset};
   };
 }

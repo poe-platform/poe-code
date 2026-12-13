@@ -125,7 +125,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       if (await styles.name(group.name) !== "tcPr") continue;
       for await (const margins of styles.elements(group.open + 1, group.end, ["tcMar"]))
         for await (const edge of styles.elements(margins.open + 1, margins.end, [side, logical], true)) {
-          margin = await value(styles, edge, "w");
+          margin = await value(styles, edge, "w") ?? "0";
           if (await styles.name(edge.name) === logical) return margin;
         }
     }
@@ -231,11 +231,11 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
           }
         }
         if (name === "tblCellMar") for await (const edge of owner.elements(property.open + 1, property.end, ["left", "start"], true)) {
-          margin = docxCellMargin(await value(owner, edge, "w"), 190 * 72 / 2540);
+          margin = docxCellMargin(await value(owner, edge, "w"), 0);
           if (await owner.name(edge.name) === "start") break;
         }
         if (name === "tblCellMar") for await (const edge of owner.elements(property.open + 1, property.end, ["right", "end"], true)) {
-          right = docxCellMargin(await value(owner, edge, "w"), 5.4);
+          right = docxCellMargin(await value(owner, edge, "w"), 0);
           if (await owner.name(edge.name) === "end") break;
         }
         if (name === "tblCellMar") for await (const edge of owner.elements(property.open + 1, property.end, ["top", "bottom"], true)) {

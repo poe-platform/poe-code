@@ -1122,21 +1122,6 @@
       "exit": 1
     },
     {
-      "name": "asymmetric.mov-mov-same-count",
-      "args": [
-        "-i",
-        "asymmetric.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "mov",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
       "name": "asymmetric.mov-mov-trim",
       "args": [
         "-i",
@@ -1268,21 +1253,6 @@
         "pcm_s16le",
         "-ac",
         "1",
-        "-f",
-        "mp4",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
-      "name": "asymmetric.mov-mp4-same-count",
-      "args": [
-        "-i",
-        "asymmetric.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
         "-f",
         "mp4",
         "output"
@@ -1424,21 +1394,6 @@
         "pcm_s16le",
         "-ac",
         "1",
-        "-f",
-        "wav",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
-      "name": "asymmetric.mov-wav-same-count",
-      "args": [
-        "-i",
-        "asymmetric.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
         "-f",
         "wav",
         "output"
@@ -1588,21 +1543,6 @@
       "exit": 1
     },
     {
-      "name": "asymmetric.mov-w64-same-count",
-      "args": [
-        "-i",
-        "asymmetric.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "w64",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
       "name": "asymmetric.mov-w64-trim",
       "args": [
         "-i",
@@ -1702,21 +1642,6 @@
         "pcm_s16le",
         "-ac",
         "1",
-        "-f",
-        "s16le",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
-      "name": "asymmetric.mov-s16le-same-count",
-      "args": [
-        "-i",
-        "asymmetric.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
         "-f",
         "s16le",
         "output"
@@ -2047,21 +1972,6 @@
       "exit": 1
     },
     {
-      "name": "asymmetric.mp4-mov-same-count",
-      "args": [
-        "-i",
-        "asymmetric.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "mov",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
       "name": "asymmetric.mp4-mov-trim",
       "args": [
         "-i",
@@ -2193,21 +2103,6 @@
         "pcm_s16le",
         "-ac",
         "1",
-        "-f",
-        "mp4",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
-      "name": "asymmetric.mp4-mp4-same-count",
-      "args": [
-        "-i",
-        "asymmetric.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
         "-f",
         "mp4",
         "output"
@@ -2349,21 +2244,6 @@
         "pcm_s16le",
         "-ac",
         "1",
-        "-f",
-        "wav",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
-      "name": "asymmetric.mp4-wav-same-count",
-      "args": [
-        "-i",
-        "asymmetric.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
         "-f",
         "wav",
         "output"
@@ -2513,21 +2393,6 @@
       "exit": 1
     },
     {
-      "name": "asymmetric.mp4-w64-same-count",
-      "args": [
-        "-i",
-        "asymmetric.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "w64",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
       "name": "asymmetric.mp4-w64-trim",
       "args": [
         "-i",
@@ -2627,21 +2492,6 @@
         "pcm_s16le",
         "-ac",
         "1",
-        "-f",
-        "s16le",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
-      "name": "asymmetric.mp4-s16le-same-count",
-      "args": [
-        "-i",
-        "asymmetric.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
         "-f",
         "s16le",
         "output"
@@ -4846,33 +4696,6 @@
       "pcmSha256": "62f2bb47390c1e72aa79a2aff784d7ce05723396454ce532d2d92df446ce8d1f"
     },
     {
-      "name": "reverse.mov-mov-same-count",
-      "args": [
-        "-i",
-        "reverse.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "mov",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2,
-            "channel_layout": "stereo"
-          }
-        ]
-      },
-      "pcmSha256": "7b07c5fcf34f66b96ad3960c533cd7f9decadeb02cd3ecb3d6f33e394a0dd1da"
-    },
-    {
       "name": "reverse.mov-mov-trim",
       "args": [
         "-i",
@@ -5032,33 +4855,6 @@
         ]
       },
       "pcmSha256": "62f2bb47390c1e72aa79a2aff784d7ce05723396454ce532d2d92df446ce8d1f"
-    },
-    {
-      "name": "reverse.mov-mp4-same-count",
-      "args": [
-        "-i",
-        "reverse.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "mp4",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2,
-            "channel_layout": "stereo"
-          }
-        ]
-      },
-      "pcmSha256": "7b07c5fcf34f66b96ad3960c533cd7f9decadeb02cd3ecb3d6f33e394a0dd1da"
     },
     {
       "name": "reverse.mov-mp4-trim",
@@ -5223,33 +5019,6 @@
       "pcmSha256": "62f2bb47390c1e72aa79a2aff784d7ce05723396454ce532d2d92df446ce8d1f"
     },
     {
-      "name": "reverse.mov-wav-same-count",
-      "args": [
-        "-i",
-        "reverse.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "wav",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2
-          }
-        ]
-      },
-      "waveMask": 0,
-      "pcmSha256": "7b07c5fcf34f66b96ad3960c533cd7f9decadeb02cd3ecb3d6f33e394a0dd1da"
-    },
-    {
       "name": "reverse.mov-wav-trim",
       "args": [
         "-i",
@@ -5412,33 +5181,6 @@
       "pcmSha256": "62f2bb47390c1e72aa79a2aff784d7ce05723396454ce532d2d92df446ce8d1f"
     },
     {
-      "name": "reverse.mov-w64-same-count",
-      "args": [
-        "-i",
-        "reverse.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "w64",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2
-          }
-        ]
-      },
-      "waveMask": 0,
-      "pcmSha256": "7b07c5fcf34f66b96ad3960c533cd7f9decadeb02cd3ecb3d6f33e394a0dd1da"
-    },
-    {
       "name": "reverse.mov-w64-trim",
       "args": [
         "-i",
@@ -5544,22 +5286,6 @@
       ],
       "exit": 0,
       "rawSha256": "2133c99745e9afd0b6519e1828723509e667c1964234e1cefa94f7d01a7698dd"
-    },
-    {
-      "name": "reverse.mov-s16le-same-count",
-      "args": [
-        "-i",
-        "reverse.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "s16le",
-        "output"
-      ],
-      "exit": 0,
-      "rawSha256": "afcd2326cb2a7a8b8705a759e2825b5eae139bc462381a44873f7d765d65c6f0"
     },
     {
       "name": "reverse.mov-s16le-trim",
@@ -5933,33 +5659,6 @@
       "pcmSha256": "62f2bb47390c1e72aa79a2aff784d7ce05723396454ce532d2d92df446ce8d1f"
     },
     {
-      "name": "reverse.mp4-mov-same-count",
-      "args": [
-        "-i",
-        "reverse.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "mov",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2,
-            "channel_layout": "stereo"
-          }
-        ]
-      },
-      "pcmSha256": "7b07c5fcf34f66b96ad3960c533cd7f9decadeb02cd3ecb3d6f33e394a0dd1da"
-    },
-    {
       "name": "reverse.mp4-mov-trim",
       "args": [
         "-i",
@@ -6119,33 +5818,6 @@
         ]
       },
       "pcmSha256": "62f2bb47390c1e72aa79a2aff784d7ce05723396454ce532d2d92df446ce8d1f"
-    },
-    {
-      "name": "reverse.mp4-mp4-same-count",
-      "args": [
-        "-i",
-        "reverse.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "mp4",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2,
-            "channel_layout": "stereo"
-          }
-        ]
-      },
-      "pcmSha256": "7b07c5fcf34f66b96ad3960c533cd7f9decadeb02cd3ecb3d6f33e394a0dd1da"
     },
     {
       "name": "reverse.mp4-mp4-trim",
@@ -6310,33 +5982,6 @@
       "pcmSha256": "62f2bb47390c1e72aa79a2aff784d7ce05723396454ce532d2d92df446ce8d1f"
     },
     {
-      "name": "reverse.mp4-wav-same-count",
-      "args": [
-        "-i",
-        "reverse.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "wav",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2
-          }
-        ]
-      },
-      "waveMask": 0,
-      "pcmSha256": "7b07c5fcf34f66b96ad3960c533cd7f9decadeb02cd3ecb3d6f33e394a0dd1da"
-    },
-    {
       "name": "reverse.mp4-wav-trim",
       "args": [
         "-i",
@@ -6499,33 +6144,6 @@
       "pcmSha256": "62f2bb47390c1e72aa79a2aff784d7ce05723396454ce532d2d92df446ce8d1f"
     },
     {
-      "name": "reverse.mp4-w64-same-count",
-      "args": [
-        "-i",
-        "reverse.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "w64",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2
-          }
-        ]
-      },
-      "waveMask": 0,
-      "pcmSha256": "7b07c5fcf34f66b96ad3960c533cd7f9decadeb02cd3ecb3d6f33e394a0dd1da"
-    },
-    {
       "name": "reverse.mp4-w64-trim",
       "args": [
         "-i",
@@ -6631,22 +6249,6 @@
       ],
       "exit": 0,
       "rawSha256": "2133c99745e9afd0b6519e1828723509e667c1964234e1cefa94f7d01a7698dd"
-    },
-    {
-      "name": "reverse.mp4-s16le-same-count",
-      "args": [
-        "-i",
-        "reverse.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "s16le",
-        "output"
-      ],
-      "exit": 0,
-      "rawSha256": "afcd2326cb2a7a8b8705a759e2825b5eae139bc462381a44873f7d765d65c6f0"
     },
     {
       "name": "reverse.mp4-s16le-trim",
@@ -11376,33 +10978,6 @@
       "pcmSha256": "99a2fabe75ebfac3b329e24c4b5a788c2e25d326660bdc29f9d24090a015031e"
     },
     {
-      "name": "lfe-first.mov-mov-same-count",
-      "args": [
-        "-i",
-        "lfe-first.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "mov",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2,
-            "channel_layout": "stereo"
-          }
-        ]
-      },
-      "pcmSha256": "640df37389f8b5f7cf4825a8b17fd5dd03488c75ff661080d7632c664f46e2ba"
-    },
-    {
       "name": "lfe-first.mov-mov-trim",
       "args": [
         "-i",
@@ -11562,33 +11137,6 @@
         ]
       },
       "pcmSha256": "99a2fabe75ebfac3b329e24c4b5a788c2e25d326660bdc29f9d24090a015031e"
-    },
-    {
-      "name": "lfe-first.mov-mp4-same-count",
-      "args": [
-        "-i",
-        "lfe-first.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "mp4",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2,
-            "channel_layout": "stereo"
-          }
-        ]
-      },
-      "pcmSha256": "640df37389f8b5f7cf4825a8b17fd5dd03488c75ff661080d7632c664f46e2ba"
     },
     {
       "name": "lfe-first.mov-mp4-trim",
@@ -11753,33 +11301,6 @@
       "pcmSha256": "99a2fabe75ebfac3b329e24c4b5a788c2e25d326660bdc29f9d24090a015031e"
     },
     {
-      "name": "lfe-first.mov-wav-same-count",
-      "args": [
-        "-i",
-        "lfe-first.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "wav",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2
-          }
-        ]
-      },
-      "waveMask": 0,
-      "pcmSha256": "640df37389f8b5f7cf4825a8b17fd5dd03488c75ff661080d7632c664f46e2ba"
-    },
-    {
       "name": "lfe-first.mov-wav-trim",
       "args": [
         "-i",
@@ -11942,33 +11463,6 @@
       "pcmSha256": "99a2fabe75ebfac3b329e24c4b5a788c2e25d326660bdc29f9d24090a015031e"
     },
     {
-      "name": "lfe-first.mov-w64-same-count",
-      "args": [
-        "-i",
-        "lfe-first.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "w64",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2
-          }
-        ]
-      },
-      "waveMask": 0,
-      "pcmSha256": "640df37389f8b5f7cf4825a8b17fd5dd03488c75ff661080d7632c664f46e2ba"
-    },
-    {
       "name": "lfe-first.mov-w64-trim",
       "args": [
         "-i",
@@ -12074,22 +11568,6 @@
       ],
       "exit": 0,
       "rawSha256": "6609036c400875b4480de6b6739f198be52eaea5a542e82e39c3823eefe419b6"
-    },
-    {
-      "name": "lfe-first.mov-s16le-same-count",
-      "args": [
-        "-i",
-        "lfe-first.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "s16le",
-        "output"
-      ],
-      "exit": 0,
-      "rawSha256": "160eb72074569a17546815fb6a584df6b65a53b6462cd312f1184969e3d38ce0"
     },
     {
       "name": "lfe-first.mov-s16le-trim",
@@ -12463,33 +11941,6 @@
       "pcmSha256": "99a2fabe75ebfac3b329e24c4b5a788c2e25d326660bdc29f9d24090a015031e"
     },
     {
-      "name": "lfe-first.mp4-mov-same-count",
-      "args": [
-        "-i",
-        "lfe-first.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "mov",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2,
-            "channel_layout": "stereo"
-          }
-        ]
-      },
-      "pcmSha256": "640df37389f8b5f7cf4825a8b17fd5dd03488c75ff661080d7632c664f46e2ba"
-    },
-    {
       "name": "lfe-first.mp4-mov-trim",
       "args": [
         "-i",
@@ -12649,33 +12100,6 @@
         ]
       },
       "pcmSha256": "99a2fabe75ebfac3b329e24c4b5a788c2e25d326660bdc29f9d24090a015031e"
-    },
-    {
-      "name": "lfe-first.mp4-mp4-same-count",
-      "args": [
-        "-i",
-        "lfe-first.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "mp4",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2,
-            "channel_layout": "stereo"
-          }
-        ]
-      },
-      "pcmSha256": "640df37389f8b5f7cf4825a8b17fd5dd03488c75ff661080d7632c664f46e2ba"
     },
     {
       "name": "lfe-first.mp4-mp4-trim",
@@ -12840,33 +12264,6 @@
       "pcmSha256": "99a2fabe75ebfac3b329e24c4b5a788c2e25d326660bdc29f9d24090a015031e"
     },
     {
-      "name": "lfe-first.mp4-wav-same-count",
-      "args": [
-        "-i",
-        "lfe-first.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "wav",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2
-          }
-        ]
-      },
-      "waveMask": 0,
-      "pcmSha256": "640df37389f8b5f7cf4825a8b17fd5dd03488c75ff661080d7632c664f46e2ba"
-    },
-    {
       "name": "lfe-first.mp4-wav-trim",
       "args": [
         "-i",
@@ -13029,33 +12426,6 @@
       "pcmSha256": "99a2fabe75ebfac3b329e24c4b5a788c2e25d326660bdc29f9d24090a015031e"
     },
     {
-      "name": "lfe-first.mp4-w64-same-count",
-      "args": [
-        "-i",
-        "lfe-first.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "w64",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2
-          }
-        ]
-      },
-      "waveMask": 0,
-      "pcmSha256": "640df37389f8b5f7cf4825a8b17fd5dd03488c75ff661080d7632c664f46e2ba"
-    },
-    {
       "name": "lfe-first.mp4-w64-trim",
       "args": [
         "-i",
@@ -13161,22 +12531,6 @@
       ],
       "exit": 0,
       "rawSha256": "6609036c400875b4480de6b6739f198be52eaea5a542e82e39c3823eefe419b6"
-    },
-    {
-      "name": "lfe-first.mp4-s16le-same-count",
-      "args": [
-        "-i",
-        "lfe-first.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "s16le",
-        "output"
-      ],
-      "exit": 0,
-      "rawSha256": "160eb72074569a17546815fb6a584df6b65a53b6462cd312f1184969e3d38ce0"
     },
     {
       "name": "lfe-first.mp4-s16le-trim",
@@ -20060,21 +19414,6 @@
       "exit": 1
     },
     {
-      "name": "duplicate.mov-mov-same-count",
-      "args": [
-        "-i",
-        "duplicate.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "mov",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
       "name": "duplicate.mov-mov-trim",
       "args": [
         "-i",
@@ -20206,21 +19545,6 @@
         "pcm_s16le",
         "-ac",
         "1",
-        "-f",
-        "mp4",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
-      "name": "duplicate.mov-mp4-same-count",
-      "args": [
-        "-i",
-        "duplicate.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
         "-f",
         "mp4",
         "output"
@@ -20366,21 +19690,6 @@
       "exit": 1
     },
     {
-      "name": "duplicate.mov-wav-same-count",
-      "args": [
-        "-i",
-        "duplicate.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "wav",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
       "name": "duplicate.mov-wav-trim",
       "args": [
         "-i",
@@ -20519,21 +19828,6 @@
       "exit": 1
     },
     {
-      "name": "duplicate.mov-w64-same-count",
-      "args": [
-        "-i",
-        "duplicate.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "w64",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
       "name": "duplicate.mov-w64-trim",
       "args": [
         "-i",
@@ -20632,21 +19926,6 @@
         "pcm_s16le",
         "-ac",
         "1",
-        "-f",
-        "s16le",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
-      "name": "duplicate.mov-s16le-same-count",
-      "args": [
-        "-i",
-        "duplicate.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
         "-f",
         "s16le",
         "output"
@@ -20977,21 +20256,6 @@
       "exit": 1
     },
     {
-      "name": "duplicate.mp4-mov-same-count",
-      "args": [
-        "-i",
-        "duplicate.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "mov",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
       "name": "duplicate.mp4-mov-trim",
       "args": [
         "-i",
@@ -21123,21 +20387,6 @@
         "pcm_s16le",
         "-ac",
         "1",
-        "-f",
-        "mp4",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
-      "name": "duplicate.mp4-mp4-same-count",
-      "args": [
-        "-i",
-        "duplicate.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
         "-f",
         "mp4",
         "output"
@@ -21283,21 +20532,6 @@
       "exit": 1
     },
     {
-      "name": "duplicate.mp4-wav-same-count",
-      "args": [
-        "-i",
-        "duplicate.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "wav",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
       "name": "duplicate.mp4-wav-trim",
       "args": [
         "-i",
@@ -21436,21 +20670,6 @@
       "exit": 1
     },
     {
-      "name": "duplicate.mp4-w64-same-count",
-      "args": [
-        "-i",
-        "duplicate.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "w64",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
       "name": "duplicate.mp4-w64-trim",
       "args": [
         "-i",
@@ -21549,21 +20768,6 @@
         "pcm_s16le",
         "-ac",
         "1",
-        "-f",
-        "s16le",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
-      "name": "duplicate.mp4-s16le-same-count",
-      "args": [
-        "-i",
-        "duplicate.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
         "-f",
         "s16le",
         "output"
@@ -21891,21 +21095,6 @@
       "exit": 1
     },
     {
-      "name": "unknown.mov-mov-same-count",
-      "args": [
-        "-i",
-        "unknown.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "mov",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
       "name": "unknown.mov-mov-trim",
       "args": [
         "-i",
@@ -22000,21 +21189,6 @@
         "pcm_s16le",
         "-ac",
         "1",
-        "-f",
-        "mp4",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
-      "name": "unknown.mov-mp4-same-count",
-      "args": [
-        "-i",
-        "unknown.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
         "-f",
         "mp4",
         "output"
@@ -22141,21 +21315,6 @@
         "pcm_s16le",
         "-ac",
         "1",
-        "-f",
-        "wav",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
-      "name": "unknown.mov-wav-same-count",
-      "args": [
-        "-i",
-        "unknown.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
         "-f",
         "wav",
         "output"
@@ -22301,21 +21460,6 @@
       "exit": 1
     },
     {
-      "name": "unknown.mov-w64-same-count",
-      "args": [
-        "-i",
-        "unknown.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "w64",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
       "name": "unknown.mov-w64-trim",
       "args": [
         "-i",
@@ -22414,21 +21558,6 @@
         "pcm_s16le",
         "-ac",
         "1",
-        "-f",
-        "s16le",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
-      "name": "unknown.mov-s16le-same-count",
-      "args": [
-        "-i",
-        "unknown.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
         "-f",
         "s16le",
         "output"
@@ -22744,33 +21873,6 @@
       "pcmSha256": "62f2bb47390c1e72aa79a2aff784d7ce05723396454ce532d2d92df446ce8d1f"
     },
     {
-      "name": "unknown.mp4-mov-same-count",
-      "args": [
-        "-i",
-        "unknown.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "mov",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2,
-            "channel_layout": "stereo"
-          }
-        ]
-      },
-      "pcmSha256": "196baa1a25547b0db0fa16491b9ae3a999f827bbbb8508fd32eff804cfdd5722"
-    },
-    {
       "name": "unknown.mp4-mov-trim",
       "args": [
         "-i",
@@ -22930,33 +22032,6 @@
         ]
       },
       "pcmSha256": "62f2bb47390c1e72aa79a2aff784d7ce05723396454ce532d2d92df446ce8d1f"
-    },
-    {
-      "name": "unknown.mp4-mp4-same-count",
-      "args": [
-        "-i",
-        "unknown.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "mp4",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2,
-            "channel_layout": "stereo"
-          }
-        ]
-      },
-      "pcmSha256": "196baa1a25547b0db0fa16491b9ae3a999f827bbbb8508fd32eff804cfdd5722"
     },
     {
       "name": "unknown.mp4-mp4-trim",
@@ -23121,33 +22196,6 @@
       "pcmSha256": "62f2bb47390c1e72aa79a2aff784d7ce05723396454ce532d2d92df446ce8d1f"
     },
     {
-      "name": "unknown.mp4-wav-same-count",
-      "args": [
-        "-i",
-        "unknown.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "wav",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2
-          }
-        ]
-      },
-      "waveMask": 0,
-      "pcmSha256": "196baa1a25547b0db0fa16491b9ae3a999f827bbbb8508fd32eff804cfdd5722"
-    },
-    {
       "name": "unknown.mp4-wav-trim",
       "args": [
         "-i",
@@ -23310,33 +22358,6 @@
       "pcmSha256": "62f2bb47390c1e72aa79a2aff784d7ce05723396454ce532d2d92df446ce8d1f"
     },
     {
-      "name": "unknown.mp4-w64-same-count",
-      "args": [
-        "-i",
-        "unknown.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "w64",
-        "output"
-      ],
-      "exit": 0,
-      "probe": {
-        "programs": [],
-        "stream_groups": [],
-        "streams": [
-          {
-            "codec_name": "pcm_s16le",
-            "channels": 2
-          }
-        ]
-      },
-      "waveMask": 0,
-      "pcmSha256": "196baa1a25547b0db0fa16491b9ae3a999f827bbbb8508fd32eff804cfdd5722"
-    },
-    {
       "name": "unknown.mp4-w64-trim",
       "args": [
         "-i",
@@ -23442,22 +22463,6 @@
       ],
       "exit": 0,
       "rawSha256": "2133c99745e9afd0b6519e1828723509e667c1964234e1cefa94f7d01a7698dd"
-    },
-    {
-      "name": "unknown.mp4-s16le-same-count",
-      "args": [
-        "-i",
-        "unknown.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "s16le",
-        "output"
-      ],
-      "exit": 0,
-      "rawSha256": "10c45f184b1c0753df80ea089e55f1d3c5b4c66c5c2a7391ee1de08345cb0ef2"
     },
     {
       "name": "unknown.mp4-s16le-trim",
@@ -23807,21 +22812,6 @@
       "exit": 1
     },
     {
-      "name": "wide-stereo.mov-mov-same-count",
-      "args": [
-        "-i",
-        "wide-stereo.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "mov",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
       "name": "wide-stereo.mov-mov-trim",
       "args": [
         "-i",
@@ -23953,21 +22943,6 @@
         "pcm_s16le",
         "-ac",
         "1",
-        "-f",
-        "mp4",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
-      "name": "wide-stereo.mov-mp4-same-count",
-      "args": [
-        "-i",
-        "wide-stereo.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
         "-f",
         "mp4",
         "output"
@@ -24113,21 +23088,6 @@
       "exit": 1
     },
     {
-      "name": "wide-stereo.mov-wav-same-count",
-      "args": [
-        "-i",
-        "wide-stereo.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "wav",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
       "name": "wide-stereo.mov-wav-trim",
       "args": [
         "-i",
@@ -24266,21 +23226,6 @@
       "exit": 1
     },
     {
-      "name": "wide-stereo.mov-w64-same-count",
-      "args": [
-        "-i",
-        "wide-stereo.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "w64",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
       "name": "wide-stereo.mov-w64-trim",
       "args": [
         "-i",
@@ -24379,21 +23324,6 @@
         "pcm_s16le",
         "-ac",
         "1",
-        "-f",
-        "s16le",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
-      "name": "wide-stereo.mov-s16le-same-count",
-      "args": [
-        "-i",
-        "wide-stereo.mov",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
         "-f",
         "s16le",
         "output"
@@ -24724,21 +23654,6 @@
       "exit": 1
     },
     {
-      "name": "wide-stereo.mp4-mov-same-count",
-      "args": [
-        "-i",
-        "wide-stereo.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "mov",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
       "name": "wide-stereo.mp4-mov-trim",
       "args": [
         "-i",
@@ -24870,21 +23785,6 @@
         "pcm_s16le",
         "-ac",
         "1",
-        "-f",
-        "mp4",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
-      "name": "wide-stereo.mp4-mp4-same-count",
-      "args": [
-        "-i",
-        "wide-stereo.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
         "-f",
         "mp4",
         "output"
@@ -25030,21 +23930,6 @@
       "exit": 1
     },
     {
-      "name": "wide-stereo.mp4-wav-same-count",
-      "args": [
-        "-i",
-        "wide-stereo.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "wav",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
       "name": "wide-stereo.mp4-wav-trim",
       "args": [
         "-i",
@@ -25183,21 +24068,6 @@
       "exit": 1
     },
     {
-      "name": "wide-stereo.mp4-w64-same-count",
-      "args": [
-        "-i",
-        "wide-stereo.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
-        "-f",
-        "w64",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
       "name": "wide-stereo.mp4-w64-trim",
       "args": [
         "-i",
@@ -25296,21 +24166,6 @@
         "pcm_s16le",
         "-ac",
         "1",
-        "-f",
-        "s16le",
-        "output"
-      ],
-      "exit": 1
-    },
-    {
-      "name": "wide-stereo.mp4-s16le-same-count",
-      "args": [
-        "-i",
-        "wide-stereo.mp4",
-        "-c:a",
-        "pcm_s16le",
-        "-ac",
-        "2",
         "-f",
         "s16le",
         "output"

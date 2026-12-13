@@ -11,7 +11,7 @@ import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxParagraphProperties } from "./docx-paragraph-properties.js";
 import { docxLineAdvance, docxLineSpacing, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { formatCounter } from "./retained-docx-numbering.js";
-import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
+import { docxColumnGap, validateDocxColumnElement, validateDocxColumnImageElement } from "./docx-columns.js";
 import { docxRunFont, DocxRunFonts, type DocxFontFamily } from "./docx-run-font.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
 import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
@@ -827,7 +827,19 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
   if (columnGap !== undefined) {
     if (sections.length !== 1 || [...elements(root)].some(element => element.localName === "pPr" && element.children.some(child => child.localName === "sectPr")))
       throw new Error("Unsupported DOCX columns in multiple or paragraph sections");
-    for (const element of elements(root)) validateDocxColumnElement(element.localName, attribute(element, element.localName === "br" ? "type" : "val"));
+    for (const element of elements(root)) {
+      if (element.localName === "drawing") {
+        let inline = 0, blips = 0;
+        for (const child of elements(element)) {
+          if (child === element) continue;
+          validateDocxColumnImageElement(child.localName);
+          if (child.localName === "inline") inline++;
+          if (child.localName === "blip" && attribute(child, "embed")) blips++;
+        }
+        if (inline === 1 && blips === 1) continue;
+      }
+      validateDocxColumnElement(element.localName, attribute(element, element.localName === "br" ? "type" : "val"));
+    }
   }
   if (!sections.some(section => section.children.some(child => child.localName === "headerReference" || child.localName === "footerReference")) && columnGap === undefined && !sections.some(section => section.children.some(child => child.localName === "pgMar"))) return undefined;
   const settings = entries.get("word/settings.xml");

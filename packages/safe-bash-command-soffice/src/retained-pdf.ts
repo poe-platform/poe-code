@@ -482,7 +482,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       // Recover the line-box top from the default text baseline, then place
       // every inline picture above the same measured line baseline.
-      const imageLeft = image.pagePosition?.x ?? left + imageLineOffset + imageAdvance + (margins?.left ?? 0), imageTop = image.pagePosition ? height - image.pagePosition.y : y + (layout.baselineInset || docxParagraphAscent(11)) - (margins?.top ?? 0) + naturalHeight - imageLineAscent;
+      const imageLeft = image.pagePosition?.x ?? columnLeft() + imageLineOffset + imageAdvance + (margins?.left ?? 0), imageTop = image.pagePosition ? height - image.pagePosition.y : y + (layout.baselineInset || docxParagraphAscent(11)) - (margins?.top ?? 0) + naturalHeight - imageLineAscent;
       // Fly pictures use the paragraph paint area, including its upper spacing,
       // rather than text's per-line clip. Keep original pixels and transforms.
       const clipImage = fixedHeight !== undefined && imageLineAscent < naturalHeight;

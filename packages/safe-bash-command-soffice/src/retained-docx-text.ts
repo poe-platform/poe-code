@@ -35,7 +35,7 @@ import { docxCellTextColor, docxShading } from "./docx-shading.js";
 import { retainedDocxMath } from "./docx-math.js";
 import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
-import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
+import { docxColumnGap, validateDocxColumnElement, validateDocxColumnImageElement } from "./docx-columns.js";
 import { DocxStoryTable } from "./docx-story-table.js";
 import { docxNoteSymbol, type DocxNoteLabel, formatNoteCounter, docxFootnoteParagraph, footnoteHeight, validateNoteComplexProperty, validateNoteElement, validateNoteSetting } from "./docx-footnotes.js";
 import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories, type DocxStoryStyle } from "./docx-stories.js";
@@ -800,6 +800,19 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           for await (const ignored of xml.elements(properties.open + 1, properties.end, ["sectPr"], true)) throw new Error("Unsupported DOCX columns in paragraph sections");
         for await (const element of xml.elements(0, xml.count, ["tblpPr", "drawing", "pict", "object", "footnoteReference", "endnoteReference", "framePr", "bidi", "rtlGutter", "textDirection", "vAlign", "type", "br"], true)) {
           const name = await xml.name(element.name);
+          if (name === "drawing") {
+            let inline = 0, blips = 0;
+            for (let index = element.open + 1; index < element.end; index++) {
+              const token = await xml.token(index);
+              if (token.kind === "start-name") validateDocxColumnImageElement(await xml.name(token.range));
+            }
+            for await (const child of xml.elements(element.open + 1, element.end, ["inline", "blip"], true, true)) {
+              const childName = await xml.name(child.name);
+              if (childName === "inline") inline++;
+              if (childName === "blip" && await value(xml, child, "embed")) blips++;
+            }
+            if (inline === 1 && blips === 1) continue;
+          }
           validateDocxColumnElement(name, await value(xml, element, name === "br" ? "type" : "val"));
         }
       }

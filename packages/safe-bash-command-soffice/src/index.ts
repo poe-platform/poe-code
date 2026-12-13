@@ -2808,7 +2808,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           imageLineOffset = block.alignment === "center" || block.alignment === "right" ? (layout.contentWidth - lineWidth) / (block.alignment === "center" ? 2 : 1) : 0;
         }
       }
-      const imageLeft = block.pagePosition?.x ?? layout.left + imageLineOffset + imageAdvance + (margins?.left ?? 0), imageTop = block.pagePosition ? height - block.pagePosition.y : y - (margins?.top ?? 0);
+      const imageLeft = block.pagePosition?.x ?? left() + imageLineOffset + imageAdvance + (margins?.left ?? 0), imageTop = block.pagePosition ? height - block.pagePosition.y : y - (margins?.top ?? 0);
       const contentStart = page.getContentAst().length;
       let imageX = imageLeft + (block.flipHorizontal ? w : 0), imageY = block.flipVertical ? imageTop : imageTop - h;
       let imageWidth = block.flipHorizontal ? -w : w, imageHeight = block.flipVertical ? -h : h;

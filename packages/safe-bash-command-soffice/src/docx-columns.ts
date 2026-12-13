@@ -53,3 +53,11 @@ export function wrapDocxColumnText(text: string, width: number, heading: boolean
   finishWord(); lines.push(line);
   return lines;
 }
+
+/** Column support is limited to inline raster pictures, not floating shapes. */
+export function validateDocxColumnImageElement(name: string): void {
+  if (!["inline", "extent", "effectExtent", "docPr", "cNvGraphicFramePr", "graphicFrameLocks",
+    "graphic", "graphicData", "pic", "nvPicPr", "cNvPr", "cNvPicPr", "picLocks", "blipFill",
+    "blip", "stretch", "fillRect", "srcRect", "spPr", "xfrm", "off", "ext", "prstGeom", "avLst"].includes(name))
+    throw new Error(`Unsupported DOCX columns: picture ${name}`);
+}

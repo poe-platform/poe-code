@@ -3,16 +3,16 @@ import {it} from "node:test";
 import {PdfDocument, encodePng} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const pixels = new Uint8Array(80 * 40 * 4);
 for (let index = 0; index < pixels.length; index += 4) pixels.set(index % 320 < 160 ? [255, 0, 0, 255] : [0, 0, 255, 255], index);
 const media = encodePng({width: 80, height: 40, data: pixels.slice()});
-function document(properties: string, widths = [48], styles = "", mixed = false, anchor = false) {
+function document(properties: string, widths = [48], styles = "", mixed = false, anchor = false, columns = 1, breaks = 0) {
   const drawings = widths.map(width => `<w:r><w:drawing>${anchor ? '<wp:anchor simplePos="0" behindDoc="0"><wp:positionH relativeFrom="page"><wp:posOffset>1524000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>914400</wp:posOffset></wp:positionV><wp:wrapNone/>' : '<wp:inline distL="0" distR="0">'}<wp:extent cx="${width * 12700}" cy="304800"/><a:graphic><a:graphicData><a:blip r:embed="image"/></a:graphicData></a:graphic>${anchor ? '</wp:anchor>' : '</wp:inline>'}</w:drawing></w:r>`).join("");
   return createStoredZipArchive({
-    "word/document.xml": encode(`<w:document xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r"><w:body><w:p><w:pPr>${properties}</w:pPr>${mixed ? '<w:r><w:t xml:space="preserve">A </w:t></w:r>' : ''}${drawings}${mixed ? '<w:r><w:t xml:space="preserve"> B</w:t></w:r>' : ''}</w:p><w:p><w:r><w:t>After</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800"/></w:sectPr></w:body></w:document>`),
+    "word/document.xml": encode(`<w:document xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r"><w:body>${"<w:p><w:r><w:br w:type=\"column\"/></w:r></w:p>".repeat(breaks)}<w:p><w:pPr>${properties}</w:pPr>${mixed ? '<w:r><w:t xml:space="preserve">A </w:t></w:r>' : ''}${drawings}${mixed ? '<w:r><w:t xml:space="preserve"> B</w:t></w:r>' : ''}</w:p><w:p><w:r><w:t>After</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800"/><w:cols w:num="${columns}" w:space="720"/></w:sectPr></w:body></w:document>`),
     "word/styles.xml": encode(`<w:styles xmlns:w="w">${styles}</w:styles>`),
     "word/_rels/document.xml.rels": encode('<Relationships><Relationship Id="image" Target="media/image.png"/></Relationships>'),
     "word/media/image.png": media
@@ -90,7 +90,7 @@ for (const mode of ["async", "file"] as const) it(`exposes image-only alignment 
 });
 
 for (const failure of ["cancel", "budget"] as const) it(`preserves existing output and cleans up on ${failure}`, async () => {
-  const input = document('<w:jc w:val="center"/>', [48, 96]), sentinel = Uint8Array.of(1, 2, 3), fs = createMemoryFuseFileSystem(), controller = new AbortController(), cancelled = new Error("cancelled");
+  const input = document('<w:jc w:val="center"/>', [48, 96], "", false, false, 2), sentinel = Uint8Array.of(1, 2, 3), fs = createMemoryFuseFileSystem(), controller = new AbortController(), cancelled = new Error("cancelled");
   try {
     await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", sentinel);
     const filesystem = new Proxy(fs, {get(target, key) {
@@ -105,3 +105,41 @@ for (const failure of ["cancel", "budget"] as const) it(`preserves existing outp
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
   } finally {await fs.destroy();}
 });
+
+for (const mode of ["sync", "command"] as const)
+  for (const columns of [1, 2, 3]) for (const alignment of ["left", "center", "right"] as const)
+    for (const mixed of [false, true]) it(`retains ${alignment} ${mixed ? "mixed" : "image-only"} pictures in ${columns} columns (${mode})`, async () => {
+      const {images, glyphs} = await convert(mode, document(`<w:jc w:val="${alignment}"/>`, [48], "", mixed, false, columns));
+      const width = (432 - (columns - 1) * 36) / columns;
+      assert.equal(images.length, 1);
+      close(images[0]!.matrix[4]!, alignment === "left" ? 90 + (mixed ? 10.445 : 0) : alignment === "center" ? 90 + (width - 48) / 2 : 90 + width - 48 - (mixed ? 10.395 : 0));
+      assert.equal(glyphs.map(glyph => glyph.unicode).join(""), mixed ? "A  BAfter" : "After");
+      assert.ok(glyphs.at(-1)!.baselineY < images[0]!.matrix[5]!);
+    });
+for (const mode of ["sync", "async", "file", "command"] as const)
+  for (const mixed of [false, true]) it(`positions pictures in the current column (${mode}, mixed=${mixed})`, async () => {
+    const {images, glyphs} = await convert(mode, document('<w:jc w:val="center"/>', [48], "", mixed, false, 3, 1));
+    close(images[0]!.matrix[4]!, 282);
+    assert.ok(glyphs.at(-1)!.matrix[4]! >= 246);
+  });
+
+for (const mode of ["sync", "file"] as const) for (const shape of ["anchor", "shape", "empty"] as const)
+  it(`rejects unsupported column picture ${shape} atomically (${mode})`, async () => {
+    const parts = readZipArchiveEntries(document('<w:jc w:val="left"/>', [48], "", false, shape === "anchor", 3));
+    let xml = new TextDecoder().decode(parts.get("word/document.xml"));
+    if (shape === "shape") xml = xml.replace("<a:graphicData>", "<a:graphicData><a:sp/>");
+    if (shape === "empty") xml = xml.slice(0, xml.indexOf("<w:drawing>")) + "<w:drawing/>" + xml.slice(xml.indexOf("</w:drawing>") + 12);
+    parts.set("word/document.xml", encode(xml));
+    const input = createStoredZipArchive(Object.fromEntries(parts)), sentinel = Uint8Array.of(1, 2, 3);
+    const files = new Map([["/doc.docx", input], ["/doc.pdf", sentinel]]), fs = createMemoryFuseFileSystem();
+    try {
+      await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", sentinel);
+      const result = mode === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
+      assert.equal(result.exitCode, 1);
+      assert.deepEqual(files.get("/doc.docx"), input);
+      assert.deepEqual(files.get("/doc.pdf"), sentinel);
+      assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
+      assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), sentinel);
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
+    } finally {await fs.destroy();}
+  });

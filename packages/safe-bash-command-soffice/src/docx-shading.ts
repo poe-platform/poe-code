@@ -13,7 +13,9 @@ export function docxShading(value: string | undefined, fill: string | undefined,
   // A bare direct-cell nil emits no background property; explicit attributes still reset it.
   if (value === "nil") return scope === "cell" && fill === undefined && color === undefined && !themed ? inherited : undefined;
   const weight = scope === "cell" ? cellPercentages.get(value ?? "") : undefined;
-  if (themed || value !== undefined && value !== "clear" && value !== "solid" && weight === undefined)
+  // Clear cell fills already contain the resolved theme RGB; do not tint/shade it again.
+  const cachedFill = scope === "cell" && (value === undefined || value === "clear") && fill !== undefined && fill !== "auto";
+  if (themed && !cachedFill || value !== undefined && value !== "clear" && value !== "solid" && weight === undefined)
     throw new Error(`Unsupported DOCX ${scope} shading: theme colors or patterns`);
   if (weight !== undefined) {
     // CellColorHandler defaults omitted channels to white, but explicit foreground auto to black.

@@ -1,3 +1,4 @@
+import {docxColumnBalance, type ColumnBalanceLine} from "./docx-column-balance.js";
 import {docxCellTabWidth} from "./docx-cell-tab-widths.js";
 import { docxRubyAlignment, docxRubyNoteRuns, type DocxRuby } from "./docx-ruby.js";
 import { docxRotationAdvance, docxRotationMetrics, sameRotatedRun } from "./docx-character-rotation.js";
@@ -1493,8 +1494,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   // Measure linked paragraphs backwards with the painting loop: the next
   // paragraph's required height is already known, without rescanning a chain.
   const keeps = new Map<number, number>();
+  const balanceLines: ColumnBalanceLine[] = [{height: 0, next: 0}];
+  const balanceHeads = new Map<number, number>();
+  const hasBalance = storySections?.some(section => section.balanceColumns);
+  let balanceCursor = 0, balanceHeight: number | undefined, balanceUsed = 0;
   let work = 0;
-  for (const measuring of blocks.some(block => block.keepNext || block.keepLines) ? [true, false] : [false]) {
+  for (const measuring of hasBalance || blocks.some(block => block.keepNext || block.keepLines) ? [true, false] : [false]) {
   sectionIndex = 0; sectionStart = 1; stories = storySections?.[0];
   currentSize = blocks[0]?.pageSize ?? {width, height};
   ({width, height} = currentSize);
@@ -1502,9 +1507,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   y = layout.top; columnTop = layout.top; columnBottom = layout.top;
   for (let blockIndex = measuring ? blocks.length - 1 : 0; measuring ? blockIndex >= 0 : blockIndex < blocks.length; blockIndex += measuring ? -1 : 1) {
     const block = blocks[blockIndex]!;
-    if (measuring && (!(block.keepLines || block.keepNext || blocks[blockIndex - 1]?.keepNext) || (block.kind !== "heading" && block.kind !== "paragraph"))) continue;
+    if (measuring && !hasBalance && (!(block.keepLines || block.keepNext || blocks[blockIndex - 1]?.keepNext) || (block.kind !== "heading" && block.kind !== "paragraph"))) continue;
     if (++work % 32 === 0) yield undefined;
     const size = block.pageSize;
+    const precedingSize = blocks[blockIndex - 1]?.pageSize;
+    const startsSection = blockIndex === 0 || precedingSize?.sectionIndex !== size?.sectionIndex;
+    if (measuring && hasBalance && size && precedingSize && precedingSize.sectionIndex !== size.sectionIndex &&
+      (block.kind === "pageBreak" || block.kind === "pageBreakBefore" || !sameDocxPageSize(precedingSize, size))) balanceHeads.set(precedingSize.sectionIndex ?? 0, -1);
+    if (measuring && hasBalance && (block.kind !== "paragraph" && block.kind !== "heading" && !(startsSection && (block.kind === "pageBreak" || block.kind === "pageBreakBefore")) || block.keepNext || block.keepLines || block.pagePosition || block.footnotes?.length))
+      balanceHeads.set(size?.sectionIndex ?? 0, -1);
+    if (measuring && block.kind !== "paragraph" && block.kind !== "heading") continue;
+
     if (size && !sameDocxPageSize(size, currentSize)) {
       if (!measuring) {
         finishNotes(); finishColumnSeparators(); pageFootnoteCount = 0;
@@ -1562,6 +1575,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         sectionPages[doc.pageCount - 1] = 1;
       }
     }
+    if (!measuring && stories?.balanceColumns && startsSection) {
+      balanceCursor = balanceHeads.get(sectionIndex) ?? 0;
+      const search = docxColumnBalance(balanceCursor, stories.columnCount ?? 1, columnTop - layout.bottom + layout.baselineInset);
+      let step = search.next();
+      while (!step.done) {
+        step = search.next(balanceLines[step.value]!);
+        if (++work % 32 === 0) yield undefined;
+      }
+      balanceHeight = step.value; balanceUsed = 0;
+    } else if (!stories?.balanceColumns) { balanceHeight = undefined; balanceCursor = 0; }
     if (!measuring && (block.pageNumberStart !== undefined || block.pageNumberFormat !== undefined)) {
       const atTop = y === layout.top;
       if (block.pageNumberStart !== undefined) pageNumberOffset = block.pageNumberStart - doc.pageCount;
@@ -1795,6 +1818,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         pageNotes.push(...block.footnotes);
       }
       const color = heading ? rgb(0.1, 0.15, 0.28) : rgb(0, 0, 0);
+      const balanceFirst = balanceLines.length;
+      const preceding = blocks[blockIndex - 1];
+      const balanceBefore = Math.max(0, (block.spaceBefore ?? 0) - (preceding?.pageSize?.sectionIndex === sectionIndex ? preceding.spaceAfter ?? (preceding.kind === "heading" ? 4 : 5) : 0));
       let offset = 0, styleIndex = 0, measuredHeight = 0, measuredNeed = 0;
       for (let lineIndex = 0; ; lineIndex++) {
         const next = flowingColumns ? wrapped.next() : {value: lines[lineIndex], done: lineIndex === lines.length};
@@ -1927,6 +1953,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const lineNeeded = Math.max(block.pageSize || spacingRule ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), spacingRule?.rule === "exact" ? advance - (twipSpacing && heading ? layout.baselineInset : size) : 0, border ? advance + (heading ? 2 : 1) : 0) + borderHeight;
         if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
         if (measuring) {
+          if (stories?.balanceColumns) balanceLines.push({
+            height: advance + leadingChange + borderHeight + (lineIndex === 0 ? balanceBefore : 0) + (lastLine ? block.spaceAfter ?? (heading ? 4 : 5) : 0),
+            next: balanceLines.length + 1
+          });
           if (block.keepLines || block.keepNext && keeps.has(blockIndex + 1) || lineIndex === 0) measuredNeed = Math.max(measuredNeed, measuredHeight + leadingChange + lineNeeded);
           measuredHeight += advance + leadingChange + borderHeight;
           previousLeading = leading;
@@ -1934,6 +1964,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
           if (++work % 32 === 0) yield undefined;
           continue;
+        }
+        if (balanceHeight !== undefined && balanceCursor > 0) {
+          const step = balanceLines[balanceCursor]!;
+          if (balanceUsed && balanceUsed + step.height > balanceHeight + 0.000001) {
+            columnBottom = Math.min(columnBottom, y);
+            finishNotes(); column++; y = columnTop; previousAfter = 0; previousLeading = 0; balanceUsed = 0;
+          }
+          balanceUsed += step.height; balanceCursor = step.next;
         }
         y -= leadingChange;
         const previousWidth = contentWidth();
@@ -2409,6 +2447,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         y -= advance - extraAbove - baselineOffset + borderHeight;
       }
       if (measuring) {
+        if (stories?.balanceColumns && balanceLines.length > balanceFirst && (balanceHeads.get(sectionIndex) ?? 0) >= 0) {
+          balanceLines.at(-1)!.next = balanceHeads.get(sectionIndex) ?? 0;
+          balanceHeads.set(sectionIndex, balanceFirst);
+        }
         const nextSize = blocks[blockIndex + 1]?.pageSize;
         const next = !nextSize || sameDocxPageSize(nextSize, currentSize) ? keeps.get(blockIndex + 1) : undefined;
         if (block.keepNext && next !== undefined) measuredNeed = Math.max(measuredNeed,

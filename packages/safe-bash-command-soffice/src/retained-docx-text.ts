@@ -829,13 +829,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       let hasExplicitColumns = false, sectionBidi = -1;
       if (hasStories || hasMargins || hasColumns) {
         const stories: DocxStories<SofficeSnapshot> = {headerFontMetrics: true, header: [], footer: [], first: {header: [], footer: []}, margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
+        let noColumnBalance = false;
         const settings = await names.get(await literal("word/settings.xml"));
         if (settings) {
           const owner = await open(settings);
           try {
-            for await (const setting of owner.elements(0, owner.count, ["gutterAtTop", "mirrorMargins", ...(hasStories ? ["evenAndOddHeaders"] : [])], true)) {
+            for await (const setting of owner.elements(0, owner.count, ["noColumnBalance", "gutterAtTop", "mirrorMargins", ...(hasStories ? ["evenAndOddHeaders"] : [])], true)) {
               if (["0", "false", "off"].includes(await value(owner, setting, "val") ?? "")) continue;
-              if (await owner.name(setting.name) === "gutterAtTop") stories.gutterAtTop = true;
+              if (await owner.name(setting.name) === "noColumnBalance") noColumnBalance = true;
+              else if (await owner.name(setting.name) === "gutterAtTop") stories.gutterAtTop = true;
               else if (await owner.name(setting.name) === "mirrorMargins") stories.mirrorMargins = true;
               else stories.even = {header: [], footer: []};
             }
@@ -843,6 +845,16 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         let storyIndex = 0;
         for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
+          if (storyIndex && !noColumnBalance) {
+            for await (const type of xml.elements(section.open + 1, section.end, ["type"], true)) {
+              if (await value(xml, type, "val") !== "continuous") continue;
+              const previous = await documentBlocks.sectionStories(storyIndex - 1);
+              if (previous && (previous.columnCount ?? 1) > 1) {
+                previous.balanceColumns = true;
+                await documentBlocks.setSectionStories(storyIndex - 1, previous);
+              }
+            }
+          }
           let columnGap: number | undefined, columnCount = 1, columnSeparator = false, columnRtl = false;
           let explicitColumns: DocxStories["columns"];
           for await (const bidi of xml.elements(section.open + 1, section.end, ["bidi"], true)) {

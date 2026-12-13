@@ -1,3 +1,4 @@
+import {docxColumnBalance} from "./docx-column-balance.js";
 import { docxRotationAdvance, docxRotationMetrics } from "./docx-character-rotation.js";
 import { docxFitWidth } from "./docx-pdf-font.js";
 import { docxFitSpacing } from "./docx-run-size.js";
@@ -286,7 +287,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   // Reverse measurement accumulates each chain once in caller storage. Oversized
   // chains still take linear work and never retry pagination.
   const keeps = new IntegerTable(storage), frameHeights = new IntegerTable(storage);
-  for (const measuring of text.hasKeepNext || text.hasKeepLines || text.hasAlignedTextFrames ? [true, false] : [false]) {
+  const balanceLines = new IntegerTable(storage), balanceHeads = new IntegerTable(storage), balanceDisabled = new IntegerTable(storage);
+  let balanceCount = 0, balanceCursor = 0, balanceHeight: number | undefined, balanceUsed = 0;
+  let hasBalance = false;
+  const lastSection = snapshot.count ? (await text.pageSizeAt?.(snapshot, snapshot.count - 1))?.sectionIndex ?? 0 : 0;
+  for (let index = 0; index <= lastSection; index++) {
+    signal.throwIfAborted();
+    hasBalance ||= !!(await text.sectionStories?.(index))?.balanceColumns;
+  }
+
+  for (const measuring of hasBalance || text.hasKeepNext || text.hasKeepLines || text.hasAlignedTextFrames ? [true, false] : [false]) {
   sectionIndex = initialSize.sectionIndex ?? 0; sectionStart = 1;
   stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
   pageBorders = await text.sectionPageBorders?.(sectionIndex) ?? text.pageBorders;
@@ -303,7 +313,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const alignedFrame = frame?.verticalAlign === "middle" || frame?.verticalAlign === "bottom";
     const keepNext = text.hasKeepNext && await text.keepNext?.(snapshot, block);
     const keepLines = text.hasKeepLines && await text.keepLines?.(snapshot, block);
-    if (measuring && !(alignedFrame || keepLines || keepNext || block > 0 && await text.keepNext?.(snapshot, block - 1))) continue;
+    if (measuring && !hasBalance && !(alignedFrame || keepLines || keepNext || block > 0 && await text.keepNext?.(snapshot, block - 1))) continue;
     signal.throwIfAborted();
     const dimensions = await text.pageSizeAt?.(snapshot, block);
     if (dimensions && !sameDocxPageSize(dimensions, currentSize)) {
@@ -315,6 +325,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       y = layout.top; columnTop = layout.top; columnBottom = layout.top; column = 0; previousAfter = 0; previousLeading = 0;
     }
     const pageBreak = await text.pageBreak?.(snapshot, block);
+    const startsSection = block === 0 || hasBalance && (await text.pageSizeAt?.(snapshot, block - 1))?.sectionIndex !== dimensions?.sectionIndex;
+    if (measuring && hasBalance && block > 0) {
+      const preceding = await text.pageSizeAt?.(snapshot, block - 1);
+      if (preceding && dimensions && preceding.sectionIndex !== dimensions.sectionIndex && (pageBreak && pageBreak !== "column" || !sameDocxPageSize(preceding, dimensions)))
+        await balanceDisabled.set(BigInt(preceding.sectionIndex ?? 0), 1n);
+    }
     if (pageBreak && !measuring) {
       if (pageBreak === "column") await nextColumn();
       else if (pageBreak === "always" || y !== layout.top || column) await finishPage();
@@ -344,6 +360,19 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       columnTop = y; columnBottom = y; column = 0;
       if (previousColumns !== undefined || stories?.columnGap !== undefined) { previousAfter = 0; previousLeading = 0; }
     }
+    if (measuring && stories?.balanceColumns && (pageBreak && (pageBreak === "column" || !startsSection) || frame || keepNext || keepLines))
+      await balanceDisabled.set(BigInt(sectionIndex), 1n);
+    if (!measuring && stories?.balanceColumns && startsSection) {
+      balanceCursor = await balanceDisabled.get(BigInt(sectionIndex)) ? 0 : Number(await balanceHeads.get(BigInt(sectionIndex)) ?? 0n);
+      const search = docxColumnBalance(balanceCursor, stories.columnCount ?? 1, columnTop - layout.bottom + layout.baselineInset);
+      let step = search.next();
+      while (!step.done) {
+        const at = BigInt(step.value * 2);
+        step = search.next({height: Number(await balanceLines.get(at)) / 1_000_000, next: Number(await balanceLines.get(at + 1n))});
+        await yieldTurn(signal);
+      }
+      balanceHeight = step.value; balanceUsed = 0;
+    } else if (!stories?.balanceColumns) { balanceHeight = undefined; balanceCursor = 0; }
     if (!measuring) pageBlock = block;
     const numberStart = await text.pageNumberStartAt?.(snapshot, block);
     const numberFormat = await text.pageNumberFormatAt?.(snapshot, block);
@@ -362,6 +391,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     const line = await text.line?.(snapshot, block);
     if (line) {
+      if (measuring && stories?.balanceColumns) await balanceDisabled.set(BigInt(sectionIndex), 1n);
       if (!measuring) {
         const group = line.opacity < 1 && !!(line.startMarker || line.endMarker);
         const paint = async () => {
@@ -473,6 +503,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       previousAfter = 0;
     }
     if (image) {
+      if (measuring && stories?.balanceColumns) await balanceDisabled.set(BigInt(sectionIndex), 1n);
       if (measuring) continue;
       const retained = await retainPdfImage(storage, image, signal, losslessImages, imageQuality, maxImageResolution);
       if (!retained) throw new Error("Invalid referenced DOCX image");
@@ -553,6 +584,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     const table = await text.table?.(snapshot, block);
     if (table) {
+      if (measuring && stories?.balanceColumns) await balanceDisabled.set(BigInt(sectionIndex), 1n);
       if (measuring) continue;
       const flowY = y, flowLeft = left;
       if (frame) { left = frame.x; y = height - frame.y - layout.baselineInset; }
@@ -1402,6 +1434,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     for await (const bytes of text.streamBlock(snapshot, block)) { await scan(decoder.decode(bytes, { stream: true })); await yieldTurn(signal); }
     await scan(decoder.decode()); await finishWord(); await finishTab();
     const notes = await text.footnotes?.(snapshot, block) ?? [];
+    if (measuring && stories?.balanceColumns && notes.length) await balanceDisabled.set(BigInt(sectionIndex), 1n);
+    const balanceFirst = balanceCount + 1;
+    const precedingSpacing = measuring && stories?.balanceColumns && block > 0 && (await text.pageSizeAt?.(snapshot, block - 1))?.sectionIndex === sectionIndex
+      ? await text.paragraphSpacing?.(snapshot, block - 1) : undefined;
+    const balanceBefore = Math.max(0, (spacing?.before ?? 0) - (precedingSpacing?.after ?? 0));
+
     if (!measuring && (keepNext || keepLines)) {
       const needed = Number(await keeps.get(BigInt(block))) / 1_000_000;
       if (needed <= layout.top - layout.bottom && y - needed < bodyBottom()) await nextColumn();
@@ -1618,6 +1656,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (protectedNeed > layout.top - bodyBottom()) protectedNeed = lineNeeded;
       }
       if (measuring) {
+        if (stories?.balanceColumns) {
+          const before = firstLine ? balanceBefore : 0;
+          const after = end === count ? spacing?.after ?? (heading ? 4 : 5) : 0;
+          await balanceLines.set(BigInt(++balanceCount * 2), BigInt(Math.round((advance + leadingChange + borderHeight + topInset + bottomInset + before + after) * 1_000_000)));
+          await balanceLines.set(BigInt(balanceCount * 2 + 1), BigInt(balanceCount + 1));
+        }
         if (keepLines || keepNext && nextNeeded || firstLine) measuredNeed = Math.max(measuredNeed, measuredHeight + leadingChange + protectedNeed);
         measuredHeight += advance + leadingChange + borderHeight + topInset + bottomInset;
         previousLeading = leading;
@@ -1626,6 +1670,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         currentLine = following;
         await yieldTurn(signal);
         continue;
+      }
+      if (balanceHeight !== undefined && balanceCursor > 0) {
+        const at = BigInt(balanceCursor * 2), step = Number(await balanceLines.get(at)) / 1_000_000;
+        if (balanceUsed && balanceUsed + step > balanceHeight + 0.000001) { await nextColumn(); balanceUsed = 0; }
+        balanceUsed += step;
+        balanceCursor = Number(await balanceLines.get(at + 1n));
       }
       y -= leadingChange;
       const remaining = y - protectedNeed - bodyBottom();
@@ -2312,6 +2362,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // A consumed boundary still starts a line, even at the end of the block.
     }
     if (measuring) {
+      if (stories?.balanceColumns && balanceCount >= balanceFirst && !await balanceDisabled.get(BigInt(sectionIndex))) {
+        await balanceLines.set(BigInt(balanceCount * 2 + 1), await balanceHeads.get(BigInt(sectionIndex)) ?? 0n);
+        await balanceHeads.set(BigInt(sectionIndex), BigInt(balanceFirst));
+      }
       if (alignedFrame) {
         const next = block + 1 < snapshot.count ? await text.textFrame?.(snapshot, block + 1) : undefined;
         const following = next && !next.first ? await frameHeights.get(BigInt(block + 1)) ?? 0n : 0n;

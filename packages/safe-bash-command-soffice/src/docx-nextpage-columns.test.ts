@@ -89,7 +89,8 @@ for (const route of ["sync", "bytes"] as const) {
     for (const [index, page] of pages.entries()) for (let line = 0; line < page.glyphs.length / 2; line++) {
       const x = 90 + Math.floor(line / 2) * (index === 0 ? 225 : 159);
       near(page.glyphs[line * 2]!.matrix[4], x);
-      near(page.glyphs[line * 2]!.baselineY, 40.6 - line % 2 * 18);
+      // Writer snaps the 73 pt page edge to 26 mm (73.7 pt).
+      near(page.glyphs[line * 2]!.baselineY, 41.3 - line % 2 * 18);
     }
   });
 

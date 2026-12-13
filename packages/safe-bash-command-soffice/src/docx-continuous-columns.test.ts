@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { PagedStorage } from "@poe-code/safe-fs/storage";
+import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -53,11 +53,11 @@ it(`matches recorded continuous column sections: ${name} (${route})`, async () =
 });
 
 
-const paragraph = (text: string, properties = "", before = "") => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="exact"/>${properties}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr>${before}<w:t>${text}</w:t></w:r></w:p>`;
-function document(sections: {count?: number | undefined; gap?: number; lines: string[]; type?: string; breaks?: boolean; separator?: boolean}[], height = 792) {
-  return createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${sections.map((section, index) => {
+const paragraph = (text: string, properties = "", before = "", lineHeight = 18) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="${lineHeight * 20}" w:lineRule="exact"/>${properties}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr>${before}<w:t>${text}</w:t></w:r></w:p>`;
+function document(sections: {count?: number | undefined; gap?: number; lines: string[]; type?: string; breaks?: boolean; separator?: boolean; lineHeights?: number[]}[], height = 792, settings = "") {
+  return createStoredZipArchive({"word/settings.xml": encoder.encode(`<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:compat>${settings}</w:compat></w:settings>`), "word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${sections.map((section, index) => {
     const properties = `<w:sectPr><w:type w:val="${section.type ?? "nextPage"}"/><w:pgSz w:w="12240" w:h="${height * 20}"/><w:pgMar w:top="360" w:bottom="360" w:left="1800" w:right="1800"/>${section.count === undefined ? "" : `<w:cols w:num="${section.count}" w:space="${(section.gap ?? 36) * 20}" w:sep="${section.separator ? 1 : 0}"/>`}</w:sectPr>`;
-    return section.lines.map((text, line) => paragraph(text, index + 1 < sections.length && line + 1 === section.lines.length ? properties : "", section.breaks && line ? '<w:br w:type="column"/>' : "")).join("") + (index + 1 === sections.length ? properties : "");
+    return section.lines.map((text, line) => paragraph(text, index + 1 < sections.length && line + 1 === section.lines.length ? properties : "", section.breaks && line ? '<w:br w:type="column"/>' : "", section.lineHeights?.[line])).join("") + (index + 1 === sections.length ? properties : "");
   }).join("")}</w:body></w:document>`)});
 }
 
@@ -106,10 +106,19 @@ for (const route of ["file", "soffice", "libreoffice"] as const) it(`converts co
   await convert(document([{count: 2, lines: ["A"]}, {count: 3, lines: ["B"], type: "oddPage"}]), route, false);
 });
 
-for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
+for (const failure of ["none", "input limit", "output limit", "measurement cancellation", "cancellation", "storage", "publication"] as const)
 it(`keeps continuous column sections bounded and atomic on ${failure}`, async t => {
-  const input = document([{count: 2, lines: ["A1", "A2"], breaks: true, separator: true}, {count: 3, lines: ["B1", "B2", "B3"], breaks: true, type: "continuous"}]), backing = createMemoryFuseFileSystem(), controller = new AbortController();
+  const input = document([{count: 2, lines: ["A1", "A2", "A3", "A4", "A5", "A6"], separator: true}, {count: 3, lines: ["B1", "B2", "B3"], breaks: true, type: "continuous"}]), backing = createMemoryFuseFileSystem(), controller = new AbortController();
   const previous = encoder.encode("existing PDF"), scratch = new Set<unknown>();
+  let measured = false;
+  const set = IntegerTable.prototype.set;
+  t.mock.method(IntegerTable.prototype, "set", async function (this: IntegerTable, index: bigint, value: bigint) {
+    if (value === 18_000_000n) {
+      measured = true;
+      if (failure === "measurement cancellation") controller.abort();
+    }
+    return set.call(this, index, value);
+  });
   let painted = false, largestRead = 0, largestWrite = 0;
   const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "read", async function (this: PagedStorage, position: number, length: number) {
@@ -138,13 +147,67 @@ it(`keeps continuous column sections bounded and atomic on ${failure}`, async t 
     await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
     const limits = failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 10} : {};
     const operation = runSofficeFileCli(["--convert-to", "pdf", "/input.docx"], {filesystem: fs, signal: controller.signal, limits, stdout: {async write() {}}, stderr: {async write() {}}});
-    if (failure === "cancellation" || failure === "publication") await assert.rejects(operation, {name: "AbortError"});
+    if (failure === "measurement cancellation" || failure === "cancellation" || failure === "publication") await assert.rejects(operation, {name: "AbortError"});
     else if (failure === "input limit" || failure === "output limit") await assert.rejects(operation, {message: failure === "input limit" ? "Input byte limit exceeded" : "Output byte limit exceeded"});
     else assert.equal((await operation).exitCode, failure === "none" ? 0 : 1);
-    if (failure !== "input limit") assert.ok(painted, "separator painting reached");
+    if (failure !== "input limit") assert.ok(measured, "line measurement reached");
+    if (failure !== "input limit" && failure !== "measurement cancellation") assert.ok(painted, "separator painting reached");
     assert.equal(scratch.size, 0); assert.ok(largestRead <= 16384); assert.ok(largestWrite <= 16384);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally { await backing.destroy(); }
+});
+
+for (const route of ["sync", "bytes"] as const)
+for (const count of [1, 2, 3]) for (const length of [5, 6, 7])
+for (const mode of ["default", "enabled", "disabled", "final"] as const)
+it(`balances ${length} natural lines in ${count} columns (${mode}, ${route})`, async () => {
+  const lines = Array.from({length}, (_, i) => `A${i + 1}`);
+  const sections = [{count, gap: 18, lines}, ...(mode === "final" ? [] : [{count: 1, lines: ["B1"], type: "continuous"}])];
+  const pages = await convert(document(sections, 792, mode === "enabled" ? '<w:noColumnBalance w:val="0"/>' : mode === "disabled" ? '<w:noColumnBalance/>' : ""), route);
+  assert.equal(pages.length, 1);
+  const glyphs = pages[0]!.glyphs;
+  assert.equal(glyphs.map(g => g.unicode).join(""), lines.join("") + (mode === "final" ? "" : "B1"));
+  const perColumn = mode === "disabled" || mode === "final" ? length : Math.ceil(length / count);
+  for (let i = 0; i < length; i++) {
+    near(glyphs[i * 2]!.matrix[4], 90 + Math.floor(i / perColumn) * (450 / count));
+    near(glyphs[i * 2]!.baselineY, 759.6 - (i % perColumn) * 18);
+  }
+  if (mode !== "final") near(glyphs[length * 2]!.baselineY, 759.6 - perColumn * 18);
+});
+
+for (const route of ["sync", "bytes", "file", "soffice"] as const) {
+  it(`balances measured line heights rather than paragraph counts (${route})`, async () => {
+    const pages = await convert(document([{count: 2, gap: 18, lines: ["A1", "A2", "A3", "A4", "A5", "A6"], lineHeights: [54, 18, 18, 18, 18, 18]}, {count: 1, lines: ["B1"], type: "continuous"}]), route);
+    assert.equal(pages.length, 1);
+    const glyphs = pages[0]!.glyphs;
+    assert.equal(glyphs.map(g => g.unicode).join(""), "A1A2A3A4A5A6B1");
+    for (const [i, [x, y]] of [[90, 730.8], [90, 705.6], [315, 759.6], [315, 741.6], [315, 723.6], [315, 705.6], [90, 687.6]].entries()) {
+      near(glyphs[i * 2]!.matrix[4], x!); near(glyphs[i * 2]!.baselineY, y!);
+    }
+  });
+}
+for (const route of ["sync", "bytes"] as const) it(`balances inside a wrapped paragraph (${route})`, async () => {
+  const pages = await convert(document([{count: 2, gap: 18, lines: [Array(12).fill("abcdefghij").join(" "), "A1", "A2"]}, {count: 1, lines: ["B1"], type: "continuous"}]), route);
+  assert.equal(pages.length, 1);
+  const glyphs = pages[0]!.glyphs;
+  const lines = new Map<string, string>();
+  for (const glyph of glyphs) {
+    const key = `${glyph.matrix[4] < 300 ? 90 : 315}:${glyph.baselineY.toFixed(1)}`;
+    lines.set(key, (lines.get(key) ?? "") + glyph.unicode);
+  }
+  assert.deepEqual([...lines.keys()], ["90:759.6", "90:741.6", "90:723.6", "315:759.6", "315:741.6", "315:723.6", "90:705.6"]);
+  assert.equal(lines.get("315:741.6"), "A1"); assert.equal(lines.get("315:723.6"), "A2");
+  assert.equal(lines.get("90:705.6"), "B1");
+});
+
+for (const route of ["sync", "bytes"] as const) it(`balances a section that starts on a new page (${route})`, async () => {
+  const pages = await convert(document([{count: 1, lines: ["A1"]}, {count: 2, gap: 18, lines: ["B1", "B2", "B3", "B4"]}, {count: 1, lines: ["C1"], type: "continuous"}]), route);
+  assert.equal(pages.length, 2);
+  const glyphs = pages[1]!.glyphs;
+  assert.equal(glyphs.map(g => g.unicode).join(""), "B1B2B3B4C1");
+  for (const [i, [x, y]] of [[90, 759.6], [90, 741.6], [315, 759.6], [315, 741.6], [90, 723.6]].entries()) {
+    near(glyphs[i * 2]!.matrix[4], x!); near(glyphs[i * 2]!.baselineY, y!);
+  }
 });

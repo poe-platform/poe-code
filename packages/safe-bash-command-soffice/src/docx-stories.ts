@@ -47,6 +47,7 @@ export interface DocxStories<Image = Uint8Array> {
   columns?: {width: number; gap: number}[];
   columnGap?: number;
   columnCount?: number;
+  balanceColumns?: boolean;
   columnSeparator?: boolean;
   columnRtl?: boolean;
   gutter?: number;
@@ -882,6 +883,9 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
     const previous = result.at(-1);
     const stories: DocxStories = {
       ...sectionColumns[index],
+      balanceColumns: (sectionColumns[index]?.columnCount ?? 1) > 1
+        && sections[index + 1]?.children.some(child => child.localName === "type" && attribute(child, "val") === "continuous") === true
+        && !settingsElements.some(element => element.localName === "noColumnBalance" && !["0", "false", "off"].includes(attribute(element, "val") ?? "")),
       headerFontMetrics: true,
       gutterAtTop,
       mirrorMargins,

@@ -124,9 +124,10 @@ pub(super) fn blend(s: [u8; 4], mut d: [u8; 4], mode: &str, ws: f64, wd: f64) ->
                 let dp = f64::from(d[i]) * inv * da;
                 let value = match mode {
                     "srcover" if d[3] == 255 => {
-                        (f64::from(s[i]) * f64::from(s[3])
+                        ((f64::from(s[i]) * f64::from(s[3])
                             + f64::from(d[i]) * f64::from(255 - s[3]))
-                            / 255.
+                            / 255.)
+                            .round()
                     }
                     "srcover" => ((sp + dp * (1. - sa) + 1e-5) / out_a) * 255.,
                     "dstover" | "destover" => ((dp + sp * (1. - da) + 1e-5) / out_a) * 255.,

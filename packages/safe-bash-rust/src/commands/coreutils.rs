@@ -4664,9 +4664,7 @@ fn cmd_paste(
                     write(&record)?;
                     count += 1;
                 }
-                if count > 0 {
-                    write(&[sep_byte])?;
-                }
+                write(&[sep_byte])?;
             }
         } else {
             let mut readers = vec![standard];

@@ -334,7 +334,7 @@ export function docxEmphasisMetrics(kind: number, size: number, bold = false, it
 /** PDFWriter's emphasis shapes use twips, but its placement offsets are on
  * the 720 dpi drawing device. Center shaped marks on the selected glyph ink,
  * so ligatures receive one mark and use their actual font metrics. */
-export function docxEmphasisPath(character: string, kind: number, x: number, baseline: number, size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", horizontalScale = 1, shaped?: {font: ParsedTrueTypeFont; id: number}): PdfPathSegment[] {
+export function docxEmphasisPath(character: string, kind: number, x: number, baseline: number, size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", horizontalScale = 1, shaped?: {font: ParsedTrueTypeFont; id: number; skew: number}): PdfPathSegment[] {
   if (!kind || !character.trim()) return [];
   const {font} = metrics(bold, italic, family, shaped?.font), scale = size * 10 / font.unitsPerEm;
   const ascent = Math.round(font.ascent * scale), descent = Math.round(-font.descent * scale);
@@ -346,7 +346,10 @@ export function docxEmphasisPath(character: string, kind: number, x: number, bas
   if (height - diameter >= 6) offset += 3;
   if (kind !== 4) offset += diameter;
   const glyph = shaped ? font.getGlyph(shaped.id) : font.glyphForCodePoint(character.codePointAt(0)!);
-  const left = x + (glyph.bbox.minX + glyph.bbox.maxX) / 2 * size / font.unitsPerEm * horizontalScale - diameter / 20;
+  // HarfBuzz synthetic slant transforms the glyph extents before Writer
+  // centers emphasis. The same skew already paints the shaped glyph.
+  const center = (glyph.bbox.minX + glyph.bbox.maxX + (shaped?.skew ?? 0) * (glyph.bbox.minY + glyph.bbox.maxY)) / 2;
+  const left = x + center * size / font.unitsPerEm * horizontalScale - diameter / 20;
   const top = baseline + (kind === 4 ? -descent - offset : ascent + offset) / 10;
   const point = (a: number, b: number) => ({x: left + a / 20, y: top - b / 20});
   const path: PdfPathSegment[] = [];

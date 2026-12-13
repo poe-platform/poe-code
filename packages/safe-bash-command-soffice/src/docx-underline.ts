@@ -1,3 +1,6 @@
+import { cosArray, cosNumber, type PdfPage, type PdfRgbColor, type PdfPathSegment, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
+import { docxSingleUnderline, docxWaveUnderline } from "./docx-font-height.js";
+import type { DocxFontFamily } from "./docx-run-font.js";
 import { docxRunColor } from "./docx-color.js";
 
 /** The underline kind and its optional paint are independent run properties. */
@@ -5,8 +8,9 @@ export function docxRunUnderline(value: string | undefined): number {
   if (value === "none" || value === "off" || value === "false" || value === "0") return 0;
   if (value === "words") return 3;
   if (value === "wave") return 4;
+  if (value === "dotted") return 5;
   if (value !== undefined && value !== "single" && value !== "double")
-    throw new Error("Unsupported DOCX run underline: expected single, double, words, wave or none");
+    throw new Error("Unsupported DOCX run underline: expected single, double, words, wave, dotted or none");
   return value === "double" ? 2 : 1;
 }
 
@@ -33,7 +37,7 @@ export function* wordUnderlineRanges(text: string, measure: (text: string) => nu
 }
 
 /** Hard blanks are separate Writer painting portions, without changing text layout. */
-export function* waveUnderlineRanges(text: string, measure: (text: string) => number, spacing = 0): Generator<[number, number]> {
+export function* patternUnderlineRanges(text: string, measure: (text: string) => number, spacing = 0): Generator<[number, number]> {
   if (!text.includes("\u00a0")) {
     if (text) yield [0, measure(text) + [...text].length * spacing];
     return;
@@ -48,4 +52,25 @@ export function* waveUnderlineRanges(text: string, measure: (text: string) => nu
     previous = character; previousWidth = width;
   }
   if (x > left) yield [left, x];
+}
+
+/** Writer paints dotted and wave underlines over the same text portions. */
+export function docxPatternUnderline(kind: number, left: number, right: number, baseline: number, size: number, bold = false, italic = false, family?: DocxFontFamily, resolved?: ParsedTrueTypeFont): {segments: Iterable<Extract<PdfPathSegment, {kind: "move" | "line" | "cubic"}>>; strokeWidth: number; dashArray?: number[]} {
+  if (kind === 5) {
+    const {width, offset} = docxSingleUnderline(size, bold, italic, family, resolved);
+    return {segments: [{kind: "move", x: left, y: baseline - offset}, {kind: "line", x: right, y: baseline - offset}], strokeWidth: width, dashArray: [width]};
+  }
+  return {segments: docxWaveUnderline(left, right, baseline, size, bold, italic, family, resolved), strokeWidth: 0.05};
+}
+
+export function drawDocxPatternUnderline(page: PdfPage, pattern: ReturnType<typeof docxPatternUnderline>, color: PdfRgbColor): void {
+  page.setContentAst([...page.getContentAst(), {kind: "graphics-group", ops: [
+    {kind: "state-op", operator: "RG", operands: [color.r, color.g, color.b].map(value => cosNumber(value))},
+    {kind: "state-op", operator: "w", operands: [cosNumber(pattern.strokeWidth)]},
+    ...(pattern.dashArray ? [
+      {kind: "state-op" as const, operator: "d", operands: [cosArray(pattern.dashArray.map(value => cosNumber(value))), cosNumber(0)]},
+      {kind: "state-op" as const, operator: "J", operands: [cosNumber(0)]}
+    ] : []),
+    {kind: "path-op", segments: [...pattern.segments], paint: "S"}
+  ]}]);
 }

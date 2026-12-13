@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { it } from "node:test";
-import { PdfDocument } from "@poe-code/pdf-ast";
+import { PdfDocument, type PdfPathSegment } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeFileCli, runSofficeCliSync, runSofficeCli, createStoredZipArchive } from "./index.js";
@@ -55,7 +55,7 @@ for (const name of ["family-arial", "family-direct", "family-inherited", "family
       assert.ok(glyph.outline && oracle.outline);
       assert.equal(glyph.outline.segments.length, oracle.outline.segments.length);
       for (const [index, segment] of glyph.outline.segments.entries()) {
-        const oracleSegment = oracle.outline.segments[index]!;
+        const oracleSegment: PdfPathSegment = oracle.outline.segments[index]!;
         assert.equal(segment.kind, oracleSegment.kind);
         for (const coordinate of ["x", "x1", "x2", "y", "y1", "y2"]) {
           if (!(coordinate in segment)) continue;

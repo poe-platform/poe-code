@@ -14,7 +14,7 @@ export function shapeDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], wi
   const paragraph = parts[0];
   if (!paragraph || !("alignment" in paragraph) || parts.slice(1).some(part => !("text" in part) || part.text.includes("\t"))) return;
   // Keep ordinary Western stories on their existing font and decoration path.
-  if (paragraph.direction !== "rtl" && parts.slice(1).every(part => "text" in part && [...part.text].every(char => char.codePointAt(0)! < 0x300))) return;
+  if (paragraph.direction !== "rtl" && parts.slice(1).every(part => "text" in part && !part.combine && [...part.text].every(char => char.codePointAt(0)! < 0x300))) return;
   if (parts.length > 65537) throw new RangeError("Word PDF bidi style working limit exceeded");
   let text = "", offset = 0;
   const styles: Style[] = [];
@@ -36,9 +36,9 @@ export function shapeDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], wi
     let ascent = 0, descent = 0;
     for (const glyph of shaped.glyphs) {
       if (!glyph.unicode.trim()) continue;
-      const above = docxParagraphAscent(glyph.size, false, false, undefined, glyph.font);
+      const above = glyph.combineMetrics?.ascent ?? docxParagraphAscent(glyph.size, false, false, undefined, glyph.font);
       ascent = Math.max(ascent, above);
-      descent = Math.max(descent, docxFontHeight(glyph.size, false, false, undefined, glyph.font) - above);
+      descent = Math.max(descent, glyph.combineMetrics?.descent ?? docxFontHeight(glyph.size, false, false, undefined, glyph.font) - above);
     }
     if (!shaped.glyphs.length) {ascent = docxParagraphAscent(11); descent = docxFontHeight(11) - ascent;}
     const natural = ascent + descent, advance = docxLineAdvance(natural, paragraph.lineSpacing);
@@ -55,7 +55,7 @@ export function shapeDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], wi
   for (const char of text) {
     signal.throwIfAborted();
     const length = new TextEncoder().encode(char).length;
-    for (const span of breaker.add(char, length, bidi.widthAt(byte))) append(span);
+    for (const span of breaker.add(char === " " && bidi.fontAt(byte)?.style?.combine ? "\u00a0" : char, length, bidi.widthAt(byte))) append(span);
     byte += length;
   }
   if (!text.endsWith("\n")) append(breaker.finish());

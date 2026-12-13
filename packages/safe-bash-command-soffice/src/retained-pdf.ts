@@ -1131,7 +1131,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         previousStyle = active;
         previousPaintSize = paintSize; previousFitSize = fitSize;
         previousCharacter = character === "\n" || character === "\t" ? "" : display;
-        if (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && !active?.preserveSpace) {
+        if (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && !active?.preserveSpace && (!active?.combine || character === "\n" || character === "\t")) {
           if (tabNumber && wordDecimal === undefined) wordDecimal = wordUnits;
           await finishWord();
           if (character === "\t" && tabLayout) {
@@ -1191,7 +1191,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const borderClearance = active?.border ? active.border.width + active.border.space : 0;
           // Impress paints list labels against the body line without enlarging it.
           if (!active?.presentationMarker) {
-            if (active?.border && !math && !image) {
+            if (bidiFont?.combineMetrics) {
+              ascent = Math.max(ascent, bidiFont.combineMetrics.ascent + ascentOffset);
+              descent = Math.max(descent, bidiFont.combineMetrics.descent);
+              natural = Math.max(natural, bidiFont.combineMetrics.ascent + bidiFont.combineMetrics.descent);
+            } else if (active?.border && !math && !image) {
               const positioned = active.position === undefined ? undefined : docxPosition(active.position, runSize, active.bold ?? heading, !!active.italic, active.fontFamily);
               const a = positioned?.ascent ?? docxParagraphAscent(lineSize, active.bold ?? heading, !!active.italic, active.fontFamily, bidiFont?.font);
               const d = positioned?.descent ?? runHeight - a;

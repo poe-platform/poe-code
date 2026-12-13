@@ -22,7 +22,7 @@ const isLatinMark = (cp: number) => cp >= 0x300 && cp <= 0x304 || cp >= 0x306 &&
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
 export interface DocxShapedGlyph<T = Style> {
   font: ParsedTrueTypeFont; id: number; unicode: string; x: number; y: number; advance: number; size: number;
-  style: T | undefined; skew: number; index: number; actualText?: string; baselineRise?: number; citationSize?: number;
+  style: T | undefined; skew: number; index: number; actualText?: string; baselineRise?: number; citationSize?: number; combineMetrics?: {ascent: number; descent: number};
 }
 
 export interface DocxShapedBorder {
@@ -42,6 +42,10 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
       if ([...decoder.decode(bytes, {stream: true})].some(char => char.codePointAt(0)! > 0x3000 && docxCircleFont(char.codePointAt(0)!) || isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!))) { needed = true; break; }
       await yieldTurn(signal);
     }
+  }
+  if (!needed && runs) for await (const style of runs()) {
+    signal.throwIfAborted();
+    if (style.combine) { needed = true; break; }
   }
   if (!needed) return undefined;
   let text = "";
@@ -64,16 +68,16 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
+export function docxBidiText<T extends Pick<Style, "combine" | "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
   // Buffered body output also uses this shaper for authored pair kerning.
-  let needed = direction === "rtl" || styles.some(style => style.autoKerning);
+  let needed = direction === "rtl" || styles.some(style => style.autoKerning || style.combine);
   for (const char of text) if (char.codePointAt(0)! > 0x3000 && docxCircleFont(char.codePointAt(0)!) || isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
   if (!needed) return undefined;
   if (text.length > 65536) throw new RangeError("Word PDF bidi paragraph working limit exceeded");
   if (styles.length > 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
   const byteOffsets: number[] = [], indices = new Map<number, number>();
   let rendered = "";
-  const selected: {font?: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number; complexScript: boolean; attached?: boolean; baselineRise?: number; citationSize?: number}[] = [];
+  const selected: {font?: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number; complexScript: boolean; attached?: boolean; baselineRise?: number; citationSize?: number; combineMetrics?: {ascent: number; descent: number}}[] = [];
   let byte = 0, styleIndex = 0;
   let previousHebrew = false, previousStyle: T | undefined;
   for (let i = 0; i < text.length;) {
@@ -104,7 +108,7 @@ export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "ma
     // needs its base's shaping context and reduced small-caps size.
     const attached = isLatinMark(cp) && previous &&
       (["bold", "italic", "fontFamily", "size", "smallCaps", "turkishCase", "verticalAlign",
-        "horizontalScale", "characterSpacing", "autoKerning"] as const).every(key => previous.style?.[key] === style?.[key])
+        "combine", "horizontalScale", "characterSpacing", "autoKerning"] as const).every(key => previous.style?.[key] === style?.[key])
       && sameRunBorder(previous.style?.border, style?.border) ? previous : undefined;
     const simple = attached?.font ?? (isLatinMark(cp) ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : complex && char === " " && style?.fontFamilyCs === "Noto Sans" ? docxEmbeddedFont("Regular", "Noto Sans") : complex || control(cp) ? docxEmbeddedFont(hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily) : docxPdfFont(display, bold, italic, style?.fontFamily));
     const font = typeof simple !== "string" ? simple : simple === "standard"
@@ -197,6 +201,12 @@ export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "ma
     }
     start = end;
   }
+  for (const item of selected) if (item.style?.combine) {
+    item.size /= 2;
+    const ascent = docxParagraphAscent(item.size, false, false, undefined, item.font);
+    const height = docxFontHeight(item.size, false, false, undefined, item.font);
+    item.combineMetrics = {ascent: 2 * ascent, descent: 2 * (height - ascent)};
+  }
   byteOffsets[text.length] = byte; indices.set(byte, text.length);
   const shape = (first: number, end: number, tabs?: ReadonlyMap<number, number>) => {
     const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number; border?: DocxShapedBorder; image?: NonNullable<T["image"]>; math?: NonNullable<T["math"]>}[] = [];
@@ -222,7 +232,7 @@ export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "ma
       if (!font) throw new Error("Missing bidi text font");
       const level = style?.footnoteReference || style?.noteLabel ? 0 : embedding.levels[start]!;
       let stop = start + 1;
-      while (stop < end && !tabs?.has(byteOffsets[stop]!) && (style?.footnoteReference || style?.noteLabel || embedding.levels[stop] === level) && selected[stop]!.font === font && (selected[stop]!.style === style || selected[stop]!.attached) && selected[stop]!.size === size && selected[stop]!.skew === skew) stop++;
+      while (stop < end && !(style?.combine && ("\n\r\t".includes(text[start]!) || "\n\r\t".includes(text[stop]!))) && !tabs?.has(byteOffsets[stop]!) && (style?.footnoteReference || style?.noteLabel || embedding.levels[stop] === level) && selected[stop]!.font === font && (selected[stop]!.style === style || selected[stop]!.attached) && selected[stop]!.size === size && selected[stop]!.skew === skew) stop++;
       let value = "";
       for (const char of text.slice(start, stop)) if (!control(char.codePointAt(0)!))
         value += level % 2 ? bidi.getMirroredCharacter(char) ?? char : char;
@@ -308,6 +318,51 @@ export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "ma
       runs.push({first: start, end: stop, glyphs, width: x, ...(box ? {border: box} : {})});
       start = stop;
     }
+    for (let i = 0; i < runs.length; i++) {
+      const first = runs[i]!;
+      if (!selected[first.first]?.style?.combine || !first.glyphs.length || "\n\r\t".includes(text[first.first]!)) continue;
+      let end = i + 1, width = first.width;
+      const glyphs = [...first.glyphs];
+      while (end < runs.length && selected[runs[end]!.first]?.style?.combine && runs[end]!.glyphs.length && !"\n\r\t".includes(text[runs[end]!.first]!)) {
+        const next = runs[end++]!;
+        for (const glyph of next.glyphs) glyphs.push({...glyph, x: glyph.x + width});
+        width += next.width;
+      }
+      // Writer minimizes the wider row at word boundaries. Adjacent source
+      // runs remain one portion, retaining each glyph's own font and paint.
+      let split = glyphs.length, rowEnd = width, secondStart = width;
+      const fullWidth = width;
+      for (let j = 1; j < glyphs.length - 1; j++) {
+        if (glyphs[j]!.unicode !== " ") continue;
+        let next = j + 1;
+        while (next < glyphs.length && glyphs[next]!.unicode === " ") next++;
+        if (next === glyphs.length) break;
+        const left = glyphs[j]!.x, right = fullWidth - glyphs[next]!.x;
+        if (Math.max(left, right) <= width) {
+          split = next; rowEnd = left; secondStart = glyphs[next]!.x; width = Math.max(left, right);
+        }
+        j = next - 1;
+      }
+      const ascents = [0, 0], heights = [0, 0];
+      for (const [j, glyph] of glyphs.entries()) {
+        const row = j < split ? 0 : 1;
+        ascents[row] = Math.max(ascents[row]!, docxParagraphAscent(glyph.size, false, false, undefined, glyph.font));
+        heights[row] = Math.max(heights[row]!, docxFontHeight(glyph.size, false, false, undefined, glyph.font));
+      }
+      // The empty second row of an unbroken word still reserves its font band.
+      if (split === glyphs.length) {ascents[1] = ascents[0]!; heights[1] = heights[0]!;}
+      const combineMetrics = {ascent: ascents[0]! + ascents[1]!, descent: heights[0]! + heights[1]! - ascents[0]! - ascents[1]!};
+      for (const [j, glyph] of glyphs.entries()) {
+        glyph.combineMetrics = combineMetrics;
+        glyph.y += ascents[1]! - (j >= split ? heights[0]! : 0);
+        if (j >= split) glyph.x -= secondStart;
+      }
+      // Break blanks remain in ActualText, without a visible glyph on either row.
+      for (let j = split - 1; j >= 0 && glyphs[j]!.x >= rowEnd && glyphs[j]!.unicode === " "; j--) glyphs.splice(j, 1);
+      const last = runs[end - 1]!;
+      for (let j = first.first; j < last.end; j++) selected[j]!.combineMetrics = combineMetrics;
+      runs.splice(i, end - i, {...first, end: last.end, glyphs, width});
+    }
     // Tab positions already include stop alignment and following-span width.
     // Keep their advances in logical order; bidi reorders these empty portions
     // along with text so RTL paragraphs measure from the right edge.
@@ -335,12 +390,13 @@ export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "ma
     }
     const glyph = run.glyphs[0];
     if (glyph) {
-      const ascent = docxParagraphAscent(glyph.size, false, false, undefined, glyph.font);
+      const ascent = glyph.combineMetrics?.ascent ?? docxParagraphAscent(glyph.size, false, false, undefined, glyph.font);
       textAscent = Math.max(textAscent, ascent);
-      textDescent = Math.max(textDescent, docxFontHeight(glyph.size, false, false, undefined, glyph.font) - ascent);
+      textDescent = Math.max(textDescent, glyph.combineMetrics?.descent ?? docxFontHeight(glyph.size, false, false, undefined, glyph.font) - ascent);
       mathAscent = Math.max(mathAscent, textAscent);
       mathDescent = Math.max(mathDescent, textDescent);
     }
+    if (glyph?.style?.combine) { widths.set(byteOffsets[run.first]!, run.width); continue; }
     for (const glyph of run.glyphs) widths.set(byteOffsets[glyph.index]!, (widths.get(byteOffsets[glyph.index]!) ?? 0) + glyph.advance);
   }
   return {

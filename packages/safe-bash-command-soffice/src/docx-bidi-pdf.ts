@@ -1,4 +1,7 @@
-import {docxEmphasisPath, docxScript} from "./docx-font-height.js";
+import {docxEmbossPaths} from "./docx-emboss.js";
+import {docxShadowPath} from "./docx-shadow.js";
+import {docxPatternUnderline, drawDocxPatternUnderline} from "./docx-underline.js";
+import {docxDoubleStrike, docxDoubleUnderline, docxSingleStrike, docxFontStrike, docxSingleUnderline, docxHighlightMetrics, docxShadowOffset, docxEmphasisPath, docxScript} from "./docx-font-height.js";
 import {cosArray, cosDict, cosHexString, cosName, cosNumber, cosStream, cosString, dictGet, dictSet, embedTrueTypeFontInCos, serializeContentAst, type PdfDocument, type PdfContentNode, type PdfPage, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {runBorderLines} from "./docx-run-border.js";
 import type {DocxShapedBorder, DocxShapedGlyph} from "./docx-bidi.js";
@@ -15,13 +18,54 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
     font.glyphs.set(glyph.id, glyph.unicode);
     const style = glyph.style, color = style?.color, scale = (style?.horizontalScale ?? 100) / 100;
     const rise = glyph.baselineRise ?? style?.baselineRise ?? docxScript(style?.size ?? size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;
+    const left = x + glyph.x, bottom = y + glyph.y + rise;
+    const rgb = color ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255) : [0, 0, 0];
+    if (style?.highlight) {
+      const {ascent, descent} = docxHighlightMetrics(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
+      const highlight = style.highlight;
+      content.push({kind: "graphics-group", ops: [
+        {kind: "state-op", operator: "rg", operands: (typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255) : [1, 1, 0]).map(value => cosNumber(value))},
+        {kind: "path-op", segments: [{kind: "rect", x: left, y: bottom - descent, width: glyph.advance, height: ascent + descent}], paint: "f"}
+      ]});
+    }
+    if (style?.emboss || style?.imprint) for (const segments of docxEmbossPaths(glyph.unicode, left, bottom, glyph.size, !!style.bold, !!style.italic, style.fontFamily, 1, glyph, style.imprint ? -0.3 : 0.3))
+      content.push({kind: "marked-content", tag: "Artifact", children: [{kind: "graphics-group", ops: [
+        {kind: "state-op", operator: "rg", operands: (rgb.every(value => value === 0) || rgb.every(value => value === 1) ? [0, 0, 0] : [192 / 255, 192 / 255, 192 / 255]).map(value => cosNumber(value))},
+        {kind: "path-op", segments, paint: "f"}
+      ]}]});
+    if (style?.shadow && !style.emboss && !style.imprint) content.push(docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left, bottom, glyph.size,
+      docxShadowOffset(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font), color ?? "000000"));
+    const outlined = style?.outline && !style.emboss && !style.imprint;
     const text: PdfContentNode = {kind: "text-object", commands: [
-      {kind: "state-op", operator: "rg", operands: (color ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255) : [0, 0, 0]).map(value => cosNumber(value))},
+      {kind: "state-op", operator: "rg", operands: (outlined || (style?.emboss || style?.imprint) && rgb.every(value => value === 0) ? [1, 1, 1] : rgb).map(value => cosNumber(value))},
+      {kind: "state-op", operator: "Tr", operands: [cosNumber(outlined ? 2 : 0)]},
+      ...(outlined ? [
+        {kind: "state-op" as const, operator: "RG", operands: rgb.map(value => cosNumber(value))},
+        {kind: "state-op" as const, operator: "w", operands: [cosNumber(0.25)]}
+      ] : []),
       {kind: "font", fontName: font.name, size: glyph.size},
       {kind: "matrix", matrix: [scale, 0, glyph.skew * scale, 1, x + glyph.x, y + glyph.y + rise]},
       {kind: "show-text", token: cosHexString(glyph.id.toString(16).padStart(4, "0"))}
     ]};
     content.push(glyph.actualText === undefined ? text : {kind: "marked-content", tag: "Span", properties: cosDict({ActualText: cosString(glyph.actualText)}), children: [text]});
+    if (style?.underline || style?.strike) {
+      const doubleStrike = style.strike === "double" ? docxDoubleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
+      const underline = (style.underline === 1 || style.underline === 3) && style.underlineOffset === undefined ? docxSingleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
+      const strike = style.fontStrike ? docxFontStrike(glyph.size, false, false, style.fontFamily, glyph.font) : style.strike === true ? docxSingleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
+      const doubleUnderline = style.underline === 2 ? docxDoubleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
+      if (style.underline && style.underline >= 4) drawDocxPatternUnderline(page,
+        docxPatternUnderline(style.underline, left, left + glyph.advance, bottom, glyph.size, false, false, style.fontFamily, glyph.font), {r: rgb[0]!, g: rgb[1]!, b: rgb[2]!});
+      for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : style.underline && style.underline < 4 && !(style.underline === 3 && !glyph.unicode.trim()) ? [underline ? -underline.offset : (style.underlineOffset ?? -0.1) * glyph.size] : []), ...(doubleStrike?.offsets ?? (style.strike ? [glyph.size * 0.3] : []))]) {
+        const paint = offset < 0 && style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255) : rgb;
+        const thickness = offset < 0 && underline ? underline.width : offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : glyph.size * 0.05;
+        const lineY = bottom + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : offset);
+        content.push({kind: "graphics-group", ops: [
+          {kind: "state-op", operator: "RG", operands: paint.map(value => cosNumber(value))},
+          {kind: "state-op", operator: "w", operands: [cosNumber(thickness)]},
+          {kind: "path-op", segments: [{kind: "move", x: left, y: lineY}, {kind: "line", x: left + glyph.advance, y: lineY}], paint: "S"}
+        ]});
+      }
+    }
     if (style?.emphasis) {
       const segments = docxEmphasisPath(glyph.unicode, style.emphasis, x + glyph.x, y + glyph.y + rise, glyph.size, !!style.bold, !!style.italic, style.fontFamily, scale, glyph);
       if (segments.length) content.push({kind: "path-op", segments, paint: "f*"});

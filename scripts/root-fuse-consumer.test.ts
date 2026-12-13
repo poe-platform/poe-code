@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 
 afterEach(() => {
+  vi.doUnmock("poe-code/safe-fs/core");
   vi.doUnmock("poe-code/safe-bash/shell");
   vi.doUnmock("poe-code/safe-js/core");
   vi.doUnmock("poe-code/config");
@@ -9,6 +10,44 @@ afterEach(() => {
 
 it("uses the root shell with the canonical filesystem and retains caller ownership", async () => {
   await expect(import("./fixtures/root-fuse-consumer.mts")).resolves.toBeDefined();
+});
+
+it("rejects a filesystem that invalidates retained file handles after unlink", async () => {
+  vi.doMock("poe-code/safe-fs/core", async importOriginal => {
+    const original = await importOriginal<typeof import("poe-code/safe-fs/core")>();
+    return {
+      ...original,
+      createMemoryFuseFileSystem() {
+        const fs = original.createMemoryFuseFileSystem();
+        const read = fs.read.bind(fs);
+        fs.read = async (...args) => {
+          const stat = await fs.getattr(args[0], args[1]);
+          if (stat.nlink === 0n) return new Uint8Array();
+          return read(...args);
+        };
+        return fs;
+      }
+    };
+  });
+  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("Retained FUSE handle");
+});
+
+it("rejects a filesystem that loses directory entries after the first page", async () => {
+  vi.doMock("poe-code/safe-fs/core", async importOriginal => {
+    const original = await importOriginal<typeof import("poe-code/safe-fs/core")>();
+    return {
+      ...original,
+      createMemoryFuseFileSystem() {
+        const fs = original.createMemoryFuseFileSystem();
+        const readdir = fs.readdir.bind(fs);
+        fs.readdir = async (...args) => args[2] === 0n
+          ? readdir(...args)
+          : { entries: [], eof: true };
+        return fs;
+      }
+    };
+  });
+  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("FUSE directory cookies");
 });
 
 it("rejects a shell that cannot use the consumer's FUSE filesystem and disposes it", async () => {

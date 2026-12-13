@@ -69,6 +69,48 @@ try {
   if ((await publicRead(publicFs, "/shell-created")).byteLength !== 0) {
     throw new Error("Shell redirection did not create an empty file on public SafeFS");
   }
+
+  const expectedNames = ["after", "config.json", "safejs-created", "shell-created"];
+  const directory = await fs.opendir(fs.root);
+  try {
+    const names: string[] = [];
+    let offset = 0n;
+    for (let pageNumber = 0; pageNumber <= expectedNames.length; pageNumber++) {
+      const page = await publicFs.readdir(fs.root, directory, offset, 1);
+      if (page.entries.length > 1) throw new Error("FUSE directory cookies exceeded the page bound");
+      for (const entry of page.entries) {
+        if (entry.nextOffset === 0n || entry.nextOffset === offset) {
+          throw new Error("FUSE directory cookies did not advance");
+        }
+        names.push(new TextDecoder().decode(entry.name));
+        offset = entry.nextOffset;
+      }
+      if (page.eof) break;
+    }
+    if (JSON.stringify(names.sort()) !== JSON.stringify(expectedNames)) {
+      throw new Error("FUSE directory cookies lost or repeated entries");
+    }
+  } finally {
+    await publicFs.releasedir(fs.root, directory);
+  }
+
+  const retained = await fs.lookup(fs.root, new TextEncoder().encode("after"));
+  try {
+    const handle = await publicFs.open(retained.ino, { access: "read" });
+    try {
+      await renameFusePath(fs, "/after", "/before");
+      await removeFusePath(fs, "/before");
+      await writeFuseFile(fs, "/after", new TextEncoder().encode("replacement"));
+      const contents = await publicFs.read(retained.ino, handle, 0n, 64);
+      if (new TextDecoder().decode(contents) !== "FUSE consumer") {
+        throw new Error("Retained FUSE handle lost its original bytes after rename, unlink and path reuse");
+      }
+    } finally {
+      await fs.release(retained.ino, handle);
+    }
+  } finally {
+    await fs.forget(retained.ino, 1);
+  }
   await removeFusePath(fs, "/shell-created");
   await removeFusePath(fs, "/safejs-created");
   await removeFusePath(fs, "/after");

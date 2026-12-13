@@ -1,3 +1,4 @@
+import { docxRunHighlight } from "./docx-highlight.js";
 import { docxIndent } from "./docx-indent.js";
 import { docxLineSpacing } from "./docx-line-spacing.js";
 import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
@@ -23,6 +24,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
   const cellAlignments = new IntegerTable(storage);
   const doubleStrikes = new IntegerTable(storage);
   const spacings = new IntegerTable(storage);
+  const highlights = new IntegerTable(storage);
   const underlines = new IntegerTable(storage);
   const shadows = new IntegerTable(storage);
   const directions = new IntegerTable(storage), bidiVisuals = new IntegerTable(storage);
@@ -143,6 +145,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
   let defaultRightIndent: string | undefined;
   let defaultSize = "20";
   let defaultSpacing: OfficeElement | undefined;
+  let defaultHighlight: OfficeElement | undefined;
   let defaultUnderline: OfficeElement | undefined;
   let defaultLine: string | undefined, defaultRule: string | undefined;
   let defaultFont: OfficeElement | undefined, defaultColor: OfficeElement | undefined, defaultAlignment: string | undefined, defaultBefore: string | undefined, defaultAfter: string | undefined;
@@ -153,6 +156,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         defaultColor = await runProperty(styles, properties, "color");
         defaultVerticalAlign = await runProperty(styles, properties, "vertAlign");
         defaultSpacing = await runProperty(styles, properties, "spacing");
+        defaultHighlight = await runProperty(styles, properties, "highlight");
         defaultUnderline = await runProperty(styles, properties, "u");
         const size = await runProperty(styles, properties, "sz");
         if (size) defaultSize = await value(styles, size, "val") ?? "";
@@ -273,7 +277,9 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     let size: string | undefined;
     const regionalSizes: (string | undefined)[] = [];
     let characterSpacing: OfficeElement | undefined;
+    let highlight: OfficeElement | undefined;
     const regionalSpacings: (OfficeElement | undefined)[] = [];
+    const regionalHighlights: (OfficeElement | undefined)[] = [];
     let underline: OfficeElement | undefined;
     const regionalUnderlines: (OfficeElement | undefined)[] = [];
     let font: OfficeElement | undefined;
@@ -291,6 +297,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         size = property ? await value(styles, property, "val") ?? "" : defaultSize;
       }
       characterSpacing ??= await runProperty(styles, style, "spacing") ?? defaultSpacing;
+      highlight ??= await runProperty(styles, style, "highlight") ?? defaultHighlight;
       underline ??= await runProperty(styles, style, "u") ?? defaultUnderline;
       // Document defaults seed each style before its parent is inherited.
       font ??= await runProperty(styles, style, "rFonts") ?? defaultFont;
@@ -338,6 +345,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         }
         if (region >= 0) regionalColors[region] ??= await runProperty(styles, conditional, "color");
         if (region >= 0) regionalSpacings[region] ??= await runProperty(styles, conditional, "spacing");
+        if (region >= 0) regionalHighlights[region] ??= await runProperty(styles, conditional, "highlight");
         if (region >= 0) regionalUnderlines[region] ??= await runProperty(styles, conditional, "u");
         if (region >= 0) regionalFonts[region] ??= await runProperty(styles, conditional, "rFonts");
         if (region >= 0) regionalBolds[region] ??= await toggleProperty(styles, conditional, "b");
@@ -421,6 +429,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     if (verticalAlign) regionalVerticalAligns[0] ??= verticalAlign;
     if (strike !== undefined) regionalStrikes[0] ??= strike;
     if (characterSpacing !== undefined) regionalSpacings[0] ??= characterSpacing;
+    if (highlight !== undefined) regionalHighlights[0] ??= highlight;
     if (outline !== undefined) regionalOutlines[0] ??= outline;
     if (wholeJustification !== undefined) justifications[0] ??= wholeJustification;
     if (font !== undefined) regionalFonts[0] ??= font;
@@ -431,7 +440,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     if (fill && styles) await fills.set(BigInt(table.first), await shadingFill(styles, fill));
     const firstRowPaint = Object.keys(firstRowBorders).length ? new TextEncoder().encode(JSON.stringify(firstRowBorders)) : undefined;
     const firstRowPosition = firstRowPaint ? await storage.append(firstRowPaint) : undefined;
-    if ((firstRowPaint || bottomMargins.length || topMargins.length || verticals.length || regionalDirections.length || rightMargins.length || leftMargins.length || regionalSpacings.length || regionalDoubleStrikes.length || regionalShadows.length || regionalOutlines.length || regionalVerticalAligns.length || regionalStrikes.length || capsRegions.length || smallCapsRegions.length || italicRegions.length || firstLineIndents.length || hangingIndents.length || rightIndents.length || leftIndents.length || justifications.length || lines.length || lineRules.length || beforeSpacing.length || afterSpacings.length || regionalUnderlines.length || regionalFonts.length || regionalSizes.length || regionalColors.length || regionalBolds.length || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length || corners.length) && styles) {
+    if ((firstRowPaint || bottomMargins.length || topMargins.length || verticals.length || regionalDirections.length || rightMargins.length || leftMargins.length || regionalHighlights.length || regionalSpacings.length || regionalDoubleStrikes.length || regionalShadows.length || regionalOutlines.length || regionalVerticalAligns.length || regionalStrikes.length || capsRegions.length || smallCapsRegions.length || italicRegions.length || firstLineIndents.length || hangingIndents.length || rightIndents.length || leftIndents.length || justifications.length || lines.length || lineRules.length || beforeSpacing.length || afterSpacings.length || regionalUnderlines.length || regionalFonts.length || regionalSizes.length || regionalColors.length || regionalBolds.length || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length || corners.length) && styles) {
       const rows = xml.elements(table.open + 1, table.end, ["tr"]);
       const bandFills: bigint[] = [], columnFills: bigint[] = [], cornerFills: bigint[] = [];
       let index = 0, firstRowFill: bigint | undefined, firstColumnFill: bigint | undefined, lastColumnFill: bigint | undefined;
@@ -448,7 +457,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
           await rowCellBorders.set(BigInt(row.first * 2), BigInt(firstRowPosition!));
           await rowCellBorders.set(BigInt(row.first * 2 + 1), BigInt(firstRowPaint.length));
         }
-        if (regionalSpacings.length || regionalDoubleStrikes.length || regionalShadows.length || regionalOutlines.length || regionalVerticalAligns.length || regionalStrikes.length || regionalUnderlines.length || regionalFonts.length || capsRegions.length || smallCapsRegions.length || italicRegions.length || regionalSizes.length || regionalColors.length || regionalBolds.length || bottomMargins.length || topMargins.length || verticals.length || regionalDirections.length || rightMargins.length || leftMargins.length || firstLineIndents.length || hangingIndents.length || rightIndents.length || leftIndents.length || justifications.length || lines.length || lineRules.length || beforeSpacing.length || afterSpacings.length) {
+        if (regionalHighlights.length || regionalSpacings.length || regionalDoubleStrikes.length || regionalShadows.length || regionalOutlines.length || regionalVerticalAligns.length || regionalStrikes.length || regionalUnderlines.length || regionalFonts.length || capsRegions.length || smallCapsRegions.length || italicRegions.length || regionalSizes.length || regionalColors.length || regionalBolds.length || bottomMargins.length || topMargins.length || verticals.length || regionalDirections.length || rightMargins.length || leftMargins.length || firstLineIndents.length || hangingIndents.length || rightIndents.length || leftIndents.length || justifications.length || lines.length || lineRules.length || beforeSpacing.length || afterSpacings.length) {
           const cells = xml.elements(row.open + 1, row.end, ["tc"]);
           let column = 0;
           for (let current = await cells.next(); !current.done; column++) {
@@ -459,6 +468,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
             const script = selectedVerticalAlign && await value(styles, selectedVerticalAlign, "val");
             const selectedStrike = docxTableParagraphProperty(regionalStrikes, look, index, !!next.done, header, column, !!following.done);
             const selectedSpacing = docxTableParagraphProperty(regionalSpacings, look, index, !!next.done, header, column, !!following.done);
+            const selectedHighlight = docxTableParagraphProperty(regionalHighlights, look, index, !!next.done, header, column, !!following.done);
             const tracking = selectedSpacing ? BigInt(docxRunSpacing(await value(styles, selectedSpacing, "val") ?? "") + 2147483648) : undefined;
             const selectedOutline = docxTableParagraphProperty(regionalOutlines, look, index, !!next.done, header, column, !!following.done);
             const selectedItalic = docxTableParagraphProperty(italicRegions, look, index, !!next.done, header, column, !!following.done);
@@ -525,7 +535,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
             const line = docxTableParagraphProperty(lines, look, index, !!next.done, header, column, !!following.done);
             const rule = docxTableParagraphProperty(lineRules, look, index, !!next.done, header, column, !!following.done);
             const resolvedLine = line !== undefined || rule !== undefined ? docxLineSpacing(line ?? "240", rule) : undefined;
-            if (tracking !== undefined || selectedVerticalAlign || selectedDoubleStrike !== undefined || selectedShadow !== undefined || selectedStrike !== undefined || underlinePaint !== undefined || selectedFont || selectedCaps !== undefined || selectedSmallCaps !== undefined || selectedItalic !== undefined || halfPoints !== undefined || paint !== undefined || selectedBold !== undefined || firstLineIndent !== undefined || indentPosition !== undefined || hangingIndent !== undefined || rightIndent !== undefined || alignment !== undefined || before !== undefined || after !== undefined || resolvedLine) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p", "tbl"])) {
+            if (selectedHighlight || tracking !== undefined || selectedVerticalAlign || selectedDoubleStrike !== undefined || selectedShadow !== undefined || selectedStrike !== undefined || underlinePaint !== undefined || selectedFont || selectedCaps !== undefined || selectedSmallCaps !== undefined || selectedItalic !== undefined || halfPoints !== undefined || paint !== undefined || selectedBold !== undefined || firstLineIndent !== undefined || indentPosition !== undefined || hangingIndent !== undefined || rightIndent !== undefined || alignment !== undefined || before !== undefined || after !== undefined || resolvedLine) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p", "tbl"])) {
               if (await xml.name(paragraph.name) !== "p") continue;
               if (selectedFont) await fonts.set(BigInt(paragraph.first), BigInt(selectedFont.first));
               if (underlinePaint !== undefined) await underlines.set(BigInt(paragraph.name.start), underlinePaint);
@@ -534,6 +544,8 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
               if (selectedShadow !== undefined) await shadows.set(BigInt(paragraph.name.start), selectedShadow ? 2n : 1n);
               if (selectedVerticalAlign) await verticalAligns.set(BigInt(paragraph.name.start), script === "superscript" ? 1n : script === "subscript" ? 2n : 0n);
               if (selectedStrike !== undefined) await strikes.set(BigInt(paragraph.name.start), selectedStrike ? 2n : 1n);
+              // Run-property palette index: yellow is 7; none is an explicit 0.
+              if (selectedHighlight) await highlights.set(BigInt(paragraph.name.start), docxRunHighlight(await value(styles, selectedHighlight, "val")) ? 7n : 0n);
               if (tracking !== undefined) await spacings.set(BigInt(paragraph.name.start), tracking);
               if (selectedOutline !== undefined) await outlines.set(BigInt(paragraph.name.start), selectedOutline ? 2n : 1n);
               if (selectedItalic !== undefined) await italics.set(BigInt(paragraph.name.start), selectedItalic ? 2n : 1n);
@@ -668,5 +680,5 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       await indents.set(BigInt(table.first), BigInt(await storage.append(bytes)));
     }
   }
-  return {spacings, shadows, rowCellBorders, cellBottomMargins, cellTopMargins, cellAlignments, cellRightMargins, cellLeftMargins, paragraphHangingIndents, paragraphRightIndents, doubleStrikes, outlines, strikes, italics, smallCaps, caps, verticalAligns, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, overrideTableStyleFontSize, bolds, colors, fills, indents, alignments, borders, cellMargins, directions, bidiVisuals};
+  return {highlights, spacings, shadows, rowCellBorders, cellBottomMargins, cellTopMargins, cellAlignments, cellRightMargins, cellLeftMargins, paragraphHangingIndents, paragraphRightIndents, doubleStrikes, outlines, strikes, italics, smallCaps, caps, verticalAligns, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, overrideTableStyleFontSize, bolds, colors, fills, indents, alignments, borders, cellMargins, directions, bidiVisuals};
 }

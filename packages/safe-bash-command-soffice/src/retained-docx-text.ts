@@ -536,6 +536,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const rgb = (inherited >> 17n) & 33554431n;
           color = rgb === 0x1000001n ? automaticColor ?? "000000" : rgb ? (Number(rgb) - 1).toString(16).padStart(6, "0") : undefined;
         }
+        if (table && documentBlocks) highlight = ((inherited >> 43n) & 31n) === 7n;
         color ??= automaticColor;
         const decoration = await runProperties?.underlines.get(BigInt(run.name.start)) ?? 0n;
         underline = Number(decoration >> 25n);
@@ -1507,7 +1508,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             tableProperties = await retainDocxTableProperties(xml, owner, storage, context, settings);
             paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context, lists, tableProperties.paragraphAlignments, tableProperties.overrideTableStyleFontSize, tableProperties.paragraphAfterSpacings, tableProperties.paragraphBefore, tableProperties.paragraphLineSpacing, tableProperties.paragraphRightIndents, tableProperties.paragraphHangingIndents, tableProperties.paragraphLeftIndents, tableProperties.paragraphFirstLineIndents);
             outlineLevels = await retainDocxOutline(xml, owner, storage, context);
-            runProperties = await retainDocxRunProperties(xml, owner, storage, context, !!documentBlocks, tableProperties?.bolds, tableProperties.colors, tableProperties.sizes, tableProperties.overrideTableStyleFontSize, tableProperties.italics, tableProperties.strikes, tableProperties.underlines, tableProperties.doubleStrikes, tableProperties.shadows, tableProperties.smallCaps, tableProperties.outlines, tableProperties.verticalAligns, tableProperties.caps, tableProperties.spacings);
+            runProperties = await retainDocxRunProperties(xml, owner, storage, context, !!documentBlocks, tableProperties?.bolds, tableProperties.colors, tableProperties.sizes, tableProperties.overrideTableStyleFontSize, tableProperties.italics, tableProperties.strikes, tableProperties.underlines, tableProperties.doubleStrikes, tableProperties.shadows, tableProperties.smallCaps, tableProperties.outlines, tableProperties.verticalAligns, tableProperties.caps, tableProperties.spacings, tableProperties.highlights);
             fonts = await retainDocxFonts(xml, owner, storage, context, theme, lists, tableProperties.fonts);
           }
           for await (const style of owner.elements(0, owner.count, ["style"])) {

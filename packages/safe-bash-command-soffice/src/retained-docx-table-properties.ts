@@ -9,7 +9,7 @@ import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.j
 import { docxTableIndent } from "./docx-table-indent.js";
 import { docxCellMargin } from "./docx-cell-lines.js";
 import { docxTableBorder, docxTableEdges, type DocxTableBorders } from "./docx-table-borders.js";
-import { docxHorizontalBand, docxTableLook, docxVerticalBand } from "./docx-table-bands.js";
+import { docxTableCorner, docxHorizontalBand, docxTableLook, docxVerticalBand } from "./docx-table-bands.js";
 import { docxTableParagraphProperty, docxTableParagraphRegions } from "./docx-table-paragraph-property.js";
 import { docxShading } from "./docx-shading.js";
 
@@ -166,6 +166,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     let style = await lookup(xml, table, "tblStyle") ?? fallback;
     const styled = style !== undefined;
     let {indent, alignment, margin, border, borders: tableBorders, top, bottom, right, firstRow, lastRow, bidiVisual, look, firstColumn, lastColumn} = await properties(xml, table);
+    const corners: (OfficeElement | undefined)[] = [];
     const bands: (OfficeElement | undefined)[] = [], columnBands: (OfficeElement | undefined)[] = [];
     const justifications: (string | undefined)[] = [], afterSpacings: (string | undefined)[] = [], beforeSpacing: (string | undefined)[] = [];
     let bold: boolean | undefined, firstRowBold: boolean | undefined;
@@ -214,6 +215,8 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         if (type === "lastCol") lastColumnShading ??= await shading(styles, conditional);
         const band = ["band1Horz", "band2Horz"].indexOf(type ?? "");
         if (band >= 0) bands[band] ??= await shading(styles, conditional);
+        const corner = ["nwCell", "neCell", "swCell", "seCell"].indexOf(type ?? "");
+        if (corner >= 0) corners[corner] ??= await shading(styles, conditional);
         const columnBand = ["band1Vert", "band2Vert"].indexOf(type ?? "");
         if (columnBand >= 0) columnBands[columnBand] ??= await shading(styles, conditional);
       }
@@ -254,9 +257,9 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       if (defaultAlignment !== undefined) justifications[0] ??= defaultAlignment;
     }
     if (fill && styles) await fills.set(BigInt(table.first), await shadingFill(styles, fill));
-    if ((strike !== undefined || firstRowStrike !== undefined || italic !== undefined || firstRowItalic !== undefined || justifications.length || beforeSpacing.length || afterSpacings.length || underline || firstRowUnderline || font || firstRowFont || size || firstRowSize || color || firstRowColor || bold !== undefined || firstRowBold !== undefined || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length) && styles) {
+    if ((strike !== undefined || firstRowStrike !== undefined || italic !== undefined || firstRowItalic !== undefined || justifications.length || beforeSpacing.length || afterSpacings.length || underline || firstRowUnderline || font || firstRowFont || size || firstRowSize || color || firstRowColor || bold !== undefined || firstRowBold !== undefined || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length || corners.length) && styles) {
       const rows = xml.elements(table.open + 1, table.end, ["tr"]);
-      const bandFills: bigint[] = [], columnFills: bigint[] = [];
+      const bandFills: bigint[] = [], columnFills: bigint[] = [], cornerFills: bigint[] = [];
       let index = 0, firstRowFill: bigint | undefined, firstColumnFill: bigint | undefined, lastColumnFill: bigint | undefined;
       for (let current = await rows.next(); !current.done;) {
         const row = current.value, next = await rows.next();
@@ -363,6 +366,19 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
               }
               current = next;
             }
+          }
+        }
+        if (corners.length) {
+          const cells = xml.elements(row.open + 1, row.end, ["tc"]);
+          let column = 0;
+          for (let current = await cells.next(); !current.done; column++) {
+            const cell = current.value, following = await cells.next();
+            const corner = docxTableCorner(!!(index === 0 ? firstRow : header), !!(index > 0 && next.done && lastRow), !!(column === 0 && firstColumn), !!(column > 0 && following.done && lastColumn));
+            if (corners[corner]) {
+              cornerFills[corner] ??= await shadingFill(styles, corners[corner]!);
+              await fills.set(BigInt(cell.first), cornerFills[corner]!);
+            }
+            current = following;
           }
         }
         index++; current = next;

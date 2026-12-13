@@ -2,7 +2,7 @@ import type { XmlElement } from "@poe-code/safe-fs/xml";
 import { docxTableIndent } from "./docx-table-indent.js";
 import { docxCellMargin } from "./docx-cell-lines.js";
 import { docxTableBorder, docxTableEdges, type DocxTableBorders } from "./docx-table-borders.js";
-import { docxHorizontalBand, docxTableLook, docxVerticalBand } from "./docx-table-bands.js";
+import { docxTableCorner, docxHorizontalBand, docxTableLook, docxVerticalBand } from "./docx-table-bands.js";
 import { docxTableParagraphProperty, docxTableParagraphRegions } from "./docx-table-paragraph-property.js";
 import { docxShading } from "./docx-shading.js";
 
@@ -44,6 +44,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     let underline: XmlElement | undefined, firstRowUnderline: XmlElement | undefined;
     let font: XmlElement | undefined, firstRowFont: XmlElement | undefined;
     let firstRowShading: XmlElement | undefined, lastRowShading: XmlElement | undefined, firstColumnShading: XmlElement | undefined, lastColumnShading: XmlElement | undefined, look = child(properties, "tblLook");
+    const corners: (XmlElement | undefined)[] = [];
     const bands: (XmlElement | undefined)[] = [], columnBands: (XmlElement | undefined)[] = [];
     const justifications: (string | undefined)[] = [], afterSpacings: (string | undefined)[] = [], beforeSpacing: (string | undefined)[] = [];
     let direction: XmlElement | undefined;
@@ -59,6 +60,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
         if (region >= 0 && justification) justifications[region] ??= attribute(justification, "val") ?? "";
         const band = ["band1Horz", "band2Horz"].indexOf(attribute(conditional, "type") ?? "");
         if (band >= 0) bands[band] ??= child(child(conditional, "tcPr"), "shd");
+        const corner = ["nwCell", "neCell", "swCell", "seCell"].indexOf(attribute(conditional, "type") ?? "");
+        if (corner >= 0) corners[corner] ??= child(child(conditional, "tcPr"), "shd");
         const columnBand = ["band1Vert", "band2Vert"].indexOf(attribute(conditional, "type") ?? "");
         if (columnBand >= 0) columnBands[columnBand] ??= child(child(conditional, "tcPr"), "shd");
       }
@@ -146,7 +149,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       paragraphAfterSpacings.push(cells.map((_, column) => docxTableParagraphProperty(afterSpacings, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       paragraphAlignments.push(cells.map((_, column) => docxTableParagraphProperty(justifications, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       return cells.map((_, column) => {
-        const shading = rowShading ?? (column === 0 && firstColumn ? firstColumnShading : undefined) ?? (column > 0 && column === cells.length - 1 && lastColumn ? lastColumnShading : undefined) ?? columnBands[docxVerticalBand(mask, column, column === cells.length - 1)] ?? bands[band];
+        const corner = docxTableCorner(selected, index > 0 && index === rows.length - 1 && lastRow, column === 0 && firstColumn, column > 0 && column === cells.length - 1 && lastColumn);
+        const shading = corners[corner] ?? rowShading ?? (column === 0 && firstColumn ? firstColumnShading : undefined) ?? (column > 0 && column === cells.length - 1 && lastColumn ? lastColumnShading : undefined) ?? columnBands[docxVerticalBand(mask, column, column === cells.length - 1)] ?? bands[band];
         return shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
           ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "cell") : fill;
       });

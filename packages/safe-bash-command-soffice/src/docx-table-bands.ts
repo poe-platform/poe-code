@@ -20,3 +20,9 @@ export function docxVerticalBand(look: number, cell: number, last: boolean): num
   if (look & 0x400 || (cell === 0 ? look & 0x80 : last && look & 0x100)) return -1;
   return (cell + (look & 0x80 ? 1 : 0)) % 2;
 }
+
+/** Corners require both edge masks; first edges win for a single row or cell. */
+export function docxTableCorner(firstRow: boolean, lastRow: boolean, firstColumn: boolean, lastColumn: boolean): number {
+  if (!firstRow && !lastRow || !firstColumn && !lastColumn) return -1;
+  return (firstRow ? 0 : 2) + (firstColumn ? 0 : 1);
+}

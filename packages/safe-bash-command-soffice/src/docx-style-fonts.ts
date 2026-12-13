@@ -53,7 +53,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     }
     return size;
   };
-  return (paragraph: XmlElement, run: XmlElement, tableBold?: boolean, tableColor?: XmlElement, tableSize?: string, tableItalic?: boolean, tableStrike?: boolean, tableUnderline?: XmlElement, automaticColor = "000000", tableDoubleStrike?: XmlElement, tableShadow?: boolean, tableSmallCaps?: boolean, tableOutline?: boolean, tableVerticalAlign?: XmlElement, tableCaps?: boolean, tableSpacing?: XmlElement, tableScale?: XmlElement, tableHighlight?: XmlElement, tableHidden?: boolean, tableImprint?: boolean, tableEmboss?: boolean) => {
+  return (paragraph: XmlElement, run: XmlElement, tableBold?: boolean, tableColor?: XmlElement, tableSize?: string, tableItalic?: boolean, tableStrike?: boolean, tableUnderline?: XmlElement, automaticColor = "000000", tableDoubleStrike?: XmlElement, tableShadow?: boolean, tableSmallCaps?: boolean, tableOutline?: boolean, tableVerticalAlign?: XmlElement, tableCaps?: boolean, tableSpacing?: XmlElement, tableScale?: XmlElement, tableHighlight?: XmlElement, tableHidden?: boolean, tableImprint?: boolean, tableEmboss?: boolean, tableShading?: XmlElement) => {
     const paragraphStyle = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
     const properties = child(run, "rPr");
     const characterStyle = definitions.get(attribute(child(properties, "rStyle"), "val") ?? "");
@@ -96,7 +96,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     const sizeCs = complexSize ? docxRunSize(attribute(complexSize, "val") ?? "") : undefined;
     const color = pdf ? child(properties, "color") ?? inheritedProperty(characterStyle, "color") ?? inheritedProperty(paragraphStyle, "color") ?? tableColor ?? child(defaults, "color") : undefined;
     const border = pdf ? child(properties, "bdr") ?? inheritedProperty(characterStyle, "bdr") ?? inheritedProperty(paragraphStyle, "bdr") ?? child(defaults, "bdr") : undefined;
-    const shading = pdf ? child(properties, "shd") ?? inheritedProperty(characterStyle, "shd") ?? inheritedProperty(paragraphStyle, "shd") ?? child(defaults, "shd") : undefined;
+    const shading = pdf ? child(properties, "shd") ?? inheritedProperty(characterStyle, "shd") ?? inheritedProperty(paragraphStyle, "shd") ?? tableShading ?? child(defaults, "shd") : undefined;
     const shadingKind = attribute(shading, "val") ?? "clear";
     const shadingColor = attribute(shading, shadingKind === "solid" ? "color" : "fill") ?? "auto";
     const background = shading && ["clear", "solid"].includes(shadingKind) && !(shadingKind === "clear" && shadingColor === "auto") ? docxRunColor(shadingColor, false) : undefined;

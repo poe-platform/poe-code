@@ -313,3 +313,15 @@ it.each(["stored-path", "stored-clips"])("encodes the actual %s descriptor kind 
   expect((await readStoredRecord(storage, position)).value).toEqual(value);
   expect((await storedRecordMatches(storage, position, ["kind"], kind)).matched).toBe(true);
 });
+
+it("captures numeric vectors without a generator dispatch per element", async () => {
+  const storage = backing(4096), input = Array.from({ length: 128 }, (_, i) => [i, -i, i / 3]);
+  const prototype = Object.getPrototypeOf(Object.getPrototypeOf((function* () {})())) as Generator;
+  const next = prototype.next;
+  let resumes = 0, position: number;
+  prototype.next = function (...args) { resumes++; return next.apply(this, args); };
+  try { position = await writeStoredRecord(storage, input); }
+  finally { prototype.next = next; }
+  expect((await readStoredRecord(storage, position!)).value).toEqual(input);
+  expect(resumes).toBeLessThan(16);
+});

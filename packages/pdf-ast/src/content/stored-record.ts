@@ -42,17 +42,10 @@ function* encode(value: unknown, storage: PdfPixelStorage, bytes = new Uint8Arra
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let used = 0, key = "";
   const ancestors = new WeakSet<object>();
-  function* children(value: object): Generator<{ value: unknown; key: string }> {
-    if (Array.isArray(value)) {
-      for (const item of value) yield { value: item, key: "" };
-    } else for (const name in value) {
-      if (!Object.hasOwn(value, name)) continue;
-      const item = (value as Record<string, unknown>)[name];
-      if (name !== "storage" && (item === undefined || typeof item === "function" || typeof item === "symbol")) continue;
-      yield { value: item, key: name };
-    }
+  function* keys(value: object): Generator<string> {
+    for (const name in value) if (Object.hasOwn(value, name)) yield name;
   }
-  const frames: { value: object; children: Generator<{ value: unknown; key: string }>; pending?: { value: unknown; key: string } | undefined }[] = [];
+  const frames: { value: object; array: boolean; children: Iterator<unknown>; key?: string | undefined; pending?: unknown }[] = [];
   try {
     for (;;) {
       if (used + 9 > bytes.length) { yield bytes.subarray(0, used); used = 0; }
@@ -92,21 +85,26 @@ function* encode(value: unknown, storage: PdfPixelStorage, bytes = new Uint8Arra
         ancestors.add(value);
         bytes[used++] = Array.isArray(value) ? Tag.Array : Tag.Object;
         if (Array.isArray(value)) { view.setFloat64(used, value.length, true); used += 8; }
-        frames.push({ value, children: children(value) });
+        const array = Array.isArray(value);
+        frames.push({ value, array, children: Array.isArray(value) ? value[Symbol.iterator]() : keys(value) });
       } else throw new TypeError("Unsupported capture value");
       for (;;) {
         const frame = frames[frames.length - 1];
         if (!frame) { if (used) yield bytes.subarray(0, used); return; }
-        if (frame.pending) {
-          value = frame.pending.value; key = frame.pending.key; frame.pending = undefined; break;
+        if (frame.key !== undefined) {
+          value = frame.pending; key = frame.key; frame.key = undefined; frame.pending = undefined; break;
         }
         const step = frame.children.next();
         if (!step.done) {
-          if (Array.isArray(frame.value)) { value = step.value.value; key = ""; }
-          else { frame.pending = step.value; value = step.value.key; key = ""; }
+          if (frame.array) { value = step.value; key = ""; }
+          else {
+            const name = step.value as string, item = (frame.value as Record<string, unknown>)[name];
+            if (name !== "storage" && (item === undefined || typeof item === "function" || typeof item === "symbol")) continue;
+            frame.key = name; frame.pending = item; value = name; key = "";
+          }
           break;
         }
-        if (!Array.isArray(frame.value)) {
+        if (!frame.array) {
           if (used === bytes.length) { yield bytes; used = 0; }
           bytes[used++] = Tag.End;
         }
@@ -114,7 +112,7 @@ function* encode(value: unknown, storage: PdfPixelStorage, bytes = new Uint8Arra
       }
     }
   } finally {
-    while (frames.length) frames.pop()!.children.return(undefined);
+    while (frames.length) frames.pop()!.children.return?.();
   }
 }
 

@@ -3,8 +3,42 @@ import { DocumentSession } from "./document-session.js";
 import { archiveSettings } from "./archive.js";
 import { readDocumentArchive } from "./admission.js";
 import { publishDocumentArchive } from "./publication.js";
-import { DocumentBudget } from "./budget.js";
+import { DocumentBudget, documentXmlCache } from "./budget.js";
 import { textContext, textFixture } from "../tests/fixtures/text.js";
+import { parseDocumentXml, type DocumentXml } from "./package-xml.js";
+
+it("discards obsolete generations and fragments while retaining baseline and current parses", async () => {
+  const input = await textFixture('<w:p><w:r><w:t>First</w:t></w:r></w:p>');
+  const budget = new DocumentBudget({}, textContext.signal);
+  const session = await DocumentSession.open(input, { ...textContext, budget, encoding: { order: "input", compression: "store" } });
+  const cache = budget[documentXmlCache];
+  const baseline = [...cache.entries!.values()].flat();
+  const original = session.baseline.members.find(member => member.name === "word/document.xml")!;
+  let previous: DocumentXml | undefined;
+  for (const text of ["Second", "Third", "Fourth"]) {
+    const fragment = new TextEncoder().encode(`<root>${text}</root>`);
+    (cache.staged ??= new WeakSet()).add(fragment);
+    const temporary = parseDocumentXml(fragment, {}, budget.lower({}));
+    await session.stage({ ...session.baseline, members: session.baseline.members.map(member => member === original
+      ? { ...member, bytes: new TextEncoder().encode(new TextDecoder().decode(member.bytes).replace("First", text)) } : member) });
+    const reserved = budget.usage.retainedBytes;
+    const current = await session.snapshot();
+    const entries = [...cache.entries!.values()].flat();
+    expect(entries.map(entry => entry.document)).not.toContain(temporary);
+    if (previous) expect(entries.map(entry => entry.document)).not.toContain(previous);
+    for (const entry of baseline) expect(entries).toContain(entry);
+    expect(entries).toHaveLength(baseline.length + 1);
+    expect(budget.usage.retainedBytes).toBeGreaterThanOrEqual(reserved);
+    const bytes = current.members.find(member => member.name === original.name)!.bytes;
+    previous = parseDocumentXml(bytes, {}, budget.lower({}));
+    expect(entries.some(entry => entry.document === previous)).toBe(true);
+    expect(parseDocumentXml(new Uint8Array(bytes), {}, budget)).toBe(previous);
+    expect(() => parseDocumentXml(bytes, { maxDepth: 1 }, budget)).toThrow("limit");
+  }
+  await session.stage(session.baseline);
+  await session.snapshot();
+  expect([...cache.entries!.values()].flat()).toEqual(baseline);
+});
 
 it("keeps ordered edits unpublished and decompresses the source only once", async () => {
   const input = await textFixture('<w:p><w:r><w:t>First</w:t></w:r></w:p>');

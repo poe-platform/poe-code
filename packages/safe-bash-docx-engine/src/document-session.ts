@@ -88,6 +88,16 @@ export class DocumentSession {
       const retained = new Set(this.#archive.members.map(member => member.bytes));
       this.#parsed = new Map([...this.#parsed].filter(([bytes]) => retained.has(bytes)));
       this.#admitted = await admitDocumentArchive(this.#archive, this.#settings, 0, this.#parsed);
+      // A session needs its baseline and current trees, not every intervening
+      // edit or validation fragment. Reservations remain conservative: dropping
+      // cache ownership does not refund work, nodes or retained-byte charges.
+      const roots = new Set([...this.baseline[admittedXml]!.values(), ...this.#parsed.values()]);
+      const entries = this.#settings.budget[documentXmlCache].entries!;
+      for (const [key, bucket] of entries) {
+        const current = bucket.filter(entry => roots.has(entry.document.root));
+        if (current.length) entries.set(key, current);
+        else entries.delete(key);
+      }
     }
     return this.#admitted;
   }

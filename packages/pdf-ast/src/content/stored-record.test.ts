@@ -305,3 +305,11 @@ it("does not resume a child iterator twice for every object field", async () => 
   expect((await readStoredRecord(storage, at)).value).toEqual(value);
   expect(calls).toBeLessThan(150);
 });
+
+it.each(["stored-path", "stored-clips"])("encodes the actual %s descriptor kind as one bounded tag", async kind => {
+  // Header (16), object start/end (2), known key (1), known value (1).
+  const storage = backing(20), value = { kind };
+  const position = await writeStoredRecord(storage, value);
+  expect((await readStoredRecord(storage, position)).value).toEqual(value);
+  expect((await storedRecordMatches(storage, position, ["kind"], kind)).matched).toBe(true);
+});

@@ -42,7 +42,9 @@ for (const route of ['command', 'sync']) {
     assert.equal(top.fontSize, 11);
     assert.equal(top.baselineY, frame.y + frame.height - 10.3 - 0.5);
     assert.equal(bottom.fontSize, 11);
-    assert.equal(bottom.baselineY, frame.y + 14.2);
+    // TableGrid supplies single spacing and zero paragraph-after spacing:
+    // the 12.65pt line leaves 2.35pt below its 10.3pt baseline.
+    assert.equal(bottom.baselineY, frame.y + 12.65 - 10.3);
   });
   for (const height of [72, undefined, 12]) for (const padding of [false, true]) for (const multiple of [false, true])
   it(`positions cell content without resizing rows (${route}, height=${height}, padding=${padding}, multiple=${multiple})`, async () => {

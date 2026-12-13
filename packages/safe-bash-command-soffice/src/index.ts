@@ -590,7 +590,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const cellVerticals = tableRows.map((row, rowIndex) => row.children.filter(child => child.localName === "tc").map((cell, cellIndex) => {
         const vertical: DocxCellVertical = {top: resolvedTable?.top ?? 0, bottom: resolvedTable?.bottom ?? 0, left: resolvedTable?.left ?? 5.4, right: resolvedTable?.right ?? 5.4};
         const alignment = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "vAlign");
-        const value = alignment && attribute(alignment, "val");
+        const value = alignment ? attribute(alignment, "val") : resolvedTable?.cellAlignments[rowIndex]?.[cellIndex];
         if (value === "center" || value === "bottom") vertical.alignment = value;
         const margins = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "tcMar");
         for (const edge of margins?.children ?? []) {

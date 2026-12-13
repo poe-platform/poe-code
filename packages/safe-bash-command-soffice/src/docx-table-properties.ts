@@ -64,6 +64,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     let wholeJustification: string | undefined, wholeLeftIndent: string | undefined;
     const justifications: (string | undefined)[] = [], afterSpacings: (string | undefined)[] = [], beforeSpacing: (string | undefined)[] = [];
     const leftIndents: (string | undefined)[] = [], firstLineIndents: (string | undefined)[] = [];
+    const verticals: (string | undefined)[] = [];
     const lines: (string | undefined)[] = [], lineRules: (string | undefined)[] = [];
     let direction: XmlElement | undefined;
     let style = definitions.get(attribute(child(child(table, "tblPr"), "tblStyle"), "val") ?? "") ?? fallback;
@@ -74,6 +75,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
         if (region >= 0) hangingIndents[region] ??= attribute(child(child(conditional, "pPr"), "ind"), "hanging");
         if (region >= 0) rightIndents[region] ??= attribute(child(child(conditional, "pPr"), "ind"), "end") ?? attribute(child(child(conditional, "pPr"), "ind"), "right");
         if (region >= 0) {
+          verticals[region] ??= attribute(child(child(conditional, "tcPr"), "vAlign"), "val");
           leftIndents[region] ??= attribute(child(child(conditional, "pPr"), "ind"), "left");
           firstLineIndents[region] ??= attribute(child(child(conditional, "pPr"), "ind"), "firstLine");
           const spacing = child(child(conditional, "pPr"), "spacing"), rule = attribute(spacing, "lineRule");
@@ -91,6 +93,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
         const columnBand = ["band1Vert", "band2Vert"].indexOf(attribute(conditional, "type") ?? "");
         if (columnBand >= 0) columnBands[columnBand] ??= child(child(conditional, "tcPr"), "shd");
       }
+      verticals[0] ??= attribute(child(child(style, "tcPr"), "vAlign"), "val");
       // Seed each style before parent inheritance; conditional properties inherit separately.
       wholeLeftIndent ??= attribute(child(child(style, "pPr"), "ind"), "left") ?? defaultLeftIndent;
       wholeFirstLineIndent ??= attribute(child(child(style, "pPr"), "ind"), "firstLine") ?? defaultFirstLineIndent;
@@ -177,6 +180,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const paragraphRightIndents: (string | undefined)[][] = [];
     const paragraphAlignments: (string | undefined)[][] = [], paragraphAfterSpacings: (string | undefined)[][] = [], paragraphBefore: (string | undefined)[][] = [];
     const paragraphLeftIndents: (string | undefined)[][] = [], paragraphFirstLineIndents: (string | undefined)[][] = [];
+    const cellAlignments: (string | undefined)[][] = [];
     const paragraphLineSpacing: (string | undefined)[][][] = [];
     const fills = rows.map((row, index) => {
       const header = child(child(row, "trPr"), "tblHeader");
@@ -195,6 +199,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       const band = docxHorizontalBand(mask, index, index === rows.length - 1, isHeader);
       const rowShading = index > 0 && index === rows.length - 1 && lastRow && lastRowShading ? lastRowShading : selected ? firstRowShading : undefined;
       const cells = row.children.filter(child => child.localName === "tc");
+      cellAlignments.push(cells.map((_, column) => docxTableParagraphProperty(verticals, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       paragraphFirstLineIndents.push(cells.map((_, column) => docxTableParagraphProperty(firstLineIndents, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       paragraphLeftIndents.push(cells.map((_, column) => docxTableParagraphProperty(leftIndents, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       paragraphHangingIndents.push(cells.map((_, column) => docxTableParagraphProperty(hangingIndents, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
@@ -216,7 +221,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     // Writer defaults the table border distance to 0.19 cm when no margin is authored.
     const halfBorder = border ? (docxTableBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"))?.width ?? 0) / 2 : 0;
     const offset = compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(docxCellMargin(attribute(margin, "w"), 190 * 72 / 2540), halfBorder) : halfBorder;
-    return {paragraphHangingIndents, paragraphRightIndents, strikes, italics, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), direction: attribute(direction, "val"), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
+    return {cellAlignments, paragraphHangingIndents, paragraphRightIndents, strikes, italics, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), direction: attribute(direction, "val"), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
       indent: alignment === "center" || alignment === "right" || alignment === "end" ? 0 : docxTableIndent(attribute(indentation, "w"), attribute(indentation, "type")) + offset};
   };
 }

@@ -1742,6 +1742,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     vertical[side] = docxCellMargin(await tableAttribute(edge, "w"), vertical[side]!);
                   }
               }
+              const inheritedAlignment = await tableProperties?.cellAlignments.get(BigInt(cell.first));
+              if (inheritedAlignment === 1n || inheritedAlignment === 2n) vertical.alignment = inheritedAlignment === 1n ? "center" : "bottom";
               let colSpan = 1;
               const inheritedFill = await tableProperties?.fills.get(BigInt(cell.first)) ?? await tableProperties?.fills.get(BigInt(row.first)) ?? await tableProperties?.fills.get(BigInt(block.first));
               let fill = inheritedFill ? (Number(inheritedFill) - 1).toString(16).padStart(6, "0") : undefined;
@@ -1756,6 +1758,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 for await (const property of xml.elements(properties.open + 1, properties.end, ["vAlign"], true)) {
                   const value = await tableAttribute(property, "val");
                   if (value === "center" || value === "bottom") vertical.alignment = value;
+                  else delete vertical.alignment;
                 }
                 for await (const property of xml.elements(properties.open + 1, properties.end, ["textDirection"], true)) {
                   const value = await tableAttribute(property, "val");

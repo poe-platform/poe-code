@@ -5,12 +5,15 @@ import { Budget } from "../budget.js";
 
 const throwingCursor = "{valueOf(){seen.push('throw');throw marker}}";
 
-const cursors = ["undefined", "null", "false", "true", "'2'", "[]", "[2]", "{}", "Infinity", "-Infinity", "NaN", "-0", "1.7",
-  "{valueOf(){seen.push('value');return 2}}",
-  "{valueOf(){seen.push('value');return {}},toString(){seen.push('string');return '2'}}",
-  "Object.create({valueOf(){seen.push('inherited');return 2}})",
-  "{async valueOf(){seen.push('async');return 2},toString(){seen.push('string');return '2'}}",
-  throwingCursor];
+// Stored types recorded with Node.js 26.15.0; assignment never coerces the cursor.
+const cursors = [["undefined", "undefined"], ["null", "object"], ["false", "boolean"], ["true", "boolean"],
+  ["'2'", "string"], ["[]", "object"], ["[2]", "object"], ["{}", "object"], ["Infinity", "number"],
+  ["-Infinity", "number"], ["NaN", "number"], ["-0", "number"], ["1.7", "number"],
+  ["{valueOf(){seen.push('value');return 2}}", "object"],
+  ["{valueOf(){seen.push('value');return {}},toString(){seen.push('string');return '2'}}", "object"],
+  ["Object.create({valueOf(){seen.push('inherited');return 2}})", "object"],
+  ["{async valueOf(){seen.push('async');return 2},toString(){seen.push('string');return '2'}}", "object"],
+  [throwingCursor, "object"]] as const;
 
 async function matchesNative(source: string) {
   const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
@@ -18,14 +21,16 @@ async function matchesNative(source: string) {
 }
 
 describe("RegExp lastIndex storage", () => {
-  it.each(cursors)("stores %s without coercion", async cursor => {
-    await matchesNative(`const seen=[];const marker={id:1};const cursor=${cursor};const regex=/a/g;
+  it.each(cursors)("stores %s without coercion", async (cursor, storedType) => {
+    const source = `const seen=[];const marker={id:1};const cursor=${cursor};const regex=/a/g;
       try{regex.lastIndex=cursor;return [typeof regex.lastIndex,Object.is(regex.lastIndex,cursor),seen]}
-      catch(error){return [error===marker,error.name,seen]}`);
+      catch(error){return [error===marker,error.name,seen]}`;
+    expect(await run(source)).toMatchObject({ ok: true, returnValue: [storedType, true, []] });
   });
 
   it("clones without coercing the original cursor", async () => {
-    await matchesNative("const seen=[];const cursor={valueOf(){seen.push('cursor');throw 'coerced'}};const regex=/a/g;regex.lastIndex=cursor;const copy=new RegExp(regex);return [RegExp(regex)===regex,copy.lastIndex,regex.lastIndex===cursor,seen]");
+    const source = "const seen=[];const cursor={valueOf(){seen.push('cursor');throw 'coerced'}};const regex=/a/g;regex.lastIndex=cursor;const copy=new RegExp(regex);return [RegExp(regex)===regex,copy.lastIndex,regex.lastIndex===cursor,seen]";
+    expect(await run(source)).toMatchObject({ ok: true, returnValue: [true, 0, true, []] });
   });
 });
 
@@ -34,7 +39,7 @@ for (const flags of ["", "g"]) {
     : ["exec", "test", "match", "search", "replace", "split"];
   describe.each(methods)(`RegExp /a/${flags} cursor during %s`, method => {
     const resetsCursor = flags === "g" && ["match", "replace", "replaceAll"].includes(method);
-    it.each(resetsCursor ? ["-0", throwingCursor] : cursors)("coerces %s at the native observation point", async cursor => {
+    it.each(resetsCursor ? ["-0", throwingCursor] : cursors.map(([cursor]) => cursor))("coerces %s at the native observation point", async cursor => {
       const operation = method === "exec" || method === "test" ? `regex.${method}('aba')`
         : method === "matchAll" ? "Array.from('aba'.matchAll(regex)).map(match=>[Array.from(match),match.index])"
         : `'aba'.${method}(regex${method === "replace" || method === "replaceAll" ? ",'X'" : ""})`;
@@ -57,11 +62,13 @@ for (const flags of ["", "g"]) {
 
 describe("RegExp cursor coercion order", () => {
   it("converts the input before reading the cursor", async () => {
-    await matchesNative("const seen=[];const regex=/a/g;regex.lastIndex={valueOf(){seen.push('old');return 2}};const result=regex.exec({toString(){seen.push('input');regex.lastIndex={valueOf(){seen.push('new');return 0}};return 'aba'}});return [result.index,regex.lastIndex,seen]");
+    const source = "const seen=[];const regex=/a/g;regex.lastIndex={valueOf(){seen.push('old');return 2}};const result=regex.exec({toString(){seen.push('input');regex.lastIndex={valueOf(){seen.push('new');return 0}};return 'aba'}});return [result.index,regex.lastIndex,seen]";
+    expect(await run(source)).toMatchObject({ ok: true, returnValue: [0, 1, ["input", "new"]] });
   });
 
   it("uses the converted cursor even when its hook changes lastIndex", async () => {
-    await matchesNative("const regex=/a/g;regex.lastIndex={valueOf(){regex.lastIndex=0;return 2}};const result=regex.exec('aba');return [result.index,regex.lastIndex]");
+    const source = "const regex=/a/g;regex.lastIndex={valueOf(){regex.lastIndex=0;return 2}};const result=regex.exec('aba');return [result.index,regex.lastIndex]";
+    expect(await run(source)).toMatchObject({ ok: true, returnValue: [2, 3] });
   });
 });
 

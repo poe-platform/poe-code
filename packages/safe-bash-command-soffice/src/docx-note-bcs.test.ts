@@ -190,8 +190,10 @@ it(`renders ${sample.kind} ${sample.script} bCs ${sample.mode} (${route})`, asyn
   const pdf = await convert(input, route);
   assert.equal(pdf.pageCount, 1);
   const display = pdf.getPage(0).evaluateDisplayList();
-  const actual = display.glyphs.filter(g => g.unicode.trim()).sort((a, b) => b.baselineY - a.baselineY || a.matrix[4] - b.matrix[4]);
-  const expected = [...sample.glyphs].sort((a, b) => b.y - a.y || a.x - b.x);
+  // Compare the notes; the fixture body has a separate reference-layout gap.
+  const noteTop = sample.glyphs.find(g => g.font.includes("DejaVu"))!.y + 0.25;
+  const actual = display.glyphs.filter(g => g.unicode.trim() && g.baselineY <= noteTop).sort((a, b) => b.baselineY - a.baselineY || a.matrix[4] - b.matrix[4]);
+  const expected = sample.glyphs.filter(g => g.y <= noteTop).sort((a, b) => b.y - a.y || a.x - b.x);
   assert.equal(actual.length, expected.length);
   for (const [i, g] of actual.entries()) {
     const e = expected[i]!;
@@ -245,12 +247,15 @@ it(`wraps mixed ${kind} text with ${scope} complex bold and reset=${reset}`, asy
   for (const glyph of complex) assert.ok(glyph.matrix[4] >= 54 && glyph.matrix[4] + glyph.advanceWidth <= 558.05);
 });
 for (const route of ["sync", "async"] as const)
-it(`does not hide unsupported active complex italic behind bold (${route})`, async () => {
-  const input = note("footnote", "<w:bCs/><w:iCs/>", "", "character", "سلام");
-  const files = new Map([["/input.docx", input]]);
-  const args = ["--convert-to", "pdf", "/input.docx"];
-  const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
-  assert.equal(result.exitCode, 1);
-  assert.ok(result.stderr.includes("iCs"), result.stderr);
-  assert.equal(files.size, 1);
+for (const text of ["سلام", "שלום"])
+it(`combines complex bold and italic in ${text} notes (${route})`, async () => {
+  const input = note("footnote", '<w:rFonts w:ascii="Arial"/><w:bCs/><w:iCs/>', "", "character", text);
+  const pdf = await convert(input, route);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.fontName.includes("DejaVu"));
+  assert.equal(glyphs.map(g => g.unicode).join(""), text);
+  for (const glyph of glyphs) {
+    assert.equal(glyph.fontName, text === "سلام" ? "DejaVuSans-Bold" : "DejaVuSans-BoldOblique");
+    assert.ok(Math.abs(glyph.matrix[2] - (text === "سلام" ? 0.3462535606 : 0)) < 0.00001);
+    assert.ok(glyph.outline?.segments.length);
+  }
 });

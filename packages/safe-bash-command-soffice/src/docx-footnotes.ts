@@ -1,3 +1,4 @@
+import { isComplexScript } from "./docx-bidi.js";
 import { isDocxSimpleScript } from "./docx-pdf-font.js";
 import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import { docxCircleFont } from "./docx-circle-font.js";
@@ -154,6 +155,8 @@ export function validateNoteComplexProperty(text: string, kind: "footnote" | "en
   if (property === "szCs") return;
   for (const char of text) {
     const cp = char.codePointAt(0)!;
+    // Reuse the same Hebrew/Arabic admission as the body and story shaper.
+    if (property === "iCs" && isComplexScript(cp)) continue;
     if (cp >= 0x590 && !isDocxSimpleScript(cp) && !(property === "bCs" && cp < 0x700))
       throw new Error(`Unsupported DOCX ${kind} content: ${property}`);
   }

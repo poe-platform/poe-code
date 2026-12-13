@@ -1,14 +1,13 @@
 import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-output";
-import { mkdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { monochromePixel } from "./monochrome.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { PdfError, PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, PdfStagingStorage, renderRetainedPageToSvg, renderRetainedPagePixels, getDisplayListCropBox,
   encodeRetainedPng, encodeRetainedTiff, encodeJpegChunks, encodePortableBitmapChunks, type PdfOutputEntry } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
-import { FsError, isFsError } from "safe-bash-contracts/errors";
+import { isErrnoCode } from "safe-bash-contracts/errors";
 import { readBytes, writeBytes, type ByteSink } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
-import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { PdftoppmPlan } from "./parse.js";
 
@@ -131,10 +130,23 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
     for await (const entry of outputs.entries()) {
       if (toStdout) for await (const bytes of entry.contents()) await writeBytes(stdout, bytes, signal);
       else try { await publish(context, resolvePath(context.cwd, entry.name), entry.contents(), signal); }
-      catch (error) { signal.throwIfAborted(); if (!(error instanceof Error) || !("code" in error)) throw error; const failure = publicationError?.(entry.name) ?? { exitCode: 1, stderr: `Could not write image to ${entry.name}; exiting\n` }; await writeBytes(context.stderr, encoder.encode(failure.stderr), signal); return { exitCode: failure.exitCode }; }
+      catch (error) {
+        signal.throwIfAborted();
+        if (!(error instanceof Error) || !("code" in error) || !isErrnoCode(error.code)
+          || error.code === "ENOSPC" || error.code === "ECANCELED" || error.code === "EINTR") throw error;
+        const failure = publicationError?.(entry.name) ?? { exitCode: 1, stderr: `Could not write image to ${entry.name}; exiting\n` };
+        await writeBytes(context.stderr, encoder.encode(failure.stderr), signal);
+        return { exitCode: failure.exitCode };
+      }
     }
     return { exitCode: 0 };
-  } catch (error) { failed = true; throw error; }
+  } catch (error) {
+    failed = true;
+    signal.throwIfAborted();
+    if (!(error instanceof Error) || !("code" in error) || !isErrnoCode(error.code)
+      || error.code === "ECANCELED" || error.code === "EINTR") throw error;
+    return await diagnostic(`I/O Error: ${error.code}: ${error.message}\n`, 1);
+  }
   finally { const results = await Promise.allSettled([outputs?.close(), document?.close(), source?.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
 }
 

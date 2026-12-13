@@ -56,7 +56,10 @@ Configure `limits: { maxInputBytes: 16 * 1024 * 1024 }` to bound command input. 
 
 Raster output uses retained PDF reads, fixed-size pixel windows and caller-backed
 staging in `TMPDIR` (default `/tmp`). All pages finish rendering before output
-publication, and each file is published atomically. Use an external filesystem
+publication, and each file is published atomically. Filesystem quota exhaustion
+returns exit code `1` with an `I/O Error: ENOSPC` diagnostic; `-q` suppresses it.
+Caller storage limits remain in force, and failed output publication preserves
+an existing destination. Use an external filesystem
 backend for large documents. Decoded image pixels and resampling levels use a
 single lazy page cache per rendered page, bounded by SafeFS
 `defaultStorageCacheBytes`, with caller-backed spill storage. Its resident page

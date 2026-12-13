@@ -317,6 +317,61 @@ function decodeSmall(bytes: Uint8Array, view: DataView, storage: PdfPixelStorage
   return value;
 }
 
+/** Match a resident record without materializing skipped strings or containers.
+ * The same page/depth bounds as small decoding keep the scan synchronous. */
+function matchSmall(bytes: Uint8Array, view: DataView, path: readonly string[], expected: string): boolean | undefined {
+  let offset = 0;
+  function take(count: number): number {
+    if (count > bytes.length - offset) throw new Error("Invalid capture field length");
+    const at = offset; offset += count; return at;
+  }
+  function size(tag: number): number {
+    const length = view.getFloat64(take(8), true);
+    if (!Number.isSafeInteger(length) || length < 0 || length > bytes.length - offset ||
+      (tag === Tag.String && length * 2 > bytes.length - offset)) throw new Error("Invalid capture field length");
+    return length;
+  }
+  function stringEquals(tag: number, expected: string | undefined): boolean {
+    if (tag !== Tag.String) {
+      const value = strings[tag - Tag.KnownString];
+      if (value === undefined) throw new Error("Invalid capture key");
+      return value === expected;
+    }
+    const length = size(tag), at = take(length * 2);
+    if (length !== expected?.length) return false;
+    for (let i = 0; i < length; i++) if (view.getUint16(at + i * 2, true) !== expected.charCodeAt(i)) return false;
+    return true;
+  }
+  function visit(depth: number, selected: number): boolean | undefined {
+    if (depth > 32) return undefined;
+    const tag = bytes[take(1)]!;
+    if (tag === Tag.String || strings[tag - Tag.KnownString] !== undefined)
+      return stringEquals(tag, selected === path.length ? expected : undefined);
+    if (tag === Tag.Object) {
+      let matched = false;
+      for (;;) {
+        const field = bytes[take(1)]!;
+        if (field === Tag.End) return matched;
+        const key = stringEquals(field, selected >= 0 ? path[selected] : undefined);
+        const child = visit(depth + 1, key ? selected + 1 : -1);
+        if (child === undefined) return undefined;
+        if (key) matched = child;
+      }
+    }
+    if (tag === Tag.Array) {
+      const count = size(tag);
+      for (let i = 0; i < count; i++) if (visit(depth + 1, -1) === undefined) return undefined;
+    } else if (tag === Tag.Bytes) take(size(tag));
+    else if (tag === Tag.Number || tag === Tag.Integer) take(tag === Tag.Number ? 8 : 4);
+    else if (tag !== Tag.Null && tag !== Tag.False && tag !== Tag.True && tag !== Tag.Storage && tag !== Tag.Zero && tag !== Tag.One)
+      throw new Error("Invalid capture tag");
+    return false;
+  }
+  const matched = visit(0, 0);
+  if (matched !== undefined && offset !== bytes.length) throw new Error("Trailing capture bytes");
+  return matched;
+}
+
 class RecordReader {
   private bytes: Uint8Array = new Uint8Array();
   private view!: DataView;
@@ -453,6 +508,13 @@ class RecordReader {
   }
 
   async matches(path: readonly string[], expected: string, depth = 0): Promise<boolean> {
+    if (depth === 0 && this.length <= 4096) {
+      await this.refill(1);
+      const matched = matchSmall(this.bytes, this.view, path, expected);
+      if (matched !== undefined) { this.offset = this.bytes.length; return matched; }
+      this.offset = 0;
+      this.work = 0;
+    }
     const tag = (await this.take(1))[0];
     if (depth === path.length && tag === Tag.String) return this.stringEquals(expected);
     if (depth === path.length && strings[tag! - Tag.KnownString] !== undefined) return strings[tag! - Tag.KnownString] === expected;

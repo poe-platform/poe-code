@@ -361,8 +361,14 @@ export function docxBidiText<T extends Pick<Style, "rotation" | "combine" | "col
         ascents[row] = Math.max(ascents[row]!, docxParagraphAscent(glyph.size, false, false, undefined, glyph.font));
         heights[row] = Math.max(heights[row]!, docxFontHeight(glyph.size, false, false, undefined, glyph.font));
       }
-      // The empty second row of an unbroken word still reserves its font band.
-      if (split === glyphs.length) {ascents[1] = ascents[0]!; heights[1] = heights[0]!;}
+      // Writer initializes an empty second row at the portion's end, using
+      // that boundary's font at 50%, even when it belongs to the following run.
+      if (split === glyphs.length) {
+        const boundary = selected[runs[end - 1]!.end] ?? selected[runs[end - 1]!.end - 1]!;
+        const size = boundary.style?.combine ? boundary.size : boundary.size / 2;
+        ascents[1] = docxParagraphAscent(size, false, false, undefined, boundary.font);
+        heights[1] = docxFontHeight(size, false, false, undefined, boundary.font);
+      }
       const combineMetrics = {ascent: ascents[0]! + ascents[1]!, descent: heights[0]! + heights[1]! - ascents[0]! - ascents[1]!};
       for (const [j, glyph] of glyphs.entries()) {
         glyph.combineMetrics = combineMetrics;

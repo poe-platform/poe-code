@@ -106,9 +106,8 @@ export class DocxRunFonts {
       return node.children.every(isAscii);
     };
     const asciiOnly = isAscii(run);
-    const inherited = this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph)
-      ?? this.properties(tableFonts) ?? this.properties(this.defaults);
-    return this.font({...inherited,
+    const inherited = this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph);
+    return this.font({...this.properties(tableFonts) ?? (inherited ? undefined : this.properties(this.defaults)), ...inherited,
       ...this.inherit(runId ? this.styles.get(runId) ?? this.character : this.character),
       ...this.properties(run)}, asciiOnly);
   }

@@ -36,7 +36,7 @@ async function convert(input: Uint8Array, route: Route, failure?: string) {
 // Exact inputs and glyph positions recorded from LibreOffice WASM 24.8.8.0,
 // @matbee/libreoffice-converter 2.7.2 (b72a3d584bc28c5111afafcf25def7a24fb5fcb0).
 // Run each renderer's full matrix once, with focused checks for retained wrappers.
-for (const fixtures of ["docx-style-font-slots", "docx-run-font-slots"]) {
+for (const fixtures of ["docx-style-font-slots", "docx-run-font-slots", "docx-paragraph-table-font-slots"]) {
   const expected = JSON.parse(await readFile(new URL(`./fixtures/${fixtures}/expected.json`, import.meta.url), "utf8")) as Record<string, [string, string, number, number, number][]>;
   for (const route of ["command", "sync", "file", "async"] as const)
   for (const [name, reference] of Object.entries(expected)) {
@@ -103,7 +103,21 @@ for (const [name, paragraph, character, direct, text, family, failure] of [
   assert.ok(glyphs.every(glyph => glyph.fontName === family));
 });
 
-for (const fixture of ["docx-style-font-slots/paragraph-parent-hansi-only", "docx-run-font-slots/direct-table-hansi-only"])
+for (const route of ["command", "sync"] as const)
+for (const [selection, text, failure] of [
+  ['w:hAnsiTheme="unresolved"', "ASCII FONT 123", undefined],
+  ['w:hAnsi="Courier New"', "caf&#233;", "mixed ASCII and hAnsi families"],
+  ['w:hAnsiTheme="unresolved"', "caf&#233;", "unresolved Latin theme selection"]
+] as const) it(`validates only used paragraph slots over table ASCII: ${selection}, ${text} (${route})`, async () => {
+  const input = createStoredZipArchive({
+    "word/document.xml": encode(`<w:document ${ns}><w:body><w:tbl><w:tblPr><w:tblStyle w:val="T"/></w:tblPr><w:tblGrid><w:gridCol w:w="3600"/></w:tblGrid><w:tr><w:tc><w:p><w:pPr><w:pStyle w:val="P"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>`),
+    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="table" w:styleId="T"><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="P"><w:rPr><w:rFonts ${selection}/></w:rPr></w:style></w:styles>`)
+  });
+  const output = await convert(input, route, failure);
+  if (!failure) assert.ok(PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs.every(glyph => glyph.fontName === "LiberationSerif"));
+});
+
+for (const fixture of ["docx-style-font-slots/paragraph-parent-hansi-only", "docx-run-font-slots/direct-table-hansi-only", "docx-paragraph-table-font-slots/paragraph-table-hansi-only"])
 for (const route of ["command", "file"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps DOCX font slots bounded and atomic on ${failure} (${route}, ${fixture})`, async t => {

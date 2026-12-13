@@ -119,7 +119,7 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
   for await (const paragraph of xml.elements(0, xml.count, ["p"], true)) {
     const inherited = await inherit(await lookup(xml, paragraph, "pStyle") ?? paragraphStyle);
     const paragraphProperties = {...defaults, ...inherited};
-    if (!inherited.western && tableFonts && styles) {
+    if (tableFonts && styles) {
       const selection: Western = {};
       for (const [slot, name] of (["ascii", "hAnsi"] as const).entries()) {
         const position = await tableFonts.get(BigInt(paragraph.first * 2 + slot));
@@ -129,7 +129,7 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
           break;
         }
       }
-      if (selection.ascii || selection.hAnsi) paragraphProperties.western = selection;
+      if (selection.ascii || selection.hAnsi) paragraphProperties.western = {...selection, ...inherited.western};
     }
     const asciiOnly = await isAscii(paragraph);
     const paragraphSelection = paragraphProperties.western;

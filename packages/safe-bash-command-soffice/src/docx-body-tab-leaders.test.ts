@@ -11,8 +11,8 @@ const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/mai
 const tab = (position = 2880, alignment = "left", leader = "hyphen") => `<w:tab w:val="${alignment}" w:pos="${position}" w:leader="${leader}"/>`;
 const run = (text: string, font = "Arial", size = 12) => `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="${size * 2}"/></w:rPr><w:t>${text.split("\t").join("</w:t><w:tab/><w:t>")}</w:t></w:r>`;
 const paragraph = (runs: string, stops = "", style = "") => `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}<w:tabs>${stops}</w:tabs><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>${runs}</w:p>`;
-const document = (body: string, styles = "") => createStoredZipArchive({
-  "word/document.xml": encode(`<w:document ${ns}><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
+const document = (body: string, styles = "", margin = 90) => createStoredZipArchive({
+  "word/document.xml": encode(`<w:document ${ns}><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="${margin * 20}" w:right="1800" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
   "word/styles.xml": encode(`<w:styles ${ns}>${styles}</w:styles>`)
 });
 const routes = ["sync", "async", "file", "command"] as const;
@@ -39,13 +39,12 @@ async function convert(input: Uint8Array, route: typeof routes[number]) {
 const near = (actual: number, expected: number, tolerance = 0.011) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
 
 // Recorded Matbee LibreOffice WASM 2.7.2 controls: 12pt, 144pt stop,
-// 90pt left margin, Alpha<TAB>Beta. Courier-right dot's existing rounding
-// boundary is separate; its current ten dots must not change here.
+// 90pt left margin, Alpha<TAB>Beta.
 for (const route of routes) for (const [font, alignment, count, dotCount, underscoreCount, beta, y] of [
   ["Arial", "left", 28, 33, 18, 234, 708.75],
   ["Arial", "right", 22, 26, 14, 209.316, 708.75],
   ["Courier New", "left", 15, 15, 16, 234, 710],
-  ["Courier New", "right", 11, 10, 12, 205.2, 710]
+  ["Courier New", "right", 11, 11, 12, 205.2, 710]
 ] as const) it(`fills ${font} ${alignment} body tabs with supported leaders and preserves none/dot controls (${route})`, async () => {
   const plain = await convert(document(paragraph(run("Alpha\tBeta", font), tab(2880, alignment, "none"))), route);
   for (const [leader, character, expected] of [["hyphen", "-", count], ["middleDot", "·", count], ["dot", ".", dotCount], ["underscore", "_", underscoreCount], ["heavy", "_", underscoreCount]] as const) {
@@ -67,6 +66,33 @@ for (const route of routes) for (const [font, alignment, count, dotCount, unders
     assert.ok(gapEnd - last.matrix[4] - last.advanceWidth < last.advanceWidth + 0.011);
     if (leader === "middleDot" || character === "_") for (let index = 1; index < fill.length; index++)
       near(fill[index]!.matrix[4] - fill[index - 1]!.matrix[4], (gapEnd - gapStart) / expected);
+  }
+});
+
+// Recorded Courier controls from Matbee LibreOffice WASM 2.7.2, including
+// one-twip neighbors of exact fills and translations of the same tab span.
+for (const route of routes) for (const [size, alignment, stop, expected] of [
+  [12, "left", 143.95, 14], [12, "left", 144, 15], [12, "left", 144.05, 15], [12, "left", 151.2, 16],
+  [12, "right", 143.95, 10], [12, "right", 144, 11], [12, "right", 144.05, 11], [12, "right", 151.2, 12],
+  [24, "left", 143.95, 4], [24, "left", 144, 5], [24, "left", 144.05, 5], [24, "left", 151.2, 5],
+  [24, "right", 143.95, 0], [24, "right", 144, 1], [24, "right", 144.05, 1], [24, "right", 151.2, 1]
+] as const) it(`preserves integral dotted fills at ${size}pt ${alignment} ${stop}pt (${route})`, async () => {
+  for (const margin of [0, 72, 90, 108, 126]) {
+    const input = (leader: string) => document(paragraph(run("Alpha\tBeta", "Courier New", size), tab(Math.round(stop * 20), alignment, leader)), "", margin);
+    const plain = await convert(input("none"), route), glyphs = await convert(input("dot"), route);
+    const dots = glyphs.filter(g => g.unicode === "."), words = glyphs.filter(g => g.unicode !== ".");
+    assert.equal(dots.length, expected, `margin ${margin}`);
+    const appearance = (items: typeof glyphs) => items.map(g => [g.unicode, g.matrix, g.fontName, g.fontSize, g.color, g.baselineY]);
+    assert.deepEqual(appearance(words), appearance(plain));
+    near(words[0]!.matrix[4], margin);
+    near(words[5]!.matrix[4], margin + stop - (alignment === "right" ? size * 2.4 : 0));
+    for (const [index, dot] of dots.entries()) {
+      near(dot.matrix[4], margin + size * 3 + index * size * 0.6);
+      assert.equal(dot.fontSize, size);
+      assert.equal(dot.fontName, "LiberationMono");
+      assert.equal(dot.baselineY, words[0]!.baselineY);
+      assert.ok(dot.matrix[4] + dot.advanceWidth <= words[5]!.matrix[4] + 0.011);
+    }
   }
 });
 
@@ -127,7 +153,7 @@ for (const route of routes) for (const [leader, character] of [["hyphen", "-"], 
   }
 });
 
-for (const leader of ["hyphen", "middleDot", "underscore", "heavy"] as const) for (const failure of ["none", "input limit", "output limit", "storage", "cancel publication", "too many stops"] as const) it(`keeps ${leader} conversion bounded and atomic on ${failure}`, async t => {
+for (const leader of ["dot", "hyphen", "middleDot", "underscore", "heavy"] as const) for (const failure of ["none", "input limit", "output limit", "storage", "cancel publication", "too many stops"] as const) it(`keeps ${leader} conversion bounded and atomic on ${failure}`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController();
   let largestRead = 0, largestWrite = 0, painted = false, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
@@ -136,7 +162,7 @@ for (const leader of ["hyphen", "middleDot", "underscore", "heavy"] as const) fo
   });
   t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
     largestWrite = Math.max(largestWrite, bytes.length);
-    if (new TextDecoder().decode(bytes).endsWith(" Tc\n")) {
+    if (new TextDecoder().decode(bytes).includes(leader === "dot" ? " Tj\n" : " Tc\n")) {
       painted = true;
       await this.prepare();
       if (failure === "storage") throw new Error(`${leader} storage failed`);

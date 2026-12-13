@@ -32,7 +32,10 @@ export function docxTabLeader(stops: readonly DocxTabStop[], position: number, e
   const width = glyphWidth(character);
   // Writer counts hyphens and middle dots in whole twips; floating-point division can lose
   // the last glyph when a monospace gap is exactly a multiple of its width.
-  const count = character !== "." ? Math.round((end - position) * 20) / Math.max(1, Math.round(width * 20)) : (end - position) / width;
+  // Dots keep their font advance. Allow only floating-point roundoff from
+  // coordinate subtraction and division, not a fraction of a layout twip.
+  const roundoff = Number.EPSILON * (Math.abs(end) + Math.abs(position)) / width;
+  const count = character !== "." ? Math.round((end - position) * 20) / Math.max(1, Math.round(width * 20)) : (end - position) / width + roundoff;
   // Underscores overlap slightly so their ink covers the entire tab portion.
   return character.repeat(Math.max(0, Math.floor(count) + (character === "_" && end > position ? 1 : 0)));
 }

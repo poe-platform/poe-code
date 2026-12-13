@@ -1,0 +1,46 @@
+[
+  {
+    "id": "note-custom-next-footnote-symbol-font",
+    "text": "Before \uf02aafter.Before 1after.Second body paragraph.\uf02aBefore Abc xyz AfterSecond paragraph1Before Note two AfterSecond paragraph",
+    "font": "OpenSymbol",
+    "referenceSize": 7.0,
+    "referenceRise": 4.1500244140625,
+    "referenceAdvance": 3.5500030517578125,
+    "labelSize": 12.0,
+    "labelRise": 0.0,
+    "labelAdvance": 6.099998474121094
+  },
+  {
+    "id": "note-custom-next-footnote-symbol-unicode",
+    "text": "Before *after.Before 1after.Second body paragraph.*Before Abc xyz AfterSecond paragraph1Before Note two AfterSecond paragraph",
+    "font": "LiberationSans",
+    "referenceSize": 7.0,
+    "referenceRise": 4.75,
+    "referenceAdvance": 2.6999969482421875,
+    "labelSize": 12.0,
+    "labelRise": 0.0,
+    "labelAdvance": 4.650001525878906
+  },
+  {
+    "id": "note-custom-next-endnote-symbol-font",
+    "text": "Before \uf02aafter.Before 1after.Second body paragraph.\uf02aBefore Abc xyz AfterSecond paragraph1Before Note two AfterSecond paragraph",
+    "font": "OpenSymbol",
+    "referenceSize": 7.0,
+    "referenceRise": 4.1500244140625,
+    "referenceAdvance": 3.5500030517578125,
+    "labelSize": 12.0,
+    "labelRise": 0.0,
+    "labelAdvance": 6.099998474121094
+  },
+  {
+    "id": "note-custom-next-endnote-symbol-unicode",
+    "text": "Before *after.Before 1after.Second body paragraph.*Before Abc xyz AfterSecond paragraph1Before Note two AfterSecond paragraph",
+    "font": "LiberationSans",
+    "referenceSize": 7.0,
+    "referenceRise": 4.75,
+    "referenceAdvance": 2.6999969482421875,
+    "labelSize": 12.0,
+    "labelRise": 0.0,
+    "labelAdvance": 4.650001525878906
+  }
+]

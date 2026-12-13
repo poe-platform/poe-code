@@ -14,7 +14,7 @@ import type { DocxFontFamily } from "./docx-run-font.js";
 const heights = new Map<string | ParsedTrueTypeFont, {font: ReturnType<typeof fontkit.create>; height: number; ascent: number; leading: number; strikeSize: number; strikePosition: number}>();
 function metrics(bold: boolean, italic: boolean, family: DocxFontFamily, resolved?: ParsedTrueTypeFont) {
   const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
-  if (family === "Noto Sans" || family === "DejaVu Sans") resolved ??= docxEmbeddedFont(style, family);
+  if (family === "Noto Sans" || family === "DejaVu Sans" || family === "OpenSymbol") resolved ??= docxEmbeddedFont(style, family);
   const key = resolved ?? `${family}:${style}`;
   let height = heights.get(key);
   if (height === undefined) {
@@ -144,7 +144,8 @@ export function docxSingleUnderline(size: number, bold = false, italic = false, 
 /** Writer reduces in integer twips; the WASM PDF rounds size/ascent to tenths and leading to twips. */
 export function rtfSuperscript(size: number, bold: boolean, italic: boolean, family: DocxFontFamily, scale = 58) {
   const font = metrics(bold, italic, family);
-  const reduced = Math.floor(size * 20 * scale / 100) / 20;
+  // The substituted symbol face is selected at the PDF device's tenth-point size.
+  const reduced = family === "OpenSymbol" ? Math.round(size * scale / 10) / 10 : Math.floor(size * 20 * scale / 100) / 20;
   return {
     size: Math.round(reduced * 10) / 10,
     baselineRise: (Math.round(size * font.ascent * 10) - Math.round(reduced * font.ascent * 10)) / 10

@@ -1,4 +1,5 @@
 import { isDocxSimpleScript } from "./docx-pdf-font.js";
+import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import { docxCircleFont } from "./docx-circle-font.js";
 import { formatDocxCounter } from "./retained-docx-numbering.js";
 import type { DocxStoryLine, DocxStoryStyle } from "./docx-stories.js";
@@ -6,6 +7,18 @@ import { docxEmphasisMetrics, docxFontDescent, docxFontHeight, docxPosition } fr
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 
 export type FootnoteLine = string | (DocxStoryLine<never> & {numbering?: {source: number; value: number; start: number}; fontStrike?: boolean; descent?: number; before?: number; after?: number; separatorHeight?: number; leading?: number});
+
+export type DocxNoteLabel = {text: string; fontFamily?: DocxFontFamily};
+
+/** Symbol nodes select their own face, independently of the surrounding run. */
+export function docxNoteSymbol(font: string | undefined, character: string | undefined): DocxNoteLabel {
+  if (!font || !character || character.length > 4 || !Array.from(character).every(char => "0123456789abcdefABCDEF".includes(char)))
+    throw new Error("Invalid DOCX custom note symbol");
+  const code = Number.parseInt(character, 16);
+  if (font.trim().toLowerCase() === "symbol" && code === 0xf02a) return {text: "\uf02a", fontFamily: "OpenSymbol"};
+  if (!code || code >= 0xd800 && code <= 0xdfff) throw new Error("Invalid DOCX custom note symbol");
+  return {text: String.fromCharCode(code), fontFamily: docxRunFont(font)!};
+}
 
 /** Note-only formats extend the shared DOCX list counter formats. */
 export function formatNoteCounter(number: number, format: string): string {

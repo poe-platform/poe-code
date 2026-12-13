@@ -62,7 +62,7 @@ import { docxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotation.js";
-import { formatNoteCounter, docxNoteSeparator, docxFootnoteParagraph, footnoteHeight, footnoteBaselines, validateNoteComplexProperty, validateNoteSetting, validateNoteElement } from "./docx-footnotes.js";
+import { docxNoteSymbol, type DocxNoteLabel, formatNoteCounter, docxNoteSeparator, docxFootnoteParagraph, footnoteHeight, footnoteBaselines, validateNoteComplexProperty, validateNoteSetting, validateNoteElement } from "./docx-footnotes.js";
 import { DocxStoryContent, parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageBackground } from "./docx-page-background.js";
 import { sameDocxPageSize, type DocxPageSize, docxPageDimension, docxPageSizes } from "./docx-page-size.js";
@@ -257,7 +257,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
   let sectionIndex = 0;
   const endnotePosition = (owner: XmlElement | undefined) => owner?.children.find(child => child.localName === "endnotePr")?.children.find(child => child.localName === "pos");
   const defaultEndnotePosition = settingsRoot && endnotePosition(settingsRoot);
-  const resolveNotes = new Map<string, (reference: XmlElement, customMark?: string) => string>();
+  const resolveNotes = new Map<string, (reference: XmlElement, customMark?: DocxNoteLabel) => string>();
   let renumberFootnotes: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined;
   let remainingNotes = 0, pendingFootnotes: FootnoteLine[] = [];
   const defaultNoteFont = styleFonts(root, root);
@@ -343,7 +343,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const eachPage = customMark === undefined && kind === "footnote" && !!restartSetting && attribute(restartSetting, "val") === "eachPage";
       const source = customMark === undefined ? automaticNotes++ : automaticNotes, startNumber = startSetting ? Number(attribute(startSetting, "val")) : 1;
       const number = eachPage ? footnoteNumbers?.get(source) ?? startNumber : source + startNumber;
-      const marker = customMark ?? formatNoteCounter(number, format), noteStart = pendingFootnotes.length;
+      const marker = customMark?.text ?? formatNoteCounter(number, format), noteStart = pendingFootnotes.length;
       if (eachPage) renumberFootnotes ??= numbers => parseDocxBlocks(zipBytes, pdf, numbers).blocks;
       usedNotes.set(id, marker);
       let text = "";
@@ -384,7 +384,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
               const inherited = styleFonts(paragraph, run);
               const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
-              lines.addParagraphText(text, {color: inherited.color, highlight: inherited.highlight, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily: fonts?.resolve(paragraph, run), ...(size === undefined ? {} : {size})});
+              lines.addParagraphText(text, {color: inherited.color, highlight: inherited.highlight, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily: customMark?.fontFamily ?? fonts?.resolve(paragraph, run), ...(size === undefined ? {} : {size})});
             }
           }
           noteLineSpacing = docxLineSpacing(spacing?.[2], spacing?.[3]);
@@ -406,7 +406,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             const highlight = inherited.highlight || inherited.shading;
             for (const node of run.children) {
               if (kind === "endnote" && node.localName === "endnoteRef") {
-                styles.push({start: text.length, end: text.length + marker.length, highlight, color: inherited.color, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size, ...runMetrics});
+                styles.push({start: text.length, end: text.length + marker.length, highlight, color: inherited.color, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily: customMark?.fontFamily ?? fontFamily, size, ...runMetrics});
                 text += marker; continue;
               }
               if (kind === "endnote" && node.localName === "br" && attribute(node, "type") === "page") { flush(); destination.push({kind: "pageBreak"}); continue; }
@@ -714,17 +714,24 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           text += value;
         }
         else if (pdf && resolveNotes.has(run.localName)) {
-          let customMark: string | undefined;
+          let customMark: DocxNoteLabel | undefined;
           if (["1", "true", "on"].includes(attribute(run, "customMarkFollows") ?? "")) {
-            if (!current.owner || runs.at(-1)?.owner !== current.owner || runs.at(-1)?.run.localName !== "t") throw new Error(`Unsupported DOCX ${run.localName === "footnoteReference" ? "footnote" : "endnote"} reference`);
-            customMark = "";
-            while (current.owner && runs.at(-1)?.owner === current.owner && runs.at(-1)?.run.localName === "t") {
-              customMark += runs.pop()!.run.text;
-              if (customMark.length > 16384) throw new Error("DOCX note label exceeds supported size");
+            const next = runs.at(-1);
+            if (!current.owner || next?.owner !== current.owner || !["t", "sym"].includes(next.run.localName)) throw new Error(`Unsupported DOCX ${run.localName === "footnoteReference" ? "footnote" : "endnote"} reference`);
+            if (next.run.localName === "sym") {
+              customMark = docxNoteSymbol(attribute(next.run, "font"), attribute(next.run, "char"));
+              runs.pop();
+            } else {
+              customMark = {text: ""};
+              while (runs.at(-1)?.owner === current.owner && runs.at(-1)?.run.localName === "t") {
+                customMark.text += runs.pop()!.run.text;
+                if (customMark.text.length > 16384) throw new Error("DOCX note label exceeds supported size");
+              }
+              if (!customMark.text) throw new Error("Invalid DOCX custom note label");
             }
-            if (!customMark) throw new Error("Invalid DOCX custom note label");
           }
           const marker = resolveNotes.get(run.localName)!(run, customMark);
+          fontFamily = customMark?.fontFamily ?? fontFamily;
           const citationSize = size ?? (kind === "heading" ? 18 : 11);
           styles.push({start: text.length, end: text.length + marker.length, bold, italic, fontFamily, strike, underline, underlineColor, color, highlight, uri, citationSize, sizeCs, fontFamilyCs, boldCs, italicCs, footnoteReference: run.localName === "footnoteReference",
             ...rtfSuperscript(citationSize, bold, italic, fontFamily ?? "Helvetica")});

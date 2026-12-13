@@ -33,7 +33,7 @@ import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { DocxStoryTable } from "./docx-story-table.js";
-import { formatNoteCounter, docxFootnoteParagraph, footnoteHeight, validateNoteComplexProperty, validateNoteElement, validateNoteSetting } from "./docx-footnotes.js";
+import { docxNoteSymbol, type DocxNoteLabel, formatNoteCounter, docxFootnoteParagraph, footnoteHeight, validateNoteComplexProperty, validateNoteElement, validateNoteSetting } from "./docx-footnotes.js";
 import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories, type DocxStoryStyle } from "./docx-stories.js";
 import { retainedDocxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
@@ -352,7 +352,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     await documentBlocks!.setEndnoteSeparator(firstEndnote, noteSeparatorHeight);
     if (sectionEnd) sectionEndnoteCount = 0;
   };
-  const resolveNotes = new Map<string, (reference: OfficeElement, customMark?: string) => Promise<SofficeSnapshot>>();
+  const resolveNotes = new Map<string, (reference: OfficeElement, customMark?: DocxNoteLabel) => Promise<SofficeSnapshot>>();
   let fieldValues: IntegerTable | undefined;
   const fieldValue = async (range: XmlRange | undefined) => {
     let value = range && range.length > 256 ? "\0" : "";
@@ -392,7 +392,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let pageBreaks = 0;
     const fields = new DocxBodyFields();
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
-      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "tab", "br", "cr", "noBreakHyphen", ...(inlinePictures ? ["drawing"] : []), ...(documentBlocks ? ["oMath", "oMathPara", "commentRangeEnd", "commentReference"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
+      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", ...(inlinePictures ? ["drawing"] : []), ...(documentBlocks ? ["oMath", "oMathPara", "commentRangeEnd", "commentReference"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
         if (await xml.name(run.name) === "fldSimple") {
           const field = docxPageField(await fieldValue(await xml.attribute(run, "instr")));
           if (!field || !documentBlocks && field !== "PAGE") { yield* content(run); continue; }
@@ -438,6 +438,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       const math = name === "oMath" || name === "oMathPara" ? await retainedDocxMath(xml, run) : undefined;
       if (math && !preserveStyles) throw new Error("Unsupported DOCX equation in table");
       let span: SofficeSnapshot | undefined;
+      let customMark: DocxNoteLabel | undefined;
       if (pageField) {
         const size = fieldValues ? Number(await fieldValues.get(BigInt(run.name.start * 2 + 1))) : 0;
         span = size ? {position: Number(await fieldValues!.get(BigInt(run.name.start * 2))), size} : await literal("1");
@@ -445,29 +446,34 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       else if (math || image !== undefined) span = await literal("\ufffc");
       else if (name === "noBreakHyphen") span = await literal("\u2011");
       else if (resolveNotes.has(name)) {
-        let customMark: string | undefined;
         if (["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "customMarkFollows")))) {
           while (owner && !owner.done && owner.value.end < run.first) owner = await owners.next();
           const current = owner && !owner.done && owner.value.first < run.first ? owner.value : undefined;
-          customMark = "";
+          customMark = {text: ""};
           if (current) for await (const next of content({...current, open: run.end})) {
-            if (await xml.name(next.name) !== "t") break;
+            const name = await xml.name(next.name);
+            if (name === "sym" && !customMark.text) {
+              customMark = docxNoteSymbol(await fieldValue(await xml.attribute(next, "font")), await fieldValue(await xml.attribute(next, "char")));
+              customMarkEnd = next.end;
+              break;
+            }
+            if (name !== "t") break;
             const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
             for await (const bytes of xml.xml.value(next.body, true)) {
-              customMark += decoder.decode(bytes, {stream: true});
-              if (customMark.length > 16384) throw new Error("DOCX note label exceeds supported size");
+              customMark.text += decoder.decode(bytes, {stream: true});
+              if (customMark.text.length > 16384) throw new Error("DOCX note label exceeds supported size");
             }
-            customMark += decoder.decode();
-            if (customMark.length > 16384) throw new Error("DOCX note label exceeds supported size");
+            customMark.text += decoder.decode();
+            if (customMark.text.length > 16384) throw new Error("DOCX note label exceeds supported size");
             customMarkEnd = next.end;
           }
           if (customMarkEnd < run.first) throw new Error(`Unsupported DOCX ${name === "footnoteReference" ? "footnote" : "endnote"} reference`);
-          if (!customMark) throw new Error("Invalid DOCX custom note label");
+          if (!customMark.text) throw new Error("Invalid DOCX custom note label");
         }
         span = await resolveNotes.get(name)!(run, customMark);
       }
       else if (name === "t" && run.end !== run.open) span = await runText(xml, run);
-      else if (name !== "t" && run.end === run.open) span = name === "tab" ? tab : newline;
+      else if (name !== "t" && name !== "sym" && run.end === run.open) span = name === "tab" ? tab : newline;
       if (!span) continue;
       if (plainText && name === "br" && await fieldValue(await xml.attribute(run, "type")) === "page") pageBreaks++;
       const inherited = (name === "t" || math || resolveNotes.has(name)) ? await runProperties?.runs.get(BigInt(run.name.start)) ?? 0n : 0n;
@@ -551,7 +557,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             bytes[88] = 2;
             view.setUint32(48, Number(shading - 1n));
           }
-          bytes[89] = fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
+          bytes[89] = customMark?.fontFamily ? docxFontFamilies.indexOf(customMark.fontFamily) + 1 : fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
           bytes[90] = Number(Boolean(inherited & 16n) && !(inherited & 1n) && !reference);
           // Small caps keep source text and carry the language to measurement and paint.
           if (name === "t" && bytes[90] && await runProperties?.turkishCase.get(BigInt(run.name.start))) bytes[88] |= 128;
@@ -1243,7 +1249,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const eachPage = customMark === undefined && kind === "footnote" && restart === "eachPage";
           const number = start + (customMark === undefined ? resolvedNotes++ : resolvedNotes);
           const resolved = eachPage ? Number(await footnoteNumbers?.get(BigInt(reference.name.start)) ?? BigInt(start)) : number;
-          const marker = customMark ?? formatNoteCounter(resolved, format), markerSpan = await literal(marker);
+          const marker = customMark?.text ?? formatNoteCounter(resolved, format), markerSpan = await literal(marker);
           if (eachPage) documentBlocks.renumberFootnotes ??= async numbers => {
             const text = new RetainedOfficeBlocks(storage, signal);
             await retainDocxText(storage, source, context, separator, markup, text, inlinePictures, numbers);
@@ -1253,7 +1259,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const labelRun = (await labelRuns.get(BigInt(note.position)))!;
           const labelStrike = await labelDoubleStrikes.get(BigInt(note.position)) ? "double" : Boolean(labelRun & (1n << 42n));
           const labelSize = Number((labelRun >> 5n) & 2047n) / 2, labelBold = Boolean(labelRun & 2n), labelItalic = Boolean(labelRun & 4n);
-          const labelFamily = Number(await labelFamilies.get(BigInt(note.position)));
+          const labelFamily = customMark?.fontFamily ? docxFontFamilies.indexOf(customMark.fontFamily) + 1 : Number(await labelFamilies.get(BigInt(note.position)));
           const labelRgb = (labelRun >> 17n) & 33554431n;
           const labelColor = labelRgb ? (Number(labelRgb) - 1).toString(16).padStart(6, "0") : undefined;
           const labelHighlight = Object.values(docxNoteHighlightColors)[Number((labelRun >> 43n) & 31n) - 1];

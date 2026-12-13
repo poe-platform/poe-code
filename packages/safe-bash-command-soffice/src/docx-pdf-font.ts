@@ -1,3 +1,4 @@
+import { docxNoteSymbolFont } from "./docx-note-symbol-font.js";
 import { docxCircleFont } from "./docx-circle-font.js";
 import { docxNotoSansFontData } from "./docx-noto-sans-font-data.js";
 import { calcSerifFontData } from "./calc-serif-font-data.js";
@@ -19,6 +20,7 @@ const layoutFonts = new WeakMap<ParsedTrueTypeFont, ParsedTrueTypeFont>();
 let japanese: ResolvedPageFont | undefined;
 
 export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold" | keyof typeof docxItalicUnicodeFontData, family?: DocxFontFamily): ParsedTrueTypeFont {
+  if (family === "OpenSymbol") return docxNoteSymbolFont();
   if (family === "Noto Sans") {
     if (style !== "Regular" && style !== "Bold" && style !== "Italic" && style !== "BoldItalic") throw new Error("Unsupported DOCX Noto Sans face: this simple-script style is not supported");
     const key = `${family}${style}`;
@@ -82,6 +84,7 @@ export function isDocxSimpleScript(cp: number): boolean {
 /** Standard text, an embedded simple-script font, or the checked Japanese CMap. */
 export function docxPdfFont(character: string, bold: boolean, italic: boolean, family?: DocxFontFamily): ParsedTrueTypeFont | "standard" | "cjk" {
   const cp = character.codePointAt(0)!;
+  if (family === "OpenSymbol" && cp === 0xf02a) return docxNoteSymbolFont();
   const circle = docxCircleFont(cp);
   if (circle) return circle;
   // Retained table text keeps the same WinAnsi whitespace bytes as the buffered writer.

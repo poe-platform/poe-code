@@ -1,6 +1,6 @@
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 
-export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman", "Caladea", "Carlito", "NotoSerif", "Noto Sans", "Times New Roman", "Arial", "DejaVu Sans"] as const;
+export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman", "Caladea", "Carlito", "NotoSerif", "Noto Sans", "Times New Roman", "Arial", "DejaVu Sans", "OpenSymbol"] as const;
 export type DocxFontFamily = typeof docxFontFamilies[number];
 
 export function docxThemeFont(name: string | undefined, fallback: string | undefined, theme?: {major?: string | undefined; minor?: string | undefined}): string | undefined {

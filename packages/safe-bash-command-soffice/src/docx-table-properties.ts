@@ -2,6 +2,7 @@ import type { XmlElement } from "@poe-code/safe-fs/xml";
 import { docxTableIndent } from "./docx-table-indent.js";
 import { docxCellMargin } from "./docx-cell-lines.js";
 import { docxTableBorder, docxTableEdges, type DocxTableBorders } from "./docx-table-borders.js";
+import { docxHorizontalBand, docxTableLook } from "./docx-table-bands.js";
 import { docxShading } from "./docx-shading.js";
 
 export function docxTableProperties(styles: XmlElement | undefined, compatibilityMode = 0) {
@@ -34,10 +35,15 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     resolveBorders(properties);
     let fill: string | undefined, resolvedFill = false;
     let firstRowShading: XmlElement | undefined, lastRowShading: XmlElement | undefined, look = child(properties, "tblLook");
+    const bands: (XmlElement | undefined)[] = [];
     let direction: XmlElement | undefined;
     let style = definitions.get(attribute(child(child(table, "tblPr"), "tblStyle"), "val") ?? "") ?? fallback;
     for (let visited = 0; style; visited++) {
       if (visited >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
+      for (const conditional of style.children.filter(entry => entry.localName === "tblStylePr")) {
+        const band = ["band1Horz", "band2Horz"].indexOf(attribute(conditional, "type") ?? "");
+        if (band >= 0) bands[band] ??= child(child(conditional, "tcPr"), "shd");
+      }
       direction ??= child(child(style, "tcPr"), "textDirection");
       const shading = child(child(style, "tcPr"), "shd");
       if (!resolvedFill && shading) { fill = docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
@@ -61,11 +67,14 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const firstRow = flag === undefined ? (Number.parseInt(attribute(look, "val") ?? "0", 16) & 0x20) !== 0 : ["1", "true", "on"].includes(flag);
     const lastFlag = attribute(look, "lastRow");
     const lastRow = lastFlag === undefined ? (Number.parseInt(attribute(look, "val") ?? "0", 16) & 0x40) !== 0 : ["1", "true", "on"].includes(lastFlag);
+    const mask = docxTableLook(attribute(look, "val"), attribute(look, "firstRow"), attribute(look, "lastRow"), attribute(look, "noHBand"));
     const rows = table.children.filter(child => child.localName === "tr");
     const fills = rows.map((row, index) => {
       const header = child(child(row, "trPr"), "tblHeader");
-      const selected = index === 0 ? firstRow : index < rows.length - 1 && header && [undefined, "1", "true", "on"].includes(attribute(header, "val"));
-      const shading = index > 0 && index === rows.length - 1 && lastRow && lastRowShading ? lastRowShading : selected ? firstRowShading : undefined;
+      const isHeader = !!header && [undefined, "1", "true", "on"].includes(attribute(header, "val"));
+      const selected = index === 0 ? firstRow : index < rows.length - 1 && isHeader;
+      const band = docxHorizontalBand(mask, index, index === rows.length - 1, isHeader);
+      const shading = index > 0 && index === rows.length - 1 && lastRow && lastRowShading ? lastRowShading : selected && firstRowShading ? firstRowShading : bands[band];
       return shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
         ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "cell") : fill;
     });

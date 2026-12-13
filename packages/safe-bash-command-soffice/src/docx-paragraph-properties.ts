@@ -73,6 +73,8 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     let alignment = justification(paragraph);
     const indent = indentation(paragraph);
     const styleIndent: (string | undefined)[] = [];
+    const paragraphNumbering = attribute(child(child(child(paragraph, "pPr"), "numPr"), "numId"), "val");
+    let styleNumbering: string | undefined;
     const spaces = spacing(paragraph);
     let style = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
     for (let visited = 0; style; visited++) {
@@ -81,6 +83,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
       enabled ??= property(style);
       rtl ??= property(style, "bidi");
       alignment ??= justification(style);
+      styleNumbering ??= attribute(child(child(child(style, "pPr"), "numPr"), "numId"), "val");
       const inherited = indentation(style);
       if (styleIndent[1] !== undefined || styleIndent[2] !== undefined) { inherited[1] = undefined; inherited[2] = undefined; }
       for (let index = 0; index < inherited.length; index++) styleIndent[index] ??= inherited[index];
@@ -88,13 +91,17 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
       for (let index = 0; index < spaces.length; index++) spaces[index] ??= inheritedSpacing[index];
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
     }
+    // Disabling a numbered style clears its left and first-line indents, including inherited values.
+    if (paragraphNumbering === "0" && styleNumbering !== undefined && styleNumbering !== "0") {
+      styleIndent[0] = "0"; styleIndent[1] = "0"; styleIndent[2] = undefined;
+    }
     inheritTabs(numberingLevel, stops);
     inheritTabs(defaultTabs, stops);
     alignment ??= defaultAlignment;
     rtl ??= defaultRtl;
     if (rtl) alignment = alignment === "right" ? "left" : alignment === undefined || alignment === "left" ? "right" : alignment;
     const levelIndent = indentation(numberingLevel);
-    const directNumbering = numberingLevel && attribute(child(child(child(paragraph, "pPr"), "numPr"), "numId"), "val") !== undefined;
+    const directNumbering = numberingLevel && paragraphNumbering !== undefined;
     // Direct numbering outranks style indents; style-supplied numbering does not.
     for (const inherited of [...(directNumbering ? [levelIndent, styleIndent] : [styleIndent, levelIndent]), [...defaultIndent]]) {
       if (indent[1] !== undefined || indent[2] !== undefined) { inherited[1] = undefined; inherited[2] = undefined; }

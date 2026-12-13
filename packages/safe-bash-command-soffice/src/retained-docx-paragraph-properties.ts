@@ -39,6 +39,13 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
         return await value(owner, alignment, "val") ?? "";
     return undefined;
   };
+  const numberingId = async (owner: OfficeXml, element: OfficeElement): Promise<string | undefined> => {
+    for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"]))
+      for await (const numbering of owner.elements(properties.open + 1, properties.end, ["numPr"]))
+        for await (const id of owner.elements(numbering.open + 1, numbering.end, ["numId"], true))
+          return value(owner, id, "val");
+    return undefined;
+  };
   const indentation = async (owner: OfficeXml, element: OfficeElement): Promise<(string | undefined)[]> => {
     for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"]))
       for await (const indent of owner.elements(properties.open + 1, properties.end, ["ind"], true))
@@ -115,6 +122,8 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     let alignment = await justification(xml, paragraph);
     const indent = await indentation(xml, paragraph);
     const styleIndent: (string | undefined)[] = [];
+    const paragraphNumbering = await numberingId(xml, paragraph);
+    let styleNumbering: string | undefined;
     const paragraphSpacing = await spaces(xml, paragraph);
     let style = await lookup(xml, paragraph, "pStyle") ?? defaultStyle;
     for (let visited = 0; style && styles; visited++) {
@@ -125,12 +134,17 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       rtl ??= await property(styles, style, "bidi");
       widowControl ??= await property(styles, style, "widowControl");
       alignment ??= await justification(styles, style);
+      styleNumbering ??= await numberingId(styles, style);
       const inherited = await indentation(styles, style);
       if (styleIndent[1] !== undefined || styleIndent[2] !== undefined) { inherited[1] = undefined; inherited[2] = undefined; }
       for (let index = 0; index < inherited.length; index++) styleIndent[index] ??= inherited[index];
       const inheritedSpacing = await spaces(styles, style);
       for (let index = 0; index < paragraphSpacing.length; index++) paragraphSpacing[index] ??= inheritedSpacing[index];
       style = await lookup(styles, style, "basedOn");
+    }
+    // Disabling a numbered style clears its left and first-line indents, including inherited values.
+    if (paragraphNumbering === "0" && styleNumbering !== undefined && styleNumbering !== "0") {
+      styleIndent[0] = "0"; styleIndent[1] = "0"; styleIndent[2] = undefined;
     }
     const list = await numbering?.resolve(xml, paragraph);
     if (list) await inheritTabs(list.xml, list.definition, stops);
@@ -158,11 +172,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       alignment = alignment === "right" ? "left" : alignment === undefined || alignment === "left" ? "right" : alignment;
     }
     const levelIndent = list ? await indentation(list.xml, list.definition) : [];
-    let directNumbering = false;
-    if (list) for await (const properties of xml.elements(paragraph.open + 1, paragraph.end, ["pPr"]))
-      for await (const numbering of xml.elements(properties.open + 1, properties.end, ["numPr"]))
-        for await (const id of xml.elements(numbering.open + 1, numbering.end, ["numId"], true))
-          directNumbering ||= await value(xml, id, "val") !== undefined;
+    const directNumbering = list && paragraphNumbering !== undefined;
     // Direct numbering outranks style indents; style-supplied numbering does not.
     for (const inherited of [...(directNumbering ? [levelIndent, styleIndent] : [styleIndent, levelIndent]), [...defaultIndent]]) {
       if (indent[1] !== undefined || indent[2] !== undefined) { inherited[1] = undefined; inherited[2] = undefined; }

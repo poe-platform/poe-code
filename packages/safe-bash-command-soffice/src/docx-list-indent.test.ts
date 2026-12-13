@@ -110,3 +110,29 @@ for (const mode of modes) it(`distinguishes direct and style numbering indentati
     assert.ok(firstLine.startsWith(`${index + 1}. Word`), firstLine);
   }
 });
+
+for (const mode of modes) it(`clears numbered style indentation when numbering is disabled (${mode})`, async () => {
+  const cases = [
+    {style: "Child", override: "", first: 90, continuation: 90},
+    {style: "Child", override: 'w:left="720"', first: 126, continuation: 126},
+    {style: "Child", override: 'w:firstLine="360"', first: 108, continuation: 90},
+    {style: "Child", override: 'w:left="0" w:hanging="0"', first: 90, continuation: 90},
+    {style: "Base", override: "", first: 162, continuation: 198}
+  ];
+  const input = createStoredZipArchive({
+    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${cases.map(({style, override}) => `<w:p><w:pPr><w:pStyle w:val="${style}"/><w:numPr><w:numId w:val="0"/></w:numPr>${override ? `<w:ind ${override}/>` : ""}</w:pPr><w:r><w:t>${"Word ".repeat(30).trim()}</w:t></w:r></w:p>`).join("")}<w:sectPr><w:pgMar w:left="1800" w:right="1800"/></w:sectPr></w:body></w:document>`),
+    "word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:ind w:left="2160" w:hanging="720"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:ind w:firstLine="360"/></w:pPr></w:style></w:styles>'),
+    "word/numbering.xml": new TextEncoder().encode('<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:pPr><w:ind w:left="1440" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>')
+  });
+  const pdf = await convert(input, mode);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(pdf.extractText().split("Word").length - 1, 150);
+  assert.ok(glyphs.every(g => g.unicode === "W" || g.unicode === "o" || g.unicode === "r" || g.unicode === "d" || g.unicode === " "));
+  const words = glyphs.filter(g => g.unicode === "W");
+  for (const [index, {first, continuation}] of cases.entries()) {
+    const lines = [...new Set(words.slice(index * 30, (index + 1) * 30).map(g => g.baselineY))];
+    assert.ok(lines.length > 1);
+    assert.equal(words.find(g => g.baselineY === lines[0])!.matrix[4], first);
+    for (const y of lines.slice(1)) assert.equal(words.find(g => g.baselineY === y)!.matrix[4], continuation);
+  }
+});

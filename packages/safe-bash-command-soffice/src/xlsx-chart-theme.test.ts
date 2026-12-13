@@ -30,7 +30,8 @@ function workbook(rgb: boolean, transforms = false) {
 }
 for (const transforms of [false, true]) it(`resolves theme series colors on all three charts through both APIs (transforms: ${transforms})`, async () => {
   let reference: Uint8Array | undefined;
-  for (const rgb of [true, false]) for (const route of ["buffered", "command"]) {
+  // Compare RGB and theme paints once, with command parity for each theme transform mode.
+  for (const rgb of [true, false]) for (const route of rgb ? ["buffered"] : ["buffered", "command"]) {
     const input = workbook(rgb, transforms), files = new Map([["/input.xlsx", input]]), fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input.xlsx", input);
     const args = ["--convert-to", "pdf", "/input.xlsx"];

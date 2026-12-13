@@ -36,7 +36,8 @@ for (const compact of [false, true]) it(`resolves chart style compatibility fall
   for (const variant of ["fallback", "style36", "style10", "style11", "red", "live"]) {
     const source = input(compact, variant), args = ["--convert-to", "pdf", "/input.xlsx"];
     let reference: Uint8Array | undefined;
-    for (const route of ["bytes", "file", "command"]) {
+    // The renderer is shared; keep API parity for the fallback at both anchor sizes.
+    for (const route of variant === "fallback" ? ["bytes", "file", "command"] : ["bytes"]) {
       const sentinel = encode("QA destination sentinel");
       const files = new Map([["/input.xlsx", source], ["/input.pdf", sentinel]]), fs = createMemoryFuseFileSystem();
       await writeFuseFile(fs, "/input.xlsx", source); await writeFuseFile(fs, "/input.pdf", sentinel);

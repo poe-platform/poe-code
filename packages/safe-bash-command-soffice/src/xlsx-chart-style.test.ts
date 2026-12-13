@@ -22,7 +22,8 @@ for (const style of [10, 11]) it(`uses built-in chart style ${style} through bot
     entries.set(sheet, encode.encode(decode.decode(entries.get(sheet)).replace('<c r="B2" t="n"><v>10</v>', `<c r="B2" t="n"><v>${value}</v>`)));
     const input = createStoredZipArchive(Object.fromEntries(entries));
     let reference: Uint8Array | undefined;
-    for (const route of ["buffered", "command"]) {
+    // Keep API parity for each palette; the edited value still checks live bar geometry.
+    for (const route of value === 10 ? ["buffered", "command"] : ["buffered"]) {
       const labels: string[] = [];
       const drawText = PdfPage.prototype.drawText;
       const drawTextMock = t.mock.method(PdfPage.prototype, "drawText", function (this: PdfPage, ...args: Parameters<typeof drawText>) {

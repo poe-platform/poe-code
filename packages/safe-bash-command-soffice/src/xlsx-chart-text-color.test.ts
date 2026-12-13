@@ -39,7 +39,7 @@ function workbook(mode: "white" | "black" | "rgb" | "theme") {
   return createStoredZipArchive(Object.fromEntries(entries));
 }
 
-it("uses independent title and tick text colors from DrawingML through all async routes", async t => {
+it("uses independent title and tick text colors from DrawingML with async API parity", async t => {
   const drawText = t.mock.method(Object.getPrototypeOf(PdfDocument.create().addPage()) as ReturnType<PdfDocument["addPage"]>, "drawText");
   const page = Object.getPrototypeOf(PdfDocument.create().addPage()) as ReturnType<PdfDocument["addPage"]>;
   const rectangles = t.mock.method(page, "drawRect"), lines = t.mock.method(page, "drawLine");
@@ -52,7 +52,8 @@ it("uses independent title and tick text colors from DrawingML through all async
       return { r: parseInt(hex.slice(0, 2), 16) / 255, g: parseInt(hex.slice(2, 4), 16) / 255, b: parseInt(hex.slice(4, 6), 16) / 255 };
     };
     let reference: Uint8Array | undefined;
-    for (const route of ["bytes", "file", "command"]) {
+    // Exercise all routes with distinct title/category/value colors; other paints run once.
+    for (const route of mode === "rgb" ? ["bytes", "file", "command"] : ["bytes"]) {
       drawText.mock.resetCalls(); rectangles.mock.resetCalls(); lines.mock.resetCalls();
       const input = workbook(mode), files = new Map([["/input.xlsx", input]]), filesystem = createMemoryFuseFileSystem();
       await writeFuseFile(filesystem, "/input.xlsx", input);

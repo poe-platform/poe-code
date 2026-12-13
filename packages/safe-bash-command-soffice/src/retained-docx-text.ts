@@ -1,3 +1,4 @@
+import { docxDisplayUppercase } from "./docx-small-caps.js";
 import { unpackRunBorder } from "./docx-run-border.js";
 import { retainDocumentProperty } from "./retained-document-property.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
@@ -458,11 +459,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (plainText && name === "br" && await fieldValue(await xml.attribute(run, "type")) === "page") pageBreaks++;
       const inherited = (name === "t" || math || resolveNotes.has(name)) ? await runProperties?.runs.get(BigInt(run.name.start)) ?? 0n : 0n;
       if (inherited & 1n && !resolveNotes.has(name)) {
-        const locale = await runProperties?.turkishCase.get(BigInt(run.name.start)) ? "tr" : "en";
+        const turkishCase = Boolean(await runProperties?.turkishCase.get(BigInt(run.name.start)));
         const source = span, decoder = new TextDecoder("utf-8", {ignoreBOM: true});
         span = await retain((async function* () {
-          for await (const bytes of read(source)) yield encoder.encode(decoder.decode(bytes, {stream: true}).toLocaleUpperCase(locale));
-          yield encoder.encode(decoder.decode().toLocaleUpperCase(locale));
+          for await (const bytes of read(source)) yield encoder.encode(docxDisplayUppercase(decoder.decode(bytes, {stream: true}), turkishCase));
+          yield encoder.encode(docxDisplayUppercase(decoder.decode(), turkishCase));
         })());
       }
       if (preserveStyles) {
@@ -1117,8 +1118,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   if (name === "t" && properties & 1n) {
                     const source = span, decoder = new TextDecoder("utf-8", {ignoreBOM: true});
                     span = await retain((async function* () {
-                      for await (const bytes of read(source)) yield encoder.encode(decoder.decode(bytes, {stream: true}).toUpperCase());
-                      yield encoder.encode(decoder.decode().toUpperCase());
+                      for await (const bytes of read(source)) yield encoder.encode(docxDisplayUppercase(decoder.decode(bytes, {stream: true})));
+                      yield encoder.encode(docxDisplayUppercase(decoder.decode()));
                     })());
                   }
                   const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);

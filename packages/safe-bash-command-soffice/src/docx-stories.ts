@@ -1,4 +1,4 @@
-import { docxSmallCaps } from "./docx-small-caps.js";
+import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
 import { sameRunBorder } from "./docx-run-border.js";
 import type { DocxRunBorder } from "./docx-run-border.js";
 import type { DocxIndent } from "./docx-indent.js";
@@ -158,7 +158,7 @@ export class DocxStoryContent<Image = never> {
 
 /** Keep source text intact; layout and tab lookahead share the painted glyphs. */
 function* storyDisplayText(text: string, style: DocxStoryStyle): Generator<{text: string; style: DocxStoryStyle}> {
-  if (style.caps) yield {text: text.toUpperCase(), style: {...style, caps: false, smallCaps: false}};
+  if (style.caps) yield {text: docxDisplayUppercase(text), style: {...style, caps: false, smallCaps: false}};
   else if (style.smallCaps) {
     const size = style.size ?? 11;
     for (const segment of docxSmallCaps(text, size)) yield {

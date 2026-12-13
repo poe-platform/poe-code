@@ -1,3 +1,4 @@
+import { docxDisplayUppercase } from "./docx-small-caps.js";
 import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import {yieldTurn} from "safe-bash-contracts/yield";
 import type {RetainedTextBlocks} from "./retained-blocks.js";
@@ -49,7 +50,7 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
         // Keep Writer's rounded total height: separately rounding descent adds
         // a twip per line at some sizes. Mixed runs still maximize both bounds.
         const below = writer ? Math.round(docxFontHeight(runSize, !!active?.bold, !!active?.italic, active?.fontFamily) * 20) / 20 - ascent : impress ? deviceMetric(docxFontDescent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily)) : 0;
-        const display = active?.smallCaps && !active.pageField ? character.toUpperCase() : character;
+        const display = active?.smallCaps && !active.pageField ? docxDisplayUppercase(character) : character;
         const paintSize = (active?.size ?? runSize) * (display !== character ? 0.8 : 1);
         const tracking = active?.characterSpacing ?? 0;
         const leadingTracking = tracking < 0 && tracking === previousSpacing ? docxCharacterSpacing(tracking, paintSize) : 0;

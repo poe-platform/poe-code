@@ -1,4 +1,5 @@
 import {docxMathSize} from "./docx-math.js";
+import { docxDisplayUppercase } from "./docx-small-caps.js";
 import {sameRunBorder, type DocxRunBorder} from "./docx-run-border.js";
 import {docxFitSpacing} from "./docx-run-size.js";
 import {docxFontHeight, docxParagraphAscent, docxScript} from "./docx-font-height.js";
@@ -89,7 +90,7 @@ export function docxBidiText<T extends Pick<Style, "math" | "footnoteReference" 
     const complex: boolean = isComplexScript(cp) || char === " " && (style?.fontFamilyCs === "DejaVu Sans" || style?.sizeCs !== undefined && style.sizeCs !== (style.size ?? (heading ? 18 : 11))) && previousComplex && style === previousStyle;
     previousComplex = complex; previousStyle = style;
     const complexScript: boolean = isComplexScript(cp) || char === " " && !!selected[rendered.length - 1]?.complexScript && style === selected[rendered.length - 1]?.style;
-    const display = style?.smallCaps ? (style.turkishCase ? char.toLocaleUpperCase("tr") : char.toUpperCase()) : char;
+    const display = style?.smallCaps ? docxDisplayUppercase(char, style.turkishCase) : char;
     const bold = style?.bold ?? heading, italic = !!style?.italic;
     const simple = complex || control(cp) ? docxEmbeddedFont(style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily) : docxPdfFont(display, bold, italic, style?.fontFamily);
     const font = typeof simple !== "string" ? simple : simple === "standard"
@@ -101,7 +102,7 @@ export function docxBidiText<T extends Pick<Style, "math" | "footnoteReference" 
     const size = docxScript((complex ? style?.sizeCs : undefined) ?? style?.size ?? (heading ? 18 : 11), style?.verticalAlign, bold, italic, style?.fontFamily).size * (display !== char ? 0.8 : 1);
     // Writer synthesizes complex-script italic on the regular Arabic face.
     const skew = complex && style?.italicCs ? 0.3462535606 : 0;
-    // Rendered capitals may expand (ß → SS); every rendered code unit keeps
+    // Rendered capitals may expand; every rendered code unit keeps
     // its authored UTF-8 offset for style selection and line wrapping.
     indices.set(byte, rendered.length);
     for (let j = 0; j < display.length; j++) {byteOffsets.push(byte); selected.push({font, style, size, skew, complexScript});}

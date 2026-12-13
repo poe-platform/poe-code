@@ -61,9 +61,9 @@ function table(paragraphs: string, width = 6000, direction = "") {
 }
 
 for (const route of ["command", "sync"] as const) it(`wraps small caps with painted widths and source Unicode offsets (${route})`, async () => {
-  const source = "Ww éß ".repeat(4);
+  const source = "Ww éß ẞ ".repeat(4);
   const actual = await convert(table(`<w:p>${run(source, "<w:smallCaps/>")}${run("Tail", "", 12)}</w:p>`, 2400), route);
-  const explicit = await convert(table(`<w:p>${[...source].map(char => run(char.toUpperCase(), "", char === char.toUpperCase() ? 20 : 16)).join("")}${run("Tail", "", 12)}</w:p>`, 2400), route);
+  const explicit = await convert(table(`<w:p>${[...source].map(char => run(char.replaceAll("ß", "ẞ").toUpperCase(), "", char === char.toUpperCase() ? 20 : 16)).join("")}${run("Tail", "", 12)}</w:p>`, 2400), route);
   const geometry = (display: typeof actual) => display.glyphs.filter(g => g.unicode.trim()).map(g => [g.unicode, g.fontSize, g.fontName, g.matrix]);
   assert.ok(new Set(actual.glyphs.map(g => g.baselineY)).size > 2, "cell wraps");
   assert.deepEqual(geometry(actual), geometry(explicit));
@@ -139,9 +139,9 @@ it(`keeps table small-caps conversion bounded and atomic on ${failure} (${route}
 });
 
 for (const route of ["command", "sync"] as const) it(`measures vertical table small caps with painted advances (${route})`, async () => {
-  const source = "Ww xyz";
+  const source = "Ww éß ẞ";
   const actual = await convert(table(`<w:p>${run(source, "<w:smallCaps/>")}</w:p>`, 2400, "tbRl"), route);
-  const explicit = await convert(table(`<w:p>${[...source].map(char => run(char.toUpperCase(), "", char === char.toUpperCase() ? 20 : 16)).join("")}</w:p>`, 2400, "tbRl"), route);
+  const explicit = await convert(table(`<w:p>${[...source].map(char => run(char.replaceAll("ß", "ẞ").toUpperCase(), "", char === char.toUpperCase() ? 20 : 16)).join("")}</w:p>`, 2400, "tbRl"), route);
   assert.deepEqual(actual.paths, explicit.paths, "cell height uses painted advances");
   assert.deepEqual(actual.glyphs.map(g => [g.unicode, g.fontSize, g.matrix]), explicit.glyphs.map(g => [g.unicode, g.fontSize, g.matrix]));
 });

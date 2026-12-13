@@ -56,7 +56,7 @@ it("measures small-caps wrapping and tabs with painted glyphs while retaining so
   content.add(source, style); content.endLine();
   assert.equal(content.parts.filter(part => "text" in part).map(part => part.text).join(""), source + "\n");
   const actual = renderDocxStory(content.parts, 180, 500, 1, 1, "decimal", true);
-  const explicit = [...source].map(text => ({text: text.toUpperCase(), size: text === text.toUpperCase() ? 24 : 24 * 0.8, escapementSize: 24, fontFamily: "Arial" as const}));
+  const explicit = [...source].map(text => ({text: text.replaceAll("ß", "ẞ").toUpperCase(), size: text === text.toUpperCase() ? 24 : 24 * 0.8, escapementSize: 24, fontFamily: "Arial" as const}));
   const expected = renderDocxStory([...explicit, {text: "\n"}], 180, 500, 1, 1, "decimal", true);
   const geometry = (lines: DocxStoryLine<unknown>[]) => lines.map(line => ({height: line.height, ascent: line.ascent, glyphs: line.runs.flatMap(run => "text" in run ? [...run.text].map(text => [text, run.size]) : [])}));
   assert.ok(actual.length > 1);

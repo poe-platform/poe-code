@@ -1,3 +1,4 @@
+import { docxDisplayUppercase } from "./docx-small-caps.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import type { OdpCellBorders } from "./odp-cell-borders.js";
 import type { RetainedEllipse, RetainedLine } from "./retained-blocks.js";
@@ -785,7 +786,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
               const active = !style.done && style.value.start <= cursor ? style.value : undefined;
               const point = character.codePointAt(0)!, count = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
               const math = active?.math;
-              const display = active?.smallCaps && !active.pageField ? character.toUpperCase() : character;
+              const display = active?.smallCaps && !active.pageField ? docxDisplayUppercase(character) : character;
               const paintSize = (active?.size ?? 10) * (display !== character ? 0.8 : 1);
               const advance = math ? math.width * docxMathSize : docxRunWidth(display, paintSize, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
               if (math && advance > available) throw new Error("Unsupported DOCX equation: wider than the table cell");

@@ -120,9 +120,9 @@ function note(kind: "footnote" | "endnote", body: string, width = 4600) {
 }
 for (const route of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const)
 it(`${kind} wraps small caps with painted sizes and Unicode expansion (${route})`, async () => {
-  const text = "Ww éß ".repeat(5);
+  const text = "Ww éß ẞ ".repeat(5);
   const inputs = [note(kind, run(text, 20, "<w:smallCaps/>") + run("Tail", 12)),
-    note(kind, [...text].map(char => run(char.toUpperCase(), char === char.toUpperCase() ? 20 : 16)).join("") + run("Tail", 12))];
+    note(kind, [...text].map(char => run(char.replaceAll("ß", "ẞ").toUpperCase(), char === char.toUpperCase() ? 20 : 16)).join("") + run("Tail", 12))];
   const outputs = [];
   for (const input of inputs) {
     const pdf = await convert(input, route);

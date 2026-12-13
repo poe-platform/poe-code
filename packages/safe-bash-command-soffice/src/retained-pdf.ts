@@ -21,7 +21,7 @@ import { retainCellLines } from "./retained-cell-lines.js";
 import { docxPageBorderLines } from "./docx-page-borders.js";
 import { docxTableBorderLines } from "./docx-table-borders.js";
 import { nextDocxTab, docxTabLeader } from "./docx-tab-stops.js";
-import { docxSmallCaps } from "./docx-small-caps.js";
+import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
 import { docxRunWidth, docxCharacterSpacing } from "./docx-run-size.js";
 import { waveUnderlineRanges, wordUnderlineRanges } from "./docx-underline.js";
 import { docxBidiParagraph } from "./docx-bidi.js";
@@ -495,7 +495,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const active = next && next.start <= position ? next : undefined;
                 const count = Math.min(bytes.length - offset, (active ? active.start + active.length : next?.start ?? Infinity) - position);
                 for (const character of decoder.decode(bytes.subarray(offset, offset + count), {stream: true})) {
-                  const display = active?.smallCaps && !active.pageField ? character.toUpperCase() : character;
+                  const display = active?.smallCaps && !active.pageField ? docxDisplayUppercase(character) : character;
                   const size = (active?.size ?? 10) * (display !== character ? 0.8 : 1);
                   length += docxRunWidth(display, size, !!active?.bold, !!active?.italic, active?.fontFamily, false, active?.characterSpacing);
                 }
@@ -777,7 +777,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 runX += math.width * docxMathSize;
                 await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               } else if (character !== "\n") {
-                const display = smallCaps ? character.toUpperCase() : character;
+                const display = smallCaps ? docxDisplayUppercase(character) : character;
                 const paintSize = originalSize * (display !== character ? 0.8 : 1);
                 if (paintSize !== size) { await flush(); size = paintSize; }
                 chunk += display;
@@ -1041,7 +1041,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const runHeight = frameMetrics
           ? frameMetrics.height
           : docxFontHeight(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, bidiFont?.font);
-        const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? (active.turkishCase ? character.toLocaleUpperCase("tr") : character.toUpperCase()) : character;
+        const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;
         const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
         const kern = continuesRunKerning(previousStyle, active) && active && !active.math && !active.image && !active.pageField
           && !previousStyle?.math && !previousStyle?.image && !previousStyle?.pageField

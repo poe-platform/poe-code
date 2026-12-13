@@ -43,7 +43,7 @@ for (const command of createSofficeCommands()) it(`${command.name} renders all W
 it("measures uppercase display text before wrapping and keeps adjacent run font offsets", async () => {
   const source = " ".repeat(16383) + "éß " + "wide café straße ".repeat(35);
   const inputs = [docx(`<x:p>${run(source, '<x:caps/><x:i/>')}${run("mixed tail", '<x:b/>')}</x:p>`),
-    docx(`<x:p>${run(source.toUpperCase(), '<x:i/>')}${run("mixed tail", '<x:b/>')}</x:p>`)];
+    docx(`<x:p>${run(source.replaceAll("ß", "ẞ").toUpperCase(), '<x:i/>')}${run("mixed tail", '<x:b/>')}</x:p>`)];
   const outputs = [];
   for (const input of inputs) {
     const files = new Map([["/input.docx", input]]);

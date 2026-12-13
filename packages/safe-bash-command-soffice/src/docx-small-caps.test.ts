@@ -69,9 +69,9 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) it(`uses paragraph siz
 });
 
 for (const convert of [runSofficeCliSync, runSofficeCli]) it(`wraps small caps using painted sizes and keeps Unicode expansion offsets (${convert.name})`, async () => {
-  const text = "Ww éß ".repeat(5);
+  const text = "Ww éß ẞ ".repeat(5);
   const inputs = [docx(`<x:p>${run(text, "<x:smallCaps/><x:b/>")}${run("Tail", "<x:i/>", 12)}</x:p>`, "", 4160),
-    docx(`<x:p>${[...text].map(char => run(char.toUpperCase(), "<x:b/>", char === char.toUpperCase() ? 20 : 16)).join("")}${run("Tail", "<x:i/>", 12)}</x:p>`, "", 4160)];
+    docx(`<x:p>${[...text].map(char => run(char.replaceAll("ß", "ẞ").toUpperCase(), "<x:b/>", char === char.toUpperCase() ? 20 : 16)).join("")}${run("Tail", "<x:i/>", 12)}</x:p>`, "", 4160)];
   const outputs = [];
   for (const input of inputs) {
     const files = new Map([["/input.docx", input]]);

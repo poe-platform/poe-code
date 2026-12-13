@@ -73,7 +73,7 @@ const run = (text: string, properties = "", size = 12) => `<w:r><w:rPr><w:rFonts
 
 for (const convert of [runSofficeCli, runSofficeCliSync]) test(`small-caps expansion preserves byte/style offsets and wrapping (${convert.name})`, async () => {
   const source = "سلام Ww éß ".repeat(12), outputs = [];
-  for (const body of [run(source, "<w:smallCaps/>", 20), (run("سلام W", "", 20) + run("W", "", 16) + run(" ", "", 20) + run("ÉSS", "", 16) + run(" ", "", 20)).repeat(12)]) {
+  for (const body of [run(source, "<w:smallCaps/>", 20), (run("سلام W", "", 20) + run("W", "", 16) + run(" ", "", 20) + run("Éẞ", "", 16) + run(" ", "", 20)).repeat(12)]) {
     const input = docx(`<w:p><w:pPr><w:ind w:left="5000"/></w:pPr>${body}${run("Tail", "<w:i/>", 16)}</w:p>`), files = new Map([["/input.docx", input]]);
     const result = await convert(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -81,7 +81,7 @@ for (const convert of [runSofficeCli, runSofficeCliSync]) test(`small-caps expan
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.ok(glyphs.every(g => g.matrix[4] >= 303 && g.matrix[4] + g.advanceWidth <= 559), "wrapped glyphs stay within margins");
     const text = pdf.extractPages({mode: "raw", wordBreakThreshold: Infinity}).flatMap(p => p.blocks.flatMap(b => b.lines.map(l => l.text)));
-    assert.equal(text.join(" "), source.toUpperCase() + "Tail");
+    assert.equal(text.join(" "), source.replaceAll("ß", "ẞ").toUpperCase() + "Tail");
     assert.ok(text.length > 1);
     outputs.push(glyphs.map(g => [g.unicode, g.fontSize, g.fontName, g.matrix]));
     assert.deepEqual(files.get("/input.docx"), input);
@@ -99,7 +99,7 @@ test("small-caps shaping preserves bounded working sets and cancellation", () =>
 
 for (const storage of ["small input", "forced spill"] as const)
 for (const failure of ["output limit", "cancel publication"] as const) test(`mixed small caps preserve atomic output on ${failure} (${storage})`, async () => {
-  const source = await fixture("direct");
+  const source = docx(`<w:p>${run("سلام Straße groß سلام", "<w:smallCaps/>")}</w:p>`);
   // A stored, unreferenced member exceeds the published 4 MiB and current 8 MiB caches.
   const input = storage === "forced spill" ? createStoredZipArchive({
     ...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(9 * 1024 * 1024)
@@ -140,8 +140,8 @@ test("expanded small caps keep per-byte widths, following styles, and Arabic com
     {start: before, length: length - before, bold: false, italic: true, size: 16}];
   const shaped = docxBidiText(text, styles, false, new AbortController().signal)!;
   const line = shaped.line(0, length), plain = docxBidiText(text, styles.map(s => ({...s, smallCaps: false})), false, new AbortController().signal)!.line(0, length);
-  assert.equal(line.text, "السَّلَامُ ÉSS Tail");
-  const arabic = (glyphs: typeof line.glyphs) => glyphs.filter(g => g.unicode.codePointAt(0)! >= 0x600).map(g => [g.id, g.unicode, g.x, g.y, g.size, g.advance]);
+  assert.equal(line.text, "السَّلَامُ Éẞ Tail");
+  const arabic = (glyphs: typeof line.glyphs) => glyphs.filter(g => g.unicode.codePointAt(0)! >= 0x600 && g.unicode.codePointAt(0)! <= 0x6ff).map(g => [g.id, g.unicode, g.x, g.y, g.size, g.advance]);
   assert.deepEqual(arabic(line.glyphs), arabic(plain.glyphs));
   assert.equal(shaped.fontAt(before)!.style, styles[1]);
   const tail = shaped.line(before, length);

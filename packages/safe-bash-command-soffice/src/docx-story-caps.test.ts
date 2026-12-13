@@ -134,7 +134,7 @@ it("wraps all-caps from displayed glyphs without changing retained text", () => 
   content.add(original, {caps: true, size: 24}); content.endLine();
   assert.equal(content.parts.filter(part => "text" in part).map(part => part.text).join(""), original + "\n");
   const actual = renderDocxStory(content.parts, 110, 792, 1, 1, "decimal", true);
-  const expected = renderDocxStory([{text: original.toUpperCase() + "\n", size: 24}], 110, 792, 1, 1, "decimal", true);
+  const expected = renderDocxStory([{text: original.replaceAll("ß", "ẞ").toUpperCase() + "\n", size: 24}], 110, 792, 1, 1, "decimal", true);
   assert.ok(actual.length > 1);
   assert.deepEqual(actual, expected);
 });
@@ -145,11 +145,11 @@ for (const smallCaps of [false, true]) it(`measures displayed case across right 
     {text: "\t" + text + "\n", size, caps: !smallCaps, smallCaps}];
   const lines = renderDocxStory(parts, 250, 792, 1, 1, "decimal", true);
   const runs = lines[0]!.runs.filter(run => "text" in run);
-  assert.equal(runs.map(run => run.text).join(""), "AB ÉSS");
-  const width = smallCaps ? docxRunWidth("A ", 24, false, false) + docxRunWidth("BÉSS", 19.2, false, false) : docxRunWidth("AB ÉSS", 24, false, false);
+  assert.equal(runs.map(run => run.text).join(""), "AB Éẞ");
+  const width = smallCaps ? docxRunWidth("A ", 24, false, false) + (docxRunWidth("BÉ", 19.2, false, false) + docxRunWidth("ẞ", 19.2, false, false)) : (docxRunWidth("AB É", 24, false, false) + docxRunWidth("ẞ", 24, false, false));
   close(runs[0]!.x, 200 - width, "right-aligned field origin");
   const last = runs.at(-1)!;
-  close(last.x + docxRunWidth(last.text, last.size!, false, false), 200, "right-aligned field end");
+  close(last.x + [...last.text].reduce((width, char) => width + docxRunWidth(char, last.size!, false, false), 0), 200, "right-aligned field end");
   const wrapped = renderDocxStory([{text: "ab ".repeat(8) + "\n", size, smallCaps: true}], 55, 792, 1, 1, "decimal", true);
   assert.ok(wrapped.length > 1);
   for (const line of wrapped) for (const run of line.runs) if ("text" in run) {

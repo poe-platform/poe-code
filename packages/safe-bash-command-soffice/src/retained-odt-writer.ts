@@ -137,7 +137,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
                 (active.underline === 3 ? ' style:text-underline-mode="skip-white-space"' : "") +
                 (active.underline && active.underlineColor ? ` style:text-underline-color="#${active.underlineColor}"` : "") +
                 (active.strike ? ' style:text-line-through-style="solid"' + (active.strike === "double" ? ' style:text-line-through-type="double"' : "") : "") + (active.smallCaps ? ' fo:font-variant="small-caps"' : "") +
-                (active.verticalAlign || repeatedEndnote ? ` style:text-position="${repeatedEndnote || active.verticalAlign === "superscript" ? "super" : "sub"} 58%"` : "");
+                (active.position !== undefined ? ` style:text-position="${active.position * 50 / (size ?? 11)}% 100%"` :
+                  active.verticalAlign || repeatedEndnote ? ` style:text-position="${repeatedEndnote || active.verticalAlign === "superscript" ? "super" : "sub"} 58%"` : "");
               const name = await style("text", `<style:text-properties ${properties}/>`);
               await append(output, `<text:span text:style-name="${name}">`); opened = true;
               if (active.endnote) {

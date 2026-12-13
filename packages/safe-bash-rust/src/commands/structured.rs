@@ -15916,6 +15916,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             let mut explicit_delim: Option<char> = None;
             let mut no_headers = false;
             let mut raw_mode = false;
+            let mut out_file: Option<&str> = None;
             let mut files = Vec::new();
             let mut i = 0usize;
             while i < rest.len() {
@@ -15966,11 +15967,32 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                         i += 1;
                         explicit_delim = rest[i].chars().next();
                     }
+                    "-o" | "--output" if i + 1 < rest.len() => {
+                        i += 1;
+                        out_file = Some(&rest[i]);
+                    }
+                    a if a.starts_with("--output=") => out_file = a.strip_prefix("--output="),
+                    a if a.starts_with("-o") => out_file = a.strip_prefix("-o"),
                     a if !a.starts_with('-') || a == "-" => files.push(a.to_string()),
                     _ => {}
                 }
                 i += 1;
             }
+            let publish = |out: &str| {
+                if let Some(file) = out_file.filter(|file| *file != "-") {
+                    let full = resolve_posix_path(cwd, file);
+                    return match write_operand(
+                        fs, budget, &full, out.as_bytes(), FuseCreateFlag::Write,
+                    ) {
+                        Ok(()) => ok_out(""),
+                        Err(error) => err_out(
+                            &format!("xan: cannot write output file '{file}': {error}\n"),
+                            1,
+                        ),
+                    };
+                }
+                ok_out(out)
+            };
             let text = match read_csv_input(&files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
@@ -15979,7 +16001,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             if let Some(bo) = byte_offset {
                 let all_rows = parse_csv_rows(&text, delim);
                 if all_rows.is_empty() {
-                    return ok_out("");
+                    return publish("");
                 }
                 let mut out = if no_headers {
                     String::new()
@@ -16002,11 +16024,11 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                         }
                     }
                 }
-                return ok_out(&out);
+                return publish(&out);
             }
             let rows = parse_csv_rows(&text, delim);
             if rows.is_empty() {
-                return ok_out("");
+                return publish("");
             }
             let headers = &rows[0];
             let mut out = if no_headers {
@@ -16019,13 +16041,13 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                 for r in &data[data.len().saturating_sub(ln)..] {
                     out.push_str(&format_csv_row(r, ','));
                 }
-                return ok_out(&out);
+                return publish(&out);
             }
             if let Some(si) = single_index {
                 if let Some(r) = data.get(si) {
                     out.push_str(&format_csv_row(r, ','));
                 }
-                return ok_out(&out);
+                return publish(&out);
             }
             if let Some(idx_str) = indices_spec {
                 let mut parsed_indices: Vec<usize> = idx_str
@@ -16039,7 +16061,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                         out.push_str(&format_csv_row(r, ','));
                     }
                 }
-                return ok_out(&out);
+                return publish(&out);
             }
             let mut s = start.min(data.len());
             if let Some(ref sc) = start_cond {
@@ -16060,7 +16082,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             for r in &data[s..e] {
                 out.push_str(&format_csv_row(r, ','));
             }
-            ok_out(&out)
+            publish(&out)
         }
         "head" | "tail" => {
             let mut n = 10usize;

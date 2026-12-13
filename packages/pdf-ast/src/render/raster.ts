@@ -1906,7 +1906,7 @@ export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "wi
     (page.origin?.[1] ?? 0) + page.height - window.y / scale
   ]);
   const work = renderDisplayListLayerSteps(list, options, scale, undefined, window, input, images);
-  let failed = false, ticks = 0, samples = 0, yieldedAt = -Infinity, sinceYield = 0;
+  let failed = false, ticks = 0, samples = 0, yieldedAt = performance.now(), sinceYield = 0;
   try {
     let step = work.next();
     while (!step.done) {

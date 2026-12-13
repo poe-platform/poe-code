@@ -32,7 +32,10 @@ for (const format of ["txt", "html", "pdf"]) it(`preserves real Pandoc DOCX bull
   if (format === "html") {
     assert.ok(text.includes("<ul>\n<li>Apple</li>\n<li>Banana</li>\n</ul>"), text);
     assert.ok(text.includes('<ol start="1">\n<li value="1">Plan</li>\n<li value="2">Execute</li>\n</ol>'), text);
-  } else for (const item of ["• Apple", "• Banana", "1. Plan", "2. Execute"]) assert.ok(text.includes(item), text);
+  } else {
+    // Pandoc authors the Symbol-font bullet as U+F0B7 in numbering.xml.
+    for (const item of ["\uf0b7 Apple", "\uf0b7 Banana", "1. Plan", "2. Execute"]) assert.ok(text.includes(item), text);
+  }
 });
 
 for (const format of ["txt", "html", "pdf"]) it(`preserves DOCX starts, nesting, continuation and independent lists in ${format}`, async () => {

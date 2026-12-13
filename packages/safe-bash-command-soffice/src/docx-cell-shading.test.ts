@@ -13,7 +13,8 @@ function document(shading: string, repeated = false, selected = 0, styles = "") 
 const red = '<w:shd w:val="clear" w:fill="FF0000" w:color="auto"/>';
 
 for (const mode of ["sync", "async", "command"] as const) {
-  const top = mode === "sync" ? 720 : 731;
+  // The authored 1220-twip top margin places every route at 792 - 61 pt.
+  const top = 731;
   async function convert(input: Uint8Array) {
     const original = input.slice(), previous = encode("previous PDF"), files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]);
     const fs = createMemoryFuseFileSystem();

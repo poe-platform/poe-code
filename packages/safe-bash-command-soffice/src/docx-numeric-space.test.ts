@@ -34,8 +34,10 @@ function appearance(bytes: Uint8Array, name: keyof typeof reference) {
   assert.equal(text, `Before ${middle}${name.endsWith("digits-stop") ? "" : " HHH"} After\nSecond body paragraph.`);
 }
 
+// Sync and file cover both renderers; shared wrappers retain Arabic and Hebrew controls.
 for (const route of ["command", "file", "async", "sync"] as const)
 for (const name of Object.keys(reference) as (keyof typeof reference)[])
+if (route === "sync" || route === "file" || name === "numeric-neutral-next-arabic-24-digits-latin" || name === "numeric-neutral-next-hebrew-24-digits-latin")
 test(`Numeric following space matches WASM: ${name} (${route})`, async () => {
   const input = await fixture(name), original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);
   try {

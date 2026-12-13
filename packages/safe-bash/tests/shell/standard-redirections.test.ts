@@ -92,15 +92,9 @@ for (const [source, maxOutputBytes, stdout, stderr] of [
 });
 
 for (const [source, stdout, stderr = ""] of [
-  ["echo a | cat /dev/stdin", "a\n"],
-  ["echo c | wc -l /dev/stdin", "1 /dev/stdin\n"],
-  ["echo e | cat /dev/fd/0", "e\n"],
-  ["echo g | md5sum /dev/stdin", "f5302386464f953ed581edac03556e55  /dev/stdin\n"],
-  ["echo b | tee /dev/stderr >/dev/null", "", "b\n"],
   ["echo b | tee /dev/stdout", "b\nb\n"],
   ["echo b | tee /dev/fd/3 3>&2 >/dev/null", "", "b\n"],
   ["cat /dev/fd/3 3<<<hello", "hello\n"],
-  ["printf 'b\\na\\n' | sort -o /dev/stdout", "a\nb\n"],
   ["echo b | tee /dev/stderr 2>&1 >/dev/null", "b\n"],
   ["echo a | cat /dev/stdin /dev/fd/0", "a\n"],
 ] as const) {

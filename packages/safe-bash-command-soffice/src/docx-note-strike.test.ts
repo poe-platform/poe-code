@@ -60,7 +60,8 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
         return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle
           && start.y === end.y && start.y > glyph.baselineY && start.y < glyph.baselineY + glyph.fontSize / 2;
       });
-      const expected = index >= marker && index < after ? target : index >= before - 1 && surrounding;
+      // Document defaults also apply to the body text and its note reference.
+      const expected = index >= marker && index < after ? target : surrounding && (name === "document defaults reset" || index >= before - 1);
       assert.equal(strokes.length, Number(expected), `strike coverage for ${index}: ${glyph.unicode}`);
     }
     if (target && !surrounding) {

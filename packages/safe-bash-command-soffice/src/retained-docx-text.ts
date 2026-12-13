@@ -536,7 +536,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[88] = image ? 3 : Number(highlight);
           if (!image && !math && (runBorder || sizeCs || italicCs || boldCs || fontFamilyCs)) {
             bytes[118] |= 2;
-            const payload = await literal(JSON.stringify({fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, shading: shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined}));
+            const payload = await literal(JSON.stringify({fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, shading: shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
             view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
           }
           if (shading && !highlight && !runBorder && !sizeCs && !italicCs && !boldCs && !fontFamilyCs) {
@@ -566,7 +566,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           if (pageField === "PAGE") {
             bytes[90] |= 8;
-            view.setFloat64(48, run.name.start);
+            // A style payload already owns this pointer; it carries the source above.
+            if (!(bytes[118]! & 2)) view.setFloat64(48, run.name.start);
           }
           if (color) bytes.set(encoder.encode(color), 80);
           // Zero means text-color fallback; RGB+1 also preserves explicit black.

@@ -25207,12 +25207,13 @@ test("qpdf reports public encryption settings after a rejected password without 
     for (const [path, bytes] of Object.entries(files)) await writeFuseFile(fs, path, bytes);
     const shell = new Shell({fs, cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
     try {
-      for (const path of ["in.pdf", "damaged.pdf"]) for (const password of ["", " --password=wrong"]) {
-        for (const flags of ["--show-encryption", "--show-encryption --show-xref", "--show-encryption --show-npages", "--show-encryption --check"]) {
+      for (const password of ["", " --password=wrong"]) {
+        const want = await shell.exec("qpdf in.pdf" + password + " --show-encryption");
+        for (const path of ["in.pdf", "damaged.pdf"]) for (const flags of ["--show-encryption", "--show-encryption --show-xref", "--show-encryption --show-npages", "--show-encryption --check"]) {
           const cmd = "qpdf " + path + password + " " + flags;
           // Native qpdf 12.4.2 reports public encryption settings even when another
           // inspection was requested, retaining repair warnings without status 3.
-          const want = await shell.exec("qpdf in.pdf" + password + " --show-encryption"), got = await bash.exec(cmd);
+          const got = await bash.exec(cmd);
           const warnings = path === "damaged.pdf" ? "WARNING: damaged.pdf: file is damaged\nWARNING: damaged.pdf: can't find startxref\nWARNING: damaged.pdf: Attempting to reconstruct cross-reference table\n" : "";
           assert.deepEqual([got.exitCode, got.stdout, got.stderr], [0, want.stdout, warnings], fixture.name + ": " + cmd);
           assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/out.pdf")), files["/out.pdf"]);

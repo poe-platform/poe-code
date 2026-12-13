@@ -70,7 +70,7 @@ export function docxBidiText<T extends Pick<Style, "math" | "footnoteReference" 
   let rendered = "";
   const selected: {font?: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number; complexScript: boolean}[] = [];
   let byte = 0, styleIndex = 0;
-  let previousComplex = false, previousStyle: T | undefined;
+  let previousComplex = false, previousHebrew = false, previousStyle: T | undefined;
   for (let i = 0; i < text.length;) {
     signal.throwIfAborted();
     const cp = text.codePointAt(i)!, char = String.fromCodePoint(cp);
@@ -82,17 +82,18 @@ export function docxBidiText<T extends Pick<Style, "math" | "footnoteReference" 
       selected.push({style, size: style.size ?? (heading ? 18 : 11), skew: 0, complexScript: false});
       rendered += char;
       byte += 3; i++;
-      previousComplex = false; previousStyle = style;
+      previousComplex = false; previousHebrew = false; previousStyle = style;
       continue;
     }
     // Keep the authored complex face on its trailing spaces; absent that
     // selection, preserve the existing fallback-space metrics.
     const complex: boolean = isComplexScript(cp) || char === " " && (style?.fontFamilyCs === "DejaVu Sans" || style?.sizeCs !== undefined && style.sizeCs !== (style.size ?? (heading ? 18 : 11))) && previousComplex && style === previousStyle;
-    previousComplex = complex; previousStyle = style;
+    const hebrew: boolean = cp >= 0x590 && cp <= 0x5ff || char === " " && complex && previousHebrew && style === previousStyle;
+    previousComplex = complex; previousHebrew = hebrew; previousStyle = style;
     const complexScript: boolean = isComplexScript(cp) || char === " " && !!selected[rendered.length - 1]?.complexScript && style === selected[rendered.length - 1]?.style;
     const display = style?.smallCaps ? docxDisplayUppercase(char, style.turkishCase) : char;
     const bold = style?.bold ?? heading, italic = !!style?.italic;
-    const simple = complex || control(cp) ? docxEmbeddedFont(style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily) : docxPdfFont(display, bold, italic, style?.fontFamily);
+    const simple = complex || control(cp) ? docxEmbeddedFont(hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily) : docxPdfFont(display, bold, italic, style?.fontFamily);
     const font = typeof simple !== "string" ? simple : simple === "standard"
       ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : docxEmbeddedFont("Unicode", style?.fontFamily);
     for (const character of display) {
@@ -101,7 +102,7 @@ export function docxBidiText<T extends Pick<Style, "math" | "footnoteReference" 
     }
     const size = docxScript((complex ? style?.sizeCs : undefined) ?? style?.size ?? (heading ? 18 : 11), style?.verticalAlign, bold, italic, style?.fontFamily).size * (display !== char ? 0.8 : 1);
     // Writer synthesizes complex-script italic on the regular Arabic face.
-    const skew = complex && style?.italicCs ? 0.3462535606 : 0;
+    const skew = complex && !hebrew && style?.italicCs ? 0.3462535606 : 0;
     // Rendered capitals may expand; every rendered code unit keeps
     // its authored UTF-8 offset for style selection and line wrapping.
     indices.set(byte, rendered.length);

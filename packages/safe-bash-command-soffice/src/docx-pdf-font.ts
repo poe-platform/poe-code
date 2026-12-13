@@ -7,6 +7,7 @@ import { docxNotoSerifFontData } from "./docx-noto-serif-font-data.js";
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import { calcFontData } from "./calc-font-data.js";
 import { calcMonoFontData } from "./calc-mono-font-data.js";
+import { docxItalicUnicodeFontData } from "./docx-italic-unicode-font-data.js";
 import { docxBoldUnicodeFontData } from "./docx-bold-unicode-font-data.js";
 import { docxMonoUnicodeFontData } from "./docx-mono-unicode-font-data.js";
 
@@ -15,11 +16,20 @@ const fonts = new Map<string, ParsedTrueTypeFont>();
 const layoutFonts = new WeakMap<ParsedTrueTypeFont, ParsedTrueTypeFont>();
 let japanese: ResolvedPageFont | undefined;
 
-export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold", family?: DocxFontFamily): ParsedTrueTypeFont {
+export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold" | keyof typeof docxItalicUnicodeFontData, family?: DocxFontFamily): ParsedTrueTypeFont {
   if (family === "DejaVu Sans") {
     if (style === "Italic" || style === "BoldItalic") throw new Error("Unsupported DOCX DejaVu Sans italic face");
     if (style === "Regular") style = "Unicode";
     if (style === "Bold") style = "UnicodeBold";
+  }
+  if (style === "UnicodeItalic" || style === "UnicodeBoldItalic") {
+    let font = fonts.get(style);
+    if (!font) {
+      const bytes = readZipArchiveEntries(Uint8Array.from(atob(docxItalicUnicodeFontData[style].zip), char => char.charCodeAt(0))).get("font.ttf")!;
+      font = parseTrueTypeFont(bytes);
+      fonts.set(style, font);
+    }
+    return font;
   }
   const data = family === "Arial" ? calcFontData : family === "Times New Roman" ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "NotoSerif" ? docxNotoSerifFontData : family === "Carlito" ? pptxCarlitoFontData : family === "Caladea" ? docxCaladeaFontData : undefined;
   const key = style === "UnicodeBold" ? style : data && (style !== "Unicode" || family === "Courier") ? `${family}${style}` : style;

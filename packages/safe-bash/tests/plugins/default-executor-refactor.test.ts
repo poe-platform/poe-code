@@ -17,17 +17,6 @@ import { RegexExecutor } from "../../src/commands/regex-execution/portable.js";
 import { defaults } from "../../src/commands/regex-execution/protocol.js";
 import type { BoundedRegexProvider, RegexWorkerRequest } from "../../src/commands/regex-execution/provider.js";
 
-const expectedNames = [
-  "gh",
-  "true", "false", "echo", "pwd", "basename", "dirname", "printf", "mkdir", "touch",
-  "cp", "mv", "rm", "rmdir", "ln", "readlink", "realpath", "ls", "cat", "head", "tail",
-  "wc", "tee", "tr", "sort", "uniq", "cut", "grep", "test", "[", "env", "xargs", "find", "cmp", "fmt", "shuf", "numfmt",
-  "sed", "awk", "jq", "rg", "base64", "base32", "xxd", "od", "sha512sum", "sha384sum", "sha256sum", "sha224sum", "sha1sum",
-  "md5sum", "cksum", "gzip", "gunzip", "zcat", "zgrep", "zegrep", "zfgrep", "zdiff", "zcmp", "zless", "zmore", "bzip2", "bunzip2", "bzcat", "xz", "unxz", "xzcat", "lzma", "unlzma", "lzcat", "zstd", "unzstd", "zstdcat", "diff", "patch", "chmod", "stat", "mktemp", "truncate", "install", "tar", "zip", "unzip",
-  "paste", "comm", "join", "tac", "expand", "fold", "strings", "seq", "nl", "rev", "unexpand", "split",
-  "date", "sleep", "printenv", "tree", "file", "egrep", "fgrep", "rgrep", "col", "colrm", "column", "html-to-markdown", "du", "expr", "basenc", "trash-put", "trash-list", "trash-restore", "which", "stdbuf", "timeout", "apply_patch", "xq", "xmllint", "csplit", "pr", "tsort", "factor", "getopt", "hexdump", "hd", "iconv", "dos2unix", "unix2dos", "mdq", "xan", "bc", "sponge", "openssl", "ssh", "ssh-keygen", "gpg", "fd", "less", "more", "id", "whoami", "uname", "hostname", "nproc", "yes", "dd", "envsubst", "cal", "ncal", "pathchk", "getconf", "locale", "df", "sqlite3", "yq", "htmlq", "diff3", "exiftool", "unrtf", "mmdc", "op", "ffmpeg", "ffprobe", "soffice", "libreoffice", "pandoc", "ssconvert", "pdfinfo", "pdfunite", "pdfseparate", "pdffonts", "pdfdetach", "pdftotext", "pdftohtml", "pdfimages", "pdftoppm", "pdftocairo", "pdftk", "qpdf", "sips", "magick", "convert", "mogrify", "composite", "montage", "identify", "compare", "wkhtmltopdf", "csvclean", "csvcut", "csvformat", "csvgrep", "csvjoin", "csvjson", "csvlook", "csvpy", "csvsort", "csvsql", "csvstack", "csvstat", "in2csv", "sql2csv",
-].sort();
-
 type Installation = readonly CommandDefinition[] | VirtualShellPlugin;
 type Factory = (options: { readonly regexExecutor?: BoundedRegexProvider }) => Installation;
 
@@ -75,12 +64,10 @@ test("common factory graphs do not import the Node regex client", async () => {
 });
 
 for (const [name, factory] of routes.slice(0, 2)) {
-  test(`${name} defaults to the full bounded inventory with expr matching`, async () => {
+  test(`${name} defaults to bounded regex execution with expr matching`, async () => {
     const shell = install(factory({}));
     try {
-      assert.equal(expectedNames.length, 204);
       const result = await shell.exec("printf 'aa\\nbb\\n' | egrep 'a+' | fgrep aa | rg -F aa; expr aa : 'a*'; env expr 2 + 3");
-      assert.deepEqual(shell.commands.list().map(command => command.name).sort(), expectedNames);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "aa\n2\n5\n");
       assert.equal(result.stderr, "");

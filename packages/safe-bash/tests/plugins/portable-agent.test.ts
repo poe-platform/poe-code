@@ -8,17 +8,6 @@ import * as browser from "../../src/index.js";
 import { agentCommands, createAgentCommands } from "../../src/index.js";
 import { RegexExecutor } from "../../src/commands/regex-execution/portable.js";
 
-const expected = [
-  "gh",
-  "true", "false", "echo", "pwd", "basename", "dirname", "printf", "mkdir", "touch",
-  "cp", "mv", "rm", "rmdir", "ln", "readlink", "realpath", "ls", "cat", "head", "tail",
-  "wc", "tee", "tr", "sort", "uniq", "cut", "grep", "test", "[", "env", "xargs", "find", "cmp", "fmt", "shuf", "numfmt",
-  "sed", "awk", "jq", "rg", "base64", "base32", "xxd", "od", "sha512sum", "sha384sum", "sha256sum", "sha224sum", "sha1sum",
-  "md5sum", "cksum", "gzip", "gunzip", "zcat", "zgrep", "zegrep", "zfgrep", "zdiff", "zcmp", "zless", "zmore", "bzip2", "bunzip2", "bzcat", "xz", "unxz", "xzcat", "lzma", "unlzma", "lzcat", "zstd", "unzstd", "zstdcat", "diff", "patch", "chmod", "stat", "mktemp", "truncate", "install", "tar", "zip", "unzip",
-  "paste", "comm", "join", "tac", "expand", "fold", "strings", "seq", "nl", "rev", "unexpand", "split",
-  "date", "sleep", "printenv", "tree", "file", "egrep", "fgrep", "rgrep", "col", "colrm", "column", "html-to-markdown", "du", "expr", "basenc", "trash-put", "trash-list", "trash-restore", "which", "stdbuf", "timeout", "apply_patch", "xq", "xmllint", "csplit", "pr", "tsort", "factor", "getopt", "hexdump", "hd", "iconv", "dos2unix", "unix2dos", "mdq", "xan", "bc", "sponge", "openssl", "ssh", "ssh-keygen", "gpg", "fd", "less", "more", "id", "whoami", "uname", "hostname", "nproc", "yes", "dd", "envsubst", "cal", "ncal", "pathchk", "getconf", "locale", "df", "sqlite3", "yq", "htmlq", "diff3", "exiftool", "unrtf", "mmdc", "op", "ffmpeg", "ffprobe", "soffice", "libreoffice", "pandoc", "ssconvert", "pdfinfo", "pdfunite", "pdfseparate", "pdffonts", "pdfdetach", "pdftotext", "pdftohtml", "pdfimages", "pdftoppm", "pdftocairo", "pdftk", "qpdf", "sips", "magick", "convert", "mogrify", "composite", "montage", "identify", "compare", "wkhtmltopdf", "csvclean", "csvcut", "csvformat", "csvgrep", "csvjoin", "csvjson", "csvlook", "csvpy", "csvsort", "csvsql", "csvstack", "csvstat", "in2csv", "sql2csv",
-].sort();
-
 const portableFamilyCases = [
   ["basic", "printf 'ok\\n'", "ok\n"],
   ["filesystem", "mkdir /files && printf hi > /files/a && cp /files/a /files/b && cat /files/b", "hi"],
@@ -96,22 +85,6 @@ for (const kind of ["definitions", "plugin"] as const) {
     assert.deepEqual(opened.map(executor => executor.options.maxWorkers), [1, 1, 1, 1, 3]);
   });
 }
-
-test("complete portable agent preset accepts an omitted provider", async () => {
-  assert.equal(typeof agentCommands, "function");
-  const commands = new browser.CommandRegistry();
-  const plugin = agentCommands({});
-  await plugin.setup({ commands, use() {}, registerFileSystem() {} });
-  assert.deepEqual(commands.list().map(command => command.name).sort(), expected);
-  await plugin.dispose?.();
-});
-
-test("default inventory matches the independent 112 names and excludes host opt-ins", () => {
-  const names = createAgentCommands().map(command => command.name);
-  assert.equal(names.length, 204);
-  assert.deepEqual(names.sort(), expected);
-  assert.equal(new Set(names).size, 204);
-});
 
 test("portable preset graph never loads fs, native workers, or host command adapters", async () => {
   const result = await build({

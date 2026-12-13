@@ -2205,12 +2205,14 @@ fn cmd_readlink(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Ex
         }
         match a.as_str() {
             "--canonicalize" => mode = 'f',
-            "--canonicalize-existing" => mode = 'e',
-            "--canonicalize-missing" => mode = 'm',
-            "--no-newline" => no_newline = true,
-            "--zero" => zero = true,
-            "--verbose" => verbose_mode = "verbose",
-            "--quiet" | "--silent" => verbose_mode = "quiet",
+            s if s.starts_with("--canonicalize-e") && "--canonicalize-existing".starts_with(s) => mode = 'e',
+            s if s.starts_with("--canonicalize-m") && "--canonicalize-missing".starts_with(s) => mode = 'm',
+            s if s.starts_with("--n") && "--no-newline".starts_with(s) => no_newline = true,
+            s if s.starts_with("--z") && "--zero".starts_with(s) => zero = true,
+            // Shorter prefixes also match --version.
+            s if s.starts_with("--verb") && "--verbose".starts_with(s) => verbose_mode = "verbose",
+            s if (s.starts_with("--q") && "--quiet".starts_with(s))
+                || (s.starts_with("--s") && "--silent".starts_with(s)) => verbose_mode = "quiet",
             s if s.starts_with('-') && !s.starts_with("--") && s.len() > 1 => {
                 for ch in s[1..].chars() {
                     match ch {

@@ -11,7 +11,7 @@ import { docxTableBorder } from "./docx-table-borders.js";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 type Route = "command" | "file" | "async" | "sync";
-type Line = {start: number[]; end: number[]; width: number};
+type Line = {start: number[]; end: number[]; width: number; color?: number[]};
 type Reference = {glyphs: [string, number, number][][]; cases: {input: string; lines: Line[]}[]};
 async function convert(input: Uint8Array, route: Route) {
   const fs = createQuotaFuseFileSystem(createMemoryFuseFileSystem(), {maxBytes: 16 * 1024 * 1024});
@@ -32,25 +32,28 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 
-// Resolve butt-capped strokes into a union of painted quarter-point samples.
+// Resolve butt-capped strokes into colored quarter-point samples.
 // This tolerates Writer's one-twip rounding on solid controls while detecting
-// component and corner differences, independently of path order/splitting.
-function ink(lines: Line[]) {
+// component and corner differences, retaining paint order across split paths.
+function ink(lines: Line[], palette: string[]) {
   const pixels = new Uint8Array(612 * 4 * 792 * 4);
-  for (const {start, end, width} of lines) {
+  for (const {start, end, width, color = [208, 32, 48]} of lines) {
+    const paint = palette.indexOf(color.join(",")) + 1;
+    assert.ok(paint > 0, "stroke color must match the recorded WASM palette");
     const [x, y] = start as [number, number], [ex, ey] = end as [number, number];
     const left = Math.min(x, ex) - (x === ex ? width / 2 : 0);
     const right = Math.max(x, ex) + (x === ex ? width / 2 : 0);
     const top = Math.min(y, ey) - (y === ey ? width / 2 : 0);
     const bottom = Math.max(y, ey) + (y === ey ? width / 2 : 0);
     for (let row = Math.max(0, Math.ceil(top * 4 - 0.5)); row < Math.min(792 * 4, Math.ceil(bottom * 4 - 0.5)); row++)
-      pixels.fill(1, row * 612 * 4 + Math.max(0, Math.ceil(left * 4 - 0.5)), row * 612 * 4 + Math.min(612 * 4, Math.ceil(right * 4 - 0.5)));
+      pixels.fill(paint, row * 612 * 4 + Math.max(0, Math.ceil(left * 4 - 0.5)), row * 612 * 4 + Math.min(612 * 4, Math.ceil(right * 4 - 0.5)));
   }
   return pixels;
 }
 function checkPdf(pdf: PdfDocument, fixture: Reference["cases"][number], glyphs: Reference["glyphs"]) {
   assert.equal(pdf.pageCount, 2);
-  const expected = ink(fixture.lines);
+  const palette = [...new Set(fixture.lines.map(line => (line.color ?? [208, 32, 48]).join(",")))];
+  const expected = ink(fixture.lines, palette);
   for (let index = 0; index < pdf.pageCount; index++) {
     const page = pdf.getPage(index), display = page.evaluateDisplayList();
     assert.equal(page.width, 612); assert.equal(page.height, 792);
@@ -69,31 +72,33 @@ function checkPdf(pdf: PdfDocument, fixture: Reference["cases"][number], glyphs:
       assert.equal(path.dashPhase ?? 0, 0);
       assert.ok(fixture.lines.some(line => line.width === path.strokeWidth));
       assert.deepEqual(path.dashArray ?? [], []);
-      for (const [key, value] of Object.entries({r: 208 / 255, g: 32 / 255, b: 48 / 255})) assert.ok(Math.abs(path.strokeColor![key as "r" | "g" | "b"] - value) < 0.00001);
+      const channels = [path.strokeColor!.r, path.strokeColor!.g, path.strokeColor!.b];
+      assert.ok(fixture.lines.some(line => (line.color ?? [208, 32, 48]).every((value, i) => Math.abs(value / 255 - channels[i]!) < 0.00001)));
+      const color = channels.map(value => Math.round(value * 255));
       let point: {x: number; y: number} | undefined;
       for (const segment of path.segments) {
         if (segment.kind === "move") point = segment;
         else if (segment.kind === "line") {
           assert.ok(point);
-          lines.push({start: [point.x, page.height - point.y], end: [segment.x, page.height - segment.y], width: path.strokeWidth!});
+          lines.push({start: [point.x, page.height - point.y], end: [segment.x, page.height - segment.y], width: path.strokeWidth!, color});
           point = segment;
         } else assert.fail("page border must contain straight strokes");
       }
     }
-    if (fixture.input.includes("Gap")) {
+    if (fixture.input.includes("Gap") || fixture.input.includes("threeDEmboss")) {
       assert.equal(lines.length, fixture.lines.length);
       for (const expected of fixture.lines) {
-        assert.ok(lines.some(line => line.width === expected.width && [false, true].some(reverse =>
+        assert.ok(lines.some(line => line.width === expected.width && (line.color ?? [208, 32, 48]).every((value, i) => value === (expected.color ?? [208, 32, 48])[i]) && [false, true].some(reverse =>
           [line.start, line.end].every((point, i) => point.every((value, axis) =>
             Math.abs(value - (reverse ? [expected.end, expected.start] : [expected.start, expected.end])[i]![axis]!) < 0.001))
         )), "component positions, widths and corner endpoints match recorded WASM paths");
       }
     }
-    const actual = ink(lines);
+    const actual = ink(lines, palette);
     assert.ok(Buffer.from(actual).equals(Buffer.from(expected)), `page ${index + 1}: resolved border ink must match the recorded WASM frame, including corners`);
   }
 }
-for (const style of ["thinThickSmallGap", "thickThinSmallGap", "thinThickMediumGap", "thickThinMediumGap", "thinThickLargeGap", "thickThinLargeGap"]) {
+for (const style of ["thinThickSmallGap", "thickThinSmallGap", "thinThickMediumGap", "thickThinMediumGap", "thinThickLargeGap", "thickThinLargeGap", "threeDEmboss"]) {
   const fixtures = new URL(`./fixtures/docx-page-border-${style.toLowerCase()}/`, import.meta.url);
   const reference: Reference = JSON.parse(readFileSync(new URL("reference.json", fixtures), "utf8"));
   for (const route of ["command", "sync"] as const) for (const fixture of reference.cases)
@@ -156,7 +161,7 @@ for (const style of ["thinThickSmallGap", "thickThinSmallGap", "thinThickMediumG
 
   it(`keeps ${style} page borders separate from table styles and validates their attributes`, () => {
     assert.throws(() => docxTableBorder(style, "24", "D02030"), {message: "Unsupported DOCX table border style"});
-    for (const unsupported of ["threeDEmboss", "triple", "wave"])
+    for (const unsupported of ["threeDEngrave", "triple", "wave"])
       assert.throws(() => docxPageBorder(unsupported, "24", "D02030", "12"));
     for (const size of ["", "1", "97", "8.5", "-8"])
       assert.throws(() => docxPageBorder(style, size, "D02030", "12"));

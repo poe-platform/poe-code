@@ -106,7 +106,7 @@ it(`applies small caps before wrapping and preserves stronger run formatting (${
 for (const route of ["command", "file"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps table-style small caps bounded and atomic on ${failure} (${route})`, async t => {
-  const input = authored({base: '<w:tblStylePr w:type="band1Vert"><w:rPr><w:smallCaps/></w:rPr></w:tblStylePr>', look: 'w:val="0200"', columns: 2, rows: 4});
+  const input = authored({base: '<w:tblStylePr w:type="band1Vert"><w:rPr><w:smallCaps/></w:rPr></w:tblStylePr>', look: 'w:val="0200"', columns: 2, rows: 4, run: '<w:caps w:val="0"/>'});
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = new TextEncoder().encode("existing PDF");
   let painted = false, written = 0, largestRead = 0, largestWrite = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;

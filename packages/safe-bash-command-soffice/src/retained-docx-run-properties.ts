@@ -392,8 +392,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
           active = (active & ~(2047n << 5n)) | (tableSize << 5n);
         tableBold = boldDefined ? 0n : await tableBolds?.get(BigInt(node.name.start)) ?? 0n;
         tableItalic = italicDefined ? 0n : await tableItalics?.get(BigInt(node.name.start)) ?? 0n;
-        tableSmallCap = smallCapsDefined ? 0n : await tableSmallCaps?.get(BigInt(node.name.start)) ?? 0n;
-        tableCap = capsDefined ? 0n : await tableCaps?.get(BigInt(node.name.start)) ?? 0n;
+        tableSmallCap = smallCapsDefined || capsDefined ? 0n : await tableSmallCaps?.get(BigInt(node.name.start)) ?? 0n;
+        tableCap = smallCapsDefined || capsDefined ? 0n : await tableCaps?.get(BigInt(node.name.start)) ?? 0n;
         tableShadow = !pdf || shadowDefined ? 0n : await tableShadows?.get(BigInt(node.name.start)) ?? 0n;
         tableImprint = !pdf || imprintDefined ? 0n : await tableImprints?.get(BigInt(node.name.start)) ?? 0n;
         tableStrike = strikeDefined ? 0n : await tableStrikes?.get(BigInt(node.name.start)) ?? 0n;
@@ -426,8 +426,12 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         ({boldDefined, italicDefined, smallCapsDefined, capsDefined, strikeDefined, embossDefined, outlineDefined, shadowDefined, imprintDefined, activeBrackets, activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs} = await inherit(await lookup(document, await child(document, properties, "rStyle")), active, false, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs, activeUnderline, activeBrackets));
         if (!boldDefined && tableBold) active = tableBold === 2n ? active | 2n : active & ~2n;
         if (!italicDefined && tableItalic) active = tableItalic === 2n ? active | 4n : active & ~4n;
-        if (!smallCapsDefined && tableSmallCap) active = tableSmallCap === 2n ? active | 16n : active & ~16n;
-        if (!capsDefined && tableCap) active = tableCap === 2n ? active | 1n : active & ~1n;
+        // Either stronger case tag replaces both table case flags, including an explicit false.
+        if ((tableSmallCap || tableCap) && !smallCapsDefined && !capsDefined
+          && !await child(document, properties, "caps") && !await child(document, properties, "smallCaps")) {
+          if (tableSmallCap) active = tableSmallCap === 2n ? active | 16n : active & ~16n;
+          if (tableCap) active = tableCap === 2n ? active | 1n : active & ~1n;
+        }
         if (!shadowDefined && tableShadow) activeShadow = tableShadow === 2n;
         if (!imprintDefined && tableImprint) activeImprint = tableImprint === 2n;
         if (!strikeDefined && tableStrike) active = tableStrike === 2n ? active | (1n << 42n) : active & ~(1n << 42n);

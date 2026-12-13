@@ -62,8 +62,8 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
       const inherited = inherit(characterStyle, name, inherit(paragraphStyle, name, fallback ? enabled(fallback) : false));
       if (name === "b" && tableBold !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableBold;
       if (name === "i" && tableItalic !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableItalic;
-      if (name === "smallCaps" && tableSmallCaps !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableSmallCaps;
-      if (name === "caps" && tableCaps !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableCaps;
+      if (name === "smallCaps" && tableSmallCaps !== undefined && !caseDefined) return tableSmallCaps;
+      if (name === "caps" && tableCaps !== undefined && !caseDefined) return tableCaps;
       if (name === "vanish" && tableHidden !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableHidden;
       if (name === "shadow" && tableShadow !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableShadow;
       if (name === "imprint" && tableImprint !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableImprint;
@@ -89,6 +89,8 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
       }
       return undefined;
     };
+    // Both tags select one case mode; either stronger tag replaces table formatting, including false.
+    const caseDefined = ["caps", "smallCaps"].some(name => child(properties, name) || inheritedProperty(characterStyle, name) || inheritedProperty(paragraphStyle, name));
     const language = attribute(child(properties, "lang"), "val") ?? attribute(inheritedProperty(characterStyle, "lang", "val"), "val") ?? attribute(inheritedProperty(paragraphStyle, "lang", "val"), "val") ?? attribute(child(defaults, "lang"), "val");
     const complexLanguage = attribute(child(properties, "lang"), "bidi") ?? attribute(inheritedProperty(characterStyle, "lang", "bidi"), "bidi") ?? attribute(inheritedProperty(paragraphStyle, "lang", "bidi"), "bidi") ?? attribute(child(defaults, "lang"), "bidi");
     // Qualified for the pinned Writer WASM's ar-SA defaults; Western fonts

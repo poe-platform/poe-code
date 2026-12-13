@@ -97,7 +97,7 @@ it(`applies caps before wrapping and preserves stronger run formatting (${route}
     const options = {text: "Mixed words wrap across several lines Ab12", defaults: '<w:sz w:val="24"/>', run,
       definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:caps w:val="0"/></w:rPr></w:style>'};
     const styled = await convert(authored(options), route);
-    const direct = await convert(authored({...options, base: "", run: run === '<w:smallCaps/>' ? '<w:caps/><w:smallCaps/>' : run || '<w:caps/>'}), route);
+    const direct = await convert(authored({...options, base: "", run: run || '<w:caps/>'}), route);
     const glyphs = (pdf: PdfDocument) => Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).evaluateDisplayList().glyphs);
     assert.deepEqual(glyphs(styled), glyphs(direct));
   }
@@ -106,7 +106,7 @@ it(`applies caps before wrapping and preserves stronger run formatting (${route}
 for (const route of ["command", "file"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps table-style caps bounded and atomic on ${failure} (${route})`, async t => {
-  const input = authored({base: '<w:tblStylePr w:type="band1Vert"><w:rPr><w:caps/></w:rPr></w:tblStylePr>', look: 'w:val="0200"', columns: 2, rows: 4});
+  const input = authored({base: '<w:tblStylePr w:type="band1Vert"><w:rPr><w:caps/></w:rPr></w:tblStylePr>', look: 'w:val="0200"', columns: 2, rows: 4, run: '<w:smallCaps/>'});
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = new TextEncoder().encode("existing PDF");
   let painted = false, written = 0, largestRead = 0, largestWrite = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;

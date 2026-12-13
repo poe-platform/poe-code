@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { PdfDocument, type PdfEvaluatedPath } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
@@ -177,7 +178,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.ok(Math.abs(painted[0]!.baselineY - rect[1]! - 2.5) < 0.001);
   });
 
-  for (const value of [undefined, "invalid", "#FFFF00", "red"])
+  for (const value of [undefined, "invalid", "#FFFF00", "toString"])
     it(`rejects unsupported highlight ${value} without replacing output (${mode})`, async () => {
       const result = await convert(document(`<w:p>${run("Target", value === undefined ? "<w:highlight/>" : `<w:highlight w:val="${value}"/>`)}</w:p>`));
       assert.equal(result.exitCode, 1);
@@ -185,18 +186,30 @@ for (const mode of ["command", "async", "sync"] as const) {
     });
 }
 
+for (const mode of ["command", "file"] as const)
 for (const failure of ["input limit", "output limit", "cancel"] as const)
-it(`preserves highlighted source and existing PDF on ${failure}`, async () => {
+it(`preserves highlighted source and existing PDF on ${failure} (${mode})`, async t => {
+  let largestRead = 0, largestWrite = 0;
+  const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
+  t.mock.method(PagedStorage.prototype, "read", async function (this: PagedStorage, position: number, length: number) {
+    largestRead = Math.max(largestRead, length); return read.call(this, position, length);
+  });
+  t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
+    largestWrite = Math.max(largestWrite, bytes.length); return write.call(this, position, bytes);
+  });
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = document(`<w:p>${run("Target", yellow)}</w:p>`), previous = encode("existing output");
+  const input = document(`<w:p>${run("Target", '<w:highlight w:val="darkBlue"/>')}</w:p>`), previous = encode("existing output");
   await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
   const reason = new Error("cancel highlighted PDF");
-  const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});
-  await assert.rejects(async () => command.execute({command: "soffice", cwd: "/", env: {},
-    fs: {...fs, async publish(...args) { controller.abort(reason); return fs.publish!(...args); }},
-    ...createCommandArguments(["--convert-to", "pdf", "/doc.docx"]), signal: controller.signal,
-    stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}}),
+  const limits = failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {};
+  const args = ["--convert-to", "pdf", "/doc.docx"], filesystem = {...fs, async publish(...args: Parameters<NonNullable<typeof fs.publish>>) { controller.abort(reason); return fs.publish!(...args); }};
+  const io = {signal: controller.signal, stdout: {async write() {}}, stderr: {async write() {}}};
+  await assert.rejects(async () => mode === "file" ? runSofficeFileCli(args, {filesystem, limits, ...io})
+    : createSofficeCommand({limits}).execute({command: "soffice", cwd: "/", env: {}, fs: filesystem, ...createCommandArguments(args), stdin: toByteSource(""), ...io}),
     error => failure === "cancel" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
   assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
   assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
+  assert.ok(largestRead <= 16384);
+  assert.ok(largestWrite <= 16384);
+  await fs.destroy();
 });

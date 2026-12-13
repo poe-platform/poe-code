@@ -1,5 +1,5 @@
 import { docxTableCellBorders } from "./docx-table-cell-borders.js";
-import { docxRunHighlight } from "./docx-highlight.js";
+import { docxRunHighlight, docxNoteHighlightColors } from "./docx-highlight.js";
 import { docxIndent } from "./docx-indent.js";
 import { docxLineSpacing } from "./docx-line-spacing.js";
 import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
@@ -657,8 +657,11 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
               if (emphasisKind !== undefined) await emphases.set(BigInt(paragraph.name.start), emphasisKind);
               if (selectedVerticalAlign) await verticalAligns.set(BigInt(paragraph.name.start), script === "superscript" ? 1n : script === "subscript" ? 2n : 0n);
               if (selectedStrike !== undefined) await strikes.set(BigInt(paragraph.name.start), selectedStrike ? 2n : 1n);
-              // Run-property palette index: yellow is 7; none is an explicit 0.
-              if (selectedHighlight) await highlights.set(BigInt(paragraph.name.start), docxRunHighlight(await value(styles, selectedHighlight, "val")) ? 7n : 0n);
+              // Run-property palette indices start at 1; none is an explicit 0.
+              if (selectedHighlight) {
+                const color = docxRunHighlight(await value(styles, selectedHighlight, "val"));
+                await highlights.set(BigInt(paragraph.name.start), color ? BigInt(Object.values(docxNoteHighlightColors).indexOf(color) + 1) : 0n);
+              }
               if (scale !== undefined) await scales.set(BigInt(paragraph.name.start), scale);
               if (tracking !== undefined) await spacings.set(BigInt(paragraph.name.start), tracking);
               if (selectedOutline !== undefined) await outlines.set(BigInt(paragraph.name.start), selectedOutline ? 2n : 1n);

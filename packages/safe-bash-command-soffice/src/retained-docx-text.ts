@@ -226,7 +226,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const runStyle = async (run: OfficeElement) => {
     let bold = false, italic = false, strike: boolean | "double" = false, underline = 0, size: number | undefined;
     let color: string | undefined, underlineColor: string | undefined;
-    let highlight = false;
+    let highlight: string | false = false;
     let verticalAlign: "superscript" | "subscript" | undefined;
     let position: number | undefined;
     for await (const properties of xml.elements(run.open + 1, run.end, ["rPr", "ruby"])) {
@@ -391,7 +391,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let owner = preserveStyles || resolveNotes.size ? await owners.next() : undefined, bold = false, italic = false, strike: boolean | "double" = false, underline = 0, styledOwner = -1, length = 0;
     let size: number | undefined;
     let color: string | undefined, underlineColor: string | undefined;
-    let highlight = false;
+    let highlight: string | false = false;
     let verticalAlign: "superscript" | "subscript" | undefined;
     let position: number | undefined;
     let propertiesEnd = -1;
@@ -535,7 +535,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           verticalAlign = alignment === 1n ? "superscript" : alignment === 2n ? "subscript" : undefined;
           color = rgb === 0x1000001n ? automaticColor ?? "000000" : rgb ? (Number(rgb) - 1).toString(16).padStart(6, "0") : undefined;
         }
-        if (table && documentBlocks) highlight = ((inherited >> 43n) & 31n) === 7n;
+        if (table && documentBlocks) highlight = Object.values(docxNoteHighlightColors)[Number((inherited >> 43n) & 31n) - 1] ?? false;
         color ??= automaticColor;
         const decoration = await runProperties?.underlines.get(BigInt(run.name.start)) ?? 0n;
         underline = Number(decoration >> 25n);
@@ -584,15 +584,16 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[91] = pageField === "NUMPAGES" ? 2 : Number(!!pageField);
           bytes[86] = strike === "double" ? 2 : Number(strike);
           bytes[87] = underline;
-          bytes[88] = image ? 3 : Number(highlight);
-          if (!image && !math && (ruby || combine && combineBrackets !== "none" || runBorder || sizeCs || italicCs || boldCs || fontFamilyCs)) {
+          bytes[88] = image ? 3 : 0;
+          const background = highlight || (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);
+          if (!image && !math && (ruby || combine && combineBrackets !== "none" || runBorder || sizeCs || italicCs || boldCs || fontFamilyCs || pageField === "PAGE" && background)) {
             bytes[118] |= 2;
-            const payload = await literal(JSON.stringify({ruby, combineBrackets, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, shading: shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
+            const payload = await literal(JSON.stringify({ruby, combineBrackets, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
             view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
           }
-          if (shading && !ruby && !(combine && combineBrackets !== "none") && !highlight && !runBorder && !sizeCs && !italicCs && !boldCs && !fontFamilyCs) {
+          if (background && !image && !math && !(bytes[118] & 2)) {
             bytes[88] = 2;
-            view.setUint32(48, Number(shading - 1n));
+            view.setUint32(48, parseInt(background, 16));
           }
           bytes[89] = customMark?.fontFamily ? docxFontFamilies.indexOf(customMark.fontFamily) + 1 : fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
           bytes[90] = Number(Boolean(inherited & 16n) && !(inherited & 1n) && !reference);

@@ -23,7 +23,7 @@ const isLatinMark = (cp: number) => cp >= 0x300 && cp <= 0x304 || cp >= 0x306 &&
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
 export interface DocxShapedGlyph<T = Style> {
   font: ParsedTrueTypeFont; id: number; unicode: string; x: number; y: number; advance: number; size: number;
-  style: T | undefined; skew: number; index: number; actualText?: string; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
+  style: T | undefined; skew: number; index: number; actualText?: string; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
 }
 
 export interface DocxShapedBorder {
@@ -46,7 +46,7 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
   }
   if (!needed && runs) for await (const style of runs()) {
     signal.throwIfAborted();
-    if (style.combine) { needed = true; break; }
+    if (style.ruby || style.combine) { needed = true; break; }
   }
   if (!needed) return undefined;
   let text = "";
@@ -69,16 +69,16 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "rotation" | "combine" | "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
+export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combine" | "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
   // Buffered body output also uses this shaper for authored pair kerning.
-  let needed = direction === "rtl" || styles.some(style => style.autoKerning || style.combine);
+  let needed = direction === "rtl" || styles.some(style => style.ruby || style.autoKerning || style.combine);
   for (const char of text) if (char.codePointAt(0)! > 0x3000 && docxCircleFont(char.codePointAt(0)!) || isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
   if (!needed) return undefined;
   if (text.length > 65536) throw new RangeError("Word PDF bidi paragraph working limit exceeded");
   if (styles.length > 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
   const byteOffsets: number[] = [], indices = new Map<number, number>();
   let rendered = "";
-  const selected: {font?: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number; complexScript: boolean; attached?: boolean; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number}}[] = [];
+  const selected: {font?: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number; complexScript: boolean; attached?: boolean; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number}}[] = [];
   let byte = 0, styleIndex = 0;
   let previousHebrew = false, previousStyle: T | undefined;
   for (let i = 0; i < text.length;) {
@@ -381,6 +381,49 @@ export function docxBidiText<T extends Pick<Style, "rotation" | "combine" | "col
       for (let j = first.first; j < last.end; j++) selected[j]!.combineMetrics = combineMetrics;
       runs.splice(i, end - i, {...first, end: last.end, glyphs, width});
     }
+    for (let i = 0; i < runs.length; i++) {
+      const first = runs[i]!, ruby = selected[first.first]?.style?.ruby;
+      if (!ruby) continue;
+      let end = i;
+      const rows: {glyphs: DocxShapedGlyph<T>[]; width: number; ascent: number; descent: number}[] = [
+        {glyphs: [], width: 0, ascent: 0, descent: 0}, {glyphs: [], width: 0, ascent: 0, descent: 0}
+      ];
+      const glyphs: DocxShapedGlyph<T>[] = [];
+      while (end < runs.length && selected[runs[end]!.first]?.style?.ruby?.id === ruby.id) {
+        const run = runs[end++]!, row = rows[selected[run.first]!.style!.ruby!.annotation ? 0 : 1]!;
+        for (const glyph of run.glyphs) {
+          glyph.x += row.width;
+          const ascent = docxParagraphAscent(glyph.size, false, false, undefined, glyph.font);
+          row.ascent = Math.max(row.ascent, ascent);
+          row.descent = Math.max(row.descent, docxFontHeight(glyph.size, false, false, undefined, glyph.font) - ascent);
+          row.glyphs.push(glyph); glyphs.push(glyph);
+        }
+        row.width += run.width;
+      }
+      const annotation = rows[0]!, base = rows[1]!;
+      // Writer stacks the complete font bands. hpsRaise is an interchange hint,
+      // not a superscript offset: the annotation descender clears the base ascent.
+      const rise = base.ascent + annotation.descent;
+      const rubyMetrics = {ascent: base.ascent + annotation.ascent + annotation.descent, descent: base.descent};
+      const width = Math.max(annotation.width, base.width);
+      for (const [index, row] of rows.entries()) {
+        const difference = Math.max(0, width - row.width);
+        const alignment = direction === "rtl" ? ruby.alignment === "left" ? "right" : ruby.alignment === "right" ? "left" : ruby.alignment : ruby.alignment;
+        const distributed = alignment === "distributeSpace" || alignment === "distributeLetter";
+        const slots = row.glyphs.length - (alignment === "distributeLetter" ? 1 : 0);
+        const spacing = distributed && slots > 0 ? Math.floor(difference * 20 / slots) / 20 : 0;
+        const left = alignment === "left" ? 0 : alignment === "right" ? difference
+          : (difference - spacing * Math.max(0, row.glyphs.length - 1)) / 2;
+        for (const [j, glyph] of row.glyphs.entries()) {
+          glyph.x += left + j * spacing;
+          glyph.y += index === 0 ? rise : 0;
+          glyph.rubyMetrics = rubyMetrics;
+        }
+      }
+      const last = runs[end - 1]!;
+      for (let j = first.first; j < last.end; j++) selected[j]!.rubyMetrics = rubyMetrics;
+      runs.splice(i, end - i, {...first, end: last.end, glyphs, width});
+    }
     // Tab positions already include stop alignment and following-span width.
     // Keep their advances in logical order; bidi reorders these empty portions
     // along with text so RTL paragraphs measure from the right edge.
@@ -408,14 +451,14 @@ export function docxBidiText<T extends Pick<Style, "rotation" | "combine" | "col
     }
     const glyph = run.glyphs[0];
     if (glyph) {
-      const ascent = glyph.combineMetrics?.ascent ?? docxParagraphAscent(glyph.size, false, false, undefined, glyph.font);
+      const ascent = glyph.rubyMetrics?.ascent ?? glyph.combineMetrics?.ascent ?? docxParagraphAscent(glyph.size, false, false, undefined, glyph.font);
       textAscent = Math.max(textAscent, ascent);
-      textDescent = Math.max(textDescent, glyph.combineMetrics?.descent ?? docxFontHeight(glyph.size, false, false, undefined, glyph.font) - ascent);
+      textDescent = Math.max(textDescent, glyph.rubyMetrics?.descent ?? glyph.combineMetrics?.descent ?? docxFontHeight(glyph.size, false, false, undefined, glyph.font) - ascent);
       mathAscent = Math.max(mathAscent, textAscent);
       mathDescent = Math.max(mathDescent, textDescent);
     }
     if (glyph?.rotationMetrics) for (let index = run.first; index < run.end; index++) selected[index]!.rotationMetrics = glyph.rotationMetrics;
-    if (glyph?.style?.combine || glyph?.style?.rotation) { widths.set(byteOffsets[run.first]!, run.width); continue; }
+    if (glyph?.style?.ruby || glyph?.style?.combine || glyph?.style?.rotation) { widths.set(byteOffsets[run.first]!, run.width); continue; }
     for (const glyph of run.glyphs) widths.set(byteOffsets[glyph.index]!, (widths.get(byteOffsets[glyph.index]!) ?? 0) + glyph.advance);
   }
   return {

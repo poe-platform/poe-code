@@ -1,3 +1,5 @@
+import { docxCellDirection } from "./docx-cell-direction.js";
+import { docxRubyAlignment, docxRubyRuns, type DocxRuby } from "./docx-ruby.js";
 import { runKerning } from "./pptx-kerning.js";
 import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
 import { unpackRunBorder } from "./docx-run-border.js";
@@ -226,7 +228,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let highlight = false;
     let verticalAlign: "superscript" | "subscript" | undefined;
     let position: number | undefined;
-    for await (const properties of xml.elements(run.open + 1, run.end, ["rPr"])) {
+    for await (const properties of xml.elements(run.open + 1, run.end, ["rPr", "ruby"])) {
+      if (await xml.name(properties.name) === "ruby") break;
       for await (const property of xml.elements(properties.open + 1, properties.end, ["b", "i", "vertAlign", "sz", ...(documentBlocks ? ["highlight", "color", "u", "strike", "dstrike", "position"] : [])], true)) {
         const value = await xml.attribute(property, "val");
         if (await xml.name(property.name) === "u") {
@@ -381,7 +384,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const runs = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), points = new RetainedSpans(storage, signal);
     const links = xml.elements(linkScope.open + 1, linkScope.end, ["hyperlink"])[Symbol.asyncIterator]();
     let link = preserveStyles ? await links.next() : undefined, linkedOwner = -1, uri: SofficeSnapshot | undefined;
-    const owners = xml.elements(linkScope.open + 1, linkScope.end, ["r"])[Symbol.asyncIterator]();
+    const owners = docxRubyRuns(xml, linkScope)[Symbol.asyncIterator]();
     let fontFamily: DocxFontFamily | undefined, fontFamilyCs: string | undefined;
     let sourceFontPosition = 0, sourceFontSize = 0;
     let owner = preserveStyles || resolveNotes.size ? await owners.next() : undefined, bold = false, italic = false, strike: boolean | "double" = false, underline = 0, styledOwner = -1, length = 0;
@@ -393,8 +396,28 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let propertiesEnd = -1;
     let pageBreaks = 0;
     const fields = new DocxBodyFields();
+    let ruby: DocxRuby | undefined;
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
-      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", ...(inlinePictures ? ["drawing"] : []), ...(documentBlocks ? ["oMath", "oMathPara", "commentRangeEnd", "commentReference"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
+      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", ...(inlinePictures ? ["drawing"] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
+        if (await xml.name(run.name) === "ruby") {
+          if (ruby) throw new Error("Unsupported nested DOCX ruby");
+          let alignment: DocxRuby["alignment"] = "center", annotationSize: number | undefined, baseSize: number | undefined;
+          for await (const properties of xml.elements(run.open + 1, run.end, ["rubyPr"])) {
+            for await (const property of xml.elements(properties.open + 1, properties.end, ["rubyAlign", "hps", "hpsBaseText"], true)) {
+              const name = await xml.name(property.name), value = await fieldValue(await xml.attribute(property, "val"));
+              if (name === "rubyAlign") alignment = docxRubyAlignment(value);
+              else if (name === "hps") annotationSize = docxRunSize(value);
+              else baseSize = docxRunSize(value);
+            }
+          }
+          for await (const part of xml.elements(run.open + 1, run.end, ["rt", "rubyBase"])) {
+            const annotation = await xml.name(part.name) === "rt";
+            ruby = {id: run.first, annotation, alignment, size: annotation ? annotationSize : baseSize};
+            yield* content(part);
+          }
+          ruby = undefined;
+          continue;
+        }
         if (await xml.name(run.name) === "fldSimple") {
           const field = docxPageField(await fieldValue(await xml.attribute(run, "instr")));
           if (!field || !documentBlocks && field !== "PAGE") { yield* content(run); continue; }
@@ -540,10 +563,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const boldCs = (!reference || name === "footnoteReference") && !math && !image && !pageField && Boolean(await runProperties?.boldsCs.get(BigInt(run.name.start)));
         const italicCs = (!reference || name === "footnoteReference") && !math && !image && Boolean(await runProperties?.italicsCs.get(BigInt(run.name.start)));
         const sizeCs = (!reference || name === "footnoteReference") && !math && !image && !pageField ? Number(await runProperties?.sizesCs.get(BigInt(run.name.start)) ?? 0n) / 2 : 0;
-        if (combine || rotation || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || imprint || shadow || shading || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
+        if (ruby || combine || rotation || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || imprint || shadow || shading || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
-          for (const [index, value] of [length, span.size, Number(bold || heading), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
+          for (const [index, value] of [length, span.size, Number(bold || heading), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, ruby?.size ?? size ?? 0].entries()) view.setFloat64(index * 8, value);
           view.setInt32(112, characterSpacing);
           view.setUint16(116, horizontalScale);
           bytes[119] = (combine ? 32 : 0) | (rotation ? 16 : 0) | Number(emboss) | (name === "footnoteReference" ? 2 : 0);
@@ -557,12 +580,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[86] = strike === "double" ? 2 : Number(strike);
           bytes[87] = underline;
           bytes[88] = image ? 3 : Number(highlight);
-          if (!image && !math && (runBorder || sizeCs || italicCs || boldCs || fontFamilyCs)) {
+          if (!image && !math && (ruby || runBorder || sizeCs || italicCs || boldCs || fontFamilyCs)) {
             bytes[118] |= 2;
-            const payload = await literal(JSON.stringify({fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, shading: shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
+            const payload = await literal(JSON.stringify({ruby, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, shading: shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
             view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
           }
-          if (shading && !highlight && !runBorder && !sizeCs && !italicCs && !boldCs && !fontFamilyCs) {
+          if (shading && !ruby && !highlight && !runBorder && !sizeCs && !italicCs && !boldCs && !fontFamilyCs) {
             bytes[88] = 2;
             view.setUint32(48, Number(shading - 1n));
           }
@@ -1652,7 +1675,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               let colSpan = 1;
               const inheritedFill = await tableProperties?.fills.get(BigInt(block.first));
               let fill = inheritedFill ? (Number(inheritedFill) - 1).toString(16).padStart(6, "0") : undefined;
-              let direction: "tbRl" | "btLr" | undefined;
+              const inheritedDirection = await tableProperties?.directions.get(BigInt(block.first));
+              let direction: "tbRl" | "btLr" | undefined = inheritedDirection === 1n ? "tbRl" : inheritedDirection === 2n ? "btLr" : undefined;
               for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
                 if (await xml.name(properties.name) !== "tcPr") break;
                 for await (const property of xml.elements(properties.open + 1, properties.end, ["gridSpan"], true)) {
@@ -1665,7 +1689,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 }
                 for await (const property of xml.elements(properties.open + 1, properties.end, ["textDirection"], true)) {
                   const value = await tableAttribute(property, "val");
-                  if (value === "tbRl" || value === "btLr") direction = value;
+                  direction = docxCellDirection(value);
                 }
                 for await (const shading of xml.elements(properties.open + 1, properties.end, ["shd"], true)) {
                   const attribute = async (name: string) => {
@@ -1702,7 +1726,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 return span;
               };
-              const layout = await retainDocxCell(xml, cell, storage, signal, vertical, paragraphProperties?.alignments, retainParagraph);
+              const layout = direction ? undefined : await retainDocxCell(xml, cell, storage, signal, vertical, paragraphProperties?.alignments, retainParagraph);
               if (!layout) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"], true)) await retainParagraph(paragraph);
               await documentBlocks.setCellParagraphs(await paragraphs.finish());
               const cellText = await text(cell, true, cell, false, true);

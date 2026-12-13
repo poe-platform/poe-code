@@ -1144,7 +1144,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         previousStyle = active;
         previousPaintSize = paintSize; previousFitSize = fitSize;
         previousCharacter = character === "\n" || character === "\t" ? "" : display;
-        if (!rotation && (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && !active?.preserveSpace && (!active?.combine || character === "\n" || character === "\t"))) {
+        if (!rotation && (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && !active?.preserveSpace && (!active?.combine && !active?.ruby || character === "\n" || character === "\t"))) {
           if (tabNumber && wordDecimal === undefined) wordDecimal = wordUnits;
           await finishWord();
           if (character === "\t" && tabLayout) {
@@ -1189,6 +1189,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           let units = rotation ? (position === active!.start ? rotation.width * unitScale : 0) : image ? Math.ceil((image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0)) * unitScale) : bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? (measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
           if (!bodyFit && (frame || !active?.verticalAlign)) units = Math.ceil(units);
           if (!afterSpace) units += kernUnits;
+          if (active?.ruby && units > maximum) throw new Error("Unsupported DOCX ruby: wider than the text column");
           if (math && units > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
           const clearance = measuredBorder ? measuredBorder.width + measuredBorder.space : 0;
           const transition = sameRunBorder(wordBorder, measuredBorder) ? 0 : (wordBorder ? wordBorder.width + wordBorder.space : 0) + clearance;
@@ -1212,6 +1213,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               ascent = Math.max(ascent, rotation.ascent + ascentOffset);
               descent = Math.max(descent, rotation.descent);
               natural = Math.max(natural, rotation.ascent + rotation.descent);
+            } else if (bidiFont?.rubyMetrics) {
+              ascent = Math.max(ascent, bidiFont.rubyMetrics.ascent + ascentOffset);
+              descent = Math.max(descent, bidiFont.rubyMetrics.descent);
+              natural = Math.max(natural, bidiFont.rubyMetrics.ascent + bidiFont.rubyMetrics.descent);
             } else if (bidiFont?.combineMetrics) {
               ascent = Math.max(ascent, bidiFont.combineMetrics.ascent + ascentOffset);
               descent = Math.max(descent, bidiFont.combineMetrics.descent);

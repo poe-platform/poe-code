@@ -1,3 +1,4 @@
+import { docxRubyAlignment, type DocxRuby } from "./docx-ruby.js";
 import { docxRotationAdvance, docxRotationMetrics, sameRotatedRun } from "./docx-character-rotation.js";
 import {docxBidiText} from "./docx-bidi.js";
 import {drawDocxBidiLine} from "./docx-bidi-pdf.js";
@@ -708,10 +709,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       };
       const mixedPictures = pdf && [...pptxElements(element, "t")].some(run => run.text.length > 0);
       const fields = new DocxBodyFields();
-      const runs = [...element.children].reverse().map(run => ({run, owner: undefined as XmlElement | undefined, combine: false, rotation: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, owner: undefined as XmlElement | undefined, ruby: undefined as DocxRuby | undefined, combine: false, rotation: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         let {run} = current;
+        const {ruby} = current;
         let {combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri} = current;
         if (pdf && run.localName === "instrText") { fields.addInstruction(run.text); continue; }
         const pageField = pdf && (run.localName === "fldSimple" && docxPageField(attribute(run, "instr") ?? "") || run.localName === "fldChar" && fields.marker(attribute(run, "fldCharType")));
@@ -743,6 +745,18 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             }
           }
         }
+        if (pdf && run.localName === "ruby") {
+          if (ruby) throw new Error("Unsupported nested DOCX ruby");
+          const properties = run.children.find(child => child.localName === "rubyPr");
+          const value = (name: string) => {const property = properties?.children.find(child => child.localName === name); return property && attribute(property, "val");};
+          const alignment = docxRubyAlignment(value("rubyAlign"));
+          for (const part of [...run.children].reverse()) if (part.localName === "rt" || part.localName === "rubyBase") {
+            const annotation = part.localName === "rt", size = value(annotation ? "hps" : "hpsBaseText");
+            runs.push({...current, run: part, ruby: {id: text.length, annotation, alignment, size: size === undefined ? undefined : docxRunSize(size)}});
+          }
+          continue;
+        }
+        if (ruby?.size !== undefined) size = ruby.size;
         const offset = position === undefined ? {} : {
           verticalAlign: undefined,
           size: size ?? (kind === "heading" ? 18 : 11),
@@ -763,7 +777,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         }
         else if (run.localName === "t" || run.localName === "tab") {
           const value = run.localName === "tab" ? "\t" : caps ? docxDisplayUppercase(run.text) : run.text;
-          if (pdf && (rotation || combine || autoKerning || italicCs || fontFamilyCs || boldCs || sizeCs || border || imprint || shadow || emboss || outline || emphasis || horizontalScale || characterSpacing || smallCaps || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri)) styles.push({start: text.length, end: text.length + value.length, rotation, combine, autoKerning, bold, italic, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, ...offset});
+          if (pdf && (ruby || rotation || combine || autoKerning || italicCs || fontFamilyCs || boldCs || sizeCs || border || imprint || shadow || emboss || outline || emphasis || horizontalScale || characterSpacing || smallCaps || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri)) styles.push({start: text.length, end: text.length + value.length, ruby, rotation, combine, autoKerning, bold, italic, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, ...offset});
           text += value;
         }
         else if (pdf && resolveNotes.has(run.localName)) {
@@ -840,7 +854,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           flush();
           if (imageMargins && previousImage?.imageMargins) previousImage.imageContinues = true;
           blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt});
-        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, owner: run.localName === "r" ? run : current.owner, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri})));
+        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, owner: run.localName === "r" ? run : current.owner, ruby, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri})));
       }
       flush();
       if (blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill});
@@ -1514,7 +1528,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             - measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
           previousPaintSize = paintSize; previousFitSize = fitSize;
           previousSpacing = char === "\n" || char === "\t" ? undefined : active?.characterSpacing;
-          if (!rotation && (char !== "\u00a0" && !char.trim() && (!active?.combine || char === "\n" || char === "\t"))) {
+          if (!rotation && (char !== "\u00a0" && !char.trim() && (!active?.combine && !active?.ruby || char === "\n" || char === "\t"))) {
             finishWord();
             if (char === "\t" && tabStops) {
               const span = measureTab(offset + 1, styleIndex);
@@ -1544,6 +1558,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             let next = rotation ? (offset === active!.start ? rotation.width * unitScale : 0) : bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : active?.image ? Math.ceil((active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0)) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? ((measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + (afterSpace ? 0 : trackingAdvance)) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
             next += markerAdvance * unitScale;
             if (!bodyFit && (block.pagePosition || !active?.verticalAlign)) next = Math.ceil(next);
+            if (active?.ruby && next > maximum) throw new Error("Unsupported DOCX ruby: wider than the text column");
             if (math && next > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
             const clearance = measuredBorder ? measuredBorder.width + measuredBorder.space : 0;
             const transition = sameRunBorder(wordBorder, measuredBorder) ? 0 : (wordBorder ? wordBorder.width + wordBorder.space : 0) + clearance;
@@ -1638,7 +1653,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             natural = Math.max(natural, textAscent + textDescent, (math.ascent + math.descent) * docxMathSize);
           }
           for (const glyph of shaped.glyphs) {
-            const portion = glyph.rotationMetrics ?? glyph.combineMetrics;
+            const portion = glyph.rotationMetrics ?? glyph.rubyMetrics ?? glyph.combineMetrics;
             if (portion) {
               ascent = Math.max(ascent, portion.ascent + ascentOffset);
               descent = Math.max(descent, portion.descent);

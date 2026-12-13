@@ -1,3 +1,4 @@
+import { docxRubyRuns } from "./docx-ruby.js";
 import type { DocxNumbering } from "./retained-docx-numbering.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { docxFontFamilies, docxRunFont, docxThemeFont, type DocxFontFamily } from "./docx-run-font.js";
@@ -33,7 +34,8 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
   type Properties = {western?: Font; complex?: {position: number; size: number}; language?: string};
   const properties = async (owner: OfficeXml, element: OfficeElement): Promise<Properties> => {
     const result: Properties = {};
-    for await (const property of owner.elements(element.open + 1, element.end, ["rPr"])) {
+    for await (const property of owner.elements(element.open + 1, element.end, ["rPr", "ruby"])) {
+      if (await owner.name(property.name) === "ruby") break;
       for await (const font of owner.elements(property.open + 1, property.end, ["rFonts"], true)) {
         const ascii = docxThemeFont(await value(owner, font, "asciiTheme"), await value(owner, font, "ascii"), themeFonts);
         const hAnsi = docxThemeFont(await value(owner, font, "hAnsiTheme"), await value(owner, font, "hAnsi"), themeFonts);
@@ -63,7 +65,8 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     }
   }
   const lookup = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<OfficeElement | undefined> => {
-    for await (const selector of owner.elements(element.open + 1, element.end, [name], true)) {
+    for await (const selector of owner.elements(element.open + 1, element.end, [name, "ruby"], true)) {
+      if (await owner.name(selector.name) === "ruby") break;
       const id = await value(owner, selector, "val"), span = id === undefined ? undefined : await names.get(await key(id));
       if (span && styles) for await (const style of styles.elements(span.position, span.position + span.size, ["style"])) return style;
     }
@@ -108,7 +111,7 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
         ?? (await inherit(await lookup(level.xml, level.definition, "rStyle"))).western ?? markFont;
       if (font) await markers.set(BigInt(paragraph.first), BigInt(docxFontFamilies.indexOf(font.family) + 1));
     }
-    for await (const run of xml.elements(paragraph.open + 1, paragraph.end, ["r", "oMath", "oMathPara"])) {
+    for await (const run of docxRubyRuns(xml, paragraph)) {
       const resolved = {...paragraphProperties, ...await inherit(await lookup(xml, run, "rStyle") ?? characterStyle), ...await properties(xml, run)};
       const font = resolved.western;
       // Keep CTL family independent of Western rFonts attributes. Only the

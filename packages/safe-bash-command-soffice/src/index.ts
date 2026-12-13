@@ -630,7 +630,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       let text = marker ? marker + (pdf ? list!.suffix : " ") : ""; pendingFootnotes = [];
       let styles: NonNullable<DocBlock["styles"]> = marker ? [{start: 0, end: text.length, ...styleFonts(element, element), fontFamily: fonts?.numbering(element, list!.definition)}] : [];
       if (pdf && marker) styles[0]!.italic = styleFonts(element, list!.definition).italic;
-      const labelSize = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "sz");
+      const labelSize = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "sz")
+        ?? element.children.find(entry => entry.localName === "pPr")?.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "sz");
       if (marker && labelSize) styles[0]!.size = docxRunSize(attribute(labelSize, "val") ?? "");
       const labelColor = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "color");
       if (pdf && marker && labelColor) styles[0]!.color = docxRunColor(attribute(labelColor, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(labelColor, name) !== undefined));
@@ -1104,7 +1105,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   const embeddedFonts = new Map<Uint8Array, ReturnType<typeof doc.embedFont>>();
   let cjkFont: ReturnType<typeof doc.embedFont> | undefined;
   const runFont = (family?: DocxFontFamily | ReturnType<typeof docxEmbeddedFont>, bold = false, italic = false, text = "") => {
-    let embedded = typeof family === "object" ? family : family === "Noto Sans" || family === "DejaVu Sans" || family === "Times New Roman" || family === "Arial" || family === "NotoSerif" || family === "Caladea" || family === "Carlito" ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family) : undefined;
+    let embedded = typeof family === "object" ? family : family === "Symbol" || family === "Wingdings" || family === "Noto Sans" || family === "DejaVu Sans" || family === "Times New Roman" || family === "Arial" || family === "NotoSerif" || family === "Caladea" || family === "Carlito" ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family) : undefined;
     for (const character of text) {
       if (encodeWinAnsiChar(character) !== 63 || character === "?") continue;
       const selected = typeof family === "object" ? family : docxPdfFont(character, bold, italic, family);
@@ -1738,7 +1739,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
               const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
               font = runFont(active?.fontFamily, active?.bold ?? heading, active?.italic);
-              const leader = docxTabLeader(tabStops, x - left(), next - left(), font.widthOfTextAtSize(".", paintSize));
+              const leader = docxTabLeader(tabStops, x - left(), next - left(), () => font.widthOfTextAtSize(".", paintSize));
               const paint = active?.color;
               if (active?.underlineTab && (active.underline === 1 || active.underline === 2)) {
                 const single = active.underline === 1 ? docxSingleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily) : undefined;

@@ -1,3 +1,4 @@
+import { docxListSymbolFont } from "./docx-list-symbol-font.js";
 import { docxNoteSymbolFont } from "./docx-note-symbol-font.js";
 import { docxCircleFont } from "./docx-circle-font.js";
 import { docxNotoSansFontData } from "./docx-noto-sans-font-data.js";
@@ -20,6 +21,7 @@ const layoutFonts = new WeakMap<ParsedTrueTypeFont, ParsedTrueTypeFont>();
 let japanese: ResolvedPageFont | undefined;
 
 export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold" | keyof typeof docxItalicUnicodeFontData, family?: DocxFontFamily): ParsedTrueTypeFont {
+  if (family === "Symbol" || family === "Wingdings") return docxListSymbolFont(family);
   if (family === "OpenSymbol") return docxNoteSymbolFont();
   if (family === "Noto Sans") {
     if (style !== "Regular" && style !== "Bold" && style !== "Italic" && style !== "BoldItalic") throw new Error("Unsupported DOCX Noto Sans face: this simple-script style is not supported");
@@ -90,6 +92,10 @@ export function docxPdfFont(character: string, bold: boolean, italic: boolean, f
   // Retained table text keeps the same WinAnsi whitespace bytes as the buffered writer.
   if (character === "\n" || character === "\r" || character === "\t") return "standard";
   const unsupported = (): never => { throw new PdfError("E_CAPABILITY", `E_CAPABILITY: Word PDF has no supported font/shaping path for U+${cp.toString(16).toUpperCase().padStart(4, "0")}; use a converter with a font and shaping support for this character, or export to DOCX/text`); };
+  if (family === "Symbol" || family === "Wingdings") {
+    const font = docxListSymbolFont(family);
+    return font.getGlyphId(cp) ? font : unsupported();
+  }
   if (isDocxSimpleScript(cp)) {
     if (family !== "Noto Sans" && family !== "DejaVu Sans" && family !== "Times New Roman" && family !== "Arial" && family !== "NotoSerif" && family !== "Caladea" && family !== "Carlito" && (encodeWinAnsiChar(character) !== 63 || character === "?")) return "standard";
     const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";

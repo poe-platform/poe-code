@@ -70,7 +70,6 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
       const referenced = definitions[index], value = counts[index] ?? Number(starts[index] ?? property(referenced, "start") ?? "1");
       marker = marker.replaceAll(placeholder, formatDocxCounter(value, isLegal ? "decimal" : property(referenced, "numFmt") ?? ""));
     }
-    if (format === "bullet" && [...marker].some(char => char.codePointAt(0)! >= 0xe000 && char.codePointAt(0)! <= 0xf8ff)) marker = "•";
     const suffix = property(definition, "suff");
     return {marker: format === "none" ? "" : marker, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t", definition};
   };

@@ -164,8 +164,6 @@ export class DocxNumbering {
       const referencedStart = counts[index] ?? Number(starts[index] ?? (referenced && await this.value(this.xml, await this.property(this.xml, referenced, "start")) || "1"));
       marker = marker.replaceAll(placeholder, formatDocxCounter(referencedStart, referencedFormat));
     }
-    // Symbol-font bullets use private-use glyphs that have no portable text equivalent.
-    if (format === "bullet" && [...marker].some(char => char.codePointAt(0)! >= 0xe000 && char.codePointAt(0)! <= 0xf8ff)) marker = "•";
     if (format === "none") marker = "";
     const properties = await this.child(this.xml, definition, "rPr");
     const italic = properties && await this.child(this.xml, properties, "i");

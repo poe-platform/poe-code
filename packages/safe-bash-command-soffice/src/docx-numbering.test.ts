@@ -81,7 +81,7 @@ it("inherits Roman numbering through paragraph styles", async () => {
   assert.equal(await convert(createStoredZipArchive(Object.fromEntries(entries))), "MMMCMXCIX. Item1\nMMMM. Item2");
 });
 
-for (const [format, template, marker] of [["bullet", "•", "• "], ["bullet", "\uf0b7", "• "], ["none", "%1.", ""]] as const) it(`preserves ${format} marker ${template}`, async () => {
+for (const [format, template, marker] of [["bullet", "•", "• "], ["none", "%1.", ""]] as const) it(`preserves ${format} marker ${template}`, async () => {
   assert.equal(await convert(document(level(0, format, 4, template))), `${marker}Item1\n${marker}Item2`);
 });
 

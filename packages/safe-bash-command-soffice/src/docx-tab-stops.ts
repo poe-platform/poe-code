@@ -24,9 +24,9 @@ export function nextDocxTab(stops: readonly DocxTabStop[], position: number, rig
 }
 
 /** Fill the selected stop's gap with whole glyphs, without moving its anchor. */
-export function docxTabLeader(stops: readonly DocxTabStop[], position: number, end: number, dotWidth: number): string {
+export function docxTabLeader(stops: readonly DocxTabStop[], position: number, end: number, dotWidth: () => number): string {
   let next: DocxTabStop | undefined;
   for (const stop of stops) if (stop.position > position + 0.001 && (!next || stop.position < next.position)) next = stop;
   return next?.leader === "dot"
-    ? ".".repeat(Math.max(0, Math.floor((end - position) / dotWidth))) : "";
+    ? ".".repeat(Math.max(0, Math.floor((end - position) / dotWidth()))) : "";
 }

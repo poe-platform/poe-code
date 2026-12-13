@@ -1,6 +1,6 @@
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 
-export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman", "Caladea", "Carlito", "NotoSerif", "Noto Sans", "Times New Roman", "Arial", "DejaVu Sans", "OpenSymbol"] as const;
+export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman", "Caladea", "Carlito", "NotoSerif", "Noto Sans", "Times New Roman", "Arial", "DejaVu Sans", "OpenSymbol", "Symbol", "Wingdings"] as const;
 export type DocxFontFamily = typeof docxFontFamilies[number];
 
 export function docxThemeFont(name: string | undefined, fallback: string | undefined, theme?: {major?: string | undefined; minor?: string | undefined}): string | undefined {
@@ -16,6 +16,8 @@ export function docxRunFont(ascii?: string, hAnsi?: string, asciiTheme?: string,
   const family = (name: string): DocxFontFamily => {
     switch (name.trim().toLowerCase()) {
       case "aptos": case "aptos display": return "NotoSerif";
+      case "symbol": return "Symbol";
+      case "wingdings": return "Wingdings";
       case "noto sans": return "Noto Sans";
       case "arial": return "Arial";
       case "dejavu sans": return "DejaVu Sans";
@@ -82,10 +84,6 @@ export class DocxRunFonts {
     const properties = paragraph.children.find(child => child.localName === "pPr");
     const paragraphId = properties?.children.find(child => child.localName === "pStyle")?.attributes.find(attr => attr.localName === "val")?.value;
     const levelId = level.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "rStyle")?.attributes.find(attr => attr.localName === "val")?.value;
-    const format = level.children.find(child => child.localName === "numFmt")?.attributes.find(attr => attr.localName === "val")?.value;
-    const text = level.children.find(child => child.localName === "lvlText")?.attributes.find(attr => attr.localName === "val")?.value ?? "";
-    // Private-use symbol bullets are normalized to Unicode before rendering.
-    if (format === "bullet" && [...text].some(char => char.codePointAt(0)! >= 0xe000 && char.codePointAt(0)! <= 0xf8ff)) return undefined;
     return this.properties(level) ?? this.inherit(levelId ? this.styles.get(levelId) : undefined)
       ?? this.properties(properties) ?? this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph) ?? this.defaults;
   }

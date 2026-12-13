@@ -1,4 +1,4 @@
-import type { FuseFileSystem, FsOptions } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem, FsOptions } from "@poe-platform/safe-fs/contracts";
 import {
   readFuseFile,
   mkdirFusePath,
@@ -6,7 +6,7 @@ import {
   writeFuseFile,
   removeFusePath,
   renameFusePath
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import { types } from "node:util";
 import { native } from "./native.js";
 import { documentPolicy } from "./document-host.js";

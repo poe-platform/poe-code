@@ -33,7 +33,8 @@
     "@poe-code/providers-rust": "*",
     "@poe-code/agent-defs-rust": "*",
     "toolcraft-template-rust": "*",
-    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
+    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "files": [
     "dist",
@@ -53,8 +54,7 @@
   "imports": {
     "#config-extends-filesystem": "./dist/extends/default-filesystem.js"
   },
-  "dependencies": {
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+  "peerDependencies": {
+    "@poe-platform/safe-fs": "^1.0.43"
   }
 }

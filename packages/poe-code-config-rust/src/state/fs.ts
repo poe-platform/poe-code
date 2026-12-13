@@ -1,6 +1,6 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { statFusePath } from "@poe-code/safe-fs/runtime-core";
-import { openRealFuseFileSystem as openDefaultFileSystem } from "@poe-code/safe-fs/fs/real";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { statFusePath } from "@poe-platform/safe-fs/runtime-core";
+import { openRealFuseFileSystem as openDefaultFileSystem } from "@poe-platform/safe-fs/fs/real";
 import path from "node:path";
 import { hasOwnErrorCode } from "../errors.js";
 

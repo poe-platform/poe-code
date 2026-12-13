@@ -1,7 +1,8 @@
 # poe-code-config-rust
 
 Scoped agent configuration with a reusable Rust policy core and a self-contained
-Node addon. Configuration, runtime-path validation and state storage use the shared native FUSE core.
+Node addon. Configuration, runtime-path validation and state storage share the caller's
+`@poe-platform/safe-fs` runtime through a peer dependency.
 
 - Define typed scopes and resolve file values, environment overrides and defaults.
 - Read global/project configuration with extension chains and read-only access.
@@ -16,7 +17,7 @@ Node addon. Configuration, runtime-path validation and state storage use the sha
 
 ```ts
 import { createConfigStore, defineScope } from "@poe-code/poe-code-config-rust";
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
+import { openRealFuseFileSystem } from "@poe-platform/safe-fs/fs/real";
 
 const scope = defineScope("agent", {
   timeout: { type: "number", default: 30, env: "AGENT_TIMEOUT", doc: "Timeout" }

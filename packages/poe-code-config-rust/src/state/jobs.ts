@@ -6,8 +6,8 @@ import {
   removeFusePath,
   writeFuseFile,
   renameFusePath
-} from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+} from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { native } from "../native.js";
 import { statePolicy } from "../state-host.js";
 import { randomUUID } from "node:crypto";

@@ -1,5 +1,5 @@
-import { removeFusePath, writeFuseFile, renameFusePath } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { removeFusePath, writeFuseFile, renameFusePath } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { native } from "./native.js";
 const stringTrim = String.prototype.trim;
 const nativeStringTrim =

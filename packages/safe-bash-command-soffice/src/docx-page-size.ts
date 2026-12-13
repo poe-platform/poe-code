@@ -24,7 +24,7 @@ export function docxPageDimension(value: string | undefined, fallback: number): 
 
 export interface DocxPageSize {
   sectionIndex?: number;
-  sectionType?: "oddPage";
+  sectionType?: "oddPage" | "evenPage";
   width: number;
   height: number;
   orientation?: "portrait" | "landscape";
@@ -61,7 +61,8 @@ export function docxPageSizes(document: XmlElement) {
       size = {margins, width: docxPageDimension(attribute("w"), 612), height: docxPageDimension(attribute("h"), 792),
         pageNumberStart: docxPageNumberStart(numbering?.attributes.find(entry => entry.localName === "start")?.value),
         pageNumberFormat: numbering?.attributes.find(entry => entry.localName === "fmt")?.value ?? "decimal"};
-      if (section.children.find(child => child.localName === "type")?.attributes.find(entry => entry.localName === "val")?.value === "oddPage") size.sectionType = "oddPage";
+      const type = section.children.find(child => child.localName === "type")?.attributes.find(entry => entry.localName === "val")?.value;
+      if (type === "oddPage" || type === "evenPage") size.sectionType = type;
       sections.push(size);
     }
     if (block.localName === "p") sizes.set(block, size);

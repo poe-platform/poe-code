@@ -723,7 +723,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (!range || range.length > 64) continue;
       let value = "";
       for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
-      if (value === "oddPage") dimensions.sectionType = "oddPage";
+      if (value === "oddPage" || value === "evenPage") dimensions.sectionType = value;
     }
     dimensions.sectionIndex = sectionIndex;
     return dimensions;

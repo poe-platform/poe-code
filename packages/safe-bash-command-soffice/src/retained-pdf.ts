@@ -313,9 +313,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       else if (pageBreak === "always" || y !== layout.top || column) await finishPage();
     }
     if (dimensions && (dimensions.sectionIndex ?? 0) !== sectionIndex) {
-      if (!measuring && dimensions.sectionType === "oddPage") {
+      if (!measuring && dimensions.sectionType) {
         if (y !== layout.top || column) await finishPage();
-        if (pageNumber % 2 === 0) {
+        if (pageNumber % 2 !== (dimensions.sectionType === "evenPage" ? 0 : 1)) {
           // The parity page advances numbering even when it is omitted from the PDF.
           if (!skipEmptyPages) {
             await pdf.finishPage({width, height});

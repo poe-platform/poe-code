@@ -62,7 +62,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     const section = block.localName === "sectPr" ? block : block.localName === "p" ? child(child(block, "pPr"), "sectPr") : undefined;
     if (!section) continue;
     const type = attribute(child(section, "type"), "val");
-    if (sectionStart && (type === undefined || type === "nextPage" || type === "oddPage")) sectionBreaks.add(sectionStart);
+    if (sectionStart && (type === undefined || type === "nextPage" || type === "oddPage" || type === "evenPage")) sectionBreaks.add(sectionStart);
     sectionStart = undefined; afterSection = true;
   }
   return (paragraph: XmlElement, numberingLevel?: XmlElement, tableAlignment?: string, tableAfterSpacing?: string, tableBefore?: string, tableLineSpacing?: readonly (string | undefined)[], tableRightIndent?: string, tableHangingIndent?: string, tableLeftIndent?: string, tableFirstLineIndent?: string, tableTabStops?: readonly XmlElement[]): {pageBreakBefore: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | "distribute" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; tabStops: DocxTabStop[]} => {

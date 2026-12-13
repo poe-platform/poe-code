@@ -1517,12 +1517,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (!measuring && (block.kind === "pageBreak" || y !== layout.top || column)) { finishNotes(); finishColumnSeparators(); pageFootnoteCount = 0; page = addPage(); y = layout.top; column = 0; previousAfter = 0; previousLeading = 0; }
     }
     if (size && (size.sectionIndex ?? 0) !== sectionIndex) {
-      if (!measuring && size.sectionType === "oddPage") {
+      if (!measuring && size.sectionType) {
         if (y !== layout.top || column) {
           finishNotes(); finishColumnSeparators(); pageFootnoteCount = 0;
           page = addPage(); y = layout.top; column = 0; previousAfter = 0; previousLeading = 0;
         }
-        if ((doc.pageCount + pageNumberOffset) % 2 === 0) {
+        if ((doc.pageCount + pageNumberOffset) % 2 !== (size.sectionType === "evenPage" ? 0 : 1)) {
           if (skipEmptyPages) {
             pageNumberOffset++;
             pageNumbers[doc.pageCount - 1] = doc.pageCount + pageNumberOffset;

@@ -7,7 +7,7 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const fixtures = new URL("./fixtures/docx-odd-page/", import.meta.url);
-const reference: {cases: {input: string; filter: string; pages: {text: string; size: number[]; glyphs: [string, number, number, string, number][]}[]}[]} = JSON.parse(readFileSync(new URL("reference.json", fixtures), "utf8"));
+type Reference = {cases: {input: string; filter: string; pages: {text: string; size: number[]; glyphs: [string, number, number, string, number][]}[]}[]};
 type Route = "command" | "file" | "async" | "sync";
 async function convert(input: Uint8Array, route: Route, filter = "pdf") {
   const fs = createMemoryFuseFileSystem(), original = new Uint8Array(input), files = new Map([["/input.docx", input]]);
@@ -28,31 +28,41 @@ async function convert(input: Uint8Array, route: Route, filter = "pdf") {
 }
 
 // Run the recorded behavior matrix once for each renderer. The wrappers share those renderers.
-for (const route of ["command", "sync"] as const) for (const fixture of reference.cases) {
-  it(`matches WASM odd-page/control layout (${route}, ${fixture.input}, ${fixture.filter})`, async () => {
-    const pdf = await convert(readFileSync(new URL(fixture.input, fixtures)), route, fixture.filter);
-    assert.equal(pdf.pageCount, fixture.pages.length);
-    for (const [index, expected] of fixture.pages.entries()) {
-      const page = pdf.getPage(index);
-      assert.equal(page.extractText().trim(), expected.text);
-      assert.deepEqual([page.width, page.height], expected.size);
-      const glyphs = page.evaluateDisplayList().glyphs.filter(glyph => glyph.unicode.trim());
-      assert.equal(glyphs.length, expected.glyphs.length);
-      for (const [i, [char, x, y, font, size]] of expected.glyphs.entries()) {
-        const glyph = glyphs[i]!;
-        assert.equal(glyph.unicode, char);
-        if (!i || expected.glyphs[i - 1]![2] !== y) assert.ok(Math.abs(glyph.matrix[4] - x) <= 0.11);
-        assert.ok(Math.abs(page.height - glyph.baselineY - y) <= 0.11);
-        assert.equal(glyph.fontSize, size);
-        assert.ok(glyph.fontName.includes(font), glyph.fontName);
+for (const directory of ["docx-odd-page", "docx-even-page"]) {
+  const fixtures = new URL(`./fixtures/${directory}/`, import.meta.url);
+  const reference: Reference = JSON.parse(readFileSync(new URL("reference.json", fixtures), "utf8"));
+  for (const route of ["command", "sync"] as const) for (const fixture of reference.cases) {
+    it(`matches WASM section parity/control layout (${route}, ${fixture.input}, ${fixture.filter})`, async () => {
+      const pdf = await convert(readFileSync(new URL(fixture.input, fixtures)), route, fixture.filter);
+      assert.equal(pdf.pageCount, fixture.pages.length);
+      for (const [index, expected] of fixture.pages.entries()) {
+        const page = pdf.getPage(index);
+        assert.equal(page.extractText().trim(), expected.text);
+        assert.deepEqual([page.width, page.height], expected.size);
+        const glyphs = page.evaluateDisplayList().glyphs.filter(glyph => glyph.unicode.trim());
+        assert.equal(glyphs.length, expected.glyphs.length);
+        for (const [i, [char, x, y, font, size]] of expected.glyphs.entries()) {
+          const glyph = glyphs[i]!;
+          assert.equal(glyph.unicode, char);
+          if (!i || expected.glyphs[i - 1]![2] !== y) assert.ok(Math.abs(glyph.matrix[4] - x) <= 0.11);
+          assert.ok(Math.abs(page.height - glyph.baselineY - y) <= 0.11);
+          assert.equal(glyph.fontSize, size);
+          assert.ok(glyph.fontName.includes(font), glyph.fontName);
+        }
+        if (!expected.text) assert.equal(page.getContentAst().length, 0, "parity page must be genuinely empty");
       }
-      if (!expected.text) assert.equal(page.getContentAst().length, 0, "parity page must be genuinely empty");
-    }
-  });
+    });
+  }
 }
 for (const route of ["file", "async"] as const) it(`keeps logical PAGE values through the ${route} API`, async () => {
   const pdf = await convert(readFileSync(new URL("section-pages-next-oddPage-prior1-skip1.docx", fixtures)), route);
   assert.deepEqual(Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).extractText().trim()), ["A1 Section1", "B2 Section3"]);
+});
+
+for (const route of ["file", "async"] as const) for (const skip of [true, false]) it(`keeps even-page logical PAGE values through the ${route} API (skip=${skip})`, async () => {
+  const input = readFileSync(new URL("./fixtures/docx-even-page/section-pages-next-evenPage-prior2-skip1.docx", import.meta.url));
+  const pdf = await convert(input, route, `pdf:writer_pdf_Export:${JSON.stringify({IsSkipEmptyPages: skip})}`);
+  assert.deepEqual(Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).extractText().trim()), skip ? ["A1 Section1", "A2 Section2", "B3 Section4"] : ["A1 Section1", "A2 Section2", "", "B3 Section4"]);
 });
 
 const section = (type: string) => `<w:sectPr><w:type w:val="${type}"/><w:pgSz w:w="12240" w:h="15840"/></w:sectPr>`;
@@ -71,6 +81,16 @@ for (const route of ["command", "sync"] as const) {
     if (!skip) { pages.splice(1, 0, ""); if (kind === "oddPage") pages.splice(3, 0, ""); }
     assert.deepEqual(Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).extractText().trim()), pages);
   });
+  for (const prior of [1, 2]) for (const kind of ["evenPage", "oddPage", "nextPage", "continuous"]) for (const skip of [true, false])
+  it(`continues an even-page section into a third ${kind} section (${route}, prior=${prior}, skip=${skip})`, async () => {
+    const input = document((prior === 2 ? paragraph("A", "", '<w:r><w:br w:type="page"/></w:r>') : "") + paragraph("A", section("nextPage")) + paragraph("B", section("evenPage")) + paragraph("C") + section(kind));
+    const second = prior === 1 ? 2 : 4, third = kind === "continuous" ? second : second + (kind === "evenPage" ? 2 : 1);
+    const pages = prior === 1 ? ["A1"] : ["A1", "A2", ...(!skip ? [""] : [])];
+    pages.push(kind === "continuous" ? `B${second}\nC${third}` : `B${second}`);
+    if (kind !== "continuous") { if (!skip && kind === "evenPage") pages.push(""); pages.push(`C${third}`); }
+    const pdf = await convert(input, route, `pdf:writer_pdf_Export:${JSON.stringify({IsSkipEmptyPages: skip})}`);
+    assert.deepEqual(Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).extractText().trim()), pages);
+  });
   for (const overlap of ["before", "explicit"] as const) it(`does not duplicate an overlapping ${overlap} page break (${route})`, async () => {
     const input = document(paragraph("A", section("nextPage"), overlap === "explicit" ? '<w:r><w:br w:type="page"/></w:r>' : "") + paragraph("B", overlap === "before" ? "<w:pageBreakBefore/>" : "") + section("oddPage"));
     const pdf = await convert(input, route);
@@ -83,9 +103,9 @@ for (const route of ["command", "sync"] as const) {
   });
 }
 
-for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage limit"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
-it(`preserves bounded I/O, cleanup and atomic parity-page publication (${route}, ${failure})`, async () => {
-  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(readFileSync(new URL("section-pages-next-oddPage-prior1-skip1.docx", fixtures)))), "padding.bin": new Uint8Array(9 * 1024 * 1024)});
+for (const parity of ["odd", "even"]) for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage limit"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
+it(`preserves bounded I/O, cleanup and atomic ${parity}-page publication (${route}, ${failure})`, async () => {
+  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(readFileSync(new URL(`./fixtures/docx-${parity}-page/section-pages-next-${parity}Page-prior${parity === "odd" ? 1 : 2}-skip1.docx`, import.meta.url)))), "padding.bin": new Uint8Array(9 * 1024 * 1024)});
   const fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
   const scratch = new Set<unknown>(); let created = 0, closed = 0, writes = 0, largest = 0;
   const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), read = fs.read.bind(fs), write = fs.write!.bind(fs), publish = fs.publish!.bind(fs);
@@ -122,8 +142,8 @@ it(`preserves bounded I/O, cleanup and atomic parity-page publication (${route},
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/input.pdf"), saved);
     else {
       const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
-      assert.deepEqual(Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).extractText().trim()), ["A1 Section1", "", "B2 Section3"]);
-      assert.equal(pdf.getPage(1).getContentAst().length, 0);
+      assert.deepEqual(Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).extractText().trim()), parity === "odd" ? ["A1 Section1", "", "B2 Section3"] : ["A1 Section1", "A2 Section2", "", "B3 Section4"]);
+      assert.equal(pdf.getPage(parity === "odd" ? 1 : 2).getContentAst().length, 0);
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);

@@ -675,7 +675,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       for (const [offset, name] of docxMarginNames.entries()) size.margins[name] = Number(await this.pageSizes.get(BigInt(key + 3 + offset))) / 20;
     }
     size.sectionIndex = Number(await this.pageSizes.get(BigInt(key + 9)));
-    if (await this.pageSizes.get(BigInt(key + 11))) size.sectionType = "oddPage";
+    const sectionType = await this.pageSizes.get(BigInt(key + 11));
+    if (sectionType) size.sectionType = sectionType === 2n ? "evenPage" : "oddPage";
     const orientation = await this.pageSizes.get(BigInt(key + 10));
     if (orientation) size.orientation = orientation === 2n ? "landscape" : "portrait";
     return size;
@@ -714,7 +715,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     await this.pageSizes.set(BigInt(this.count * 12 + 9), BigInt(this.pageSize.sectionIndex ?? 0));
     if (this.pageSize.orientation)
       await this.pageSizes.set(BigInt(this.count * 12 + 10), this.pageSize.orientation === "landscape" ? 2n : 1n);
-    if (this.pageSize.sectionType === "oddPage") await this.pageSizes.set(BigInt(this.count * 12 + 11), 1n);
+    if (this.pageSize.sectionType) await this.pageSizes.set(BigInt(this.count * 12 + 11), this.pageSize.sectionType === "evenPage" ? 2n : 1n);
     this.count++;
   }
   async isHeading(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {

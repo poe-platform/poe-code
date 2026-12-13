@@ -740,7 +740,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const cellColSpans = this.cellColSpans, cellBorders = this.cellBorders;
     const hasCellBorders = !!await cellBorders.get((await rowTable.get(BigInt(first * 4)) ?? 0n) * 2n + 1n);
     const cellAlignments = this.cellAlignments, sharedBottomMargins = this.sharedBottomMargins;
-    const cellParagraphs = this.cellParagraphs;
+    const cellParagraphs = this.cellParagraphs, defaultTabStop = this.defaultTabStop;
     const cellLayouts = this.cellLayouts, cellVerticals = this.cellVerticals, storage = this.storage, signal = this.signal;
     const indentPointer = await this.tableIndents.get(BigInt(snapshot.firstBlock + index));
     const indentBytes = indentPointer === undefined ? undefined : await storage.read(Number(indentPointer), 8);
@@ -800,12 +800,12 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           // any lines paint. Keep this separate from baseline and row sizing.
           const minimumCellHeight = offset + 96 === size && after > 1 ? paragraphTop + (after - 1) / 20 : undefined;
           const bidi = await docxBidiParagraph(() => read(position, length), () => readStyles(stylePosition, styleSize, -trim), false, signal, spacing.getFloat64(104) ? "rtl" : "ltr");
-          const lines = new DocxCellLines(available, {line: spacing.getFloat64(40) || 240, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"}, spacing.getFloat64(96), view.getFloat64(88), {ascent: spacing.getFloat64(112), height: spacing.getFloat64(120)}), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+          const lines = new DocxCellLines(available, {line: spacing.getFloat64(40) || 240, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"}, spacing.getFloat64(96), view.getFloat64(88), {ascent: spacing.getFloat64(112), height: spacing.getFloat64(120)}, defaultTabStop), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
           const styles = readStyles(stylePosition, styleSize, -trim)[Symbol.asyncIterator]();
           let style = await styles.next(), cursor = 0, lineNumber = 0;
           const line = (span: ReturnType<DocxCellLines["finish"]>) => {
             const alignment = view.getFloat64(64), shaped = bidi?.line(span.start, span.end, available - span.left);
-            return {shaped, left: 0, continuation: lineNumber++ > 0, inset: left + span.left + (alignment === 1 || alignment === 2 ? (available - span.left - (shaped?.width ?? span.width)) / (alignment === 1 ? 2 : 1) : 0),
+            return {shaped, defaultTabStop, tabOffset: span.left, left: 0, continuation: lineNumber++ > 0, inset: left + span.left + (alignment === 1 || alignment === 2 ? (available - span.left - (shaped?.width ?? span.width)) / (alignment === 1 ? 2 : 1) : 0),
               top: paragraphTop + span.top, height: span.height, minimumCellHeight,
               text: read(position + span.start, span.end - span.start), styles: readStyles(stylePosition, styleSize, -trim - span.start)};
           };

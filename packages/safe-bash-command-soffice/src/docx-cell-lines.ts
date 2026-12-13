@@ -1,3 +1,4 @@
+import {nextDocxTab} from "./docx-tab-stops.js";
 import type {ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {docxEmphasisMetrics, docxFontHeight, docxParagraphAscent, docxPosition} from "./docx-font-height.js";
 import {docxLineAdvance, type DocxLineSpacing} from "./docx-line-spacing.js";
@@ -31,7 +32,7 @@ export class DocxCellLines {
   private emptyDescent = 0;
   height = 0;
   paragraphAdvance = 0;
-  constructor(public maximum: number, private readonly spacing?: DocxLineSpacing, private readonly paragraphFontHeight?: number, private firstLine = 0, emptyFont?: {ascent: number; height: number}) {
+  constructor(public maximum: number, private readonly spacing?: DocxLineSpacing, private readonly paragraphFontHeight?: number, private firstLine = 0, emptyFont?: {ascent: number; height: number}, private readonly defaultTabStop?: number) {
     if (spacing && emptyFont) {
       this.emptyAscent = emptyFont.ascent;
       this.emptyDescent = emptyFont.height - emptyFont.ascent;
@@ -88,6 +89,10 @@ export class DocxCellLines {
       this.width = this.inkWidth = this.size = this.wordSize = this.descent = this.wordDescent = 0;
       return;
     }
+    if (character === "\t" && this.defaultTabStop !== undefined) {
+      advance = nextDocxTab([], this.firstLine + this.width, this.maximum, 0, 0, this.defaultTabStop) - this.firstLine - this.width;
+      this.previousTracking = 0; this.previousCharacter = "";
+    }
     if (this.position === this.breakEnd) this.wordTracking = leadingTracking;
     const space = character === ' ' || character === '\t';
     if (space) {
@@ -97,8 +102,8 @@ export class DocxCellLines {
       this.beforeBreakDescent = Math.max(this.beforeBreakDescent, descent);
       this.breakEnd = this.position + length;
       this.breakWidth = this.width + advance;
-    } else if (this.end > this.start && this.width + advance > this.maximum - this.firstLine) {
-      if (this.breakStart > this.start) {
+    } else if ((this.end > this.start || this.breakEnd > this.start) && this.width + advance > this.maximum - this.firstLine) {
+      if (this.breakEnd > this.start) {
         yield this.line(this.start, this.breakStart, this.beforeBreak, this.beforeBreakSize, this.beforeBreakDescent);
         this.start = this.breakEnd;
         this.width -= this.breakWidth;

@@ -264,6 +264,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     const inherit = async (style: RetainedXmlNode | undefined, active: bigint, paragraph = false, activeSpacing = defaultSpacing, activeShadow = defaultShadow, activeImprint = defaultImprint, activeEmphasis = defaultEmphasis, activeShading = defaultShading, activeBorder = defaultBorder, activeDoubleStrike = defaultDoubleStrike, activeTurkish = defaultTurkish, activeSizeCs = defaultSizeCs, activeItalicCs = defaultItalicCs, activeBoldCs = defaultBoldCs, activeUnderline = defaultUnderline, activeBrackets = defaultBrackets) => {
       let boldDefined = false, italicDefined = false, smallCapsDefined = false, capsDefined = false, strikeDefined = false, embossDefined = false, outlineDefined = false, shadowDefined = false, imprintDefined = false;
       let inheritedBrackets: bigint | undefined;
+      let inheritedCase: bigint | undefined;
       let inheritedRelief: "emboss" | "imprint" | "none" | undefined;
       let inheritedCombine: boolean | undefined;
       let inheritedRotation: boolean | undefined;
@@ -316,6 +317,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         inheritedKerning ??= await kerning(definitions, properties);
         // Word run properties in styles toggle the inherited value; direct
         // formatting below assigns it, including an explicit false reset.
+        let caseMode: bigint | undefined;
         for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n], ["strike", 1n << 42n], ["outline", pdf ? 1n << 62n : 0n]] as const) {
           const property = await child(definitions, properties, name);
           if (name === "b" && property) boldDefined = true;
@@ -324,8 +326,16 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
           if (name === "caps" && property) capsDefined = true;
           if (name === "strike" && property) strikeDefined = true;
           if (name === "outline" && property) outlineDefined = true;
-          if (property && await enabled(definitions, property)) active ^= bit;
+          if (property) {
+            const on = await enabled(definitions, property);
+            if (on) active ^= bit;
+            if (!paragraph && (name === "caps" || name === "smallCaps")) {
+              caseMode ??= 0n;
+              if (on && caseMode !== 1n) caseMode = bit;
+            }
+          }
         }
+        inheritedCase ??= caseMode;
         const color = pdf && !colored && await child(definitions, properties, "color");
         if (color) { active = await paint(definitions, color, active); colored = true; }
         // Writer ignores highlighting defined by character styles.
@@ -334,6 +344,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (background) { active = await highlight(definitions, background, active); highlighted = true; }
         style = await lookup(definitions, await child(definitions, style, "basedOn"));
       }
+      // Character case replaces the paragraph mode; retain positive style toggles.
+      if (inheritedCase !== undefined) active &= ~17n | inheritedCase;
       // Character relief replaces the paragraph mode; retain positive style toggles.
       if (inheritedRelief !== undefined) {
         if (inheritedRelief !== "emboss") active &= ~(1n << 63n);
@@ -490,6 +502,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (directUnderline !== undefined) activeUnderline = inheritRetainedDocxUnderline(directUnderline, 0n);
         const directSize = await size(document, properties);
         if (directSize !== undefined) active = (active & ~(2047n << 5n)) | (directSize << 5n);
+        // Either direct case tag replaces both inherited flags, including false.
+        if (await child(document, properties, "caps") || await child(document, properties, "smallCaps")) active &= ~17n;
         for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n], ["strike", 1n << 42n], ["outline", pdf ? 1n << 62n : 0n]] as const) {
           const property = await child(document, properties, name);
           if (property) active = await enabled(document, property) ? active | bit : active & ~bit;

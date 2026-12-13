@@ -57,6 +57,16 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     const paragraphStyle = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
     const properties = child(run, "rPr");
     const characterStyle = definitions.get(attribute(child(properties, "rStyle"), "val") ?? "");
+    let characterCase: "caps" | "smallCaps" | "none" | undefined;
+    for (let style = characterStyle, count = 0; style; count++) {
+      if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
+      const caps = child(child(style, "rPr"), "caps"), smallCaps = child(child(style, "rPr"), "smallCaps");
+      if (caps || smallCaps) {
+        characterCase = caps && enabled(caps) ? "caps" : smallCaps && enabled(smallCaps) ? "smallCaps" : "none";
+        break;
+      }
+      style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
+    }
     let characterRelief: "emboss" | "imprint" | "none" | undefined;
     for (let style = pdf ? characterStyle : undefined, count = 0; style; count++) {
       if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
@@ -70,6 +80,12 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     const resolve = (name: string) => {
       const fallback = child(defaults, name), direct = child(properties, name);
       const inherited = inherit(characterStyle, name, inherit(paragraphStyle, name, fallback ? enabled(fallback) : false));
+      // Case tags share one mode, but enabled styles still toggle the same property.
+      if (name === "caps" || name === "smallCaps") {
+        if (direct) return enabled(direct);
+        if (child(properties, name === "caps" ? "smallCaps" : "caps")) return false;
+        if (characterCase !== undefined) return characterCase === name && inherited;
+      }
       // Either relief tag replaces the weaker mode, including an explicit false.
       // Enabled character styles still toggle the same paragraph property.
       if (name === "emboss" || name === "imprint") {

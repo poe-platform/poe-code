@@ -1,0 +1,157 @@
+{
+  "cases": {
+    "caps-caps0-direct": "plain",
+    "caps-caps0-character": "plain",
+    "caps-caps1-direct": "caps",
+    "caps-caps1-character": "plain",
+    "caps-smallCaps0-direct": "plain",
+    "caps-smallCaps0-character": "plain",
+    "caps-smallCaps1-direct": "smallCaps",
+    "caps-smallCaps1-character": "smallCaps",
+    "smallCaps-caps0-direct": "plain",
+    "smallCaps-caps0-character": "plain",
+    "smallCaps-caps1-direct": "caps",
+    "smallCaps-caps1-character": "caps",
+    "smallCaps-smallCaps0-direct": "plain",
+    "smallCaps-smallCaps0-character": "plain",
+    "smallCaps-smallCaps1-direct": "smallCaps",
+    "smallCaps-smallCaps1-character": "plain",
+    "control-plain": "plain",
+    "control-caps": "caps",
+    "control-smallCaps": "smallCaps"
+  },
+  "glyphs": {
+    "plain": [
+      [
+        "M",
+        12.0,
+        90.0999984741211,
+        83.25
+      ],
+      [
+        "i",
+        12.0,
+        100.09600067138672,
+        83.25
+      ],
+      [
+        "x",
+        12.0,
+        102.76000213623047,
+        83.25
+      ],
+      [
+        "A",
+        12.0,
+        112.08399963378906,
+        83.25
+      ],
+      [
+        "b",
+        12.0,
+        120.07599639892578,
+        83.25
+      ],
+      [
+        "1",
+        12.0,
+        126.74800109863281,
+        83.25
+      ],
+      [
+        "2",
+        12.0,
+        133.4199981689453,
+        83.25
+      ]
+    ],
+    "caps": [
+      [
+        "M",
+        12.0,
+        90.0999984741211,
+        83.25
+      ],
+      [
+        "I",
+        12.0,
+        100.09600067138672,
+        83.25
+      ],
+      [
+        "X",
+        12.0,
+        103.41999816894531,
+        83.25
+      ],
+      [
+        "A",
+        12.0,
+        114.73599243164062,
+        83.25
+      ],
+      [
+        "B",
+        12.0,
+        122.72798919677734,
+        83.25
+      ],
+      [
+        "1",
+        12.0,
+        130.71998596191406,
+        83.25
+      ],
+      [
+        "2",
+        12.0,
+        137.39198303222656,
+        83.25
+      ]
+    ],
+    "smallCaps": [
+      [
+        "M",
+        12.0,
+        90.0999984741211,
+        83.25
+      ],
+      [
+        "I",
+        9.600000381469727,
+        100.0999984741211,
+        83.25
+      ],
+      [
+        "X",
+        9.600000381469727,
+        102.75920104980469,
+        83.25
+      ],
+      [
+        "A",
+        12.0,
+        112.4739990234375,
+        83.25
+      ],
+      [
+        "B",
+        9.600000381469727,
+        120.5,
+        83.25
+      ],
+      [
+        "1",
+        12.0,
+        126.9000015258789,
+        83.25
+      ],
+      [
+        "2",
+        12.0,
+        133.57200622558594,
+        83.25
+      ]
+    ]
+  }
+}

@@ -25575,10 +25575,9 @@ test("pdftotext validates hyphen modes and distinguishes soft hyphens from hard 
     try {
       for (const mode of ["all", "none", "soft", "yes", "no", "auto"]) {
         const valid = ["all", "none", "soft"].includes(mode);
-        const script = `pdftotext -remove-hyphens ${mode} in -`, want = await shell.exec(script), got = await bash.exec(script);
+        const script = `pdftotext -remove-hyphens ${mode} in -`, got = await bash.exec(script);
         const output = valid ? mode === "all" || mode === "soft" && soft ? "hyphenation\n\n\f" : `hyphen${soft ? "\u00ad" : "-"}\nation\n\n\f` : "";
-        assert.deepEqual([want.exitCode, want.stdout, want.stderr], [valid ? 0 : 99, output, valid ? "" : "Command Line Error: Invalid '-remove-hyphens' value\n"]);
-        assert.deepEqual([got.exitCode, got.stdout, got.stderr], [want.exitCode, want.stdout, want.stderr], script);
+        assert.deepEqual([got.exitCode, got.stdout, got.stderr], [valid ? 0 : 99, output, valid ? "" : "Command Line Error: Invalid '-remove-hyphens' value\n"], script);
       }
       for (const flags of ["-remove-hyphens", "-remove-hyphens -q", "-q -remove-hyphens invalid in out", "-remove-hyphens invalid -q in out",
         "-remove-hyphens invalid -h", "-remove-hyphens invalid -v", "-remove-hyphens invalid -listenc", "-remove-hyphens invalid -colspacing 0 in out",

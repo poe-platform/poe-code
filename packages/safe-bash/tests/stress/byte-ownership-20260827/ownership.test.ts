@@ -42,11 +42,6 @@ function borrowed(kind: "Buffer" | "Uint8Array", events: string[]): ByteSource {
   })();
 }
 
-function report(id: string, actual: unknown, expected: unknown, events: readonly string[] = []): void {
-  console.log(`OWNERSHIP ${JSON.stringify({ id, actual, expected, events })}`);
-  assert.deepEqual(actual, expected);
-}
-
 function shellFor(context: TestContext, fs: FuseFileSystem = createMemoryFuseFileSystem()): Shell {
   const shell = new Shell({ fs }).use(standardCommands());
   for (const command of createByteCommands()) shell.register(command);
@@ -112,7 +107,7 @@ test("01 contract collector snapshots borrowed Buffer windows", timeout, async (
   const events: string[] = [];
   const result = await collectBytes(borrowed("Buffer", events), { maxBytes: 6 });
   assert.deepEqual(events, vectors.events);
-  report("01", hex(result), vectors.whole, events);
+  assert.deepEqual(hex(result), vectors.whole);
 });
 
 for (const [id, kind] of [["02", "Buffer"], ["03", "Uint8Array"]] as const) {
@@ -120,7 +115,7 @@ for (const [id, kind] of [["02", "Buffer"], ["03", "Uint8Array"]] as const) {
     const events: string[] = [];
     const result = await collect(borrowed(kind, events), signal(), 6);
     assert.deepEqual(events, vectors.events);
-    report(id, hex(result), vectors.whole, events);
+    assert.deepEqual(hex(result), vectors.whole);
   });
 }
 
@@ -136,7 +131,7 @@ for (const [id, kind, command, expected] of [
     assert.deepEqual(events, command === "tail -n 1 /input"
       ? ["read:0:00ffc3", "read:3:a9410a", "read:0:00ffc3", "read:3:a9410a", "finally:zero"]
       : ["read:2:c3a941", "read:5:0a", "finally:zero"]);
-    report(id, resultBytes(result), success(expected), events);
+    assert.deepEqual(resultBytes(result), success(expected));
   });
 }
 
@@ -146,7 +141,7 @@ for (const kind of ["Buffer", "Uint8Array"] as const) {
       const events: string[] = [];
       const result = await shellFor(context).exec(command, { stdin: borrowed(kind, events) });
       assert.deepEqual(events, vectors.events);
-      report("08", resultBytes(result), success(expected), events);
+      assert.deepEqual(resultBytes(result), success(expected));
     });
   }
 }
@@ -173,7 +168,7 @@ test("09 public stdout capture owns bytes after awaited write", timeout, async c
   } } });
   assert.deepEqual(events, ["external-accept:0", "write-complete:0", "external-accept:1", "write-complete:1", "finally:zero"]);
   assert.deepEqual(accepted, vectors.chunks);
-  report("09", resultBytes(result), success(vectors.whole), events);
+  assert.deepEqual(resultBytes(result), success(vectors.whole));
 });
 
 test("10 byte pipe awaited write reuse with acceptance handshake", timeout, async context => {
@@ -202,21 +197,21 @@ test("10 byte pipe awaited write reuse with acceptance handshake", timeout, asyn
   const nextHex = hex(next.value!);
   await pipe.close();
   assert.equal((await iterator.next()).done, true);
-  report("10", firstHex + nextHex, vectors.whole, events);
+  assert.deepEqual(firstHex + nextHex, vectors.whole);
 });
 
 test("11 public named cat consumes before next-read reuse", timeout, async context => {
   const events: string[] = [];
   const result = await shellFor(context, (await named(context, "Buffer", events))).exec("cat /input");
   assert.deepEqual(events, ["read:0:00ffc3", "read:3:a9410a", "read:6:", "finally:zero"]);
-  report("11", resultBytes(result), success(vectors.whole), events);
+  assert.deepEqual(resultBytes(result), success(vectors.whole));
 });
 
 test("12 public named head captures before early finalizer zero", timeout, async context => {
   const events: string[] = [];
   const result = await shellFor(context, (await named(context, "Buffer", events))).exec("head -c 2 /input");
   assert.deepEqual(events, ["read:0:00ff", "finally:zero"]);
-  report("12", resultBytes(result), success(vectors.prefix2), events);
+  assert.deepEqual(resultBytes(result), success(vectors.prefix2));
 });
 
 test("13 public cat tee base64 pipeline preserves VFS bytes/effects", timeout, async context => {
@@ -225,7 +220,7 @@ test("13 public cat tee base64 pipeline preserves VFS bytes/effects", timeout, a
   const result = await shellFor(context, fs).exec("cat /input | tee /out | base64 -w 0");
   assert.deepEqual(events, ["read:0:00ffc3", "read:3:a9410a", "read:6:", "finally:zero"]);
   const actual = { ...resultBytes(result), file: hex(await readFuseFile(fs, "/out")) };
-  report("13", actual, { ...success(vectors.base64), file: vectors.whole }, events);
+  assert.deepEqual(actual, { ...success(vectors.base64), file: vectors.whole });
 });
 
 test("14 readonly positioned tail preserves borrowed bytes", timeout, async context => {
@@ -233,7 +228,7 @@ test("14 readonly positioned tail preserves borrowed bytes", timeout, async cont
   const fs = createReadOnlyFuseFileSystem(await named(context, "Buffer", events));
   const result = await shellFor(context, fs).exec("tail -n 1 /input");
   assert.deepEqual(events, ["read:0:00ffc3", "read:3:a9410a", "read:0:00ffc3", "read:3:a9410a", "finally:zero"]);
-  report("14", resultBytes(result), success(vectors.whole), events);
+  assert.deepEqual(resultBytes(result), success(vectors.whole));
 });
 
 test("15 memory awaited writes and returned read bytes are independent", timeout, async () => {
@@ -255,7 +250,7 @@ test("15 memory awaited writes and returned read bytes are independent", timeout
     observed.push(hex(await readFuseFile(fs, "/stream")));
   }
   assert.deepEqual(events, [...vectors.events, ...vectors.events]);
-  report("15", observed, Array<string>(6).fill(vectors.whole), events);
+  assert.deepEqual(observed, Array<string>(6).fill(vectors.whole));
 });
 
 test("16 readonly readFile snapshots delegate Buffer storage", timeout, async () => {
@@ -271,7 +266,7 @@ test("16 readonly readFile snapshots delegate Buffer storage", timeout, async ()
   returned.fill(0);
   const next = await readFuseFile(fs, "/input");
   stored.fill(0);
-  report("16", [original, hex(next), backing[2], backing[9]], [vectors.whole, vectors.whole, 0x7e, 0x7e]);
+  assert.deepEqual([original, hex(next), backing[2], backing[9]], [vectors.whole, vectors.whole, 0x7e, 0x7e]);
   await assert.rejects(writeFuseFile(fs, "/input", new Uint8Array()), { code: "EROFS", path: "/input" });
 });
 
@@ -309,7 +304,7 @@ test("17 readonly stream snapshots before consumer mutation and finalizer", time
   const second = await iterator.next();
   assert.equal(second.done, false);
   await iterator.return?.(undefined);
-  report("17", [original, hex(second.value!), ...events], [...vectors.chunks, "consumer-did-not-mutate-storage", "finally:zero"]);
+  assert.deepEqual([original, hex(second.value!), ...events], [...vectors.chunks, "consumer-did-not-mutate-storage", "finally:zero"]);
 });
 
 test("18 S3 mock backed FS snapshots writes and readonly read bytes", timeout, async () => {
@@ -329,7 +324,7 @@ test("18 S3 mock backed FS snapshots writes and readonly read bytes", timeout, a
   (await readFuseFile(readonly, "/file")).fill(0);
   const events: string[] = [];
   await writeFuseFile(fs, "/stream", borrowed("Buffer", events));
-  report("18", [original, hex(await readFuseFile(fs, "/file")), hex(await readFuseFile(fs, "/stream"))], Array<string>(3).fill(vectors.whole), events);
+  assert.deepEqual([original, hex(await readFuseFile(fs, "/file")), hex(await readFuseFile(fs, "/stream"))], Array<string>(3).fill(vectors.whole));
 });
 
 test("19 collector byte-limit and sink-error preserve cleanup/error identity", timeout, async () => {
@@ -340,7 +335,7 @@ test("19 collector byte-limit and sink-error preserve cleanup/error identity", t
   const rejected: string[] = [];
   await assert.rejects(pipeBytes(borrowed("Buffer", rejected), { async write() { throw reason; } }), error => error === reason);
   assert.deepEqual(rejected, ["yield:0:00ffc3", "finally:zero"]);
-  report("19", [events, rejected], [["yield:0:00ffc3", "finally:zero"], ["yield:0:00ffc3", "finally:zero"]]);
+  assert.deepEqual([events, rejected], [["yield:0:00ffc3", "finally:zero"], ["yield:0:00ffc3", "finally:zero"]]);
 });
 
 test("20 public sink acceptance barrier and cancellation finalize named source", timeout, async context => {
@@ -363,5 +358,5 @@ test("20 public sink acceptance barrier and cancellation finalize named source",
   released.resolve();
   await rejected;
   await shell.dispose();
-  report("20", events, ["read:0:00ffc3", "finally:zero"]);
+  assert.deepEqual(events, ["read:0:00ffc3", "finally:zero"]);
 });

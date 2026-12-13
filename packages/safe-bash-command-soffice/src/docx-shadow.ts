@@ -21,10 +21,10 @@ export function docxShadowPath(segments: PdfPathSegment[], x: number, y: number,
 }
 
 /** Yield one glyph at a time so retained painting stays bounded and cancellable. */
-export function* docxTextShadow(text: string, x: number, y: number, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily, color?: string, scale = 1, characterSpacing = 0, autoKerning = false): Generator<PdfContentNode> {
+export function* docxTextShadow(text: string, x: number, y: number, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily, color?: string, scale = 1, characterSpacing = 0, autoKerning = false, layoutSize = size): Generator<PdfContentNode> {
   let previous = "";
   for (const character of text) {
-    if (previous) x += characterSpacing + (autoKerning ? runKerning(previous, character, bold, italic, family) * size * scale : 0);
+    if (previous) x += characterSpacing + (autoKerning ? runKerning(previous, character, bold, italic, family) * layoutSize * scale : 0);
     let font = docxPdfFont(character, bold, italic, family);
     if (font === "standard" && family === "Courier") font = docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family);
     let segments: PdfPathSegment[];
@@ -38,7 +38,7 @@ export function* docxTextShadow(text: string, x: number, y: number, size: number
       segments = outlines.getGlyphOutline(character.codePointAt(0)!);
     } else segments = font.getGlyphOutline(character.codePointAt(0)!);
     if (segments.length) yield docxShadowPath(segments, x, y, size, docxShadowOffset(size, bold, italic, family, typeof font === "string" ? undefined : font), color, scale);
-    x += docxRunWidth(character, size, bold, italic, family) * scale;
+    x += docxRunWidth(character, layoutSize, bold, italic, family) * scale;
     previous = character;
   }
 }

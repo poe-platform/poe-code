@@ -49,7 +49,7 @@ export function* docxStoryBorderLines<Image>(line: DocxStoryLine<Image>, left: n
       const above = docxParagraphAscent(portionSize, run.bold, run.italic, run.fontFamily);
       ascent = Math.max(ascent, above + rise + clearance);
       descent = Math.max(descent, docxFontHeight(portionSize, run.bold, run.italic, run.fontFamily) - above - rise + clearance);
-      right = run.x + docxRunWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * (run.horizontalScale ?? 100) / 100
+      right = run.x + docxRunWidth(run.text, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * (run.horizontalScale ?? 100) / 100
         + docxCharacterSpacing(run.characterSpacing, size) * Math.max(0, [...run.text].length - 1);
     }
     const stroke = {r: parseInt(border.color.slice(0, 2), 16) / 255, g: parseInt(border.color.slice(2, 4), 16) / 255, b: parseInt(border.color.slice(4, 6), 16) / 255};

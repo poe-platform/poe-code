@@ -2014,14 +2014,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 : docxHighlightMetrics(portionSize, !!run.bold, !!run.italic, run.fontFamily);
               const portionBaseline = baseline - (run.position || run.escapementSize !== undefined ? run.baselineRise ?? 0 : 0);
               const spacing = docxCharacterSpacing(run.characterSpacing, size);
-              const width = docxRunWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale
+              const width = docxRunWidth(run.text, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale
                 + spacing * Math.max(0, [...run.text].length - (spacing < 0 ? 1 : 0));
               const highlight = run.highlight;
               const color = typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0";
               await pdf.append(`q\n${color} rg\n${finalLayout.left + run.x} ${portionBaseline - descent} ${width} ${ascent + descent} re f\nQ\n`);
             }
             if (run.shadow && !run.emboss && !run.imprint) {
-              for (const shadow of docxTextShadow(run.text, finalLayout.left + run.x, baseline, size, !!run.bold, !!run.italic, run.fontFamily, color, scale, docxCharacterSpacing(run.characterSpacing, size), run.autoKerning)) {
+              for (const shadow of docxTextShadow(run.text, finalLayout.left + run.x, baseline, size, !!run.bold, !!run.italic, run.fontFamily, color, scale, docxCharacterSpacing(run.characterSpacing, size), run.autoKerning, run.layoutSize)) {
                 signal.throwIfAborted();
                 await pdf.append(serializeContentAst([shadow]));
               }
@@ -2031,10 +2031,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (run.emboss || run.imprint) {
               let x = finalLayout.left + run.x, previous = "";
               for (const character of run.text) {
-                if (previous) x += (run.autoKerning ? runKerning(previous, character, !!run.bold, !!run.italic, run.fontFamily) * size * scale : 0)
+                if (previous) x += (run.autoKerning ? runKerning(previous, character, !!run.bold, !!run.italic, run.fontFamily) * (run.layoutSize ?? size) * scale : 0)
                   + docxCharacterSpacing(run.characterSpacing, size);
                 await pdf.emboss(docxEmbossPaths(character, x, baseline, size, !!run.bold, !!run.italic, run.fontFamily, scale, undefined, run.imprint ? -0.3 : 0.3), rgb);
-                x += docxRunWidth(character, size, !!run.bold, !!run.italic, run.fontFamily) * scale;
+                x += docxRunWidth(character, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily) * scale;
                 previous = character;
               }
             }
@@ -2042,8 +2042,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (run.outline && !run.emboss && !run.imprint) await pdf.append(`2 Tr\n0.25 w\n${rgb} RG\n1 1 1 rg\n`);
             let advance = 0, previous = "", segment = "";
             for (const char of run.text) {
-              const kern = (run.autoKerning ? runKerning(previous, char, !!run.bold, !!run.italic, run.fontFamily) : 0)
-                + (previous ? docxCharacterSpacing(run.characterSpacing, size) / size / scale : 0);
+              const kern = (run.autoKerning ? runKerning(previous, char, !!run.bold, !!run.italic, run.fontFamily) * (run.layoutSize ?? size) / size : 0)
+                + (previous ? docxCharacterSpacing(run.characterSpacing, size) / size / scale
+                  + docxRunWidth(previous, (run.layoutSize ?? size) - size, !!run.bold, !!run.italic, run.fontFamily) / size : 0);
               if (kern) {
                 if (segment) advance += await pdf.text(segment, !!run.bold, size, run.italic, run.fontFamily);
                 await pdf.append(`[${formatPdfNumber(-kern * 1000)}] TJ\n`);
@@ -2052,6 +2053,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               segment += char; previous = char;
             }
             if (segment) advance += await pdf.text(segment, !!run.bold, size, run.italic, run.fontFamily);
+            advance += docxRunWidth(previous, (run.layoutSize ?? size) - size, !!run.bold, !!run.italic, run.fontFamily);
             advance *= scale;
             if (run.text) advance += Math.max(0, docxCharacterSpacing(run.characterSpacing, size));
             await pdf.append("ET\n");
@@ -2060,7 +2062,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await pdf.append(`${rgb} rg\n`);
               for (const character of run.text) {
                 signal.throwIfAborted();
-                if (previous) x += (run.autoKerning ? runKerning(previous, character, !!run.bold, !!run.italic, run.fontFamily) * size * scale : 0)
+                if (previous) x += (run.autoKerning ? runKerning(previous, character, !!run.bold, !!run.italic, run.fontFamily) * (run.layoutSize ?? size) * scale : 0)
                   + docxCharacterSpacing(run.characterSpacing, size);
                 const segments = docxEmphasisPath(character, run.emphasis, x, baseline, size, !!run.bold, !!run.italic, run.fontFamily, scale);
                 if (segments.length) {
@@ -2073,14 +2075,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   }
                   await pdf.append(`${path}f*\n`);
                 }
-                x += docxRunWidth(character, size, !!run.bold, !!run.italic, run.fontFamily) * scale;
+                x += docxRunWidth(character, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily) * scale;
                 previous = character;
               }
             }
             const underlineAdvance = advance + (run.breakSpace ?? 0);
             if (run.underline === 4) {
               await pdf.append(`${rgb} RG\n`);
-              for (const [left, right] of waveUnderlineRanges(run.text, value => docxRunWidth(value, size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale)) {
+              for (const [left, right] of waveUnderlineRanges(run.text, value => docxRunWidth(value, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale)) {
                 const end = right + (Math.abs(right - advance) < 0.001 ? run.breakSpace ?? 0 : 0);
                 await pdf.waveUnderline(finalLayout.left + run.x + left, finalLayout.left + run.x + end, baseline, size, !!run.bold, !!run.italic, run.fontFamily);
               }
@@ -2088,7 +2090,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const size = run.size ?? 11, left = finalLayout.left + run.x;
               const single = run.underline === 2 ? undefined : docxSingleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
               const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
-              const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale) : [[0, underlineAdvance]];
+              const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale) : [[0, underlineAdvance]];
               for (const [start, end] of ranges) for (const offset of metrics.offsets) {
                 const bottom = baseline + offset;
                 await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + start!} ${bottom} m ${left + end!} ${bottom} l S\n`);

@@ -10,13 +10,14 @@ export function docxRunUnderline(value: string | undefined): number {
   if (value === "words") return 3;
   if (value === "wave") return 4;
   if (value === "dotted") return 5;
+  if (value === "dottedHeavy") return 12;
   if (value === "dash") return 6;
   if (value === "dashLong") return 13;
   if (value === "dashLongHeavy") return 9;
   if (value === "dotDash") return 7;
   if (value === "dotDotDash") return 8;
   if (value !== undefined && value !== "single" && value !== "double")
-    throw new Error("Unsupported DOCX run underline: expected single, double, words, wave, dotted, dash, dotDash, dotDotDash, dashLong, dashLongHeavy, thick or none");
+    throw new Error("Unsupported DOCX run underline: expected single, double, words, wave, dotted, dottedHeavy, dash, dotDash, dotDotDash, dashLong, dashLongHeavy, thick or none");
   return value === "double" ? 2 : 1;
 }
 
@@ -63,7 +64,7 @@ export function* patternUnderlineRanges(text: string, measure: (text: string) =>
 /** Writer paints thick, dotted, dashed and wave underlines over the same text portions. */
 export function docxPatternUnderline(kind: number, left: number, right: number, baseline: number, size: number, bold = false, italic = false, family?: DocxFontFamily, resolved?: ParsedTrueTypeFont): {segments: Iterable<Extract<PdfPathSegment, {kind: "move" | "line" | "cubic"}>>; strokeWidth: number; dashArray?: number[]} {
   if (kind >= 5) {
-    const {width, offset} = docxSingleUnderline(size, bold, italic, family, resolved, kind === 9 || kind === 10);
+    const {width, offset} = docxSingleUnderline(size, bold, italic, family, resolved, kind === 9 || kind === 10 || kind === 12);
     return {segments: [{kind: "move", x: left, y: baseline - offset}, {kind: "line", x: right, y: baseline - offset}], strokeWidth: width, dashArray: kind === 10 ? [] : kind === 9 || kind === 13 ? [8 * width, 2 * width] : kind === 8 ? [4 * width, 2 * width, width, 2 * width, width, 2 * width] : kind === 7 ? [4 * width, 2 * width, width, 2 * width] : kind === 6 ? [4 * width, 2 * width] : [width]};
   }
   return {segments: docxWaveUnderline(left, right, baseline, size, bold, italic, family, resolved), strokeWidth: 0.05};

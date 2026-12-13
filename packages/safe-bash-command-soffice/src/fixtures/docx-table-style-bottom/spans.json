@@ -1,0 +1,134 @@
+{
+  "plain": [
+    [
+      "Alpha beta gamma ",
+      95.5,
+      155.6500244140625
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      169.45001220703125
+    ],
+    [
+      "Alpha beta gamma ",
+      95.5,
+      255.6500244140625
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      269.45001220703125
+    ]
+  ],
+  "whole": [
+    [
+      "Alpha beta gamma ",
+      95.5,
+      137.6500244140625
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      151.45001220703125
+    ],
+    [
+      "Alpha beta gamma ",
+      95.5,
+      237.6500244140625
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      251.45001220703125
+    ]
+  ],
+  "firstRow": [
+    [
+      "Alpha beta gamma ",
+      95.5,
+      137.6500244140625
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      151.45001220703125
+    ],
+    [
+      "Alpha beta gamma ",
+      95.5,
+      255.6500244140625
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      269.45001220703125
+    ]
+  ],
+  "disabled": [
+    [
+      "Alpha beta gamma ",
+      95.5,
+      155.6500244140625
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      169.45001220703125
+    ],
+    [
+      "Alpha beta gamma ",
+      95.5,
+      255.6500244140625
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      269.45001220703125
+    ]
+  ],
+  "override": [
+    [
+      "Alpha beta gamma ",
+      95.5,
+      155.6500244140625
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      169.45001220703125
+    ],
+    [
+      "Alpha beta gamma ",
+      95.5,
+      255.6500244140625
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      269.45001220703125
+    ]
+  ],
+  "direct": [
+    [
+      "Alpha beta gamma ",
+      95.5,
+      137.6500244140625
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      151.45001220703125
+    ],
+    [
+      "Alpha beta gamma ",
+      95.5,
+      255.6500244140625
+    ],
+    [
+      "delta epsilon zeta",
+      95.5,
+      269.45001220703125
+    ]
+  ]
+}

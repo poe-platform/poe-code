@@ -1720,6 +1720,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const vertical = {...tableVertical};
               const inheritedTop = await tableProperties?.cellTopMargins.get(BigInt(cell.first));
               if (inheritedTop !== undefined) vertical.top = Number(inheritedTop) / 20;
+              const inheritedBottom = await tableProperties?.cellBottomMargins.get(BigInt(cell.first));
+              if (inheritedBottom !== undefined) vertical.bottom = Number(inheritedBottom) / 20;
               const leftMargin = await tableProperties?.cellLeftMargins.get(BigInt(cell.first));
               if (leftMargin !== undefined) vertical.left = Number(leftMargin) / 20;
               const rightMargin = await tableProperties?.cellRightMargins.get(BigInt(cell.first));

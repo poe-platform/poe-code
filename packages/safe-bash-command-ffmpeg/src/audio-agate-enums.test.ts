@@ -62,7 +62,11 @@ for (const [key, low, high] of [
     }
   });
 
-  for (const value of ["-0.1", "1.1", "2", "", "unknown", "NaN", "1/0", "0/0", "1+"]) {
+  // All three choices share the expression parser; retain each option's bounds
+  // and nonfinite checks while covering malformed expressions once.
+  for (const value of [
+    "-0.1", "1.1", "2", ...(key === "mode" ? ["", "unknown", "1+"] : []), "NaN", "1/0", "0/0"
+  ]) {
     it(`agate rejects ${key}=${value} without replacing output`, async () => {
       const { result, stderr, output } = await run(`${key}=${value}`);
       assert.equal(result.exitCode, ["-0.1", "1.1", "2"].includes(value) ? 222 : 234, stderr);

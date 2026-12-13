@@ -45,14 +45,14 @@ export function docxFontName(family: DocxFontFamily = "Helvetica", bold = false,
 /** Resolve the same document/style/direct precedence as the retained reader. */
 export class DocxRunFonts {
   private readonly styles = new Map<string, XmlElement>();
-  private readonly defaults: DocxFontFamily | undefined;
+  private readonly defaults: XmlElement | undefined;
   private paragraph: XmlElement | undefined;
   private character: XmlElement | undefined;
   private readonly theme: {major?: string | undefined; minor?: string | undefined} = {};
   constructor(root?: XmlElement, theme?: XmlElement) {
     const scheme = theme?.children.find(node => node.localName === "themeElements")?.children.find(node => node.localName === "fontScheme");
     for (const name of ["major", "minor"] as const) this.theme[name] = scheme?.children.find(node => node.localName === name + "Font")?.children.find(node => node.localName === "latin")?.attributes.find(attr => attr.localName === "typeface")?.value;
-    this.defaults = this.properties(root?.children.find(node => node.localName === "docDefaults")?.children.find(node => node.localName === "rPrDefault"));
+    this.defaults = root?.children.find(node => node.localName === "docDefaults")?.children.find(node => node.localName === "rPrDefault");
     for (const style of root?.children ?? []) {
       if (style.localName !== "style") continue;
       const attribute = (name: string) => style.attributes.find(attr => attr.localName === name)?.value;
@@ -85,13 +85,14 @@ export class DocxRunFonts {
     const paragraphId = properties?.children.find(child => child.localName === "pStyle")?.attributes.find(attr => attr.localName === "val")?.value;
     const levelId = level.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "rStyle")?.attributes.find(attr => attr.localName === "val")?.value;
     return this.properties(level) ?? this.inherit(levelId ? this.styles.get(levelId) : undefined)
-      ?? this.properties(properties) ?? this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph) ?? this.defaults;
+      ?? this.properties(properties) ?? this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph) ?? this.properties(this.defaults);
   }
   resolve(paragraph: XmlElement, run: XmlElement, tableFonts?: XmlElement): DocxFontFamily | undefined {
     const selector = (node: XmlElement, properties: string, name: string) => node.children.find(child => child.localName === properties)?.children.find(child => child.localName === name)?.attributes.find(attr => attr.localName === "val")?.value;
     const paragraphId = selector(paragraph, "pPr", "pStyle"), runId = selector(run, "rPr", "rStyle");
-    const paragraphFont = this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph) ?? this.properties(tableFonts) ?? this.defaults;
-    const runFont = this.inherit(runId ? this.styles.get(runId) ?? this.character : this.character) ?? paragraphFont;
-    return this.properties(run) ?? runFont;
+    return this.properties(run)
+      ?? this.inherit(runId ? this.styles.get(runId) ?? this.character : this.character)
+      ?? this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph)
+      ?? this.properties(tableFonts) ?? this.properties(this.defaults);
   }
 }

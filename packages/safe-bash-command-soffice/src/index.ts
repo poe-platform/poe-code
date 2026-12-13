@@ -267,11 +267,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
   const resolveNotes = new Map<string, (reference: XmlElement, customMark?: DocxNoteLabel) => string>();
   let renumberFootnotes: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined;
   let remainingNotes = 0, pendingFootnotes: FootnoteLine[] = [];
-  const defaultNoteFont = styleFonts(root, root);
-  const noteSeparatorHeight = docxLineAdvance(docxFontHeight(defaultNoteFont.size ?? 11, defaultNoteFont.bold, defaultNoteFont.italic, fonts?.resolve(root, root)), undefined);
+  let noteSeparatorHeight = 0;
   for (const kind of ["footnote", "endnote"] as const) {
     const references = pdf ? [...pptxElements(root, `${kind}Reference`)] : [];
     if (!references.length) continue;
+    const defaultNoteFont = styleFonts(root, root);
+    noteSeparatorHeight = docxLineAdvance(docxFontHeight(defaultNoteFont.size ?? 11, defaultNoteFont.bold, defaultNoteFont.italic, fonts?.resolve(root, root)), undefined);
     remainingNotes += references.length;
     const notes = new Map<string, XmlElement>(), usedNotes = new Map<string, string>();
     if (kind === "footnote" && sections.length > 1 || [...pptxElements(root, "cols")].some(cols => ![undefined, "1"].includes(attribute(cols, "num"))))

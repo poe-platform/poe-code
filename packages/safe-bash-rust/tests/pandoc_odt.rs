@@ -156,6 +156,50 @@ fn odt_contains_an_opendocument_text_package() {
 }
 
 #[test]
+fn odt_code_blocks_are_preformatted_and_preserve_whitespace() {
+    // Pandoc 3.10.1 reads these paragraphs as one CodeBlock with exact text.
+    for (code, lines) in [
+        (
+            "line one\n  line two",
+            &[
+                "line<text:s text:c=\"1\"/>one",
+                "<text:s text:c=\"2\"/>line<text:s text:c=\"1\"/>two",
+            ][..],
+        ),
+        (
+            "  <résumé> &  \n\n    end  ",
+            &[
+                "<text:s text:c=\"2\"/>&lt;résumé&gt;<text:s text:c=\"1\"/>&amp;<text:s text:c=\"2\"/>",
+                "",
+                "<text:s text:c=\"4\"/>end<text:s text:c=\"2\"/>",
+            ][..],
+        ),
+        ("", &[""][..]),
+    ] {
+        let entries = parse_zip_archive(&document(&format!(
+            "# Heading\n\nBefore.\n\n```text\n{code}\n```\n\nAfter.\n"
+        )))
+        .unwrap();
+        let part = |name| {
+            std::str::from_utf8(&entries.iter().find(|e| e.name == name).unwrap().content).unwrap()
+        };
+        let content = part("content.xml");
+        let expected = lines
+            .iter()
+            .map(|line| format!("<text:p text:style-name=\"Preformatted_20_Text\">{line}</text:p>"))
+            .collect::<String>();
+        assert!(content.contains(&expected), "{code:?}: {content}");
+        assert!(content.contains("<text:h text:outline-level=\"1\">Heading</text:h>"));
+        assert!(content.contains("<text:p>Before.</text:p>"));
+        assert!(content.contains("<text:p>After.</text:p>"));
+        let styles = part("styles.xml");
+        assert!(styles.contains(
+            "<style:style style:name=\"Preformatted_20_Text\" style:display-name=\"Preformatted Text\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style>"
+        ), "{styles}");
+    }
+}
+
+#[test]
 #[ignore = "independent interoperability check; requires PANDOC executable"]
 fn upstream_pandoc_reads_odt_paragraphs() {
     use std::{

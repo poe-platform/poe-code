@@ -124,7 +124,22 @@ impl Writer<'_> {
                     out.push_str(&format!(">{}</text:p>", self.inlines(children)?));
                 }
                 PandocBlock::CodeBlock(_, value) => {
-                    out.push_str(&format!("<text:p>{}</text:p>", text(value)))
+                    // ODT readers join preformatted paragraphs with newlines.
+                    for line in value.split('\n') {
+                        out.push_str("<text:p text:style-name=\"Preformatted_20_Text\">");
+                        let mut remaining = line;
+                        while !remaining.is_empty() {
+                            let content = remaining.trim_start_matches(' ');
+                            let spaces = remaining.len() - content.len();
+                            if spaces > 0 {
+                                out.push_str(&format!("<text:s text:c=\"{spaces}\"/>"));
+                            }
+                            let end = content.find(' ').unwrap_or(content.len());
+                            out.push_str(&text(&content[..end]));
+                            remaining = &content[end..];
+                        }
+                        out.push_str("</text:p>");
+                    }
                 }
                 PandocBlock::Div(_, children) => {
                     out.push_str(&self.blocks(children, paragraph_style)?)
@@ -203,6 +218,7 @@ pub(super) fn write(
         image_bytes: 0,
     };
     let mut styles = String::new();
+    styles.push_str("<style:style style:name=\"Preformatted_20_Text\" style:display-name=\"Preformatted Text\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style>");
     styles.push_str("<style:style style:name=\"Source_20_Text\" style:display-name=\"Source Text\" style:family=\"text\"><style:text-properties fo:font-family=\"monospace\"/></style:style>");
     styles.push_str("<style:style style:name=\"Quotations\" style:family=\"paragraph\"><style:paragraph-properties fo:margin-left=\"0.5in\" fo:margin-right=\"0.5in\"/></style:style>");
     for (name, properties) in [

@@ -27,8 +27,17 @@ export function createXlsxRecords(context: CapabilityContext, release: () => voi
     pending = result.then(() => undefined, () => undefined); return result;
   }
   async function append(value: unknown): Promise<number> {
+    // Share equal scopes within this record only: no workbook-sized resident
+    // dictionary, and every record remains independently replayable.
+    const namespaces = new Map<string, number>();
     const text = JSON.stringify(value, function(key, value: unknown) {
       if (this.kind === 'element' && (key === 'children' || key === 'text')) return undefined;
+      if (this.kind === 'element' && key === 'namespaces' && value instanceof Map) {
+        const entries = [...value], scope = JSON.stringify(entries), index = namespaces.get(scope);
+        if (index !== undefined) return index;
+        namespaces.set(scope, namespaces.size);
+        return entries;
+      }
       return value instanceof Map ? [...value] : value;
     });
     let length = 0;
@@ -58,10 +67,19 @@ export function createXlsxRecords(context: CapabilityContext, release: () => voi
       text += decoder.decode(bytes, { stream: true });
     }
     text += decoder.decode();
-    const value = JSON.parse(text, (_key, value: unknown) => {
+    const namespaces: [string, string][][] = [];
+    const value = JSON.parse(text, function(key, value: unknown) {
+      // Resolve fields in serialized order, before the element reviver runs;
+      // an element's namespaces may appear before or after its content.
+      if (this.kind === 'element' && key === 'namespaces') {
+        const entries = typeof value === 'number' ? namespaces[value] : value as [string, string][];
+        if (!entries) throw new SsconvertError('io', 'Invalid XLSX namespace reference');
+        if (typeof value !== 'number') namespaces.push(entries);
+        return new Map(entries);
+      }
       if (value && typeof value === 'object' && 'kind' in value && value.kind === 'element') {
         const node = value as XmlElement;
-        return { ...node, namespaces: new Map(node.namespaces as unknown as [string, string][]),
+        return { ...node,
           children: node.content.filter(item => item.kind === 'element'),
           text: node.content.filter(item => item.kind === 'text' || item.kind === 'cdata').map(item => item.text).join('') };
       }

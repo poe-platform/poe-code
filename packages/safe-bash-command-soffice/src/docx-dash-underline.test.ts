@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { readFile } from "node:fs/promises";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
-import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
@@ -41,16 +41,16 @@ const dashes = (display: Awaited<ReturnType<typeof convert>>) => display.paths.f
 const layout = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, matrix: g.matrix.map(n => Math.round(n * 1e6) / 1e6)}));
 const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>`;
 
-for (const underline of ["dash", "dotDotDash", "dashLongHeavy"] as const) {
+for (const underline of ["dash", "dotDotDash", "dashLongHeavy", "dashLong"] as const) {
 for (const route of ["command", "sync", "file", "async"] as const)
 for (const kind of ["body", "footnote", "endnote"] as const)
 it(`renders recorded ${kind} ${underline} (${route})`, async () => {
-  const input = async (value: string) => new Uint8Array(await readFile(new URL(underline === "dashLongHeavy" ? `./fixtures/docx-dashlongheavy-underline/underline-heavy-next-${kind}-${value}.docx` : `./fixtures/docx-dash-underline/underline-pattern-next-${kind}-${value}.docx`, import.meta.url)));
+  const input = async (value: string) => new Uint8Array(await readFile(new URL(underline === "dashLong" ? `./fixtures/docx-dash-underline/underline-more-next-${kind}-${value}.docx` : underline === "dashLongHeavy" ? `./fixtures/docx-dashlongheavy-underline/underline-heavy-next-${kind}-${value}.docx` : `./fixtures/docx-dash-underline/underline-pattern-next-${kind}-${value}.docx`, import.meta.url)));
   const actual = await convert(await input(underline), route), single = await convert(await input("single"), route);
   assert.deepEqual(layout(actual), layout(single));
   assert.equal(dashes(actual).length, 1);
   const path = dashes(actual)[0]!;
-  assert.deepEqual(path.dashArray, underline === "dashLongHeavy" ? [10.4, 2.6] : underline === "dash" ? [2.4, 1.2] : [2.4, 1.2, 0.6, 1.2, 0.6, 1.2]);
+  assert.deepEqual(path.dashArray, underline === "dashLong" ? [4.8, 1.2] : underline === "dashLongHeavy" ? [10.4, 2.6] : underline === "dash" ? [2.4, 1.2] : [2.4, 1.2, 0.6, 1.2, 0.6, 1.2]);
   assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
   assert.equal(path.dashPhase ?? 0, 0);
   assert.equal(path.lineCap ?? 0, 0);
@@ -95,7 +95,7 @@ it(`paints ${family} ${size}pt ${kind} ${underline} portions (${route})`, async 
       : family === "Times New Roman" ? size === 12 ? 1.3 : 2.6
       : family === "Courier New" ? size === 12 ? 1.7 : 3.3 : size === 12 ? 1.1 : 2.2;
     const width = underline === "dashLongHeavy" ? heavyWidth : solid.strokeWidth!;
-    assert.deepEqual(path.dashArray, (underline === "dashLongHeavy" ? [8, 2] : underline === "dash" ? [4, 2] : [4, 2, 1, 2, 1, 2]).map(n => Math.round(n * width * 100) / 100));
+    assert.deepEqual(path.dashArray, (underline === "dashLongHeavy" || underline === "dashLong" ? [8, 2] : underline === "dash" ? [4, 2] : [4, 2, 1, 2, 1, 2]).map(n => Math.round(n * width * 100) / 100));
     assert.equal(path.strokeWidth, width);
     assert.deepEqual(path.strokeColor, solid.strokeColor);
     assert.equal(path.dashPhase ?? 0, 0);
@@ -191,3 +191,81 @@ it("continues rejecting unsupported DOCX underline kinds", () => {
   for (const value of ["invalid", "thick", "longDash", "dashHeavy"])
     assert.equal(runSofficeCliSync(["--convert-to", "pdf", "/input.docx"], new Map([["/input.docx", fixture("body", run("HH", `<w:u w:val="${value}"/>`))]])).exitCode, 1);
 });
+
+for (const route of ["command", "file", "async"] as const)
+for (const failure of ["none", "input limit", "output limit", "cancellation", "storage"] as const) {
+  if (route === "async" && (failure === "input limit" || failure === "output limit")) continue;
+  it(`keeps ${underline} source, storage and output atomic (${route}, ${failure})`, async t => {
+    const input = fixture("body", run("HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/>`));
+    const original = input.slice(), previous = Uint8Array.of(1, 2, 3), controller = new AbortController();
+    const fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input], ["/input.pdf", previous]]);
+    const used = new Set<PagedStorage>(), closed = new Set<PagedStorage>();
+    const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write, close = PagedStorage.prototype.close;
+    let painted = false;
+    t.mock.method(PagedStorage.prototype, "read", async function(this: PagedStorage, position: number, size: number) {
+      used.add(this); assert.ok(size <= 16384);
+      return read.call(this, position, size);
+    });
+    t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
+      used.add(this); assert.ok(bytes.length <= 16384);
+      if (new TextDecoder().decode(bytes).includes(underline === "dashedHeavy" ? "[5.2 2.6] 0 d" : "[4.8 1.2] 0 d")) {
+        await this.prepare();
+        painted = true;
+        if (failure === "cancellation") controller.abort();
+        if (failure === "storage") throw new Error("underline storage failure");
+      }
+      return write.call(this, position, bytes);
+    });
+    t.mock.method(PagedStorage.prototype, "close", async function(this: PagedStorage) {
+      await close.call(this); closed.add(this);
+    });
+    const scratch = new Set<unknown>();
+    let opened = 0;
+    const filesystem = {...fs,
+      async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {
+        const entry = await fs.createAnonymous!(...args); opened++; scratch.add(entry.fh); return entry;
+      },
+      async release(...args: Parameters<typeof fs.release>) { scratch.delete(args[1]); return fs.release(...args); }
+    };
+    try {
+      await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
+      const args = ["--convert-to", "pdf", "/input.docx"], io = {stdout: {async write() {}}, stderr: {async write() {}}};
+      const limits = failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {};
+      const operation = async () => route === "async" ? runSofficeCli(args, files, "/", {signal: controller.signal})
+        : route === "file" ? runSofficeFileCli(args, {filesystem, signal: controller.signal, limits, ...io})
+        : createSofficeCommand({limits}).execute({command: "soffice", cwd: "/", env: {}, fs: filesystem,
+          ...createCommandArguments(args), signal: controller.signal, stdin: toByteSource(""), ...io});
+      if (failure === "cancellation") await assert.rejects(operation, {name: "AbortError"});
+      else if (failure === "input limit" || failure === "output limit") await assert.rejects(operation, {message: failure === "input limit" ? "Input byte limit exceeded" : "Output byte limit exceeded"});
+      else assert.equal((await operation()).exitCode, failure === "none" ? 0 : 1);
+      if (failure !== "input limit") {
+        assert.ok(painted, "dash painting was reached");
+        if (route !== "async") assert.ok(opened > 0, "caller-owned backing was used");
+      }
+      assert.equal(scratch.size, 0);
+      for (const storage of used) assert.ok(closed.has(storage), "temporary storage closes");
+      assert.deepEqual(input, original);
+      assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
+      if (failure !== "none") {
+        assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+        assert.deepEqual(files, new Map([["/input.docx", original], ["/input.pdf", previous]]));
+      }
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
+    } finally { await fs.destroy(); }
+  });
+}
+
+it(`preserves ${underline} source and existing output when sync PDF storage fails`, t => {
+  const input = fixture("body", run("HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/>`));
+  const original = input.slice(), previous = Uint8Array.of(1, 2, 3), files = new Map([["/input.docx", input], ["/input.pdf", previous]]);
+  let painted = false;
+  t.mock.method(PdfDocument.prototype, "save", function(this: PdfDocument) {
+    painted = this.getPage(0).evaluateDisplayList().paths.some(path => path.dashArray?.[0] === (underline === "dashedHeavy" ? 5.2 : 4.8));
+    throw new Error("PDF storage failure");
+  });
+  assert.equal(runSofficeCliSync(["--convert-to", "pdf", "/input.docx"], files).exitCode, 1);
+  assert.ok(painted);
+  assert.deepEqual(files, new Map([["/input.docx", original], ["/input.pdf", previous]]));
+});
+
+}

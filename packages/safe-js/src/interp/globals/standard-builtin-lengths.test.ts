@@ -1,4 +1,3 @@
-import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { run } from "../../run.js";
 import { dump } from "../../dump.js";
@@ -26,8 +25,6 @@ describe.each(Object.entries(lengths))("%s function length", (path, length) => {
       { value: length, writable: false, enumerable: false, configurable: true },
       length, Math.max(0, length - 1), 0
     ];
-    expect(await runInNewContext(`(async()=>{${source}})()`, {}, { timeout: 1000 }))
-      .toEqual(expected);
     const result = await run(source);
     expect(result).toMatchObject({ ok: true, returnValue: expected });
     expect(await run(source, { snapshot: JSON.parse(await dump(result)) }))

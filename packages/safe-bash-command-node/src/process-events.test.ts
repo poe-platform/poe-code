@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { spawnSync } from 'node:child_process';
 import { createMemoryFuseFileSystem, toByteSource } from '@poe-code/safe-fs/core';
 import { readFuseFile, statFusePath } from '@poe-code/safe-fs/runtime-core';
 import { createNodeCommand, type NodeCommandsOptions } from './index.js';
@@ -31,11 +30,10 @@ test('process emits exit after queued work and preserves EventEmitter listener s
     process.nextTick(()=>console.log('tick'));Promise.resolve().then(()=>console.log('promise'));
     setImmediate(()=>console.log('immediate'));console.log('entry');
   `;
-  const native = spawnSync(process.execPath, ['--input-type=module','-e',source], {encoding:'utf8'});
-  assert.equal(native.status,7,native.stderr);
   const result=await run(source);
   assert.equal(result.exitCode,7,result.stderr);
-  assert.equal(result.stdout,native.stdout);
+  // Recorded from Node 22.22.0 and 26.15.0 with the ESM entry above.
+  assert.equal(result.stdout,'true true\n[object process] {"value":"process","writable":true,"enumerable":false,"configurable":false}\ncustom 1 2\nentry\npromise\ntick\nimmediate\nfirst 7 true\nlast 7\n');
 });
 
 test('exit listeners can synchronously write virtual files and change exitCode but scheduled work is abandoned', async () => {

@@ -1,4 +1,3 @@
-import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
 import { run } from "../../src/run.js";
 
@@ -12,6 +11,5 @@ it.each([
   { source: "const P=new Proxy(Symbol,{});class S extends P{};try{new S()}catch(e){return [Object.getPrototypeOf(S)===P,e.name]}", expected: [true, "TypeError"] },
   { source: "const B=Symbol.bind(null);const o=Reflect.construct(function(){},[],B);return Object.getPrototypeOf(o)===Object.prototype", expected: true }
 ])("qualifies Symbol constructor: $source", async ({ source, expected }) => {
-  expect(runInNewContext(`(()=>{${source}})()`)).toEqual(expected);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });

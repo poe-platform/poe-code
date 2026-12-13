@@ -55,7 +55,9 @@ async function convert(input: Uint8Array, route: typeof routes[number]) {
 const contexts = ["body", "footnote", "endnote", "label-space", "label-tab", "label-nothing"] as const;
 const orange = {r: 0.8, g: 0.2, b: 0}, black = {r: 0, g: 0, b: 0};
 const geometry = (g: PdfPlacedGlyph) => [g.unicode, g.matrix.map(value => +value.toFixed(6)), g.fontSize, g.fontName, +g.advanceWidth.toFixed(6), g.color];
-for (const route of routes) for (const context of contexts)
+// Sync and file paths have distinct renderers; async and command share the file renderer.
+for (const route of routes)
+for (const context of route === "async" || route === "command" ? ["body"] as const : contexts)
 it(`shadows single underlines in ${context} (${route})`, async () => {
   const results = [];
   for (const variant of ["shadow-1", "shadow-0", "none-omitted"]) {

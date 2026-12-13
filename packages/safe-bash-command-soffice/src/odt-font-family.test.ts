@@ -29,11 +29,11 @@ async function convert(input: Uint8Array, route: "command" | "file", previous?: 
   } finally { await fs.destroy(); }
 }
 
-for (const route of ["command", "file"] as const) {
+{
   for (const [name, font, referenceWidth] of [["serif", "Times-Roman", 51.59], ["mono", "LiberationMono", 66]] as const) {
-    it(`paints the supplied ODT ${name} family with compatible glyph advances (${route})`, async () => {
+    it(`paints the supplied ODT ${name} family with compatible glyph advances (command)`, async () => {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-font-family/odt-${name}.odt`, import.meta.url)));
-      const {result, diagnostic, output} = await convert(input, route);
+      const {result, diagnostic, output} = await convert(input, "command");
       assert.equal(result.exitCode, 0, diagnostic);
       const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
       assert.equal(glyphs.map(g => g.unicode).join(""), "ODT styled");
@@ -48,11 +48,11 @@ for (const route of ["command", "file"] as const) {
     });
   }
 
-  it(`inherits referenced families and restores nested overrides and normal runs (${route})`, async () => {
+  it(`inherits referenced families and restores nested overrides and normal runs (command)`, async () => {
     const input = document('<text:p>Before</text:p><text:p text:style-name="Child">  Ré&amp;<text:span text:style-name="MonoChild">Mono<text:span text:style-name="Normal">Normal</text:span><text:span>Nested</text:span></text:span>Serif  </text:p><text:p>After</text:p>',
       style("Child", "paragraph", "", "Parent") + style("MonoChild", "text", "", "Mono") + style("Normal", "text", 'fo:font-family="Arial" fo:font-weight="normal" fo:font-style="normal"'),
       style("Parent", "paragraph", 'style:font-name="Serif" fo:font-size="14pt" fo:color="#ff0000"') + style("Parent", "text", 'fo:font-family="Arial"') + style("Mono", "text", 'fo:font-family="Courier New"'));
-    const {result, diagnostic, output} = await convert(input, route);
+    const {result, diagnostic, output} = await convert(input, "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
     const expected = [["Before", "Helvetica"], ["Ré&", "Times-Roman"], ["Mono", "LiberationMono"], ["Normal", "Helvetica"], ["Nested", "LiberationMono"], ["Serif", "Times-Roman"], ["After", "Helvetica"]];
@@ -61,11 +61,11 @@ for (const route of ["command", "file"] as const) {
     assert.ok([...glyphs.slice(0, 6), ...glyphs.slice(-5)].every(g => g.fontSize === 11));
   });
 
-  it(`uses content font-face declarations and measures wrapping with the selected family (${route})`, async () => {
+  it(`uses content font-face declarations and measures wrapping with the selected family (command)`, async () => {
     const input = document(`<text:p text:style-name="Mono">${"i".repeat(100)}</text:p><text:p text:style-name="Serif">${"i".repeat(100)}</text:p>`,
       style("Mono", "paragraph", 'style:font-name="Mono"') + style("Serif", "paragraph", 'fo:font-family="Times New Roman"'), "",
       '<style:font-face style:name="Mono" svg:font-family="&quot;Courier New&quot;"/>');
-    const {result, diagnostic, output} = await convert(input, route);
+    const {result, diagnostic, output} = await convert(input, "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
     const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
@@ -75,31 +75,31 @@ for (const route of ["command", "file"] as const) {
     assert.ok(glyphs.every(g => g.bbox[2] <= 558.002));
   });
 
-  it(`resolves the paragraph default and explicit sans reset (${route})`, async () => {
+  it(`resolves the paragraph default and explicit sans reset (command)`, async () => {
     const input = document('<text:p>Default</text:p><text:p text:style-name="Sans">Reset</text:p><text:p>After</text:p>', style("Sans", "paragraph", 'fo:font-family="sans-serif"'),
       '<style:default-style style:family="paragraph"><style:text-properties style:font-name="Serif"/></style:default-style>');
-    const {result, diagnostic, output} = await convert(input, route);
+    const {result, diagnostic, output} = await convert(input, "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), [["Default", "Times-Roman"], ["Reset", "Helvetica"], ["After", "Times-Roman"]].flatMap(([text, font]) => Array.from(text!, c => [c, font])));
   });
 
-  it(`keeps bold and italic variants across family overrides and explicit normal resets (${route})`, async () => {
+  it(`keeps bold and italic variants across family overrides and explicit normal resets (command)`, async () => {
     const input = document('<text:p text:style-name="Serif">Serif<text:span text:style-name="Mono">Mono<text:span text:style-name="Normal">Normal</text:span>Mono</text:span>Serif</text:p><text:p>After</text:p>',
       style("Serif", "paragraph", 'fo:font-family="Times New Roman" fo:font-weight="bold" fo:font-style="italic"') + style("Mono", "text", 'fo:font-family="Courier New"') + style("Normal", "text", 'fo:font-family="Arial" fo:font-weight="normal" fo:font-style="normal"'));
-    const {result, diagnostic, output} = await convert(input, route);
+    const {result, diagnostic, output} = await convert(input, "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
     const expected = [["Serif", "Times-BoldItalic"], ["Mono", "LiberationMono-BoldItalic"], ["Normal", "Helvetica"], ["Mono", "LiberationMono-BoldItalic"], ["Serif", "Times-BoldItalic"], ["After", "Helvetica"]];
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => Array.from(text!, c => [c, font])));
   });
 
-  it(`keeps font-face names local to their XML part and honors generic fallbacks (${route})`, async () => {
+  it(`keeps font-face names local to their XML part and honors generic fallbacks (command)`, async () => {
     const input = document('<text:p text:style-name="Inherited">Serif</text:p><text:p text:style-name="Local">Mono</text:p><text:p text:style-name="Generic">Generic</text:p><text:p text:style-name="List">List</text:p>',
       style("Inherited", "paragraph", "", "Parent") + style("Local", "paragraph", 'style:font-name="Serif"') + style("Generic", "paragraph", 'style:font-name="Unavailable"') + style("List", "paragraph", 'fo:font-family="Missing, Times New Roman, serif"'),
       style("Parent", "paragraph", 'style:font-name="Serif"'),
       '<style:font-face style:name="Serif" svg:font-family="Courier New"/><style:font-face style:name="Unavailable" svg:font-family="Unavailable Font" style:font-family-generic="roman"/>');
-    const {result, diagnostic, output} = await convert(input, route);
+    const {result, diagnostic, output} = await convert(input, "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), [["Serif", "Times-Roman"], ["Mono", "LiberationMono"], ["GenericList", "Times-Roman"]].flatMap(([text, font]) => Array.from(text!, c => [c, font])));

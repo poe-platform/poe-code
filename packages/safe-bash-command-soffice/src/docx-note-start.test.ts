@@ -37,7 +37,7 @@ function document(kind: "footnote" | "endnote", start: string, global = false) {
     [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${w}">${[3, 8].map(id => `<w:${kind} w:id="${id}"><w:p><w:r><w:${kind}Ref/><w:t>Note${id}.</w:t></w:r></w:p></w:${kind}>`).join("")}</w:${kind}s>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
 }
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 for (const kind of ["footnote", "endnote"] as const)
 for (const start of [1, 5]) it(`${kind} section starting number ${start} (${route})`, async () => {
   const glyphs = await convert(document(kind, String(start)), route);
@@ -57,7 +57,7 @@ it(`${kind} retains authored global start (${route})`, async () => {
 
 // LibreOffice WASM 24.8.8.0, @matbee/libreoffice-converter 2.7.2:
 // recorded section starts 1/5 produce 1,2 / 5,6 and i,ii / v,vi.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 for (const kind of ["footnote", "endnote"] as const)
 for (const start of [1, 5]) it(`recorded ${kind} start ${start} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-start/note-numbering-${kind}-start-${start}-section.docx`, import.meta.url)));

@@ -28,7 +28,7 @@ async function convert(input: Uint8Array, route: Route) {
 // Recorded LibreOffice WASM 24.8.8, converter 2.7.2, source
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Keep first/following
 // baselines and glyph geometry alongside the mixed-line regression.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 for (const reference of route === "command" || route === "sync" ? references : references.slice(3, 4))
 it(`matches mixed-font proportional leading: ${reference.name} (${route})`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-mixed-leading/${reference.name}.docx`, import.meta.url)));

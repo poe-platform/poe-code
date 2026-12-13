@@ -44,16 +44,16 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     return readZipArchiveEntries(await readFuseFile(fs, "/input.docx"));
   } finally {await fs.destroy();}
 }
-for (const route of ["command", "file"] as const) {
-  it(`preserves the supplied red footer color in DOCX (${route})`, async () => {
-    const parts = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-footer-color/odt-footer-red.odt", import.meta.url))), route);
+{
+  it(`preserves the supplied red footer color in DOCX (command)`, async () => {
+    const parts = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-footer-color/odt-footer-red.odt", import.meta.url))), "command");
     inspect(parts, "word/footer1.xml", [["FOOTER marker", "FF0000"]]);
     inspect(parts, "word/document.xml", [["BODY marker", undefined]]);
   });
-  it(`preserves inherited paragraph color, nested span overrides and story structure (${route})`, async () => {
+  it(`preserves inherited paragraph color, nested span overrides and story structure (command)`, async () => {
     const styles = '<style:style style:name="Red" style:family="paragraph"><style:text-properties fo:color="#ff0000"/></style:style><style:style style:name="Child" style:family="paragraph" style:parent-style-name="Red"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="Black" style:family="text"><style:text-properties fo:color="#000000"/></style:style><style:style style:name="Green" style:family="text"><style:text-properties fo:color="#12ab34"/></style:style><style:style style:name="Inherited" style:family="text" style:parent-style-name="Green"/>';
     const input = document('<text:p text:style-name="Child">Red<text:span text:style-name="Black">Black<text:span text:style-name="Inherited">é&amp;<text:span>Green</text:span></text:span>Black</text:span><text:span text:style-name="Black"/>Red<text:line-break/>End<text:page-number>99</text:page-number><text:page-count>99</text:page-count></text:p><text:p text:style-name="Black">Control</text:p><text:p>Default</text:p>', styles);
-    const parts = await convert(input, route);
+    const parts = await convert(input, "command");
     const footer = inspect(parts, "word/footer1.xml", [["Red", "FF0000"], ["Black", "000000"], ["é&Green", "12AB34"], ["Black", "000000"], ["RedEnd", "FF0000"], ["Control", "000000"], ["Default", undefined]]);
     assert.equal(footer.filter(node => node.localName === "p").length, 4);
     assert.ok(footer.some(node => node.localName === "jc" && attribute(node, "val") === "center"));
@@ -61,8 +61,8 @@ for (const route of ["command", "file"] as const) {
     inspect(parts, "word/header1.xml", [["HEADER", "000000"]]);
     inspect(parts, "word/document.xml", [["BODY", "000000"]]);
   });
-  it(`preserves default footer color with an explicit black paragraph override (${route})`, async () => {
-    const parts = await convert(document('<text:p>Red</text:p><text:p text:style-name="Black">Black</text:p><text:p>Red</text:p>', '<style:default-style style:family="paragraph"><style:text-properties fo:color="#FF0000"/></style:default-style>'), route);
+  it(`preserves default footer color with an explicit black paragraph override (command)`, async () => {
+    const parts = await convert(document('<text:p>Red</text:p><text:p text:style-name="Black">Black</text:p><text:p>Red</text:p>', '<style:default-style style:family="paragraph"><style:text-properties fo:color="#FF0000"/></style:default-style>'), "command");
     inspect(parts, "word/footer1.xml", [["Red", "FF0000"], ["Black", "000000"], ["Red", "FF0000"]]);
     inspect(parts, "word/header1.xml", [["HEADER", "000000"]]);
     inspect(parts, "word/document.xml", [["BODY", "000000"]]);

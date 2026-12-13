@@ -27,9 +27,9 @@ function sample(raster: ReturnType<typeof decodePngImage>, x: number, y: number)
   const offset = (y * raster.width + x) * 4;
   return [...raster.data.subarray(offset, offset + 3)];
 }
-for (const route of ["command", "file"] as const) {
-  it(`matches recorded WASM line-opacity pixels (${route})`, async () => {
-    const pdf = await convert(new Uint8Array(await readFile(new URL("./fixtures/odp-line/half-opacity.odp", import.meta.url))), route);
+{
+  it(`matches recorded WASM line-opacity pixels (command)`, async () => {
+    const pdf = await convert(new Uint8Array(await readFile(new URL("./fixtures/odp-line/half-opacity.odp", import.meta.url))), "command");
     const page = pdf.getPage(0), display = page.evaluateDisplayList();
     assert.equal(pdf.extractText().trim(), "SLIDE 1 marker");
     assert.deepEqual(display.paths[0]!.segments, [{kind: "move", x: 72, y: 468}, {kind: "line", x: 216, y: 396}]);
@@ -40,11 +40,11 @@ for (const route of ["command", "file"] as const) {
     assert.deepEqual(sample(decodePngImage(page.renderToPng({scale: 1})), 144, 108), [128, 128, 255]);
   });
   for (const backdrop of ["#ffffff", "#ff0000"]) for (const inherited of [false, true])
-  it(`composites line opacity over ${backdrop}, inherited=${inherited} (${route})`, async () => {
+  it(`composites line opacity over ${backdrop}, inherited=${inherited} (command)`, async () => {
     const pdf = await convert(createStoredZipArchive({
       "styles.xml": encode(`<office:document-styles xmlns:office="office" xmlns:style="style" xmlns:draw="draw" xmlns:svg="svg"><office:styles><style:default-style style:family="graphic"><style:graphic-properties draw:stroke="solid" svg:stroke-width="8pt" svg:stroke-color="#0000ff" ${inherited ? 'svg:stroke-opacity="50%"' : ''}/></style:default-style><style:style style:name="Parent" style:family="graphic"><style:graphic-properties ${inherited ? '' : 'svg:stroke-opacity="50%"'}/></style:style></office:styles></office:document-styles>`),
       "content.xml": encode(`<office:document-content xmlns:office="office" xmlns:style="style" xmlns:draw="draw" xmlns:svg="svg"><office:automatic-styles><style:style style:name="Half" style:family="graphic" style:parent-style-name="Parent"/>${[["Opaque", "100%"], ["Hidden", "0%"]].map(([name, opacity]) => `<style:style style:name="${name}" style:family="graphic" style:parent-style-name="Half"><style:graphic-properties svg:stroke-opacity="${opacity}"/></style:style>`).join('')}<style:style style:name="Backdrop" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="${backdrop}" draw:stroke="none"/></style:style><style:style style:name="Following" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#00ff00" draw:stroke="none"/></style:style></office:automatic-styles><office:body><office:presentation><draw:page><draw:rect draw:style-name="Backdrop" svg:x="20pt" svg:y="20pt" svg:width="200pt" svg:height="240pt"/>${["Half", "Opaque", "Hidden", "Default", "Half"].map((name, index) => `<draw:line draw:style-name="${name}" svg:x1="40pt" svg:y1="${40 + index * 40}pt" svg:x2="200pt" svg:y2="${40 + index * 40}pt"/>`).join('')}<draw:rect draw:style-name="Following" svg:x="40pt" svg:y="230pt" svg:width="160pt" svg:height="20pt"/></draw:page></office:presentation></office:body></office:document-content>`)
-    }), route);
+    }), "command");
     const raster = decodePngImage(pdf.getPage(0).renderToPng({scale: 1}));
     const background = backdrop === "#ffffff" ? [255, 255, 255] : [255, 0, 0];
     const half = backdrop === "#ffffff" ? [128, 128, 255] : [128, 0, 128];

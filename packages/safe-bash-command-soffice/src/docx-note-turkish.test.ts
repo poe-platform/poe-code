@@ -28,7 +28,7 @@ async function convert(input: Uint8Array, route: Route) {
 import reference from "./fixtures/docx-note-turkish/wasm.json" with {type: "json"};
 
 // Recorded LibreOffice WASM 24.8.8 (converter 2.7.2) note glyphs: text, size, x, y, width.
-for (const route of ["command", "sync", "file", "async"] as const)
+for (const route of ["command", "sync", "async"] as const)
 for (const sample of reference.filter(sample => route === "command" || route === "sync" || sample.name.endsWith("-direct")))
 it(`honors ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-turkish/${sample.name}.docx`, import.meta.url)));

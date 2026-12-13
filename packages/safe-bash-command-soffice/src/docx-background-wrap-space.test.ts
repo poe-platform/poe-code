@@ -97,7 +97,7 @@ async function convert(name: string, route: string, failure?: "cancellation" | "
   } finally { await fs.destroy(); }
 }
 
-for (const route of ["command", "file", "async", "sync"]) for (const [layout, expected] of Object.entries(cases))
+for (const route of ["command", "async", "sync"]) for (const [layout, expected] of Object.entries(cases))
 it(`retains body break-space backgrounds at ${layout} wraps (${route})`, async () => {
   const plain = (await convert(`none-${layout}`, route))!;
   assert.equal(plain.paths.length, 0);

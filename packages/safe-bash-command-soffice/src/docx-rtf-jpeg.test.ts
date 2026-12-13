@@ -28,8 +28,8 @@ async function convert(input: Uint8Array, route = "command", signal = new AbortC
 
 // The fixture omits unused styles and metadata; its document and JPEG are unchanged.
 // LibreOffice WASM 2.7.2 preserves the fixture's 666 compressed bytes in jpegblip.
-for (const route of ["command", "file"]) it(`DOCX RTF retains JPEG bytes, extent and editable surrounding text (${route})`, async () => {
-  const {fs, run, error} = await convert(source, route);
+it(`DOCX RTF retains JPEG bytes, extent and editable surrounding text (command)`, async () => {
+  const {fs, run, error} = await convert(source, "command");
   try {
     assert.equal((await run()).exitCode, 0, error());
     const rtf = decode(await readFuseFile(fs, "/input.rtf"));

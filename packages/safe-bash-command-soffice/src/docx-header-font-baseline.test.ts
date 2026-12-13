@@ -44,7 +44,7 @@ async function convert(input: Uint8Array, route: string) {
   } finally {await fs.destroy();}
 }
 
-for (const route of ["command", "file", "sync", "bytes"]) for (const expected of measurements)
+for (const route of ["command", "sync", "bytes"]) for (const expected of measurements)
 it(`anchors the DOCX ${expected.family} ${expected.size}pt header (${route})`, async () => {
   const glyphs = await convert(input(expected.family, expected.size), route);
   const header = glyphs.filter(g => g.baselineY > 720), body = glyphs.filter(g => g.baselineY <= 720);

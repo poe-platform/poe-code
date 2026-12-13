@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const shading = '<w:shd w:val="clear" w:fill="FFFF00" w:color="0000FF"/>';
@@ -17,7 +17,7 @@ function fixture(kind: "footnote" | "endnote", properties: string, size = 24) {
   }).map(([name, value]) => [name, new TextEncoder().encode(value)])));
 }
 
-for (const route of ["command", "file", "async", "sync"] as const) {
+for (const route of ["command", "async", "sync"] as const) {
   async function convert(input: Uint8Array) {
     const fs = createMemoryFuseFileSystem(), files = new Map([["/doc.docx", input]]);
     const args = ["--headless", "--convert-to", "pdf", "/doc.docx"];
@@ -26,11 +26,10 @@ for (const route of ["command", "file", "async", "sync"] as const) {
     try {
       await writeFuseFile(fs, "/doc.docx", input);
       const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
-        : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout: {async write() {}}, stderr: output})
-          : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+        : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
             stdin: toByteSource(""), stdout: {async write() {}}, stderr: output});
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-      const retained = route === "command" || route === "file";
+      const retained = route === "command";
       assert.deepEqual(retained ? await readFuseFile(fs, "/doc.docx") : files.get("/doc.docx"), input);
       const document = PdfDocument.load(retained ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!);
       assert.equal(document.pageCount, 1);

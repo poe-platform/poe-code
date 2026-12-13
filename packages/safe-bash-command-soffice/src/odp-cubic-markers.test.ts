@@ -21,9 +21,8 @@ function near(actual: number[], expected: number[]) {
   const tolerance = directory === "odp-smooth-quadratic-markers" ? 0.06 : 0.05;
   actual.forEach((value, index) => assert.ok(Math.abs(value - expected[index]!) < tolerance, `${actual} != ${expected}`));
 }
-for (const route of ["command", "file"] as const)
 for (const [name, expected] of Object.entries(references))
-it(`renders recorded Bézier marker curves, docking and independent red follower: ${name} (${route})`, async () => {
+it(`renders recorded Bézier marker curves, docking and independent red follower: ${name} (command)`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/${directory}/${name}.odp`, import.meta.url)));
   const fs = createMemoryFuseFileSystem();
   try {
@@ -31,8 +30,7 @@ it(`renders recorded Bézier marker curves, docking and independent red follower
     let diagnostic = "";
     const args = ["--headless", "--convert-to", "pdf", "/input.odp"];
     const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
-      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
     assert.equal(result.exitCode, 0, diagnostic);
     assert.deepEqual(await readFuseFile(fs, "/input.odp"), input);
     const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));

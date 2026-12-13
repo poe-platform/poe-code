@@ -3,9 +3,9 @@ import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { docxMetadata } from "./docx-parts.js";
-import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive } from "./index.js";
 
-for (const route of ["command", "file"] as const) it(`preserves editable double and single DOCX underlines with a plain reset (${route})`, async () => {
+it(`preserves editable double and single DOCX underlines with a plain reset (command)`, async () => {
   const encode = (value: string) => new TextEncoder().encode(value);
   const input = createStoredZipArchive({
     ...Object.fromEntries(Object.entries(docxMetadata).map(([name, text]) => [name, encode(text)])),
@@ -22,7 +22,7 @@ for (const route of ["command", "file"] as const) it(`preserves editable double 
   const args = ["--headless", "--convert-to", "rtf", "--outdir", "/output", "/input.docx"];
   let diagnostic = "";
   const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
-  const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+  const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
   assert.equal(result.exitCode, 0, diagnostic);
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
   const rtf = new TextDecoder().decode(await readFuseFile(fs, "/output/input.rtf"));

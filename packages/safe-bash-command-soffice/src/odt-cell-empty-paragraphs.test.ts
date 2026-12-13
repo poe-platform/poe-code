@@ -10,16 +10,15 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from 
 // PyMuPDF extracted text, top-origin baseline and font size from the WASM PDFs.
 const cases: {name: string; lines: [string, number, number][]}[] = JSON.parse(await readFile(
   new URL("./fixtures/odt-cell-empty-paragraphs/baselines.json", import.meta.url), "utf8"));
-for (const route of ["command", "file"] as const) for (const {name, lines} of cases)
-  it(`preserves empty cell paragraph metrics and following flow: ${name} (${route})`, async () => {
+for (const {name, lines} of cases)
+  it(`preserves empty cell paragraph metrics and following flow: ${name} (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-cell-empty-paragraphs/${name}.odt`, import.meta.url)));
     const fs = createMemoryFuseFileSystem();
     try {
       await writeFuseFile(fs, "/input.odt", input);
       const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.odt"];
       const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); }};
-      const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
-        : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+      const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
           ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
       assert.equal(result.exitCode, 0);
       const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf"));

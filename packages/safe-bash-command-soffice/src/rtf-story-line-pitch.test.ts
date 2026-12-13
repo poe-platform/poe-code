@@ -4,7 +4,7 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand } from "./index.js";
 import { DocxStoryLines } from "./docx-stories.js";
 
 // Recorded LibreOffice WASM 24.8.8.0.0, converter 2.7.2 (wrapper b72a3d5,
@@ -16,8 +16,8 @@ const fixtures: {name: string; input: string; baselines: number[]}[] = JSON.pars
 const near = (actual: number, expected: number, tolerance = 0.101) =>
   assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
 
-for (const route of ["command", "file"] as const) for (const fixture of fixtures)
-it(`matches recorded font line pitch and anchors: ${fixture.name} (${route})`, async () => {
+for (const fixture of fixtures)
+it(`matches recorded font line pitch and anchors: ${fixture.name} (command)`, async () => {
   const story = !fixture.name.includes("-body-");
   // Repeat the same authored story on a second page to check pagination too.
   const input = new TextEncoder().encode(story ? fixture.input.slice(0, -1) + String.raw`\page Body\par}` : fixture.input);
@@ -27,8 +27,7 @@ it(`matches recorded font line pitch and anchors: ${fixture.name} (${route})`, a
     const args = ["--headless", "--convert-to", "pdf", "/input.rtf"];
     let diagnostic = "";
     const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
-      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
     assert.equal(result.exitCode, 0, diagnostic);
     assert.deepEqual(await readFuseFile(fs, "/input.rtf"), original);

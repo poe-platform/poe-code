@@ -21,15 +21,15 @@ async function convert(source: Uint8Array, route: "command" | "file") {
   assert.deepEqual(await readFuseFile(fs, "/input.odt"), original);
   return readZipArchiveEntries(await readFuseFile(fs, "/input.docx"));
 }
-for (const route of ["command", "file"] as const) {
-  it(`retains the supplied inline tab between Alpha and Beta (${route})`, async () => {
-    const parts = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-tab.odt", import.meta.url))), route);
+{
+  it(`retains the supplied inline tab between Alpha and Beta (command)`, async () => {
+    const parts = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-tab.odt", import.meta.url))), "command");
     const nodes = [...elements(parseXml(new TextDecoder().decode(parts.get("word/document.xml"))))];
     assert.deepEqual(nodes.filter(n => n.localName === "t" || n.localName === "tab").map(n => n.localName === "tab" ? "\t" : n.text), ["Alpha", "\t", "Beta"]);
   });
-  it(`preserves consecutive, nested, leading and trailing tabs across paragraphs (${route})`, async () => {
+  it(`preserves consecutive, nested, leading and trailing tabs across paragraphs (command)`, async () => {
     const source = createStoredZipArchive({"content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text><text:p>Alpha<text:tab/><text:span><text:tab/></text:span>Beta<text:tab/></text:p><text:p><text:tab/>Gamma<text:tab></text:tab>Delta</text:p><text:p><text:tab/></text:p></office:text></office:body></office:document-content>`)});
-    const parts = await convert(source, route);
+    const parts = await convert(source, "command");
     const nodes = [...elements(parseXml(new TextDecoder().decode(parts.get("word/document.xml"))))];
     assert.deepEqual(nodes.filter(n => n.localName === "p").map(p => [...elements(p)].filter(n => n.localName === "t" || n.localName === "tab").map(n => n.localName === "tab" ? "\t" : n.text).join("")), ["Alpha\t\tBeta\t", "\tGamma\tDelta", "\t"]);
   });

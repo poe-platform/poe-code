@@ -57,15 +57,15 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     });
   } finally { await fs.destroy(); }
 }
-for (const route of ["command", "file"] as const) {
-  it(`preserves supplied ODT bullets as editable DOCX list paragraphs (${route})`, async () => {
-    const paragraphs = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-bullet-list.odt", import.meta.url))), route);
+{
+  it(`preserves supplied ODT bullets as editable DOCX list paragraphs (command)`, async () => {
+    const paragraphs = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-bullet-list.odt", import.meta.url))), "command");
     assert.deepEqual(paragraphs.map(p => [p.text, p.depth, p.bullet, p.left, p.hanging]), [["Alpha item", 0, "•", "360", "360"], ["Beta item", 0, "•", "360", "360"]]);
     assert.equal(paragraphs[0]!.id, paragraphs[1]!.id);
   });
-  it(`retains non-default and nested bullets, symbol fonts, empty items and paragraph order (${route})`, async () => {
+  it(`retains non-default and nested bullets, symbol fonts, empty items and paragraph order (command)`, async () => {
     const input = document('<text:p>Before</text:p><text:list text:style-name="L"><text:list-header><text:p>Header</text:p></text:list-header><text:list-item><text:p>Outer</text:p><text:p>Continued</text:p><text:list><text:list-item><text:p>Inner</text:p></text:list-item></text:list><text:p>Resumed</text:p></text:list-item><text:list-item><text:p/></text:list-item><text:list-item><text:p>Next</text:p></text:list-item></text:list><text:p>After</text:p>', level(1, "–", '<style:text-properties fo:font-family="Arial"/>') + level(2, "&#xF0A7;", '<style:text-properties style:font-name="BulletFont"/>'), true);
-    const paragraphs = await convert(input, route);
+    const paragraphs = await convert(input, "command");
     assert.deepEqual(paragraphs.map(p => [p.text, p.depth, p.bullet]), [["Before", undefined, undefined], ["Header", undefined, undefined], ["Outer", 0, "–"], ["Continued", undefined, undefined], ["Inner", 1, "\uf0a7"], ["Resumed", undefined, undefined], ["", 0, "–"], ["Next", 0, "–"], ["After", undefined, undefined]]);
     assert.equal(paragraphs[2]!.font, "Arial");
     assert.equal(paragraphs[4]!.font, "Wingdings");

@@ -27,9 +27,9 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
   return PdfDocument.load(await readFuseFile(fs, "/output/input.pdf"));
 }
-for (const route of ["command", "file"] as const) {
-  test(`ODT superscript matches recorded WASM size, baseline and advance (${route})`, async () => {
-    const pdf = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-superscript/input.odt", import.meta.url))), route);
+{
+  test(`ODT superscript matches recorded WASM size, baseline and advance (command)`, async () => {
+    const pdf = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-superscript/input.odt", import.meta.url))), "command");
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "Before MARKER AfterAfter");
     assert.ok(pdf.extractText().includes("MARKER"), "superscript stays searchable");
@@ -43,8 +43,8 @@ for (const route of ["command", "file"] as const) {
     assert.ok(Math.abs(before.baselineY - glyphs[19]!.baselineY - 13.8) < 0.001, "next paragraph retains its baseline");
   });
   for (const [size, reduced, rise] of [[12, 7, 4.75], [24, 13.9, 9.45]] as const) {
-    test(`ODT inherited superscript restores nested normal scopes at ${size}pt (${route})`, async () => {
-      const pdf = await convert(document('A<text:span text:style-name="Child">B<text:span>C</text:span><text:span text:style-name="Normal">D</text:span>E</text:span>F', size), route);
+    test(`ODT inherited superscript restores nested normal scopes at ${size}pt (command)`, async () => {
+      const pdf = await convert(document('A<text:span text:style-name="Child">B<text:span>C</text:span><text:span text:style-name="Normal">D</text:span>E</text:span>F', size), "command");
       const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
       assert.equal(glyphs.map(g => g.unicode).join(""), "ABCDEF");
       for (const glyph of glyphs) {

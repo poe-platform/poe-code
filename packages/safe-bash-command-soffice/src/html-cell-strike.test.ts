@@ -43,15 +43,15 @@ function assertStrikes(display: PdfDisplayList, runs: readonly (readonly [string
   }
 }
 
-for (const route of ["command", "file"] as const) {
+{
   for (const [target, struck] of [
     ["Target", false], ["<s>Target</s>", true], ["<strike>Target</strike>", true],
     ['<span style="text-decoration:line-through">Target</span>', true],
     ['<s style="text-decoration:none">Target</s>', false]
   ] as const) {
-    for (const container of ["body", "cell"] as const) test(`HTML ${container} PDF retains single strike for ${target} (${route})`, async () => {
+    for (const container of ["body", "cell"] as const) test(`HTML ${container} PDF retains single strike for ${target} (command)`, async () => {
       const paragraph = `<p style="font-family:Arial;font-size:12pt;margin:0">Before ${target} After</p>`;
-      const display = await convert(container === "body" ? paragraph : `<table><tr><td>${paragraph}</td></tr></table>`, route);
+      const display = await convert(container === "body" ? paragraph : `<table><tr><td>${paragraph}</td></tr></table>`, "command");
       assertStrikes(display, [["Before ", false], ["Target", struck], [" After", false]]);
       const lines = display.paths.filter(path => path.strokeColor && path.segments.length === 2);
       assert.equal(lines.length, Number(struck));
@@ -63,7 +63,7 @@ for (const route of ["command", "file"] as const) {
         assert.ok(Math.abs(end.x - last.matrix[4] - last.advanceWidth) < 0.001);
       }
       if (container === "cell") {
-        const plain = await convert('<table><tr><td><p style="font-family:Arial;font-size:12pt;margin:0">Before Target After</p></td></tr></table>', route);
+        const plain = await convert('<table><tr><td><p style="font-family:Arial;font-size:12pt;margin:0">Before Target After</p></td></tr></table>', "command");
         assert.deepEqual(display.paths.filter(path => path.segments.length !== 2), plain.paths);
         for (const [index, glyph] of display.glyphs.entries()) {
           const control = plain.glyphs[index]!;
@@ -80,9 +80,9 @@ for (const route of ["command", "file"] as const) {
   for (const [size, width, offset] of [[24, 1.3, 6.3], [36, 1.9, 9.4]] as const) {
     for (const container of ["body", "cell"] as const) {
       for (const target of ["<s>Target</s>", "<strike>Target</strike>", '<span style="text-decoration:line-through">Target</span>']) {
-        test(`HTML ${container} strike matches WASM at ${size}pt: ${target} (${route})`, async () => {
+        test(`HTML ${container} strike matches WASM at ${size}pt: ${target} (command)`, async () => {
           const paragraph = `<p style="font-family:Arial;font-size:${size}pt;margin:0">Before ${target} After</p>`;
-          const display = await convert(container === "body" ? paragraph : `<table><tr><td>${paragraph}</td></tr></table>`, route);
+          const display = await convert(container === "body" ? paragraph : `<table><tr><td>${paragraph}</td></tr></table>`, "command");
           assert.ok(display.glyphs.every(glyph => glyph.fontSize === size));
           assertStrikes(display, [["Before ", false], ["Target", true], [" After", false]], width, offset);
         });
@@ -90,18 +90,18 @@ for (const route of ["command", "file"] as const) {
     }
   }
 
-  test(`HTML cell strike survives whitespace, resets, adjacent bold runs and cell boundaries (${route})`, async () => {
+  test(`HTML cell strike survives whitespace, resets, adjacent bold runs and cell boundaries (command)`, async () => {
     const display = await convert('<table style="font-family:Arial;font-size:12pt"><tr><td><b> Before <s> A&amp;B <span>C</span> </s> After </b></td>' +
       '<td style="text-decoration:line-through">Strike<span style="text-decoration:none">Plain<s>Strike</s>Plain</span>Strike</td></tr>' +
-      '<tr><td>Regular</td><td><i>Plain<s>Strike</s>Plain</i></td></tr></table>', route);
+      '<tr><td>Regular</td><td><i>Plain<s>Strike</s>Plain</i></td></tr></table>', "command");
     assertStrikes(display, [["Before ", false], ["A&B C ", true], ["After", false], ["Strike", true], ["Plain", false],
       ["Strike", true], ["Plain", false], ["Strike", true], ["RegularPlain", false], ["Strike", true], ["Plain", false]]);
   });
 
-  test(`HTML image-cell paragraphs preserve strike ranges (${route})`, async () => {
+  test(`HTML image-cell paragraphs preserve strike ranges (command)`, async () => {
     const png = "iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAV0lEQVR4nO3YwQ0AMAjDQNL9d6ZjRDK+BSKLH9npSGn4dWZ7DKYzmM5gOoPpDKYzmM5gOoPpDKbLTOe5tJvK7rkLG0xnMJ3BdAbTGUxnMJ3BdAbTGUz3AQ05BUysAyVDAAAAAElFTkSuQmCC";
     const display = await convert(`<table style="font-family:Arial;font-size:12pt"><tr><td><p>Before <s>Target</s></p><img width="80" height="40" src="data:image/png;base64,${png}">` +
-      '<p><strike>Strike</strike> After</p></td><td>Plain</td></tr></table>', route);
+      '<p><strike>Strike</strike> After</p></td><td>Plain</td></tr></table>', "command");
     assert.equal(display.images.length, 1);
     assertStrikes(display, [["Before ", false], ["TargetStrike", true], [" AfterPlain", false]]);
     const picture = display.images[0]!;

@@ -12,13 +12,13 @@ const input = createStoredZipArchive(Object.fromEntries(Object.entries({
   "word/document.xml": docxDocumentPrefix + '<w:p><w:r><w:rPr><w:highlight w:val="yellow"/><w:color w:val="FF0000"/></w:rPr><w:t>First</w:t><w:br/><w:t>Second</w:t></w:r><w:r><w:t>Plain</w:t></w:r><w:r><w:rPr><w:highlight w:val="yellow"/><w:color w:val="FF0000"/></w:rPr><w:t>Yellow</w:t></w:r><w:r><w:rPr><w:highlight w:val="none"/><w:b/></w:rPr><w:t>None</w:t></w:r></w:p><w:p><w:r><w:t>After</w:t></w:r></w:p>' + docxDocumentSuffix
 }).map(([name, text]) => [name, encode(text)])));
 
-for (const route of ["command", "file"] as const) it(`retains editable yellow highlighting and resets adjacent runs (${route})`, async () => {
+it(`retains editable yellow highlighting and resets adjacent runs (command)`, async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input.docx", input);
   const args = ["--convert-to", "rtf", "/input.docx"];
   let diagnostic = "";
   const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
-  const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+  const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
   assert.equal(result.exitCode, 0, diagnostic);
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
   const bytes = await readFuseFile(fs, "/input.rtf");

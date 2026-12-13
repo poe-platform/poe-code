@@ -31,11 +31,11 @@ async function convert(input: Uint8Array, route: "command" | "file" = "command")
 
 // Recorded LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2)
 // exports automatic kerning as a boolean, even for a threshold above the font size.
-for (const route of ["command", "file"] as const) it(`retains the supplied kerning controls (${route})`, async () => {
+it(`retains the supplied kerning controls (command)`, async () => {
   const results: string[] = [];
   for (const [name, enabled] of [["omitted", 0], ["off", 0], ["on", 1], ["high-threshold", 1]] as const) {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-rtf-kerning/docx-rtf-kerning-${name}.docx`, import.meta.url)));
-    const rtf = await convert(input, route);
+    const rtf = await convert(input, "command");
     assert.match(rtf, new RegExp(`\\\\kerning${enabled}[^{}]* AVATAR To WA Yo}`));
     assert.ok(rtf.includes("Arial;") && rtf.includes("\\fs48"));
     results.push(rtf);

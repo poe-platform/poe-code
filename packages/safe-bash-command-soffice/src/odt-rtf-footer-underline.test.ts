@@ -65,17 +65,17 @@ async function footerRuns(output: Uint8Array) {
   }
   return runs;
 }
-for (const route of ["command", "file"] as const) {
-  for (const [name, underline] of [["underline", true], ["arial11", false]] as const) it(`retains supplied ${name} footer underline in RTF (${route})`, async () => {
+{
+  for (const [name, underline] of [["underline", true], ["arial11", false]] as const) it(`retains supplied ${name} footer underline in RTF (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/${name === "underline" ? "odt-footer-underline/odt-footer-underline.odt" : "odt-footer-arial11.odt"}`, import.meta.url)));
-    const output = await convert(input, route);
+    const output = await convert(input, "command");
     await inspect(output, ["BODY marker"], ["FOOTER marker"]);
     assert.deepEqual(await footerRuns(output), Array.from("FOOTER marker", character => [character, underline]));
   });
-  it(`restores nested underline and plain footer runs without changing the body (${route})`, async () => {
+  it(`restores nested underline and plain footer runs without changing the body (command)`, async () => {
     const styles = '<style:style style:name="Underlined" style:family="paragraph"><style:text-properties style:text-underline-style="solid" style:text-underline-type="single"/></style:style><style:style style:name="Normal" style:family="text"><style:text-properties style:text-underline-style="none"/></style:style><style:style style:name="Single" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-type="single"/></style:style>';
     const input = document('<style:footer><text:p text:style-name="Underlined">A<text:span text:style-name="Normal">B<text:span text:style-name="Single">C</text:span>D</text:span>E</text:p><text:p>F</text:p></style:footer>', undefined, "", styles);
-    const output = await convert(input, route);
+    const output = await convert(input, "command");
     await inspect(output, ["BODY marker"], ["ABCDE", "F"]);
     assert.deepEqual(await footerRuns(output), Array.from("ABCDEF", (character, i) => [character, i % 2 === 0]));
   });

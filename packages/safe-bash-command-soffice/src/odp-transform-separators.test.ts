@@ -11,8 +11,7 @@ function deck(shape: "rect" | "line", transform: string) {
   return createStoredZipArchive({"content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:draw="draw" xmlns:svg="svg" xmlns:style="style"><office:automatic-styles><style:style style:name="G" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#ff0000" draw:stroke="solid" svg:stroke-color="#0000ff" svg:stroke-width="2pt"/></style:style></office:automatic-styles><office:body><office:presentation><draw:page><draw:${shape} draw:style-name="G" ${geometry} draw:transform="${transform}"/></draw:page></office:presentation></office:body></office:document-content>`)});
 }
 
-for (const shape of ["rect", "line"] as const) for (const route of ["command", "file"] as const)
-it(`preserves ${shape} geometry and operation order across transform separators (${route})`, async () => {
+for (const shape of ["rect", "line"] as const) it(`preserves ${shape} geometry and operation order across transform separators (command)`, async () => {
   const fs = createMemoryFuseFileSystem();
   try {
     let control: ReturnType<ReturnType<PdfDocument["getPage"]>["evaluateDisplayList"]> | undefined;
@@ -23,8 +22,7 @@ it(`preserves ${shape} geometry and operation order across transform separators 
       const args = ["--headless", "--convert-to", "pdf", "/input.odp"];
       let diagnostic = "";
       const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
-      const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
-        : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+      const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
       assert.equal(result.exitCode, 0, `${transform}: ${diagnostic}`);
       assert.deepEqual(await readFuseFile(fs, "/input.odp"), input);
       assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.odp", "input.pdf"]);

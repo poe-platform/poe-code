@@ -30,7 +30,7 @@ async function convert(input: Uint8Array, route: "command" | "file" | "sync" | "
 
 // Actual LibreOffice WASM 24.8.8 PDFs, @matbee/libreoffice-converter 2.7.2.
 // Relative baselines and advances isolate script behavior from page placement.
-for (const route of ["command", "file", "sync", "bytes"] as const) for (const expected of measurements)
+for (const route of ["command", "sync", "bytes"] as const) for (const expected of measurements)
 it(`preserves DOCX table subscript ${expected.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-subscript/${expected.name}.docx`, import.meta.url)));
   const display = await convert(input, route), {glyphs} = display;

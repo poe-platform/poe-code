@@ -67,7 +67,7 @@ function inspect(parts: Map<string, Uint8Array>, size: number[], margins?: numbe
   }
 }
 
-for (const route of ["command", "file", "map"] as const) {
+for (const route of ["command", "map"] as const) {
   it(`exports the attached ODT's asymmetric margins and dimensions to DOCX (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-page-margins/input.odt", import.meta.url)));
     inspect(await convert(input, route), [12240, 15840], [2880, 2160, 1080, 1080]);

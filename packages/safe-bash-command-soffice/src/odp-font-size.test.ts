@@ -32,9 +32,9 @@ async function convert(input: Uint8Array, route: "command" | "file" = "command",
   } finally { await fs.destroy(); }
 }
 
-for (const route of ["command", "file"] as const) {
-  for (const fixture of ["odp-slide-size", "odp-position-explicit18"]) it(`uses 18pt for ${fixture} through ${route}`, async () => {
-    const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.odp`, import.meta.url))), route);
+{
+  for (const fixture of ["odp-slide-size", "odp-position-explicit18"]) it(`uses 18pt for ${fixture} through command`, async () => {
+    const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.odp`, import.meta.url))), "command");
     assert.equal(pdf.extractText().trim(), "SLIDE 1 marker");
     assert.deepEqual([...new Set(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.fontSize))], [18]);
   });

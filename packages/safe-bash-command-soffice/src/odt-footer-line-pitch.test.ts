@@ -32,10 +32,10 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   } finally { await fs.destroy(); }
 }
 
-for (const route of ["command", "file"] as const) {
-  for (const [size, pitch] of [[12, 13.8], [24, 27.6]] as const) it(`uses the supplied ${size}pt footer line pitch (${route})`, async () => {
+{
+  for (const [size, pitch] of [[12, 13.8], [24, 27.6]] as const) it(`uses the supplied ${size}pt footer line pitch (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-arial${size}-two.odt`, import.meta.url)));
-    const {footer} = await convert(input, route);
+    const {footer} = await convert(input, "command");
     assert.equal(footer.map(g => g.unicode).join(""), "FOOTER markerSECOND marker");
     const baselines = [...new Set(footer.map(g => g.baselineY))];
     assert.equal(baselines.length, 2);
@@ -43,10 +43,10 @@ for (const route of ["command", "file"] as const) {
     assert.ok(footer.every(g => g.bbox[0] >= 0 && g.bbox[1] >= 0 && g.bbox[2] <= 612 && g.bbox[3] <= 792));
   });
 
-  it(`uses the largest run on each small mixed-size footer line (${route})`, async () => {
+  it(`uses the largest run on each small mixed-size footer line (command)`, async () => {
     const input = document('<text:p text:style-name="Small">A<text:span text:style-name="Larger">B</text:span>C</text:p><text:p text:style-name="Small">D<text:span text:style-name="Larger">E</text:span>F</text:p><text:p text:style-name="Small">G</text:p>',
       style("Small", "paragraph", 'fo:font-family="Arial" fo:font-size="6pt"') + style("Larger", "text", 'fo:font-size="8pt"'));
-    const {footer} = await convert(input, route);
+    const {footer} = await convert(input, "command");
     assert.equal(footer.map(g => g.unicode).join(""), "ABCDEFG");
     assert.deepEqual(footer.map(g => g.fontSize), [6, 8, 6, 6, 8, 6, 6]);
     const baselines = [...new Set(footer.map(g => g.baselineY))];

@@ -35,7 +35,7 @@ const black = {r: 0, g: 0, b: 0}, white = {r: 1, g: 1, b: 1}, red = {r: 1, g: 0,
 
 // Recorded LibreOffice WASM 24.8.8 results: automatic black/blue -> white;
 // automatic white/yellow -> black; authored black/red stay authored.
-for (const route of ["command", "file"] as const) it(`matches recorded frame contrast and preserves metrics and paint (${route})`, async () => {
+it(`matches recorded frame contrast and preserves metrics and paint (command)`, async () => {
   const cases = [
     ["white", black, white], ["black", white, black], ["yellow", black, {r: 1, g: 1, b: 0}],
     ["blue", white, {r: 0, g: 0, b: 1}], ["red-explicit-black", black, red], ["black-explicit-red", red, black]
@@ -43,7 +43,7 @@ for (const route of ["command", "file"] as const) it(`matches recorded frame con
   let control: Awaited<ReturnType<typeof convert>> | undefined;
   for (const [name, textColor, fillColor] of cases) {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/odp-auto-text-contrast/${name}.odp`, import.meta.url)));
-    const display = await convert(input, route);
+    const display = await convert(input, "command");
     control ??= display;
     assert.equal(display.glyphs.map(g => g.unicode).join(""), "MARKER");
     assert.deepEqual(display.glyphs.map(g => g.color), Array(6).fill(textColor), name);

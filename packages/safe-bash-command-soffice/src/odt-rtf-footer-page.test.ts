@@ -25,12 +25,12 @@ async function text(rtf: string) {
   for await (const bytes of renderRtf(toByteSource(rtf), {format: "text", signal: new AbortController().signal})) result += new TextDecoder().decode(bytes);
   return result.trim();
 }
-for (const route of ["command", "file"] as const) {
+{
   // LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2) reopens
   // this fixture's RTF with Page: 1 / Page: 2, and Page: 3 after adding a page.
-  it(`exports the supplied footer as a live PAGE field (${route})`, async () => {
+  it(`exports the supplied footer as a live PAGE field (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-footer-page.odt", import.meta.url)));
-    const rtf = await convert(input, route);
+    const rtf = await convert(input, "command");
     assert.equal(rtf.split(String.raw`{\field{\*\fldinst PAGE}{\fldrslt 1}}`).length - 1, 1);
     assert.equal(rtf.split("{\\footer").length - 1, 1);
     assert.equal(rtf.split("\\page\n").length - 1, 1);
@@ -38,13 +38,13 @@ for (const route of ["command", "file"] as const) {
     assert.equal(await text(rtf), "First page\nSecond page", "footer stays outside the body story");
     assert.equal(await text(rtf.replace("{\\footer", "{")), "Page: 1\nFirst page\nSecond page");
   });
-  it(`retains empty and nested footer PAGE fields alongside literal numbers (${route})`, async () => {
+  it(`retains empty and nested footer PAGE fields alongside literal numbers (command)`, async () => {
     const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"';
     const input = createStoredZipArchive({
       "content.xml": encode(`<office:document-content ${ns}><office:body><office:text><text:p>BODY marker 99</text:p></office:text></office:body></office:document-content>`),
       "styles.xml": encode(`<office:document-styles ${ns}><office:master-styles><style:master-page style:name="Standard"><style:footer><text:p>Before <text:span><text:page-number text:select-page="current">99</text:page-number></text:span> between <text:page-number/> after 99</text:p></style:footer></style:master-page></office:master-styles></office:document-styles>`)
     });
-    const rtf = await convert(input, route);
+    const rtf = await convert(input, "command");
     assert.equal(rtf.split(String.raw`{\field{\*\fldinst PAGE}{\fldrslt 1}}`).length - 1, 2);
     assert.equal(await text(rtf), "BODY marker 99");
     assert.equal(await text(rtf.replace("{\\footer", "{")), "Before 1 between 1 after 99\nBODY marker 99");

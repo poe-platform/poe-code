@@ -40,9 +40,9 @@ async function convert(input: Uint8Array, route: "command" | "file", failure?: s
   } finally { await fs.destroy(); }
 }
 
-for (const route of ["command", "file"] as const) {
-  for (const name of ["control", "image"]) it(`retains the recorded ODP ${name} pixels and frame (${route})`, async () => {
-    const pdf = (await convert(await fixture(name), route))!;
+{
+  for (const name of ["control", "image"]) it(`retains the recorded ODP ${name} pixels and frame (command)`, async () => {
+    const pdf = (await convert(await fixture(name), "command"))!;
     assert.deepEqual(pdf.extractPages().map(page => [page.width, page.height]), [[720, 540]]);
     assert.equal(pdf.extractText().trim(), "SLIDE 1 marker");
     const images = pdf.getPage(0).evaluateDisplayList().images;
@@ -58,10 +58,10 @@ for (const route of ["command", "file"] as const) {
     }
   });
 
-  it(`keeps image-only slides, small frames and distinct slide images (${route})`, async () => {
+  it(`keeps image-only slides, small frames and distinct slide images (command)`, async () => {
     const pdf = (await convert(await variant(xml => xml.replace("</office:presentation>", '<draw:page draw:master-page-name="Default"><draw:frame svg:x="3in" svg:y="2in" svg:width="2pt" svg:height="1pt"><draw:image xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="./Pictures/second%20image.png"/></draw:frame></draw:page></office:presentation>'), {
       "Pictures/second image.png": encodePng({width: 1, height: 1, data: Uint8Array.of(0, 0, 255, 255)})
-    }), route))!;
+    }), "command"))!;
     assert.deepEqual(pdf.extractPages().map(page => [page.width, page.height]), [[720, 540], [720, 540]]);
     const first = pdf.getPage(0).evaluateDisplayList(), second = pdf.getPage(1).evaluateDisplayList();
     assert.equal(first.images.length, 1);
@@ -74,8 +74,8 @@ for (const route of ["command", "file"] as const) {
   });
 
   for (const href of ["Pictures/missing.png", "../secret.png", "/secret.png", "https://example.test/image.png", "file:///secret.png"])
-    it(`rejects ODP image reference ${href} and preserves output (${route})`, async () => {
-      await convert(await variant(xml => xml.replace("Pictures/quadrants.png", href)), route, href === "Pictures/missing.png" ? "Missing referenced ODT image" : "Invalid ODT image reference");
+    it(`rejects ODP image reference ${href} and preserves output (command)`, async () => {
+      await convert(await variant(xml => xml.replace("Pictures/quadrants.png", href)), "command", href === "Pictures/missing.png" ? "Missing referenced ODT image" : "Invalid ODT image reference");
     });
 }
 

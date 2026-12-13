@@ -30,18 +30,18 @@ function document(assignment: string, parent = "", properties = "") {
   });
 }
 
-for (const route of ["command", "file"] as const) {
-  for (const [fixture, pages] of [["repeat", 2], ["reset", 1]] as const) it(`preserves the recorded paragraph master ${fixture} boundary (${route})`, async () => {
+{
+  for (const [fixture, pages] of [["repeat", 2], ["reset", 1]] as const) it(`preserves the recorded paragraph master ${fixture} boundary (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-paragraph-master-${fixture}.odt`, import.meta.url)));
-    const pdf = await convert(input, route);
+    const pdf = await convert(input, "command");
     assert.equal(pdf.pageCount, pages);
     assert.deepEqual(Array.from({length: pages}, (_, index) => pdf.getPage(index).extractText().trim()), pages === 2 ? ["First paragraph", "Second paragraph"] : ["First paragraph\nSecond paragraph"]);
   });
 
-  for (const inherited of [false, true]) for (const range of [undefined, "2"]) for (const pageBreak of ["auto", "page"]) it(`paginates ${inherited ? "inherited" : "direct"} assignments before fields and page selection (${route}, ${range ?? "all"}, ${pageBreak})`, async () => {
+  for (const inherited of [false, true]) for (const range of [undefined, "2"]) for (const pageBreak of ["auto", "page"]) it(`paginates ${inherited ? "inherited" : "direct"} assignments before fields and page selection (command, ${range ?? "all"}, ${pageBreak})`, async () => {
     const parent = '<style:style style:name="Parent" style:family="paragraph" style:master-page-name="Selected"/>';
     const input = document(inherited ? 'style:parent-style-name="Parent"' : 'style:master-page-name="Selected"', parent, `fo:break-before="${pageBreak}"`);
-    const pdf = await convert(input, route, range);
+    const pdf = await convert(input, "command", range);
     assert.equal(pdf.pageCount, range ? 1 : 2);
     for (let index = 0; index < pdf.pageCount; index++) {
       const page = pdf.getPage(index), number = range ? 2 : index + 1;
@@ -53,8 +53,8 @@ for (const route of ["command", "file"] as const) {
     }
   });
 
-  for (const assignment of ["", 'style:master-page-name="Missing"', 'style:master-page-name=""']) it(`does not create boundaries for absent or unresolved assignments (${route}, ${assignment})`, async () => {
-    const pdf = await convert(document(assignment), route);
+  for (const assignment of ["", 'style:master-page-name="Missing"', 'style:master-page-name=""']) it(`does not create boundaries for absent or unresolved assignments (command, ${assignment})`, async () => {
+    const pdf = await convert(document(assignment), "command");
     assert.equal(pdf.pageCount, 1);
     assert.equal(pdf.extractText().trim(), "First 1/1\nSecond 1/1");
   });

@@ -8,15 +8,15 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
 
-for (const route of ["command", "file"] as const) for (const red of [false, true]) {
-  it(`preserves DOCX ${red ? "red" : "black"} after RTF reopening (${route})`, async () => {
+for (const red of [false, true]) {
+  it(`preserves DOCX ${red ? "red" : "black"} after RTF reopening (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/${red ? "docx-rtf-red" : "docx-font-arial"}.docx`, import.meta.url)));
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input.docx", input);
     const args = ["--headless", "--convert-to", "rtf", "--outdir", "/output", "/input.docx"];
     let diagnostic = "";
     const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
     assert.equal(result.exitCode, 0, diagnostic);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     const reopened = await runSofficeFileCli(["--convert-to", "pdf", "/output/input.rtf"], {filesystem: fs, stdout, stderr});

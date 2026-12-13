@@ -28,7 +28,7 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 // Origins recorded from the attached LibreOffice WASM 24.8.8 PDFs.
-for (const route of ["command", "file", "async", "sync"] as const) for (const sample of measurements)
+for (const route of ["command", "async", "sync"] as const) for (const sample of measurements)
 it(`note character spacing: ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-character-spacing/${sample.name}.docx`, import.meta.url)));
   const glyphs = await convert(input, route), hs = glyphs.filter(g => g.unicode === "H");

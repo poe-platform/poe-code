@@ -49,11 +49,11 @@ const controls = [
   {family: "Courier New", font: "LiberationMono", origins: [0, 7.2, 14.4, 21.6, 28.8, 36, 43.2, 50.4, 57.6, 64.8, 72, 79.2, 86.4, 93.6, 100.8, 108]},
 ];
 
-for (const route of ["command", "file"] as const) {
+{
   for (const {family, font, origins} of controls) for (const container of ["body", "cell"]) {
-    test(`HTML ${container} preserves ${family} faces and recorded glyph advances (${route})`, async () => {
+    test(`HTML ${container} preserves ${family} faces and recorded glyph advances (command)`, async () => {
       const paragraph = `<p style="font-family:'${family}';font-size:12pt;margin:0">WWii <b>Bold</b> <i>Italic</i></p>`;
-      const glyphs = await convert(container === "body" ? paragraph : `<table><tr><td>${paragraph}</td></tr></table>`, route);
+      const glyphs = await convert(container === "body" ? paragraph : `<table><tr><td>${paragraph}</td></tr></table>`, "command");
       assert.deepEqual(glyphs.map(glyph => [glyph.unicode, glyph.fontSize, glyph.fontName]),
         Array.from("WWii Bold Italic", (character, index) => [character, 12, font + (index >= 5 && index < 9 ? "-Bold" : index >= 10 ? "-Italic" : "")]));
       for (const [index, glyph] of glyphs.entries()) {
@@ -64,10 +64,10 @@ for (const route of ["command", "file"] as const) {
     });
   }
 
-  for (const nested of [false, true]) test(`HTML unstyled ${nested ? "paragraph" : "direct"} cells use serif faces and advances (${route})`, async () => {
+  for (const nested of [false, true]) test(`HTML unstyled ${nested ? "paragraph" : "direct"} cells use serif faces and advances (command)`, async () => {
     const text = "WWii <b>Bold</b> <i>Italic</i><b><i>Both</i></b>";
     const content = nested ? `<p>${text}</p>` : text;
-    const glyphs = await convert(`<p>${text}</p><table><tr><td>${content}</td><td>${content}</td></tr></table>`, route);
+    const glyphs = await convert(`<p>${text}</p><table><tr><td>${content}</td><td>${content}</td></tr></table>`, "command");
     const value = "WWii Bold ItalicBoth", body = glyphs.slice(0, value.length);
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), value.repeat(3));
     for (const start of [value.length, value.length * 2]) {
@@ -85,17 +85,17 @@ for (const route of ["command", "file"] as const) {
     }
   });
 
-  test(`HTML unstyled cells restore serif after author overrides (${route})`, async () => {
-    const glyphs = await convert('<table><tr><td>WWii<span style="font-family:Arial">WWii</span>WWii</td><td><p>WWii</p></td></tr></table>', route);
+  test(`HTML unstyled cells restore serif after author overrides (command)`, async () => {
+    const glyphs = await convert('<table><tr><td>WWii<span style="font-family:Arial">WWii</span>WWii</td><td><p>WWii</p></td></tr></table>', "command");
     const fonts = ["Times-Roman", "LiberationSans", "Times-Roman", "Times-Roman"];
     assert.deepEqual(glyphs.map(glyph => [glyph.unicode, glyph.fontName, glyph.fontSize]),
       fonts.flatMap(font => Array.from("WWii", character => [character, font, 12])));
   });
 
   for (const family of ["", "Arial", "Times New Roman"]) for (const size of [8, 12, 24])
-    test(`HTML ${family || "default"} cells retain ${size}pt author size and glyph metrics (${route})`, async () => {
+    test(`HTML ${family || "default"} cells retain ${size}pt author size and glyph metrics (command)`, async () => {
       const style = `font-size:${size}pt;${family ? `font-family:${family}` : ""}`;
-      const glyphs = await convert(`<p style="${style}">WWii</p><div style="${style}"><table><tr><td>WWii</td><td style="${style}"><p>WWii</p></td></tr></table></div>`, route);
+      const glyphs = await convert(`<p style="${style}">WWii</p><div style="${style}"><table><tr><td>WWii</td><td style="${style}"><p>WWii</p></td></tr></table></div>`, "command");
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "WWii".repeat(3));
       for (const [index, glyph] of glyphs.entries()) {
         assert.equal(glyph.fontSize, size);
@@ -105,8 +105,8 @@ for (const route of ["command", "file"] as const) {
       }
     });
 
-  test(`HTML cell families inherit, override and restore without leaking (${route})`, async () => {
-    const glyphs = await convert('<div style="font-family:Courier New;font-size:12pt"><table><tr><td>WWii<span style="font-family:Arial">WWii<span style="font-family:Times New Roman">WWii</span>WWii</span>WWii</td><td style="font-family:Arial"><p style="font-family:Times New Roman">WWii<span style="font-family:Arial"><b><i>WWii</i></b></span>WWii</p><p>WWii</p></td><td>WWii</td></tr></table></div><table><tr><td>WWii</td></tr></table><p>WWii</p>', route);
+  test(`HTML cell families inherit, override and restore without leaking (command)`, async () => {
+    const glyphs = await convert('<div style="font-family:Courier New;font-size:12pt"><table><tr><td>WWii<span style="font-family:Arial">WWii<span style="font-family:Times New Roman">WWii</span>WWii</span>WWii</td><td style="font-family:Arial"><p style="font-family:Times New Roman">WWii<span style="font-family:Arial"><b><i>WWii</i></b></span>WWii</p><p>WWii</p></td><td>WWii</td></tr></table></div><table><tr><td>WWii</td></tr></table><p>WWii</p>', "command");
     const fonts = ["LiberationMono", "LiberationSans", "LiberationSerif", "LiberationSans", "LiberationMono",
       "LiberationSerif", "LiberationSans-BoldItalic", "LiberationSerif", "LiberationSans", "LiberationMono", "Times-Roman", "Times-Roman"];
     assert.deepEqual(glyphs.map(glyph => [glyph.unicode, glyph.fontName]),

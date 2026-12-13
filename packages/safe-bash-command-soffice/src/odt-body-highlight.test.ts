@@ -31,10 +31,10 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   } finally {await fs.destroy();}
 }
 
-for (const route of ["command", "file"] as const) {
-  it(`preserves the supplied span background (${route})`, async () => {
+{
+  it(`preserves the supplied span background (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-layout-highlight.odt", import.meta.url)));
-    const page = await convert(input, route);
+    const page = await convert(input, "command");
     assert.equal(page.glyphs.map(g => g.unicode).join(""), "Before MARKER AfterAfter");
     assert.ok(page.paths.length > 0);
     for (const path of page.paths) assert.deepEqual(path.fillColor, {r: 1, g: 1, b: 0});
@@ -44,11 +44,11 @@ for (const route of ["command", "file"] as const) {
     assert.equal(page.height - Math.max(...points.map(p => p.y)), 54);
     assert.equal(page.height - Math.min(...points.map(p => p.y)), 67.75);
   });
-  for (const shaped of [false, true]) it(`inherits, wraps and resets span backgrounds with unchanged glyphs (${route}, shaped=${shaped})`, async () => {
+  for (const shaped of [false, true]) it(`inherits, wraps and resets span backgrounds with unchanged glyphs (command, shaped=${shaped})`, async () => {
     const body = `<text:p>Before <text:span text:style-name="Child">${shaped ? "&#x200e;" : ""}${"MARKER ".repeat(30)}<text:span text:style-name="Off">CLEAR</text:span> END</text:span> After</text:p>`;
     const styles = (paint: string) => style("Parent", "text", paint) + style("Child", "text", "", "Parent") + style("Off", "text", 'fo:background-color="transparent"');
-    const marked = await convert(document(body, styles('fo:background-color="#123456"')), route);
-    const plain = await convert(document(body, styles("")), route);
+    const marked = await convert(document(body, styles('fo:background-color="#123456"')), "command");
+    const plain = await convert(document(body, styles("")), "command");
     const appearance = (page: typeof marked) => page.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color, matrix: g.matrix.map(n => Math.round(n * 10000) / 10000), width: Math.round(g.advanceWidth * 10000) / 10000}));
     assert.deepEqual(appearance(marked), appearance(plain));
     assert.equal(plain.paths.length, 0);

@@ -54,7 +54,7 @@ it(`preserves DOCX small caps ${sample.name} (${route})`, async () => {
   assert.equal(glyphs.slice(20).map(g => g.unicode).join(""), "Second body paragraph.");
 });
 
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 for (const sample of localeMeasurements.filter(sample => route === "command" || route === "sync" || sample.name === "direct"))
 it(`honors Turkish table small caps ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-turkish/${sample.name}.docx`, import.meta.url)));

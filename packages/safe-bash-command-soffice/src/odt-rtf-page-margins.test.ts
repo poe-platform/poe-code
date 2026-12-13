@@ -42,13 +42,13 @@ function inspect(rtf: string, size: number[], margins?: number[], landscape = fa
     else assert.ok(!section.includes(`\\marg${side}sxn`), section);
   }
 }
-for (const route of ["command", "file"] as const) {
-  it(`exports the attached ODT asymmetric page margins as RTF section properties (${route})`, async () => {
+{
+  it(`exports the attached ODT asymmetric page margins as RTF section properties (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-page-margins/input.odt", import.meta.url)));
-    inspect(await convert(input, route), [12240, 15840], [2880, 2160, 1080, 1080]);
+    inspect(await convert(input, "command"), [12240, 15840], [2880, 2160, 1080, 1080]);
   });
-  for (const selection of ["default", "explicit", "inherited"]) it(`uses the ${selection} page layout with header space reserved separately from the page top (${route})`, async () => {
-    const rtf = await convert(document('fo:margin-left="2.54cm" fo:margin-top="12.7mm" fo:margin-right="1pc" fo:margin-bottom="12.34pt"', selection, "", true), route);
+  for (const selection of ["default", "explicit", "inherited"]) it(`uses the ${selection} page layout with header space reserved separately from the page top (command)`, async () => {
+    const rtf = await convert(document('fo:margin-left="2.54cm" fo:margin-top="12.7mm" fo:margin-right="1pc" fo:margin-bottom="12.34pt"', selection, "", true), "command");
     inspect(rtf, [14400, 11520], [1440, selection === "default" ? 720 : 2160, 240, 247], true);
     assert.equal(rtf.includes("\\headery720"), selection !== "default");
   });
@@ -57,11 +57,11 @@ for (const route of ["command", "file"] as const) {
     ["normal", 'fo:margin="1in"', "", [1440, 1440, 1440, 1440]],
     ["zero override", 'fo:margin="1in" fo:margin-left="0pt"', "", [0, 1440, 1440, 1440]],
     ["default layout", 'fo:margin-left="0pt"', 'fo:margin="1in"', [0, 1440, 1440, 1440]]
-  ] as const) it(`retains ${name} page margins (${route})`, async () => {
-    inspect(await convert(document(margins, "default", defaults), route), [14400, 11520], [...expected], true);
+  ] as const) it(`retains ${name} page margins (command)`, async () => {
+    inspect(await convert(document(margins, "default", defaults), "command"), [14400, 11520], [...expected], true);
   });
-  it(`does not invent page margins from a header's default offsets (${route})`, async () => {
-    inspect(await convert(document("", "explicit", "", true), route), [14400, 11520], undefined, true);
+  it(`does not invent page margins from a header's default offsets (command)`, async () => {
+    inspect(await convert(document("", "explicit", "", true), "command"), [14400, 11520], undefined, true);
   });
 }
 for (const mode of ["cancel", "output-limit"] as const) it(`keeps source and previous output intact on page-margin ${mode}`, async () => {

@@ -58,7 +58,7 @@ test("HTML background CSS preserves importance, invalid values and nested resets
   }
 });
 
-for (const route of ["command", "file", "async", "sync"] as const) test(`HTML background matches recorded WASM MARKER bounds (${route})`, async () => {
+for (const route of ["command", "async", "sync"] as const) test(`HTML background matches recorded WASM MARKER bounds (${route})`, async () => {
   const pdf = await convert(paragraph('Before <span style="background-color:#ffff00">MARKER</span> After'), route);
   const page = pdf.getPage(0), display = page.evaluateDisplayList();
   assert.equal(display.glyphs.map(g => g.unicode).join(""), "Before MARKER After");

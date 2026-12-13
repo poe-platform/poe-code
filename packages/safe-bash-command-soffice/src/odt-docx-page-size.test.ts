@@ -32,7 +32,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   assert.equal(sizes.length, 1);
   return {parts, section: sections[0]!, size: Object.fromEntries(sizes[0]!.attributes.map(attr => [attr.localName, attr.value]))};
 }
-for (const route of ["command", "file"] as const) {
+{
   for (const [width, height, orientation, twips] of [
     ["5in", "7in", "portrait", [7200, 10080]],
     ["7in", "5in", "landscape", [10080, 7200]],
@@ -40,14 +40,14 @@ for (const route of ["command", "file"] as const) {
     ["177.8mm", "12.7cm", "landscape", [10080, 7200]],
     ["7in", "7in", "landscape", [10080, 10080]],
     ["5in", "7in", "", [7200, 10080]]
-  ] as const) it(`preserves selected ${width} × ${height} ${orientation} page layout in DOCX (${route})`, async () => {
-    const {size} = await convert(document(width, height, orientation), route);
+  ] as const) it(`preserves selected ${width} × ${height} ${orientation} page layout in DOCX (command)`, async () => {
+    const {size} = await convert(document(width, height, orientation), "command");
     assert.equal(size.w, String(twips[0]));
     assert.equal(size.h, String(twips[1]));
     assert.equal(size.orient ?? "portrait", orientation || "portrait");
   });
-  it(`preserves the supplied 5 × 7 inch ODT page in DOCX (${route})`, async () => {
-    const {size} = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-page-size.odt", import.meta.url))), route);
+  it(`preserves the supplied 5 × 7 inch ODT page in DOCX (command)`, async () => {
+    const {size} = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-page-size.odt", import.meta.url))), "command");
     assert.equal(size.w, "7200");
     assert.equal(size.h, "10080");
   });

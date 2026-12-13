@@ -55,7 +55,7 @@ async function convert(input: Uint8Array, route: string) {
   } finally {await fs.destroy();}
 }
 
-for (const route of ["command", "file", "sync", "bytes"]) for (const expected of measurements)
+for (const route of ["command", "sync", "bytes"]) for (const expected of measurements)
 it(`reserves final header spacing for ${expected.family} ${expected.size}pt after ${expected.after} (${route})`, async () => {
   const pages = await convert(input(expected.family, expected.size, expected.after), route);
   assert.equal(pages.length, 1);

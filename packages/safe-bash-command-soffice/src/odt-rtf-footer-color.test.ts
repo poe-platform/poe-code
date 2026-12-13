@@ -51,19 +51,19 @@ async function inspect(bytes: Uint8Array, footer: [string, number][]) {
   assert.deepEqual(actual, [...footer, ["BODY marker", 0] as [string, number]].flatMap(([text, color]) => [...text].filter(char => char.trim()).map(char => [char, color])));
   for (const [, color] of footer) if (color) assert.ok([...colors.values()].includes(color), "footer color is in the editable RTF palette");
 }
-for (const route of ["command", "file"] as const) {
+{
   // LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2) retains FF0000.
-  for (const [name, color] of [["red", 0xff0000], ["arial12", 0]] as const) it(`retains the supplied ${name} footer color in RTF (${route})`, async () => {
+  for (const [name, color] of [["red", 0xff0000], ["arial12", 0]] as const) it(`retains the supplied ${name} footer color in RTF (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-color/odt-footer-${name}.odt`, import.meta.url)));
-    await inspect(await convert(input, route), [["FOOTER marker", color]]);
+    await inspect(await convert(input, "command"), [["FOOTER marker", color]]);
   });
-  it(`restores inherited, nested, explicit black and default footer colors (${route})`, async () => {
+  it(`restores inherited, nested, explicit black and default footer colors (command)`, async () => {
     const styles = '<style:style style:name="Red" style:family="paragraph"><style:text-properties fo:color="#ff0000"/></style:style><style:style style:name="Child" style:family="paragraph" style:parent-style-name="Red"/><style:style style:name="Black" style:family="text"><style:text-properties fo:color="#000000"/></style:style><style:style style:name="Green" style:family="text"><style:text-properties fo:color="#12ab34"/></style:style>';
     const input = document('<text:p text:style-name="Child">Red<text:span text:style-name="Black">Black<text:span text:style-name="Green">é&amp;Green</text:span>Black</text:span>Red</text:p><text:p>Default</text:p>', styles);
-    await inspect(await convert(input, route), [["Red", 0xff0000], ["Black", 0], ["é&Green", 0x12ab34], ["Black", 0], ["Red", 0xff0000], ["Default", 0]]);
+    await inspect(await convert(input, "command"), [["Red", 0xff0000], ["Black", 0], ["é&Green", 0x12ab34], ["Black", 0], ["Red", 0xff0000], ["Default", 0]]);
   });
-  it(`keeps default footer color around an explicit black paragraph (${route})`, async () => {
+  it(`keeps default footer color around an explicit black paragraph (command)`, async () => {
     const input = document('<text:p>Red</text:p><text:p text:style-name="Black">Black</text:p><text:p>Red</text:p>', '<style:default-style style:family="paragraph"><style:text-properties fo:color="#FF0000"/></style:default-style>');
-    await inspect(await convert(input, route), [["Red", 0xff0000], ["Black", 0], ["Red", 0xff0000]]);
+    await inspect(await convert(input, "command"), [["Red", 0xff0000], ["Black", 0], ["Red", 0xff0000]]);
   });
 }

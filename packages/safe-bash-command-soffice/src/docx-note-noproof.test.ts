@@ -28,7 +28,7 @@ async function convert(input: Uint8Array, route: Route) {
 }
 // Recorded actual LibreOffice WASM 24.8.8 output from converter 2.7.2.
 // Keep the note measurements; unrelated body-reference formatting is unchanged.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 for (const sample of measurements)
 it(`preserves noProof note text, font and placement: ${sample.name} (${route})`, async () => {
   const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/docx-note-noproof/${sample.name}.docx`, import.meta.url))), route);

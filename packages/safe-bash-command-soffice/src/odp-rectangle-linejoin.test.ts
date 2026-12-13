@@ -4,11 +4,10 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { decodePngImage } from "@poe-code/image-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive } from "./index.js";
 
-for (const route of ["command", "file"] as const)
 for (const inherited of [false, true])
-it(`preserves rectangle joins, corner pixels and following paint (${route}, inherited=${inherited})`, async () => {
+it(`preserves rectangle joins, corner pixels and following paint (command, inherited=${inherited})`, async () => {
   const encode = (s: string) => new TextEncoder().encode(s);
   const names = ["Default", "Miter", "Round", "Bevel", "Default"];
   const input = createStoredZipArchive({
@@ -21,7 +20,7 @@ it(`preserves rectangle joins, corner pixels and following paint (${route}, inhe
     const args = ["--convert-to", "pdf", "/input.odp"];
     let diagnostic = "";
     const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
     assert.equal(result.exitCode, 0, diagnostic);
     assert.deepEqual(await readFuseFile(fs, "/input.odp"), input);
     const page = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0);

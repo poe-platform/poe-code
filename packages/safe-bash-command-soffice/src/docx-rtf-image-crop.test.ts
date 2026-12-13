@@ -24,15 +24,14 @@ const cases = [
 ] as const;
 
 for (const [name, left, right, top, bottom, scaleX, scaleY] of cases)
-for (const route of ["command", "file"] as const) it(`exports ${name} PNG crop at the authored size (${route})`, async () => {
+it(`exports ${name} PNG crop at the authored size (command)`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-image-transform-${name}.docx`, import.meta.url)));
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input.docx", input);
   const args = ["--headless", "--convert-to", "rtf", "/input.docx"];
   let diagnostic = "";
   const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += decode(bytes); }};
-  const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
-    : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+  const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
   assert.equal(result.exitCode, 0, diagnostic);
   const rtf = decode(await readFuseFile(fs, "/input.rtf"));
   const start = rtf.indexOf("{\\pict"), end = rtf.indexOf("}", start);

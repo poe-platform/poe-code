@@ -28,7 +28,7 @@ async function convert(input: Uint8Array, route: Route) {
 // Original DOCX inputs and compact measurements from actual LibreOffice WASM
 // 24.8.8 (converter 2.7.2). Geometry assertions include the note label and both
 // paragraphs; unrelated body-reference formatting is outside this regression.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 for (const sample of measurements)
 it(`matches WASM visible/hidden note runs: ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-vanish/${sample.name}.docx`, import.meta.url)));

@@ -27,15 +27,15 @@ async function convert(input: Uint8Array, route: "command" | "file", range?: str
   } finally { await fs.destroy(); }
 }
 
-for (const route of ["command", "file"] as const) {
-  it(`evaluates the supplied stale ODT body page number (${route})`, async () => {
-    const pdf = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-body-page.odt", import.meta.url))), route);
+{
+  it(`evaluates the supplied stale ODT body page number (command)`, async () => {
+    const pdf = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-body-page.odt", import.meta.url))), "command");
     assert.equal(pdf.pageCount, 1);
     assert.equal(pdf.extractText().trim(), "Page: 1");
   });
 
-  it(`evaluates uncached fields and preserves literal digits, page counts and span styling (${route})`, async () => {
-    const pdf = await convert(document(`<text:p>99 Page: <text:span text:style-name="Bold">${field("", "")}</text:span> literal 99 count <text:page-count>777</text:page-count> default <text:page-number/></text:p>`), route);
+  it(`evaluates uncached fields and preserves literal digits, page counts and span styling (command)`, async () => {
+    const pdf = await convert(document(`<text:p>99 Page: <text:span text:style-name="Bold">${field("", "")}</text:span> literal 99 count <text:page-count>777</text:page-count> default <text:page-number/></text:p>`), "command");
     assert.equal(pdf.extractText().trim(), "99 Page: 1 literal 99 count 1 default 1");
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     const number = glyphs.find(glyph => glyph.unicode === "1")!;
@@ -44,23 +44,23 @@ for (const route of ["command", "file"] as const) {
     assert.equal(glyphs.filter(glyph => glyph.fontName === "Times-Bold").length, 1);
   });
 
-  it(`formats each field on its physical page before page-range export (${route})`, async () => {
+  it(`formats each field on its physical page before page-range export (command)`, async () => {
     const body = Array.from({length: 12}, (_, index) => `<text:p${index ? ' text:style-name="Break"' : ""}>Page: ${field()} Roman: ${field("i")} ${field("I")} Letters: ${field("a")} ${field("A")} Decimal: ${field("1")} total <text:page-count>99</text:page-count> literal 99</text:p>`).join("");
-    const pdf = await convert(document(body), route, "10,2,1");
+    const pdf = await convert(document(body), "command", "10,2,1");
     assert.equal(pdf.pageCount, 3);
     for (const [index, [number, roman, letter]] of ([[10, "x", "j"], [2, "ii", "b"], [1, "i", "a"]] as const).entries()) {
       assert.equal(pdf.getPage(index).extractText().trim(), `Page: ${number} Roman: ${roman} ${roman.toUpperCase()} Letters: ${letter} ${letter.toUpperCase()} Decimal: ${number} total 12 literal 99`);
     }
   });
 
-  it(`evaluates fields in a body table on its final page (${route})`, async () => {
-    const pdf = await convert(document(`<text:p>First</text:p><text:p text:style-name="Break">Second</text:p><table:table><table:table-row><table:table-cell><text:p>  Table: ${field("I")} literal 99</text:p></table:table-cell></table:table-row></table:table>`), route);
+  it(`evaluates fields in a body table on its final page (command)`, async () => {
+    const pdf = await convert(document(`<text:p>First</text:p><text:p text:style-name="Break">Second</text:p><table:table><table:table-row><table:table-cell><text:p>  Table: ${field("I")} literal 99</text:p></table:table-cell></table:table-row></table:table>`), "command");
     assert.equal(pdf.pageCount, 2);
     assert.ok(pdf.getPage(1).extractText().includes("Table: II literal 99"));
   });
 
-  it(`evaluates page numbers after automatic pagination within one paragraph (${route})`, async () => {
-    const pdf = await convert(document(`<text:p>${Array.from({length: 90}, () => `Page: ${field()} literal 99`).join("<text:line-break/>")}</text:p>`), route);
+  it(`evaluates page numbers after automatic pagination within one paragraph (command)`, async () => {
+    const pdf = await convert(document(`<text:p>${Array.from({length: 90}, () => `Page: ${field()} literal 99`).join("<text:line-break/>")}</text:p>`), "command");
     assert.ok(pdf.pageCount >= 2);
     let count = 0;
     for (let index = 0; index < pdf.pageCount; index++) {

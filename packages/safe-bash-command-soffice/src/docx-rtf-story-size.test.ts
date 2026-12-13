@@ -40,18 +40,18 @@ function inspect(bytes: Uint8Array, expected: [string, string, number][]) {
   }
   assert.deepEqual(actual, expected.flatMap(([kind, text, size]) => [...text].filter(char => char.trim()).map(char => [kind, char, size])));
 }
-for (const route of ["command", "file"] as const) {
+{
   for (const kind of ["header", "footer"] as const) for (const formatting of ["direct", "inherited"]) {
-    it(`preserves supplied ${kind} ${formatting} size as editable RTF (${route})`, async () => {
+    it(`preserves supplied ${kind} ${formatting} size as editable RTF (command)`, async () => {
       // Recorded LibreOffice WASM 24.8.8, converter 2.7.2: both direct and
       // inherited size reopen at 18pt, with the body at 12pt.
       const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-size/docx-rtf-story-prop-next-${kind}-size-${formatting}.docx`, import.meta.url)));
-      const output = await convert(input, route);
+      const output = await convert(input, "command");
       inspect(output, [[kind, `${kind.toUpperCase()} marker`, 18], ["body", "BODY marker", 12]]);
       assert.ok(new TextDecoder().decode(output).includes(`\\${kind === "header" ? "headery" : "footery"}720`));
     });
   }
-  it(`inherits story sizes through basedOn and scopes mixed run overrides (${route})`, async () => {
+  it(`inherits story sizes through basedOn and scopes mixed run overrides (command)`, async () => {
     // Actual converter 2.7.2 WASM reimport preserves 18pt inheritance,
     // 12pt resets and 9.5pt direct overrides in both stories.
     const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
@@ -73,6 +73,6 @@ for (const route of ["command", "file"] as const) {
       [kind, "Small", 9.5], [kind, "Restored", 18], [kind, "StyleOverridePlain", 12],
       [kind, "Direct", 18], [kind, "PlainAgain", 12]
     ] as [string, string, number][]);
-    inspect(await convert(input, route), [...expected, ["body", "BODY marker", 12], ["body", "LargeBody", 18], ["body", "PlainBody", 12]]);
+    inspect(await convert(input, "command"), [...expected, ["body", "BODY marker", 12], ["body", "LargeBody", 18], ["body", "PlainBody", 12]]);
   });
 }

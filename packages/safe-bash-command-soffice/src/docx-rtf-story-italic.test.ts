@@ -41,18 +41,18 @@ function inspect(bytes: Uint8Array, expected: [string, string, boolean][]) {
   }
   assert.deepEqual(actual, expected.flatMap(([kind, text, italic]) => [...text].filter(char => char.trim()).map(char => [kind, char, italic])));
 }
-for (const route of ["command", "file"] as const) {
+{
   for (const kind of ["header", "footer"] as const) for (const italic of [false, true]) {
-    it(`preserves supplied ${kind} italic=${italic} as editable RTF (${route})`, async () => {
+    it(`preserves supplied ${kind} italic=${italic} as editable RTF (command)`, async () => {
       // Recorded LibreOffice WASM 24.8.8, converter 2.7.2: italic selects
       // LiberationSans-Italic at 12pt; plain selects LiberationSans at 12pt.
       const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-italic/docx-rtf-${kind}-property-${italic ? "italic" : "plain"}.docx`, import.meta.url)));
-      const output = await convert(input, route);
+      const output = await convert(input, "command");
       inspect(output, [[kind, `${kind.toUpperCase()} marker`, italic], ["body", "BODY marker", false]]);
       assert.ok(new TextDecoder().decode(output).includes(`\\${kind === "header" ? "headery" : "footery"}720`));
     });
   }
-  it(`inherits story paragraph italics, resolves basedOn and scopes direct resets (${route})`, async () => {
+  it(`inherits story paragraph italics, resolves basedOn and scopes direct resets (command)`, async () => {
     const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
     const run = (text: string, properties = "") => `<w:r><w:rPr><w:sz w:val="24"/>${properties}</w:rPr><w:t>${text}</w:t></w:r>`;
     const paragraph = (style: string, runs: string) => `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}</w:pPr>${runs}</w:p>`;
@@ -74,9 +74,9 @@ for (const route of ["command", "file"] as const) {
       [kind, "false", false], [kind, "Inherited", true], [kind, "off", false], [kind, "Inherited", true],
       [kind, "Plain", false], [kind, "Direct", true], [kind, "Regular", false]
     ] as [string, string, boolean][]);
-    inspect(await convert(input, route), [...expected, ["body", "BODY marker", false]]);
+    inspect(await convert(input, "command"), [...expected, ["body", "BODY marker", false]]);
   });
-  for (const off of ["0", "false", "off"]) it(`scopes mixed story italics and explicit ${off} without affecting the body (${route})`, async () => {
+  for (const off of ["0", "false", "off"]) it(`scopes mixed story italics and explicit ${off} without affecting the body (command)`, async () => {
     const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
     const run = (text: string, properties = "") => `<w:r><w:rPr><w:sz w:val="24"/>${properties}</w:rPr><w:t>${text}</w:t></w:r>`;
     const story = `<w:p>${run("Italic", "<w:i/>")}${run("Plain")}${run("On", '<w:i w:val="true"/>')}${run("Off", `<w:i w:val="${off}"/>`)}${run("Last", "<w:i/>")}</w:p><w:p>${run("Next")}</w:p>`;
@@ -87,6 +87,6 @@ for (const route of ["command", "file"] as const) {
       "word/footer.xml": encode(`<w:ftr ${ns}>${story}</w:ftr>`)
     });
     const expected: [string, string, boolean][] = ["header", "footer"].flatMap(kind => [[kind, "Italic", true], [kind, "Plain", false], [kind, "On", true], [kind, "Off", false], [kind, "Last", true], [kind, "Next", false]] as [string, string, boolean][]);
-    inspect(await convert(input, route), [...expected, ["body", "BODY marker", false]]);
+    inspect(await convert(input, "command"), [...expected, ["body", "BODY marker", false]]);
   });
 }

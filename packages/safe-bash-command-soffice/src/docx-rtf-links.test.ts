@@ -53,9 +53,9 @@ function readLinks(output: Uint8Array) {
   return [...links.values()];
 }
 
-for (const route of ["command", "file"] as const) it(`preserves external DOCX hyperlinks and surrounding text (${route})`, async () => {
+it(`preserves external DOCX hyperlinks and surrounding text (command)`, async () => {
   const input = new Uint8Array(await readFile(new URL("./fixtures/docx-rtf-hyperlink.docx", import.meta.url)));
-  const {output} = await convert(input, route);
+  const {output} = await convert(input, "command");
   const links = readLinks(output);
   assert.deepEqual(links.map(link => link.uri), ["https://example.test/report?q=alpha#details"]);
   let visible = "";

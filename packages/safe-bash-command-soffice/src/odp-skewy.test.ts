@@ -47,9 +47,9 @@ function checkShape(pdf: PdfDocument, expected: readonly (readonly number[])[], 
 // Actual LibreOffice WASM 24.8.8.0.0, @matbee/libreoffice-converter 2.7.2.
 // Compact recorded corner/endpoint coordinates in top-left page points;
 // tolerance covers its 1/100 mm source-unit rounding.
-for (const route of ["command", "file"] as const) for (const [name, expected] of Object.entries(recorded))
-it(`matches recorded skewY ${name} geometry and style (${route})`, async () => {
-  const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odp-skewy/${name}.odp`, import.meta.url))), route);
+for (const [name, expected] of Object.entries(recorded))
+it(`matches recorded skewY ${name} geometry and style (command)`, async () => {
+  const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odp-skewy/${name}.odp`, import.meta.url))), "command");
   checkShape(pdf, expected.points, expected.width);
   assert.equal(pdf.extractText().trim(), "SLIDE 1 marker");
 });

@@ -48,12 +48,12 @@ const cases = [
   ['valign="top"', 'valign="bottom"', 'valign="MiDdLe"', 13.8],
   ['valign="bottom"', 'valign="unknown"', 'valign="unknown"', 27.6]
 ] as const;
-for (const route of ["command", "file"] as const) {
-  test(`HTML cell valign resolves cell, row and table defaults (${route})`, async () => {
+{
+  test(`HTML cell valign resolves cell, row and table defaults (command)`, async () => {
     const body = (table: string, row: string, cell: string) => `<table border="0" ${table}><tr ${row}><td ${style}>AA<br>BB<br>CC</td><td ${cell} ${style}>Z</td></tr></table>`;
-    const control = await convert(body("", "", 'valign="top"'), route);
+    const control = await convert(body("", "", 'valign="top"'), "command");
     for (const [table, row, cell, shift] of cases) {
-      const display = await convert(body(table, row, cell), route);
+      const display = await convert(body(table, row, cell), "command");
       assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "AABBCCZ");
       near(display.glyphs[0]!.baselineY - display.glyphs[6]!.baselineY, shift);
       for (let index = 0; index < 6; index++) near(display.glyphs[index]!.baselineY, control.glyphs[index]!.baselineY);
@@ -63,8 +63,8 @@ for (const route of ["command", "file"] as const) {
     }
   });
 
-  test(`HTML valign is scoped to each row, cell and table (${route})`, async () => {
-    const display = await convert(`<table border="1" ${style}><tr valign="bottom"><td>AA<br>BB<br>CC</td><th>Z</th></tr><tr><td>Q</td><td>DD<br>EE</td></tr></table><table ${style}><tr><td>FF<br>GG<br>HH</td><td>R</td></tr></table>`, route);
+  test(`HTML valign is scoped to each row, cell and table (command)`, async () => {
+    const display = await convert(`<table border="1" ${style}><tr valign="bottom"><td>AA<br>BB<br>CC</td><th>Z</th></tr><tr><td>Q</td><td>DD<br>EE</td></tr></table><table ${style}><tr><td>FF<br>GG<br>HH</td><td>R</td></tr></table>`, "command");
     const text = display.glyphs.map(glyph => glyph.unicode).join("");
     assert.equal(text, "AABBCCZQDDEEFFGGHHR");
     const baseline = (value: string) => display.glyphs[text.indexOf(value)]!.baselineY;
@@ -77,12 +77,12 @@ for (const route of ["command", "file"] as const) {
     assert.ok(display.glyphs.slice(7, 12).every(glyph => glyph.bbox[3] < rows[0]!.y));
   });
 
-  test(`HTML valign moves image content within unchanged rows without overlap (${route})`, async () => {
+  test(`HTML valign moves image content within unchanged rows without overlap (command)`, async () => {
     const png = Buffer.from(encodePng({width: 1, height: 1, data: Uint8Array.of(255, 0, 0, 255)})).toString("base64");
     const body = (alignment: string) => `<table border="1" ${style}><tr><td>AA<br>BB<br>CC</td><td valign="${alignment}"><img src="data:image/png;base64,${png}" width="20" height="20"></td></tr><tr><td>Next</td><td>Row</td></tr></table>`;
-    const control = await convert(body("top"), route);
+    const control = await convert(body("top"), "command");
     for (const [alignment, factor] of [["top", 0], ["middle", 0.5], ["bottom", 1]] as const) {
-      const display = await convert(body(alignment), route), picture = display.images[0]!;
+      const display = await convert(body(alignment), "command"), picture = display.images[0]!;
       assert.equal(display.images.length, 1);
       assert.deepEqual(display.paths, control.paths);
       assert.deepEqual(display.glyphs, control.glyphs);

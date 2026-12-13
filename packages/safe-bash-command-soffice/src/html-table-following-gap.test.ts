@@ -25,25 +25,25 @@ async function convert(body: string, route: "command" | "file") {
 
 const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 0.051, `${actual} != ${expected}`);
 
-for (const route of ["command", "file"] as const) {
+{
   // Recorded LibreOffice WASM 24.8.8 / @matbee/libreoffice-converter 2.7.2:
   // the last cell to After gap is 13.8pt with zero padding, 19.8pt with 8px.
   for (const rows of [1, 2]) for (const padding of [0, 8]) {
-    test(`HTML ${rows}-row table flows into After with ${padding}px padding (${route})`, async () => {
+    test(`HTML ${rows}-row table flows into After with ${padding}px padding (command)`, async () => {
       const cells = `<tr><td style="font-family:Arial;font-size:12pt">A</td></tr>${rows === 2 ? '<tr><td style="font-family:Arial;font-size:12pt">B</td></tr>' : ""}`;
-      const glyphs = await convert(`<table border="0" cellpadding="${padding}">${cells}</table><p style="font-family:Arial;font-size:12pt;margin:0">After</p>`, route);
+      const glyphs = await convert(`<table border="0" cellpadding="${padding}">${cells}</table><p style="font-family:Arial;font-size:12pt;margin:0">After</p>`, "command");
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), (rows === 2 ? "AB" : "A") + "After");
       near(glyphs[rows - 1]!.baselineY - glyphs[rows]!.baselineY, padding ? 19.8 : 13.8);
       if (rows === 2) near(glyphs[0]!.baselineY - glyphs[1]!.baselineY, 13.8 + padding * 1.5);
     });
   }
 
-  test(`HTML consecutive tables retain padding and surrounding paragraph margins (${route})`, async () => {
+  test(`HTML consecutive tables retain padding and surrounding paragraph margins (command)`, async () => {
     for (const [size, pitch] of [[8, 9.2], [12, 13.8], [24, 27.6]] as const) {
       const style = `font-family:Arial;font-size:${size}pt`;
       let control: Awaited<ReturnType<typeof convert>> | undefined;
       for (const margin of [0, 9]) {
-        const glyphs = await convert(`<p style="${style};margin:0 0 ${margin ? 7 : 0}pt">A</p><table border="0" cellpadding="8" style="${style}"><tr><td>B</td></tr></table><table border="0" cellpadding="0" style="${style}"><tr><td>C</td></tr></table><p style="${style};margin:${margin}pt 0 0">D</p>`, route);
+        const glyphs = await convert(`<p style="${style};margin:0 0 ${margin ? 7 : 0}pt">A</p><table border="0" cellpadding="8" style="${style}"><tr><td>B</td></tr></table><table border="0" cellpadding="0" style="${style}"><tr><td>C</td></tr></table><p style="${style};margin:${margin}pt 0 0">D</p>`, "command");
         assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABCD");
         if (control) {
           near(control[0]!.baselineY, glyphs[0]!.baselineY);

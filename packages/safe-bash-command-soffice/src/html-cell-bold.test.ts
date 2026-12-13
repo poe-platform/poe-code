@@ -23,7 +23,7 @@ async function convert(body: string, route: "command" | "file") {
 
 // The recorded LibreOffice WASM control selects a bold face only for Target.
 // Cell font sizes are a separate behavior; these checks concern weight alone.
-for (const route of ["command", "file"] as const) {
+{
   for (const [target, bold] of [
     ["Target", false],
     ["<b>Target</b>", true],
@@ -31,25 +31,25 @@ for (const route of ["command", "file"] as const) {
     ['<span style="font-weight:bold">Target</span>', true],
     ['<b style="font-weight:normal">Target</b>', false],
     ['<strong style="font-weight:normal!important;font-weight:bold">Target</strong>', false]
-  ] as const) test(`HTML cell PDF preserves ${target} (${route})`, async () => {
-    const display = await convert(`<table><tr><td><p style="font-family:Arial;font-size:12pt;margin:0">Before ${target} After</p></td></tr></table>`, route);
+  ] as const) test(`HTML cell PDF preserves ${target} (command)`, async () => {
+    const display = await convert(`<table><tr><td><p style="font-family:Arial;font-size:12pt;margin:0">Before ${target} After</p></td></tr></table>`, "command");
     assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "Before Target After");
     assert.deepEqual(display.glyphs.map(glyph => glyph.fontName), Array.from("Before Target After", (_, index) =>
       bold && index >= 7 && index < 13 ? "LiberationSans-Bold" : "LiberationSans"));
   });
 
-  test(`HTML cell bold ranges survive whitespace, resets, cells and rows (${route})`, async () => {
-    const display = await convert(`<table><tr><td><p> \tBefore <b> <strong>Target</strong> </b> After </p></td><td style="font-weight:bold">Bold<span style="font-weight:normal">Plain<b>Bold</b>Plain</span>Bold</td></tr><tr><td>Regular</td><td> <strong>Bold</strong> Plain </td></tr></table><p style="font-family:Arial">Body</p>`, route);
+  test(`HTML cell bold ranges survive whitespace, resets, cells and rows (command)`, async () => {
+    const display = await convert(`<table><tr><td><p> \tBefore <b> <strong>Target</strong> </b> After </p></td><td style="font-weight:bold">Bold<span style="font-weight:normal">Plain<b>Bold</b>Plain</span>Bold</td></tr><tr><td>Regular</td><td> <strong>Bold</strong> Plain </td></tr></table><p style="font-family:Arial">Body</p>`, "command");
     const runs = [["Before ", false], ["Target ", true], ["After", false], ["Bold", true], ["Plain", false],
       ["Bold", true], ["Plain", false], ["Bold", true], ["Regular", false], ["Bold", true], [" PlainBody", false]] as const;
     assert.deepEqual(display.glyphs.map(glyph => [glyph.unicode, glyph.fontName?.includes("Bold")]),
       runs.flatMap(([text, bold]) => Array.from(text, character => [character, bold])));
   });
 
-  test(`HTML image-cell paragraphs retain their own bold ranges (${route})`, async () => {
+  test(`HTML image-cell paragraphs retain their own bold ranges (command)`, async () => {
     const png = "iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAV0lEQVR4nO3YwQ0AMAjDQNL9d6ZjRDK+BSKLH9npSGn4dWZ7DKYzmM5gOoPpDKYzmM5gOoPpDKbLTOe5tJvK7rkLG0xnMJ3BdAbTGUxnMJ3BdAbTGUz3AQ05BUysAyVDAAAAAElFTkSuQmCC";
     const image = `<img width="80" height="40" src="data:image/png;base64,${png}">`;
-    const display = await convert(`<table><tr><td><p>Before <b>Target</b></p>${image}<p><strong>Bold</strong> After</p></td><td>Plain</td></tr></table>`, route);
+    const display = await convert(`<table><tr><td><p>Before <b>Target</b></p>${image}<p><strong>Bold</strong> After</p></td><td>Plain</td></tr></table>`, "command");
     assert.equal(display.images.length, 1);
     const runs = [["Before ", false], ["TargetBold", true], [" AfterPlain", false]] as const;
     assert.deepEqual(display.glyphs.map(glyph => [glyph.unicode, glyph.fontName?.includes("Bold")]),

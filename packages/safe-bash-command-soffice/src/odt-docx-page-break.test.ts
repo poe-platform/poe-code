@@ -40,22 +40,22 @@ async function convert(input: Uint8Array, route: "command" | "file", expected: b
     assert.deepEqual(rendered.extractPages().map(page => page.blocks.flatMap(block => block.lines.map(line => line.text))), pages);
   } finally { await fs.destroy(); }
 }
-for (const route of ["command", "file"] as const) {
-  it(`preserves supplied ODT page breaks in DOCX (${route})`, async () => {
-    await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-page-break/input.odt", import.meta.url))), route, [false, true], [["First page"], ["Second page"]]);
+{
+  it(`preserves supplied ODT page breaks in DOCX (command)`, async () => {
+    await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-page-break/input.odt", import.meta.url))), "command", [false, true], [["First page"], ["Second page"]]);
   });
-  it(`inherits page breaks and honors auto without blank initial pages (${route})`, async () => {
+  it(`inherits page breaks and honors auto without blank initial pages (command)`, async () => {
     await convert(document('<text:p text:style-name="Child">First</text:p><text:h text:style-name="Child">Second</text:h><text:p text:style-name="Reset">Same page</text:p><text:p>Unstyled</text:p>',
-      style("Child", "", "Parent") + style("Reset", "auto", "Child"), style("Parent", "page")), route,
+      style("Child", "", "Parent") + style("Reset", "auto", "Child"), style("Parent", "page")), "command",
       [true, true, false, false], [["First"], ["Second", "Same page", "Unstyled"]]);
   });
-  it(`preserves default page breaks and auto override (${route})`, async () => {
+  it(`preserves default page breaks and auto override (command)`, async () => {
     await convert(document('<text:p>First</text:p><text:p>Second</text:p><text:p text:style-name="Reset">Same page</text:p>', style("Reset", "auto"),
-      '<style:default-style style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:default-style>'), route,
+      '<style:default-style style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:default-style>'), "command",
       [true, true, false], [["First"], ["Second", "Same page"]]);
   });
-  it(`keeps no-break paragraphs together without styles.xml (${route})`, async () => {
-    await convert(document('<text:p>First</text:p><text:p text:style-name="Reset">Second</text:p>', style("Reset", "auto")), route,
+  it(`keeps no-break paragraphs together without styles.xml (command)`, async () => {
+    await convert(document('<text:p>First</text:p><text:p text:style-name="Reset">Second</text:p>', style("Reset", "auto")), "command",
       [false, false], [["First", "Second"]]);
   });
 }

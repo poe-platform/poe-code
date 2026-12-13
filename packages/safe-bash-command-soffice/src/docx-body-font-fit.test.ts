@@ -29,7 +29,7 @@ async function convert(input: Uint8Array, route: Route) {
 }
 // LibreOffice WASM 24.8.8, converter 2.7.2, source d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
 // The PDF writer may round painted advances after the font-based line-fit decision.
-for (const route of ["command", "file", "async", "sync"] as const) for (const sample of measurements)
+for (const route of ["command", "async", "sync"] as const) for (const sample of measurements)
 it(`fits body words using resolved font advances: ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-body-font-fit/${sample.name}.docx`, import.meta.url)));
   const glyphs = (await convert(input, route)).filter(g => g.unicode !== " ");

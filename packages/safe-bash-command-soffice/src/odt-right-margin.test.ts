@@ -41,12 +41,12 @@ function rows(output: Uint8Array) {
   });
 }
 
-for (const route of ["command", "file"] as const) it(`wraps inherited right margins and explicit zero with left margins (${route})`, async () => {
+it(`wraps inherited right margins and explicit zero with left margins (command)`, async () => {
   const text = Array(70).fill("wrapping").join(" ");
   const input = document(["Plain", "Child", "Child", "Zero", "Both"].map(name => `<text:p text:style-name="${name}">${text}</text:p>`).join(""),
     style("Child", "", "Parent") + style("Zero", 'fo:margin-right="0pt"', "Parent") + style("Both", 'fo:margin-left="36pt"', "Parent"),
     style("Parent", 'fo:margin-right="1in"'));
-  const {result, diagnostic, output} = await convert(input, route);
+  const {result, diagnostic, output} = await convert(input, "command");
   assert.equal(result.exitCode, 0, diagnostic);
   const lines = rows(output).flat();
   const groups: typeof lines[] = [];

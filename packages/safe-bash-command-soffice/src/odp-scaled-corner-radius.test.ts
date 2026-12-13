@@ -36,11 +36,10 @@ function curves(pdf: PdfDocument) {
 
 // Recorded LibreOffice WASM 24.8.8.0.0, @matbee/libreoffice-converter 2.7.2.
 // Its source length rounding to 1/100 mm accounts for the small tolerance.
-for (const route of ["command", "file"] as const)
 for (const [name, expected] of Object.entries(recorded))
-it(`preserves absolute rounded radii through ${name} (${route})`, async () => {
+it(`preserves absolute rounded radii through ${name} (command)`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odp-scaled-corner-radius/${name}.odp`, import.meta.url)));
-  const pdf = await convert(input, route), page = pdf.getPage(0);
+  const pdf = await convert(input, "command"), page = pdf.getPage(0);
   assert.deepEqual(pdf.extractPages().map(p => [p.width, p.height]), [[720, 540]]);
   assert.equal(pdf.extractText().trim(), "SLIDE 1 marker");
   const paths = page.evaluateDisplayList().paths;

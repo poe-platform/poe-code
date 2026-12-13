@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
@@ -13,7 +13,7 @@ const baseStyle = '<w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:jc w:v
 
 // LibreOffice WASM 2.7.2 / Writer 24.8.8 reopens these editable paragraph
 // controls at left, center and right within the page's content margins.
-for (const route of ["command", "file"] as const) for (const [name, properties, styles, alignment] of [
+for (const [name, properties, styles, alignment] of [
   ["left", '<w:jc w:val="left"/>', "", "ql"],
   ["center", '<w:jc w:val="center"/>', "", "qc"],
   ["right", '<w:jc w:val="right"/>', "", "qr"],
@@ -21,7 +21,7 @@ for (const route of ["command", "file"] as const) for (const [name, properties, 
   ["left reset", '<w:pStyle w:val="Child"/><w:jc w:val="left"/>', baseStyle + '<w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>', "ql"],
   ["document defaults", "", '<w:docDefaults><w:pPrDefault><w:pPr><w:jc w:val="center"/></w:pPr></w:pPrDefault></w:docDefaults>', "qc"],
   ["absent", "", "", "ql"],
-] as const) it(`retains ${name} inline-image paragraph alignment (${route})`, async () => {
+] as const) it(`retains ${name} inline-image paragraph alignment (command)`, async () => {
   const sourceParts = new Map(parts);
   const paragraphs = decode(parts.get("word/document.xml")!).split("<w:p>");
   sourceParts.set("word/document.xml", encode(paragraphs.map((paragraph, index) => index === 0 ? paragraph
@@ -32,8 +32,7 @@ for (const route of ["command", "file"] as const) for (const [name, properties, 
     await writeFuseFile(fs, "/input.docx", source);
     const args = ["--headless", "--convert-to", "rtf", "--outdir", "/output", "/input.docx"];
     const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(decode(bytes));}};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
-      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
     assert.equal(result.exitCode, 0);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), source);

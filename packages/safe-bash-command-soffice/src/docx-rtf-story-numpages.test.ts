@@ -55,12 +55,12 @@ function inspect(bytes: Uint8Array) {
   return {text, pages, margins};
 }
 
-for (const route of ["command", "file"] as const) {
-  for (const kind of ["header", "footer"] as const) it(`retains the reported live ${kind} NUMPAGES field (${route})`, async () => {
+{
+  for (const kind of ["header", "footer"] as const) it(`retains the reported live ${kind} NUMPAGES field (command)`, async () => {
     // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2: NUMPAGES reopens as
     // 2 on both pages; appending a page recalculates 3 on all three pages.
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-numpages/docx-rtf-${kind}-property-numpages.docx`, import.meta.url)));
-    const output = await convert(input, route), result = inspect(output);
+    const output = await convert(input, "command"), result = inspect(output);
     const fields = result.text.filter(run => run.pageField);
     assert.equal(fields.length, 1);
     assert.equal(fields[0]!.pageField, "NUMPAGES");
@@ -73,8 +73,8 @@ for (const route of ["command", "file"] as const) {
     assert.equal(inspect(encoder.encode(third)).pages, 3);
     assert.equal(inspect(encoder.encode(third)).text.filter(run => run.pageField === "NUMPAGES").length, 1);
   });
-  for (const complex of [false, true]) for (const cached of [false, true]) it(`scopes ${complex ? "complex" : "simple"} NUMPAGES formatting with cached result=${cached} (${route})`, async () => {
-    const output = await convert(source(complex, cached), route), result = inspect(output);
+  for (const complex of [false, true]) for (const cached of [false, true]) it(`scopes ${complex ? "complex" : "simple"} NUMPAGES formatting with cached result=${cached} (command)`, async () => {
+    const output = await convert(source(complex, cached), "command"), result = inspect(output);
     const fields = result.text.filter(run => run.pageField);
     assert.deepEqual(fields.map(run => [run.story, run.pageField]), [["header", "NUMPAGES"], ["footer", "NUMPAGES"]]);
     for (const field of fields) {

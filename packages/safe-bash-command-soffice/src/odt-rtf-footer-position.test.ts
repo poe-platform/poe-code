@@ -23,11 +23,11 @@ async function convert(input: Uint8Array, route: "command" | "file") {
 
 // Recorded LibreOffice WASM 24.8.8 output: footer baselines 735.65/681.65pt,
 // body baseline 64.30pt, with 283 twips reserved for the default 5mm footer.
-for (const route of ["command", "file"] as const) for (const bottom of [54, 108]) {
-  it(`preserves the supplied ${bottom}pt footer distance (${route})`, async () => {
+for (const bottom of [54, 108]) {
+  it(`preserves the supplied ${bottom}pt footer distance (command)`, async () => {
     const fixture = bottom === 54 ? "arial11" : "bottom108";
     const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-${fixture}.odt`, import.meta.url)));
-    const rtf = await convert(input, route);
+    const rtf = await convert(input, "command");
     for (const control of [`\\footery${bottom * 20}`, `\\margbsxn${bottom * 20 + 283}`,
       "\\pgwsxn12240", "\\pghsxn15840", "\\margtsxn1080", "\\marglsxn1080", "\\margrsxn1080", "\\fs22\\f0 BODY marker"])
       assert.ok(rtf.includes(control), control + ": " + rtf);

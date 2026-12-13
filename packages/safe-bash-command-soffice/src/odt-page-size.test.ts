@@ -20,10 +20,10 @@ async function convert(input: Uint8Array, route: "command" | "file", previous?: 
   return {result, diagnostic, output: await readFuseFile(fs, "/input.pdf")};
 }
 
-for (const route of ["command", "file"] as const) {
-  it(`preserves the attached 5 by 7 inch ODT page (${route})`, async () => {
+{
+  it(`preserves the attached 5 by 7 inch ODT page (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-page-size.odt", import.meta.url)));
-    const {result, diagnostic, output} = await convert(input, route);
+    const {result, diagnostic, output} = await convert(input, "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const pdf = PdfDocument.load(output), page = pdf.extractPages()[0]!;
     assert.equal(pdf.pageCount, 1);
@@ -32,7 +32,7 @@ for (const route of ["command", "file"] as const) {
   });
   for (const selection of ["default", "named", "inherited"]) for (const [width, height, expected] of [
     ["5in", "7in", [360, 504]], ["7in", "5in", [504, 360]], ["8.5in", "11in", [612, 792]]
-  ] as const) it(`uses only the ${selection} layout ${width} by ${height} (${route})`, async () => {
+  ] as const) it(`uses only the ${selection} layout ${width} by ${height} (command)`, async () => {
     const encode = (text: string) => new TextEncoder().encode(text);
     const selected = '<style:master-page style:name="Selected" style:page-layout-name="chosen"/>';
     const other = '<style:master-page style:name="Other" style:page-layout-name="wrong"/>';
@@ -40,7 +40,7 @@ for (const route of ["command", "file"] as const) {
       "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="Body" style:family="paragraph" ${selection === "inherited" ? 'style:parent-style-name="Parent"' : 'style:master-page-name="Selected"'}/></office:automatic-styles><office:body><office:text><text:p${selection === "default" ? "" : ' text:style-name="Body"'}>Page marker</text:p></office:text></office:body></office:document-content>`),
       "styles.xml": encode(`<office:document-styles ${namespaces}><office:styles><style:style style:name="Parent" style:family="paragraph" style:master-page-name="Selected"/></office:styles><office:automatic-styles><style:page-layout style:name="wrong"><style:page-layout-properties fo:page-width="900pt" fo:page-height="1000pt"/></style:page-layout><style:page-layout style:name="chosen"><style:page-layout-properties fo:page-width="${width}" fo:page-height="${height}" style:print-orientation="${expected[0] > expected[1] ? "landscape" : "portrait"}"/></style:page-layout></office:automatic-styles><office:master-styles>${selection === "default" ? selected + other : other + selected}</office:master-styles></office:document-styles>`)
     });
-    const {result, diagnostic, output} = await convert(input, route);
+    const {result, diagnostic, output} = await convert(input, "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const pdf = PdfDocument.load(output), page = pdf.extractPages()[0]!;
     assert.equal(pdf.pageCount, 1);

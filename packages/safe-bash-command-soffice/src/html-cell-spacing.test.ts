@@ -34,13 +34,13 @@ const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - e
 const style = 'style="font-family:Arial;font-size:12pt"';
 const cases = [['cellspacing="0"', 0], ['cellspacing="2"', 1.5], ['cellspacing="8"', 6], ["", 1.5]] as const;
 
-for (const route of ["command", "file"] as const) {
-  test(`HTML cellspacing retains the recorded two-row column deltas (${route})`, async () => {
+{
+  test(`HTML cellspacing retains the recorded two-row column deltas (command)`, async () => {
     // Recorded @matbee/libreoffice-converter@2.7.2 WASM: 0/2/8px gives
     // second-column x=89.8/91.3/95.8pt with a constant first origin of 56.8pt.
     const displays = [];
     for (const [attribute] of cases) displays.push(await convert(
-      `<table border="0" cellpadding="0" ${attribute}><tr><td ${style}>AAAA</td><td ${style}>Z</td></tr><tr><td ${style}>B</td><td>Q</td></tr></table>`, route));
+      `<table border="0" cellpadding="0" ${attribute}><tr><td ${style}>AAAA</td><td ${style}>Z</td></tr><tr><td ${style}>B</td><td>Q</td></tr></table>`, "command"));
     const zero = displays[0]!;
     for (const [index, display] of displays.entries()) {
       assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "AAAAZBQ");

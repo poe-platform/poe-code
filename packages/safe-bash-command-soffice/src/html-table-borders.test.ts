@@ -3,11 +3,11 @@ import { test } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, runSofficeFileCli, runSofficeCli, runSofficeCliSync } from "./index.js";
+import { createSofficeCommand, runSofficeCli, runSofficeCliSync } from "./index.js";
 
 // Recorded LibreOffice WASM controls: omitted/zero borders have no strokes;
 // border=1 retains visible borders. Width, color and table layout are separate.
-for (const route of ["command", "file", "async", "sync"] as const) {
+for (const route of ["command", "async", "sync"] as const) {
   for (const border of ["", ' border="0"', ' border="1"']) {
     test(`HTML table borders ${border || "omitted"} (${route})`, async () => {
       const source = new TextEncoder().encode(`<html><body><table${border}><tr><td>Alpha</td><td>Beta</td></tr><tr><td>Gamma</td><td>Delta</td></tr></table></body></html>`);
@@ -16,8 +16,7 @@ for (const route of ["command", "file", "async", "sync"] as const) {
       const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.html"];
       const stdout = { async write() {} }, stderr = { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } };
       const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) :
-        route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) :
-          await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+        await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
             signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : undefined);
       const memoryRoute = route === "sync" || route === "async";

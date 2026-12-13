@@ -18,10 +18,10 @@ const cases = [
   ["odt-footer-arial24-two", 24, "Helvetica", [705.35, 732.95]]
 ] as const;
 
-for (const route of ["command", "file"] as const) for (const [fixture, size, font, baselines] of cases) {
-  it(`anchors ${fixture} footer with font metrics (${route})`, async () => {
+for (const [fixture, size, font, baselines] of cases) {
+  it(`anchors ${fixture} footer with font metrics (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.odt`, import.meta.url)));
-    const pdf = await convert(input, route);
+    const pdf = await convert(input, "command");
     assert.equal(pdf.pageCount, 1);
     const page = pdf.getPage(0);
     assert.equal(page.width, 612); assert.equal(page.height, 792);

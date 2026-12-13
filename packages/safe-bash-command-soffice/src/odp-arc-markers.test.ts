@@ -13,9 +13,8 @@ const references = JSON.parse(await readFile(new URL("./fixtures/odp-arc-markers
   fill: {r: number; g: number; b: number} | null; color: {r: number; g: number; b: number} | null;
   width: number | null; segments: {kind: string; [key: string]: number | string}[];
 }[]>;
-for (const route of ["command", "file"] as const)
 for (const [name, expected] of Object.entries(references))
-it(`renders recorded elliptical marker contours and docking: ${name} (${route})`, async () => {
+it(`renders recorded elliptical marker contours and docking: ${name} (command)`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odp-arc-markers/${name}.odp`, import.meta.url)));
   const fs = createMemoryFuseFileSystem();
   try {
@@ -23,8 +22,7 @@ it(`renders recorded elliptical marker contours and docking: ${name} (${route})`
     let diagnostic = "";
     const args = ["--headless", "--convert-to", "pdf", "/input.odp"];
     const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
-      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
     assert.equal(result.exitCode, 0, diagnostic);
     assert.deepEqual(await readFuseFile(fs, "/input.odp"), input);
     const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));

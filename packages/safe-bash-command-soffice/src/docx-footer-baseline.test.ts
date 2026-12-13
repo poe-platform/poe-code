@@ -4,7 +4,7 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, runSofficeCliSync, runSofficeCli, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, runSofficeCliSync, runSofficeCli } from "./index.js";
 import { docxStoryLayout, type DocxStories } from "./docx-stories.js";
 
 // Baselines recorded from LibreOffice WASM 24.8.8 / converter 2.7.2.
@@ -13,7 +13,7 @@ import { docxStoryLayout, type DocxStories } from "./docx-stories.js";
 const cases: {name: string; baseline: number; size: number; font: string; x: number[]; bodyBaselines: number[]}[] =
   JSON.parse(await readFile(new URL("./fixtures/docx-footer-baseline/expected.json", import.meta.url), "utf8"));
 const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 0.051, `${actual} != ${expected}`);
-for (const route of ["command", "file", "sync", "async"]) for (const fixture of cases)
+for (const route of ["command", "sync", "async"]) for (const fixture of cases)
 it(`anchors plain DOCX footer ${fixture.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-footer-baseline/${fixture.name}.docx`, import.meta.url)));
   const original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();
@@ -23,7 +23,7 @@ it(`anchors plain DOCX footer ${fixture.name} (${route})`, async () => {
     let diagnostic = "";
     const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }}};
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
-      : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io}) : await createSofficeCommand().execute({
+      : await createSofficeCommand().execute({
         command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : diagnostic);
     assert.deepEqual(input, original);

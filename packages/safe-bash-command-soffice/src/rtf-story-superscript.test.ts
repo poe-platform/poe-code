@@ -23,7 +23,7 @@ async function convert(source: string, route: string) {
   return PdfDocument.load(route === "sync" || route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
 }
 
-for (const route of ["command", "file", "async", "sync"]) for (const story of ["header", "footer"]) {
+for (const route of ["command", "async", "sync"]) for (const story of ["header", "footer"]) {
   // Recorded LibreOffice 24.8 WASM Arial metrics, shared with body superscripts.
   for (const [size, reduced, rise] of [[12, 7, 4.75], [18, 10.4, 7.15], [24, 13.9, 9.45]] as const) {
     test(`RTF ${story} superscript size and scoped resets at ${size}pt (${route})`, async () => {

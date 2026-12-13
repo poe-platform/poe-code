@@ -4,7 +4,7 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand } from "./index.js";
 
 // Recorded LibreOffice WASM 24.8.8.0.0 (converter 2.7.2), core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
 // Positive rise is above the body's baseline. Diamond uses DejaVu Sans in both PDFs.
@@ -19,8 +19,8 @@ for (const [face, size, rise] of [
     ["diamond", "star"].flatMap(symbol => [11, 18].map(size =>
       [`adjacent-${font}-${symbol}`, size, font === "Arial" ? (size === 11 ? 2.55099 : 0.02802) : (size === 11 ? 2.04102 : -0.67999)] as const)))
 ] as const) {
-  for (const route of ["command", "file"] as const) {
-    it(`anchors the ${size}pt ${face} symbol relative to its body (${route})`, async () => {
+  {
+    it(`anchors the ${size}pt ${face} symbol relative to its body (command)`, async () => {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/odp-marker-baseline/odp-marker-${face.startsWith("adjacent-") ? "" : "baseline-"}${face}-${size}.odp`, import.meta.url)));
       const fs = createMemoryFuseFileSystem();
       try {
@@ -28,7 +28,7 @@ for (const [face, size, rise] of [
         const args = ["--headless", "--convert-to", "pdf", "/input.odp"];
         let diagnostic = "";
         const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
-        const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({
+        const result = await createSofficeCommand().execute({
           command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr
         });
         assert.equal(result.exitCode, 0, diagnostic);

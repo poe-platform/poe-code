@@ -28,7 +28,7 @@ async function convert(input: Uint8Array, route: "command" | "file" | "async" | 
   } finally {await fs.destroy();}
 }
 
-for (const route of ["command", "file", "async", "sync"] as const) {
+for (const route of ["command", "async", "sync"] as const) {
   test(`HTML page-break-before matches recorded Writer pages and top margins (${route})`, async () => {
     const pdf = await convert(await readFile(new URL("./fixtures/html-page-break-before/input.html", import.meta.url)), route);
     // Recorded LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2.

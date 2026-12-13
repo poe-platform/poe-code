@@ -40,7 +40,7 @@ async function convert(input: Uint8Array, route: string) {
     return PdfDocument.load(route === "buffered" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
   } finally {await fs.destroy();}
 }
-for (const route of ["command", "file", "buffered"]) for (const table of [false, true]) {
+for (const route of ["command", "buffered"]) for (const table of [false, true]) {
   it(`${route} preserves Turkish caps language, overrides and layout in ${table ? "tables" : "body"}`, async () => {
     const actual = await convert(document(table, false), route);
     const expected = await convert(document(table, true), route);

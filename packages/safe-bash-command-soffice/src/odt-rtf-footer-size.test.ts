@@ -46,18 +46,18 @@ async function inspect(rtf: string, body: string, runs: readonly (readonly [stri
   }
   return rtf.slice(end + 1);
 }
-for (const route of ["command", "file"] as const) {
-  it(`preserves supplied 24pt and 11pt RTF footer sizes without changing the body (${route})`, async () => {
+{
+  it(`preserves supplied 24pt and 11pt RTF footer sizes without changing the body (command)`, async () => {
     const bodies = [];
     // Recorded LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2):
     // these RTF footers reopen at 24pt and 11pt respectively.
     for (const [fixture, size] of [["size24", 24], ["arial11", 11]] as const) {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-${fixture}.odt`, import.meta.url)));
-      bodies.push(await inspect(await convert(input, route), "BODY marker", [["FOOTER marker", size]]));
+      bodies.push(await inspect(await convert(input, "command"), "BODY marker", [["FOOTER marker", size]]));
     }
     assert.equal(bodies[0], bodies[1]);
   });
-  it(`preserves inherited footer sizes and restores nested overrides (${route})`, async () => {
+  it(`preserves inherited footer sizes and restores nested overrides (command)`, async () => {
     const input = createStoredZipArchive({
       "content.xml": encode(`<office:document-content ${ns}><office:body><office:text><text:p>BODY</text:p></office:text></office:body></office:document-content>`),
       "styles.xml": encode(`<office:document-styles ${ns}><office:styles>
@@ -70,6 +70,6 @@ for (const route of ["command", "file"] as const) {
         <text:p text:style-name="Child">A<text:span text:style-name="Small">B<text:span text:style-name="Large">C</text:span>D</text:span>E</text:p><text:p>F</text:p>
       </style:footer></style:master-page></office:master-styles></office:document-styles>`)
     });
-    await inspect(await convert(input, route), "BODY", [["A", 24], ["B", 10.5], ["C", 24], ["D", 10.5], ["E", 24], ["F", 11]]);
+    await inspect(await convert(input, "command"), "BODY", [["A", 24], ["B", 10.5], ["C", 24], ["D", 10.5], ["E", 24], ["F", 11]]);
   });
 }

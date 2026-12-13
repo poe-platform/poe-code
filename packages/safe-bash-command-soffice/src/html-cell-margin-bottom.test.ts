@@ -26,13 +26,13 @@ async function convert(body: string, route: "command" | "file") {
   } finally {await fs.destroy();}
 }
 
-for (const route of ["command", "file"] as const) {
-  test(`HTML cell bottom margins match recorded WASM paragraph pitches (${route})`, async () => {
+{
+  test(`HTML cell bottom margins match recorded WASM paragraph pitches (command)`, async () => {
     // @matbee/libreoffice-converter@2.7.2 / LibreOfficeDev24.8.8.0.0:
     // the supplied A/B/C pair has 13.8pt and 33.8pt baseline pitches.
     let first: number | undefined;
     for (const [bottom, pitch] of [[0, 13.8], [20, 33.8], [undefined, 27.95]] as const) {
-      const {glyphs} = await convert(`<table border="0"><tr><td style="font-family:Arial;font-size:12pt">${paragraphs(bottom)}</td></tr></table>`, route);
+      const {glyphs} = await convert(`<table border="0"><tr><td style="font-family:Arial;font-size:12pt">${paragraphs(bottom)}</td></tr></table>`, "command");
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABC");
       first ??= glyphs[0]!.baselineY;
       near(glyphs[0]!.baselineY, first);
@@ -41,14 +41,14 @@ for (const route of ["command", "file"] as const) {
     }
   });
 
-  for (const image of [false, true]) test(`HTML terminal cell paragraphs retain resolved bottom spacing, image=${image} (${route})`, async () => {
+  for (const image of [false, true]) test(`HTML terminal cell paragraphs retain resolved bottom spacing, image=${image} (command)`, async () => {
     // Recorded LibreOfficeDev24.8.8.0.0 / @matbee/libreoffice-converter@2.7.2:
     // final baseline to following body text is 27.95pt by default, or 13.8pt + authored margin.
     const png = "iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC";
     const content = image ? `A<img width="40" height="40" src="data:image/png;base64,${png}">B` : "AB";
     let first: number | undefined;
     for (const [style, bottom] of [["margin-bottom:0pt", 0], ["margin-bottom:8pt", 8], ["margin-bottom:20pt", 20], ["", 14.15], ["margin:0", 0]] as const) {
-      const display = await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr><td><p style="${style}">${content}</p></td></tr></table><p style="margin:0pt">C</p></div>`, route);
+      const display = await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr><td><p style="${style}">${content}</p></td></tr></table><p style="margin:0pt">C</p></div>`, "command");
       assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "ABC");
       const [a, b, c] = display.glyphs;
       first ??= a!.baselineY;
@@ -65,35 +65,35 @@ for (const route of ["command", "file"] as const) {
     }
   });
 
-  test(`HTML terminal paragraph defaults accumulate in each row (${route})`, async () => {
+  test(`HTML terminal paragraph defaults accumulate in each row (command)`, async () => {
     for (const [style, pitch] of [["margin-bottom:0pt", 13.8], ["", 27.95]] as const) {
-      const {glyphs} = await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr><td><p style="${style}">A</p></td></tr><tr><td><p style="${style}">B</p></td></tr></table><p style="margin:0pt">C</p></div>`, route);
+      const {glyphs} = await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr><td><p style="${style}">A</p></td></tr><tr><td><p style="${style}">B</p></td></tr></table><p style="margin:0pt">C</p></div>`, "command");
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABC");
       near(glyphs[0]!.baselineY - glyphs[1]!.baselineY, pitch);
       near(glyphs[1]!.baselineY - glyphs[2]!.baselineY, pitch);
     }
   });
 
-  test(`HTML row height takes the maximum neighboring paragraph margin (${route})`, async () => {
+  test(`HTML row height takes the maximum neighboring paragraph margin (command)`, async () => {
     for (const [neighbor, bottom] of [[0, 14.15], [20, 20]]) {
-      const {glyphs} = await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr valign="top"><td><p>A</p></td><td><p style="margin-bottom:${neighbor}pt">B</p></td></tr></table><p style="margin:0pt">C</p></div>`, route);
+      const {glyphs} = await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr valign="top"><td><p>A</p></td><td><p style="margin-bottom:${neighbor}pt">B</p></td></tr></table><p style="margin:0pt">C</p></div>`, "command");
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABC");
       near(glyphs[0]!.baselineY, glyphs[1]!.baselineY);
       near(glyphs[0]!.baselineY - glyphs[2]!.baselineY, 13.8 + bottom!);
     }
   });
 
-  test(`HTML adjacent bare-text tables have no default paragraph spacer (${route})`, async () => {
-    const {glyphs} = await convert('<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr><td>A</td></tr></table><table border="0" cellpadding="0"><tr><td>B</td></tr></table><p style="margin:0pt">C</p></div>', route);
+  test(`HTML adjacent bare-text tables have no default paragraph spacer (command)`, async () => {
+    const {glyphs} = await convert('<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr><td>A</td></tr></table><table border="0" cellpadding="0"><tr><td>B</td></tr></table><p style="margin:0pt">C</p></div>', "command");
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABC");
     near(glyphs[0]!.baselineY - glyphs[1]!.baselineY, 13.8);
     near(glyphs[1]!.baselineY - glyphs[2]!.baselineY, 13.8);
   });
 
-  test(`HTML cell bottom spacing grows rows and stays local to its paragraph (${route})`, async () => {
+  test(`HTML cell bottom spacing grows rows and stays local to its paragraph (command)`, async () => {
     const displays = [];
     for (const bottom of [0, 20]) {
-      displays.push(await convert(`<table border="1" valign="top"><tr><td style="font-family:Arial;font-size:12pt">${paragraphs(bottom)}</td><td><p>X</p><p>Y</p></td></tr><tr><td>D</td></tr></table><p>E</p><p>F</p>`, route));
+      displays.push(await convert(`<table border="1" valign="top"><tr><td style="font-family:Arial;font-size:12pt">${paragraphs(bottom)}</td><td><p>X</p><p>Y</p></td></tr><tr><td>D</td></tr></table><p>E</p><p>F</p>`, "command"));
     }
     const [zero, spaced] = displays.map(display => display.glyphs);
     assert.equal(zero!.map(glyph => glyph.unicode).join(""), "ABCXYDEF");
@@ -106,7 +106,7 @@ for (const route of ["command", "file"] as const) {
     near(zero![3]!.baselineY, spaced![3]!.baselineY);
     // Use the last paragraph alone to isolate trailing spacing from row maxima.
     const trailing = [];
-    for (const bottom of [0, 20]) trailing.push(await convert(`<table border="1"><tr><td><p style="margin:0">A<br>B</p><p style="margin:0 0 ${bottom}pt">C</p></td></tr><tr><td>D</td></tr></table><p>E</p>`, route));
+    for (const bottom of [0, 20]) trailing.push(await convert(`<table border="1"><tr><td><p style="margin:0">A<br>B</p><p style="margin:0 0 ${bottom}pt">C</p></td></tr><tr><td>D</td></tr></table><p>E</p>`, "command"));
     const [plain, padded] = trailing.map(display => display.glyphs);
     for (let index = 0; index < 3; index++) near(plain![index]!.baselineY, padded![index]!.baselineY);
     for (let index = 3; index < 5; index++) near(plain![index]!.baselineY - padded![index]!.baselineY, 20);
@@ -128,9 +128,9 @@ for (const route of ["command", "file"] as const) {
     near(rows[1]!.height - rows[0]!.height, 20);
   });
 
-  test(`HTML cell bottom margins follow CSS precedence without inheritance (${route})`, async () => {
+  test(`HTML cell bottom margins follow CSS precedence without inheritance (command)`, async () => {
     for (const style of ["margin:0!important;margin-bottom:20pt", "margin-bottom:0!important;margin:20pt", "margin:0;margin-bottom:invalid"]) {
-      const {glyphs} = await convert(`<table style="margin-bottom:99pt"><tr><td><p style="${style}">A<span style="margin-bottom:99pt">B</span></p><p>C</p><p>D</p></td></tr></table>`, route);
+      const {glyphs} = await convert(`<table style="margin-bottom:99pt"><tr><td><p style="${style}">A<span style="margin-bottom:99pt">B</span></p><p>C</p><p>D</p></td></tr></table>`, "command");
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABCD");
       near(glyphs[0]!.baselineY - glyphs[2]!.baselineY, 13.8);
       near(glyphs[2]!.baselineY - glyphs[3]!.baselineY, 27.95);

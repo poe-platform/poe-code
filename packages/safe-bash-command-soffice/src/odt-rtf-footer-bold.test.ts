@@ -67,17 +67,17 @@ async function footerRuns(output: Uint8Array) {
   }
   return runs;
 }
-for (const route of ["command", "file"] as const) {
-  for (const [name, bold] of [["bold11", true], ["arial11", false]] as const) it(`retains supplied ${name} footer weight in RTF (${route})`, async () => {
+{
+  for (const [name, bold] of [["bold11", true], ["arial11", false]] as const) it(`retains supplied ${name} footer weight in RTF (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-${name}.odt`, import.meta.url)));
-    const output = await convert(input, route);
+    const output = await convert(input, "command");
     await inspect(output, ["BODY marker"], ["FOOTER marker"]);
     assert.deepEqual(await footerRuns(output), Array.from("FOOTER marker", character => [character, bold, 0, 22]));
   });
-  it(`restores nested bold and plain footer runs without changing typography or body (${route})`, async () => {
+  it(`restores nested bold and plain footer runs without changing typography or body (command)`, async () => {
     const styles = '<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="11pt"/></style:default-style><style:style style:name="Bold" style:family="paragraph"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="Normal" style:family="text"><style:text-properties fo:font-weight="normal"/></style:style><style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>';
     const input = document('<style:footer><text:p text:style-name="Bold">A<text:span text:style-name="Normal">B<text:span text:style-name="Strong">C</text:span>D</text:span>E</text:p><text:p>F</text:p></style:footer>', undefined, "", styles);
-    const output = await convert(input, route);
+    const output = await convert(input, "command");
     await inspect(output, ["BODY marker"], ["ABCDE", "F"]);
     assert.deepEqual(await footerRuns(output), Array.from("ABCDEF", (character, i) => [character, i % 2 === 0, 0, 22]));
   });

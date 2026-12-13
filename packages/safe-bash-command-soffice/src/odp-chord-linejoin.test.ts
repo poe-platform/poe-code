@@ -75,15 +75,14 @@ it(`matches recorded ${name} chord joins, geometry and corner silhouette (${rout
   assert.equal(differences, 0, "chord silhouette differs beyond 0.75pt");
 });
 
-for (const route of ["command", "file"] as const)
-it(`scopes inherited and overridden joins on consecutive transformed shapes (${route})`, async () => {
+it(`scopes inherited and overridden joins on consecutive transformed shapes (command)`, async () => {
   const encode = (value: string) => new TextEncoder().encode(value);
   const styles = ["Inherited", "Round", "Miter", "Bevel", "Inherited"];
   const input = createStoredZipArchive({
     "styles.xml": encode(`<office:document-styles xmlns:office="office" xmlns:style="style" xmlns:draw="draw" xmlns:svg="svg"><office:styles><style:style style:name="Parent" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#ff0000" draw:stroke="solid" svg:stroke-color="#0000ff" svg:stroke-width="12pt" draw:stroke-linejoin="bevel"/></style:style></office:styles></office:document-styles>`),
     "content.xml": encode(`<office:document-content xmlns:office="office" xmlns:style="style" xmlns:draw="draw" xmlns:svg="svg" xmlns:text="text"><office:automatic-styles><style:style style:name="Neutral" style:family="graphic"><style:graphic-properties draw:fill="none" draw:stroke="none"/></style:style>${["Inherited", "Round", "Miter", "Bevel"].map(name => `<style:style style:name="${name}" style:family="graphic" style:parent-style-name="Parent"><style:graphic-properties ${name === "Inherited" ? "" : `draw:stroke-linejoin="${name.toLowerCase()}"`}/></style:style>`).join("")}</office:automatic-styles><office:body><office:presentation><draw:page>${styles.map((name, index) => `<draw:ellipse draw:style-name="${name}" draw:kind="cut" draw:start-angle="0" draw:end-angle="60" svg:x="72pt" svg:y="72pt" svg:width="144pt" svg:height="72pt" draw:transform="scale(1.5 0.5) translate(10pt ${20 + index * 60}pt)"/>`).join("")}<draw:ellipse draw:style-name="Round" draw:kind="arc" draw:start-angle="0" draw:end-angle="60" svg:x="72pt" svg:y="450pt" svg:width="144pt" svg:height="72pt"/><draw:rect draw:style-name="Miter" svg:x="300pt" svg:y="72pt" svg:width="40pt" svg:height="40pt"/><draw:frame draw:style-name="Neutral" svg:x="40pt" svg:y="600pt" svg:width="200pt" svg:height="50pt"><draw:text-box><text:p>Following marker</text:p></draw:text-box></draw:frame></draw:page></office:presentation></office:body></office:document-content>`)
   });
-  const pdf = await convert(input, route), page = pdf.getPage(0), paths = page.evaluateDisplayList().paths;
+  const pdf = await convert(input, "command"), page = pdf.getPage(0), paths = page.evaluateDisplayList().paths;
   assert.equal(pdf.extractText().trim(), "Following marker");
   assert.equal(paths.length, 7);
   assert.deepEqual(paths.map(path => path.lineJoin ?? 0), [2, 1, 0, 2, 2, 0, 0]);

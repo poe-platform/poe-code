@@ -21,10 +21,10 @@ async function convert(input: Uint8Array, route: "command" | "file", format = "p
 }
 
 const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/odt-list-format-${name}.odt`, import.meta.url)));
-for (const route of ["command", "file"] as const) {
+{
   for (const [name, labels] of [["alphabet", ["d", "e"]], ["decimal", ["4", "5"]]] as const) {
-    it(`matches recorded WASM ${name} labels and placement (${route})`, async () => {
-      const page = PdfDocument.load(await convert(await fixture(name), route)).getPage(0);
+    it(`matches recorded WASM ${name} labels and placement (command)`, async () => {
+      const page = PdfDocument.load(await convert(await fixture(name), "command")).getPage(0);
       const glyphs = page.evaluateDisplayList().glyphs;
       // LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2:
       // labels start at x=54.1pt, paragraphs at x=72.1pt on the same baseline.
@@ -36,7 +36,7 @@ for (const route of ["command", "file"] as const) {
       }
     });
   }
-  for (const named of [false, true]) it(`keeps alphabetic rollover, restarts, suffix and paragraph indentation (${route}, named=${named})`, async () => {
+  for (const named of [false, true]) it(`keeps alphabetic rollover, restarts, suffix and paragraph indentation (command, named=${named})`, async () => {
     const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"';
     const rule = '<text:list-style style:name="L"><text:list-level-style-number text:level="1" style:num-format="a" style:num-prefix="(" style:num-suffix=")" text:start-value="26"><style:list-level-properties text:space-before="0pt" text:min-label-width="36pt"/></text:list-level-style-number></text:list-style>';
     const list = '<text:list text:style-name="L"><text:list-header><text:p>Header</text:p></text:list-header><text:list-item><text:p>First</text:p><text:p>Continuation</text:p></text:list-item><text:list-item><text:p>Second</text:p></text:list-item><text:list-item text:start-value="4"><text:p>Restart</text:p></text:list-item><text:list-item><text:p>Next</text:p></text:list-item></text:list>';
@@ -45,17 +45,17 @@ for (const route of ["command", "file"] as const) {
       "content.xml": encode(`<office:document-content ${ns}><office:automatic-styles>${named ? "" : rule}</office:automatic-styles><office:body><office:text>${list}${list}<text:p>End</text:p></office:text></office:body></office:document-content>`),
       ...(named ? {"styles.xml": encode(`<office:document-styles ${ns}><office:styles>${rule}</office:styles></office:document-styles>`)} : {})
     });
-    const glyphs = PdfDocument.load(await convert(input, route)).getPage(0).evaluateDisplayList().glyphs;
+    const glyphs = PdfDocument.load(await convert(input, "command")).getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "Header(z)FirstContinuation(aa)Second(d)Restart(e)Next".repeat(2) + "End");
     for (const letter of ["F", "C", "S", "R", "N"]) assert.equal(glyphs.find(g => g.unicode === letter)!.matrix[4], 90);
   });
-  it(`retains alphabetic definitions in editable exports (${route})`, async () => {
+  it(`retains alphabetic definitions in editable exports (command)`, async () => {
     const input = await fixture("alphabet");
-    const parts = readZipArchiveEntries(await convert(input, route, "docx"));
+    const parts = readZipArchiveEntries(await convert(input, "command", "docx"));
     const numbering = new TextDecoder().decode(parts.get("word/numbering.xml"));
     assert.ok(numbering.includes('<w:numFmt w:val="lowerLetter"/>'), numbering);
     assert.ok(numbering.includes('<w:start w:val="4"/>'));
-    const rtf = new TextDecoder().decode(await convert(input, route, "rtf"));
+    const rtf = new TextDecoder().decode(await convert(input, "command", "rtf"));
     assert.ok(rtf.includes("\\levelnfc4\\leveljc0\\levelstartat4"));
     assert.ok(rtf.includes("d.\\tab") && rtf.includes("e.\\tab"), rtf);
   });

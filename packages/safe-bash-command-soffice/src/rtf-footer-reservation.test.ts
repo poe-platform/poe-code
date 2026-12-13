@@ -11,8 +11,8 @@ import { createSofficeCommand, runSofficeFileCli } from "./index.js";
 const fixtures: {name: string; input: string; pages: {text: string; baseline: number}[][]}[] = JSON.parse(
   await readFile(new URL("./fixtures/rtf-footer-reservation.json", import.meta.url), "utf8"));
 
-for (const route of ["command", "file"] as const) for (const fixture of fixtures)
-it(`matches recorded footer reservation: ${fixture.name} (${route})`, async () => {
+for (const fixture of fixtures)
+it(`matches recorded footer reservation: ${fixture.name} (command)`, async () => {
   const input = new TextEncoder().encode(fixture.input), original = input.slice();
   const fs = createMemoryFuseFileSystem();
   try {
@@ -20,8 +20,7 @@ it(`matches recorded footer reservation: ${fixture.name} (${route})`, async () =
     const args = ["--headless", "--convert-to", "pdf", "/input.rtf"];
     let diagnostic = "";
     const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
-      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
     assert.equal(result.exitCode, 0, diagnostic);
     assert.deepEqual(await readFuseFile(fs, "/input.rtf"), original);

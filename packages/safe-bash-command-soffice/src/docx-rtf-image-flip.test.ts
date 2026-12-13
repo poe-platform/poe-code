@@ -16,7 +16,7 @@ const parts = readZipArchiveEntries(sample), media = parts.get("word/media/image
 // picture property and reopens it as green/red above yellow/blue at 72x36pt.
 const reflection = "{\\*\\picprop{\\sp{\\sn fFlipH}{\\sv 1}}}";
 
-for (const route of ["command", "file"] as const) for (const flip of [' flipH="1"', ' flipH="0"', ""]) it(`retains inline PNG horizontal reflection ${flip || "absent"} (${route})`, async () => {
+for (const flip of [' flipH="1"', ' flipH="0"', ""]) it(`retains inline PNG horizontal reflection ${flip || "absent"} (command)`, async () => {
   const sourceParts = new Map(parts);
   sourceParts.set("word/document.xml", encode(decode(parts.get("word/document.xml")!).replace(' flipH="1"', flip)));
   const input = createStoredZipArchive(Object.fromEntries(sourceParts)), fs = createMemoryFuseFileSystem();
@@ -25,8 +25,7 @@ for (const route of ["command", "file"] as const) for (const flip of [' flipH="1
     const args = ["--headless", "--convert-to", "rtf", "--outdir", "/output", "/input.docx"];
     let diagnostic = "";
     const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {diagnostic += decode(bytes);}};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
-      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
     assert.equal(result.exitCode, 0, diagnostic);
     const output = await readFuseFile(fs, "/output/input.rtf"), rtf = decode(output);

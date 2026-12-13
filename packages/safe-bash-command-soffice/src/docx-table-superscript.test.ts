@@ -39,7 +39,7 @@ async function convert(input: Uint8Array, route: string) {
 // Recorded actual LibreOffice WASM PDFs from @matbee/libreoffice-converter 2.7.2
 // (LibreOfficeDev 24.8.8.0.0). Compare displacement within the table line;
 // absolute paragraph placement is independent of script formatting.
-for (const route of ["command", "file", "async", "sync"]) for (const kind of ["inherited", "reset", "bolditalic", "split"]) {
+for (const route of ["command", "async", "sync"]) for (const kind of ["inherited", "reset", "bolditalic", "split"]) {
   it(`preserves table superscript against LibreOffice WASM (${route}, ${kind})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-superscript/${kind}.docx`, import.meta.url)));
     const {display} = await convert(input, route);

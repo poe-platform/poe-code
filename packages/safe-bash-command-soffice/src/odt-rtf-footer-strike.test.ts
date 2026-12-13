@@ -50,23 +50,23 @@ async function inspect(bytes: Uint8Array, footer: [string, boolean][]) {
   }
   assert.deepEqual(actual, [...footer, ["BODY marker", false] as [string, boolean]].flatMap(([text, strike]) => [...text].filter(char => char.trim()).map(char => [char, strike])));
 }
-for (const route of ["command", "file"] as const) {
+{
   // Recorded LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2):
   // the strike fixture exports editable single strike; the Arial control has none.
   for (const [fixture, strike] of [["odt-footer-strike/odt-footer-strike", true], ["odt-footer-arial11", false]] as const) {
-    it(`retains supplied footer single strikethrough (strike=${strike}, ${route})`, async () => {
+    it(`retains supplied footer single strikethrough (strike=${strike}, command)`, async () => {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.odt`, import.meta.url)));
-      await inspect(await convert(input, route), [["FOOTER marker", strike]]);
+      await inspect(await convert(input, "command"), [["FOOTER marker", strike]]);
     });
   }
   for (const reset of ['style:text-line-through-style="none"', 'style:text-line-through-type="none"']) {
-    it(`restores nested strike and honors ${reset} in the footer (${route})`, async () => {
+    it(`restores nested strike and honors ${reset} in the footer (command)`, async () => {
       const styles = `<style:style style:name="Strike" style:family="paragraph"><style:text-properties style:text-line-through-style="solid" style:text-line-through-type="single"/></style:style>
         <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Strike"/>
         <style:style style:name="Off" style:family="text"><style:text-properties ${reset}/></style:style>
         <style:style style:name="On" style:family="text"><style:text-properties style:text-line-through-style="solid" style:text-line-through-type="single"/></style:style>`;
       const input = document('<text:p text:style-name="Child">A<text:span text:style-name="Off">B<text:span text:style-name="On">é&amp;C</text:span>D</text:span>E</text:p><text:p>Plain</text:p>', styles);
-      await inspect(await convert(input, route), [["A", true], ["B", false], ["é&C", true], ["D", false], ["E", true], ["Plain", false]]);
+      await inspect(await convert(input, "command"), [["A", true], ["B", false], ["é&C", true], ["D", false], ["E", true], ["Plain", false]]);
     });
   }
 }

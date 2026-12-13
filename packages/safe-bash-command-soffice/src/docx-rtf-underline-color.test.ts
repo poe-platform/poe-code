@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { tokenizeRtf } from "safe-bash-command-unrtf";
 import { docxMetadata } from "./docx-parts.js";
-import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive } from "./index.js";
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const cases = [
@@ -18,7 +18,7 @@ const cases = [
 ];
 const paragraph = `<w:p>${cases.map(c => `<w:r><w:rPr><w:color w:val="000000"/><w:u w:val="${c.underline}"${c.color === undefined ? "" : ` w:color="${c.color}"`}/></w:rPr><w:t>${c.text}</w:t></w:r>`).join("")}<w:r><w:t>Plain</w:t></w:r></w:p>`;
 
-for (const route of ["command", "file"] as const) for (const table of [false, true]) it(`retains independent DOCX underline colors and automatic resets (${route}, table=${table})`, async () => {
+for (const table of [false, true]) it(`retains independent DOCX underline colors and automatic resets (command, table=${table})`, async () => {
   const input = createStoredZipArchive({
     ...Object.fromEntries(Object.entries(docxMetadata).map(([name, text]) => [name, encode(text)])),
     "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${table ? `<w:tbl><w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid><w:tr><w:tc>${paragraph}</w:tc></w:tr></w:tbl>` : paragraph}</w:body></w:document>`)
@@ -28,7 +28,7 @@ for (const route of ["command", "file"] as const) for (const table of [false, tr
   const args = ["--headless", "--convert-to", "rtf", "--outdir", "/output", "/input.docx"];
   let diagnostic = "";
   const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
-  const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+  const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
   assert.equal(result.exitCode, 0, diagnostic);
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
   const bytes = await readFuseFile(fs, "/output/input.rtf");

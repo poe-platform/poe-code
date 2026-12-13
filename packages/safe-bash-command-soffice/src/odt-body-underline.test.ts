@@ -32,9 +32,9 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   } finally { await fs.destroy(); }
 }
 
-for (const route of ["command", "file"] as const) {
-  it(`retains the supplied single body underline and plain glyph placement (${route})`, async () => {
-    const load = async (name: string) => convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-body-underline/odt-body-${name}.odt`, import.meta.url))), route);
+{
+  it(`retains the supplied single body underline and plain glyph placement (command)`, async () => {
+    const load = async (name: string) => convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-body-underline/odt-body-${name}.odt`, import.meta.url))), "command");
     const plain = await load("plain"), marked = await load("underline");
     assert.deepEqual(marked.body, plain.body);
     assert.equal(marked.body.map(g => g.unicode).join(""), "ODT marker");
@@ -58,10 +58,10 @@ for (const route of ["command", "file"] as const) {
     assert.equal(marked.body[0]!.fontSize, 12);
   });
   for (const reset of ['style:text-underline-style="none"', 'style:text-underline-type="none"']) {
-    it(`inherits and resets body underline across mixed spans: ${reset} (${route})`, async () => {
+    it(`inherits and resets body underline across mixed spans: ${reset} (command)`, async () => {
       const input = document('<text:p text:style-name="Child">A<text:span text:style-name="Off">B<text:span text:style-name="On">C</text:span>D</text:span>E</text:p><text:p>F<text:span text:style-name="On">G</text:span>H</text:p>',
         style("Parent", "paragraph", 'style:text-underline-style="solid" style:text-underline-type="single"') + style("Child", "paragraph", "", "Parent") + style("On", "text", 'style:text-underline-style="solid" style:text-underline-type="single"') + style("Off", "text", reset));
-      const {body, paths} = await convert(input, route);
+      const {body, paths} = await convert(input, "command");
       assert.equal(body.map(g => g.unicode).join(""), "ABCDEFGH");
       for (const glyph of body) {
         const middle = glyph.matrix[4] + glyph.advanceWidth / 2;

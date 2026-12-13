@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand } from "./index.js";
 import { parseHtmlBlocks } from "./html.js";
 
 // Recorded LibreOffice WASM 24.8.8 controls: first baseline 39.55pt,
@@ -19,8 +19,8 @@ for (const [name, body, pitch, firstBaseline] of [
   ["absolute direct", `<p style="line-height:30pt">${lines}</p>`, 30, 55.75],
   ["absolute ancestor", `<div style="line-height:30pt"><p>${lines}</p></div>`, 30, 55.75],
   ["absolute child override", `<div style="line-height:30pt"><p style="line-height:20pt">${lines}</p></div>`, 20, 45.75],
-] as const) for (const route of ["command", "file"] as const) {
-  test(`HTML line-height ${name} preserves PDF geometry and source (${route})`, async () => {
+] as const) {
+  test(`HTML line-height ${name} preserves PDF geometry and source (command)`, async () => {
     const fs = createMemoryFuseFileSystem();
     const input = new TextEncoder().encode(`<!DOCTYPE html><html><body>${body}</body></html>`);
     try {
@@ -28,8 +28,7 @@ for (const [name, body, pitch, firstBaseline] of [
       const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.html"];
       let diagnostic = "";
       const stdout = { async write() {} }, stderr = { async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); } };
-      const result = route === "file" ? await runSofficeFileCli(args, { filesystem: fs, stdout, stderr }) :
-        await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+      const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
           ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr });
       assert.equal(result.exitCode, 0, diagnostic);
       assert.deepEqual(await readFuseFile(fs, "/input.html"), input);

@@ -41,18 +41,18 @@ function inspect(bytes: Uint8Array, expected: [string, string, boolean][]) {
   }
   assert.deepEqual(actual, expected.flatMap(([kind, text, strike]) => [...text].filter(char => char.trim()).map(char => [kind, char, strike])));
 }
-for (const route of ["command", "file"] as const) {
+{
   for (const kind of ["header", "footer"] as const) for (const strike of [false, true]) {
-    it(`preserves supplied ${kind} strike=${strike} as editable RTF (${route})`, async () => {
+    it(`preserves supplied ${kind} strike=${strike} as editable RTF (command)`, async () => {
       // Recorded LibreOffice WASM 24.8.8, converter 2.7.2: single strike
       // adds a 0.6pt stroke 3.1pt above unchanged LiberationSans 12pt glyphs.
       const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-strike/docx-rtf-${kind}-property-${strike ? "strike" : "plain"}.docx`, import.meta.url)));
-      const output = await convert(input, route);
+      const output = await convert(input, "command");
       inspect(output, [[kind, `${kind.toUpperCase()} marker`, strike], ["body", "BODY marker", false]]);
       assert.ok(new TextDecoder().decode(output).includes(`\\${kind === "header" ? "headery" : "footery"}720`));
     });
   }
-  for (const off of ["0", "false", "off"]) it(`scopes mixed story strikes and explicit ${off} without affecting the body (${route})`, async () => {
+  for (const off of ["0", "false", "off"]) it(`scopes mixed story strikes and explicit ${off} without affecting the body (command)`, async () => {
     const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
     const run = (text: string, properties = "") => `<w:r><w:rPr><w:sz w:val="24"/>${properties}</w:rPr><w:t>${text}</w:t></w:r>`;
     const story = `<w:p>${run("Struck", "<w:strike/>")}${run("Plain")}${run("On", '<w:strike w:val="true"/>')}${run("Off", `<w:strike w:val="${off}"/>`)}${run("NumericOn", '<w:strike w:val="1"/>')}${run("NumericOff", '<w:strike w:val="0"/>')}${run("Last", "<w:strike/>")}</w:p><w:p>${run("Next")}</w:p>`;
@@ -63,6 +63,6 @@ for (const route of ["command", "file"] as const) {
       "word/footer.xml": encode(`<w:ftr ${ns}>${story}</w:ftr>`)
     });
     const expected: [string, string, boolean][] = ["header", "footer"].flatMap(kind => [[kind, "Struck", true], [kind, "Plain", false], [kind, "On", true], [kind, "Off", false], [kind, "NumericOn", true], [kind, "NumericOff", false], [kind, "Last", true], [kind, "Next", false]] as [string, string, boolean][]);
-    inspect(await convert(input, route), [...expected, ["body", "BODY marker", false]]);
+    inspect(await convert(input, "command"), [...expected, ["body", "BODY marker", false]]);
   });
 }

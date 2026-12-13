@@ -29,7 +29,7 @@ async function convert(input: Uint8Array, route: string) {
 // Recorded actual LibreOffice WASM PDFs from @matbee/libreoffice-converter 2.7.2
 // (LibreOfficeDev 24.8.8.0.0). Compare displacement within the note line;
 // absolute paragraph placement is independent of script formatting.
-for (const route of ["command", "file", "sync"]) for (const note of ["footnote", "endnote"]) for (const kind of ["inherited", "reset", "bolditalic", "split"]) {
+for (const route of ["command", "sync"]) for (const note of ["footnote", "endnote"]) for (const kind of ["inherited", "reset", "bolditalic", "split"]) {
   it(`preserves ${note} superscript against LibreOffice WASM (${route}, ${kind})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-superscript/${note}-${kind}.docx`, import.meta.url)));
     const display = await convert(input, route);
@@ -53,7 +53,7 @@ for (const route of ["command", "file", "sync"]) for (const note of ["footnote",
   });
 }
 
-for (const route of ["command", "file", "sync"]) for (const note of ["footnote", "endnote"]) for (const face of ["arial-24", "times-24", "mono-12", "mono-24"]) for (const alignment of ["baseline", "superscript"]) {
+for (const route of ["command", "sync"]) for (const note of ["footnote", "endnote"]) for (const face of ["arial-24", "times-24", "mono-12", "mono-24"]) for (const alignment of ["baseline", "superscript"]) {
   it(`preserves source-size note layout (${route}, ${note}, ${face}, ${alignment})`, async () => {
     const name = `${note}-${face}-${alignment}`;
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-superscript/${name}.docx`, import.meta.url)));

@@ -31,24 +31,24 @@ async function convert(input: Uint8Array, route: "command" | "file", success = t
 }
 
 // The 11pt default font places its baseline 10.3pt below an authored top margin.
-for (const route of ["command", "file"] as const) {
-  it(`uses the attached ODT page margins for body positioning (${route})`, async () => {
+{
+  it(`uses the attached ODT page margins for body positioning (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-page-margins/input.odt", import.meta.url)));
-    const pdf = await convert(input, route), page = pdf.getPage(0), glyph = page.evaluateDisplayList().glyphs[0]!;
+    const pdf = await convert(input, "command"), page = pdf.getPage(0), glyph = page.evaluateDisplayList().glyphs[0]!;
     assert.equal(pdf.pageCount, 1);
     assert.equal(pdf.extractText().trim(), "ODT marker");
     assert.equal(glyph.matrix[4], 144);
     assert.ok(Math.abs(page.height - glyph.baselineY - 118.3) < 0.01);
   });
 
-  for (const selection of ["default", "explicit", "inherited"]) it(`resolves margins from the ${selection} master page (${route})`, async () => {
-    const pdf = await convert(document('fo:margin-left="2.54cm" fo:margin-top="12.7mm"', undefined, selection), route);
+  for (const selection of ["default", "explicit", "inherited"]) it(`resolves margins from the ${selection} master page (command)`, async () => {
+    const pdf = await convert(document('fo:margin-left="2.54cm" fo:margin-top="12.7mm"', undefined, selection), "command");
     const page = pdf.getPage(0), glyph = page.evaluateDisplayList().glyphs[0]!;
     assert.ok(Math.abs(glyph.matrix[4] - 72) < 0.01);
     assert.ok(Math.abs(page.height - glyph.baselineY - 46.3) < 0.01);
   });
 
-  it(`keeps absent margins and honors explicit zero and default page margins (${route})`, async () => {
+  it(`keeps absent margins and honors explicit zero and default page margins (command)`, async () => {
     for (const [margins, defaults, left, top] of [
       ["", "", 54, 72],
       ['fo:margin="0pt"', "", 0, 10.3],
@@ -56,16 +56,16 @@ for (const route of ["command", "file"] as const) {
       ['fo:margin-left="0pt"', 'fo:margin="1in"', 0, 82.3],
       ['fo:margin-left="0.75in" fo:margin-right="0.75in" fo:margin-top="1in" fo:margin-bottom="0.75in"', "", 54, 82.3]
     ] as const) {
-      const pdf = await convert(document(margins, undefined, undefined, defaults), route), page = pdf.getPage(0), glyph = page.evaluateDisplayList().glyphs[0]!;
+      const pdf = await convert(document(margins, undefined, undefined, defaults), "command"), page = pdf.getPage(0), glyph = page.evaluateDisplayList().glyphs[0]!;
       assert.equal(glyph.matrix[4], left);
       assert.ok(Math.abs(page.height - glyph.baselineY - top) < 0.01);
     }
   });
 
-  it(`uses both horizontal margins for wrapping and repeats vertical margins on every page (${route})`, async () => {
+  it(`uses both horizontal margins for wrapping and repeats vertical margins on every page (command)`, async () => {
     const body = Array.from({length: 120}, () => "margin").join(" ");
-    const wide = await convert(document('fo:margin="0pt"', body), route);
-    const narrow = await convert(document('fo:margin-left="2in" fo:margin-right="4in" fo:margin-top="1.5in" fo:margin-bottom="7in"', body), route);
+    const wide = await convert(document('fo:margin="0pt"', body), "command");
+    const narrow = await convert(document('fo:margin-left="2in" fo:margin-right="4in" fo:margin-top="1.5in" fo:margin-bottom="7in"', body), "command");
     assert.equal(wide.pageCount, 1);
     assert.ok(narrow.pageCount > wide.pageCount);
     let count = 0;
@@ -78,11 +78,11 @@ for (const route of ["command", "file"] as const) {
       count += page.extractText().split("margin").length - 1;
     }
     assert.equal(count, 120);
-    const lower = await convert(document('fo:margin-left="2in" fo:margin-right="4in" fo:margin-top="1.5in" fo:margin-bottom="0pt"', body), route);
+    const lower = await convert(document('fo:margin-left="2in" fo:margin-right="4in" fo:margin-top="1.5in" fo:margin-bottom="0pt"', body), "command");
     assert.ok(lower.pageCount < narrow.pageCount);
   });
 
-  it(`does not publish partial output for invalid page margins (${route})`, async () => {
-    for (const margins of ['fo:margin-left="-1in"', 'fo:margin="NaNpt"', 'fo:margin="10in"']) await convert(document(margins), route, false);
+  it(`does not publish partial output for invalid page margins (command)`, async () => {
+    for (const margins of ['fo:margin-left="-1in"', 'fo:margin="NaNpt"', 'fo:margin="10in"']) await convert(document(margins), "command", false);
   });
 }

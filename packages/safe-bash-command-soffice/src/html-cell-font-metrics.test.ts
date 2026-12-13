@@ -24,12 +24,12 @@ async function convert(body: string, route: "command" | "file") {
 }
 const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) <= 0.051, `${actual} != ${expected}`);
 
-for (const route of ["command", "file"] as const) {
+{
   // Recorded @matbee/libreoffice-converter@2.7.2 WASM (LibreOfficeDev 24.8.8.0.0).
   // Relative baselines exclude independent table origin/padding differences.
   for (const [size, pitch] of [[8, 9.2], [12, 13.8], [24, 27.6]] as const) {
-    for (const middle of ["BB", ""]) test(`HTML cell Arial ${size}pt ${middle ? "ordinary" : "blank"} line advances (${route})`, async () => {
-      const {glyphs} = await convert(`<table><tr><td style="font-family:Arial;font-size:${size}pt"><p style="margin:0">AA<br>${middle}<br>CC</p></td></tr></table>`, route);
+    for (const middle of ["BB", ""]) test(`HTML cell Arial ${size}pt ${middle ? "ordinary" : "blank"} line advances (command)`, async () => {
+      const {glyphs} = await convert(`<table><tr><td style="font-family:Arial;font-size:${size}pt"><p style="margin:0">AA<br>${middle}<br>CC</p></td></tr></table>`, "command");
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), `AA${middle}CC`);
       assert.ok(glyphs.every(glyph => glyph.fontSize === size));
       if (middle) near(glyphs[0]!.baselineY - glyphs[2]!.baselineY, pitch);
@@ -37,8 +37,8 @@ for (const route of ["command", "file"] as const) {
     });
   }
 
-  test(`HTML cell combines mixed-family ascent/descent and resets after a large span (${route})`, async () => {
-    const {glyphs, paths} = await convert('<table border="1"><tr><td style="font-family:Arial;font-size:12pt"><p>A<span style="font-family:Courier New">g</span><br>B<span style="font-size:24pt">g</span><br>C<br>D</p></td></tr><tr><td>Next</td></tr></table>', route);
+  test(`HTML cell combines mixed-family ascent/descent and resets after a large span (command)`, async () => {
+    const {glyphs, paths} = await convert('<table border="1"><tr><td style="font-family:Arial;font-size:12pt"><p>A<span style="font-family:Courier New">g</span><br>B<span style="font-size:24pt">g</span><br>C<br>D</p></td></tr><tr><td>Next</td></tr></table>', "command");
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), 'AgBgCDNext');
     near(glyphs[0]!.baselineY, glyphs[1]!.baselineY);
     near(glyphs[2]!.baselineY, glyphs[3]!.baselineY);
@@ -52,8 +52,8 @@ for (const route of ["command", "file"] as const) {
     assert.ok(glyphs[6]!.baselineY < divider.y, "following row clears all text");
   });
 
-  for (const largeWord of ["Two", "Three"]) test(`HTML cell measures mixed fonts when ${largeWord} wraps (${route})`, async () => {
-    const {glyphs} = await convert(`<table width="144"><tr><td style="font-family:Arial;font-size:12pt"><p><span style="font-family:Courier New">One </span><span style="font-size:${largeWord === "Two" ? 24 : 12}pt">Two</span> <span style="font-size:${largeWord === "Three" ? 24 : 12}pt">Three</span></p></td></tr></table>`, route);
+  for (const largeWord of ["Two", "Three"]) test(`HTML cell measures mixed fonts when ${largeWord} wraps (command)`, async () => {
+    const {glyphs} = await convert(`<table width="144"><tr><td style="font-family:Arial;font-size:12pt"><p><span style="font-family:Courier New">One </span><span style="font-size:${largeWord === "Two" ? 24 : 12}pt">Two</span> <span style="font-size:${largeWord === "Three" ? 24 : 12}pt">Three</span></p></td></tr></table>`, "command");
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "One TwoThree");
     assert.ok(glyphs.slice(0, 7).every(glyph => glyph.baselineY === glyphs[0]!.baselineY));
     assert.ok(glyphs.slice(7).every(glyph => glyph.baselineY === glyphs[7]!.baselineY));
@@ -61,18 +61,18 @@ for (const route of ["command", "file"] as const) {
   });
 
   for (const [height, pitch] of [["2", 27.6], ["150%", 20.7], ["30pt", 30], ["5pt", 13.8]] as const)
-    test(`HTML cell preserves inherited line-height ${height} and paragraph separation (${route})`, async () => {
-      const {glyphs} = await convert(`<table style="line-height:${height}"><tr><td style="font-family:Arial;font-size:12pt"><p>A<br><br>B</p><p>C<br>D</p></td></tr></table>`, route);
+    test(`HTML cell preserves inherited line-height ${height} and paragraph separation (command)`, async () => {
+      const {glyphs} = await convert(`<table style="line-height:${height}"><tr><td style="font-family:Arial;font-size:12pt"><p>A<br><br>B</p><p>C<br>D</p></td></tr></table>`, "command");
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABCD");
       near(glyphs[0]!.baselineY - glyphs[1]!.baselineY, pitch * 2);
       near(glyphs[1]!.baselineY - glyphs[2]!.baselineY, pitch + 14.15);
       near(glyphs[2]!.baselineY - glyphs[3]!.baselineY, pitch);
     });
 
-  test(`HTML cell trailing blank lines retain their font around images and following paragraphs (${route})`, async () => {
+  test(`HTML cell trailing blank lines retain their font around images and following paragraphs (command)`, async () => {
     const png = Buffer.from(encodePng({width: 1, height: 1, data: Uint8Array.of(255, 0, 0, 255)})).toString("base64");
     const body = (breaks: string) => `<table><tr><td style="font-family:Courier New;font-size:24pt"><p>A${breaks}</p><img width="40" height="40" src="data:image/png;base64,${png}"><p>B</p></td><td>C</td></tr><tr><td>D</td></tr></table>`;
-    const plain = await convert(body(""), route), blank = await convert(body("<br><br>"), route);
+    const plain = await convert(body(""), "command"), blank = await convert(body("<br><br>"), "command");
     assert.equal(blank.glyphs.map(glyph => glyph.unicode).join(""), "ABCD");
     near(plain.glyphs[0]!.baselineY, blank.glyphs[0]!.baselineY);
     near(plain.images[0]!.matrix[5] - blank.images[0]!.matrix[5], 27.2 * 2);

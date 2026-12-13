@@ -125,11 +125,10 @@ for (const style of ["", "color:red", "text-decoration:none", "color:red;text-de
 
 // Recorded LibreOffice WASM 24.8.8 controls: absent href and name-only
 // anchors remain plain; a present empty href receives the hyperlink style.
-for (const route of ["command", "file"] as const)
 for (const attributes of ["", 'name="bookmark"']) {
-  test(`HTML anchors without href remain plain: ${attributes || "no attributes"} (${route})`, async () => {
-    const [plain] = await convert("Before Target After", route);
-    const [page] = await convert(`Before <a ${attributes}>Target</a> After`, route);
+  test(`HTML anchors without href remain plain: ${attributes || "no attributes"} (command)`, async () => {
+    const [plain] = await convert("Before Target After", "command");
+    const [page] = await convert(`Before <a ${attributes}>Target</a> After`, "command");
     assert.deepEqual(page!.glyphs, plain!.glyphs);
     assert.deepEqual(page!.paths, []);
     assert.deepEqual(page!.annotations, []);

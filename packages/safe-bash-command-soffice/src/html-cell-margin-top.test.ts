@@ -25,13 +25,13 @@ async function convert(html: string, route: "command" | "file") {
 // Recorded LibreOffice WASM (@matbee/libreoffice-converter 2.7.2): first
 // baseline 41 -> 61pt; paragraph pitch 13.8 -> 33.8pt. Fixed table insets
 // are outside this comparison. Inputs are unchanged from the recording.
-for (const route of ["command", "file"] as const) {
-  test(`HTML cell top margins match recorded baseline deltas (${route})`, async () => {
+{
+  test(`HTML cell top margins match recorded baseline deltas (command)`, async () => {
     const cases: {top: number; html: string; baselinePitch: number}[] = JSON.parse(
       await readFile(new URL("./fixtures/html-cell-margin-top.json", import.meta.url), "utf8"));
     const baselines: number[][] = [];
     for (const entry of cases) {
-      const glyphs = await convert(entry.html, route);
+      const glyphs = await convert(entry.html, "command");
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABC");
       const positions = glyphs.map(glyph => glyph.baselineY);
       for (let index = 1; index < positions.length; index++) {
@@ -42,12 +42,12 @@ for (const route of ["command", "file"] as const) {
     assert.ok(Math.abs(baselines[0]![0]! - baselines[1]![0]! - 20) < 0.01);
   });
 
-  test(`HTML cell combined margins match recorded WASM pitches (${route})`, async () => {
+  test(`HTML cell combined margins match recorded WASM pitches (command)`, async () => {
     let neighbor: number | undefined;
     let first: number | undefined;
     // Recorded paired controls: reversed and equal authored sides are additive.
     for (const [top, bottom, pitch] of [[0, 0, 13.8], [8, 20, 41.8], [20, 8, 41.8], [20, 30, 63.8], [30, 20, 63.8], [12, 12, 37.8]]) {
-      const glyphs = await convert(`<table><tr><td valign="top" style="font-family:Arial;font-size:12pt">${["A", "B", "C"].map(text => `<p style="margin-top:${top}pt;margin-bottom:${bottom}pt">${text}</p>`).join("")}</td><td valign="top" style="font-family:Arial;font-size:12pt">Neighbor</td></tr></table><p>After</p>`, route);
+      const glyphs = await convert(`<table><tr><td valign="top" style="font-family:Arial;font-size:12pt">${["A", "B", "C"].map(text => `<p style="margin-top:${top}pt;margin-bottom:${bottom}pt">${text}</p>`).join("")}</td><td valign="top" style="font-family:Arial;font-size:12pt">Neighbor</td></tr></table><p>After</p>`, "command");
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABCNeighborAfter");
       const y = glyphs.map(glyph => glyph.baselineY);
       first ??= y[0]!;
@@ -60,9 +60,9 @@ for (const route of ["command", "file"] as const) {
     }
   });
 
-  test(`HTML cell top margins add to bottom spacing and leave line pitch intact (${route})`, async () => {
+  test(`HTML cell top margins add to bottom spacing and leave line pitch intact (command)`, async () => {
     for (const bottom of [0, 8, 30]) {
-      const glyphs = await convert(`<table valign="top"><tr><td style="font-family:Arial;font-size:12pt"><p style="margin:0 0 ${bottom}pt">A<br>B</p><p style="margin:20pt 0 0">C<br>D</p><p style="margin:0">E</p></td><td style="font-family:Arial;font-size:12pt"><p style="margin:0">X</p><p style="margin:0">Y</p></td></tr></table>`, route);
+      const glyphs = await convert(`<table valign="top"><tr><td style="font-family:Arial;font-size:12pt"><p style="margin:0 0 ${bottom}pt">A<br>B</p><p style="margin:20pt 0 0">C<br>D</p><p style="margin:0">E</p></td><td style="font-family:Arial;font-size:12pt"><p style="margin:0">X</p><p style="margin:0">Y</p></td></tr></table>`, "command");
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABCDEXY");
       const y = glyphs.map(glyph => glyph.baselineY);
       for (const [left, right, pitch] of [[0, 1, 13.8], [1, 2, 13.8 + bottom + 20], [2, 3, 13.8], [3, 4, 13.8], [5, 6, 13.8]]) {

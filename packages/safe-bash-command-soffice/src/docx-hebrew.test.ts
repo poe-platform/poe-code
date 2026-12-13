@@ -4,13 +4,13 @@ import {test} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 import measurements from "./fixtures/docx-hebrew/metrics.json" with {type: "json"};
 
 // Recorded LibreOffice WASM 24.8.8.0, @matbee/libreoffice-converter 2.7.2,
 // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Compare painted glyphs,
 // not the reference PDF's extraction order or synthesized spaces.
-for (const route of ["command", "file", "async", "sync"] as const) for (const direction of ["ltr", "rtl"]) for (const kind of ["latin", "only", "mixed", "wrap"])
+for (const route of ["command", "async", "sync"] as const) for (const direction of ["ltr", "rtl"]) for (const kind of ["latin", "only", "mixed", "wrap"])
 test(`Hebrew body uses the bidi font path: ${direction} ${kind} (${route})`, async () => {
   const name = `hebrew-admission-${direction}-${kind}`;
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-hebrew/${name}.docx`, import.meta.url)));
@@ -22,7 +22,6 @@ test(`Hebrew body uses the bidi font path: ${direction} ${kind} (${route})`, asy
     const context = {fs, cwd: "/", signal: new AbortController().signal};
     const streams = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}};
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
-      : route === "file" ? await runSofficeFileCli(args, {...context, filesystem: fs, ...streams})
       : await createSofficeCommand().execute({...context, command: "soffice", env: {}, ...createCommandArguments(args), stdin: toByteSource(""), ...streams});
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);

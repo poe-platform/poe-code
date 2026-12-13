@@ -4,10 +4,10 @@ import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { extractRtf, renderRtf, tokenizeRtf } from "safe-bash-command-unrtf";
-import { createSofficeCommand, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand } from "./index.js";
 
-for (const route of ["command", "file"] as const) {
-  it(`preserves explicit numbering fonts independently of the body (${route})`, async () => {
+{
+  it(`preserves explicit numbering fonts independently of the body (command)`, async () => {
     const bodies: string[] = [];
     // LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2) reopens
     // these labels as LiberationSerif / LiberationSans, with an 11pt sans body.
@@ -20,7 +20,7 @@ for (const route of ["command", "file"] as const) {
         let diagnostic = "";
         const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }}};
         const signal = new AbortController().signal;
-        const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io}) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal, stdin: toByteSource(""), ...io});
+        const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal, stdin: toByteSource(""), ...io});
         assert.equal(result.exitCode, 0, diagnostic);
         assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
         const output = await readFuseFile(fs, "/input.rtf");

@@ -63,26 +63,26 @@ async function inspect(bytes: Uint8Array) {
   }
   return paragraphs;
 }
-for (const route of ["command", "file"] as const) {
+{
   for (const kind of ["header", "footer"]) for (const name of ["default", "left72", "left144", "inherited144"]) {
-    it(`preserves supplied ${kind} ${name} editable tab stops (${route})`, async () => {
+    it(`preserves supplied ${kind} ${name} editable tab stops (command)`, async () => {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-tabs/docx-rtf-${kind}-tab-stop-${name}.docx`, import.meta.url)));
       // Recorded converter 2.7.2 / LibreOffice WASM 24.8.8 reimport:
       // Left X90.1pt; Right X126.1 (default), 162.1 (72pt), 234.1 (144pt).
-      assert.deepEqual(await inspect(await convert(input, route)), [
+      assert.deepEqual(await inspect(await convert(input, "command")), [
         {story: kind, stops: name === "default" ? [] : [name === "left72" ? 1440 : 2880], text: "Left\tRight"},
         {story: "body", stops: [], text: "BODY marker"}
       ]);
     });
   }
-  it(`merges inherited stops, clears direct overrides and resets adjacent stories and body (${route})`, async () => {
+  it(`merges inherited stops, clears direct overrides and resets adjacent stories and body (command)`, async () => {
     const styles = `<w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:tabs>${tab(1441)}${tab(2883)}</w:tabs></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>`;
     const header = paragraph("First\tSecond\tThird", "", "Child")
       + paragraph("Reset\tDefault")
       + paragraph("Changed\tStop", tab(1441, "clear") + tab(2160), "Child")
       + paragraph("Cleared\tDefault", tab(1441, "clear") + tab(2883, "clear"), "Child");
     const footer = paragraph("Footer\tDefault") + paragraph("Footer\tOwn", tab(1800));
-    assert.deepEqual(await inspect(await convert(document(header, footer, styles), route)), [
+    assert.deepEqual(await inspect(await convert(document(header, footer, styles), "command")), [
       {story: "header", stops: [1441, 2883], text: "First\tSecond\tThird"},
       {story: "header", stops: [], text: "Reset\tDefault"},
       {story: "header", stops: [2160, 2883], text: "Changed\tStop"},
@@ -132,15 +132,15 @@ for (const [alignment, leader] of [["left", "none"], ["right", "none"], ["decima
   } finally {await backing.destroy();}
 });
 
-for (const route of ["command", "file"] as const) for (const kind of ["header", "footer"]) {
-  it(`retains the supplied decimal anchor in ${kind} (${route})`, async () => {
+for (const kind of ["header", "footer"]) {
+  it(`retains the supplied decimal anchor in ${kind} (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-tabs/docx-rtf-story-tabs-${kind}-decimal.docx`, import.meta.url)));
     // Recorded LibreOffice WASM reimport places the decimal at 90.1 + 144 = 234.1pt.
-    const paragraphs = await inspect(await convert(input, route));
+    const paragraphs = await inspect(await convert(input, "command"));
     assert.deepEqual(paragraphs.find(part => part.story === kind),
       {story: kind, stops: [2880], decimalStops: [2880], text: "Left\t123.45"});
   });
-  it(`keeps decimal tabs editable across inheritance, overrides and resets in ${kind} (${route})`, async () => {
+  it(`keeps decimal tabs editable across inheritance, overrides and resets in ${kind} (command)`, async () => {
     const styles = `<w:docDefaults><w:pPrDefault><w:pPr><w:tabs>${tab(2880, "decimal")}</w:tabs></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:tabs>${tab(2880, "left")}</w:tabs></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/><w:pPr><w:tabs>${tab(2880, "decimal")}</w:tabs></w:pPr></w:style>`;
     const story = paragraph("A\t123.45", tab(2880, "decimal"), "Base")
       + paragraph("B\t1.23456", "", "Child") + paragraph("C\t12345.6")
@@ -148,7 +148,7 @@ for (const route of ["command", "file"] as const) for (const kind of ["header", 
       + paragraph("E\tLeft", tab(2880), "Child")
       + paragraph("F\tDefault", tab(2880, "clear"), "Child")
       + paragraph("G\tDecimal\tLeft", tab(4320));
-    const paragraphs = (await inspect(await convert(document(kind === "header" ? story : "", kind === "footer" ? story : "", styles), route))).filter(part => part.story === kind);
+    const paragraphs = (await inspect(await convert(document(kind === "header" ? story : "", kind === "footer" ? story : "", styles), "command"))).filter(part => part.story === kind);
     assert.deepEqual(paragraphs, [
       ...["A\t123.45", "B\t1.23456", "C\t12345.6", "D\t123,45"].map(text => ({story: kind, stops: [2880], decimalStops: [2880], text})),
       {story: kind, stops: [2880], text: "E\tLeft"},
@@ -158,17 +158,17 @@ for (const route of ["command", "file"] as const) for (const kind of ["header", 
   });
 }
 
-for (const route of ["command", "file"] as const) for (const kind of ["header", "footer"] as const) {
-  it(`preserves supplied editable right tab in ${kind} (${route})`, async () => {
+for (const kind of ["header", "footer"] as const) {
+  it(`preserves supplied editable right tab in ${kind} (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-tabs/docx-rtf-story-tabs-${kind}-right.docx`, import.meta.url)));
     // Recorded LibreOffice WASM 24.8.8 RTF reimport: Right ends at 234.096pt;
     // editable DOCX retains w:val="right", w:pos="2880" (144pt from X90.1).
-    assert.deepEqual(await inspect(await convert(input, route)), [
+    assert.deepEqual(await inspect(await convert(input, "command")), [
       {story: kind, stops: [{position: 2880, alignment: "right"}], text: "Left\tRight"},
       {story: "body", stops: [], text: "BODY marker"}
     ]);
   });
-  it(`retains right anchors for changed text, inheritance, overrides and resets in ${kind} (${route})`, async () => {
+  it(`retains right anchors for changed text, inheritance, overrides and resets in ${kind} (command)`, async () => {
     const styles = `<w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:tabs>${tab(2880, "right")}${tab(4320)}</w:tabs></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>`;
     const story = paragraph("Left\tRight", tab(2880, "right"))
       + paragraph("Left\tLonger following text", "", "Child")
@@ -176,7 +176,7 @@ for (const route of ["command", "file"] as const) for (const kind of ["header", 
       + paragraph("Left\tDefault")
       + paragraph("Left\tCleared", tab(2880, "clear"), "Child")
       + paragraph("Left\tOverride", tab(2880), "Child");
-    const paragraphs = await inspect(await convert(document(kind === "header" ? story : "", kind === "footer" ? story : "", styles), route));
+    const paragraphs = await inspect(await convert(document(kind === "header" ? story : "", kind === "footer" ? story : "", styles), "command"));
     assert.deepEqual(paragraphs, [
       {story: kind, stops: [{position: 2880, alignment: "right"}], text: "Left\tRight"},
       {story: kind, stops: [{position: 2880, alignment: "right"}, 4320], text: "Left\tLonger following text"},
@@ -190,21 +190,21 @@ for (const route of ["command", "file"] as const) for (const kind of ["header", 
   });
 }
 
-for (const route of ["command", "file"] as const) for (const kind of ["header", "footer"]) {
-  it(`preserves supplied editable dotted leaders in ${kind} (${route})`, async () => {
+for (const kind of ["header", "footer"]) {
+  it(`preserves supplied editable dotted leaders in ${kind} (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-tabs/docx-rtf-story-tabs-${kind}-dots.docx`, import.meta.url)));
     // Recorded LibreOffice WASM uses tldot/tx2880: Right X234.1pt, 37 generated dots.
-    assert.deepEqual((await inspect(await convert(input, route))).find(part => part.story === kind),
+    assert.deepEqual((await inspect(await convert(input, "command"))).find(part => part.story === kind),
       {story: kind, stops: [2880], dottedStops: [2880], text: "Left\tRight"});
   });
-  it(`resolves dotted leader inheritance, resets and edited stops in ${kind} (${route})`, async () => {
+  it(`resolves dotted leader inheritance, resets and edited stops in ${kind} (command)`, async () => {
     const styles = `<w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:tabs>${tab(2880, "left", "dot")}</w:tabs></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>`;
     const story = paragraph("Left\tRight", "", "Child")
       + paragraph("Reset\tRight", tab(2880), "Child")
       + paragraph("Adjacent\tDefault")
       + paragraph("Longer text\tMoved", tab(2880, "clear") + tab(3600, "left", "dot"), "Child")
       + paragraph("Dots\tPlain\tEnd", tab(2880, "left", "dot") + tab(4320));
-    const parts = await inspect(await convert(document(kind === "header" ? story : "", kind === "footer" ? story : "", styles), route));
+    const parts = await inspect(await convert(document(kind === "header" ? story : "", kind === "footer" ? story : "", styles), "command"));
     assert.deepEqual(parts.filter(part => part.story === kind), [
       {story: kind, stops: [2880], dottedStops: [2880], text: "Left\tRight"},
       {story: kind, stops: [2880], text: "Reset\tRight"},
@@ -216,17 +216,17 @@ for (const route of ["command", "file"] as const) for (const kind of ["header", 
   });
 }
 
-for (const route of ["command", "file"] as const) for (const kind of ["header", "footer"]) for (const leader of ["underscore", "heavy"]) {
-  it(`preserves supplied editable ${leader} leaders in ${kind} (${route})`, async () => {
+for (const kind of ["header", "footer"]) for (const leader of ["underscore", "heavy"]) {
+  it(`preserves supplied editable ${leader} leaders in ${kind} (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-tabs/rtf-tab-leader-next-${kind}-${leader}.docx`, import.meta.url)));
     // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2: both leaders use
     // tlul/tx2880, regenerating 19 underscores with Right anchored at X234.1pt.
-    assert.deepEqual(await inspect(await convert(input, route)), [
+    assert.deepEqual(await inspect(await convert(input, "command")), [
       {story: kind, stops: [2880], underlineStops: [2880], text: "Left\tRight"},
       {story: "body", stops: [], text: "BODY marker"}
     ]);
   });
-  it(`resolves ${leader} inheritance, none resets and edited stops in ${kind} (${route})`, async () => {
+  it(`resolves ${leader} inheritance, none resets and edited stops in ${kind} (command)`, async () => {
     const styles = `<w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:tabs>${tab(2880, "left", leader)}</w:tabs></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>`;
     const story = paragraph("Left\tRight", "", "Child")
       + paragraph("Reset\tRight", tab(2880), "Child")
@@ -234,7 +234,7 @@ for (const route of ["command", "file"] as const) for (const kind of ["header", 
       + paragraph("Longer text\tMoved", tab(2880, "clear") + tab(4320, "left", leader), "Child")
       + paragraph("Underline\tDots\tPlain\tEnd", tab(2880, "left", leader) + tab(4320, "left", "dot") + tab(5760))
       + paragraph("Left\tRight", tab(2880, "right", leader));
-    const parts = await inspect(await convert(document(kind === "header" ? story : "", kind === "footer" ? story : "", styles), route));
+    const parts = await inspect(await convert(document(kind === "header" ? story : "", kind === "footer" ? story : "", styles), "command"));
     assert.deepEqual(parts.filter(part => part.story === kind), [
       {story: kind, stops: [2880], underlineStops: [2880], text: "Left\tRight"},
       {story: kind, stops: [2880], text: "Reset\tRight"},

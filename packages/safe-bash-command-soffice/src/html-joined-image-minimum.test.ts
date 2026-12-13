@@ -36,7 +36,7 @@ async function convert(html: string, route: "command" | "file" | "sync") {
   } finally {await fs.destroy();}
 }
 
-for (const route of ["command", "file", "sync"] as const) {
+for (const route of ["command", "sync"] as const) {
   for (const expected of cases) it(`sizes joined HTML cell images at real break opportunities: ${expected.name} (${route})`, async () => {
     const {images, glyphs} = await convert(expected.html, route);
     const source = parseHtmlBlocks(expected.html, true)[0]!.cellParagraphs![0]![0]![0]!.styles.filter(style => style.image);

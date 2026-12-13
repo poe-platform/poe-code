@@ -62,13 +62,12 @@ for (const kind of ["cut", "section"]) it(`matches the recorded miter contour fo
   assert.equal(distant, 0, "blue contour differs beyond 0.75pt");
 });
 
-for (const route of ["command", "file"] as const)
 for (const sweep of [40, 80, 240])
-it(`uses a geometric chord miter threshold at ${sweep} degrees (${route})`, async () => {
+it(`uses a geometric chord miter threshold at ${sweep} degrees (command)`, async () => {
   let geometry: unknown;
   for (const width of [4, 12]) {
     const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:style="style" xmlns:draw="draw" xmlns:svg="svg"><office:automatic-styles><style:style style:name="Miter" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#ff0000" draw:stroke="solid" svg:stroke-color="#0000ff" svg:stroke-width="${width}pt" draw:stroke-linejoin="miter"/></style:style><style:style style:name="Following" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#00ff00" draw:stroke="solid" svg:stroke-color="#000000" svg:stroke-width="2pt" draw:stroke-linejoin="round"/></style:style></office:automatic-styles><office:body><office:presentation><draw:page><draw:ellipse draw:style-name="Miter" draw:kind="cut" draw:start-angle="0" draw:end-angle="${sweep}" svg:x="72pt" svg:y="72pt" svg:width="144pt" svg:height="144pt"/><draw:rect draw:style-name="Following" svg:x="300pt" svg:y="72pt" svg:width="40pt" svg:height="40pt"/></draw:page></office:presentation></office:body></office:document-content>`)});
-    const page = (await convert(input, route)).getPage(0);
+    const page = (await convert(input, "command")).getPage(0);
     const paths = page.evaluateDisplayList().paths;
     assert.equal(paths.length, 2);
     const [chord, following] = paths;

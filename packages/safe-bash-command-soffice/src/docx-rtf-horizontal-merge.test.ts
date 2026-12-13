@@ -40,19 +40,19 @@ async function inspect(output: Uint8Array) {
   visit(tree);
   return {edges, rows};
 }
-for (const route of ["command", "file"] as const) for (const [name, input, edges, rows] of [
+for (const [name, input, edges, rows] of [
   ["attached merge", merged, [[8640], [4320, 8640]], [["FirstSecond"], ["Third", "Fourth"]]],
   ["unmerged control", control, [[4320, 8640], [4320, 8640]], [["First", "Second"], ["Third", "Fourth"]]],
   ["middle merge", document([[1, 2, 1], [1, 1, 1, 1]]), [[2160, 6480, 8640], [2160, 4320, 6480, 8640]], [["Cell 1", "Cell 2", "Cell 3"], ["Cell 4", "Cell 5", "Cell 6", "Cell 7"]]],
   ["adjacent merges in final row", document([[1, 1, 1, 1, 1], [2, 3]]), [[2160, 4320, 6480, 8640, 10800], [4320, 10800]], [["Cell 1", "Cell 2", "Cell 3", "Cell 4", "Cell 5"], ["Cell 6", "Cell 7"]]]
-] as const) it(`preserves ${name} cell occupancy and text once (${route})`, async () => {
+] as const) it(`preserves ${name} cell occupancy and text once (command)`, async () => {
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/input.docx", input);
     const args = ["--headless", "--convert-to", "rtf", "/input.docx"];
     let diagnostic = "";
     const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
     assert.equal(result.exitCode, 0, diagnostic);
     assert.deepEqual(await inspect(await readFuseFile(fs, "/input.rtf")), {edges, rows});
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);

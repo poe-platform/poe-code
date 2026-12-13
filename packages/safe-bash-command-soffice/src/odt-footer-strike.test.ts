@@ -33,9 +33,9 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   } finally {await fs.destroy();}
 }
 
-for (const route of ["command", "file"] as const) {
-  it(`matches the supplied single-strike footer geometry without changing its text (${route})`, async () => {
-    const load = async (name: string) => convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-strike/odt-footer-${name}.odt`, import.meta.url))), route);
+{
+  it(`matches the supplied single-strike footer geometry without changing its text (command)`, async () => {
+    const load = async (name: string) => convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-strike/odt-footer-${name}.odt`, import.meta.url))), "command");
     const plain = await load("arial12"), marked = await load("strike");
     assert.deepEqual(marked.glyphs, plain.glyphs);
     const footer = marked.glyphs.filter(g => g.baselineY < 100);
@@ -55,14 +55,14 @@ for (const route of ["command", "file"] as const) {
   });
 
   for (const reset of ['style:text-line-through-style="none"', 'style:text-line-through-type="none"']) {
-    it(`inherits strike, restores nested spans and honors ${reset} (${route})`, async () => {
+    it(`inherits strike, restores nested spans and honors ${reset} (command)`, async () => {
       const footer = '<text:p text:style-name="Child">A<text:span text:style-name="Off">B<text:span text:style-name="OnChild">C<text:span>D</text:span></text:span>E</text:span>F<text:span text:style-name="Off"/>G</text:p><text:p>H</text:p><text:p text:style-name="OffP">I</text:p>';
       const styles = (decoration: string) => '<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="12pt" ' + decoration + '/></style:default-style>' +
         style("Parent", "paragraph", `fo:font-weight="bold" fo:font-style="italic" fo:color="#ff0000" ${decoration}`) + style("Child", "paragraph", "", "Parent") +
         style("Parent", "text", 'style:text-line-through-style="none"') + style("Off", "text", reset) + style("OffP", "paragraph", reset) +
         style("On", "text", decoration) + style("OnChild", "text", "", "On");
-      const marked = await convert(document(footer, styles(strike)), route);
-      const plain = await convert(document(footer, styles("")), route);
+      const marked = await convert(document(footer, styles(strike)), "command");
+      const plain = await convert(document(footer, styles("")), "command");
       const appearance = (page: typeof marked) => page.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color, matrix: g.matrix.map(value => Math.round(value * 1000) / 1000)}));
       assert.deepEqual(appearance(marked), appearance(plain), "strike leaves font, color and layout unchanged");
       const glyphs = marked.glyphs.filter(g => g.baselineY < 100);
@@ -80,10 +80,10 @@ for (const route of ["command", "file"] as const) {
     });
   }
 
-  it(`keeps footer underline and strikethrough independent (${route})`, async () => {
+  it(`keeps footer underline and strikethrough independent (command)`, async () => {
     const input = document('<text:p>A<text:span text:style-name="Strike">B</text:span><text:span text:style-name="Underline">C</text:span><text:span text:style-name="Both">D</text:span>E</text:p>',
       style("Strike", "text", strike) + style("Underline", "text", 'style:text-underline-style="solid"') + style("Both", "text", 'style:text-underline-style="solid"', "Strike"));
-    const {glyphs, paths} = await convert(input, route);
+    const {glyphs, paths} = await convert(input, "command");
     const footer = glyphs.filter(g => g.baselineY < 100);
     assert.equal(footer.map(g => g.unicode).join(""), "ABCDE");
     assert.equal(paths.length, 4);

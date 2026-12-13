@@ -4,13 +4,13 @@ import {it} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
+import { createSofficeCommand, runSofficeCli, runSofficeCliSync } from "./index.js";
 import measurements from "./fixtures/docx-story-subscript/source-bounds-wasm.json" with {type: "json"};
 
 // Actual LibreOffice WASM 24.8.8 PDFs, converter 2.7.2, core
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Zero-spacing controls
 // isolate the source-size layout bounds from paragraph spacing.
-for (const route of ["command", "file", "sync", "bytes"] as const)
+for (const route of ["command", "sync", "bytes"] as const)
 for (const expected of measurements)
 it(`retains ${expected.name} bounds (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-subscript/${expected.name}.docx`, import.meta.url)));
@@ -21,7 +21,6 @@ it(`retains ${expected.name} bounds (${route})`, async () => {
     let stderr = "";
     const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}};
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "bytes" ? await runSofficeCli(args, files)
-      : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
       : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), ...io});
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);

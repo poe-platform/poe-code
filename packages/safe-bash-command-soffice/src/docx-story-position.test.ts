@@ -36,8 +36,8 @@ function close(actual: number, expected: number, label: string, tolerance = 0.00
 // Recorded LibreOffice WASM 24.8.8.0 (@matbee/libreoffice-converter 2.7.2,
 // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1); no runtime oracle.
 // Original document/story/style parts are retained; unused Office metadata is omitted.
-// Command and sync cover both renderers; file and async retain signed/zero-position wrapper controls.
-for (const route of ["command", "file", "async", "sync"] as const)
+// Command and sync cover both renderers; async retains signed/zero-position wrapper controls.
+for (const route of ["command", "async", "sync"] as const)
 for (const sample of [...measurements, ...footerMeasurements].filter(sample => route === "command" || route === "sync" || [
   "position-context-next-header-arial-12--6",
   "position-context-next-footer-arial-24-6",
@@ -59,7 +59,7 @@ it(`DOCX story position matches ${sample.name} (${route})`, async () => {
 
 // Reduced top margins expose the header's occupied lower edge. The recorded
 // body baselines cover both the following paragraph and subsequent content.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 for (const sample of route === "command" ? headerMeasurements : headerMeasurements.filter(sample => sample.name.startsWith("position-header-zero-header-arial-24-")))
 it(`reserves full header position bounds for ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-position/${sample.name}.docx`, import.meta.url)));
@@ -93,7 +93,7 @@ function storyInput(kind: string, position: number | undefined, table = false, s
     "word/story.xml": `<w:${tag} xmlns:w="${w}">${story}</w:${tag}>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
 }
-for (const route of ["command", "file", "async", "sync"] as const) for (const kind of ["header", "footer"]) {
+for (const route of ["command", "async", "sync"] as const) for (const kind of ["header", "footer"]) {
   for (const table of [false, true]) for (const position of [-6, 6])
   it(`reserves shifted ${kind} extents before the next ${table ? "row" : "paragraph"} (${route}, ${position})`, async () => {
     const glyphs = await convert(storyInput(kind, position, table), route);

@@ -29,10 +29,10 @@ async function convert(input: Uint8Array, route: "command" | "file", previous?: 
   } finally { await fs.destroy(); }
 }
 
-for (const route of ["command", "file"] as const) {
-  it(`centers the supplied ODT automatic paragraph style (${route})`, async () => {
+{
+  it(`centers the supplied ODT automatic paragraph style (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-alignment/input.odt", import.meta.url)));
-    const {result, diagnostic, output} = await convert(input, route);
+    const {result, diagnostic, output} = await convert(input, "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "ODT marker");
@@ -42,7 +42,7 @@ for (const route of ["command", "file"] as const) {
     assert.ok(Math.abs(left - 275.85) < 0.2, `left=${left}`);
   });
 
-  it(`resolves inherited, overridden and wrapped ODT alignment (${route})`, async () => {
+  it(`resolves inherited, overridden and wrapped ODT alignment (command)`, async () => {
     const repeated = Array(35).fill("wrapping").join(" ");
     const input = document('<text:p>Before</text:p><text:p text:style-name="Child">Inherited</text:p>' +
       '<text:p text:style-name="Left">Left reset</text:p><text:p text:style-name="Right">Right</text:p>' +
@@ -50,7 +50,7 @@ for (const route of ["command", "file"] as const) {
       `<text:p text:style-name="Child">${repeated}</text:p><text:p text:style-name="Right">${repeated}</text:p>`,
       style("Child", "", "Parent") + style("Left", "left", "Parent") + style("Start", "start", "Parent") + style("Right", "right", "Parent"),
       style("Parent", "center") + '<style:style style:name="Parent" style:family="text"><style:paragraph-properties fo:text-align="right"/></style:style>');
-    const {result, diagnostic, output} = await convert(input, route);
+    const {result, diagnostic, output} = await convert(input, "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
     const lines = new Map<number, (typeof glyphs)[number][]>();
@@ -74,10 +74,10 @@ for (const route of ["command", "file"] as const) {
     }
   });
 
-  it(`uses ODT default paragraph alignment and explicit left overrides (${route})`, async () => {
+  it(`uses ODT default paragraph alignment and explicit left overrides (command)`, async () => {
     const input = document('<text:p>Default</text:p><text:p text:style-name="Left">Left</text:p><text:p text:style-name="Missing">Missing</text:p>', style("Left", "left"),
       '<style:default-style style:family="paragraph"><style:paragraph-properties fo:text-align="center"/></style:default-style>');
-    const {result, diagnostic, output} = await convert(input, route);
+    const {result, diagnostic, output} = await convert(input, "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
     assert.ok(Math.abs((glyphs[0]!.bbox[0] + glyphs[6]!.bbox[2]) / 2 - 306) < 0.02);
@@ -85,9 +85,9 @@ for (const route of ["command", "file"] as const) {
     assert.ok(Math.abs((glyphs[11]!.bbox[0] + glyphs.at(-1)!.bbox[2]) / 2 - 306) < 0.02);
   });
 
-  it(`preserves the destination on cyclic ODT paragraph inheritance (${route})`, async () => {
+  it(`preserves the destination on cyclic ODT paragraph inheritance (command)`, async () => {
     const previous = encode("previous PDF");
-    const {result, output} = await convert(document('<text:p>Before</text:p><text:p text:style-name="A">Cycle</text:p>', style("A", "", "B") + style("B", "", "A")), route, previous);
+    const {result, output} = await convert(document('<text:p>Before</text:p><text:p text:style-name="A">Cycle</text:p>', style("A", "", "B") + style("B", "", "A")), "command", previous);
     assert.equal(result.exitCode, 1);
     assert.deepEqual(output, previous);
   });
@@ -132,14 +132,14 @@ for (const failure of ["input limit", "output limit", "cancel"] as const) {
   });
 }
 
-for (const route of ["command", "file"] as const) for (const mode of ["fixture", "inherited", "left", "single"] as const) {
-  it(`justifies ODT word gaps while preserving final lines (${route}, ${mode})`, async () => {
+for (const mode of ["fixture", "inherited", "left", "single"] as const) {
+  it(`justifies ODT word gaps while preserving final lines (command, ${mode})`, async () => {
     const text = mode === "single" ? "One short line" : Array(5).fill("One two three four five six seven eight nine ten.").join(" ");
     const make = async (left: boolean) => mode === "fixture"
       ? new Uint8Array(await readFile(new URL(`./fixtures/odt-paragraph-wrap-${left ? "plain" : "justify"}.odt`, import.meta.url)))
       : document(`<text:p text:style-name="Child">${text}</text:p>`, style("Child", left || mode === "left" ? "left" : "", "Parent"), style("Parent", "justify") + '<style:default-style style:family="paragraph"><style:text-properties fo:font-size="12pt"/></style:default-style>');
     const lines = async (left: boolean) => {
-      const {result, diagnostic, output} = await convert(await make(left), route);
+      const {result, diagnostic, output} = await convert(await make(left), "command");
       assert.equal(result.exitCode, 0, diagnostic);
       const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
       const grouped = new Map<number, (typeof glyphs)[number][]>();

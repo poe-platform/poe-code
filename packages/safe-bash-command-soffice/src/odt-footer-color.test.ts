@@ -32,23 +32,23 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   } finally { await fs.destroy(); }
 }
 
-for (const route of ["command", "file"] as const) {
+{
   for (const [name, color] of [["red", [255, 0, 0]], ["arial12", [0, 0, 0]]] as const) {
-    it(`preserves the supplied ${name} footer paint (${route})`, async () => {
+    it(`preserves the supplied ${name} footer paint (command)`, async () => {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-color/odt-footer-${name}.odt`, import.meta.url)));
-      const {footer, body} = await convert(input, route);
+      const {footer, body} = await convert(input, "command");
       assert.equal(footer.map(g => g.unicode).join(""), "FOOTER marker");
       assert.deepEqual(footer.map(g => [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255))), footer.map(() => color));
       assert.ok(body.every(g => g.color.r === 0 && g.color.g === 0 && g.color.b === 0));
     });
   }
 
-  it(`inherits paragraph and default colors and restores nested footer paint (${route})`, async () => {
+  it(`inherits paragraph and default colors and restores nested footer paint (command)`, async () => {
     const input = document('<text:p text:style-name="Child">Red<text:span text:style-name="BlueChild">Blue<text:span text:style-name="Black">Black</text:span><text:span><![CDATA[Nested]]></text:span><text:s/>Space<text:tab/>Tab</text:span>Red</text:p><text:p>Default</text:p><text:p text:style-name="Missing">Missing</text:p>',
       '<style:default-style style:family="paragraph"><style:text-properties fo:color="#00ff00"/></style:default-style>' +
       style("Parent", "paragraph", 'fo:color="#ff0000"') + style("Parent", "text", 'fo:color="#ffffff"') + style("Blue", "text", 'fo:color="#0000ff"'),
       style("Child", "paragraph", "", "Parent") + style("BlueChild", "text", "", "Blue") + style("Black", "text", 'fo:color="#000000"'));
-    const {footer} = await convert(input, route);
+    const {footer} = await convert(input, "command");
     const expected = [["Red", [255, 0, 0]], ["Blue", [0, 0, 255]], ["Black", [0, 0, 0]], ["Nested Space Tab", [0, 0, 255]], ["Red", [255, 0, 0]], ["DefaultMissing", [0, 255, 0]]] as const;
     assert.deepEqual(footer.map(g => [g.unicode, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255))]), expected.flatMap(([text, color]) => Array.from(text, c => [c, color])));
   });

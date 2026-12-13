@@ -29,11 +29,11 @@ async function convert(input: Uint8Array, route: "command" | "file") {
 // Recorded LibreOffice WASM 24.8.8.0.0, @matbee/libreoffice-converter 2.7.2:
 // all five object kinds retain omitted/always/screen and omit none/printer.
 // Text-frame default backgrounds differ independently; compare their text here.
-for (const route of ["command", "file"] as const) {
+{
   for (const kind of ["rectangle", "ellipse", "line", "frame", "image"])
   for (const display of ["omitted", "always", "none", "screen", "printer"])
-  it(`matches recorded ODP ${kind} display=${display} (${route})`, async () => {
-    const pdf = await convert(await fixture(`${kind}-${display}`), route);
+  it(`matches recorded ODP ${kind} display=${display} (command)`, async () => {
+    const pdf = await convert(await fixture(`${kind}-${display}`), "command");
     const visible = display !== "none" && display !== "printer";
     assert.deepEqual(pdf.extractPages().map(page => [page.width, page.height]), [[720, 540]]);
     assert.deepEqual(pdf.extractText().split("\n").filter(Boolean), kind === "frame"
@@ -46,7 +46,7 @@ for (const route of ["command", "file"] as const) {
     if (visible && kind === "line") assert.deepEqual(drawing.paths[0]!.strokeColor, {r: 0, g: 0, b: 1});
   });
 
-  it(`preserves mixed siblings, transforms, opacity and empty slides (${route})`, async () => {
+  it(`preserves mixed siblings, transforms, opacity and empty slides (command)`, async () => {
     const entries = readZipArchiveEntries(await fixture("image-omitted"));
     const shapes = ["rect", "ellipse", "line", "frame", "image"];
     const displays = ["none", "screen", "printer", "always", "omitted"];
@@ -76,7 +76,7 @@ for (const route of ["command", "file"] as const) {
         </office:document-content>`));
       return createStoredZipArchive(Object.fromEntries(entries));
     };
-    const pdf = await convert(deck(true), route), control = await convert(deck(false), route);
+    const pdf = await convert(deck(true), "command"), control = await convert(deck(false), "command");
     assert.deepEqual(pdf.extractPages().map(page => [page.width, page.height]), [[720, 540], [720, 540]]);
     assert.deepEqual(pdf.extractText().split("\n").filter(Boolean), ["Text 1", "Text 3", "Text 4"]);
     for (let page = 0; page < 2; page++)

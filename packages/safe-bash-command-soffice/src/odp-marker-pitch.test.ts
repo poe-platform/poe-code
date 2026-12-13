@@ -24,10 +24,10 @@ async function convert(input: Uint8Array, route: "command" | "file") {
 }
 
 // Baselines recorded from LibreOffice WASM 24.8.8.0.0 (converter 2.7.2).
-for (const route of ["command", "file"] as const) {
+{
   for (const size of [8, 18]) {
-    it(`keeps ${size}pt body baselines independent of marker size (${route})`, async () => {
-      const fixture = async (name: string) => convert(new Uint8Array(await readFile(new URL(`./fixtures/odp-marker-pitch/odp-marker-pitch-${name}.odp`, import.meta.url))), route);
+    it(`keeps ${size}pt body baselines independent of marker size (command)`, async () => {
+      const fixture = async (name: string) => convert(new Uint8Array(await readFile(new URL(`./fixtures/odp-marker-pitch/odp-marker-pitch-${name}.odp`, import.meta.url))), "command");
       const plain = await fixture(`plain-${size}`);
       const body = (glyphs: typeof plain) => glyphs.filter(glyph => glyph.unicode === "A" || glyph.unicode === "B");
       const expected = size === 8 ? [82.857, 91.871] : [91.871, 112.025];

@@ -27,12 +27,12 @@ async function convert(body: string, route: "command" | "file") {
   } finally {await fs.destroy();}
 }
 
-for (const route of ["command", "file"] as const) {
+{
   for (const [family, size, gap, pitch] of [["Arial", 12, 25.45, 13.8], ["Courier New", 24, 34.2, 27.2]] as const)
     for (const height of [40, 80]) for (const wrapped of [false, true])
-      test(`HTML cell image paragraph spacing: ${family} ${size}pt, ${height}px, wrapped=${wrapped} (${route})`, async () => {
+      test(`HTML cell image paragraph spacing: ${family} ${size}pt, ${height}px, wrapped=${wrapped} (command)`, async () => {
         const image = picture(height), content = wrapped ? `<p>${image}</p>` : image;
-        const display = await convert(`<table><tr><td style="font-family:${family};font-size:${size}pt"><p>A<br><br>C</p>${content}<p>B<br><br>D</p></td></tr><tr><td>E</td></tr></table>`, route);
+        const display = await convert(`<table><tr><td style="font-family:${family};font-size:${size}pt"><p>A<br><br>C</p>${content}<p>B<br><br>D</p></td></tr><tr><td>E</td></tr></table>`, "command");
         assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "ACBDE");
         assert.equal(display.images.length, 1);
         const rendered = display.images[0]!;
@@ -48,8 +48,8 @@ for (const route of ["command", "file"] as const) {
         assert.ok(e!.baselineY < d!.baselineY);
       });
 
-  test(`HTML cell image spacing accumulates once across repeated images (${route})`, async () => {
-    const display = await convert(`<table><tr><td style="font-family:Arial;font-size:12pt"><p>A</p>${picture(40)}${picture(80)}<p>B</p><p>${picture(40)}</p><p>C</p></td></tr></table>`, route);
+  test(`HTML cell image spacing accumulates once across repeated images (command)`, async () => {
+    const display = await convert(`<table><tr><td style="font-family:Arial;font-size:12pt"><p>A</p>${picture(40)}${picture(80)}<p>B</p><p>${picture(40)}</p><p>C</p></td></tr></table>`, "command");
     assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "ABC");
     assert.equal(display.images.length, 3);
     const [first, second, third] = display.images;
@@ -60,11 +60,11 @@ for (const route of ["command", "file"] as const) {
   });
 
   for (const shape of ["bare", "paragraph", "wide", "break", "narrow", "space", "unequal"] as const)
-    test(`HTML image-only cell keeps inline grouping: ${shape} (${route})`, async () => {
+    test(`HTML image-only cell keeps inline grouping: ${shape} (command)`, async () => {
       const pictures = picture(shape === "unequal" ? 20 : 40) + (shape === "break" ? "<br>" : shape === "space" ? " " : "") + picture(40);
       const content = shape === "paragraph" ? `<p>${pictures}</p>` : pictures;
       const width = shape === "wide" ? ' width="300"' : shape === "narrow" ? ' width="60"' : "";
-      const display = await convert(`<table border="0" cellpadding="0"${width} style="font-family:Arial;font-size:12pt"><tr><td>${content}</td><td>Z</td></tr></table>`, route);
+      const display = await convert(`<table border="0" cellpadding="0"${width} style="font-family:Arial;font-size:12pt"><tr><td>${content}</td><td>Z</td></tr></table>`, "command");
       assert.equal(display.images.length, 2);
       assert.equal(display.glyphs.map(glyph => glyph.unicode).join("").trim(), "Z");
       const [first, second] = display.images;
@@ -88,10 +88,10 @@ for (const route of ["command", "file"] as const) {
 
   for (const [shape, bottom] of [["bare", 0], ["default", 14.15], ["zero", 0], ["eight", 8], ["twenty", 20], ["shorthand", 0]] as const)
     for (const inner of [false, true])
-      test(`HTML single-image paragraph lower spacing: ${shape}, inner=${inner} (${route})`, async () => {
+      test(`HTML single-image paragraph lower spacing: ${shape}, inner=${inner} (command)`, async () => {
         const style = shape === "default" ? "" : shape === "shorthand" ? "margin:0" : `margin-bottom:${bottom}pt`;
         const image = picture(30), content = shape === "bare" ? image : `<p style="${style}">${image}</p>`;
-        const display = await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr><td>${content}${inner ? '<p style="margin:0pt">Inner</p>' : ""}</td><td>Z</td></tr></table><p style="margin:0pt">Following</p></div>`, route);
+        const display = await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr><td>${content}${inner ? '<p style="margin:0pt">Inner</p>' : ""}</td><td>Z</td></tr></table><p style="margin:0pt">Following</p></div>`, "command");
         assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), inner ? "InnerZFollowing" : "ZFollowing");
         assert.equal(display.images.length, 1);
         const rendered = display.images[0]!;
@@ -107,16 +107,16 @@ for (const route of ["command", "file"] as const) {
         if (inner) near(792 - display.glyphs[0]!.baselineY, 62.1 + gap);
       });
 
-  test(`HTML final image paragraph spacing accumulates per row (${route})`, async () => {
-    const display = await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr><td><p>${picture(30)}</p></td></tr><tr><td><p>${picture(30)}</p></td></tr></table><p style="margin:0pt">Following</p></div>`, route);
+  test(`HTML final image paragraph spacing accumulates per row (command)`, async () => {
+    const display = await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr><td><p>${picture(30)}</p></td></tr><tr><td><p>${picture(30)}</p></td></tr></table><p style="margin:0pt">Following</p></div>`, "command");
     assert.equal(display.images.length, 2);
     near(display.images[0]!.matrix[5] - display.images[1]!.matrix[5], 22.5 + 14.15);
     near(792 - display.glyphs[0]!.baselineY, 76.25 + 22.5 + 14.15);
   });
 
-  test(`HTML final image paragraph spacing respects the neighboring cell maximum (${route})`, async () => {
+  test(`HTML final image paragraph spacing respects the neighboring cell maximum (command)`, async () => {
     const displays = [];
-    for (const style of ["margin-bottom:0pt", ""]) displays.push(await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr valign="top"><td><p style="${style}">${picture(30)}</p></td><td><p style="margin:0pt">A<br>B<br>C<br>D</p></td></tr></table><p style="margin:0pt">Following</p></div>`, route));
+    for (const style of ["margin-bottom:0pt", ""]) displays.push(await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr valign="top"><td><p style="${style}">${picture(30)}</p></td><td><p style="margin:0pt">A<br>B<br>C<br>D</p></td></tr></table><p style="margin:0pt">Following</p></div>`, "command"));
     for (const display of displays) {
       assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "ABCDFollowing");
       near(792 - display.glyphs[4]!.baselineY, 94.8);
@@ -124,8 +124,8 @@ for (const route of ["command", "file"] as const) {
     near(displays[0]!.images[0]!.matrix[5], displays[1]!.images[0]!.matrix[5]);
   });
 
-  test(`HTML body image retains its recorded baseline (${route})`, async () => {
-    const display = await convert(`<div style="font-family:Arial;font-size:12pt"><p>A</p>${picture(40)}<p>B</p></div>`, route);
+  test(`HTML body image retains its recorded baseline (command)`, async () => {
+    const display = await convert(`<div style="font-family:Arial;font-size:12pt"><p>A</p>${picture(40)}<p>B</p></div>`, "command");
     assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "AB");
     near(792 - display.glyphs[0]!.baselineY, 39.6);
     near(792 - display.glyphs[1]!.baselineY, 115.8);

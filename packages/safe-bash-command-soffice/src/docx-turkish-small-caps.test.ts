@@ -49,7 +49,7 @@ async function convert(input: Uint8Array, route: string) {
     return PdfDocument.load(route === "buffered" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
   } finally {await fs.destroy();}
 }
-for (const route of ["command", "file", "buffered"]) for (const defaults of [false, true]) {
+for (const route of ["command", "buffered"]) for (const defaults of [false, true]) {
   it(`${route} preserves Turkish small caps, sizes, language resets and wrapping (defaults=${defaults})`, async () => {
     const actual = await convert(document(false, defaults), route);
     const expected = await convert(document(true, defaults), route);

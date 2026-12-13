@@ -35,8 +35,8 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 
-// Command and sync cover both renderers; file and async retain both stories at every line count.
-for (const route of ["command", "file", "sync", "async"] as const)
+// Command and sync cover both renderers; async retains both stories at every line count.
+for (const route of ["command", "sync", "async"] as const)
 for (const sample of measurements.filter(sample => route === "command" || route === "sync" || sample.font === "LiberationSans" && sample.size === 12))
 it(`matches DOCX font pitch and anchors: ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-line-pitch/${sample.name}.docx`, import.meta.url)));
@@ -57,7 +57,7 @@ it(`matches DOCX font pitch and anchors: ${sample.name} (${route})`, async () =>
   else { near(792 - body[0]!.baselineY, 83.25); near(792 - body.at(-1)!.baselineY, 109.1); }
 });
 
-for (const route of ["command", "file", "sync", "async"] as const) for (const kind of ["header", "footer"])
+for (const route of ["command", "sync", "async"] as const) for (const kind of ["header", "footer"])
 for (const [rule, line, pitch] of [["auto", 240, 27.6], ["auto", 480, 55.2], ["exact", 360, 18], ["atLeast", 360, 27.6], ["atLeast", 800, 40]] as const)
 it(`uses authored ${kind} ${rule} ${line} line spacing (${route})`, async () => {
   const sample = measurements.find(sample => sample.story === kind && sample.size === 24 && sample.font === "LiberationSans" && sample.baselines.length === 3)!;

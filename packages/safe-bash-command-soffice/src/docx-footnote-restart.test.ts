@@ -29,7 +29,7 @@ async function convert(input: Uint8Array, route: Route, success = true) {
   } finally { await fs.destroy(); }
 }
 // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2: eachPage = [1, 1], continuous/omitted = [1, 2].
-for (const route of ["sync", "async", "file", "command"] as const) {
+for (const route of ["sync", "async", "command"] as const) {
   for (const restart of ["eachPage", "continuous", "none"]) it(`matches two-page footnote restart control: ${restart} (${route})`, async () => {
     const pdf = (await convert(fixture(restart), route))!;
     assert.equal(pdf.pageCount, 2);

@@ -98,7 +98,7 @@ for (const route of routes) {
 
 }
 
-for (const route of ["command", "file", "async"] as const) it(`keeps shaped underline paint separate from glyphs and strike (${route})`, async () => {
+for (const route of ["command", "async"] as const) it(`keeps shaped underline paint separate from glyphs and strike (${route})`, async () => {
   const result = await convert(document(`<w:p><w:pPr><w:bidi/></w:pPr>${run("مرحبا", '<w:color w:val="000000"/><w:u w:val="double" w:color="FF0000"/><w:strike/>')}</w:p>`), route);
   assert.equal(result.exitCode, 0, result.stderr);
   const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();

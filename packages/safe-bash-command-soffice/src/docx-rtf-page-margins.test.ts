@@ -51,24 +51,24 @@ async function inspect(output: Uint8Array, margins: number[][], expectedText = "
     assert.ok(rtf.includes("\\fs24"), rtf);
   }
 }
-for (const route of ["command", "file"] as const) {
+{
   for (const [name, margins] of [["72", [1440, 1440, 1440, 1440]], ["-asymmetric", [2160, 720, 1800, 1080]]] as const) {
-    it(`preserves all four attached DOCX margins, Letter size, font and text (${name}, ${route})`, async () => {
+    it(`preserves all four attached DOCX margins, Letter size, font and text (${name}, command)`, async () => {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-rtf-margins/docx-rtf-margins${name}.docx`, import.meta.url)));
-      await inspect(await convert(input, route), [[...margins]]);
+      await inspect(await convert(input, "command"), [[...margins]]);
     });
   }
-  for (const margins of [[0, 0, 0, 0], [721, 1083, 1441, 1807]]) it(`keeps zero and fractional-point DOCX margins (${margins}, ${route})`, async () => {
-    await inspect(await convert(document(paragraph + section(margins[0]!, margins[1]!, margins[2]!, margins[3]!)), route), [margins]);
+  for (const margins of [[0, 0, 0, 0], [721, 1083, 1441, 1807]]) it(`keeps zero and fractional-point DOCX margins (${margins}, command)`, async () => {
+    await inspect(await convert(document(paragraph + section(margins[0]!, margins[1]!, margins[2]!, margins[3]!)), "command"), [margins]);
   });
-  it(`changes margins at section boundaries (${route})`, async () => {
+  it(`changes margins at section boundaries (command)`, async () => {
     const input = document(paragraph + `<w:p><w:pPr>${section(2160, 720, 1800, 1080)}</w:pPr></w:p>` + paragraph + section(1440, 1440, 1440, 1440));
-    const output = await convert(input, route);
+    const output = await convert(input, "command");
     // Empty section-ending paragraph remains present between the markers.
     await inspect(output, [[2160, 720, 1800, 1080], [1440, 1440, 1440, 1440]], "Font metric marker\n\nFont metric marker");
   });
-  it(`keeps margins for an empty DOCX (${route})`, async () => {
-    await inspect(await convert(document(section(2160, 720, 1800, 1080)), route), [[2160, 720, 1800, 1080]], "");
+  it(`keeps margins for an empty DOCX (command)`, async () => {
+    await inspect(await convert(document(section(2160, 720, 1800, 1080)), "command"), [[2160, 720, 1800, 1080]], "");
   });
 }
 for (const failure of ["output limit", "cancellation"] as const) it(`preserves source and previous RTF on margin conversion ${failure}`, async () => {

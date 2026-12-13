@@ -43,16 +43,16 @@ function inspect(bytes: Uint8Array, expected: [string, string, string][]) {
   }
   assert.deepEqual(actual, expected.flatMap(([kind, text, family]) => [...text].filter(char => char.trim()).map(char => [kind, char, family])));
 }
-for (const route of ["command", "file"] as const) {
+{
   for (const kind of ["header", "footer"] as const) for (const formatting of ["direct", "inherited"]) {
-    it(`preserves supplied ${kind} ${formatting} font as editable RTF (${route})`, async () => {
+    it(`preserves supplied ${kind} ${formatting} font as editable RTF (command)`, async () => {
       // Recorded LibreOffice WASM 24.8.8, converter 2.7.2: direct and inherited
       // Courier New reopen as LiberationMono; the body remains LiberationSans.
       const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-font/docx-rtf-story-prop-next-${kind}-font-${formatting}.docx`, import.meta.url)));
-      inspect(await convert(input, route), [[kind, `${kind.toUpperCase()} marker`, "Courier"], ["body", "BODY marker", "Arial"]]);
+      inspect(await convert(input, "command"), [[kind, `${kind.toUpperCase()} marker`, "Courier"], ["body", "BODY marker", "Arial"]]);
     });
   }
-  it(`inherits story fonts through basedOn and scopes mixed run overrides (${route})`, async () => {
+  it(`inherits story fonts through basedOn and scopes mixed run overrides (command)`, async () => {
     const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
     const font = (family: string) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/>`;
     const run = (text: string, family?: string) => `<w:r>${family === undefined ? "" : `<w:rPr>${font(family)}</w:rPr>`}<w:t>${text}</w:t></w:r>`;
@@ -73,6 +73,6 @@ for (const route of ["command", "file"] as const) {
       [kind, "Sans", "Arial"], [kind, "Restored", "Courier"], [kind, "StyleOverride", "Arial"],
       [kind, "Plain", "Times New Roman"], [kind, "Direct", "Courier"], [kind, "PlainAgain", "Times New Roman"]
     ] as [string, string, string][]);
-    inspect(await convert(input, route), [...expected, ["body", "BODY marker", "Arial"], ["body", "MonoBody", "Courier"], ["body", "PlainBody", "Times New Roman"]]);
+    inspect(await convert(input, "command"), [...expected, ["body", "BODY marker", "Arial"], ["body", "MonoBody", "Courier"], ["body", "PlainBody", "Times New Roman"]]);
   });
 }

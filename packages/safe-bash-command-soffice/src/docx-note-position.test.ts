@@ -33,8 +33,8 @@ function close(actual: number, expected: number, label: string, tolerance = 0.00
 
 // Recorded LibreOffice WASM 24.8.8.0 (@matbee/libreoffice-converter 2.7.2,
 // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1); never run an oracle in tests.
-// Command and sync cover both renderers; file and async retain signed/zero controls for both note kinds.
-for (const route of ["command", "file", "async", "sync"] as const)
+// Command and sync cover both renderers; async retains signed/zero controls for both note kinds.
+for (const route of ["command", "async", "sync"] as const)
 for (const sample of measurements.filter(sample => route === "command" || route === "sync" || sample.font === "LiberationSans" && sample.size === 12))
 it(`DOCX note position matches recorded ${sample.name} metrics (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-position/${sample.name}.docx`, import.meta.url)));

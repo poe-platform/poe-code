@@ -31,10 +31,10 @@ async function convert(input: Uint8Array, route: "command" | "file" = "command",
   return PdfDocument.load(await readFuseFile(fs, "/output/input.pdf")).getPage(0).evaluateDisplayList().glyphs;
 }
 
-for (const route of ["command", "file"] as const) for (const filter of ["rtf", "rtf:Rich Text Format"]) for (const [name, size] of [["docx-font-arial", 12], ["docx-rtf-size24", 24]] as const)
-it(`preserves the supplied ${size}pt DOCX in RTF (${route}, ${filter})`, async () => {
+for (const filter of ["rtf", "rtf:Rich Text Format"]) for (const [name, size] of [["docx-font-arial", 12], ["docx-rtf-size24", 24]] as const)
+it(`preserves the supplied ${size}pt DOCX in RTF (command, ${filter})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-rtf-sizes/${name}.docx`, import.meta.url)));
-  const glyphs = await convert(input, route, filter);
+  const glyphs = await convert(input, "command", filter);
   assert.equal(glyphs.map(g => g.unicode).join(""), "Font metric marker");
   assert.deepEqual([...new Set(glyphs.map(g => g.fontSize))], [size]);
 });

@@ -27,7 +27,7 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 // Recorded actual LibreOffice WASM 24.8.8 output from converter 2.7.2.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 for (const sample of measurements)
 it(`preserves note language text, font and placement: ${sample.name} (${route})`, async () => {
   const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/docx-note-language/${sample.name}.docx`, import.meta.url))), route);

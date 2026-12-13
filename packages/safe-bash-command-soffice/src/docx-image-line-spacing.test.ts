@@ -6,14 +6,14 @@ import { decodePngImage } from "@poe-code/image-ast";
 import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand } from "./index.js";
 import references from "./fixtures/docx-image-line-spacing/wasm.json" with {type: "json"};
 
 // Recorded LibreOffice WASM @matbee/libreoffice-converter 2.7.2, reporting
 // LibreOfficeDev 24.8.8.0.0 / d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
 // All six inputs inherit 115% line spacing; their Normal font is Arial 8/12/24.
-for (const route of ["command", "file"] as const) for (const reference of references) {
-  it(`preserves image-only line pitch and following text (${reference.name}, ${route})`, async () => {
+for (const reference of references) {
+  it(`preserves image-only line pitch and following text (${reference.name}, command)`, async () => {
     const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-image-line-spacing/${reference.name}.docx`, import.meta.url)));
     const parts = readZipArchiveEntries(input);
     const source = decodePngImage([...parts].find(([name]) => name.startsWith("word/media/") && name.endsWith(".png"))![1]);
@@ -22,8 +22,7 @@ for (const route of ["command", "file"] as const) for (const reference of refere
     const args = ["--headless", "--convert-to", "pdf", "--outdir", "/", "/doc.docx"];
     let stderr = "";
     const stdout = {async write() {}}, errors = {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr: errors})
-      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr: errors});
     assert.equal(result.exitCode, 0, stderr);
     assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);

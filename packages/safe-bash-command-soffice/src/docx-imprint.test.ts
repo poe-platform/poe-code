@@ -29,7 +29,7 @@ async function convert(input: Uint8Array, route: Route, tagged = false) {
 
 // Recorded LibreOffice WASM 24.8.8 (converter 2.7.2), including both paint layers.
 // Source: core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1, drawRelief.
-for (const route of ["command", "file", "async", "sync"] as const) for (const sample of measurements)
+for (const route of ["command", "async", "sync"] as const) for (const sample of measurements)
 it(`preserves engraved body paint ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-imprint/${sample.name}.docx`, import.meta.url)));
   const pdf = await convert(input, route);

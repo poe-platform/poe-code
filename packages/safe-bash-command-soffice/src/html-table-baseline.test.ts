@@ -24,15 +24,15 @@ const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - e
 
 // Recorded LibreOffice WASM 24.8.8 / @matbee/libreoffice-converter 2.7.2:
 // zero-padding cell and margin-zero body baselines below the page top.
-for (const route of ["command", "file"] as const) {
+{
   for (const [size, baseline, pitch] of [[8, 35.85, 9.2], [12, 39.6, 13.8], [24, 50.9, 27.6]] as const) {
-    test(`HTML ${size}pt cells start at the body origin and retain padding and pitch (${route})`, async () => {
+    test(`HTML ${size}pt cells start at the body origin and retain padding and pitch (command)`, async () => {
       const style = `style="font-family:Arial;font-size:${size}pt;margin:0"`;
-      const body = await convert(`<p ${style}>A</p>`, route);
+      const body = await convert(`<p ${style}>A</p>`, "command");
       const control = body.getPage(0);
       near(control.height - control.evaluateDisplayList().glyphs[0]!.baselineY, baseline);
       for (const [pixels, padding] of [[0, 0], [2, 1.5], [8, 6]] as const) {
-        const pdf = await convert(`<table border="0" cellpadding="${pixels}" ${style}><tr><td>A<br>B</td></tr><tr><td>C</td></tr></table>`, route);
+        const pdf = await convert(`<table border="0" cellpadding="${pixels}" ${style}><tr><td>A<br>B</td></tr><tr><td>C</td></tr></table>`, "command");
         assert.equal(pdf.pageCount, 1);
         const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs;
         assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABC");
@@ -44,9 +44,9 @@ for (const route of ["command", "file"] as const) {
     });
   }
 
-  test(`HTML rows fit their full boxes and restart at the content edge on each page (${route})`, async () => {
+  test(`HTML rows fit their full boxes and restart at the content edge on each page (command)`, async () => {
     const style = 'style="font-family:Arial;font-size:12pt;margin:0"';
-    const pdf = await convert(`<table border="1" cellpadding="0" cellspacing="0" ${style}>${"<tr><td>A</td></tr>".repeat(54)}</table>`, route);
+    const pdf = await convert(`<table border="1" cellpadding="0" cellspacing="0" ${style}>${"<tr><td>A</td></tr>".repeat(54)}</table>`, "command");
     assert.equal(pdf.pageCount, 2);
     for (const [index, count] of [44, 10].entries()) {
       const page = pdf.getPage(index), display = page.evaluateDisplayList();

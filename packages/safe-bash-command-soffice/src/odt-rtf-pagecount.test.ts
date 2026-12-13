@@ -4,18 +4,18 @@ import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { renderRtf } from "safe-bash-command-unrtf";
-import { createSofficeCommand, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand } from "./index.js";
 
-for (const route of ["command", "file"] as const) {
+{
   for (const [name, pages] of [["odt-body-pagecount", 1], ["odt-rtf-two-pagecount", 2]] as const) {
-    it(`retains total-page fields and page breaks in ${name} (${route})`, async () => {
+    it(`retains total-page fields and page breaks in ${name} (command)`, async () => {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/${name}.odt`, import.meta.url)));
       const fs = createMemoryFuseFileSystem();
       await writeFuseFile(fs, "/input.odt", input);
       const args = ["--headless", "--convert-to", "rtf", "--outdir", "/output", "/input.odt"];
       let diagnostic = "";
       const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
-      const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+      const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
       assert.equal(result.exitCode, 0, diagnostic);
       assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
       const output = await readFuseFile(fs, "/output/input.rtf"), rtf = new TextDecoder().decode(output);

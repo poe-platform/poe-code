@@ -62,10 +62,9 @@ function compareOutline(pdf: PdfDocument, reference: PdfDocument) {
 
 // Actual LibreOffice WASM 24.8.8.0.0 recordings from converter 2.7.2,
 // gitHead b72a3d584bc28c5111afafcf25def7a24fb5fcb0; no native oracle.
-for (const route of ["command", "file"] as const)
 for (const name of ["reflect-x", "reflect-y", "rotate30", "scale"])
-it(`preserves recorded ellipse dash traversal for ${name} (${route})`, async () => {
-  const pdf = await convert(await fixture(`${name}.odp`), route);
+it(`preserves recorded ellipse dash traversal for ${name} (command)`, async () => {
+  const pdf = await convert(await fixture(`${name}.odp`), "command");
   assert.equal(pdf.extractText().trim(), "SLIDE 1 marker");
   compareOutline(pdf, PdfDocument.load(await fixture(`${name}-wasm.pdf`)));
 });

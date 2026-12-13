@@ -26,14 +26,14 @@ async function convert(input: Uint8Array, route: "command" | "file", extension =
 
 // First body glyph positions recorded from LibreOffice WASM 24.8.8.0.0,
 // @matbee/libreoffice-converter 2.7.2. Font rounding is below 0.08pt.
-for (const route of ["command", "file"] as const) for (const [percent, start, alphaX, betaX] of [
+for (const [percent, start, alphaX, betaX] of [
   [50, 1, 115.087, 115.087], [50, 10, 122.088, 120.756], [50, 100, 132.094, 132.094],
   [60, 1, 115.087, 115.087], [60, 10, 127.077, 125.490], [60, 100, 139.096, 139.096],
   [75, 1, 119.565, 119.565], [75, 10, 134.589, 132.576], [75, 100, 149.613, 149.613],
   [100, 1, 127.077, 127.077], [100, 10, 147.090, 144.425], [100, 100, 167.131, 167.131]
-] as const) it(`places body text after the ${percent}% label starting at ${start} (${route})`, async () => {
+] as const) it(`places body text after the ${percent}% label starting at ${start} (command)`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odp-marker-gap/odp-marker-gap-36-${percent}-${start}.odp`, import.meta.url)));
-  const glyphs = await convert(input, route);
+  const glyphs = await convert(input, "command");
   assert.equal(glyphs.map(glyph => glyph.unicode).join(""), `${start}.Alpha${start + 1}.Beta`);
   const bodies = glyphs.filter(glyph => glyph.unicode === "A" || glyph.unicode === "B");
   for (const [index, glyph] of bodies.entries()) {

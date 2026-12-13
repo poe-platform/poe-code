@@ -10,8 +10,8 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const paragraph = (text: string, stops: number[] = []) => `<w:p><w:pPr><w:tabs>${stops.map(position => `<w:tab w:val="left" w:pos="${position}"/>`).join("")}</w:tabs></w:pPr><w:r><w:t>${text.split("\t").join("</w:t><w:tab/><w:t>")}</w:t></w:r></w:p>`;
 const multiple = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraph("First\tSecond\tThird", [1441, 2883])}${paragraph("Reset\tDefault")}${paragraph("Changed\tStop", [2160])}</w:body></w:document>`)});
 
-for (const route of ["command", "file"] as const) {
-  for (const stop of [72, 144, "multiple"] as const) it(`preserves editable DOCX left tab stops and tab characters (${stop}, ${route})`, async () => {
+{
+  for (const stop of [72, 144, "multiple"] as const) it(`preserves editable DOCX left tab stops and tab characters (${stop}, command)`, async () => {
     const source = stop === "multiple" ? multiple : new Uint8Array(await readFile(new URL(`./fixtures/rtf/docx-rtf-layout-tab${stop}.docx`, import.meta.url)));
     const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
     try {
@@ -19,7 +19,7 @@ for (const route of ["command", "file"] as const) {
       const args = ["--headless", "--convert-to", "rtf", "/input.docx"];
       let diagnostic = "";
       const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }}};
-      const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io}) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal, stdin: toByteSource(""), ...io});
+      const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal, stdin: toByteSource(""), ...io});
       assert.equal(result.exitCode, 0, diagnostic);
       assert.deepEqual(await readFuseFile(fs, "/input.docx"), source);
       assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.rtf"]);

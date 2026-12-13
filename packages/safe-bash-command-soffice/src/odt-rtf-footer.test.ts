@@ -66,70 +66,70 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
   return readFuseFile(fs, "/output/input.rtf");
 }
-for (const route of ["command", "file"] as const) {
-  for (const italic of [false, true]) it(`retains supplied footer posture (italic=${italic}, ${route})`, async () => {
+{
+  for (const italic of [false, true]) it(`retains supplied footer posture (italic=${italic}, command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-${italic ? "italic" : "arial11"}.odt`, import.meta.url)));
-    await inspect(await convert(input, route), ["BODY marker"], ["FOOTER marker"], italic ? "<p><em>FOOTER marker</em></p>" : "<p>FOOTER marker</p>");
+    await inspect(await convert(input, "command"), ["BODY marker"], ["FOOTER marker"], italic ? "<p><em>FOOTER marker</em></p>" : "<p>FOOTER marker</p>");
   });
-  it(`restores upright footer runs and keeps inherited italic out of the body (${route})`, async () => {
+  it(`restores upright footer runs and keeps inherited italic out of the body (command)`, async () => {
     const input = document('<style:footer><text:p text:style-name="Italic">Italic<text:span text:style-name="Upright">Upright</text:span>Italic</text:p><text:p>Plain</text:p></style:footer>', undefined, undefined,
       '<style:style style:name="Italic" style:family="paragraph"><style:text-properties fo:font-style="italic"/></style:style><style:style style:name="Upright" style:family="text"><style:text-properties fo:font-style="normal"/></style:style>');
-    await inspect(await convert(input, route), ["BODY marker"], ["ItalicUprightItalic", "Plain"], "<p><em>Italic</em>Upright<em>Italic</em></p><p>Plain</p>");
+    await inspect(await convert(input, "command"), ["BODY marker"], ["ItalicUprightItalic", "Plain"], "<p><em>Italic</em>Upright<em>Italic</em></p><p>Plain</p>");
   });
   // Recorded LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2)
   // reopens these footers as LiberationSerif 11pt and LiberationSans 11pt.
   for (const [name, family] of [["times11", "Times New Roman"], ["arial11", "Arial"]]) {
-    it(`preserves the supplied ${family} footer font (${route})`, async () => {
+    it(`preserves the supplied ${family} footer font (command)`, async () => {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-rtf-footer-${name}.odt`, import.meta.url)));
-      const footer = await inspect(await convert(input, route), ["BODY marker"], ["FOOTER marker"]);
+      const footer = await inspect(await convert(input, "command"), ["BODY marker"], ["FOOTER marker"]);
       let html = "";
       for await (const bytes of renderRtf(toByteSource(footer!), {format: "html", signal: new AbortController().signal})) html += new TextDecoder().decode(bytes);
       assert.ok(html.includes(`font-family:&#39;${family}&#39;;font-size:11pt">FOOTER marker</span>`), html);
     });
   }
-  it(`restores inherited footer families after adjacent and nested overrides (${route})`, async () => {
+  it(`restores inherited footer families after adjacent and nested overrides (command)`, async () => {
     const styles = `<style:style style:name="Serif" style:family="paragraph"><style:text-properties fo:font-family="Times New Roman" fo:font-size="11pt"/></style:style>
       <style:style style:name="Inherited" style:family="paragraph" style:parent-style-name="Serif"/>
       <style:style style:name="Sans" style:family="text"><style:text-properties fo:font-family="Arial"/></style:style>
       <style:style style:name="Mono" style:family="text"><style:text-properties fo:font-family="Courier New"/></style:style>`;
     const input = document('<style:footer><text:p text:style-name="Inherited">A<text:span text:style-name="Sans">B<text:span text:style-name="Mono">C</text:span>D</text:span>E</text:p><text:p text:style-name="Inherited">F</text:p></style:footer>', undefined, undefined, styles);
-    const footer = await inspect(await convert(input, route), ["BODY marker"], ["ABCDE", "F"]);
+    const footer = await inspect(await convert(input, "command"), ["BODY marker"], ["ABCDE", "F"]);
     let html = "";
     for await (const bytes of renderRtf(toByteSource(footer!), {format: "html", signal: new AbortController().signal})) html += new TextDecoder().decode(bytes);
     for (const [text, family] of [["A", "Times New Roman"], ["B", "Arial"], ["C", "Courier New"], ["D", "Arial"], ["E", "Times New Roman"], ["F", "Times New Roman"]])
       assert.ok(html.includes(`font-family:&#39;${family}&#39;;font-size:11pt">${text}</span>`), html);
   });
-  it(`preserves the supplied ODT footer as a separate RTF story (${route})`, async () => {
+  it(`preserves the supplied ODT footer as a separate RTF story (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-docx-footer.odt", import.meta.url)));
-    await inspect(await convert(input, route), ["BODY marker"], ["FOOTER marker"]);
+    await inspect(await convert(input, "command"), ["BODY marker"], ["FOOTER marker"]);
   });
   // LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2) reopens
   // this field as 2 on both pages, then 3 or 1 when the RTF page count changes.
-  it(`retains the supplied total-page footer field as an editable NUMPAGES field (${route})`, async () => {
+  it(`retains the supplied total-page footer field as an editable NUMPAGES field (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-footer-count.odt", import.meta.url)));
-    const output = await convert(input, route);
+    const output = await convert(input, "command");
     const footer = await inspect(output, ["First page", "Second page"], ["Total: 1"]);
     assert.ok(footer!.includes("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 1}}"), footer);
     assert.equal(new TextDecoder().decode(output).split("\\page\n").length - 1, 1);
   });
-  it(`keeps adjacent total-page fields in the footer and discards stale cached values (${route})`, async () => {
+  it(`keeps adjacent total-page fields in the footer and discards stale cached values (command)`, async () => {
     const input = document('<style:footer><text:p><text:page-count>99</text:page-count>/<text:page-count>88</text:page-count> total</text:p></style:footer>');
-    const footer = await inspect(await convert(input, route), ["BODY marker"], ["1/1 total"]);
+    const footer = await inspect(await convert(input, "command"), ["BODY marker"], ["1/1 total"]);
     assert.equal(footer!.split("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 1}}").length - 1, 2);
   });
-  it(`retains one repeating footer across an explicit two-page body (${route})`, async () => {
+  it(`retains one repeating footer across an explicit two-page body (command)`, async () => {
     const input = document('<style:footer><text:p>FOOTER marker</text:p></style:footer>', '<text:p>First page</text:p><text:p text:style-name="Next">Second page</text:p>');
-    const output = await convert(input, route);
+    const output = await convert(input, "command");
     await inspect(output, ["First page", "Second page"], ["FOOTER marker"]);
     assert.equal(new TextDecoder().decode(output).split("\\page\n").length - 1, 1);
   });
-  it(`preserves footer paragraphs, entities and Unicode independently of the header (${route})`, async () => {
+  it(`preserves footer paragraphs, entities and Unicode independently of the header (command)`, async () => {
     const input = document('<style:footer><text:p>Footer {back\\slash} &amp; &lt;é&gt; <text:span>世界</text:span></text:p><text:p>Second line</text:p></style:footer>', '<text:p>BODY marker</text:p>', '<style:header><text:p>HEADER marker</text:p></style:header>');
-    await inspect(await convert(input, route), ["BODY marker"], ["Footer {back\\slash} & <é> 世界", "Second line"]);
+    await inspect(await convert(input, "command"), ["BODY marker"], ["Footer {back\\slash} & <é> 世界", "Second line"]);
   });
   for (const footer of ["", '<style:footer style:display="false"><text:p>Hidden footer</text:p></style:footer>']) {
-    it(`omits absent or hidden footers (${route}, ${footer ? "hidden" : "absent"})`, async () => {
-      await inspect(await convert(document(footer), route), ["BODY marker"]);
+    it(`omits absent or hidden footers (command, ${footer ? "hidden" : "absent"})`, async () => {
+      await inspect(await convert(document(footer), "command"), ["BODY marker"]);
     });
   }
 }

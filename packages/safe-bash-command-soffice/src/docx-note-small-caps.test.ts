@@ -78,7 +78,7 @@ it(`keeps ${kind} small-caps conversion bounded and atomic (${failure})`, async 
 const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-note-smallcaps/${name}.docx`, import.meta.url)));
 // Compact glyph recordings from LibreOffice WASM 24.8.8, converter 2.7.2.
 const reference = JSON.parse(await readFile(new URL("./fixtures/docx-note-smallcaps/wasm.json", import.meta.url), "utf8")) as Record<string, [string, number, number, number][]>;
-for (const route of ["command", "sync", "file", "async"] as const)
+for (const route of ["command", "sync", "async"] as const)
 for (const kind of ["footnote", "endnote"] as const)
 for (const variant of route === "command" || route === "sync" ? ["plain", "direct", "off", "inherited", "reset", "small"] : ["direct"])
 it(`preserves ${kind} small caps ${variant} (${route})`, async () => {

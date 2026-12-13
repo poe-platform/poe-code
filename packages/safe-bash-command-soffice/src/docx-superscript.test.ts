@@ -33,7 +33,7 @@ function close(actual: number, expected: number, label: string, tolerance = 0.00
 
 // Recorded LibreOffice WASM 24.8.8.0 (@matbee/libreoffice-converter 2.7.2,
 // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1); never run an oracle in tests.
-for (const route of ["command", "file", "async", "sync"] as const) for (const sample of measurements)
+for (const route of ["command", "async", "sync"] as const) for (const sample of measurements)
 it(`DOCX superscript matches recorded ${sample.name} metrics (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-superscript/${sample.name}.docx`, import.meta.url)));
   const glyphs = await convert(input, route), text = glyphs.map(g => g.unicode).join("");
@@ -77,7 +77,7 @@ function styled(direction: boolean, inherited: "character" | "paragraph" | "defa
   };
   return createStoredZipArchive(Object.fromEntries(Object.entries(parts).map(([path, xml]) => [path, new TextEncoder().encode(xml)])));
 }
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 for (const inherited of ["character", "paragraph", "default"] as const) for (const bidi of [false, true])
 it(`DOCX inherited ${inherited} superscript, resets and split styled runs (${route}, bidi=${bidi})`, async () => {
   const glyphs = await convert(styled(bidi, inherited), route);

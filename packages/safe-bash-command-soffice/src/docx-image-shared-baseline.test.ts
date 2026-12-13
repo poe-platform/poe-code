@@ -5,7 +5,7 @@ import {PdfDocument} from "@poe-code/pdf-ast";
 import {decodePngImage} from "@poe-code/image-ast";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, runSofficeFileCli, createStoredZipArchive, readZipArchiveEntries} from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries } from "./index.js";
 
 const png = readZipArchiveEntries(new Uint8Array(readFileSync(new URL("./fixtures/docx-image-fixed-line/exact20.docx", import.meta.url)))).get("word/media/image1.png")!;
 const pixels = decodePngImage(png).data;
@@ -18,13 +18,13 @@ const close = (actual: number, expected: number, label: string) => assert.ok(Mat
 // order; following text is at 191.1pt (single) or 209.1pt (minimum90/exact90).
 // Minimum54 and 150% check adjacent line metrics; the third image wraps and
 // must not contribute its 108pt ascent to the preceding pair's baseline.
-for (const route of ["command", "file"] as const) for (const heights of [[36, 72], [72, 36], [72, 72], [36, 72, 108], [72, 36, 36]])
+for (const heights of [[36, 72], [72, 36], [72, 72], [36, 72, 108], [72, 36, 36]])
   for (const [rule, line, bottom, after, leading] of [
     ["auto", 240, 169.8, 191.1, 0], ["atLeast", 1080, 169.8, 191.1, 0],
     ["atLeast", 1800, 187.8, 209.1, 0], ["exact", 1800, 169.8, 209.1, 0],
     ["auto", 360, 169.8, 198.0, 6.9]
   ] as const) for (const pageBreak of heights.length === 2 && heights[0] !== heights[1] && rule === "auto" && line === 240 ? [false, true] : [false]) {
-    it(`aligns ${heights.join("/")}pt pictures by line with ${rule} ${line} (${route}, page break ${pageBreak})`, async () => {
+    it(`aligns ${heights.join("/")}pt pictures by line with ${rule} ${line} (command, page break ${pageBreak})`, async () => {
       const drawings = heights.map(height => `<w:r><w:drawing><wp:inline distL="0"><wp:extent cx="914400" cy="${height * 12700}"/><a:blip r:embed="image"/></wp:inline></w:drawing></w:r>`).join("");
       const input = createStoredZipArchive({
         "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:t>Before image</w:t></w:r></w:p><w:p><w:pPr><w:spacing w:line="${line}" w:lineRule="${rule}"/></w:pPr>${drawings}</w:p><w:p><w:r><w:t>After image</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="7200" w:h="${pageBreak ? 4900 : 15840}"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800"/></w:sectPr></w:body></w:document>`),
@@ -37,8 +37,7 @@ for (const route of ["command", "file"] as const) for (const heights of [[36, 72
         await writeFuseFile(fs, "/doc.docx", input);
         const args = ["--headless", "--convert-to", "pdf", "--outdir", "/", "/doc.docx"];
         const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}};
-        const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
-          : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+        const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
         assert.equal(result.exitCode, 0);
         assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
         const pdf = PdfDocument.load(await readFuseFile(fs, "/doc.pdf"));

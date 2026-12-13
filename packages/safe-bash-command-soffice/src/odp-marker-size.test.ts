@@ -25,12 +25,12 @@ async function convert(input: Uint8Array, route: "command" | "file") {
 
 // Recorded LibreOffice WASM 24.8.8.0.0 output from converter 2.7.2.
 // Both label kinds use these sizes; the source body size stays independent.
-for (const route of ["command", "file"] as const) {
+{
   for (const kind of ["numbered", "bullet"] as const) {
     for (const [control, bodySize, markerSize] of [["body12", 12, 5.414], ["body24", 24, 10.8], ["relative100", 18, 18], ["relative50", 18, 9.014]] as const) {
-      it(`matches the recorded ${kind} marker size for ${control} (${route})`, async () => {
+      it(`matches the recorded ${kind} marker size for ${control} (command)`, async () => {
         const input = new Uint8Array(await readFile(new URL(`./fixtures/odp-marker-size/odp-label-${kind}-${control}.odp`, import.meta.url)));
-        const glyphs = await convert(input, route);
+        const glyphs = await convert(input, "command");
         assert.equal(glyphs.map(glyph => glyph.unicode).join(""), kind === "bullet" ? "•Alpha•Beta" : "1.Alpha2.Beta");
         const markers = glyphs.filter(glyph => ["•", "1", "2", "."].includes(glyph.unicode));
         for (const marker of markers) assert.ok(Math.abs(marker.fontSize - markerSize) < 0.05, `expected ${markerSize}pt, got ${marker.fontSize}pt`);

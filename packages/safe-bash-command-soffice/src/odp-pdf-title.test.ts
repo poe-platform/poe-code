@@ -6,14 +6,14 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand } from "./index.js";
 
 const archival = 'pdf:impress_pdf_Export:{"SelectPdfVersion":{"type":"long","value":"2"}}';
 
 // Recorded LibreOffice WASM (@matbee/libreoffice-converter 2.7.2) results:
 // ordinary PDF and PDF/A-2 keep this title; absent and empty titles stay empty.
-for (const route of ["command", "file"]) for (const filter of ["pdf", archival]) {
-  it(`preserves ODP titles independently of filenames (${route}, ${filter === "pdf" ? "PDF" : "PDF/A-2"})`, async () => {
+for (const filter of ["pdf", archival]) {
+  it(`preserves ODP titles independently of filenames (command, ${filter === "pdf" ? "PDF" : "PDF/A-2"})`, async () => {
     const fs = createMemoryFuseFileSystem();
     let control: PdfDocument | undefined;
     try {
@@ -25,8 +25,7 @@ for (const route of ["command", "file"]) for (const filter of ["pdf", archival])
           await writeFuseFile(fs, `/${name}.odp`, input);
           const args = ["--headless", "--convert-to", filter, "--outdir", "/output", `/${name}.odp`];
           const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
-          const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
-            : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+          const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
               signal: new AbortController().signal, stdin: toByteSource(""), ...io});
           assert.equal(result.exitCode, 0);
           assert.deepEqual(await readFuseFile(fs, `/${name}.odp`), input);

@@ -30,24 +30,24 @@ test("HTML cells retain paragraph boundaries separately from breaks and whitespa
 
 // Recorded LibreOffice WASM keeps p baselines farther apart than br baselines;
 // plain whitespace remains on one line. Font and table-border parity are separate.
-for (const route of ["command", "file"] as const) {
-  test(`HTML cell paragraph pitch differs from breaks and spaces (${route})`, async () => {
+{
+  test(`HTML cell paragraph pitch differs from breaks and spaces (command)`, async () => {
     const displays = [];
     for (const content of ["<p>First</p><p>Second</p>", "First<br>Second", "First Second"]) {
-      displays.push(await convert(`<table><tr><td>${content}</td></tr></table>`, route));
+      displays.push(await convert(`<table><tr><td>${content}</td></tr></table>`, "command"));
     }
     const pitches = displays.map(display => display.glyphs[0]!.baselineY - display.glyphs.find(glyph => glyph.unicode === "S")!.baselineY);
     assert.ok(pitches[0]! > pitches[1]!);
     assert.ok(pitches[1]! > 0);
     assert.equal(pitches[2], 0);
     assert.deepEqual(displays.map(display => display.glyphs.map(glyph => glyph.unicode).join("")), ["FirstSecond", "FirstSecond", "First Second"]);
-    const body = await convert("<p>First</p><p>Second</p>", route);
+    const body = await convert("<p>First</p><p>Second</p>", "command");
     assert.equal(body.glyphs.map(glyph => glyph.unicode).join(""), "FirstSecond");
     assert.ok(body.glyphs[0]!.baselineY > body.glyphs[5]!.baselineY);
   });
 
-  test(`HTML cells keep three styled paragraphs, adjacent cells and following rows apart (${route})`, async () => {
-    const display = await convert('<table valign="top"><tr><td><p><b>First</b></p><p><i>Second</i><br>Continued</p><p>Third</p></td><td><p>Neighbor</p><p>Beside</p></td></tr><tr><td>Next</td><td>Row</td></tr></table><p>Body</p>', route);
+  test(`HTML cells keep three styled paragraphs, adjacent cells and following rows apart (command)`, async () => {
+    const display = await convert('<table valign="top"><tr><td><p><b>First</b></p><p><i>Second</i><br>Continued</p><p>Third</p></td><td><p>Neighbor</p><p>Beside</p></td></tr><tr><td>Next</td><td>Row</td></tr></table><p>Body</p>', "command");
     const text = display.glyphs.map(glyph => glyph.unicode).join("");
     assert.equal(text, "FirstSecondContinuedThirdNeighborBesideNextRowBody");
     const glyph = (word: string) => display.glyphs[text.indexOf(word)]!;
@@ -65,10 +65,10 @@ for (const route of ["command", "file"] as const) {
     assert.equal(glyph("Third").fontName, "Times-Roman");
   });
 
-  test(`HTML cell preserves a picture between paragraphs (${route})`, async () => {
+  test(`HTML cell preserves a picture between paragraphs (command)`, async () => {
     const pixels = Uint8Array.of(255, 0, 0, 255);
     const png = Buffer.from(encodePng({width: 1, height: 1, data: pixels.slice()})).toString("base64");
-    const display = await convert(`<table valign="top"><tr><td><p>First</p><img width="40" height="40" src="data:image/png;base64,${png}"><p>Second</p><p>Third</p></td><td>Neighbor</td></tr><tr><td>Next</td></tr></table>`, route);
+    const display = await convert(`<table valign="top"><tr><td><p>First</p><img width="40" height="40" src="data:image/png;base64,${png}"><p>Second</p><p>Third</p></td><td>Neighbor</td></tr><tr><td>Next</td></tr></table>`, "command");
     const text = display.glyphs.map(glyph => glyph.unicode).join("");
     assert.equal(text, "FirstSecondThirdNeighborNext");
     const glyph = (word: string) => display.glyphs[text.indexOf(word)]!;

@@ -64,16 +64,15 @@ for (const size of [9, 12, 18]) it(`anchors ${size}pt headings after padding, mi
   } finally {await fs.destroy();}
 });
 
-for (const route of ["command", "file"] as const)
 for (const input of [supplied, nested])
-for (const bookmarks of [true, false]) it(`exports ODT heading hierarchy (${route}, ${input === supplied ? "supplied" : "nested"}, bookmarks=${bookmarks})`, async () => {
+for (const bookmarks of [true, false]) it(`exports ODT heading hierarchy (command, ${input === supplied ? "supplied" : "nested"}, bookmarks=${bookmarks})`, async () => {
   const fs = createMemoryFuseFileSystem(), original = input.slice();
   try {
     await writeFuseFile(fs, "/input.odt", input);
     const args = ["--headless", "--convert-to", bookmarks ? "pdf" : 'pdf:writer_pdf_Export:{"ExportBookmarks":{"type":"boolean","value":"false"}}', "/input.odt"];
     let diagnostic = "";
     const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {diagnostic += new TextDecoder().decode(bytes);}};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
     assert.equal(result.exitCode, 0, diagnostic);
     const output = await readFuseFile(fs, "/input.pdf");

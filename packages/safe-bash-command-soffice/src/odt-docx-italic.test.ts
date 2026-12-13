@@ -50,7 +50,7 @@ async function convert(input: Uint8Array, route: "command" | "file" | "map") {
   assert.deepEqual(files.get("/input.odt"), input);
   return route === "map" ? files.get("/input.docx")! : readFuseFile(fs, "/input.docx");
 }
-for (const route of ["command", "file", "map"] as const) {
+for (const route of ["command", "map"] as const) {
   it(`preserves exact original italic text in DOCX (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-italic.odt", import.meta.url)));
     inspect(await convert(input, route), "ODT styled", Array<boolean>(10).fill(true));

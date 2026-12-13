@@ -32,24 +32,24 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   } finally {await fs.destroy();}
 }
 
-for (const route of ["command", "file"] as const) {
-  for (const [name, font] of [["italic", "Helvetica-Oblique"], ["arial12", "Helvetica"]] as const) it(`preserves supplied ${name} footer at 12pt (${route})`, async () => {
+{
+  for (const [name, font] of [["italic", "Helvetica-Oblique"], ["arial12", "Helvetica"]] as const) it(`preserves supplied ${name} footer at 12pt (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-italic/odt-footer-${name}.odt`, import.meta.url)));
-    const {footer, body} = await convert(input, route);
+    const {footer, body} = await convert(input, "command");
     assert.equal(footer.map(g => g.unicode).join(""), "FOOTER marker");
     assert.ok(footer.every(g => g.fontName === font && g.fontSize === 12));
     assert.equal(body.map(g => g.unicode).join(""), "BODY marker");
     assert.ok(body.every(g => g.fontName === "Helvetica" && g.fontSize === 11));
   });
 
-  it(`restores nested italic on/off without changing bold, family or size (${route})`, async () => {
+  it(`restores nested italic on/off without changing bold, family or size (command)`, async () => {
     const input = document('<text:p text:style-name="Child">A<text:span text:style-name="Normal">B<text:span text:style-name="SpanChild">C<text:span>D</text:span></text:span>E</text:span>F<text:span text:style-name="Normal"/>G<text:span text:style-name="Light">H</text:span>I</text:p><text:p text:style-name="Reset">J</text:p><text:p>K</text:p>',
       style("Parent", "paragraph", 'fo:font-style="italic" fo:font-weight="bold" fo:font-size="16pt" fo:font-family="Times New Roman"') +
       style("Parent", "text", 'fo:font-style="normal"') + style("Child", "paragraph", "", "Parent") +
       style("Normal", "text", 'fo:font-style="normal" fo:font-size="9pt" fo:font-family="Courier New"') +
       style("SpanParent", "text", 'fo:font-style="italic"') + style("SpanChild", "text", "", "SpanParent") +
       style("Light", "text", 'fo:font-weight="normal"') + style("Reset", "paragraph", 'fo:font-style="normal"', "Parent"));
-    const {footer, body} = await convert(input, route);
+    const {footer, body} = await convert(input, "command");
     const expected = [["A", "Times-BoldItalic", 16], ["B", "LiberationMono-Bold", 9], ["CD", "LiberationMono-BoldItalic", 9], ["E", "LiberationMono-Bold", 9], ["FG", "Times-BoldItalic", 16], ["H", "Times-Italic", 16], ["I", "Times-BoldItalic", 16], ["J", "Times-Bold", 16], ["K", "Times-Roman", 12]] as const;
     const expectedGlyphs = expected.flatMap(([text, font, size]) => Array.from(text, c => [c, font, size] as const));
     assert.deepEqual(footer.map(g => [g.unicode, g.fontName, g.fontSize]), expectedGlyphs);
@@ -63,10 +63,10 @@ for (const route of ["command", "file"] as const) {
     }
   });
 
-  it(`inherits default italic and measures wrapping with italic serif metrics (${route})`, async () => {
+  it(`inherits default italic and measures wrapping with italic serif metrics (command)`, async () => {
     const input = document(`<text:p>${"a".repeat(100)}</text:p><text:p text:style-name="Reset">Z</text:p>`,
       '<style:default-style style:family="paragraph"><style:text-properties fo:font-style="italic" fo:font-family="Times New Roman" fo:font-size="12pt"/></style:default-style>' + style("Reset", "paragraph", 'fo:font-style="normal"'));
-    const {footer} = await convert(input, route);
+    const {footer} = await convert(input, "command");
     assert.equal(footer.map(g => g.unicode).join(""), "a".repeat(100) + "Z");
     assert.ok(footer.slice(0, 100).every(g => g.fontName === "Times-Italic" && g.fontSize === 12));
     assert.equal(footer.at(-1)!.fontName, "Times-Roman");

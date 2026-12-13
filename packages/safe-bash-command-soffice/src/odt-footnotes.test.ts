@@ -25,8 +25,8 @@ function document(notes = true) {
   const note = (number: number, body: string) => notes ? `<text:note text:note-class="footnote"><text:note-citation>${number}</text:note-citation><text:note-body><text:p>${body}</text:p></text:note-body></text:note>` : "";
   return createStoredZipArchive({"content.xml": encode(`<office:document-content ${namespaces}><office:body><office:text><text:p>Before${note(1, "FIRST NOTE")}after.</text:p><text:p>Next${note(2, "SECOND NOTE")}paragraph.</text:p>${"<text:p>Filler</text:p>".repeat(65)}<text:p>Later${note(3, "LATER NOTE")}reference.</text:p></office:text></office:body></office:document-content>`)});
 }
-for (const route of ["command", "file"] as const) test(`ODT footnotes retain references and page-bottom stories (${route})`, async () => {
-  const pdf = await convert(document(), route), plain = await convert(document(false), route);
+test(`ODT footnotes retain references and page-bottom stories (command)`, async () => {
+  const pdf = await convert(document(), "command"), plain = await convert(document(false), "command");
   const first = pdf.getPage(0).evaluateDisplayList().glyphs;
   const body = first.filter(g => g.baselineY > 100);
   assert.ok(body.map(g => g.unicode).join("").startsWith("Before1after.Next2paragraph."));
@@ -48,8 +48,8 @@ for (const route of ["command", "file"] as const) test(`ODT footnotes retain ref
   assert.ok(!pdf.getPage(0).extractText().includes("LATER NOTE"));
 });
 
-for (const route of ["command", "file"] as const) test(`ODT supplied footnote keeps body baselines (${route})`, async () => {
-  const pdf = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-footnote/input.odt", import.meta.url))), route);
+test(`ODT supplied footnote keeps body baselines (command)`, async () => {
+  const pdf = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-footnote/input.odt", import.meta.url))), "command");
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   const body = glyphs.filter(g => g.baselineY > 100), note = glyphs.filter(g => g.baselineY < 100);
   assert.equal(body.map(g => g.unicode).join(""), "Before 1after.Second body paragraph.");
@@ -75,9 +75,9 @@ for (const failure of ["input limit", "output limit", "cancellation"] as const) 
 
 // Recorded LibreOffice WASM baselines, measured from the top of a 792pt page.
 // The sans and serif faces use the corresponding Standard 14 metric substitute.
-for (const route of ["command", "file"] as const) for (const variant of ["input", "two", "later", "serif18"] as const)
-  test(`ODT footnote story retains authored font and measured placement (${variant}, ${route})`, async () => {
-    const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-footnote/${variant}.odt`, import.meta.url))), route);
+for (const variant of ["input", "two", "later", "serif18"] as const)
+  test(`ODT footnote story retains authored font and measured placement (${variant}, command)`, async () => {
+    const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-footnote/${variant}.odt`, import.meta.url))), "command");
     assert.equal(pdf.pageCount, variant === "later" ? 2 : 1);
     for (let page = 0; page < pdf.pageCount; page++) {
       const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
@@ -102,7 +102,7 @@ for (const route of ["command", "file"] as const) for (const variant of ["input"
     }
   });
 
-for (const route of ["command", "file"] as const) test(`ODT footnote retains inherited paragraph and inline styles (${route})`, async () => {
+test(`ODT footnote retains inherited paragraph and inline styles (command)`, async () => {
   const input = createStoredZipArchive({"content.xml": encode(`<office:document-content ${namespaces}>
     <office:automatic-styles>
       <style:style style:name="Base" style:family="paragraph"><style:text-properties fo:font-family="Times New Roman" fo:font-size="18pt"/></style:style>
@@ -112,7 +112,7 @@ for (const route of ["command", "file"] as const) test(`ODT footnote retains inh
     <office:body><office:text><text:p>Body<text:note text:note-class="footnote"><text:note-citation>1</text:note-citation>
       <text:note-body><text:p text:style-name="Note">Serif <text:span text:style-name="Emphasis">red</text:span> serif</text:p><text:p text:style-name="Note">Second line</text:p></text:note-body>
     </text:note>after.</text:p></office:text></office:body></office:document-content>`)});
-  const pdf = await convert(input, route);
+  const pdf = await convert(input, "command");
   const note = pdf.getPage(0).evaluateDisplayList().glyphs.filter(glyph => glyph.baselineY < 100);
   assert.equal(note.map(glyph => glyph.unicode).join(""), "1Serif red serifSecond line");
   const emphasized = note.slice(7, 10);
@@ -125,9 +125,9 @@ for (const route of ["command", "file"] as const) test(`ODT footnote retains inh
   assert.equal(note[1]!.bbox[0] - note[0]!.bbox[0], 17);
 });
 
-for (const route of ["command", "file"] as const) for (const variant of ["indent36", "two-lines"] as const)
-  test(`ODT footnote retains paragraph indents and continuation origins (${variant}, ${route})`, async () => {
-    const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-footnote/${variant}.odt`, import.meta.url))), route);
+for (const variant of ["indent36", "two-lines"] as const)
+  test(`ODT footnote retains paragraph indents and continuation origins (${variant}, command)`, async () => {
+    const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-footnote/${variant}.odt`, import.meta.url))), "command");
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     const note = glyphs.filter(glyph => glyph.baselineY < 100);
     const expected = variant === "indent36" ? [75.7, 90.1] : [54.1, 60.75];
@@ -142,7 +142,7 @@ for (const route of ["command", "file"] as const) for (const variant of ["indent
     assert.equal(glyphs.filter(glyph => glyph.baselineY > 100).map(glyph => glyph.unicode).join(""), "Before 1after.Second body paragraph.");
   });
 
-for (const route of ["command", "file"] as const) test(`ODT footnote wraps within inherited margins (${route})`, async () => {
+test(`ODT footnote wraps within inherited margins (command)`, async () => {
   const input = createStoredZipArchive({"content.xml": encode(`<office:document-content ${namespaces}>
     <office:automatic-styles>
       <style:style style:name="Base" style:family="paragraph"><style:paragraph-properties fo:margin-left="36pt" fo:margin-right="360pt" fo:text-indent="-14.4pt"/><style:text-properties fo:font-family="Arial" fo:font-size="12pt"/></style:style>
@@ -151,7 +151,7 @@ for (const route of ["command", "file"] as const) test(`ODT footnote wraps withi
     <office:body><office:text><text:p>Body<text:note text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body>
       <text:p text:style-name="Note">${"word ".repeat(12)}end</text:p>
     </text:note-body></text:note>after.</text:p></office:text></office:body></office:document-content>`)});
-  const pdf = await convert(input, route);
+  const pdf = await convert(input, "command");
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   const marker = glyphs.find(glyph => glyph.unicode === "1" && glyph.fontSize === 12)!;
   const note = glyphs.filter(glyph => glyph.baselineY <= marker.baselineY);

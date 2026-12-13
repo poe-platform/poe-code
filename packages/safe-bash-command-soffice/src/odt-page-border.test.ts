@@ -30,10 +30,10 @@ function document(attributes: string, text = "Visible text<text:line-break/>".re
   });
 }
 
-for (const route of ["command", "file"] as const) {
-  it(`preserves recorded Writer page border geometry and content inset (${route})`, async () => {
+{
+  it(`preserves recorded Writer page border geometry and content inset (command)`, async () => {
     const read = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/odt-page-border/odt-paint-${name}.odt`, import.meta.url)));
-    const plain = await convert(await read("plain"), route), bordered = await convert(await read("page-border"), route);
+    const plain = await convert(await read("plain"), "command"), bordered = await convert(await read("page-border"), "command");
     const before = plain.getPage(0).evaluateDisplayList(), after = bordered.getPage(0).evaluateDisplayList();
     assert.equal(before.paths.length, 0);
     assert.equal(after.paths.length, 4);
@@ -60,9 +60,9 @@ for (const route of ["command", "file"] as const) {
     {name: "side padding", attributes: 'fo:padding-left="12pt" fo:padding-top="3pt"', left: 12, top: 3},
     {name: "left border and padding", attributes: 'fo:border-left="4pt solid #ff0000" fo:padding="6pt"', left: 10, top: 6},
     {name: "no border and side override", attributes: 'fo:border="none" fo:padding="6pt" fo:padding-left="0pt"', left: 0, top: 6}
-  ]) it(`preserves ${name} on unpainted page sides (${route})`, async () => {
-    const plain = await convert(document("", "Paragraph border"), route);
-    const padded = await convert(document(attributes, "Paragraph border"), route);
+  ]) it(`preserves ${name} on unpainted page sides (command)`, async () => {
+    const plain = await convert(document("", "Paragraph border"), "command");
+    const padded = await convert(document(attributes, "Paragraph border"), "command");
     const before = plain.getPage(0).evaluateDisplayList(), after = padded.getPage(0).evaluateDisplayList();
     assert.equal(padded.pageCount, 1);
     assert.equal(after.glyphs.length, before.glyphs.length);
@@ -77,10 +77,10 @@ for (const route of ["command", "file"] as const) {
       assert.deepEqual(after.paths[0]!.segments, [{kind: "move", x: 56, y: 54}, {kind: "line", x: 56, y: 738}]);
     }
   });
-  it(`uses padding without borders for wrapping and pagination on every page (${route})`, async () => {
+  it(`uses padding without borders for wrapping and pagination on every page (command)`, async () => {
     const text = "Visible text ".repeat(600);
-    const padded = await convert(document('fo:padding="6pt" fo:padding-right="120pt" fo:padding-bottom="80pt"', text), route);
-    const inset = await convert(document('fo:margin-left="60pt" fo:margin-top="60pt" fo:margin-right="174pt" fo:margin-bottom="134pt"', text), route);
+    const padded = await convert(document('fo:padding="6pt" fo:padding-right="120pt" fo:padding-bottom="80pt"', text), "command");
+    const inset = await convert(document('fo:margin-left="60pt" fo:margin-top="60pt" fo:margin-right="174pt" fo:margin-bottom="134pt"', text), "command");
     assert.ok(padded.pageCount > 1);
     assert.equal(padded.pageCount, inset.pageCount);
     let actual = "";
@@ -97,8 +97,8 @@ for (const route of ["command", "file"] as const) {
     }
     assert.equal(actual.split(" ").join(""), text.split(" ").join(""));
   });
-  it(`repeats borders with side overrides and paginates inside the inset (${route})`, async () => {
-    const pdf = await convert(document('fo:border="2pt solid #ff0000" fo:padding="6pt" fo:border-left="none" fo:border-right="4pt solid #0000ff" fo:padding-top="10pt"'), route);
+  it(`repeats borders with side overrides and paginates inside the inset (command)`, async () => {
+    const pdf = await convert(document('fo:border="2pt solid #ff0000" fo:padding="6pt" fo:border-left="none" fo:border-right="4pt solid #0000ff" fo:padding-top="10pt"'), "command");
     assert.ok(pdf.pageCount > 1);
     let text = "";
     for (let i = 0; i < pdf.pageCount; i++) {

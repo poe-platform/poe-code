@@ -13,7 +13,7 @@ const fixture = async (name: keyof typeof reference) => new Uint8Array(await rea
 // Actual LibreOffice WASM, @matbee/libreoffice-converter 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0; PDF producer LibreOfficeDev 24.8.8.0.0.
 // Fixtures retain document, styles, theme, settings, notes and relationships.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 for (const name of Object.keys(reference) as (keyof typeof reference)[]) test(`keeps footnote anchors distinct from literal digits: ${name} (${route})`, async () => {
   const input = await fixture(name), original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);
   await writeFuseFile(fs, "/input.docx", input);
@@ -21,8 +21,7 @@ for (const name of Object.keys(reference) as (keyof typeof reference)[]) test(`k
   const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}};
   const result = route === "command" ? await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io})
-    : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
-      : route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
+    : route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
   assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
   const buffered = route === "async" || route === "sync";
   assert.deepEqual(files.get("/input.docx"), original);

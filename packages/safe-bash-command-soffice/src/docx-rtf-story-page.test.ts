@@ -58,18 +58,18 @@ function inspect(bytes: Uint8Array) {
   return {text, pages, margins};
 }
 
-for (const route of ["command", "file"] as const) {
-  it(`retains a self-closing PAGE field without a cached result (${route})`, async () => {
+{
+  it(`retains a self-closing PAGE field without a cached result (command)`, async () => {
     const entries = Object.fromEntries(readZipArchiveEntries(source(false, false)));
     for (const kind of ["header", "footer"]) entries[`word/${kind}.xml`] = encoder.encode(decoder.decode(entries[`word/${kind}.xml`]).replace('<w:fldSimple w:instr="PAGE"></w:fldSimple>', '<w:fldSimple w:instr="PAGE"/>'));
-    const result = inspect(await convert(createStoredZipArchive(entries), route));
+    const result = inspect(await convert(createStoredZipArchive(entries), "command"));
     assert.deepEqual(result.text.filter(run => run.pageField).map(run => run.story), ["header", "footer"]);
   });
-  for (const kind of ["header", "footer"] as const) it(`retains the reported live ${kind} PAGE field (${route})`, async () => {
+  for (const kind of ["header", "footer"] as const) it(`retains the reported live ${kind} PAGE field (command)`, async () => {
     // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2: PAGE reopens as
     // 1, 2; appending a page to the exported RTF recalculates a third value, 3.
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-page/docx-rtf-${kind}-property-page.docx`, import.meta.url)));
-    const output = await convert(input, route), result = inspect(output);
+    const output = await convert(input, "command"), result = inspect(output);
     const fields = result.text.filter(run => run.pageField);
     assert.equal(fields.length, 1);
     assert.equal(fields[0]!.pageField, "PAGE");
@@ -82,8 +82,8 @@ for (const route of ["command", "file"] as const) {
     assert.equal(inspect(encoder.encode(third)).pages, 3);
     assert.equal(inspect(encoder.encode(third)).text.filter(run => run.pageField === "PAGE").length, 1);
   });
-  for (const complex of [false, true]) for (const cached of [false, true]) it(`scopes ${complex ? "complex" : "simple"} PAGE formatting with cached result=${cached} (${route})`, async () => {
-    const output = await convert(source(complex, cached), route), result = inspect(output);
+  for (const complex of [false, true]) for (const cached of [false, true]) it(`scopes ${complex ? "complex" : "simple"} PAGE formatting with cached result=${cached} (command)`, async () => {
+    const output = await convert(source(complex, cached), "command"), result = inspect(output);
     const fields = result.text.filter(run => run.pageField);
     assert.deepEqual(fields.map(run => [run.story, run.pageField]), [["header", "PAGE"], ["footer", "PAGE"]]);
     for (const field of fields) {
@@ -124,9 +124,9 @@ for (const failure of ["output limit", "cancel publication", "unknown format", "
   } finally {await backing.destroy();}
 });
 
-for (const route of ["command", "file"] as const) for (const complex of [false, true]) for (const format of ["ROMAN", "roman"]) for (const suffix of ["", " \\* MERGEFORMAT"]) {
-  it(`preserves live ${format} story PAGE instructions${suffix} (complex=${complex}, ${route})`, async () => {
-    const output = await convert(source(complex, true, `PAGE \\* ${format}${suffix}`), route);
+for (const complex of [false, true]) for (const format of ["ROMAN", "roman"]) for (const suffix of ["", " \\* MERGEFORMAT"]) {
+  it(`preserves live ${format} story PAGE instructions${suffix} (complex=${complex}, command)`, async () => {
+    const output = await convert(source(complex, true, `PAGE \\* ${format}${suffix}`), "command");
     const rtf = decoder.decode(output);
     assert.equal(rtf.split(`{\\field{\\*\\fldinst PAGE \\\\* ${format}}{\\fldrslt ${format === "ROMAN" ? "I" : "i"}}}`).length - 1, 2, rtf);
     assert.ok(!rtf.includes("99"));
@@ -169,11 +169,11 @@ for (const kind of ["header", "footer"]) for (const casing of ["upper", "lower"]
   });
 }
 
-for (const route of ["command", "file"] as const) for (const complex of [false, true]) for (const format of ["ROMAN", "roman"]) {
-  it(`uses section numbering for MERGEFORMAT before ${format} (complex=${complex}, ${route})`, async () => {
-    const output = await convert(source(complex, true, `PAGE \\* MERGEFORMAT \\* ${format}`), route);
+for (const complex of [false, true]) for (const format of ["ROMAN", "roman"]) {
+  it(`uses section numbering for MERGEFORMAT before ${format} (complex=${complex}, command)`, async () => {
+    const output = await convert(source(complex, true, `PAGE \\* MERGEFORMAT \\* ${format}`), "command");
     // Equality also verifies result font, size, emphasis, color and surrounding runs.
-    assert.deepEqual(output, await convert(source(complex, true, "PAGE"), route));
+    assert.deepEqual(output, await convert(source(complex, true, "PAGE"), "command"));
     const fields = inspect(output).text.filter(run => run.pageField);
     assert.deepEqual(fields.map(run => [run.story, run.pageField, run.value]), [["header", "PAGE", "1"], ["footer", "PAGE", "1"]]);
     assert.ok(!decoder.decode(output).includes("99"));

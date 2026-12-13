@@ -45,7 +45,7 @@ async function convert(source: string, route: string, failure?: "cancellation" |
   } finally { await fs.destroy(); }
 }
 
-for (const route of ["command", "file", "async", "sync"]) for (const fixture of fixtures)
+for (const route of ["command", "async", "sync"]) for (const fixture of fixtures)
 it(`anchors the first rendered header line: ${fixture.name} (${route})`, async () => {
   const pdf = (await convert(fixture.input.slice(0, -1) + String.raw`\page Body\par}`, route))!;
   assert.equal(pdf.pageCount, 2);

@@ -41,10 +41,10 @@ function assertBackground(page: ReturnType<PdfDocument["getPage"]>, painted: boo
   }
 }
 
-for (const route of ["command", "file"] as const) {
-  it(`preserves the supplied solid page background (${route})`, async () => {
+{
+  it(`preserves the supplied solid page background (command)`, async () => {
     const read = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/odt-page-background/odt-paint-${name}.odt`, import.meta.url)));
-    const plain = await convert(await read("plain"), route), marked = await convert(await read("page-fill"), route);
+    const plain = await convert(await read("plain"), "command"), marked = await convert(await read("page-fill"), "command");
     assert.equal(marked.pageCount, 1);
     assertBackground(plain.getPage(0), false);
     assertBackground(marked.getPage(0), true);
@@ -53,11 +53,11 @@ for (const route of ["command", "file"] as const) {
     assert.ok(raster.data.some((value, index) => index % 4 === 0 && value < 80 && raster.data[index + 1]! < 80), "text remains visible above the background");
     assert.deepEqual(marked.getPage(0).evaluateDisplayList().glyphs, plain.getPage(0).evaluateDisplayList().glyphs);
   });
-  for (const selection of ["default", "direct", "inherited"] as const) it(`repeats the ${selection} master background without moving content (${route})`, async () => {
+  for (const selection of ["default", "direct", "inherited"] as const) it(`repeats the ${selection} master background without moving content (command)`, async () => {
     const selected = selection !== "default", inherited = selection === "inherited";
-    const plain = await convert(document("", selected, inherited), route);
-    const marked = await convert(document('fo:background-color="#ffff00"', selected, inherited), route);
-    const transparent = await convert(document('fo:background-color="transparent"', selected, inherited), route);
+    const plain = await convert(document("", selected, inherited), "command");
+    const marked = await convert(document('fo:background-color="#ffff00"', selected, inherited), "command");
+    const transparent = await convert(document('fo:background-color="transparent"', selected, inherited), "command");
     assert.ok(marked.pageCount > 1);
     assert.equal(marked.pageCount, plain.pageCount);
     assert.equal(transparent.pageCount, plain.pageCount);

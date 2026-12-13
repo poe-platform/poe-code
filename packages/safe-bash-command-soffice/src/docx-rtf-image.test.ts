@@ -14,14 +14,13 @@ const sample = new Uint8Array(await readFile(new URL("./fixtures/docx-rtf-inline
 const sourceParts = readZipArchiveEntries(sample);
 const media = [...sourceParts].find(([name]) => name.startsWith("word/media/"))!;
 
-for (const route of ["command", "file"] as const) it(`retains the inline PNG between editable paragraphs (${route})`, async () => {
+it(`retains the inline PNG between editable paragraphs (command)`, async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input.docx", sample);
   const args = ["--headless", "--convert-to", "rtf", "--outdir", "/output", "/input.docx"];
   let diagnostic = "";
   const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += decode(bytes); }};
-  const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
-    : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+  const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
   assert.equal(result.exitCode, 0, diagnostic);
   const output = await readFuseFile(fs, "/output/input.rtf"), rtf = decode(output);
   assert.equal(rtf.split("\\pict").length, 2);

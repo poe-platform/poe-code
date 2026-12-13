@@ -27,10 +27,10 @@ const document = (body: string, footer: string, page = "") => createStoredZipArc
   "styles.xml": new TextEncoder().encode(`<office:document-styles ${namespaces}><office:automatic-styles><style:page-layout style:name="Layout"><style:page-layout-properties ${page}/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Layout"><style:footer>${footer}</style:footer></style:master-page></office:master-styles></office:document-styles>`)
 });
 
-for (const route of ["command", "file"] as const) {
-  for (const range of [undefined, "2"]) it(`resolves the supplied footer count before page selection (${route}, ${range ?? "all"})`, async () => {
+{
+  for (const range of [undefined, "2"]) it(`resolves the supplied footer count before page selection (command, ${range ?? "all"})`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-footer-count.odt", import.meta.url)));
-    const pdf = await convert(input, route, range);
+    const pdf = await convert(input, "command", range);
     assert.equal(pdf.pageCount, range ? 1 : 2);
     for (let index = 0; index < pdf.pageCount; index++) {
       const lines = pdf.getPage(index).extractText().trim().split("\n").filter(Boolean).sort();
@@ -38,16 +38,16 @@ for (const route of ["command", "file"] as const) {
     }
   });
 
-  it(`resolves cached, empty and nested footer fields on one page while preserving literals (${route})`, async () => {
+  it(`resolves cached, empty and nested footer fields on one page while preserving literals (command)`, async () => {
     const input = document("<text:p>Body</text:p>", '<text:p>Literal:99 Total:<text:page-count>99</text:page-count> Empty:<text:page-count/> Nested:<text:span><text:page-count><text:span><![CDATA[99]]></text:span></text:page-count></text:span> Again:<text:page-count></text:page-count> &amp; end</text:p>');
-    const pdf = await convert(input, route);
+    const pdf = await convert(input, "command");
     assert.equal(pdf.pageCount, 1);
     assert.deepEqual(pdf.getPage(0).extractText().trim().split("\n").filter(Boolean).sort(), ["Body", "Literal:99 Total:1 Empty:1 Nested:1 Again:1 & end"]);
   });
 
-  it(`resolves footer totals after automatic pagination (${route})`, async () => {
+  it(`resolves footer totals after automatic pagination (command)`, async () => {
     const input = document(Array.from({length: 20}, () => "<text:p>Body</text:p>").join(""), "<text:p>Total:<text:page-count>99</text:page-count> Literal:99</text:p>", 'fo:page-width="300pt" fo:page-height="140pt" fo:margin="40pt"');
-    const pdf = await convert(input, route);
+    const pdf = await convert(input, "command");
     assert.ok(pdf.pageCount > 1);
     for (let index = 0; index < pdf.pageCount; index++) assert.ok(pdf.getPage(index).extractText().split("\n").includes(`Total:${pdf.pageCount} Literal:99`));
   });

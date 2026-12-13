@@ -4,21 +4,21 @@ import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries } from "./index.js";
 
 function* elements(node: XmlElement): Generator<XmlElement> {
   yield node;
   for (const child of node.children) yield* elements(child);
 }
 const attribute = (node: XmlElement, name: string) => node.attributes.find(a => a.localName === name)?.value;
-for (const route of ["command", "file"] as const) for (const fixture of [true, false]) {
-  it(`preserves ODT heading ranks independently of typography (${route}, fixture=${fixture})`, async () => {
+for (const fixture of [true, false]) {
+  it(`preserves ODT heading ranks independently of typography (command, fixture=${fixture})`, async () => {
     const source = fixture ? new Uint8Array(await readFile(new URL("./fixtures/odt-heading-levels.odt", import.meta.url))) : createStoredZipArchive({"content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:automatic-styles><style:style style:name="Small" style:family="paragraph"><style:text-properties fo:font-size="11pt" fo:font-weight="normal"/></style:style></office:automatic-styles><office:body><office:text><text:h text:outline-level="1" text:style-name="Small">Top</text:h><text:p>Body</text:p><text:h text:outline-level="4" text:style-name="Small">Fourth</text:h><text:p>After</text:p><text:h text:outline-level="9">Ninth</text:h><text:h>Default</text:h></office:text></office:body></office:document-content>`)});
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input.odt", source);
     const args = ["--headless", "--convert-to", "docx", "/input.odt"];
     const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); }}};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io}) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
     assert.equal(result.exitCode, 0);
     assert.deepEqual(await readFuseFile(fs, "/input.odt"), source);
     const nodes = [...elements(parseXml(new TextDecoder().decode(readZipArchiveEntries(await readFuseFile(fs, "/input.docx")).get("word/document.xml"))))];

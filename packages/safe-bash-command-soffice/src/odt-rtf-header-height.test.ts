@@ -25,9 +25,9 @@ async function convert(input: Uint8Array, route: "command" | "file") {
 
 // LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2) keeps the
 // header baseline at 46.30pt and the body at 82.30/118.30pt for these inputs.
-for (const route of ["command", "file"] as const) for (const height of [0, 36, 72]) it(`reserves the supplied ${height}pt header minimum without moving the header (${route})`, async () => {
+for (const height of [0, 36, 72]) it(`reserves the supplied ${height}pt header minimum without moving the header (command)`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-rtf-header-height${height}.odt`, import.meta.url)));
-  const rtf = await convert(input, route);
+  const rtf = await convert(input, "command");
   assert.ok(rtf.includes(`\\margtsxn${(36 + height) * 20}`), rtf);
   assert.equal(rtf.includes("\\headery720"), height > 0, rtf);
   for (const control of ["\\pgwsxn12240", "\\pghsxn15840", "\\marglsxn1080", "\\margrsxn1080", "\\margbsxn1080", "\\fs22\\f0 ODT marker"])

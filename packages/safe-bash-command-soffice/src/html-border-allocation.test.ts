@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, runSofficeFileCli, runSofficeCliSync} from "./index.js";
+import { createSofficeCommand, runSofficeCliSync } from "./index.js";
 import {parseHtmlBlocks} from "./html.js";
 import controls from "./fixtures/html-border-allocation.json" with {type: "json"};
 
@@ -13,7 +13,7 @@ import controls from "./fixtures/html-border-allocation.json" with {type: "json"
 const near = (actual: number, expected: number, label: string) =>
   assert.ok(Math.abs(actual - expected) < 0.101, `${label}: ${actual} != ${expected}`);
 
-for (const route of ["command", "file", "sync"] as const) for (const control of controls) {
+for (const route of ["command", "sync"] as const) for (const control of controls) {
   test(`HTML bordered column allocation ${control.name} (${route})`, async () => {
     const source = new TextEncoder().encode(control.html), files = new Map([["/input.html", source.slice()]]);
     const fs = createMemoryFuseFileSystem();
@@ -21,9 +21,7 @@ for (const route of ["command", "file", "sync"] as const) for (const control of 
       await writeFuseFile(fs, "/input.html", source);
       const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.html"];
       const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}};
-      const result = route === "sync" ? runSofficeCliSync(args, files) : route === "file"
-        ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
-        : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+      const result = route === "sync" ? runSofficeCliSync(args, files) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
           ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
       assert.equal(result.exitCode, 0);
       assert.deepEqual(route === "sync" ? files.get("/input.html") : await readFuseFile(fs, "/input.html"), source);

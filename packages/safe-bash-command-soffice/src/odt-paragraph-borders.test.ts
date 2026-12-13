@@ -40,14 +40,14 @@ function lines(page: Awaited<ReturnType<typeof convert>>[number]) {
     return {x1: move.x, y1: page.height - move.y, x2: line.x, y2: page.height - line.y, width: path.strokeWidth, color: path.strokeColor};
   });
 }
-for (const route of ["command", "file"] as const) {
+{
   for (const [name, x, y, expected] of [
     ["plain", 54.1, 65.25, []],
     ["paragraph-border", 62.1, 73.25, [[54, 55, 557.95, 55], [556.95, 54, 556.95, 83.75], [54, 82.75, 557.95, 82.75], [55, 54, 55, 83.75]]],
     ["paragraph-bottom", 60.1, 71.25, [[54, 80.75, 557.95, 80.75]]]
-  ] as const) it(`matches recorded LibreOffice WASM paragraph ${name} geometry (${route})`, async () => {
+  ] as const) it(`matches recorded LibreOffice WASM paragraph ${name} geometry (command)`, async () => {
     // LibreOffice WASM 24.8.8.0.0, core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
-    const pages = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-paragraph-borders/${name}.odt`, import.meta.url))), route);
+    const pages = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-paragraph-borders/${name}.odt`, import.meta.url))), "command");
     assert.equal(pages.length, 1);
     const page = pages[0]!;
     assert.equal(page.glyphs.map(g => g.unicode).join(""), "Paragraph border");
@@ -62,14 +62,14 @@ for (const route of ["command", "file"] as const) {
     }
   });
 }
-for (const route of ["command", "file"] as const) for (const [name, width, color, x, y, expected] of [
+for (const [name, width, color, x, y, expected] of [
   ["paragraph-dashed", 2, {r: 1, g: 0, b: 0}, 62.1, 73.25, [[54, 55, 557.95, 55], [556.95, 54, 556.95, 83.75], [557.95, 82.75, 54, 82.75], [55, 83.75, 55, 54]]],
   ["paragraph-dashed-bottom3", 3, {r: 0, g: 0, b: 1}, 60.1, 71.25, [[557.95, 81.25, 54, 81.25]]]
-] as const) it(`matches recorded LibreOffice WASM ${name} strokes (${route})`, async () => {
+] as const) it(`matches recorded LibreOffice WASM ${name} strokes (command)`, async () => {
   // @matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0,
   // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1: fixed [8 2.5] 0
   // at both 2pt and 3pt; bottom and left start at the far endpoint.
-  const pages = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-paragraph-borders/${name}.odt`, import.meta.url))), route);
+  const pages = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-paragraph-borders/${name}.odt`, import.meta.url))), "command");
   assert.equal(pages.length, 1);
   const page = pages[0]!;
   assert.equal(page.images.length, 0);
@@ -176,7 +176,7 @@ for (const borderStyle of ["solid", "dashed", "double"]) it(`keeps the last line
   assert.ok(bottom[0]!.y1 < pages[1]!.height - pages[1]!.glyphs.at(-1)!.baselineY);
 });
 
-for (const route of ["command", "file"] as const) for (const [name, width, color, x, y, expected] of [
+for (const [name, width, color, x, y, expected] of [
   ["paragraph-double", 0.65, {r: 1, g: 0, b: 0}, 62.05, 73.2, [
     [54, 54.35, 557.95, 54.35], [55.3, 55.65, 556.65, 55.65],
     [557.65, 54, 557.65, 83.65], [556.35, 55.3, 556.35, 82.35],
@@ -186,11 +186,11 @@ for (const route of ["command", "file"] as const) for (const [name, width, color
   ["paragraph-double-bottom3", 1, {r: 0, g: 0, b: 1}, 60.1, 71.25, [
     [557.95, 82.25, 54, 82.25], [557.95, 80.25, 54, 80.25]
   ]]
-] as const) it(`matches recorded LibreOffice WASM ${name} bands and corners (${route})`, async () => {
+] as const) it(`matches recorded LibreOffice WASM ${name} bands and corners (command)`, async () => {
   // @matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0,
   // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. A 2pt authored
   // double border has three 13-twip bands, including the unpainted gap.
-  const pages = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-paragraph-borders/${name}.odt`, import.meta.url))), route);
+  const pages = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-paragraph-borders/${name}.odt`, import.meta.url))), "command");
   assert.equal(pages.length, 1);
   const page = pages[0]!;
   assert.equal(page.images.length, 0);

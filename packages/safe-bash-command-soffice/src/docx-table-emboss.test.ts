@@ -28,7 +28,7 @@ async function convert(input: Uint8Array, route: Route, tagged = false) {
 const input = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-table-emboss/emboss-context-next-table-${name}.docx`, import.meta.url)));
 
 // Fixtures recorded with LibreOffice WASM 24.8.8.0.0, converter 2.7.2.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 for (const name of ["plain", "direct", "off", "inherited", "reset", "small"])
 it(`preserves table emboss ${name} (${route})`, async () => {
   const pdf = await convert(await input(name), route), display = pdf.getPage(0).evaluateDisplayList();

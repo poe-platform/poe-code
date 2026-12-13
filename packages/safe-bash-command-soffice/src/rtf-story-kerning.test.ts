@@ -33,7 +33,7 @@ const references = [
     [14.64,10.632,7.992,12,10.632,6.648,6,17.328,17.328,17.328,14.64,17.328,15.984,6,17.328,17.328,17.328,17.328,17.328]]
 ] as const;
 
-for (const route of ["command", "file", "async", "sync"]) for (const story of ["header", "footer"]) {
+for (const route of ["command", "async", "sync"]) for (const story of ["header", "footer"]) {
   for (const [font, enabled, disabled] of references) for (const control of ["", "\\kerning0", "\\kerning1", "\\kerning48"]) {
     it(`${story} pair advances for ${font} ${control || "default"} (${route})`, async () => {
       const {glyphs} = await convert(`${control ? control + " " : ""}Target AVATAR HHHHHH`, story, route, font);

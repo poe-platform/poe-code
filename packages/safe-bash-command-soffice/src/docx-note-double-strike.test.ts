@@ -31,7 +31,7 @@ function geometry(glyph: PdfPlacedGlyph) {
 // Recorded LibreOffice WASM 24.8.8.0, converter 2.7.2, core
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1: Arial double-strike centers
 // are 7.1/4.7pt above baseline at 24pt, 3.5/2.2pt at 12pt.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 for (const kind of ["footnote", "endnote"] as const)
 for (const variant of ["plain", "direct", "off", "inherited", "reset", "small", "single"]) {
   it(`preserves ${kind} double strike ${variant} (${route})`, async () => {

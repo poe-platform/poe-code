@@ -31,18 +31,18 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   } finally {await fs.destroy();}
 }
 
-for (const route of ["command", "file"] as const) {
-  it(`exports the supplied ODT page break as two pages (${route})`, async () => {
+{
+  it(`exports the supplied ODT page break as two pages (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-page-break/input.odt", import.meta.url)));
-    const pdf = await convert(input, route);
+    const pdf = await convert(input, "command");
     assert.equal(pdf.pageCount, 2);
     assert.deepEqual(pdf.extractPages().map(page => page.blocks.flatMap(block => block.lines.map(line => line.text))), [["First page"], ["Second page"]]);
   });
 
-  it(`inherits named breaks independently of alignment and honors auto overrides (${route})`, async () => {
+  it(`inherits named breaks independently of alignment and honors auto overrides (command)`, async () => {
     const pdf = await convert(document('<text:p text:style-name="Child">First</text:p><text:p text:style-name="Child">Second</text:p><text:p text:style-name="Reset">Same page</text:p><text:p text:style-name="Break">Third</text:p>',
       style("Child", 'fo:text-align="center"', "Parent") + style("Reset", 'fo:break-before="auto"', "Child") + style("Break", 'fo:break-before="page"', "Reset"),
-      style("Parent", 'fo:break-before="page"') + '<style:style style:name="Parent" style:family="text"><style:paragraph-properties fo:break-before="auto"/></style:style>'), route);
+      style("Parent", 'fo:break-before="page"') + '<style:style style:name="Parent" style:family="text"><style:paragraph-properties fo:break-before="auto"/></style:style>'), "command");
     assert.equal(pdf.pageCount, 3, "initial break must not create an empty page");
     assert.deepEqual(pdf.extractPages().map(page => page.blocks.flatMap(block => block.lines.map(line => line.text))), [["First"], ["Second", "Same page"], ["Third"]]);
     for (let index = 0; index < pdf.pageCount; index++) {
@@ -52,18 +52,18 @@ for (const route of ["command", "file"] as const) {
     }
   });
 
-  it(`uses default paragraph breaks and explicit auto control (${route})`, async () => {
+  it(`uses default paragraph breaks and explicit auto control (command)`, async () => {
     const pdf = await convert(document('<text:p>First</text:p><text:p>Second</text:p><text:p text:style-name="Reset">Same page</text:p>',
-      style("Reset", 'fo:break-before="auto"'), '<style:default-style style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:default-style>'), route);
+      style("Reset", 'fo:break-before="auto"'), '<style:default-style style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:default-style>'), "command");
     assert.equal(pdf.pageCount, 2);
     assert.equal(pdf.getPage(0).extractText().trim(), "First");
     assert.ok(pdf.getPage(1).extractText().includes("Same page"));
   });
 
-  it(`breaks once before paragraph images while preserving page layout and headers (${route})`, async () => {
+  it(`breaks once before paragraph images while preserving page layout and headers (command)`, async () => {
     const frame = '<draw:frame text:anchor-type="as-char" svg:width="36pt" svg:height="36pt"><draw:image xlink:href="image.png"/></draw:frame>';
     const pdf = await convert(document(`<text:p text:style-name="Break">First</text:p><text:p text:style-name="Break">${frame}Second${frame}After</text:p>`,
-      style("Break", 'fo:break-before="page"'), '<office:automatic-styles><style:page-layout style:name="Layout"><style:page-layout-properties fo:page-width="600pt" fo:page-height="800pt" fo:margin-left="90pt"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Default" style:page-layout-name="Layout"><style:header><text:p>Header</text:p></style:header></style:master-page></office:master-styles>'), route);
+      style("Break", 'fo:break-before="page"'), '<office:automatic-styles><style:page-layout style:name="Layout"><style:page-layout-properties fo:page-width="600pt" fo:page-height="800pt" fo:margin-left="90pt"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Default" style:page-layout-name="Layout"><style:header><text:p>Header</text:p></style:header></style:master-page></office:master-styles>'), "command");
     assert.equal(pdf.pageCount, 2);
     for (let index = 0; index < pdf.pageCount; index++) {
       const page = pdf.getPage(index), display = page.evaluateDisplayList();

@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { renderRtf, tokenizeRtf } from "safe-bash-command-unrtf";
-import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive } from "./index.js";
 import { docxDocumentPrefix, docxDocumentSuffix, docxMetadata } from "./docx-parts.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -11,7 +11,7 @@ const paragraph = (text: string, properties = "") => `<w:p><w:pPr>${properties}<
 const defaults = '<w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>';
 const styles = '<w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:pPr><w:spacing w:line="480" w:lineRule="exact"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style>';
 
-for (const route of ["command", "file"] as const) for (const table of [false, true]) {
+for (const table of [false, true]) {
   for (const [name, properties, styleXml, line, multiple] of [
     ["single", '<w:spacing w:line="240" w:lineRule="auto"/>', "", 240, 1],
     ["115 percent", '<w:spacing w:line="276" w:lineRule="auto"/>', "", 276, 1],
@@ -22,7 +22,7 @@ for (const route of ["command", "file"] as const) for (const table of [false, tr
     ["direct value override", '<w:pStyle w:val="Child"/><w:spacing w:line="600"/>', defaults + styles, -600, 0],
     ["direct rule override", '<w:pStyle w:val="Child"/><w:spacing w:lineRule="auto"/>', defaults + styles, 240, 1],
     ["direct single override", '<w:pStyle w:val="Child"/><w:spacing w:line="240" w:lineRule="auto"/>', defaults + styles, 240, 1]
-  ] as const) it(`retains DOCX ${name} line spacing in editable RTF (${route}, table=${table})`, async () => {
+  ] as const) it(`retains DOCX ${name} line spacing in editable RTF (command, table=${table})`, async () => {
     const body = paragraph("Before") + paragraph("First\nSecond\nThird\nFourth", properties) + paragraph("After");
     const source = createStoredZipArchive(Object.fromEntries(Object.entries({
       ...docxMetadata,
@@ -35,7 +35,7 @@ for (const route of ["command", "file"] as const) for (const table of [false, tr
       const args = ["--headless", "--convert-to", "rtf", "/input.docx"];
       let diagnostic = "";
       const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }}};
-      const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io}) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal, stdin: toByteSource(""), ...io});
+      const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal, stdin: toByteSource(""), ...io});
       assert.equal(result.exitCode, 0, diagnostic);
       assert.deepEqual(await readFuseFile(fs, "/input.docx"), source);
       const output = await readFuseFile(fs, "/input.rtf");

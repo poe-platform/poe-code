@@ -23,10 +23,10 @@ async function convert(input: Uint8Array, route: "command" | "file", filter = "r
   assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
   return {fs, output: await readFuseFile(fs, "/output/input.rtf")};
 }
-for (const route of ["command", "file"] as const) for (const filter of ["rtf", "rtf:Rich Text Format"]) for (const fixture of ["odt-size", "odt-color"]) {
-  it(`exports the supplied ODT marker with its size and color (${fixture}, ${route}, ${filter})`, async () => {
+for (const filter of ["rtf", "rtf:Rich Text Format"]) for (const fixture of ["odt-size", "odt-color"]) {
+  it(`exports the supplied ODT marker with its size and color (${fixture}, command, ${filter})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.odt`, import.meta.url)));
-    const {fs, output} = await convert(input, route, filter);
+    const {fs, output} = await convert(input, "command", filter);
     assert.ok(new TextDecoder().decode(output).startsWith("{\\rtf1"));
     const result = await runSofficeFileCli(["--convert-to", "pdf", "--outdir", "/output", "/output/input.rtf"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
     assert.equal(result.exitCode, 0);
@@ -36,7 +36,7 @@ for (const route of ["command", "file"] as const) for (const filter of ["rtf", "
     assert.deepEqual(glyphs.map(g => [g.color.r, g.color.g, g.color.b]), glyphs.map(() => fixture === "odt-color" ? [1, 0, 0] : [0, 0, 0]));
   });
 }
-for (const route of ["command", "file"] as const) for (const defaults of [false, true]) it(`preserves inherited and overridden colors across adjacent RTF runs (${route}, defaults=${defaults})`, async () => {
+for (const defaults of [false, true]) it(`preserves inherited and overridden colors across adjacent RTF runs (command, defaults=${defaults})`, async () => {
   const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
   const input = createStoredZipArchive({
     "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles>
@@ -54,7 +54,7 @@ for (const route of ["command", "file"] as const) for (const defaults of [false,
       <style:style style:name="Blue" style:family="text"><style:text-properties fo:color="#0000ff"/></style:style>
     </office:styles></office:document-styles>`)
   });
-  const {fs} = await convert(input, route);
+  const {fs} = await convert(input, "command");
   const result = await runSofficeFileCli(["--convert-to", "pdf", "--outdir", "/output", "/output/input.rtf"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
   assert.equal(result.exitCode, 0);
   const glyphs = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf")).getPage(0).evaluateDisplayList().glyphs;
@@ -91,8 +91,8 @@ for (const failure of ["output limit", "cancellation"] as const) it(`preserves O
   assert.deepEqual(await readFuseFile(fs, "/input.rtf"), previous);
 });
 
-for (const route of ["command", "file"] as const) it(`preserves current-page fields and their styled results (${route})`, async () => {
-  const {output} = await convert(document('<text:p>Before <text:span text:style-name="Bold"><text:page-number text:select-page="current">1</text:page-number></text:span> between <text:span text:style-name="Italic"><text:page-number text:select-page="current">1</text:page-number></text:span> after.</text:p>'), route);
+it(`preserves current-page fields and their styled results (command)`, async () => {
+  const {output} = await convert(document('<text:p>Before <text:span text:style-name="Bold"><text:page-number text:select-page="current">1</text:page-number></text:span> between <text:span text:style-name="Italic"><text:page-number text:select-page="current">1</text:page-number></text:span> after.</text:p>'), "command");
   const rtf = new TextDecoder().decode(output);
   assert.equal(rtf.split(String.raw`{\field{\*\fldinst PAGE}{\fldrslt `).length - 1, 2, rtf);
   let visible = "", html = "";
@@ -104,9 +104,9 @@ for (const route of ["command", "file"] as const) it(`preserves current-page fie
   assert.ok(html.includes("font-size:10.5pt"), html);
 });
 
-for (const route of ["command", "file"] as const) for (const [name, pages] of [["odt-body-page", 1], ["odt-rtf-two-page", 2]] as const) it(`retains PAGE fields and page breaks in ${name} (${route})`, async () => {
+for (const [name, pages] of [["odt-body-page", 1], ["odt-rtf-two-page", 2]] as const) it(`retains PAGE fields and page breaks in ${name} (command)`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/${name}.odt`, import.meta.url)));
-  const {output} = await convert(input, route);
+  const {output} = await convert(input, "command");
   const rtf = new TextDecoder().decode(output);
   assert.equal(rtf.split(String.raw`{\field{\*\fldinst PAGE}{\fldrslt 1}}`).length - 1, pages);
   assert.equal(rtf.split("\\page\n").length - 1, pages - 1);

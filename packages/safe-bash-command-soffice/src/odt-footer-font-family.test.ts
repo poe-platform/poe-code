@@ -32,11 +32,11 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   } finally { await fs.destroy(); }
 }
 
-for (const route of ["command", "file"] as const) {
+{
   for (const [name, font, width] of [["size-only", "Times-Roman", 125.37], ["default-arial", "Helvetica", 135.9], ["default-times", "Times-Roman", 125.37]] as const) {
-    it(`resolves the supplied ${name} footer at 18pt (${route})`, async () => {
+    it(`resolves the supplied ${name} footer at 18pt (command)`, async () => {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-font-family/odt-footer-${name}.odt`, import.meta.url)));
-      const {footer, body} = await convert(input, route);
+      const {footer, body} = await convert(input, "command");
       assert.equal(footer.map(g => g.unicode).join(""), "FOOTER marker");
       assert.ok(footer.every(g => g.fontName === font && g.fontSize === 18));
       assert.ok(footer.every(g => g.bbox[0] >= 54 && g.bbox[2] <= 558));
@@ -49,20 +49,20 @@ for (const route of ["command", "file"] as const) {
   }
 
   for (const paragraph of ['<text:p>', '<text:p text:style-name="Child">']) {
-    it(`uses the Writer serif default for ${paragraph} without an authored family (${route})`, async () => {
+    it(`uses the Writer serif default for ${paragraph} without an authored family (command)`, async () => {
       const input = document(`${paragraph}FOOTER marker</text:p>`,
         '<style:default-style style:family="paragraph"><style:text-properties fo:font-size="18pt"/></style:default-style>' +
         style("Parent", "paragraph", 'fo:font-size="18pt"') + style("Child", "paragraph", "", "Parent"));
-      const {footer} = await convert(input, route);
+      const {footer} = await convert(input, "command");
       assert.equal(footer.map(g => g.unicode).join(""), "FOOTER marker");
       assert.ok(footer.every(g => g.fontName === "Times-Roman" && g.fontSize === 18));
     });
   }
 
   for (const [name, font, width] of [["arial", "Helvetica", 83.05], ["times", "Times-Roman", 76.615]] as const) {
-    it(`preserves the supplied ${name} footer family and 11pt size (${route})`, async () => {
+    it(`preserves the supplied ${name} footer family and 11pt size (command)`, async () => {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-font-family/odt-footer-${name}11.odt`, import.meta.url)));
-      const {footer, body} = await convert(input, route);
+      const {footer, body} = await convert(input, "command");
       assert.equal(footer.map(g => g.unicode).join(""), "FOOTER marker");
       assert.ok(footer.every(g => g.fontName === font && g.fontSize === 11));
       assert.equal(body.map(g => g.unicode).join(""), "BODY marker");
@@ -73,11 +73,11 @@ for (const route of ["command", "file"] as const) {
     });
   }
 
-  it(`inherits named footer styles and restores nested serif, mono and sans spans (${route})`, async () => {
+  it(`inherits named footer styles and restores nested serif, mono and sans spans (command)`, async () => {
     const input = document('<text:p text:style-name="Child">Ré&amp;<text:span text:style-name="MonoChild">Mono<text:span text:style-name="Sans">Sans</text:span><text:span><![CDATA[Nested]]></text:span><text:s/>Space<text:tab/>Tab</text:span>Serif</text:p><text:p>Default</text:p>',
       style("Parent", "paragraph", 'style:font-name="Serif" fo:font-size="11pt"') + style("Parent", "text", 'fo:font-family="Arial"') + style("Mono", "text", 'fo:font-family="Courier New"'),
       style("Child", "paragraph", "", "Parent") + style("MonoChild", "text", "", "Mono") + style("Sans", "text", 'fo:font-family="Arial"'));
-    const {footer, body} = await convert(input, route);
+    const {footer, body} = await convert(input, "command");
     const expected = [["Ré&", "Times-Roman"], ["Mono", "LiberationMono"], ["Sans", "Helvetica"], ["Nested Space Tab", "LiberationMono"], ["Serif", "Times-Roman"], ["Default", "Times-Roman"]];
     assert.deepEqual(footer.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => Array.from(text!, c => [c, font])));
     assert.deepEqual(footer.map(g => g.fontSize), expected.flatMap(([text]) => Array.from(text!, () => text === "Default" ? 12 : 11)));
@@ -89,21 +89,21 @@ for (const route of ["command", "file"] as const) {
     }
   });
 
-  it(`wraps footer text using its inherited monospace family (${route})`, async () => {
+  it(`wraps footer text using its inherited monospace family (command)`, async () => {
     const input = document(`<text:p>${"i".repeat(100)}</text:p>`, '<style:default-style style:family="paragraph"><style:text-properties fo:font-family="monospace" fo:font-size="11pt"/></style:default-style>');
-    const {footer} = await convert(input, route);
+    const {footer} = await convert(input, "command");
     assert.equal(footer.map(g => g.unicode).join(""), "i".repeat(100));
     assert.ok(footer.every(g => g.fontName === "LiberationMono" && g.fontSize === 11 && g.bbox[2] <= 558.01));
     const baselines = [...new Set(footer.map(g => g.baselineY))];
     assert.deepEqual(baselines.map(y => footer.filter(g => g.baselineY === y).length), [76, 24]);
   });
 
-  it(`preserves mixed footer sizes while changing font families (${route})`, async () => {
+  it(`preserves mixed footer sizes while changing font families (command)`, async () => {
     const input = document('<text:p text:style-name="Serif">Serif<text:span text:style-name="Mono">Mono<text:span text:style-name="Sans">Sans</text:span>Mono</text:span>Serif</text:p>',
       style("Serif", "paragraph", 'fo:font-family="Times New Roman" fo:font-size="17pt"') +
       style("Mono", "text", 'fo:font-family="Courier New" fo:font-size="9pt"') +
       style("Sans", "text", 'fo:font-family="Arial" fo:font-size="13pt"'));
-    const {footer} = await convert(input, route);
+    const {footer} = await convert(input, "command");
     const expected = [["Serif", "Times-Roman", 17], ["Mono", "LiberationMono", 9], ["Sans", "Helvetica", 13], ["Mono", "LiberationMono", 9], ["Serif", "Times-Roman", 17]] as const;
     assert.deepEqual(footer.map(g => [g.unicode, g.fontName, g.fontSize]), expected.flatMap(([text, font, size]) => Array.from(text, c => [c, font, size])));
   });

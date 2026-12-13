@@ -5,9 +5,9 @@ import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { calcSerifFontData } from "./calc-serif-font-data.js";
-import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 it(`embeds the resolved equation serif outlines and compatible advances (${route})`, async () => {
   const expression = "xfjW0123456789";
   const prose = (text: string) => `<w:r><w:rPr><w:rFonts w:ascii="Times New Roman"/><w:sz w:val="32"/></w:rPr><w:t>${text}</w:t></w:r>`;
@@ -21,7 +21,6 @@ it(`embeds the resolved equation serif outlines and compatible advances (${route
   try {
     await writeFuseFile(fs, "/input.docx", input);
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
-      : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
       : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), ...io});
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);

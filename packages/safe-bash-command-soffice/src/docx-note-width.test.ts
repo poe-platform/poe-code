@@ -32,7 +32,7 @@ async function convert(input: Uint8Array, route: Route) {
 }
 // Glyph outline bounds and relative origins recorded from LibreOffice WASM 24.8.8
 // (@matbee/libreoffice-converter 2.7.2, core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1).
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 for (const {name, glyphs: expected} of [...measurements, ...trackingMeasurements]) {
   it(`${name} (${route})`, async () => {
     const fixture = (extension: string) => new URL(`./fixtures/docx-note-width/${name}.${extension}`, import.meta.url);

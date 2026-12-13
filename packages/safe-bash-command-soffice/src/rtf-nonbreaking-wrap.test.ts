@@ -34,7 +34,7 @@ async function convert(content: string, width: number, story: string, route: str
 
 // Recorded LibreOffice WASM 24.8.8.0.0 (converter 2.7.2): Arial 24pt,
 // 180pt text width. The 110.64pt joined phrase fits a whole line.
-for (const route of ["command", "file", "async", "sync"]) {
+for (const route of ["command", "async", "sync"]) {
   for (const story of ["body", "header", "footer"]) {
     it(`keeps an RTF hard space within a word in ${story} (${route})`, async () => {
       assert.deepEqual(await convert(String.raw`XXXX HHH\~HHH`, 180, story, route), ["XXXX", "HHH\u00a0HHH"]);

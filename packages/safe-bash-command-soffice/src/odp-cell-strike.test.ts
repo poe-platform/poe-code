@@ -36,9 +36,9 @@ const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`.
 function near(actual: number, expected: number, tolerance = 0.05) {
   assert.ok(Math.abs(actual - expected) < tolerance, `${actual} should be ${expected}`);
 }
-for (const route of ["command", "file"] as const) {
-  it(`retains cell single strikes against the recorded WASM geometry (${route})`, async () => {
-    const plain = await convert(await fixture("plain.odp"), route), marked = await convert(await fixture("strike.odp"), route);
+{
+  it(`retains cell single strikes against the recorded WASM geometry (command)`, async () => {
+    const plain = await convert(await fixture("plain.odp"), "command"), marked = await convert(await fixture("strike.odp"), "command");
     // Recorded LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2.
     assert.equal(marked.body.map(g => g.unicode).join(""), plain.body.map(g => g.unicode).join(""));
     marked.body.forEach((glyph, i) => {
@@ -71,13 +71,13 @@ for (const route of ["command", "file"] as const) {
     }
   });
   for (const reset of ['style:text-line-through-style="none"', 'style:text-line-through-type="none"']) {
-    it(`inherits, resets and wraps mixed cell strikes: ${reset} (${route})`, async () => {
+    it(`inherits, resets and wraps mixed cell strikes: ${reset} (command)`, async () => {
       const body = '<text:p text:style-name="Child">A<text:span text:style-name="Off">B<text:span text:style-name="On">C</text:span>D</text:span>E</text:p><text:p>F<text:span text:style-name="On">GGGG GGGG GGGG</text:span>H</text:p><text:p text:style-name="OffP">I</text:p>';
       const styles = (decoration: string) =>
         style("Parent", "paragraph", `fo:font-size="18pt" fo:font-family="Arial" ${decoration}`) + style("Child", "paragraph", "", "Parent") +
         style("On", "text", `fo:font-size="18pt" fo:color="#ff0000" ${decoration}`) + style("Off", "text", reset) + style("OffP", "paragraph", reset, "Parent");
-      const {body: glyphs, paths} = await convert(document(body, styles('style:text-line-through-style="solid" style:text-line-through-type="single"')), route);
-      const plain = await convert(document(body, styles("")), route);
+      const {body: glyphs, paths} = await convert(document(body, styles('style:text-line-through-style="solid" style:text-line-through-type="single"')), "command");
+      const plain = await convert(document(body, styles("")), "command");
       assert.equal(glyphs.length, plain.body.length);
       glyphs.forEach((glyph, i) => {
         const control = plain.body[i]!;
@@ -101,9 +101,9 @@ for (const route of ["command", "file"] as const) {
       }
     });
   }
-  for (const size of [12, 24]) it(`scales cell strike with font size ${size}pt (${route})`, async () => {
+  for (const size of [12, 24]) it(`scales cell strike with font size ${size}pt (command)`, async () => {
     const {body, paths} = await convert(document('<text:p text:style-name="Strike">ABC</text:p>',
-      style("Strike", "paragraph", `fo:font-size="${size}pt" fo:font-family="Arial" style:text-line-through-style="solid"`)), route);
+      style("Strike", "paragraph", `fo:font-size="${size}pt" fo:font-family="Arial" style:text-line-through-style="solid"`)), "command");
     assert.equal(paths.length, 1);
     const path = paths[0]!, start = path.segments[0]!;
     assert.ok(start.kind === "move");
@@ -111,9 +111,9 @@ for (const route of ["command", "file"] as const) {
     near(path.strokeWidth, 0.992 * size / 18, 0.1);
   });
 
-  it(`keeps cell underline and strike independent (${route})`, async () => {
+  it(`keeps cell underline and strike independent (command)`, async () => {
     const {body, paths} = await convert(document('<text:p>A<text:span text:style-name="Strike">B</text:span><text:span text:style-name="Underline">C</text:span><text:span text:style-name="Both">D</text:span>E</text:p>',
-      style("Strike", "text", 'style:text-line-through-style="solid"') + style("Underline", "text", 'style:text-underline-style="solid"') + style("Both", "text", 'style:text-underline-style="solid"', "Strike")), route);
+      style("Strike", "text", 'style:text-line-through-style="solid"') + style("Underline", "text", 'style:text-underline-style="solid"') + style("Both", "text", 'style:text-underline-style="solid"', "Strike")), "command");
     assert.equal(paths.length, 4);
     for (const glyph of body) {
       const middle = glyph.matrix[4] + glyph.advanceWidth / 2;

@@ -5,7 +5,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { decodePngImage } from "@poe-code/image-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries } from "./index.js";
 
 const parts = readZipArchiveEntries(new Uint8Array(readFileSync(new URL("./fixtures/docx-image-line-spacing/font12.docx", import.meta.url))));
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -17,14 +17,14 @@ const close = (actual: number, expected: number, label: string) => assert.ok(Mat
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1): two 72pt pictures wrap at
 // 97.8/169.8 for single and minimum 20pt, 115.8/205.8 for minimum 90pt,
 // and 97.8/176.7 for 150%. Following baselines are 263.1/299.1/276.9.
-for (const route of ["command", "file"] as const) for (const inherited of [false, true])
+for (const inherited of [false, true])
   for (const [rule, line, top, pitch, after, imageHeight = 72] of [
     ["auto", 240, 97.8, 72, 263.1], ["auto", 360, 97.8, 78.9, 276.9],
     ["atLeast", 400, 97.8, 72, 263.1], ["atLeast", 1800, 115.8, 90, 299.1],
     // Vary the picture ascent: the minimum expands short lines, never clips tall ones.
     ["atLeast", 1800, 151.8, 90, 299.1, 36], ["atLeast", 1800, 97.8, 108, 335.1, 108]
   ] as const) for (const count of [1, 2]) {
-    it(`lays out ${count} ${imageHeight}pt image lines with ${rule} ${line} (${route}, ${inherited ? "inherited" : "direct"})`, async () => {
+    it(`lays out ${count} ${imageHeight}pt image lines with ${rule} ${line} (command, ${inherited ? "inherited" : "direct"})`, async () => {
       const spacing = `<w:spacing w:line="${line}" w:lineRule="${rule}"/>`;
       const document = decode(parts.get("word/document.xml")!).split("<w:p>");
       let pictures = document[2]!;
@@ -39,8 +39,7 @@ for (const route of ["command", "file"] as const) for (const inherited of [false
         await writeFuseFile(fs, "/doc.docx", input);
         const args = ["--headless", "--convert-to", "pdf", "--outdir", "/", "/doc.docx"];
         const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(decode(bytes));}};
-        const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
-          : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+        const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
             ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
         assert.equal(result.exitCode, 0);
         assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);

@@ -56,13 +56,13 @@ function inspect(bytes: Uint8Array, expected: [string, string, boolean, number][
   assert.ok(new TextDecoder().decode(bytes).includes("Arial;"));
   assert.deepEqual(actual, expected.flatMap(([kind, text, enabled, size]) => [...text].filter(char => char.trim()).map(char => [kind, char, enabled, size])));
 }
-for (const route of ["command", "file"] as const) {
+{
   for (const kind of ["header", "footer"] as const) for (const [name, enabled] of [["omitted", false], ["off", false], ["on", true], ["high", true]] as const) {
-    it(`preserves supplied ${kind} automatic kerning ${name} (${route})`, async () => {
+    it(`preserves supplied ${kind} automatic kerning ${name} (command)`, async () => {
       // Recorded LibreOffice WASM 24.8.8, converter 2.7.2: 24pt Arial,
       // second V x=106.084 / final o x=288.532 when off, 104.332 / 273.700 when on.
       const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-kerning/docx-rtf-${kind}-kern-inherit-${name}.docx`, import.meta.url)));
-      inspect(await convert(input, route), [[kind, "AVATAR To WA Yo", enabled, 24], ["body", "BODY marker", false, 12]]);
+      inspect(await convert(input, "command"), [[kind, "AVATAR To WA Yo", enabled, 24], ["body", "BODY marker", false, 12]]);
     });
   }
 }

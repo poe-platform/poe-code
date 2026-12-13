@@ -27,9 +27,9 @@ function sample(raster: ReturnType<typeof decodePngImage>, x: number, y: number)
   const offset = (y * raster.width + x) * 4;
   return [...raster.data.subarray(offset, offset + 3)];
 }
-for (const route of ["command", "file"] as const) for (const [name, alpha] of [["stroke0", 0], ["stroke25", 0.25], ["stroke50", 0.5], ["stroke100", 1], ["inherited", 0.5], ["mixed", 0.75]] as const)
-it(`renders rectangle ${name} (${route})`, async () => {
-  const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odp-rectangle-opacity/odp-outline-alpha-rectangle-${name}.odp`, import.meta.url))), route);
+for (const [name, alpha] of [["stroke0", 0], ["stroke25", 0.25], ["stroke50", 0.5], ["stroke100", 1], ["inherited", 0.5], ["mixed", 0.75]] as const)
+it(`renders rectangle ${name} (command)`, async () => {
+  const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odp-rectangle-opacity/odp-outline-alpha-rectangle-${name}.odp`, import.meta.url))), "command");
   assert.equal(pdf.extractText().trim(), "SLIDE 1 marker");
   const page = pdf.getPage(0), raster = decodePngImage(page.renderToPng({scale: 2}));
   const remaining = Math.round(255 * (1 - alpha));

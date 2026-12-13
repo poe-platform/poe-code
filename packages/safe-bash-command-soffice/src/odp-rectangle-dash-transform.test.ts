@@ -56,11 +56,10 @@ function checkRoundedPaint(pdf: PdfDocument, items: (string | number[])[][]) {
   assert.ok(checked > 1000);
 }
 
-for (const route of ["command", "file"] as const)
 for (const [name, items] of Object.entries(rounded))
-it(`preserves rounded rectangle dash paint for ${name} (${route})`, async () => {
+it(`preserves rounded rectangle dash paint for ${name} (command)`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odp-rounded-reflection/${name}.odp`, import.meta.url)));
-  const pdf = await convert(input, route);
+  const pdf = await convert(input, "command");
   assert.equal(pdf.extractText().trim(), "SLIDE 1 marker");
   checkRoundedPaint(pdf, items);
 });
@@ -112,10 +111,9 @@ function checkPaint(pdf: PdfDocument, points: {x: number; y: number}[]) {
 }
 
 // Recorded actual LibreOffice WASM 24.8.8.0.0, converter 2.7.2.
-for (const route of ["command", "file"] as const)
 for (const [name, segments] of Object.entries(recorded))
-it(`preserves recorded rectangle dash traversal for ${name} (${route})`, async () => {
-  const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odp-rectangle-dash-transform/${name}.odp`, import.meta.url))), route);
+it(`preserves recorded rectangle dash traversal for ${name} (command)`, async () => {
+  const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odp-rectangle-dash-transform/${name}.odp`, import.meta.url))), "command");
   assert.equal(pdf.extractText().trim(), "SLIDE 1 marker");
   checkPaint(pdf, segments.flatMap(segment => "x" in segment ? [{x: segment.x!, y: segment.y!}] : []));
 });

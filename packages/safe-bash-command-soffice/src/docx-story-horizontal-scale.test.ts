@@ -29,7 +29,7 @@ async function convert(input: Uint8Array, route: Route) {
 }
 // Input document/story/style parts are unchanged; unused Office metadata is omitted.
 // Recorded LibreOffice WASM 24.8.8.0, converter 2.7.2; no oracle runs in tests.
-for (const route of ["command", "file", "async", "sync"] as const) for (const sample of measurements.filter(sample => route === "command" || route === "sync" || sample.name.endsWith("-w-inherited")))
+for (const route of ["command", "async", "sync"] as const) for (const sample of measurements.filter(sample => route === "command" || route === "sync" || sample.name.endsWith("-w-inherited")))
 it(`preserves story horizontal scaling ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-horizontal-scale/${sample.name}.docx`, import.meta.url)));
   const glyphs = await convert(input, route);

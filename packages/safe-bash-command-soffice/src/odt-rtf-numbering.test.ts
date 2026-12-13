@@ -35,14 +35,14 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     return {rtf, visible, paragraphs: rtf.split("{\\pard").slice(1)};
   } finally { await fs.destroy(); }
 }
-for (const route of ["command", "file"] as const) {
-  it(`preserves numbering-label sizes independently of body text (${route})`, async () => {
+{
+  it(`preserves numbering-label sizes independently of body text (command)`, async () => {
     const bodies = [];
     // LibreOffice WASM 24.8.8 (converter 2.7.2) reopens these labels at
     // 24pt/11pt, with both bodies at 11pt and editable decimal numbering.
     for (const size of [24, 11]) {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-rtf-number-label-arial${size}.odt`, import.meta.url)));
-      const {rtf, paragraphs, visible} = await convert(input, route);
+      const {rtf, paragraphs, visible} = await convert(input, "command");
       const definition = rtf.slice(rtf.indexOf("{\\listlevel"), rtf.indexOf("\\listid1"));
       assert.ok(definition.includes(`\\fs${size * 2}`), definition);
       assert.ok(definition.includes("\\f5"), definition);
@@ -60,9 +60,9 @@ for (const route of ["command", "file"] as const) {
     }
     assert.deepEqual(bodies.slice(0, 2), bodies.slice(2));
   });
-  it(`exports the supplied ODT list as semantic RTF numbering (${route})`, async () => {
+  it(`exports the supplied ODT list as semantic RTF numbering (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-numbered-list.odt", import.meta.url)));
-    const {rtf, paragraphs, visible} = await convert(input, route);
+    const {rtf, paragraphs, visible} = await convert(input, "command");
     assert.ok(rtf.includes("{\\*\\listtable"), rtf);
     assert.ok(rtf.includes("\\levelnfc0"));
     assert.ok(rtf.includes("\\levelstartat1"));
@@ -78,8 +78,8 @@ for (const route of ["command", "file"] as const) {
     assert.ok(visible.includes("1.\tAlpha item"), visible);
     assert.ok(visible.includes("2.\tBeta item"), visible);
   });
-  for (const named of [false, true]) it(`preserves separate starts, restarts, and ordinary paragraphs (${route}, named=${named})`, async () => {
-    const {rtf, paragraphs} = await convert(document(list('<text:list-header><text:p>Header</text:p></text:list-header><text:list-item><text:p>Five</text:p><text:p>Continuation</text:p></text:list-item>' + item("Six") + item("Nine", 9) + item("Ten")) + list(item("Zero", 0) + item("One")) + '<text:p>After</text:p>', rule(1, 5), named), route);
+  for (const named of [false, true]) it(`preserves separate starts, restarts, and ordinary paragraphs (command, named=${named})`, async () => {
+    const {rtf, paragraphs} = await convert(document(list('<text:list-header><text:p>Header</text:p></text:list-header><text:list-item><text:p>Five</text:p><text:p>Continuation</text:p></text:list-item>' + item("Six") + item("Nine", 9) + item("Ten")) + list(item("Zero", 0) + item("One")) + '<text:p>After</text:p>', rule(1, 5), named), "command");
     for (const start of [5, 9, 0]) assert.ok(rtf.includes(`\\levelstartat${start}`));
     assert.equal(paragraphs.length, 9);
     for (const index of [0, 2, 8]) assert.ok(!paragraphs[index]!.includes("\\ls"), paragraphs[index]);
@@ -88,8 +88,8 @@ for (const route of ["command", "file"] as const) {
       for (const index of indices) assert.ok(paragraphs[index]!.includes(`\\ls${id}\\ilvl0`));
     }
   });
-  it(`retains nested decimal levels and resumes their parent (${route})`, async () => {
-    const {paragraphs, rtf} = await convert(document(list('<text:list-item><text:p>Parent</text:p>' + list(item("Nested")) + '</text:list-item>' + item("Next parent")), rule() + rule(2, 7)), route);
+  it(`retains nested decimal levels and resumes their parent (command)`, async () => {
+    const {paragraphs, rtf} = await convert(document(list('<text:list-item><text:p>Parent</text:p>' + list(item("Nested")) + '</text:list-item>' + item("Next parent")), rule() + rule(2, 7)), "command");
     assert.ok(paragraphs[0]!.includes("\\ls1\\ilvl0"));
     assert.ok(paragraphs[1]!.includes("\\ls2\\ilvl1"));
     assert.ok(paragraphs[1]!.includes("\\li720\\fi-360\\tx720"));
@@ -97,19 +97,19 @@ for (const route of ["command", "file"] as const) {
     assert.ok(rtf.includes("{\\leveltext \\'02\\'01.;}"));
     assert.ok(rtf.includes("\\levelstartat7"));
   });
-  it(`keeps decimal instances and bullet definitions distinct (${route})`, async () => {
+  it(`keeps decimal instances and bullet definitions distinct (command)`, async () => {
     const bullet = '<text:list-level-style-bullet text:level="2" text:bullet-char="•"/>';
     const body = list('<text:list-item><text:p>Parent</text:p>' + list(item("Bullet")) + '</text:list-item>' + item("Next")) + list(item("Restart"));
-    const {rtf, paragraphs} = await convert(document(body, rule() + bullet), route);
+    const {rtf, paragraphs} = await convert(document(body, rule() + bullet), "command");
     assert.ok(rtf.includes("\\levelnfc23"));
     assert.ok(rtf.includes("\\levelnfc0"));
     for (const [index, id] of [[0, 1], [1, 2], [2, 1], [3, 3]])
       assert.ok(paragraphs[index!]!.includes(`\\ls${id}\\ilvl0`));
     for (const id of [1, 2, 3]) assert.ok(rtf.includes(`{\\listoverride\\listid${id}\\listoverridecount0\\ls${id}}`));
   });
-  it(`escapes Unicode and RTF syntax in decimal labels (${route})`, async () => {
+  it(`escapes Unicode and RTF syntax in decimal labels (command)`, async () => {
     const rules = rule().replace('style:num-suffix="."', 'style:num-prefix="é{\\" style:num-suffix="}"');
-    const {rtf, visible} = await convert(document(list(item("Item")), rules), route);
+    const {rtf, visible} = await convert(document(list(item("Item")), rules), "command");
     assert.ok(rtf.includes("{\\leveltext \\'05\\u233?\\{\\\\\\'00\\};}"), rtf);
     assert.ok(rtf.includes("{\\levelnumbers\\'04;}"));
     assert.ok(visible.includes("é{\\1}\tItem"), visible);

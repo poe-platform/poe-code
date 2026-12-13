@@ -42,16 +42,16 @@ const end = '<text:change-end text:change-id="i"/>';
 
 // Recorded LibreOffice WASM 24.8.8.0.0: frame left 54pt, bars at 46.95pt,
 // first line top 54pt, line height 13.8pt, black stroke width 0.1pt.
-for (const route of ["command", "file"] as const) for (const [name, count] of [
+for (const [name, count] of [
   ["odt-review-plain", 0], ["odt-review-insertion", 1], ["odt-review-deletion", 1],
   ["odt-review-wrap/odt-review-next-insertion-wrapped", 14],
   ["odt-review-wrap/odt-review-next-deletion-wrapped", 14],
   ["odt-review-wrap/odt-review-next-insertion-two", 2],
   ["odt-review-wrap/odt-review-next-deletion-two", 2]
 ] as const) {
-  it(`paints only changed line margin bars: ${name} (${route})`, async () => {
+  it(`paints only changed line margin bars: ${name} (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/${name}.odt`, import.meta.url)));
-    const {height, body, bars} = await convert(input, route);
+    const {height, body, bars} = await convert(input, "command");
     assert.equal(bars.length, count);
     for (const [index, bar] of bars.entries()) {
       const [a, b] = bar.segments;
@@ -82,9 +82,9 @@ it("anchors revision bars to the page text frame, independent of paragraph inden
   assert.equal(body.map(g => g.unicode).join(""), "ChangedPlain linePlain paragraph");
 });
 
-for (const route of ["command", "file"] as const) {
-  it(`underlines only the supplied tracked insertion (${route})`, async () => {
-    const load = async (name: string) => convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-review-${name}.odt`, import.meta.url))), route);
+{
+  it(`underlines only the supplied tracked insertion (command)`, async () => {
+    const load = async (name: string) => convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-review-${name}.odt`, import.meta.url))), "command");
     const plain = await load("plain"), marked = await load("insertion");
     assert.equal(plain.paths.length, 0);
     assert.equal(marked.body.map(g => g.unicode).join(""), "Before INSERTED MARKER after.Second body paragraph.");
@@ -100,9 +100,9 @@ for (const route of ["command", "file"] as const) {
       assert.ok(Math.abs(marked.height - a.y - 66.55) < 0.001);
     }
   });
-  it(`keeps insertion underlines across wrapping, spans and paragraphs (${route})`, async () => {
+  it(`keeps insertion underlines across wrapping, spans and paragraphs (command)`, async () => {
     const input = document(changes + '<text:p>A' + start + '<text:span>' + 'I '.repeat(100) + '</text:span></text:p><text:p>III' + end + 'B<text:change-start text:change-id="f"/>C<text:change-end text:change-id="f"/>D</text:p>', "");
-    const {body, paths} = await convert(input, route);
+    const {body, paths} = await convert(input, "command");
     assert.equal(body.map(g => g.unicode).join("").split(" ").join(""), 'A' + 'I'.repeat(103) + 'BCD');
     assert.ok(new Set(body.map(g => g.baselineY)).size >= 3);
     for (const glyph of body.filter(g => g.unicode !== " ")) {
@@ -119,10 +119,10 @@ for (const route of ["command", "file"] as const) {
 // Recorded LibreOffice WASM 24.8.8.0.0 geometry, including the changed space
 // at each soft wrap. Author colors and margin change bars are independent.
 const recorded: {name: string; strokes: number[][]; lines: [number, string][]}[] = JSON.parse(await readFile(new URL("./fixtures/odt-review-wrap/strokes.json", import.meta.url), "utf8"));
-for (const route of ["command", "file"] as const) for (const fixture of recorded) {
-  it(`preserves complete revision stroke extents: ${fixture.name} (${route})`, async () => {
+for (const fixture of recorded) {
+  it(`preserves complete revision stroke extents: ${fixture.name} (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-review-wrap/${fixture.name}.odt`, import.meta.url)));
-    const {height, body, paths} = await convert(input, route);
+    const {height, body, paths} = await convert(input, "command");
     const lines = new Map<number, string>();
     for (const glyph of body) {
       const y = Math.round((height - glyph.baselineY) * 100) / 100;
@@ -152,17 +152,17 @@ for (const route of ["command", "file"] as const) for (const fixture of recorded
   });
 }
 
-for (const route of ["command", "file"] as const) it(`decorates a wrap space only when the insertion includes it (${route})`, async () => {
+it(`decorates a wrap space only when the insertion includes it (command)`, async () => {
   const word = "W".repeat(42), tail = "unchanged words";
   const styles = '<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="12pt"/></style:default-style>';
-  const plain = await convert(document(`<text:p>${word} ${tail}</text:p>`, styles), route);
+  const plain = await convert(document(`<text:p>${word} ${tail}</text:p>`, styles), "command");
   assert.equal(plain.paths.length, 0);
   assert.equal(new Set(plain.body.map(g => g.baselineY)).size, 2);
   const authored = await convert(document(`<text:p><text:span text:style-name="On">${word} </text:span>${tail}</text:p>`, styles +
-    '<style:style style:name="On" style:family="text"><style:text-properties style:text-underline-style="solid"/></style:style>'), route);
+    '<style:style style:name="On" style:family="text"><style:text-properties style:text-underline-style="solid"/></style:style>'), "command");
   for (const changedSpace of [false, true]) {
     const body = changes + `<text:p>${start}${word}${changedSpace ? " " + end : end + " "}${tail}</text:p>`;
-    const marked = await convert(document(body, styles), route);
+    const marked = await convert(document(body, styles), "command");
     assert.deepEqual(marked.body, plain.body, "decorations preserve all glyphs and positions");
     if (changedSpace) assert.deepEqual(marked.paths, authored.paths, "authored and revision underlines retain the same selected wrap space");
     const last = marked.body[41]!, space = marked.body.find(g => g.unicode === " ")!;

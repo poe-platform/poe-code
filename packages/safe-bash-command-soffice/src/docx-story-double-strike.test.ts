@@ -40,7 +40,7 @@ function close(actual: number, expected: number, label: string, tolerance = 0.00
 
 // Recorded LibreOffice WASM 24.8.8.0, core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
 // Supplied inputs omit only the unused stylesWithEffects part.
-for (const route of ["command", "file", "async", "sync"] as const) for (const sample of measurements)
+for (const route of ["command", "async", "sync"] as const) for (const sample of measurements)
 it(`retains DOCX story double strike ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-double-strike/${sample.name}.docx`, import.meta.url)));
   const {glyphs, paths} = await convert(input, route);

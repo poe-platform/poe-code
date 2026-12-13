@@ -23,10 +23,10 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   } finally { await fs.destroy(); }
 }
 
-for (const route of ["command", "file"] as const) {
-  it(`preserves authored bullet families and centers their font bands (${route})`, async () => {
+{
+  it(`preserves authored bullet families and centers their font bands (command)`, async () => {
     for (const [face, expected] of [["times", "Times-Roman"], ["arial", "Helvetica"]]) {
-      const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odp-bullet-${face}.odp`, import.meta.url))), route);
+      const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odp-bullet-${face}.odp`, import.meta.url))), "command");
       const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "•Alpha•Beta");
       const bullet = glyphs[0]!, body = glyphs[1]!;
@@ -44,8 +44,8 @@ for (const route of ["command", "file"] as const) {
     }
   });
 
-  it(`retains the recorded slide bullets and their authored indentation (${route})`, async () => {
-    const pdf = await convert(new Uint8Array(await readFile(new URL("./fixtures/odp-bullet-list.odp", import.meta.url))), route);
+  it(`retains the recorded slide bullets and their authored indentation (command)`, async () => {
+    const pdf = await convert(new Uint8Array(await readFile(new URL("./fixtures/odp-bullet-list.odp", import.meta.url))), "command");
     assert.deepEqual(pdf.extractPages().map(page => [page.width, page.height]), [[720, 540]]);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "•Alpha•Beta");
@@ -57,14 +57,14 @@ for (const route of ["command", "file"] as const) {
     assert.ok(glyphs.filter(glyph => glyph.unicode !== "•").every(glyph => glyph.fontSize === 18));
   });
 
-  it(`keeps custom bullets once per item and plain slide paragraphs unindented (${route})`, async () => {
+  it(`keeps custom bullets once per item and plain slide paragraphs unindented (command)`, async () => {
     const encode = (text: string) => new TextEncoder().encode(text);
     const ns = 'xmlns:office="office" xmlns:draw="draw" xmlns:svg="svg" xmlns:text="text" xmlns:style="style" xmlns:fo="fo"';
     const frame = (x: number, body: string) => `<draw:frame svg:x="${x}pt" svg:y="72pt" svg:width="240pt" svg:height="300pt"><draw:text-box>${body}</draw:text-box></draw:frame>`;
     const pdf = await convert(createStoredZipArchive({
       "content.xml": encode(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="Bold" style:family="paragraph"><style:text-properties fo:font-size="24pt" fo:font-weight="bold"/></style:style></office:automatic-styles><office:body><office:presentation><draw:page>${frame(72, '<text:p>Before</text:p><text:list text:style-name="L"><text:list-item><text:p text:style-name="Bold">Alpha</text:p><text:p>Continued</text:p></text:list-item><text:list-item><text:p>Next</text:p></text:list-item></text:list><text:p>After</text:p>')}${frame(360, '<text:p>Other</text:p>')}</draw:page></office:presentation></office:body></office:document-content>`),
       "styles.xml": encode(`<office:document-styles ${ns}><office:styles><text:list-style style:name="L"><text:list-level-style-bullet text:level="1" text:bullet-char="&#x25E6;"><style:list-level-properties text:space-before="18pt" text:min-label-width="18pt"/></text:list-level-style-bullet></text:list-style></office:styles></office:document-styles>`)
-    }), route);
+    }), "command");
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "Before◦AlphaContinued◦NextAfterOther");
     const starts = ["B", "◦", "A", "C", "◦", "N", "A", "O"];

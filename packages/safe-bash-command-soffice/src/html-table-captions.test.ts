@@ -6,22 +6,20 @@ import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {parseHtmlBlocks} from "./html.js";
-import {createSofficeCommand, runSofficeFileCli} from "./index.js";
+import { createSofficeCommand } from "./index.js";
 
 // Recorded LibreOffice WASM 24.8.8.0.0 via @matbee/libreoffice-converter 2.7.2,
 // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Only caption content/order is compared.
 const cases: {name: string; html: string; lines: string[]}[] = JSON.parse(
   readFileSync(new URL("./fixtures/html-table-captions.json", import.meta.url), "utf8"));
 
-for (const expected of cases) for (const route of ["command", "file"] as const)
-test(`HTML table caption ${expected.name} (${route})`, async () => {
+for (const expected of cases) test(`HTML table caption ${expected.name} (command)`, async () => {
   const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(expected.html);
   try {
     await writeFuseFile(fs, "/input.html", input);
     const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.html"];
     const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) :
-      await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
     assert.equal(result.exitCode, 0);
     assert.deepEqual(await readFuseFile(fs, "/input.html"), input);
@@ -64,8 +62,7 @@ test(`HTML caption preserves source and previous PDF on ${failure}`, async () =>
   } finally {await fs.destroy();}
 });
 
-for (const side of ["top", "bottom"]) for (const route of ["command", "file"] as const)
-test(`HTML ${side} caption defaults to centered and respects authored alignment (${route})`, async () => {
+for (const side of ["top", "bottom"]) test(`HTML ${side} caption defaults to centered and respects authored alignment (command)`, async () => {
   const displays = [];
   for (const alignment of ["", "left", "center", "right"]) {
     const fs = createMemoryFuseFileSystem();
@@ -76,8 +73,7 @@ test(`HTML ${side} caption defaults to centered and respects authored alignment 
       await writeFuseFile(fs, "/input.html", input);
       const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.html"];
       const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}};
-      const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) :
-        await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
           signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
       assert.equal(result.exitCode, 0);
       assert.deepEqual(await readFuseFile(fs, "/input.html"), input);
@@ -106,8 +102,7 @@ test(`HTML ${side} caption defaults to centered and respects authored alignment 
   }
 });
 
-for (const route of ["command", "file"] as const)
-test(`HTML adjacent captions preserve inline styling and restore paragraph alignment (${route})`, async () => {
+test(`HTML adjacent captions preserve inline styling and restore paragraph alignment (command)`, async () => {
   const html = '<p>Before</p><table border="1"><caption>First <b style="color:red">Bold</b></caption>' +
     '<tr><td>A1</td><td>B1</td></tr></table><table border="1"><caption align="bottom">Second</caption>' +
     '<tr><td>A2</td><td>B2</td></tr></table><p>After</p>';
@@ -119,8 +114,7 @@ test(`HTML adjacent captions preserve inline styling and restore paragraph align
     await writeFuseFile(fs, "/input.html", input);
     const args = ["--convert-to", "pdf", "/input.html"];
     const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) :
-      await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
     assert.equal(result.exitCode, 0);
     assert.deepEqual(await readFuseFile(fs, "/input.html"), input);

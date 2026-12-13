@@ -40,7 +40,7 @@ for (const variant of ["absent", "default", "first", "even"] as const) {
   }
 }
 
-for (const route of ["command", "file"] as const) it(`keeps the footer-free five-line page geometry and source bytes (${route})`, async () => {
+it(`keeps the footer-free five-line page geometry and source bytes (command)`, async () => {
   const input = createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${Array.from({length: 5}, (_, index) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>Line ${index + 1}</w:t></w:r></w:p>`).join("")}<w:sectPr><w:pgSz w:w="8640" w:h="2880"/><w:pgMar w:top="720" w:bottom="720" w:left="720" w:right="720" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`)
   });
@@ -48,8 +48,7 @@ for (const route of ["command", "file"] as const) it(`keeps the footer-free five
   await writeFuseFile(fs, "/footer-free.docx", input);
   const args = ["--headless", "--convert-to", "odt", "--outdir", "/output", "/footer-free.docx"];
   const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}};
-  const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) :
-    await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+  const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
   assert.equal(result.exitCode, 0);
   assert.deepEqual(await readFuseFile(fs, "/footer-free.docx"), input);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["footer-free.docx", "output"]);

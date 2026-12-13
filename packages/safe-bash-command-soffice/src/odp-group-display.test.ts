@@ -29,11 +29,11 @@ async function convert(input: Uint8Array, route: "command" | "file") {
 // Recorded LibreOffice WASM 24.8.8.0.0, @matbee/libreoffice-converter 2.7.2:
 // groups retain omitted/always/screen and omit none/printer, even with always children.
 // Text-frame default backgrounds differ independently; compare their text here.
-for (const route of ["command", "file"] as const) {
+{
   for (const kind of ["rectangle", "frame", "image"])
   for (const display of ["omitted", "always", "none", "screen", "printer", "nested-none"])
-  it(`matches recorded ODP ${kind} group display=${display} (${route})`, async () => {
-    const pdf = await convert(await fixture(`${kind}-${display}`), route);
+  it(`matches recorded ODP ${kind} group display=${display} (command)`, async () => {
+    const pdf = await convert(await fixture(`${kind}-${display}`), "command");
     const visible = display !== "none" && display !== "printer" && display !== "nested-none";
     assert.deepEqual(pdf.extractPages().map(page => [page.width, page.height]), [[720, 540]]);
     assert.deepEqual(pdf.extractText().split("\n").filter(Boolean), kind === "frame"
@@ -45,7 +45,7 @@ for (const route of ["command", "file"] as const) {
       assert.deepEqual(drawing.paths[0]!.fillColor, {r: 1, g: 0, b: 0});
   });
 
-  it(`preserves nested siblings, individual visibility, resources and empty pages (${route})`, async () => {
+  it(`preserves nested siblings, individual visibility, resources and empty pages (command)`, async () => {
     const entries = readZipArchiveEntries(await fixture("image-omitted"));
     const frame = (text: string, display = "always") => `<draw:frame draw:display="${display}" draw:style-name="Neutral" svg:x="20pt" svg:y="${20 + Math.max(0, ["Before", "Inside before", "Nested visible", "Inside after", "After"].indexOf(text)) * 60}pt" svg:width="300pt" svg:height="50pt"><draw:text-box><text:p>${text}</text:p></draw:text-box></draw:frame>`;
     const image = `<draw:frame draw:display="always" svg:x="20pt" svg:y="350pt" svg:width="100pt" svg:height="50pt"><draw:image xlink:href="Pictures/quadrants.png"/></draw:frame>`;
@@ -75,7 +75,7 @@ for (const route of ["command", "file"] as const) {
         </office:document-content>`));
       return createStoredZipArchive(Object.fromEntries(entries));
     };
-    const pdf = await convert(deck(true), route), control = await convert(deck(false), route);
+    const pdf = await convert(deck(true), "command"), control = await convert(deck(false), "command");
     assert.deepEqual(pdf.extractPages().map(page => [page.width, page.height]), [[720, 540], [720, 540]]);
     assert.deepEqual(pdf.extractText().split("\n").filter(Boolean), ["Before", "Inside before", "Nested visible", "Inside after", "After"]);
     for (let page = 0; page < 2; page++)

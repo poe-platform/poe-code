@@ -36,16 +36,16 @@ const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`.
 function near(actual: number, expected: number, tolerance = 0.05) {
   assert.ok(Math.abs(actual - expected) < tolerance, `${actual} should be ${expected}`);
 }
-for (const route of ["command", "file"] as const) {
+{
   // Recorded LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2)
   // uses each span's text RGB for its default underline or strikethrough.
   for (const name of [
     "decor-color-underline-black", "decor-color-underline-red", "decor-color-underline-blue",
     "decor-color-strike-black", "decor-color-strike-red", "decor-color-strike-blue",
     "style-next-underline-reset", "style-next-underline-wrap"
-  ]) it(`uses text color for cell decorations: ${name} (${route})`, async () => {
+  ]) it(`uses text color for cell decorations: ${name} (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/odp-cell-underline-color/odp-cell-${name}.odp`, import.meta.url)));
-    const {body, paths} = await convert(input, route);
+    const {body, paths} = await convert(input, "command");
     const mixed = name.startsWith("style-next"), wrapped = name.endsWith("wrap"), strike = name.includes("strike");
     const color = name.endsWith("black") ? [0, 0, 0] : name.endsWith("blue") ? [0, 0, 1] : [1, 0, 0];
     const cellRuns = mixed ? [
@@ -72,9 +72,9 @@ for (const route of ["command", "file"] as const) {
     }
   });
   for (const location of ["frame", "table"]) for (const color of ["008000", "0000ff", "font-color"]) {
-    it(`matches recorded WASM explicit underline paint: ${location}/${color} (${route})`, async () => {
+    it(`matches recorded WASM explicit underline paint: ${location}/${color} (command)`, async () => {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/odp-explicit-underline-color/format-reduced-underline-${location}-${color}.odp`, import.meta.url)));
-      const {body, paths} = await convert(input, route);
+      const {body, paths} = await convert(input, "command");
       // LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2:
       // red 18pt glyphs, independently green/blue or automatic red underline.
       assert.equal(body.map(g => g.unicode).join(""), location === "frame" ? "BODY CONTROL" : "A1B1A2B2");
@@ -95,12 +95,12 @@ for (const route of ["command", "file"] as const) {
     });
   }
   for (const color of ["#008000", "#0000ff", "font-color", ""] as const) {
-    it(`resolves explicit underline color and nested font-color resets: ${color} (${route})`, async () => {
+    it(`resolves explicit underline color and nested font-color resets: ${color} (command)`, async () => {
       const input = document('<text:p text:style-name="Child">A<text:span text:style-name="Blue">B<text:span text:style-name="Reset">C</text:span>D</text:span>E GGGG GGGG GGGG</text:p>',
         style("Parent", "paragraph", `fo:font-size="18pt" fo:color="#ff0000" style:text-underline-style="solid" ${color ? `style:text-underline-color="${color}"` : ""}`) +
         style("Child", "paragraph", "", "Parent") + style("Blue", "text", 'fo:color="#0000ff"') +
         style("Reset", "text", 'style:text-underline-color="font-color"'));
-      const {body, paths} = await convert(input, route);
+      const {body, paths} = await convert(input, "command");
       assert.equal(body.map(g => g.unicode).join(""), "ABCDE GGGG GGGG GGGG");
       assert.ok(new Set(body.map(g => g.baselineY)).size > 1, "text wraps");
       for (const glyph of body.filter(g => g.unicode !== " ")) {
@@ -119,8 +119,8 @@ for (const route of ["command", "file"] as const) {
       }
     });
   }
-  it(`retains cell single underlines against the recorded WASM geometry (${route})`, async () => {
-    const plain = await convert(await fixture("plain.odp"), route), marked = await convert(await fixture("underline.odp"), route);
+  it(`retains cell single underlines against the recorded WASM geometry (command)`, async () => {
+    const plain = await convert(await fixture("plain.odp"), "command"), marked = await convert(await fixture("underline.odp"), "command");
     // Recorded LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2.
     const reference = PdfDocument.load(await fixture("underline-wasm.pdf")).getPage(0).evaluateDisplayList();
     assert.equal(marked.body.map(g => g.unicode).join(""), plain.body.map(g => g.unicode).join(""));
@@ -149,10 +149,10 @@ for (const route of ["command", "file"] as const) {
     assert.ok(marked.paths.some(p => p.segments[0]?.kind === "move" && p.segments[0].x >= 360), "body underline remains");
   });
   for (const reset of ['style:text-underline-style="none"', 'style:text-underline-type="none"']) {
-    it(`inherits, resets and wraps mixed cell underlines: ${reset} (${route})`, async () => {
+    it(`inherits, resets and wraps mixed cell underlines: ${reset} (command)`, async () => {
       const input = document('<text:p text:style-name="Child">A<text:span text:style-name="Off">B<text:span text:style-name="On">C</text:span>D</text:span>E</text:p><text:p>F<text:span text:style-name="On">GGGG GGGG GGGG</text:span>H</text:p>',
         style("Parent", "paragraph", 'fo:font-size="18pt" fo:font-family="Arial" style:text-underline-style="solid" style:text-underline-type="single"') + style("Child", "paragraph", "", "Parent") + style("On", "text", 'fo:font-size="18pt" style:text-underline-style="solid" style:text-underline-type="single"') + style("Off", "text", reset));
-      const {body, paths} = await convert(input, route);
+      const {body, paths} = await convert(input, "command");
       assert.ok(new Set(body.filter(g => g.unicode === "G").map(g => g.baselineY)).size > 1, "decorated run wraps");
       for (const glyph of body.filter(g => g.unicode !== " ")) {
         const middle = glyph.matrix[4] + glyph.advanceWidth / 2;

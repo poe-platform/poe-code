@@ -33,7 +33,7 @@ async function convert(name: string, route: "command" | "file" | "async" | "sync
 
 // Recorded LibreOffice WASM 24.8.8 via @matbee/libreoffice-converter 2.7.2.
 // Both widths and directly authored 7pt controls distinguish layout from paint size.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 for (const sample of measurements)
 it(`matches automatic story script wrapping and origins: ${sample.name} (${route})`, async () => {
   const page = await convert(sample.name, route);

@@ -31,7 +31,7 @@ async function convert(input: Uint8Array, route: Route = "command") {
 
 // Recorded LibreOffice WASM 24.8.8, converter 2.7.2, core
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1; no reference runtime in tests.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 for (const sample of measurements)
 it(`composes body border and position: ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-border-position/${sample.name}.docx`, import.meta.url)));

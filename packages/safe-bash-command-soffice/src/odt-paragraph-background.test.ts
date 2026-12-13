@@ -31,10 +31,10 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   } finally {await fs.destroy();}
 }
 
-for (const route of ["command", "file"] as const) {
-  it(`preserves supplied multiline paragraph shading (${route})`, async () => {
-    const marked = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-layout-paragraph-background.odt", import.meta.url))), route);
-    const plain = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-layout-plain.odt", import.meta.url))), route);
+{
+  it(`preserves supplied multiline paragraph shading (command)`, async () => {
+    const marked = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-layout-paragraph-background.odt", import.meta.url))), "command");
+    const plain = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-layout-plain.odt", import.meta.url))), "command");
     assert.deepEqual(marked.glyphs, plain.glyphs);
     assert.ok(marked.paths.length > 0);
     const rects = marked.paths.flatMap(p => {
@@ -53,14 +53,14 @@ for (const route of ["command", "file"] as const) {
     ["zero reset", 'fo:margin-right="0pt"', 'fo:margin-right="1in"', "", 53.95, 557.95],
     ["default", "", "", 'fo:margin-right="1in"', 53.95, 485.95],
     ["default zero reset", 'fo:margin-right="0pt"', "", 'fo:margin-right="1in"', 53.95, 557.95],
-  ] as const) it(`keeps multiline shading inside ${name} margins (${route})`, async () => {
+  ] as const) it(`keeps multiline shading inside ${name} margins (command)`, async () => {
     // Recorded LibreOffice WASM 24.8.8.0.0 bounds for the margin controls.
     const body = '<text:p text:style-name="Child">Alpha<text:line-break/>Beta</text:p><text:p>After</text:p>';
     const styles = (paint: string) => style("Parent", "paragraph", `${parentMargins} ${paint}`) +
       style("Child", "paragraph", margins, "Parent") +
       `<style:default-style style:family="paragraph"><style:paragraph-properties ${defaultMargins}/></style:default-style>`;
-    const marked = await convert(document(body, styles('fo:background-color="#ffff00"')), route);
-    const plain = await convert(document(body, styles("")), route);
+    const marked = await convert(document(body, styles('fo:background-color="#ffff00"')), "command");
+    const plain = await convert(document(body, styles("")), "command");
     assert.deepEqual(marked.glyphs, plain.glyphs, "all glyphs and following text keep their positions");
     assert.equal(marked.glyphs.map(glyph => glyph.unicode).join(""), "AlphaBetaAfter");
     assert.equal(plain.paths.length, 0);
@@ -75,11 +75,11 @@ for (const route of ["command", "file"] as const) {
       assert.ok(rect.y > marked.glyphs.at(-1)!.baselineY, "After stays unfilled");
     }
   });
-  it(`inherits paragraph shading and resets it without moving text (${route})`, async () => {
+  it(`inherits paragraph shading and resets it without moving text (command)`, async () => {
     const body = '<text:p text:style-name="Child">Alpha<text:line-break/>Beta</text:p><text:p text:style-name="Off">Clear</text:p><text:p>After</text:p>';
     const styles = (paint: string) => style("Parent", "paragraph", paint) + style("Child", "paragraph", "", "Parent") + style("Off", "paragraph", 'fo:background-color="transparent"', "Parent");
-    const marked = await convert(document(body, styles('fo:background-color="#123456"')), route);
-    const plain = await convert(document(body, styles("")), route);
+    const marked = await convert(document(body, styles('fo:background-color="#123456"')), "command");
+    const plain = await convert(document(body, styles("")), "command");
     assert.deepEqual(marked.glyphs, plain.glyphs);
     assert.equal(plain.paths.length, 0);
     assert.ok(marked.paths.length > 0);

@@ -23,14 +23,14 @@ async function convert(body: string, route: "command" | "file") {
 }
 
 // Recorded LibreOffice WASM controls retain cell breaks and keep spaces on one line.
-for (const route of ["command", "file"] as const) {
+{
   for (const [content, lines] of [
     ["First<br>Second", ["First", "Second"]],
     ["First<br><br>Second", ["First", "", "Second"]],
     ["First Second", ["First Second"]],
     ["Before <b>First</b> <br> <i>Second</i> After", ["Before First", "Second After"]]
-  ] as const) test(`HTML cell keeps ${content} line layout (${route})`, async () => {
-    const display = await convert(`<table valign="top" style="font-size:12pt"><tr><td><p>${content}</p></td><td>Neighbor</td></tr><tr><td>Next</td></tr></table><p>Body</p>`, route);
+  ] as const) test(`HTML cell keeps ${content} line layout (command)`, async () => {
+    const display = await convert(`<table valign="top" style="font-size:12pt"><tr><td><p>${content}</p></td><td>Neighbor</td></tr><tr><td>Next</td></tr></table><p>Body</p>`, "command");
     const cellText = lines.join("");
     const glyphs = display.glyphs.slice(0, cellText.length);
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), cellText);

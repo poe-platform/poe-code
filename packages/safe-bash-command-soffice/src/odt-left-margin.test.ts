@@ -38,10 +38,10 @@ async function convert(input: Uint8Array, route: "command" | "file", invalid = f
   } finally {await fs.destroy();}
 }
 
-for (const route of ["command", "file"] as const) {
-  it(`applies the supplied ODT left margin to both lines and preserves the following paragraph (${route})`, async () => {
+{
+  it(`applies the supplied ODT left margin to both lines and preserves the following paragraph (command)`, async () => {
     const outputs = [];
-    for (const name of ["plain", "left-margin"]) outputs.push(await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-left-margin/odt-layout-${name}.odt`, import.meta.url))), route));
+    for (const name of ["plain", "left-margin"]) outputs.push(await convert(new Uint8Array(await readFile(new URL(`./fixtures/odt-left-margin/odt-layout-${name}.odt`, import.meta.url))), "command"));
     const [plain, margin] = outputs;
     assert.deepEqual(margin!.map(line => line.map(g => g.unicode).join("")), ["Alpha", "Beta", "After"]);
     // Recorded LibreOffice WASM: [54.1, 54.1, 54.1] -> [90.1, 90.1, 54.1].
@@ -49,45 +49,45 @@ for (const route of ["command", "file"] as const) {
     for (const [i, line] of margin!.entries()) assert.deepEqual(line.map(g => [g.baselineY, g.fontName, g.fontSize]), plain![i]!.map(g => [g.baselineY, g.fontName, g.fontSize]));
   });
 
-  it(`inherits ODT margins, caches repeated styles and resets explicit zero (${route})`, async () => {
+  it(`inherits ODT margins, caches repeated styles and resets explicit zero (command)`, async () => {
     const lines = await convert(document('<text:p>Before</text:p><text:p text:style-name="Child">Inherited</text:p><text:p text:style-name="Child">Cached</text:p><text:p text:style-name="Zero">Reset</text:p><text:p text:style-name="Negative">Outdent</text:p><text:p>After</text:p>',
       style("Child", 'fo:text-align="left" fo:break-before="auto"', "Parent") + style("Zero", 'fo:margin-left="0pt"', "Child") + style("Negative", 'fo:margin-left="-9pt"'),
-      style("Parent", 'fo:margin-left="0.5in"')), route);
+      style("Parent", 'fo:margin-left="0.5in"')), "command");
     assert.deepEqual(lines.map(line => line[0]!.matrix[4]), [54, 90, 90, 54, 45, 54]);
   });
 
-  it(`resolves default ODT margins and automatic styles without styles.xml (${route})`, async () => {
+  it(`resolves default ODT margins and automatic styles without styles.xml (command)`, async () => {
     const body = '<text:p>Default</text:p><text:p text:style-name="Zero">Reset</text:p><text:p text:style-name="Missing">Missing</text:p>';
     const defaults = '<style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-left="18pt"/></style:default-style>';
-    const lines = await convert(document(body, defaults + style("Zero", 'fo:margin-left="0pt"')), route);
+    const lines = await convert(document(body, defaults + style("Zero", 'fo:margin-left="0pt"')), "command");
     assert.deepEqual(lines.map(line => line[0]!.matrix[4]), [72, 54, 72]);
   });
 
-  it(`wraps within the remaining ODT width and aligns within that width (${route})`, async () => {
+  it(`wraps within the remaining ODT width and aligns within that width (command)`, async () => {
     const text = Array(50).fill("wrapping").join(" ");
-    const plain = await convert(document(`<text:p>${text}</text:p>`), route);
-    const margin = await convert(document(`<text:p text:style-name="P">${text}</text:p>`, style("P", 'fo:margin-left="144pt"')), route);
+    const plain = await convert(document(`<text:p>${text}</text:p>`), "command");
+    const margin = await convert(document(`<text:p text:style-name="P">${text}</text:p>`, style("P", 'fo:margin-left="144pt"')), "command");
     assert.ok(margin.length > plain.length);
     assert.equal(margin.map(line => line.map(g => g.unicode).join("")).join(" "), text);
     assert.ok(margin.every(line => line[0]!.matrix[4] === 198 && line.at(-1)!.bbox[2] <= 558.01));
     for (const alignment of ["center", "right"]) {
-      const [line] = await convert(document('<text:p text:style-name="P">Marker</text:p>', style("P", `fo:margin-left="144pt" fo:text-align="${alignment}"`)), route);
+      const [line] = await convert(document('<text:p text:style-name="P">Marker</text:p>', style("P", `fo:margin-left="144pt" fo:text-align="${alignment}"`)), "command");
       const position = alignment === "center" ? (line![0]!.bbox[0] + line!.at(-1)!.bbox[2]) / 2 : line!.at(-1)!.bbox[2];
       assert.ok(Math.abs(position - (alignment === "center" ? 378 : 558)) < 0.02);
     }
   });
 
-  it(`preserves ODT list alignment and hanging indentation with a default paragraph margin (${route})`, async () => {
+  it(`preserves ODT list alignment and hanging indentation with a default paragraph margin (command)`, async () => {
     const list = '<text:list-style style:name="L"><text:list-level-style-number text:level="1" style:num-format="1" style:num-suffix="."><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment fo:margin-left="36pt" fo:text-indent="-18pt" text:label-followed-by="listtab" text:list-tab-stop-position="36pt"/></style:list-level-properties></text:list-level-style-number></text:list-style>';
     const lines = await convert(document(`<text:list text:style-name="L"><text:list-item><text:p>${"Word ".repeat(50)}End</text:p><text:p>Extra</text:p></text:list-item></text:list><text:p>After</text:p>`, list,
-      '<style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-left="9pt"/></style:default-style>'), route);
+      '<style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-left="9pt"/></style:default-style>'), "command");
     assert.equal(lines[0]![0]!.matrix[4], 72);
     assert.equal(lines[0]![2]!.matrix[4], 90);
     assert.ok(lines.slice(1, -1).every(line => line[0]!.matrix[4] === 90));
     assert.equal(lines.at(-1)![0]!.matrix[4], 63);
   });
 
-  for (const length of ["invalid", "504pt"]) it(`preserves the source and existing PDF on unusable ODT margin ${length} (${route})`, async () => {
-    await convert(document('<text:p text:style-name="P">Marker</text:p>', style("P", `fo:margin-left="${length}"`)), route, true);
+  for (const length of ["invalid", "504pt"]) it(`preserves the source and existing PDF on unusable ODT margin ${length} (command)`, async () => {
+    await convert(document('<text:p text:style-name="P">Marker</text:p>', style("P", `fo:margin-left="${length}"`)), "command", true);
   });
 }

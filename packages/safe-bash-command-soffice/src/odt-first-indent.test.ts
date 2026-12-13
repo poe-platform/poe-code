@@ -29,15 +29,15 @@ async function convert(input: Uint8Array, route: "command" | "file", previous?: 
   } finally { await fs.destroy(); }
 }
 
-for (const route of ["command", "file"] as const) for (const hanging of [false, true]) {
-  it(`applies signed ODT first-line indentation, inheritance and resets (${route}, hanging=${hanging})`, async () => {
+for (const hanging of [false, true]) {
+  it(`applies signed ODT first-line indentation, inheritance and resets (command, hanging=${hanging})`, async () => {
     const repeated = Array(30).fill("wrapping").join(" ");
     const input = document('<text:p>Before</text:p><text:p text:style-name="Child">Alpha<text:line-break/>Beta</text:p>' +
       `<text:p text:style-name="Child">${repeated}</text:p>` +
       '<text:p text:style-name="Zero">Reset<text:line-break/>Continuation</text:p><text:p>After</text:p>',
       style("Child", "", "Parent") + style("Zero", 'fo:text-indent="0pt"', "Parent"),
       style("Parent", hanging ? 'fo:margin-left="0.5in" fo:text-indent="-0.25in"' : 'fo:text-indent="0.25in"'));
-    const {result, diagnostic, output} = await convert(input, route);
+    const {result, diagnostic, output} = await convert(input, "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
     const lines = new Map<number, (typeof glyphs)[number][]>();

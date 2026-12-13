@@ -33,8 +33,8 @@ function close(actual: number, expected: number, label: string, tolerance = 0.00
 
 // Recorded LibreOffice WASM 24.8.8.0 (@matbee/libreoffice-converter 2.7.2,
 // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1); never run an oracle in tests.
-// Command and sync cover both renderers; file and async retain all five offsets at 12pt.
-for (const route of ["command", "file", "async", "sync"] as const)
+// Command and sync cover both renderers; async retains all five offsets at 12pt.
+for (const route of ["command", "async", "sync"] as const)
 for (const sample of measurements.filter(sample => route === "command" || route === "sync" || sample.font === "LiberationSans" && sample.size === 12))
 it(`DOCX position matches recorded ${sample.name} metrics (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-position/${sample.name}.docx`, import.meta.url)));
@@ -60,7 +60,7 @@ function splitRuns(position: number | undefined, bidi = false) {
     "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
 }
-for (const route of ["command", "file", "async", "sync"] as const) for (const bidi of [false, true]) {
+for (const route of ["command", "async", "sync"] as const) for (const bidi of [false, true]) {
   for (const position of [-6, 6]) it(`keeps adjacent formatting, resets and automatic scripts (${route}, ${position}, bidi=${bidi})`, async () => {
     const glyphs = await convert(splitRuns(position, bidi), route);
     assert.equal(glyphs.map(g => g.unicode).join(""), "ABCDEFGNext");

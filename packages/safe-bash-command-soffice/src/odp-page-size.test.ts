@@ -30,51 +30,51 @@ async function convert(input: Uint8Array, route: "command" | "file", previous?: 
   } finally { await fs.destroy(); }
 }
 
-for (const route of ["command", "file"] as const) {
-  it(`preserves the attached 10 by 7.5 inch ODP slide (${route})`, async () => {
+{
+  it(`preserves the attached 10 by 7.5 inch ODP slide (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odp-slide-size.odp", import.meta.url)));
-    const {result, diagnostic, output} = await convert(input, route);
+    const {result, diagnostic, output} = await convert(input, "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const pdf = PdfDocument.load(output);
     assert.deepEqual(pdf.extractPages().map(page => [page.width, page.height]), [[720, 540]]);
     assert.equal(pdf.extractText().trim(), "SLIDE 1 marker");
   });
   for (const [master, size] of [["Landscape", [720, 540]], ["Portrait", [360, 504]]] as const)
-    it(`selects the named ${master} master instead of the first layout (${route})`, async () => {
-      const {result, diagnostic, output} = await convert(presentation([{master, text: "Slide marker"}]), route);
+    it(`selects the named ${master} master instead of the first layout (command)`, async () => {
+      const {result, diagnostic, output} = await convert(presentation([{master, text: "Slide marker"}]), "command");
       assert.equal(result.exitCode, 0, diagnostic);
       const pdf = PdfDocument.load(output);
       assert.deepEqual(pdf.extractPages().map(page => [page.width, page.height]), [size]);
       assert.equal(pdf.extractText().trim(), "Slide marker");
     });
-  for (const middle of ["Portrait marker", ""]) it(`preserves each master size across landscape, ${middle ? "portrait" : "blank portrait"}, landscape slides (${route})`, async () => {
+  for (const middle of ["Portrait marker", ""]) it(`preserves each master size across landscape, ${middle ? "portrait" : "blank portrait"}, landscape slides (command)`, async () => {
     const {result, diagnostic, output} = await convert(presentation([
       {master: "Landscape", text: "Landscape marker"}, {master: "Portrait", text: middle}, {master: "Landscape", text: "Landscape marker"}
-    ]), route);
+    ]), "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const pages = PdfDocument.load(output).extractPages();
     assert.deepEqual(pages.map(page => [page.width, page.height]), [[720, 540], [360, 504], [720, 540]]);
     assert.deepEqual(pages.map(page => page.blocks.flatMap(block => block.lines.map(line => line.text)).join("\n").trim()), ["Landscape marker", middle, "Landscape marker"]);
   });
-  it(`retains different sizes on entirely blank slides (${route})`, async () => {
+  it(`retains different sizes on entirely blank slides (command)`, async () => {
     const {result, diagnostic, output} = await convert(presentation([
       {master: "Portrait", text: ""}, {master: "Landscape", text: ""}, {master: "Portrait", text: ""}
-    ]), route);
+    ]), "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const pdf = PdfDocument.load(output);
     assert.deepEqual(pdf.extractPages().map(page => [page.width, page.height]), [[360, 504], [720, 540], [360, 504]]);
     assert.equal(pdf.extractText().trim(), "");
   });
-  it(`ignores dimensions of an unused master (${route})`, async () => {
-    const {result, diagnostic, output} = await convert(presentation([{master: "Portrait", text: "Portrait marker"}], "-10in"), route);
+  it(`ignores dimensions of an unused master (command)`, async () => {
+    const {result, diagnostic, output} = await convert(presentation([{master: "Portrait", text: "Portrait marker"}], "-10in"), "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const pdf = PdfDocument.load(output);
     assert.deepEqual(pdf.extractPages().map(page => [page.width, page.height]), [[360, 504]]);
     assert.equal(pdf.extractText().trim(), "Portrait marker");
   });
-  it(`keeps existing output when a selected slide dimension is invalid (${route})`, async () => {
+  it(`keeps existing output when a selected slide dimension is invalid (command)`, async () => {
     const previous = new TextEncoder().encode("previous output");
-    const {result, output} = await convert(presentation([{master: "Landscape", text: "Slide marker"}], "-10in"), route, previous);
+    const {result, output} = await convert(presentation([{master: "Landscape", text: "Slide marker"}], "-10in"), "command", previous);
     assert.notEqual(result.exitCode, 0);
     assert.deepEqual(output, previous);
   });

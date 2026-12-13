@@ -28,11 +28,10 @@ function pixel(raster: ReturnType<typeof decodePngImage>, x: number, y: number) 
   return [...raster.data.subarray(offset, offset + 3)];
 }
 
-for (const route of ["command", "file"] as const)
 for (const [name, opacity] of [["stroke0", 0], ["stroke25", 0.25], ["stroke50", 0.5], ["stroke100", 1], ["mixed", 0.75], ["inherited", 0.5]] as const)
-it(`renders recorded ellipse outline ${name} (${route})`, async () => {
+it(`renders recorded ellipse outline ${name} (command)`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odp-ellipse-outline-opacity/${name}.odp`, import.meta.url)));
-  const pdf = await convert(input, route), page = pdf.getPage(0);
+  const pdf = await convert(input, "command"), page = pdf.getPage(0);
   assert.deepEqual(pdf.extractPages().map(p => [p.width, p.height]), [[720, 540]]);
   assert.equal(pdf.extractText().trim(), "SLIDE 1 marker");
   const paths = page.evaluateDisplayList().paths.filter(path => path.strokeColor);

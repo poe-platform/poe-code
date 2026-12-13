@@ -19,16 +19,15 @@ function deck(opacity: number, backdrop: string) {
 // LibreOffice WASM 24.8.8.0.0 (core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1)
 // paints all four silhouettes at 50% without any pixels darker than RGB128,128,255.
 // The 25% oracle rounds alpha differently; compare composition, not that quantization.
-for (const route of ["command", "file"] as const) for (const backdrop of ["#ffffff", "#00ff00"])
-for (const opacity of [0, 25, 50, 100]) it(`composites complete ODP lines once: ${opacity}% over ${backdrop} (${route})`, async () => {
+for (const backdrop of ["#ffffff", "#00ff00"])
+for (const opacity of [0, 25, 50, 100]) it(`composites complete ODP lines once: ${opacity}% over ${backdrop} (command)`, async () => {
   const fs = createMemoryFuseFileSystem(), input = deck(opacity, backdrop);
   try {
     await writeFuseFile(fs, "/input.odp", input);
     const args = ["--headless", "--convert-to", "pdf", "/input.odp"];
     let diagnostic = "";
     const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
-      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
     assert.equal(result.exitCode, 0, diagnostic);
     assert.deepEqual(await readFuseFile(fs, "/input.odp"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.odp", "input.pdf"]);

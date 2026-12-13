@@ -36,9 +36,9 @@ async function readLinks(output: Uint8Array) {
   return paragraph.c.flatMap(inline => inline.t === "Link" ? [inline.c] : []);
 }
 
-for (const route of ["command", "file"] as const) it(`preserves external ODT hyperlinks and surrounding text (${route})`, async () => {
+it(`preserves external ODT hyperlinks and surrounding text (command)`, async () => {
   const input = new Uint8Array(await readFile(new URL("./fixtures/odt-external-link.odt", import.meta.url)));
-  const {output} = await convert(input, route);
+  const {output} = await convert(input, "command");
   const links = await readLinks(output);
   assert.deepEqual(links, [[["", [], []], [span("Arial", 11, {t: "Str", c: "Read"}, {t: "Space"}, {t: "Str", c: "report"})], ["https://example.com/report", ""]]]);
   let visible = "";

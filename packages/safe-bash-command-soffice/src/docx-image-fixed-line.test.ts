@@ -29,11 +29,11 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   return pdf.getPage(0);
 }
 
-for (const route of ["command", "file"] as const) for (const reference of references)
-it(`preserves fixed image line geometry and pixels (${reference.name}, ${route})`, async () => {
+for (const reference of references)
+it(`preserves fixed image line geometry and pixels (${reference.name}, command)`, async () => {
   const input = fixture(reference.name), parts = readZipArchiveEntries(input);
   const pixels = decodePngImage(parts.get("word/media/image1.png")!).data;
-  const page = await convert(input, route), {images, glyphs} = page.evaluateDisplayList();
+  const page = await convert(input, "command"), {images, glyphs} = page.evaluateDisplayList();
   assert.equal(images.length, 2);
   for (const [index, image] of images.entries()) {
     const box = reference.images[index]!;

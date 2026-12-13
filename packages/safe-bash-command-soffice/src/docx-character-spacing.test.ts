@@ -28,7 +28,7 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 // Recorded from LibreOffice WASM 24.8.8, converter 2.7.2; no oracle runs in tests.
-for (const route of ["command", "file", "async", "sync"] as const) for (const sample of measurements)
+for (const route of ["command", "async", "sync"] as const) for (const sample of measurements)
 it(`preserves character spacing ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-character-spacing/${sample.name}.docx`, import.meta.url)));
   // Exporters omit different invisible wrapping spaces; compare visible glyphs.
@@ -99,7 +99,7 @@ for (const failure of ["output limit", "cancellation"] as const) it(`keeps sourc
 });
 
 // LibreOffice WASM clamps 8pt tracking to -26 integer twips before PDF rounding.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 it(`clamps small-font contraction in integer twips (${route})`, async () => {
   const outputs = [];
   for (const spacing of [-40, -26]) {

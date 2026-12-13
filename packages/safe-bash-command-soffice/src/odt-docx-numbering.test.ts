@@ -61,29 +61,29 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     });
   } finally { await fs.destroy(); }
 }
-for (const route of ["command", "file"] as const) {
-  it(`preserves supplied ODT decimal list as editable DOCX numbering (${route})`, async () => {
-    const result = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-numbered-list.odt", import.meta.url))), route);
+{
+  it(`preserves supplied ODT decimal list as editable DOCX numbering (command)`, async () => {
+    const result = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-numbered-list.odt", import.meta.url))), "command");
     assert.deepEqual(result.map(({text, label}) => ({text, label})), [{text: "Alpha item", label: "1."}, {text: "Beta item", label: "2."}]);
     assert.equal(result[0]!.id, result[1]!.id);
   });
-  it(`restarts independent lists and leaves ordinary and continuation paragraphs unnumbered (${route})`, async () => {
-    const result = await convert(document(list('<text:list-header><text:p>Header</text:p></text:list-header><text:list-item><text:p>First</text:p><text:p>Continuation</text:p></text:list-item>' + item("Second")) + '<text:p>Between</text:p>' + list(item("Third") + item("Fourth"))), route);
+  it(`restarts independent lists and leaves ordinary and continuation paragraphs unnumbered (command)`, async () => {
+    const result = await convert(document(list('<text:list-header><text:p>Header</text:p></text:list-header><text:list-item><text:p>First</text:p><text:p>Continuation</text:p></text:list-item>' + item("Second")) + '<text:p>Between</text:p>' + list(item("Third") + item("Fourth"))), "command");
     assert.deepEqual(result.map(p => p.label), [undefined, "1.", undefined, "2.", undefined, "1.", "2."]);
     assert.notEqual(result[1]!.id, result[5]!.id);
   });
-  it(`keeps decimal and bullet numbering distinct in one package (${route})`, async () => {
+  it(`keeps decimal and bullet numbering distinct in one package (command)`, async () => {
     const bullets = '<text:list-style style:name="Bullet"><text:list-level-style-bullet text:level="1" text:bullet-char="•"/></text:list-style>';
-    const result = await convert(document(list(item("One") + item("Two")) + '<text:list text:style-name="Bullet">' + item("Bullet") + '</text:list>' + list(item("Restart")), rule() + bullets), route);
+    const result = await convert(document(list(item("One") + item("Two")) + '<text:list text:style-name="Bullet">' + item("Bullet") + '</text:list>' + list(item("Restart")), rule() + bullets), "command");
     assert.deepEqual(result.map(p => p.label), ["1.", "2.", "•", "1."]);
     assert.equal(new Set(result.map(p => p.id)).size, 3);
   });
-  it(`preserves escaped label prefixes and suffixes (${route})`, async () => {
-    const result = await convert(document(list(item("Item")), rule().replace('style:num-suffix="."', 'style:num-prefix="&amp;&quot;" style:num-suffix="&lt;)"')), route);
+  it(`preserves escaped label prefixes and suffixes (command)`, async () => {
+    const result = await convert(document(list(item("Item")), rule().replace('style:num-suffix="."', 'style:num-prefix="&amp;&quot;" style:num-suffix="&lt;)"')), "command");
     assert.equal(result[0]!.label, '&"1<)');
   });
-  for (const named of [false, true]) it(`preserves style and item start values with ${named ? "named" : "automatic"} styles (${route})`, async () => {
-    const result = await convert(document(list(item("Five") + item("Six") + item("Nine", 9) + item("Ten")) + list(item("Zero", 0) + item("One")), rule(5), named), route);
+  for (const named of [false, true]) it(`preserves style and item start values with ${named ? "named" : "automatic"} styles (command)`, async () => {
+    const result = await convert(document(list(item("Five") + item("Six") + item("Nine", 9) + item("Ten")) + list(item("Zero", 0) + item("One")), rule(5), named), "command");
     assert.deepEqual(result.map(p => p.label), ["5.", "6.", "9.", "10.", "0.", "1."]);
     assert.equal(result[2]!.id, result[3]!.id);
   });

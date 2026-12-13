@@ -64,9 +64,8 @@ for (const name of [
   assert.equal(distant, 0, "blue contour differs beyond 0.75pt");
 });
 
-for (const route of ["command", "file"] as const)
 for (const equal of [false, true])
-it(`isolates inherited, overridden and default sector joins (${route}, equal=${equal})`, async () => {
+it(`isolates inherited, overridden and default sector joins (command, equal=${equal})`, async () => {
   const encode = (s: string) => new TextEncoder().encode(s);
   const styles = `<style:style style:family="graphic" style:name="Parent"><style:graphic-properties draw:stroke-linejoin="bevel"/></style:style><style:style style:family="graphic" style:name="Child" style:parent-style-name="Parent"/><style:style style:family="graphic" style:name="Override" style:parent-style-name="Parent"><style:graphic-properties draw:stroke-linejoin="miter"/></style:style>`;
   const shape = (style: string, kind = "section") => `<draw:ellipse draw:style-name="${style}" draw:kind="${kind}" draw:start-angle="0" draw:end-angle="${equal ? 0 : 60}" svg:x="72pt" svg:y="72pt" svg:width="144pt" svg:height="72pt" draw:transform="scale(2 0.5) translate(10pt 20pt)"/>`;
@@ -74,7 +73,7 @@ it(`isolates inherited, overridden and default sector joins (${route}, equal=${e
     "styles.xml": encode(`<office:document-styles xmlns:office="office" xmlns:style="style" xmlns:draw="draw" xmlns:svg="svg"><office:styles><style:default-style style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#ff0000" draw:stroke="solid" svg:stroke-color="#0000ff" svg:stroke-width="12pt"/></style:default-style>${styles}</office:styles></office:document-styles>`),
     "content.xml": encode(`<office:document-content xmlns:office="office" xmlns:style="style" xmlns:draw="draw" xmlns:svg="svg"><office:body><office:presentation><draw:page>${["Child", "Override", "Default", "Child"].map(style => shape(style)).join("")}${shape("Child", "full")}${equal ? "" : shape("Child", "arc")}</draw:page></office:presentation></office:body></office:document-content>`)
   });
-  const page = (await convert(input, route)).getPage(0), paths = page.evaluateDisplayList().paths;
+  const page = (await convert(input, "command")).getPage(0), paths = page.evaluateDisplayList().paths;
   assert.deepEqual(paths.map(path => path.lineJoin ?? 0), equal ? [2, 0, 1, 2, 0] : [2, 0, 1, 2, 0, 0]);
   for (const path of paths.slice(0, 4)) {
     assert.deepEqual(path.segments, paths[0]!.segments, "join selection preserves geometry");

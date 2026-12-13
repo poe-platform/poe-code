@@ -40,16 +40,16 @@ function inspect(bytes: Uint8Array, expected: [string, string, number][]) {
   }
   assert.deepEqual(actual, expected.flatMap(([kind, text, color]) => [...text].filter(char => char.trim()).map(char => [kind, char, color])));
 }
-for (const route of ["command", "file"] as const) {
+{
   for (const kind of ["header", "footer"] as const) for (const formatting of ["direct", "inherited"]) {
-    it(`preserves supplied ${kind} ${formatting} color as editable RTF (${route})`, async () => {
+    it(`preserves supplied ${kind} ${formatting} color as editable RTF (command)`, async () => {
       // Recorded LibreOffice WASM 24.8.8, converter 2.7.2: direct and inherited
       // story text reopen as FF0000; the ordinary body remains black.
       const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-color/docx-rtf-story-prop-next-${kind}-color-${formatting}.docx`, import.meta.url)));
-      inspect(await convert(input, route), [[kind, `${kind.toUpperCase()} marker`, 0xff0000], ["body", "BODY marker", 0]]);
+      inspect(await convert(input, "command"), [[kind, `${kind.toUpperCase()} marker`, 0xff0000], ["body", "BODY marker", 0]]);
     });
   }
-  it(`inherits story color through basedOn and scopes mixed run resets and overrides (${route})`, async () => {
+  it(`inherits story color through basedOn and scopes mixed run resets and overrides (command)`, async () => {
     const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
     const run = (text: string, color?: string) => `<w:r>${color === undefined ? "" : `<w:rPr><w:color w:val="${color}"/></w:rPr>`}<w:t>${text}</w:t></w:r>`;
     const paragraph = (style: string, runs: string) => `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}</w:pPr>${runs}</w:p>`;
@@ -69,6 +69,6 @@ for (const route of ["command", "file"] as const) {
       [kind, "Auto", 0], [kind, "Restored", 0xff0000], [kind, "Blue", 0x0000ff], [kind, "RedAgain", 0xff0000],
       [kind, "StyleOverride", 0x0000ff], [kind, "Plain", 0], [kind, "Direct", 0xff0000], [kind, "PlainAgain", 0]
     ] as [string, string, number][]);
-    inspect(await convert(input, route), [...expected, ["body", "BODY marker", 0], ["body", "BlueBody", 0x0000ff], ["body", "PlainBody", 0], ["body", "InheritedBody", 0xff0000]]);
+    inspect(await convert(input, "command"), [...expected, ["body", "BODY marker", 0], ["body", "BlueBody", 0x0000ff], ["body", "PlainBody", 0], ["body", "InheritedBody", 0xff0000]]);
   });
 }

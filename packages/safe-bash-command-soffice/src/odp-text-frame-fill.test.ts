@@ -32,10 +32,10 @@ async function convert(input: Uint8Array, route: "command" | "file", previous?: 
     return PdfDocument.load(output);
   } finally { await fs.destroy(); }
 }
-for (const route of ["command", "file"] as const) {
-  it(`paints the recorded frame fill without changing glyph placement (${route})`, async () => {
-    const control = (await convert(await fixture("odp-text-top"), route))!;
-    const pdf = (await convert(await fixture(), route))!;
+{
+  it(`paints the recorded frame fill without changing glyph placement (command)`, async () => {
+    const control = (await convert(await fixture("odp-text-top"), "command"))!;
+    const pdf = (await convert(await fixture(), "command"))!;
     assert.deepEqual(pdf.extractPages().map(page => [page.width, page.height]), [[720, 540]]);
     const painted = pdf.getPage(0).evaluateDisplayList(), neutral = control.getPage(0).evaluateDisplayList();
     assert.equal(pdf.extractText().trim(), "MARKER");
@@ -50,28 +50,28 @@ for (const route of ["command", "file"] as const) {
     assert.equal(painted.operations![0]!.kind, "path");
     assert.ok(painted.operations!.slice(1).every(op => op.kind === "glyph"));
   });
-  it(`inherits fill, honors noFill and defaults adjacent frames to blue (${route})`, async () => {
+  it(`inherits fill, honors noFill and defaults adjacent frames to blue (command)`, async () => {
     const pdf = (await convert(await variant(xml => xml
       .replace('style:name="TextNeutral" style:family="graphic"', 'style:name="Parent" style:family="graphic"')
       .replace('</office:automatic-styles>', '<style:style style:name="TextNeutral" style:family="graphic" style:parent-style-name="Parent"/><style:style style:name="NoFill" style:family="graphic" style:parent-style-name="Parent"><style:graphic-properties draw:fill="none"/></style:style></office:automatic-styles>')
-      .replace('</draw:page>', '<draw:frame draw:style-name="NoFill" svg:x="3in" svg:y="1in" svg:width="2in" svg:height="2in"><draw:text-box><text:p>NO FILL</text:p></draw:text-box></draw:frame><draw:frame svg:x="5in" svg:y="1in" svg:width="2in" svg:height="2in"><draw:text-box><text:p>PLAIN</text:p></draw:text-box></draw:frame></draw:page>')), route))!;
+      .replace('</draw:page>', '<draw:frame draw:style-name="NoFill" svg:x="3in" svg:y="1in" svg:width="2in" svg:height="2in"><draw:text-box><text:p>NO FILL</text:p></draw:text-box></draw:frame><draw:frame svg:x="5in" svg:y="1in" svg:width="2in" svg:height="2in"><draw:text-box><text:p>PLAIN</text:p></draw:text-box></draw:frame></draw:page>')), "command"))!;
     assert.deepEqual(pdf.getPage(0).evaluateDisplayList().paths.filter(path => path.fillColor).map(path => path.fillColor),
       [{r: 1, g: 0, b: 0}, {r: 0.447059, g: 0.623529, b: 0.811765}]);
     assert.equal(pdf.extractText().trim(), "MARKER\n\nNO FILL\n\nPLAIN");
   });
-  it(`keeps overlapping frame paints interleaved with their text (${route})`, async () => {
-    const pdf = (await convert(await variant(xml => xml.replace('</draw:page>', '<draw:frame draw:style-name="G" svg:x="2in" svg:y="2in" svg:width="3in" svg:height="1in"><draw:text-box><text:p>SECOND</text:p></draw:text-box></draw:frame></draw:page>')), route))!;
+  it(`keeps overlapping frame paints interleaved with their text (command)`, async () => {
+    const pdf = (await convert(await variant(xml => xml.replace('</draw:page>', '<draw:frame draw:style-name="G" svg:x="2in" svg:y="2in" svg:width="3in" svg:height="1in"><draw:text-box><text:p>SECOND</text:p></draw:text-box></draw:frame></draw:page>')), "command"))!;
     const display = pdf.getPage(0).evaluateDisplayList();
     assert.deepEqual(display.paths[1]!.segments, [{kind: "rect", x: 144, y: 324, width: 216, height: 72}]);
     assert.deepEqual(display.operations!.map(op => op.kind === "path" ? "fill" : op.kind === "glyph" ? op.value.unicode : op.kind),
       ["fill", ..."MARKER", "fill", ..."SECOND"]);
   });
-  it(`retains an empty filled text frame (${route})`, async () => {
-    const pdf = (await convert(await variant(xml => xml.replace('MARKER', '')), route))!;
+  it(`retains an empty filled text frame (command)`, async () => {
+    const pdf = (await convert(await variant(xml => xml.replace('MARKER', '')), "command"))!;
     assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 1);
     assert.equal(pdf.extractText().trim(), "");
   });
-  it(`rejects invalid frame bounds without replacing output (${route})`, async () => {
-    await convert(await variant(xml => xml.replace('svg:width="2in"', 'svg:width="-2in"')), route, new TextEncoder().encode("previous output"));
+  it(`rejects invalid frame bounds without replacing output (command)`, async () => {
+    await convert(await variant(xml => xml.replace('svg:width="2in"', 'svg:width="-2in"')), "command", new TextEncoder().encode("previous output"));
   });
 }

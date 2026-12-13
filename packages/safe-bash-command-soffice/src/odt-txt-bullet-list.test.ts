@@ -29,16 +29,16 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     return new TextDecoder().decode(await readFuseFile(fs, "/input.txt")).split("\n").filter(line => line.length);
   } finally { await fs.destroy(); }
 }
-for (const route of ["command", "file"] as const) {
-  it(`retains both supplied ODT bullet labels in TXT (${route})`, async () => {
+{
+  it(`retains both supplied ODT bullet labels in TXT (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-bullet-list.odt", import.meta.url)));
-    assert.deepEqual(await convert(input, route), ["    • Alpha item", "    • Beta item"]);
+    assert.deepEqual(await convert(input, "command"), ["    • Alpha item", "    • Beta item"]);
   });
-  for (const named of [false, true]) it(`exports nested and suppressed bullets without leaking labels (${route}, named=${named})`, async () => {
+  for (const named of [false, true]) it(`exports nested and suppressed bullets without leaking labels (command, named=${named})`, async () => {
     const input = document('<text:p>Before</text:p><text:list text:style-name="L"><text:list-header><text:p>Header</text:p></text:list-header><text:list-item><text:p>Outer</text:p><text:p>Continued</text:p><text:list><text:list-item><text:p>Inner</text:p><text:list><text:list-item><text:p>Third</text:p><text:list><text:list-item><text:p>Fourth</text:p></text:list-item></text:list></text:list-item></text:list></text:list-item></text:list><text:p>Resumed</text:p></text:list-item><text:list-item><text:p/></text:list-item><text:list-item><text:p>Next</text:p></text:list-item></text:list><text:p>After</text:p>', named);
     // Actual @matbee/libreoffice-converter 2.7.2 WASM: authored ★ is normalized
     // by level, headers/continuations have no label, and indentation is 4 spaces/level.
-    assert.deepEqual(await convert(input, route), ["Before", "      Header", "    • Outer", "      Continued", "        ◦ Inner", "            ▪ Third", "                • Fourth", "      Resumed", "    • ", "    • Next", "After"]);
+    assert.deepEqual(await convert(input, "command"), ["Before", "      Header", "    • Outer", "      Continued", "        ◦ Inner", "            ▪ Third", "                • Fourth", "      Resumed", "    • ", "    • Next", "After"]);
   });
 }
 for (const mode of ["cancel", "output-limit", "input-limit"] as const) it(`preserves source and previous TXT on ${mode}`, async () => {

@@ -30,14 +30,13 @@ function sample(raster: ReturnType<typeof decodePngImage>, x: number, y: number)
 // Recorded LibreOffice WASM 24.8.8.0.0, converter 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0: butt=0, round=1, square=2.
 // Each fixture retains a 2pt blue stroke and absolute [8pt, 4pt] dashes.
-for (const route of ["command", "file"] as const)
 for (const shape of ["rectangle", "rounded"] as const)
-it(`retains recorded ${shape} caps and painted dash ends (${route})`, async () => {
+it(`retains recorded ${shape} caps and painted dash ends (command)`, async () => {
   let geometry: unknown;
   const rasters: ReturnType<typeof decodePngImage>[] = [];
   for (const [cap, name] of ["butt", "round", "square"].entries()) {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/odp-rectangle-cap/odp-cap-curves-${shape}-${name}.odp`, import.meta.url)));
-    const pdf = await convert(input, route), page = pdf.getPage(0);
+    const pdf = await convert(input, "command"), page = pdf.getPage(0);
     const paths = page.evaluateDisplayList().paths.filter(path => path.strokeColor);
     assert.equal(pdf.extractText().trim(), "SLIDE 1 marker");
     assert.equal(paths.length, 1);

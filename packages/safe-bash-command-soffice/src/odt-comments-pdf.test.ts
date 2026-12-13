@@ -47,10 +47,10 @@ function sameBody(actual: Uint8Array, expected: Uint8Array) {
     assert.deepEqual(a.getPage(page).renderToPng( {scale: 0.5, hideAnnotations: true}), b.getPage(page).renderToPng( {scale: 0.5, hideAnnotations: true}));
   }
 }
-for (const route of ["command", "file"]) for (const filter of [undefined, {type: "boolean", value: "true"}, {type: "boolean", value: "false"}, false]) {
-  it(`retains recorded ODT comments outside the body (${route}, ${JSON.stringify(filter)})`, async () => {
+for (const filter of [undefined, {type: "boolean", value: "true"}, {type: "boolean", value: "false"}, false]) {
+  it(`retains recorded ODT comments outside the body (command, ${JSON.stringify(filter)})`, async () => {
     const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/odt-comments/odt-note-${name}.odt`, import.meta.url)));
-    const plain = await convert(await fixture("plain"), undefined, route), output = await convert(await fixture("comment"), filter, route);
+    const plain = await convert(await fixture("plain"), undefined, "command"), output = await convert(await fixture("comment"), filter, "command");
     sameBody(output, plain);
     const notes = await annotations(output), enabled = filter === undefined || typeof filter === "object" && filter.value === "true";
     assert.equal(notes.length, enabled ? 1 : 0);

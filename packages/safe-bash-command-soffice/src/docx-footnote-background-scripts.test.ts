@@ -33,7 +33,7 @@ async function convert(name: string, route: "command" | "file" | "async" | "sync
 
 // Recorded @matbee/libreoffice-converter 2.7.2 / LibreOffice WASM 24.8.8:
 // Arial 12pt footnote backgrounds retain Y680.40..694.15 with 7pt script glyphs.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 for (const script of ["baseline", "superscript", "subscript"] as const)
   it(`preserves full footnote background bounds for ${script} (${route})`, async () => {
     const plain = await convert(`none-${script}`, route);

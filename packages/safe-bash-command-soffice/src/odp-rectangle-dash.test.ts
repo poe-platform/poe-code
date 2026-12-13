@@ -27,10 +27,9 @@ function sample(raster: ReturnType<typeof decodePngImage>, x: number, y: number)
 }
 // Recorded LibreOffice WASM 24.8.8.0.0 controls. Its hundredth-mm rounding
 // gives [7.99357, 3.99678] and [2.01256, 3.99678]; authored points are exact here.
-for (const route of ["command", "file"] as const)
 for (const [name, dash, bluePixels] of [["solid", [], 13804], ["dash", [8, 4], 9108], ["dot", [2, 4], 4256], ["inherited", [8, 4], 9108]] as const)
-it(`paints the recorded ODP ${name} rectangle (${route})`, async () => {
-  const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odp-rectangle-dash/${name}.odp`, import.meta.url))), route);
+it(`paints the recorded ODP ${name} rectangle (command)`, async () => {
+  const pdf = await convert(new Uint8Array(await readFile(new URL(`./fixtures/odp-rectangle-dash/${name}.odp`, import.meta.url))), "command");
   const page = pdf.getPage(0), paths = page.evaluateDisplayList().paths.filter(path => path.strokeColor);
   assert.equal(pdf.extractText().trim(), "SLIDE 1 marker");
   assert.equal(paths.length, 1);

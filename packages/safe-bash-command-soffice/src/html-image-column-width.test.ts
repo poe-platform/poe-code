@@ -30,13 +30,13 @@ async function convert(body: string, route: "command" | "file") {
   } finally {await fs.destroy();}
 }
 
-for (const route of ["command", "file"] as const) {
+{
   for (const [width, height, padding, origin, neighbor] of [
     [40, 40, 'cellpadding="0"', 56.7, 88.3],
     [120, 40, 'cellpadding="0"', 56.7, 148.3],
     [120, 60, '', 58.1, 152.5]
-  ] as const) test(`HTML image-only natural column: ${width}px, ${padding || "default padding"} (${route})`, async () => {
-    const display = await convert(`<table border="0" ${padding}><tr><td ${style}>${image(width, height)}</td><td ${style}>Z</td></tr></table>`, route);
+  ] as const) test(`HTML image-only natural column: ${width}px, ${padding || "default padding"} (command)`, async () => {
+    const display = await convert(`<table border="0" ${padding}><tr><td ${style}>${image(width, height)}</td><td ${style}>Z</td></tr></table>`, "command");
     assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "Z");
     assert.equal(display.paths.length, 0);
     assert.equal(display.images.length, 1);
@@ -49,17 +49,17 @@ for (const route of ["command", "file"] as const) {
     near(display.glyphs[0]!.matrix[4] - picture.matrix[4], neighbor - origin, 0.11);
   });
 
-  test(`HTML image constraints retain padding and borders without empty-text allowance (${route})`, async () => {
+  test(`HTML image constraints retain padding and borders without empty-text allowance (command)`, async () => {
     for (const width of [1, 40]) for (const border of ['border="0"', 'border="1"', '']) {
-      const display = await convert(`<table ${border} cellpadding="8" ${style}><tr><td>${image(width)}</td><td>Z</td></tr></table>`, route);
+      const display = await convert(`<table ${border} cellpadding="8" ${style}><tr><td>${image(width)}</td><td>Z</td></tr></table>`, "command");
       near(display.glyphs[0]!.matrix[4] - display.images[0]!.matrix[4], width * 0.75 + 12 + 1.5 + (border === 'border="0"' ? 0 : 0.75));
     }
   });
 
-  test(`HTML mixed cells reserve inline image width across rows (${route})`, async () => {
+  test(`HTML mixed cells reserve inline image width across rows (command)`, async () => {
     const text = "AAAAAAAAAAAA";
     for (const first of [text, `${image(40)}${text}`, `${text}${image(40)}`]) {
-      const display = await convert(`<table border="0" ${style}><tr><td>${first}</td><td>Z</td></tr><tr><td>${image(40)}</td><td>Z</td></tr></table>`, route);
+      const display = await convert(`<table border="0" ${style}><tr><td>${first}</td><td>Z</td></tr><tr><td>${image(40)}</td><td>Z</td></tr></table>`, "command");
       const neighbors = display.glyphs.filter(glyph => glyph.unicode === "Z");
       const origin = first === text ? display.glyphs[0]!.matrix[4] : Math.min(display.glyphs[0]!.matrix[4], display.images[0]!.matrix[4]);
       near(neighbors[0]!.matrix[4] - origin, 101.35 + (first === text ? 0 : 30));
@@ -67,9 +67,9 @@ for (const route of ["command", "file"] as const) {
     }
   });
 
-  test(`HTML image columns preserve explicit table widths (${route})`, async () => {
+  test(`HTML image columns preserve explicit table widths (command)`, async () => {
     for (const width of [300, 600]) {
-      const display = await convert(`<table border="1" width="${width}" ${style}><tr><td>${image(40)}</td><td>Z</td></tr></table>`, route);
+      const display = await convert(`<table border="1" width="${width}" ${style}><tr><td>${image(40)}</td><td>Z</td></tr></table>`, "command");
       const xs = display.paths.flatMap(path => path.segments.flatMap(segment => "x" in segment ? [segment.x] : []));
       near(Math.max(...xs) - Math.min(...xs), width * 0.75 + 0.75);
       const picture = display.images[0]!, neighbor = display.glyphs[0]!;

@@ -23,7 +23,7 @@ async function convert(body: string, route: "command" | "file") {
 
 // Recorded LibreOffice WASM uses an italic face only for the tagged range.
 // Cell font sizes are a separate behavior; these checks concern the face alone.
-for (const route of ["command", "file"] as const) {
+{
   for (const [target, bold, italic] of [
     ["Target", false, false],
     ["<i>Target</i>", false, true],
@@ -33,9 +33,9 @@ for (const route of ["command", "file"] as const) {
     ['<em style="font-style:normal!important;font-style:italic">Target</em>', false, false],
     ["<b><i>Target</i></b>", true, true]
   ] as const) {
-    for (const container of ["body", "cell"] as const) test(`HTML ${container} PDF preserves ${target} (${route})`, async () => {
+    for (const container of ["body", "cell"] as const) test(`HTML ${container} PDF preserves ${target} (command)`, async () => {
       const paragraph = `<p style="font-family:Arial;font-size:12pt;margin:0">Before ${target} After</p>`;
-      const display = await convert(container === "body" ? paragraph : `<table><tr><td>${paragraph}</td></tr></table>`, route);
+      const display = await convert(container === "body" ? paragraph : `<table><tr><td>${paragraph}</td></tr></table>`, "command");
       assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "Before Target After");
       assert.ok(display.glyphs.every(glyph => glyph.fontName));
       assert.deepEqual(display.glyphs.map(glyph => [glyph.fontName!.includes("Bold"),
@@ -44,26 +44,26 @@ for (const route of ["command", "file"] as const) {
     });
   }
 
-  test(`HTML cell italic ranges survive whitespace, resets, cells and rows (${route})`, async () => {
-    const display = await convert(`<table><tr><td><p> \tBefore <i> <em>Target</em> </i> After </p></td><td style="font-style:italic">Italic<span style="font-style:normal">Plain<i>Italic</i>Plain</span>Italic</td></tr><tr><td>Regular</td><td> <em>Italic</em> Plain </td></tr></table><p style="font-family:Arial">Body</p>`, route);
+  test(`HTML cell italic ranges survive whitespace, resets, cells and rows (command)`, async () => {
+    const display = await convert(`<table><tr><td><p> \tBefore <i> <em>Target</em> </i> After </p></td><td style="font-style:italic">Italic<span style="font-style:normal">Plain<i>Italic</i>Plain</span>Italic</td></tr><tr><td>Regular</td><td> <em>Italic</em> Plain </td></tr></table><p style="font-family:Arial">Body</p>`, "command");
     const runs = [["Before ", false], ["Target ", true], ["After", false], ["Italic", true], ["Plain", false],
       ["Italic", true], ["Plain", false], ["Italic", true], ["Regular", false], ["Italic", true], [" PlainBody", false]] as const;
     assert.deepEqual(display.glyphs.map(glyph => [glyph.unicode, glyph.fontName?.includes("Italic")]),
       runs.flatMap(([text, italic]) => Array.from(text, character => [character, italic])));
   });
 
-  test(`HTML cell keeps adjacent bold, italic and combined faces distinct (${route})`, async () => {
-    const display = await convert('<table><tr><td><b>Bold<i>Both</i>Bold</b><i>Italic<b>Both</b>Italic</i>Plain</td></tr></table>', route);
+  test(`HTML cell keeps adjacent bold, italic and combined faces distinct (command)`, async () => {
+    const display = await convert('<table><tr><td><b>Bold<i>Both</i>Bold</b><i>Italic<b>Both</b>Italic</i>Plain</td></tr></table>', "command");
     const runs = [["Bold", "Times-Bold"], ["Both", "Times-BoldItalic"], ["Bold", "Times-Bold"],
       ["Italic", "Times-Italic"], ["Both", "Times-BoldItalic"], ["Italic", "Times-Italic"], ["Plain", "Times-Roman"]] as const;
     assert.deepEqual(display.glyphs.map(glyph => [glyph.unicode, glyph.fontName]),
       runs.flatMap(([text, face]) => Array.from(text, character => [character, face])));
   });
 
-  test(`HTML image-cell paragraphs retain their own italic ranges (${route})`, async () => {
+  test(`HTML image-cell paragraphs retain their own italic ranges (command)`, async () => {
     const png = "iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAV0lEQVR4nO3YwQ0AMAjDQNL9d6ZjRDK+BSKLH9npSGn4dWZ7DKYzmM5gOoPpDKYzmM5gOoPpDKbLTOe5tJvK7rkLG0xnMJ3BdAbTGUxnMJ3BdAbTGUz3AQ05BUysAyVDAAAAAElFTkSuQmCC";
     const image = `<img width="80" height="40" src="data:image/png;base64,${png}">`;
-    const display = await convert(`<table><tr><td><p>Before <i>Target</i></p>${image}<p><em>Italic</em> After</p></td><td>Plain</td></tr></table>`, route);
+    const display = await convert(`<table><tr><td><p>Before <i>Target</i></p>${image}<p><em>Italic</em> After</p></td><td>Plain</td></tr></table>`, "command");
     assert.equal(display.images.length, 1);
     const runs = [["Before ", false], ["TargetItalic", true], [" AfterPlain", false]] as const;
     assert.deepEqual(display.glyphs.map(glyph => [glyph.unicode, glyph.fontName?.includes("Italic")]),

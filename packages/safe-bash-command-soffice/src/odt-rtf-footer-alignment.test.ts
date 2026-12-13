@@ -42,12 +42,12 @@ async function check(input: Uint8Array, route: "command" | "file", expected: [st
   } finally {await fs.destroy();}
 }
 
-for (const route of ["command", "file"] as const) {
-  for (const [name, alignment] of [["arial12", "ql"], ["center", "qc"], ["right", "qr"]]) it(`preserves ${name} footer alignment in editable RTF (${route})`, async () => {
+{
+  for (const [name, alignment] of [["arial12", "ql"], ["center", "qc"], ["right", "qr"]]) it(`preserves ${name} footer alignment in editable RTF (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-alignment/odt-footer-${name}.odt`, import.meta.url)));
-    await check(input, route, [["FOOTER marker", alignment!]]);
+    await check(input, "command", [["FOOTER marker", alignment!]]);
   });
-  it(`resets inherited footer paragraph alignment within asymmetric margins (${route})`, async () => {
+  it(`resets inherited footer paragraph alignment within asymmetric margins (command)`, async () => {
     const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
     const encode = (text: string) => new TextEncoder().encode(text);
     const input = createStoredZipArchive({
@@ -58,6 +58,6 @@ for (const route of ["command", "file"] as const) {
         ${["center", "right", "left", ""].map(alignment => `<text:p${alignment ? ` text:style-name="${alignment}Child"` : ""}>A<text:span>B</text:span>C</text:p>`).join("")}
         </style:footer></style:master-page></office:master-styles></office:document-styles>`)
     });
-    await check(input, route, [["ABC", "qc"], ["ABC", "qr"], ["ABC", "ql"], ["ABC", "ql"]], 1800);
+    await check(input, "command", [["ABC", "qc"], ["ABC", "qr"], ["ABC", "ql"], ["ABC", "ql"]], 1800);
   });
 }

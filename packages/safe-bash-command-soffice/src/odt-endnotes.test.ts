@@ -25,8 +25,8 @@ function document(notes = true, filler = 0) {
   const note = (marker: string, body: string, kind = "endnote") => notes ? `<text:note text:note-class="${kind}"><text:note-citation>${marker}</text:note-citation><text:note-body><text:p>${body}</text:p></text:note-body></text:note>` : "";
   return createStoredZipArchive({"content.xml": encode(`<office:document-content ${namespaces}><office:body><office:text><text:p>Before${note("i", "FIRST ENDNOTE")}after.</text:p><text:p>Ordinary body paragraph.</text:p>${"<text:p>Filler</text:p>".repeat(filler)}<text:p>Next${note("ii", "SECOND ENDNOTE")}paragraph.</text:p><text:p>Foot${note("1", "FOOTNOTE", "footnote")}reference.</text:p></office:text></office:body></office:document-content>`)});
 }
-for (const route of ["command", "file"] as const) test(`ODT endnotes follow the body with raised references (${route})`, async () => {
-  const pdf = await convert(document(), route), plain = await convert(document(false), route);
+test(`ODT endnotes follow the body with raised references (command)`, async () => {
+  const pdf = await convert(document(), "command"), plain = await convert(document(false), "command");
   assert.equal(pdf.pageCount, 2);
   const first = pdf.getPage(0).evaluateDisplayList().glyphs;
   const body = first.filter(g => g.baselineY > 100);
@@ -54,10 +54,10 @@ test("ODT endnotes start after every body page", async () => {
   assert.ok(pdf.getPage(2).evaluateDisplayList().glyphs.map(g => g.unicode).join("").includes("iiSECOND ENDNOTE"));
 });
 
-for (const route of ["command", "file"] as const) test(`ODT supplied endnote preserves body layout (${route})`, async () => {
+test(`ODT supplied endnote preserves body layout (command)`, async () => {
   const input = new Uint8Array(await readFile(new URL("./fixtures/odt-endnotes/odt-note-endnote.odt", import.meta.url)));
   const plainInput = new Uint8Array(await readFile(new URL("./fixtures/odt-endnotes/odt-note-plain.odt", import.meta.url)));
-  const pdf = await convert(input, route), plain = await convert(plainInput, route);
+  const pdf = await convert(input, "command"), plain = await convert(plainInput, "command");
   assert.equal(pdf.pageCount, 2);
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   const plainGlyphs = plain.getPage(0).evaluateDisplayList().glyphs;
@@ -83,9 +83,9 @@ for (const failure of ["input limit", "output limit", "cancellation"] as const) 
 });
 
 // Recorded LibreOffice WASM controls: 2 cm story origin, 12 pt sans / 18 pt serif labels.
-for (const route of ["command", "file"] as const) for (const control of ["two", "later", "serif18"] as const) test(`ODT endnote story retains its origin and paragraph label font (${control}, ${route})`, async () => {
+for (const control of ["two", "later", "serif18"] as const) test(`ODT endnote story retains its origin and paragraph label font (${control}, command)`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-endnotes/odt-note-next-endnote-${control}.odt`, import.meta.url)));
-  const pdf = await convert(input, route);
+  const pdf = await convert(input, "command");
   assert.equal(pdf.pageCount, control === "later" ? 3 : 2);
   const page = pdf.getPage(pdf.pageCount - 1), glyphs = page.evaluateDisplayList().glyphs;
   const marker = glyphs[0]!, body = glyphs.find(g => g.unicode === "E")!;

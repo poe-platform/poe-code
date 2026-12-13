@@ -33,7 +33,7 @@ function close(actual: number, expected: number, label: string, tolerance = 0.00
 // Actual LibreOffice WASM 24.8.8.0 PDFs, converter 2.7.2, core
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Compare relative baselines;
 // absolute header/footer placement is independent of script formatting.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 for (const kind of ["header", "footer"] as const)
 for (const variant of ["inherited", "reset", "bolditalic", "split"] as const)
 it(`DOCX ${kind} superscript ${variant} matches WASM (${route})`, async () => {
@@ -74,7 +74,7 @@ it(`DOCX superscript stories preserve source and output on ${failure}`, async ()
 });
 
 // Compact glyph records from the attached actual WASM PDFs, with PDF coordinates.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "async", "sync"] as const)
 it(`DOCX footer scripts retain source font bounds (${route})`, async () => {
   const cases: {name: string; glyphs: {text: string; x: number; y: number; size: number}[]}[] = JSON.parse(
     await readFile(new URL("./fixtures/docx-story-superscript/source-bounds-wasm.json", import.meta.url), "utf8"));

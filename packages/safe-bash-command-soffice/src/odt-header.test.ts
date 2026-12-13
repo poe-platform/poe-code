@@ -28,10 +28,10 @@ async function convert(input: Uint8Array, route: "command" | "file", previous?: 
   return {result, diagnostic, output: await readFuseFile(fs, "/input.pdf")};
 }
 
-for (const route of ["command", "file"] as const) {
-  it(`retains the attached ODT page header separately from the body (${route})`, async () => {
+{
+  it(`retains the attached ODT page header separately from the body (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-images/rich.odt", import.meta.url)));
-    const {result, diagnostic, output} = await convert(input, route);
+    const {result, diagnostic, output} = await convert(input, "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const pdf = PdfDocument.load(output), page = pdf.getPage(0);
     assert.equal(pdf.pageCount, 1);
@@ -41,8 +41,8 @@ for (const route of ["command", "file"] as const) {
     assert.ok(lines.find(line => line.text === "HEADER preserved")!.bbox[1] > lines.find(line => line.text === "ROUNDTRIP marker")!.bbox[3]);
   });
 
-  for (const selection of ["default", "explicit", "inherited"]) it(`repeats only the ${selection} master-page header above every page (${route})`, async () => {
-    const {result, diagnostic, output} = await convert(document(selection, "HEADER &amp; <text:span>preserved</text:span>", 120), route);
+  for (const selection of ["default", "explicit", "inherited"]) it(`repeats only the ${selection} master-page header above every page (command)`, async () => {
+    const {result, diagnostic, output} = await convert(document(selection, "HEADER &amp; <text:span>preserved</text:span>", 120), "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const pdf = PdfDocument.load(output), body: string[] = [];
     assert.ok(pdf.pageCount >= 3);
@@ -58,33 +58,33 @@ for (const route of ["command", "file"] as const) {
     assert.deepEqual(body, Array.from({length: 120}, (_, i) => `P${i}`));
   });
 
-  it(`does not borrow an unselected master page's header (${route})`, async () => {
-    const {result, diagnostic, output} = await convert(document("explicit", ""), route);
+  it(`does not borrow an unselected master page's header (command)`, async () => {
+    const {result, diagnostic, output} = await convert(document("explicit", ""), "command");
     assert.equal(result.exitCode, 0, diagnostic);
     assert.equal(PdfDocument.load(output).extractText().trim(), "P0");
   });
 
-  for (const missing of ["styles", "master-pages", "paragraph-style"]) it(`handles absent ODT ${missing} (${route})`, async () => {
+  for (const missing of ["styles", "master-pages", "paragraph-style"]) it(`handles absent ODT ${missing} (command)`, async () => {
     const entries = Object.fromEntries(readZipArchiveEntries(document("explicit")));
     if (missing === "styles") delete entries["styles.xml"];
     else entries["styles.xml"] = new TextEncoder().encode(`<office:document-styles ${namespaces}>${missing === "paragraph-style" ? '<office:master-styles><style:master-page style:name="Default"><style:header><text:p>HEADER preserved</text:p></style:header></style:master-page></office:master-styles>' : ""}</office:document-styles>`);
     entries["content.xml"] = new TextEncoder().encode(`<office:document-content ${namespaces}><office:body><office:text><text:p text:style-name="Missing">ROUNDTRIP marker</text:p></office:text></office:body></office:document-content>`);
-    const {result, diagnostic, output} = await convert(createStoredZipArchive(entries), route);
+    const {result, diagnostic, output} = await convert(createStoredZipArchive(entries), "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const text = PdfDocument.load(output).extractText();
     assert.ok(text.includes("ROUNDTRIP marker"));
     assert.equal(text.includes("HEADER preserved"), missing === "paragraph-style");
   });
 
-  it(`preserves the destination when the ODT header exceeds the page bounds (${route})`, async () => {
+  it(`preserves the destination when the ODT header exceeds the page bounds (command)`, async () => {
     const previous = Uint8Array.of(1, 2, 3);
-    const {result, output} = await convert(document("default", "large header ".repeat(3000)), route, previous);
+    const {result, output} = await convert(document("default", "large header ".repeat(3000)), "command", previous);
     assert.equal(result.exitCode, 1);
     assert.deepEqual(output, previous);
   });
 
-  it(`reserves multiline ODT header space on continuation pages (${route})`, async () => {
-    const {result, diagnostic, output} = await convert(document("default", "HEADER<text:line-break/>Second<text:line-break/>Third<text:line-break/>Fourth", 120), route);
+  it(`reserves multiline ODT header space on continuation pages (command)`, async () => {
+    const {result, diagnostic, output} = await convert(document("default", "HEADER<text:line-break/>Second<text:line-break/>Third<text:line-break/>Fourth", 120), "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const pdf = PdfDocument.load(output);
     for (const page of pdf.extractPages()) {

@@ -68,23 +68,23 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
   return readFuseFile(fs, "/output/input.docx");
 }
-for (const route of ["command", "file"] as const) {
-  it(`preserves the supplied ODT footer as a separate DOCX story (${route})`, async () => {
+{
+  it(`preserves the supplied ODT footer as a separate DOCX story (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-docx-footer.odt", import.meta.url)));
-    inspect(await convert(input, route), ["BODY marker"], ["FOOTER marker"]);
+    inspect(await convert(input, "command"), ["BODY marker"], ["FOOTER marker"]);
   });
-  it(`references one footer for a multi-page body without duplicating it into body text (${route})`, async () => {
+  it(`references one footer for a multi-page body without duplicating it into body text (command)`, async () => {
     const body = Array.from({length: 100}, (_, index) => `BODY paragraph ${index}`);
     const input = document('<style:footer><text:p>FOOTER marker</text:p></style:footer>', body.map(text => `<text:p>${text}</text:p>`).join(""));
-    inspect(await convert(input, route), body, ["FOOTER marker"]);
+    inspect(await convert(input, "command"), body, ["FOOTER marker"]);
   });
-  it(`preserves footer paragraphs, entities and Unicode independently of the header (${route})`, async () => {
+  it(`preserves footer paragraphs, entities and Unicode independently of the header (command)`, async () => {
     const input = document('<style:footer><text:p>Footer &amp; &lt;é&gt; <text:span>世界</text:span></text:p><text:p>Second line</text:p></style:footer>', '<text:p>BODY marker</text:p>', '<style:header><text:p>HEADER marker</text:p></style:header>');
-    inspect(await convert(input, route), ["BODY marker"], ["Footer & <é> 世界", "Second line"], ["HEADER marker"]);
+    inspect(await convert(input, "command"), ["BODY marker"], ["Footer & <é> 世界", "Second line"], ["HEADER marker"]);
   });
   for (const footer of ["", '<style:footer style:display="false"><text:p>Hidden footer</text:p></style:footer>']) {
-    it(`omits absent or hidden footers (${route}, ${footer ? "hidden" : "absent"})`, async () => {
-      inspect(await convert(document(footer), route), ["BODY marker"]);
+    it(`omits absent or hidden footers (command, ${footer ? "hidden" : "absent"})`, async () => {
+      inspect(await convert(document(footer), "command"), ["BODY marker"]);
     });
   }
 }
@@ -105,10 +105,10 @@ for (const mode of ["cancel publication", "output limit"] as const) it(`preserve
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), previous);
 });
 
-for (const route of ["command", "file"] as const) {
-  for (const [fixture, family] of [["times", "Times New Roman"], ["arial", "Arial"]]) it(`preserves the supplied ${fixture} DOCX footer family (${route})`, async () => {
+{
+  for (const [fixture, family] of [["times", "Times New Roman"], ["arial", "Arial"]]) it(`preserves the supplied ${fixture} DOCX footer family (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-font-family/odt-footer-${fixture}11.odt`, import.meta.url)));
-    const parts = readZipArchiveEntries(await convert(input, route));
+    const parts = readZipArchiveEntries(await convert(input, "command"));
     const footer = parseXml(new TextDecoder().decode(parts.get("word/footer1.xml")));
     const runs = [...elements(footer)].filter(node => node.localName === "r" && node.children.some(child => child.localName === "t" && child.text));
     assert.ok(runs.length);
@@ -119,10 +119,10 @@ for (const route of ["command", "file"] as const) {
       assert.equal(attribute(fonts, "hAnsi"), family);
     }
   });
-  it(`preserves inherited and nested DOCX footer families with fields and paragraphs (${route})`, async () => {
+  it(`preserves inherited and nested DOCX footer families with fields and paragraphs (command)`, async () => {
     const styles = '<style:style style:name="Parent" style:family="paragraph"><style:text-properties fo:font-family="Times New Roman"/></style:style><style:style style:name="Child" style:family="paragraph" style:parent-style-name="Parent"/><style:style style:name="Mono" style:family="text"><style:text-properties fo:font-family="Courier New"/></style:style><style:style style:name="Sans" style:family="text"><style:text-properties fo:font-family="Arial"/></style:style>';
     const input = document('<style:footer><text:p text:style-name="Child">Serif<text:span text:style-name="Mono">Mono<text:span text:style-name="Sans">Sans</text:span>Mono</text:span>Serif<text:page-number>1</text:page-number></text:p><text:p text:style-name="Child">End<text:page-count>1</text:page-count></text:p></style:footer>', undefined, undefined, styles);
-    const parts = readZipArchiveEntries(await convert(input, route));
+    const parts = readZipArchiveEntries(await convert(input, "command"));
     const footer = parseXml(new TextDecoder().decode(parts.get("word/footer1.xml")));
     const runs = [...elements(footer)].filter(node => node.localName === "r" && node.children.some(child => child.localName === "t" && child.text));
     assert.deepEqual(runs.map(run => [run.children.find(node => node.localName === "t")!.text, attribute([...elements(run)].find(node => node.localName === "rFonts")!, "ascii")]), [["Serif", "Times New Roman"], ["Mono", "Courier New"], ["Sans", "Arial"], ["Mono", "Courier New"], ["Serif", "Times New Roman"], ["End", "Times New Roman"]]);
@@ -131,10 +131,10 @@ for (const route of ["command", "file"] as const) {
   });
 }
 
-for (const route of ["command", "file"] as const) {
-  it(`preserves authored bold in the supplied DOCX footer (${route})`, async () => {
+{
+  it(`preserves authored bold in the supplied DOCX footer (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-footer-bold11.odt", import.meta.url)));
-    const output = await convert(input, route);
+    const output = await convert(input, "command");
     inspect(output, ["BODY marker"], ["FOOTER marker"]);
     const parts = readZipArchiveEntries(output);
     const footer = parseXml(new TextDecoder().decode(parts.get("word/footer1.xml")));
@@ -144,10 +144,10 @@ for (const route of ["command", "file"] as const) {
     assert.equal([...elements(parseXml(new TextDecoder().decode(parts.get("word/document.xml"))))].some(node => node.localName === "b"), false, "body stays regular");
   });
 
-  it(`preserves inherited, explicit off and nested bold in mixed DOCX footers (${route})`, async () => {
+  it(`preserves inherited, explicit off and nested bold in mixed DOCX footers (command)`, async () => {
     const styles = '<style:style style:name="Parent" style:family="paragraph"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="Child" style:family="paragraph" style:parent-style-name="Parent"/><style:style style:name="Normal" style:family="text"><style:text-properties fo:font-weight="normal"/></style:style><style:style style:name="Bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="Inherited" style:family="text" style:parent-style-name="Bold"/><style:style style:name="Reset" style:family="paragraph" style:parent-style-name="Parent"><style:text-properties fo:font-weight="normal"/></style:style>';
     const input = document('<style:footer><text:p text:style-name="Child">A<text:span text:style-name="Normal">B<text:span text:style-name="Inherited">C<text:span>D</text:span></text:span>E</text:span>F<text:span text:style-name="Normal"/>G<text:page-number>1</text:page-number></text:p><text:p text:style-name="Reset">H<text:span text:style-name="Bold">I</text:span>J<text:page-count>1</text:page-count></text:p><text:p>K</text:p></style:footer>', undefined, '<style:header><text:p>HEADER marker</text:p></style:header>', styles);
-    const output = await convert(input, route);
+    const output = await convert(input, "command");
     inspect(output, ["BODY marker"], ["ABCDEFG", "HIJ", "K"], ["HEADER marker"]);
     const parts = readZipArchiveEntries(output);
     const footer = parseXml(new TextDecoder().decode(parts.get("word/footer1.xml")));
@@ -161,9 +161,9 @@ for (const route of ["command", "file"] as const) {
     assert.equal([...elements(parseXml(new TextDecoder().decode(parts.get("word/document.xml"))))].some(node => node.localName === "b"), false, "body stays regular");
   });
 
-  it(`preserves default bold with a regular footer override (${route})`, async () => {
+  it(`preserves default bold with a regular footer override (command)`, async () => {
     const styles = '<style:default-style style:family="paragraph"><style:text-properties fo:font-weight="bold"/></style:default-style><style:style style:name="Normal" style:family="paragraph"><style:text-properties fo:font-weight="normal"/></style:style>';
-    const parts = readZipArchiveEntries(await convert(document('<style:footer><text:p>Bold</text:p><text:p text:style-name="Normal">Regular</text:p></style:footer>', '<text:p text:style-name="Normal">BODY marker</text:p>', undefined, styles), route));
+    const parts = readZipArchiveEntries(await convert(document('<style:footer><text:p>Bold</text:p><text:p text:style-name="Normal">Regular</text:p></style:footer>', '<text:p text:style-name="Normal">BODY marker</text:p>', undefined, styles), "command"));
     const footer = parseXml(new TextDecoder().decode(parts.get("word/footer1.xml")));
     assert.deepEqual([...elements(footer)].filter(node => node.localName === "b").map(node => attribute(node, "val") !== "0"), [true, false]);
   });

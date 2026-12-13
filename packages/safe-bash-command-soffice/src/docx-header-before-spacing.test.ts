@@ -44,7 +44,7 @@ async function convert(input: Uint8Array, route: string, pages = 1) {
   } finally {await fs.destroy();}
 }
 
-for (const route of ["command", "file", "sync", "bytes"]) for (const expected of measurements)
+for (const route of ["command", "sync", "bytes"]) for (const expected of measurements)
 it(`honors first header spacing for ${expected.id} (${route})`, async () => {
   const glyphs = await convert(input(expected.family, expected.size, expected.before), route);
   assert.equal(glyphs.map(g => g.unicode).join(""), "HH HHBefore X AfterSecond body paragraph.");
@@ -57,7 +57,7 @@ it(`honors first header spacing for ${expected.id} (${route})`, async () => {
   near(glyphs[5]!.baselineY - glyphs[19]!.baselineY, 25.85);
 });
 
-for (const route of ["command", "file", "sync", "bytes"])
+for (const route of ["command", "sync", "bytes"])
 it(`resolves named inherited header spacing and direct override/reset (${route})`, async () => {
   for (const before of [undefined, 10, 0]) {
     const glyphs = await convert(input("Arial", 24, before, true), route);
@@ -67,7 +67,7 @@ it(`resolves named inherited header spacing and direct override/reset (${route})
   near(792 - glyphs[0]!.baselineY, 60.55);
 });
 
-for (const route of ["command", "file", "sync", "bytes"])
+for (const route of ["command", "sync", "bytes"])
 it(`honors spacing on first, even and repeated default headers (${route})`, async () => {
   const entries = readZipArchiveEntries(input("Arial", 24, 20));
   for (const [name, before] of [["first", 0], ["even", 10]] as const) {

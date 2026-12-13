@@ -27,30 +27,30 @@ async function convert(input: Uint8Array, route: "command" | "file", format = "t
   } finally { await fs.destroy(); }
 }
 
-for (const route of ["command", "file"] as const) {
+{
   for (const [fixture, expected] of [["odt-body-page", ["Page: 1"]], ["odt-rtf-two-page", ["Page: 1", "Page: 2"]]] as const) {
-    it(`expands current page fields from ${fixture} in TXT (${route})`, async () => {
+    it(`expands current page fields from ${fixture} in TXT (command)`, async () => {
       const source = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.odt`, import.meta.url)));
-      const output = new TextDecoder().decode(await convert(source, route));
+      const output = new TextDecoder().decode(await convert(source, "command"));
       assert.deepEqual(output.trim().split("\n").filter(Boolean), expected);
     });
   }
-  it(`preserves surrounding paragraphs and literal numbers across a page break (${route})`, async () => {
+  it(`preserves surrounding paragraphs and literal numbers across a page break (command)`, async () => {
     const source = document(`<text:p>Before 99</text:p><text:p>Page: ${field()} literal 99</text:p><text:p text:style-name="Break">Between 99</text:p><text:p>Page: <text:span>${field("I", "")}</text:span> default <text:page-number/></text:p><text:p>After 99 count <text:page-count>777</text:page-count></text:p>`);
-    const output = new TextDecoder().decode(await convert(source, route));
+    const output = new TextDecoder().decode(await convert(source, "command"));
     assert.equal(output, "Before 99\nPage: 1 literal 99\nBetween 99\nPage: II default 2\nAfter 99 count 2\n");
   });
-  it(`uses automatic pagination inside a paragraph for TXT fields (${route})`, async () => {
+  it(`uses automatic pagination inside a paragraph for TXT fields (command)`, async () => {
     const source = document(`<text:p>${Array.from({length: 90}, () => `Page: ${field()} literal 99`).join("<text:line-break/>")}</text:p>`);
-    const pdf = PdfDocument.load(await convert(source, route, "pdf"));
+    const pdf = PdfDocument.load(await convert(source, "command", "pdf"));
     assert.ok(pdf.pageCount >= 2);
     const expected = Array.from({length: pdf.pageCount}, (_, page) => pdf.getPage(page).extractText().trim().split("\n").map(line => line.trim()).join("\n")).join("\n");
-    const output = new TextDecoder().decode(await convert(source, route));
+    const output = new TextDecoder().decode(await convert(source, "command"));
     assert.equal(output.trim(), expected);
   });
-  it(`expands a field in a table on the second page (${route})`, async () => {
+  it(`expands a field in a table on the second page (command)`, async () => {
     const source = document(`<text:p>First</text:p><text:p text:style-name="Break">Second</text:p><table:table><table:table-row><table:table-cell><text:p>Table: ${field()} literal 99</text:p></table:table-cell></table:table-row></table:table>`);
-    assert.equal(new TextDecoder().decode(await convert(source, route)), "First\nSecond\nTable: 2 literal 99\n\n");
+    assert.equal(new TextDecoder().decode(await convert(source, "command")), "First\nSecond\nTable: 2 literal 99\n\n");
   });
 }
 

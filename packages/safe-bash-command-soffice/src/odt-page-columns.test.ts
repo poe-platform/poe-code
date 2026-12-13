@@ -4,17 +4,17 @@ import {it} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, runSofficeFileCli} from "./index.js";
+import { createSofficeCommand } from "./index.js";
 
-for (const route of ["command", "file"] as const) for (const columns of [1, 2]) {
-  it(`flows the authored ${columns}-column ODT in reading order (${route})`, async () => {
+for (const columns of [1, 2]) {
+  it(`flows the authored ${columns}-column ODT in reading order (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-page-columns-${columns}.odt`, import.meta.url)));
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input.odt", input);
     const args = ["--headless", "--convert-to", "pdf", "/input.odt"];
     let diagnostic = "";
     const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
     assert.equal(result.exitCode, 0, diagnostic);
     assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
     const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));

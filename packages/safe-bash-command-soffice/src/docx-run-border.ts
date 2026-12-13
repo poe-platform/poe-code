@@ -1,5 +1,5 @@
 import type { DocxStoryLine } from "./docx-stories.js";
-import { docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
+import { docxFontHeight, docxParagraphAscent, docxPosition } from "./docx-font-height.js";
 import { docxCharacterSpacing, docxRunWidth } from "./docx-run-size.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 
@@ -45,10 +45,14 @@ export function* docxStoryBorderLines<Image>(line: DocxStoryLine<Image>, left: n
       const run = line.runs[index]!;
       if (!("text" in run) || !sameRunBorder(border, run.border)) { index--; break; }
       const size = run.size ?? 11, portionSize = run.escapementSize ?? size;
-      const rise = run.escapementSize === undefined ? run.baselineRise ?? 0 : 0;
+      // Explicit positions expand the portion; automatic scripts retain the source font band.
+      const rise = run.position === undefined && run.escapementSize === undefined ? run.baselineRise ?? 0 : 0;
       const above = docxParagraphAscent(portionSize, run.bold, run.italic, run.fontFamily);
-      ascent = Math.max(ascent, above + rise + clearance);
-      descent = Math.max(descent, docxFontHeight(portionSize, run.bold, run.italic, run.fontFamily) - above - rise + clearance);
+      const portion = run.position === undefined
+        ? {ascent: above, descent: docxFontHeight(portionSize, run.bold, run.italic, run.fontFamily) - above}
+        : docxPosition(run.position, portionSize, run.bold, run.italic, run.fontFamily);
+      ascent = Math.max(ascent, portion.ascent + rise + clearance);
+      descent = Math.max(descent, portion.descent - rise + clearance);
       right = run.x + docxRunWidth(run.text, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * (run.horizontalScale ?? 100) / 100
         + docxCharacterSpacing(run.characterSpacing, size) * Math.max(0, [...run.text].length - 1);
     }

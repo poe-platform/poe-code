@@ -61,18 +61,18 @@ export function docxTextTracking(text: string, spacing: number): number {
 }
 
 /** Match the PDF writer's selected standard/Unicode font selection and advances. */
-export function docxRunWidth(character: string, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily, autoKerning = false, characterSpacing = 0): number {
+export function docxRunWidth(character: string, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily, autoKerning = false, characterSpacing = 0, bodyPaint = false): number {
   if (!character) return 0;
   if (autoKerning || characterSpacing) {
     let width = 0, previous = "";
     for (const char of character) {
-      width += docxRunWidth(char, size, bold, italic, family) + docxCharacterSpacing(characterSpacing, size)
+      width += docxRunWidth(char, size, bold, italic, family, false, 0, bodyPaint) + docxCharacterSpacing(characterSpacing, size)
         + (autoKerning ? runKerning(previous, char, bold, italic, family) * size : 0);
       previous = char;
     }
     return width;
   }
-  const font = docxPdfFont(character, bold, italic, family);
+  const font = docxPdfFont(character, bold, italic, family, bodyPaint);
   return font === "cjk" ? size : font === "standard" ? measureStandard14TextWidth(character, docxFontName(family, bold, italic), size)
     : font.measureTextWidth(character, size);
 }

@@ -7,7 +7,7 @@ const standardFonts = new Map<string, NonNullable<ResolvedPageFont["standardOutl
 
 /** One glyph at a time: relief is paint, never a second accessible text run.
  * Writer's 720dpi PDF device puts relief three pixels right/down for emboss, left/up for engraving. */
-export function* docxEmbossPaths(text: string, x: number, y: number, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily, scale = 1, shaped?: {font: ParsedTrueTypeFont; id: number}, offset = 0.3): Generator<PdfPathSegment[]> {
+export function* docxEmbossPaths(text: string, x: number, y: number, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily, scale = 1, shaped?: {font: ParsedTrueTypeFont; id: number}, offset = 0.3, bodyPaint = false): Generator<PdfPathSegment[]> {
   for (const character of text) {
     const selected = shaped?.font ?? docxPdfFont(character, bold, italic, family);
     let segments: PdfPathSegment[];
@@ -32,7 +32,7 @@ export function* docxEmbossPaths(text: string, x: number, y: number, size: numbe
       return point;
     });
     if (shaped) return;
-    x += docxRunWidth(character, size, bold, italic, family) * scale;
+    x += docxRunWidth(character, size, bold, italic, family, false, 0, bodyPaint) * scale;
   }
 }
 

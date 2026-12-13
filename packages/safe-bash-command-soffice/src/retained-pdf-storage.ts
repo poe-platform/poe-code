@@ -245,7 +245,7 @@ export class RetainedPdf {
     this.page = page;
     await this.append(`ET\n/Form${this.formCount++} Do\nBT\n`);
   }
-  async text(value: string, heading: boolean, size: number, italic = false, family?: DocxFontFamily | ParsedTrueTypeFont, characterSpacing = 0, layoutSize?: number): Promise<number> {
+  async text(value: string, heading: boolean, size: number, italic = false, family?: DocxFontFamily | ParsedTrueTypeFont, characterSpacing = 0, layoutSize?: number, bodyPaint = false): Promise<number> {
     const spacing = docxCharacterSpacing(characterSpacing, size);
     if (spacing) await this.append(`${spacing} Tc\n`);
     // Preserve standard faces; embed supported Unicode and validate CJK coverage.
@@ -282,7 +282,7 @@ export class RetainedPdf {
     };
     for (const character of value) {
       this.signal.throwIfAborted();
-      const next = typeof family === "object" ? family : docxPdfFont(character, heading, italic, family);
+      const next = typeof family === "object" ? family : docxPdfFont(character, heading, italic, family, bodyPaint);
       if (next !== selected) await flush();
       if (next === "cjk") {
         const code = BigInt(character.codePointAt(0)!);

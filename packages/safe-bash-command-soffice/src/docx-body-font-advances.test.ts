@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { it } from "node:test";
+import { PagedStorage } from "@poe-code/safe-fs/storage";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import measurements from "./fixtures/docx-body-font-advances/metrics.json" with {type: "json"};
+
+type Route = "command" | "file" | "async" | "sync";
+async function convert(input: Uint8Array, route: Route) {
+  const original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();
+  const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.docx"];
+  try {
+    await writeFuseFile(fs, "/input.docx", input);
+    let stderr = "";
+    const context = {fs, cwd: "/", signal: new AbortController().signal};
+    const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
+      : route === "file" ? await runSofficeFileCli(args, {...context, filesystem: fs, stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}})
+      : await createSofficeCommand().execute({...context, command: "soffice", env: {}, ...createCommandArguments(args), stdin: toByteSource(""),
+        stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
+    assert.deepEqual(files.get("/input.docx"), original);
+    const pdf = PdfDocument.load(route === "sync" || route === "async" ? files.get("/output/input.pdf")! : await readFuseFile(fs, "/output/input.pdf"));
+    assert.equal(pdf.pageCount, 1);
+    return pdf.getPage(0).evaluateDisplayList();
+  } finally { await fs.destroy(); }
+}
+// Recorded @matbee/libreoffice-converter 2.7.2 WASM glyph origins. Normalize
+// each line independently: Writer's separate 0.1pt page-origin offset remains.
+for (const route of ["sync", "command", "async", "file"] as const)
+for (const sample of measurements)
+if (route === "sync" || route === "command" || sample.name === "arial-t-c1")
+it(`paints embedded body font advances: ${sample.name} (${route})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-body-font-advances/${sample.name}.docx`, import.meta.url)));
+  const {glyphs: painted} = await convert(input, route);
+  const glyphs = painted.filter(g => g.unicode !== " ");
+  assert.equal(glyphs.map(g => g.unicode).join(""), sample.lines.map(line => line.text).join(""));
+  let offset = 0;
+  for (const line of sample.lines) {
+    const actual = glyphs.slice(offset, offset + line.text.length);
+    assert.ok(Math.abs(actual[0]!.matrix[4] - 90) < 0.00001, "unchanged page origin");
+    for (const [index, glyph] of actual.entries()) {
+      assert.equal(glyph.fontSize, 12);
+      assert.equal(glyph.fontName.replaceAll("-", ""), sample.font);
+      assert.ok(Math.abs(792 - glyph.baselineY - line.y) < 0.001, "unchanged wrapping/baseline");
+      const relative = glyph.matrix[4] - actual[0]!.matrix[4];
+      assert.ok(Math.abs(relative - line.origins[index]!) < 0.001,
+        `glyph ${index} relative origin ${relative}, expected ${line.origins[index]}`);
+    }
+    offset += actual.length;
+  }
+});
+
+// Independently read with fontkit from the bundled hmtx tables (2048 UPEM),
+// expressed as Writer's integer PDF widths for t, f, a in each face.
+const faces = [
+  {family: "Arial", style: "Regular", widths: [277, 277, 556]},
+  {family: "Arial", style: "Bold", widths: [333, 333, 556]},
+  {family: "Arial", style: "Italic", widths: [277, 277, 556]},
+  {family: "Arial", style: "BoldItalic", widths: [333, 333, 556]},
+  {family: "Times New Roman", style: "Regular", widths: [277, 333, 443]},
+  {family: "Times New Roman", style: "Bold", widths: [333, 333, 500]},
+  {family: "Times New Roman", style: "Italic", widths: [277, 277, 500]},
+  {family: "Times New Roman", style: "BoldItalic", widths: [277, 333, 500]},
+];
+for (const route of ["sync", "command"] as const)
+it(`preserves mixed-face paint positions and decoration at 9 and 18pt (${route})`, async () => {
+  const paragraphs = [9, 18].map(size => `<w:p>${faces.map(face => `<w:r><w:rPr><w:rFonts w:ascii="${face.family}"/><w:sz w:val="${size * 2}"/>${face.style.includes("Bold") ? "<w:b/>" : ""}${face.style.includes("Italic") ? "<w:i/>" : ""}<w:u w:val="single"/></w:rPr><w:t>tfa</w:t></w:r>`).join("")}</w:p>`).join("");
+  const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)});
+  const {glyphs, paths} = await convert(input, route);
+  assert.equal(glyphs.map(g => g.unicode).join(""), "tfa".repeat(faces.length * 2));
+  for (const [line, size] of [9, 18].entries()) {
+    let x = 90;
+    for (const [index, face] of faces.entries()) for (const [character, width] of face.widths.entries()) {
+      const glyph = glyphs[line * faces.length * 3 + index * 3 + character]!;
+      assert.equal(glyph.fontSize, size);
+      assert.ok(glyph.fontName.includes(face.family === "Arial" ? "LiberationSans" : "LiberationSerif"));
+      assert.ok(Math.abs(glyph.matrix[4] - x) < 0.00001, "next glyph/run follows painted width");
+      assert.ok(Math.abs(glyph.advanceWidth - width * size / 1000) < 0.00001);
+      const center = x + glyph.advanceWidth / 2;
+      assert.ok(paths.some(path => {
+        const [start, end] = path.segments;
+        return start?.kind === "move" && end?.kind === "line" && Math.abs(start.y - glyph.baselineY) < 3 && start.x < center && end.x > center;
+      }), "underline covers each painted glyph");
+      x += width * size / 1000;
+    }
+    const baseline = glyphs[line * faces.length * 3]!.baselineY;
+    const ends = paths.flatMap(path => path.segments.filter(segment => segment.kind === "line" && Math.abs(segment.y - baseline) < 3).map(segment => segment.kind === "line" ? segment.x : 0));
+    assert.ok(Math.abs(Math.max(...ends) - x) < 0.00001, "underline ends at the final painted advance");
+  }
+});
+
+for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
+it(`keeps embedded font painting bounded and atomic on ${failure}`, async t => {
+  const input = new Uint8Array(await readFile(new URL("./fixtures/docx-body-font-advances/arial-t-c1.docx", import.meta.url)));
+  const backing = createMemoryFuseFileSystem(), controller = new AbortController();
+  const previous = new TextEncoder().encode("existing PDF"), scratch = new Set<unknown>();
+  let painted = false, largestRead = 0, largestWrite = 0;
+  const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
+  t.mock.method(PagedStorage.prototype, "read", async function (this: PagedStorage, position: number, length: number) {
+    largestRead = Math.max(largestRead, length); return read.call(this, position, length);
+  });
+  t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
+    largestWrite = Math.max(largestWrite, bytes.length);
+    if (new TextDecoder().decode(bytes).includes("/Embedded")) {
+      await this.prepare(); painted = true;
+      if (failure === "cancellation") controller.abort();
+      if (failure === "storage") throw new Error("font storage failed");
+    }
+    return write.call(this, position, bytes);
+  });
+  const fs = {...backing,
+    async createAnonymous(...args: Parameters<NonNullable<typeof backing.createAnonymous>>) {
+      const entry = await backing.createAnonymous!(...args); scratch.add(entry.fh); return entry;
+    },
+    async release(...args: Parameters<typeof backing.release>) {scratch.delete(args[1]); return backing.release(...args);},
+    async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
+      if (failure === "publication") controller.abort();
+      return backing.publish!(...args);
+    }
+  };
+  try {
+    await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
+    const limits = failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 10} : {};
+    const operation = runSofficeFileCli(["--convert-to", "pdf", "/input.docx"], {filesystem: fs, signal: controller.signal, limits, stdout: {async write() {}}, stderr: {async write() {}}});
+    if (failure === "cancellation" || failure === "publication") await assert.rejects(operation, {name: "AbortError"});
+    else if (failure === "input limit" || failure === "output limit") await assert.rejects(operation, {message: failure === "input limit" ? "Input byte limit exceeded" : "Output byte limit exceeded"});
+    else assert.equal((await operation).exitCode, failure === "none" ? 0 : 1);
+    if (failure !== "input limit") assert.ok(painted, "embedded font painting reached");
+    assert.equal(scratch.size, 0); assert.ok(largestRead <= 16384); assert.ok(largestWrite <= 16384);
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+    if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
+  } finally { await backing.destroy(); }
+});
+
+for (const route of ["sync", "command"] as const)
+for (const effect of ["shadow", "emboss", "imprint"] as const)
+it(`keeps body ${effect} outlines aligned with integer glyph advances (${route})`, async () => {
+  const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:${effect}/></w:rPr><w:t>tttttttt</w:t></w:r></w:p></w:body></w:document>`)});
+  const {glyphs, paths} = await convert(input, route);
+  assert.equal(glyphs.map(g => g.unicode).join(""), "tttttttt");
+  assert.equal(paths.length, glyphs.length);
+  const origins = paths.map(path => Math.min(...path.segments.flatMap(segment => "x" in segment ? [segment.x] : [])));
+  for (let i = 0; i < glyphs.length; i++) {
+    assert.ok(Math.abs(glyphs[i]!.matrix[4] - glyphs[0]!.matrix[4] - i * 3.324) < 0.00001);
+    assert.ok(Math.abs(origins[i]! - origins[0]! - i * 3.324) < 0.00001, "outline follows its glyph");
+  }
+});

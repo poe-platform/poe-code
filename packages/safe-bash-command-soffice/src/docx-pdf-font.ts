@@ -20,7 +20,7 @@ const fonts = new Map<string, ParsedTrueTypeFont>();
 const layoutFonts = new WeakMap<ParsedTrueTypeFont, ParsedTrueTypeFont>();
 let japanese: ResolvedPageFont | undefined;
 
-export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold" | keyof typeof docxItalicUnicodeFontData, family?: DocxFontFamily): ParsedTrueTypeFont {
+export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold" | keyof typeof docxItalicUnicodeFontData, family?: DocxFontFamily, bodyPaint = false): ParsedTrueTypeFont {
   if (family === "Symbol" || family === "Wingdings") return docxListSymbolFont(family);
   if (family === "OpenSymbol") return docxNoteSymbolFont();
   if (family === "Noto Sans") {
@@ -50,23 +50,24 @@ export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold
     return font;
   }
   const data = family === "Arial" ? calcFontData : family === "Times New Roman" ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "NotoSerif" ? docxNotoSerifFontData : family === "Carlito" ? pptxCarlitoFontData : family === "Caladea" ? docxCaladeaFontData : undefined;
-  const key = style === "UnicodeBold" ? style : data && (style !== "Unicode" || family === "Courier") ? `${family}${style}` : style;
+  const integerWidths = bodyPaint && (family === "Arial" || family === "Times New Roman") && style !== "Unicode" && style !== "UnicodeBold";
+  const key = (style === "UnicodeBold" ? style : data && (style !== "Unicode" || family === "Courier") ? `${family}${style}` : style) + (integerWidths ? "Body" : "");
   let font = fonts.get(key);
   if (!font) {
     const bytes = readZipArchiveEntries(Uint8Array.from(atob((style === "UnicodeBold" ? docxBoldUnicodeFontData : style === "Unicode" && family === "Courier" ? docxMonoUnicodeFontData : data && style !== "Unicode" ? data[style] : calcFontData[style]).zip), char => char.charCodeAt(0))).get("font.ttf")!;
     font = parseTrueTypeFont(bytes);
     if ((family === "Arial" || family === "Times New Roman") && style !== "Unicode" && style !== "UnicodeBold") {
-      // Keep the existing WinAnsi advances, including symbols whose Liberation
-      // metrics differ from the standard face, while embedding the matching outlines.
+      // Body Tj widths use Writer's integer division of the embedded hmtx
+      // advances. Other stories and shaping retain their existing metrics.
       const parsed = font, widths = new Map<number, number>();
       const name = docxFontName(family, style === "Bold" || style === "BoldItalic", style === "Italic" || style === "BoldItalic");
-      for (let code = 32; code < 256; code++) {
+      for (let code = 32; !integerWidths && code < 256; code++) {
         const character = decodeWinAnsiByte(code), gid = parsed.getGlyphId(character.codePointAt(0)!);
         if (gid) widths.set(gid, measureStandard14TextWidth(character, name, 1000));
       }
       font = {...parsed,
-        getAdvanceWidth1000(cp) {return widths.get(parsed.getGlyphId(cp)) ?? parsed.getAdvanceWidth1000(cp);},
-        getAdvanceWidthUnits(gid) {return widths.has(gid) ? widths.get(gid)! * parsed.unitsPerEm / 1000 : parsed.getAdvanceWidthUnits(gid);}
+        getAdvanceWidth1000(cp) {return integerWidths ? Math.trunc(parsed.getAdvanceWidthUnits(parsed.getGlyphId(cp)) * 1000 / parsed.unitsPerEm) : widths.get(parsed.getGlyphId(cp)) ?? parsed.getAdvanceWidth1000(cp);},
+        getAdvanceWidthUnits(gid) {return integerWidths ? Math.trunc(parsed.getAdvanceWidthUnits(gid) * 1000 / parsed.unitsPerEm) * parsed.unitsPerEm / 1000 : widths.has(gid) ? widths.get(gid)! * parsed.unitsPerEm / 1000 : parsed.getAdvanceWidthUnits(gid);}
       };
       layoutFonts.set(font, parsed);
     }
@@ -84,7 +85,7 @@ export function isDocxSimpleScript(cp: number): boolean {
 }
 
 /** Standard text, an embedded simple-script font, or the checked Japanese CMap. */
-export function docxPdfFont(character: string, bold: boolean, italic: boolean, family?: DocxFontFamily): ParsedTrueTypeFont | "standard" | "cjk" {
+export function docxPdfFont(character: string, bold: boolean, italic: boolean, family?: DocxFontFamily, bodyPaint = false): ParsedTrueTypeFont | "standard" | "cjk" {
   const cp = character.codePointAt(0)!;
   if (family === "OpenSymbol" && cp === 0xf02a) return docxNoteSymbolFont();
   const circle = docxCircleFont(cp);
@@ -100,7 +101,7 @@ export function docxPdfFont(character: string, bold: boolean, italic: boolean, f
   if (isDocxSimpleScript(cp)) {
     if (family !== "Noto Sans" && family !== "DejaVu Sans" && family !== "Times New Roman" && family !== "Arial" && family !== "NotoSerif" && family !== "Caladea" && family !== "Carlito" && (encodeWinAnsiChar(character) !== 63 || character === "?")) return "standard";
     const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
-    let font = docxEmbeddedFont(style, family);
+    let font = docxEmbeddedFont(style, family, bodyPaint);
     if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) {
       font = docxEmbeddedFont("Unicode", family);
       if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) unsupported();

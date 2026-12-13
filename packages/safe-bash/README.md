@@ -12,10 +12,10 @@ Use `col -b` to remove backspace overstrikes, `col -bx` to also expand tabs, and
 
 ## Quickstart
 
-Install in a Node.js 22+ ESM application with authenticated GitHub Packages access:
+Install from public npm in a Node.js 22+ ESM application. No registry credentials
+are required. Keep Safe Bash and SafeFS on the same version.
 
 ```sh
-npm config set @poe-platform:registry https://npm.pkg.github.com --location=project
 npm install @poe-platform/safe-bash @poe-platform/safe-fs
 ```
 

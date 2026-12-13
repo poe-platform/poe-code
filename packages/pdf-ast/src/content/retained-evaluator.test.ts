@@ -27,7 +27,7 @@ async function fixture(indirectInlineFilter: boolean | "direct" = false) {
     if (property === "readFile") return wholeRead;
     const value = Reflect.get(fs, property); return typeof value === "function" ? value.bind(fs) : value;
   } });
-  const source = await PdfFileSource.open(guarded, "/input", { chunkBytes: 32, cacheBytes: 64 });
+  const source = await PdfFileSource.open(guarded, "/input", { chunkBytes: 16, cacheBytes: 64 });
   const storage = { fs:guarded, directory: "/scratch" }; const document = await PdfRetainedDocument.open(source, storage);
   const retainedPage = (await document.pages().next()).value!;
   const retainedParams = { ...params, resourcesDict: (await retainedPage.attributes()).resources };
@@ -36,19 +36,19 @@ async function fixture(indirectInlineFilter: boolean | "direct" = false) {
 }
 it("evaluates Forms, text and borrowed inline images through retained resources", async () => {
   const f = await fixture(); const actual = [];
-  for await (const operation of evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, f.storage, { chunkBytes: 32 })) actual.push(operation);
+  for await (const operation of evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, f.storage, { chunkBytes: 16 })) actual.push(operation);
   expect(actual).toEqual(f.expected); expect(f.wholeRead).not.toHaveBeenCalled(); await f.close();
 });
 it("closes root and nested content staging when the consumer returns early", async () => {
   const f = await fixture(); const before = await readFuseDirectory(f.storage.fs,"/scratch");
-  const work = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, f.storage, { chunkBytes: 32 });
+  const work = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, f.storage, { chunkBytes: 16 });
   expect((await work.next()).done).toBe(false); await work.return();
   expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(before); await f.close();
 });
 it("preserves cancellation and resource-owner failures while cleaning staging", async () => {
   const f = await fixture(); const rejection = { reason: "cancel evaluation" }; const abort = new AbortController();
   const before = await readFuseDirectory(f.storage.fs,"/scratch");
-  const work = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, f.storage, { chunkBytes: 32, signal: abort.signal });
+  const work = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, f.storage, { chunkBytes: 16, signal: abort.signal });
   await work.next(); abort.abort(rejection); await expect(work.next()).rejects.toBe(rejection);
   expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(before);
   const limited = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, f.storage, { maxResourceBytes: 1 });
@@ -59,7 +59,7 @@ it("preserves cancellation and resource-owner failures while cleaning staging", 
 it("does not resolve later resources while the consumer holds an operation", async () => {
   const f = await fixture(); const lookup = vi.spyOn(f.document, "lookup");
   const shared = new PdfStagingStorage(f.storage, 65536);
-  const work = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, shared, { chunkBytes: 32 });
+  const work = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, shared, { chunkBytes: 16 });
   await work.next(); const count = lookup.mock.calls.length;
   expect(shared.liveBytes).toBeGreaterThan(f.contentBytes);
   await Promise.resolve(); await Promise.resolve();
@@ -68,7 +68,7 @@ it("does not resolve later resources while the consumer holds an operation", asy
 });
 it("shares staging admission across simultaneously open content cursors", async () => {
   const f = await fixture(); const before = await readFuseDirectory(f.storage.fs,"/scratch");
-  const work = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, f.storage, { chunkBytes: 32, maxStagingBytes: f.contentBytes + 1 });
+  const work = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, f.storage, { chunkBytes: 16, maxStagingBytes: f.contentBytes + 1 });
   await expect(work.next()).rejects.toThrow("staging byte limit");
   expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(before); await f.close();
 });
@@ -112,7 +112,7 @@ it.each([false, true])("attempts every cursor cleanup and preserves primary fail
     };
     const value = Reflect.get(originalFs, property); return typeof value === "function" ? value.bind(originalFs) : value;
   } });
-  const work = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, { fs: fs, directory: "/scratch" });
+  const work = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, { fs: fs, directory: "/scratch" }, { chunkBytes: 16 });
   await work.next();
   await expect(primaryFailure ? work.throw(primary) : work.return()).rejects.toBe(primaryFailure ? primary : cleanupFailure);
   expect(removals).toBeGreaterThanOrEqual(2); await f.close();

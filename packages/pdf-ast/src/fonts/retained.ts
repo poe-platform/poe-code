@@ -90,7 +90,7 @@ export async function resolveRetainedFont(document: PdfRetainedReader, storage: 
           catch (error) { if (error instanceof PdfError && error.code === "E_PARSE") malformed = error; throw error; }
         }
         try {
-          staged = await PdfFileSource.fromStream(storage.fs, storage.directory,
+          staged = await PdfFileSource.fromDecodedStream(storage.fs, storage.directory,
             decoded(),
             { chunkBytes, maxInputBytes: maxStagingBytes, ...(signal ? { signal } : {}) });
           if(step.value.purpose==="cid-map"&&options.resourceStorage){

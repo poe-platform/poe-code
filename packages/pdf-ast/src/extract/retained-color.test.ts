@@ -45,9 +45,11 @@ async function fixture() {
 }
 it("resolves only the requested resource color and decoded palette", async () => {
   const f = await fixture(); const decode = vi.spyOn(f.doc.objects, "decodeStream");
+  const create = vi.spyOn(f.storage.fs, "createAnonymous");
   const color = await resolveRetainedImageColor(f.doc, cosName("Palette"), f.resources, f.storage);
   expect(color).toMatchObject({ colorSpace: "index", components: 1, baseComponents: 3, palette: new Uint8Array([255, 0, 0, 0, 255, 0]) });
-  expect(decode.mock.calls.map(call => call[0])).toEqual([f.palette.objectNumber]); await f.close();
+  expect(decode.mock.calls.map(call => call[0])).toEqual([f.palette.objectNumber]);
+  expect(create).not.toHaveBeenCalled(); await f.close();
 });
 it("falls back to ICC component metadata for an unsupported profile filter", async () => {
   const f = await fixture(); const decode = vi.spyOn(f.doc.objects, "decodeStream");

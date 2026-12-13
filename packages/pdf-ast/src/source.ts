@@ -62,13 +62,14 @@ export class PdfFileSource {
 
   private constructor(
     private readonly fs: FuseFileSystem,
-    private readonly ino: FuseInode,
-    private readonly fh: FuseFileHandle,
+    private readonly ino: FuseInode | undefined,
+    private readonly fh: FuseFileHandle | undefined,
     readonly size: number,
     readonly chunkBytes: number,
     private readonly cachePages: number,
     private readonly signal: AbortSignal | undefined,
     private readonly expected: FuseStat | undefined,
+    private resident?: Uint8Array,
   ) {}
 
   static async open(fs: FuseFileSystem, path: string, options: PdfFileSourceOptions = {}): Promise<PdfFileSource> {
@@ -131,6 +132,37 @@ export class PdfFileSource {
     } catch (error) { await owned.destroy().catch(() => {}); throw error; }
   }
 
+  /** Keep at most one decoded input window. Larger streams retain the normal
+   * caller-backed spool and revision checks. Resident bytes are private copies,
+   * not a cache of a mutable source, and live until close. */
+  static async fromDecodedStream(fs: FuseFileSystem, directory: string, input: AsyncIterable<Uint8Array> | Iterable<Uint8Array>, options: Omit<PdfFileSourceOptions, "expected"> = {}): Promise<PdfFileSource> {
+    const { chunkBytes, cacheBytes, maxInputBytes } = sourceLimits(options);
+    const signal = options.signal ?? new AbortController().signal;
+    const stream: AsyncIterable<Uint8Array> = Symbol.asyncIterator in input ? input : { async *[Symbol.asyncIterator]() { yield* input; } };
+    const chunks = readBytes(stream, signal)[Symbol.asyncIterator]();
+    const buffer = new Uint8Array(chunkBytes); let size = 0, failed = false;
+    try {
+      for (;;) {
+        const next = await chunks.next();
+        if (next.done) break;
+        const bytes = next.value;
+        if (bytes.length > maxInputBytes - size) throw new PdfError("E_LIMIT", "PDF input byte limit exceeded");
+        if (bytes.length > chunkBytes - size) {
+          async function* remainder() {
+            yield buffer.subarray(0, size); yield bytes;
+            for (;;) { const next = await chunks.next(); if (next.done) return; yield next.value; }
+          }
+          return await PdfFileSource.fromStream(fs, directory, remainder(), options);
+        }
+        buffer.set(bytes, size); size += bytes.length;
+      }
+      signal.throwIfAborted();
+      return new PdfFileSource(scopeFuseFileSystem(fs, () => {}, signal), undefined, undefined,
+        size, chunkBytes, Math.floor(cacheBytes / chunkBytes), signal, undefined, buffer.subarray(0, size));
+    } catch (error) { failed = true; throw error; }
+    finally { await chunks.return?.(undefined).catch(error => { if (!failed) throw error; }); }
+  }
+
   /** Read at most chunkBytes. Short reads occur only at the admitted file end. */
   async read(position: number, maxBytes: number, signal?: AbortSignal): Promise<Uint8Array> {
     nonnegativeInteger(position, "position");
@@ -145,10 +177,11 @@ export class PdfFileSource {
       const activeSignal = this.signal && signal && this.signal !== signal ? AbortSignal.any([this.signal, signal]) : signal ?? this.signal;
       const io = activeSignal === undefined ? {} : { signal: activeSignal };
       if (this.expected) {
-        await verifyReceipt(this.fs, this.ino, this.fh, this.expected, activeSignal);
+        await verifyReceipt(this.fs, this.ino!, this.fh!, this.expected, activeSignal);
         activeSignal?.throwIfAborted();
       }
       const length = Math.min(maxBytes, Math.max(0, this.size - position));
+      if (this.resident) return this.resident.slice(position, position + length);
       const result = new Uint8Array(length);
       let copied = 0;
       while (copied < length) {
@@ -166,7 +199,7 @@ export class PdfFileSource {
           let filled = 0;
           while (filled < page.length) {
             activeSignal?.throwIfAborted();
-            const bytes = await this.fs.read(this.ino, this.fh, BigInt(pageStart + filled), page.length - filled, io);
+            const bytes = await this.fs.read(this.ino!, this.fh!, BigInt(pageStart + filled), page.length - filled, io);
             activeSignal?.throwIfAborted();
             if (bytes.length === 0) throw new PdfError("E_PARSE", "Unexpected end of retained PDF source");
             if (bytes.length > page.length - filled) {
@@ -175,7 +208,7 @@ export class PdfFileSource {
             page.set(bytes, filled);
             filled += bytes.length;
             if (this.expected) {
-              await verifyReceipt(this.fs, this.ino, this.fh, this.expected, activeSignal);
+              await verifyReceipt(this.fs, this.ino!, this.fh!, this.expected, activeSignal);
               activeSignal?.throwIfAborted();
             }
           }
@@ -223,6 +256,7 @@ export class PdfFileSource {
   close(): Promise<void> {
     this.closing ??= this.pending.then(async () => {
       this.cache.clear();
+      this.resident = undefined;
       await this.fs.destroy();
     });
     return this.closing;

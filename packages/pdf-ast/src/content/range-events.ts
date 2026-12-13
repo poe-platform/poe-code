@@ -35,7 +35,7 @@ export async function* parseContentRangeEvents(source: PdfFileSource, storage: P
   }
 }
 
-/** Stage decoded chunks on caller storage for the seek-dependent content parser.
+/** Retain one decoded window; stage larger streams on caller storage.
  * The iterator owns staging; borrowed inline ranges are valid only until it is
  * closed. Decoding completes before the first event. Content and operand spill
  * share this cursor's staging limit; other cursors need enclosing admission. */
@@ -44,7 +44,7 @@ export async function* parseContentStreamEvents(input: AsyncIterable<Uint8Array>
   const chunkBytes = options.chunkBytes ?? 4096;
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 8) throw new RangeError("chunkBytes must be at least 8");
   const maxStagingBytes = options.maxStagingBytes ?? Infinity;
-  const source = await PdfFileSource.fromStream(storage.fs, storage.directory, input, {
+  const source = await PdfFileSource.fromDecodedStream(storage.fs, storage.directory, input, {
     chunkBytes, maxInputBytes: maxStagingBytes,
     ...(options.signal ? { signal: options.signal } : {}),
   });

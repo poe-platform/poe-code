@@ -185,3 +185,21 @@ it.each([8192, 131072])("stages %i decoded image bytes with reusable chunks and 
   } finally { await events.return(); }
   expect(live).toBe(false); expect(storage.liveBytes).toBe(0);
 });
+
+it("parses small appearance streams without creating anonymous files", async () => {
+  const { parseContentStreamEvents } = await import("./range-events.js");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const create = vi.spyOn(fs, "createAnonymous");
+  const text = "q 0 0 10 10 re W n Q";
+  const input = new TextEncoder().encode(text);
+  async function* chunks() {
+    const buffer = new Uint8Array(3);
+    for (let at = 0; at < input.length; at += 3) {
+      const part = input.subarray(at, at + 3); buffer.set(part); yield buffer.subarray(0, part.length);
+    }
+  }
+  const events = [];
+  for await (const event of parseContentStreamEvents(chunks(), { fs, directory: "/scratch" }, { chunkBytes: 32 })) events.push(event);
+  expect(events).toEqual([...parseContentEvents(input)]);
+  expect(create).not.toHaveBeenCalled();
+});

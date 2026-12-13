@@ -91,3 +91,40 @@ describe("PDF stream staging", () => {
     } finally { await fs.destroy(); }
   });
 });
+
+it.each([0, 16, 64, 65, 160])("retains decoded streams within one window and spills %i bytes without losing ownership", async length => {
+  const fs = createMemoryFuseFileSystem(), create = vi.spyOn(fs, "createAnonymous");
+  const bytes = Uint8Array.from({ length }, (_, i) => i);
+  async function* chunks() {
+    const buffer = new Uint8Array(7);
+    for (let at = 0; at < length; at += 7) { const part = bytes.subarray(at, at + 7); buffer.set(part); yield buffer.subarray(0, part.length); }
+    buffer.fill(255);
+  }
+  const source = await PdfFileSource.fromDecodedStream(fs, "/", chunks(), { chunkBytes: 64 });
+  try {
+    const parts = []; for await (const part of source.stream()) parts.push(part);
+    expect(Buffer.concat(parts)).toEqual(Buffer.from(bytes));
+    expect(create).toHaveBeenCalledTimes(length <= 64 ? 0 : 1);
+    const first = await source.read(0, 64); first.fill(255);
+    await source.releaseCache();
+    expect(await source.read(0, 64)).toEqual(bytes.slice(0, 64));
+  } finally { await source.close(); }
+  await expect(source.read(0, 1)).rejects.toThrow("closed");
+});
+
+it.each(["cancel", "limit", "source"])("closes a short decoded producer after %s failure", async reason => {
+  const fs = createMemoryFuseFileSystem(), create = vi.spyOn(fs, "createAnonymous");
+  const controller = new AbortController(), failure = new Error(reason); let ended = false;
+  async function* chunks() {
+    try {
+      yield new Uint8Array(9);
+      if (reason === "cancel") controller.abort(failure);
+      if (reason === "source") throw failure;
+      yield new Uint8Array(10);
+    } finally { ended = true; }
+  }
+  const pending = PdfFileSource.fromDecodedStream(fs, "/", chunks(), { signal: controller.signal, maxInputBytes: 18 });
+  if (reason === "limit") await expect(pending).rejects.toMatchObject({ code: "E_LIMIT" });
+  else await expect(pending).rejects.toBe(failure);
+  expect(ended).toBe(true); expect(create).not.toHaveBeenCalled();
+});

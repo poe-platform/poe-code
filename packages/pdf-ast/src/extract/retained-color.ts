@@ -122,7 +122,7 @@ function createRetainedColorAccess(document: PdfRetainedReader, storage: PdfInde
         remaining -= length;
       }
     }
-    const source = await PdfFileSource.fromStream(storage.fs, storage.directory, selected(), {
+    const source = await PdfFileSource.fromDecodedStream(storage.fs, storage.directory, selected(), {
       chunkBytes, maxInputBytes: Math.min(maxStaging, maximum - used), ...(options.signal ? { signal: options.signal } : {}),
     });
     let failed = false;

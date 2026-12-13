@@ -125,7 +125,7 @@ it("preserves malformed optional CMap token recovery",async()=>{
 it("does not recover retained CMap storage failures as optional syntax errors",async()=>{
  const f=await fixture(),failure=new PdfError("E_PARSE","backend read failed");
  const fs={...f.fs, async read(){throw failure;}};
- try{await expect(resolveRetainedFont(f.doc,{fs,directory:"/scratch"},f.resources,"Good",{chunkBytes:64})).rejects.toBe(failure);}finally{await f.close();}
+ try{await expect(resolveRetainedFont(f.doc,{fs,directory:"/scratch"},f.resources,"Good",{chunkBytes:16})).rejects.toBe(failure);}finally{await f.close();}
 });
 it("does not recover retained CMap token admission rejection",async()=>{
  const f=await fixture(),failure={tokenOwner:true};

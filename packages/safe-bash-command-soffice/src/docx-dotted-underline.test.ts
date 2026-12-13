@@ -42,6 +42,34 @@ const dots = (display: Awaited<ReturnType<typeof convert>>) => display.paths.fil
 const layout = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color, matrix: g.matrix.map(n => Math.round(n * 1e6) / 1e6)}));
 const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>`;
 
+for (const route of ["command", "sync"] as const)
+for (const kind of ["body", "footnote", "endnote"] as const)
+for (const [family, size, singleOffset, heavyOffset, singleWidth, heavyWidth] of [["Arial", 12, 1.3, 1.3, 0.6, 1.3], ["Arial", 24, 2.6, 2.6, 1.3, 2.6], ["Times New Roman", 12, 1.4, 1.4, 0.7, 1.3], ["Courier New", 24, 3.7, 3.7, 1.7, 3.3], ["Calibri", 12, 1.3, 1.2, 1.2, 2.3], ["Calibri", 24, 2.4, 2.4, 2.3, 4.6]] as const)
+it(`paints ${family} ${size}pt patterned portions in ${kind} (${route})`, async t => {
+  const content = (underline: string) => run("Before ", font(family, size)) + run("HH\u00a0HH HH", font(family, size) + `<w:b/><w:i/><w:color w:val="0000FF"/><w:u w:val="${underline}" w:color="12ABCD"/>`) + run(" after", font(family, size));
+  const single = await convert(fixture(kind, content("single")), route);
+  for (const pattern of ["dotted", "dotDash", "dottedHeavy"] as const)
+  await t.test(`paints ${family} ${size}pt ${pattern} portions in ${kind} (${route})`, async () => {
+    const actual = await convert(fixture(kind, content(pattern)), route);
+    assert.deepEqual(layout(actual), layout(single));
+    assert.equal(dots(actual).length, 3, "NBSP restarts the pattern; ordinary spaces are continuous");
+    const width = pattern === "dottedHeavy" ? heavyWidth : singleWidth;
+    const offset = pattern === "dottedHeavy" ? heavyOffset : singleOffset;
+    const glyphs = actual.glyphs.filter(g => g.color.b === 1);
+    for (const [index, path] of dots(actual).entries()) {
+      const [start, end] = path.segments;
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      assert.ok(Math.abs(start.x - glyphs[[0, 2, 3][index]!]!.matrix[4]) < 0.05);
+      assert.ok(Math.abs(start.y - glyphs[0]!.baselineY + offset) < 0.001);
+      assert.equal(path.strokeWidth, width);
+      assert.deepEqual(path.dashArray, pattern === "dotDash" ? [4 * width, 2 * width, width, 2 * width].map(n => Math.round(n * 1e6) / 1e6) : [width]);
+      assert.equal(path.dashPhase ?? 0, 0);
+      assert.deepEqual(Object.values(path.strokeColor!).map(value => Math.round(value * 255)), [18, 171, 205]);
+      assert.ok(end.x <= glyphs.at(-1)!.matrix[4] + glyphs.at(-1)!.advanceWidth + 0.05);
+    }
+  });
+});
+
 for (const pattern of ["dotted", "dotDash", "dottedHeavy"] as const) {
 
 // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2, core
@@ -75,27 +103,6 @@ it(`renders supplied ${pattern} ${kind} underlines (${route})`, async () => {
 
 for (const route of ["command", "sync"] as const)
 for (const kind of ["body", "footnote", "endnote"] as const) {
-  for (const [family, size, singleOffset, heavyOffset, singleWidth, heavyWidth] of [["Arial", 12, 1.3, 1.3, 0.6, 1.3], ["Arial", 24, 2.6, 2.6, 1.3, 2.6], ["Times New Roman", 12, 1.4, 1.4, 0.7, 1.3], ["Courier New", 24, 3.7, 3.7, 1.7, 3.3], ["Calibri", 12, 1.3, 1.2, 1.2, 2.3], ["Calibri", 24, 2.4, 2.4, 2.3, 4.6]] as const)
-  it(`paints ${family} ${size}pt ${pattern} portions in ${kind} (${route})`, async () => {
-    const content = (underline: string) => run("Before ", font(family, size)) + run("HH\u00a0HH HH", font(family, size) + `<w:b/><w:i/><w:color w:val="0000FF"/><w:u w:val="${underline}" w:color="12ABCD"/>`) + run(" after", font(family, size));
-    const actual = await convert(fixture(kind, content(pattern)), route), single = await convert(fixture(kind, content("single")), route);
-    assert.deepEqual(layout(actual), layout(single));
-    assert.equal(dots(actual).length, 3, "NBSP restarts the pattern; ordinary spaces are continuous");
-    const width = pattern === "dottedHeavy" ? heavyWidth : singleWidth;
-    const offset = pattern === "dottedHeavy" ? heavyOffset : singleOffset;
-    const glyphs = actual.glyphs.filter(g => g.color.b === 1);
-    for (const [index, path] of dots(actual).entries()) {
-      const [start, end] = path.segments;
-      assert.ok(start?.kind === "move" && end?.kind === "line");
-      assert.ok(Math.abs(start.x - glyphs[[0, 2, 3][index]!]!.matrix[4]) < 0.05);
-      assert.ok(Math.abs(start.y - glyphs[0]!.baselineY + offset) < 0.001);
-      assert.equal(path.strokeWidth, width);
-      assert.deepEqual(path.dashArray, pattern === "dotDash" ? [4 * width, 2 * width, width, 2 * width].map(n => Math.round(n * 1e6) / 1e6) : [width]);
-      assert.equal(path.dashPhase ?? 0, 0);
-      assert.deepEqual(Object.values(path.strokeColor!).map(value => Math.round(value * 255)), [18, 171, 205]);
-      assert.ok(end.x <= glyphs.at(-1)!.matrix[4] + glyphs.at(-1)!.advanceWidth + 0.05);
-    }
-  });
   for (const inheritance of ["character", "paragraph", "defaults", "reset"])
   it(`resolves ${inheritance} ${pattern} inheritance in ${kind} (${route})`, async () => {
     const properties = `<w:u w:val="${pattern}"/>`;

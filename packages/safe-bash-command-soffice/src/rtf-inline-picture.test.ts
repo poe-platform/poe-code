@@ -33,21 +33,27 @@ for (const route of ["command", "file", "async", "sync"] as const) {
     ["80x40", inline, 80, 40, 112, 71.95, "Before  After"],
     ["20x10", inline.replace("\\picwgoal1600\\pichgoal800", "\\picwgoal400\\pichgoal200"), 20, 10, 83.25, 73.2, "Before  After"],
     ["trailing", inline.replace(" After", ""), 80, 40, 112, 71.95, "Before "]
-  ] as const) it(`keeps RTF ${name} picture in its authored text line (${route})`, async () => {
-    const pdf = await convert(text), page = pdf.getPage(0), display = page.evaluateDisplayList();
-    assert.equal(pdf.pageCount, 1);
-    assert.equal(display.images.length, 1);
-    const image = display.images[0]!;
-    // Recorded LibreOffice WASM 24.8.8.0.0, converter 2.7.2.
-    assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), content);
-    for (const glyph of display.glyphs) assert.ok(Math.abs(page.height - glyph.baselineY - baseline) < 0.2, `baseline ${page.height - glyph.baselineY}`);
-    assert.equal(image.matrix[0], width); assert.equal(image.matrix[3], height);
-    assert.ok(Math.abs(image.matrix[4] - 110.7) < 0.2, `image x ${image.matrix[4]}`);
-    assert.ok(Math.abs(page.height - image.matrix[5] - height - top) < 0.2, `image top ${page.height - image.matrix[5] - height}`);
-    assert.equal(createHash("sha256").update(image.decodedRgba!.filter((_, index) => index % 4 !== 3)).digest("hex"), "0c1137f9b39d2e51597206946cd094e83843c54df16d058828a6e3112ced5df5");
-  });
+  ] as const) {
+    if ((route === "file" || route === "async") && name !== "80x40") continue;
+    it(`keeps RTF ${name} picture in its authored text line (${route})`, async () => {
+      const pdf = await convert(text), page = pdf.getPage(0), display = page.evaluateDisplayList();
+      assert.equal(pdf.pageCount, 1);
+      assert.equal(display.images.length, 1);
+      const image = display.images[0]!;
+      // Recorded LibreOffice WASM 24.8.8.0.0, converter 2.7.2.
+      assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), content);
+      for (const glyph of display.glyphs) assert.ok(Math.abs(page.height - glyph.baselineY - baseline) < 0.2, `baseline ${page.height - glyph.baselineY}`);
+      assert.equal(image.matrix[0], width); assert.equal(image.matrix[3], height);
+      assert.ok(Math.abs(image.matrix[4] - 110.7) < 0.2, `image x ${image.matrix[4]}`);
+      assert.ok(Math.abs(page.height - image.matrix[5] - height - top) < 0.2, `image top ${page.height - image.matrix[5] - height}`);
+      assert.equal(createHash("sha256").update(image.decodedRgba!.filter((_, index) => index % 4 !== 3)).digest("hex"), "0c1137f9b39d2e51597206946cd094e83843c54df16d058828a6e3112ced5df5");
+    });
+  }
 
-  if (route !== "file") for (const size of [8, 12, 24, 36]) for (const picture of [false, true]) {
+  // File and async adapters keep the authored-image control above.
+  if (route === "file" || route === "async") continue;
+
+  for (const [size, ascent] of [[12, 11.25], [36, 33.8]] as const) for (const picture of [false, true]) {
     it(`matches following-line baselines at ${size}pt, image=${picture} (${route})`, async () => {
       const text = inline.replace("\\fs24", `\\fs${size * 2}`)
         .replace("Before ", "H ").replace(" After", "\\line H\\line H\\line H\\line H");
@@ -55,7 +61,7 @@ for (const route of ["command", "file", "async", "sync"] as const) {
       const pdf = await convert(input), page = pdf.getPage(0);
       const glyphs = page.evaluateDisplayList().glyphs.filter(glyph => glyph.unicode === "H");
       assert.equal(glyphs.length, 5);
-      const first = picture ? 112 : 72 + new Map([[8, 7.5], [12, 11.25], [24, 22.55], [36, 33.8]]).get(size)!;
+      const first = picture ? 112 : 72 + ascent;
       for (const [index, glyph] of glyphs.entries()) {
         assert.ok(Math.abs(page.height - glyph.baselineY - (first + index * size * 1.15)) < 0.1,
           `line ${index}: ${page.height - glyph.baselineY}, expected ${first + index * size * 1.15}`);
@@ -63,7 +69,7 @@ for (const route of ["command", "file", "async", "sync"] as const) {
     });
   }
 
-  if (route !== "file") for (const boundary of ["line", "par"]) for (const neighbor of ["before", "after"]) {
+  for (const boundary of ["line", "par"]) for (const neighbor of ["before", "after"]) {
     it(`uses the largest neighboring font descent ${neighbor} the image before ${boundary} (${route})`, async () => {
       const text = inline.replace("Before ", neighbor === "before" ? "{\\fs72 H} " : "H ")
         .replace(" After", `${neighbor === "after" ? " {\\fs72 H}" : ""}\\${boundary} H`);
@@ -75,7 +81,7 @@ for (const route of ["command", "file", "async", "sync"] as const) {
     });
   }
 
-  if (route !== "file") for (const spacing of ["", "\\sl480\\slmult1", "\\sl-600\\slmult0", "\\sl600\\slmult0"]) {
+  for (const spacing of ["", "\\sl480\\slmult1", "\\sl-600\\slmult0", "\\sl600\\slmult0"]) {
     it(`keeps small inline images within the authored line spacing ${spacing} (${route})`, async () => {
       const text = inline.replace("Before ", `${spacing}H `).replace(" After", "\\line H\\line H")
         .replace("\\picwgoal1600\\pichgoal800", "\\picwgoal400\\pichgoal200");

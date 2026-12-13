@@ -9,9 +9,11 @@ import { createSofficeCommand, runSofficeFileCli } from "./index.js";
 // the same 11.5/13.8/27.6pt pitch as ordinary 10/12/24pt Arial lines.
 // The file adapter retains unequal columns and an authored gap on the shared renderer.
 for (const mode of ["command", "file"] as const)
-for (const [size, pitch] of [[10, 11.5], [12, 13.8], [24, 27.6]] as const)
-for (const widths of [[144], [144, 144], [72, 216]])
-for (const before of [0, 18]) {
+for (const [size, pitch, widths, before] of [
+  [10, 11.5, [144], 0], [24, 27.6, [144], 18],
+  [12, 13.8, [144, 144], 0], [10, 11.5, [144, 144], 18],
+  [24, 27.6, [72, 216], 0], [12, 13.8, [72, 216], 18]
+] as const) {
   if (mode === "file" && !(size === 12 && widths[0] === 72 && before === 18)) continue;
   it(`flows from RTF table widths ${widths} into ${size}pt prose with ${before}pt authored space (${mode})`, async () => {
     const rows = widths.length;

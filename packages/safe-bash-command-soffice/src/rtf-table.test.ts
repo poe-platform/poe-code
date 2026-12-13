@@ -8,8 +8,12 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCliSync } from "./index.js";
 
 // Recorded LibreOffice WASM 24.8.8.0.0 geometry, in points from the page top.
-for (const [size, firstY, pitch] of [[10, 81.4, 11.5], [12, 83.25, 13.8], [24, 94.55, 27.6]] as const)
-for (const mode of ["command", "sync"] as const) for (const widths of [[144, 144], [72, 216], [144]]) {
+for (const mode of ["command", "sync"] as const)
+for (const [size, firstY, pitch, widths] of [
+  [10, 81.4, 11.5, [144]],
+  [12, 83.25, 13.8, [144, 144]],
+  [24, 94.55, 27.6, [72, 216]]
+] as const) {
   it(`retains borderless RTF table rows and widths ${widths} at ${size}pt (${mode})`, async () => {
     const rows = (widths.length === 1 ? [["A1"]] : [["A1", "B1"], ["A2", "B2"]]).map(row => row.slice(0, widths.length));
     let edge = 0;

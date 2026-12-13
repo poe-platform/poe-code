@@ -320,7 +320,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       }
       const start = (owner: XmlElement | undefined) => owner?.children.find(child => child.localName === `${kind}Pr`)?.children.find(child => child.localName === "numStart");
       const startSetting = start(sections[sectionIndex]) ?? start(settingsRoot);
-      const number = usedNotes.size + (startSetting ? Number(attribute(startSetting, "val")) : 1), marker = formatCounter(number, kind === "endnote" ? "lowerRoman" : "decimal");
+      let format = kind === "endnote" ? "lowerRoman" : "decimal";
+      for (const owner of [settingsRoot, sections[sectionIndex]]) {
+        const numbering = owner?.children.find(child => child.localName === `${kind}Pr`)?.children.find(child => child.localName === "numFmt");
+        if (numbering) format = attribute(numbering, "val")!;
+      }
+      const number = usedNotes.size + (startSetting ? Number(attribute(startSetting, "val")) : 1), marker = formatCounter(number, format);
       usedNotes.set(id, marker);
       let text = "";
       const placement = endnotePosition(sections[sectionIndex]) ?? defaultEndnotePosition;

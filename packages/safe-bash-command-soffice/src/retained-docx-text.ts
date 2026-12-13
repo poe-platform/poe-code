@@ -994,6 +994,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
       for (const kind of ["footnote", "endnote"] as const) {
         let referenceCount = 0, resolvedNotes = 0, defaultNoteStart = 1;
+        let defaultNoteFormat = kind === "endnote" ? "lowerRoman" : "decimal";
         for await (const ignored of xml.elements(0, xml.count, [`${kind}Reference`], true)) referenceCount++;
         if (!referenceCount) continue;
         remainingNotes += referenceCount;
@@ -1011,6 +1012,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 validateNoteSetting(name, setting, kind);
                 if (owner !== xml && name === "pos") defaultEndnotePosition = setting!;
                 if (owner !== xml && name === "numStart") defaultNoteStart = Number(setting);
+                if (owner !== xml && name === "numFmt") defaultNoteFormat = setting!;
                 index = child.end; break;
               }
             }
@@ -1179,10 +1181,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (kind === "footnote" && previous || await value(xml, reference, "customMarkFollows")) throw new Error(`Unsupported DOCX ${kind} reference`);
           remainingNotes--;
           if (previous) return previous;
-          let start = defaultNoteStart;
-          if (!currentSection.done) for await (const properties of xml.elements(currentSection.value.open + 1, currentSection.value.end, [`${kind}Pr`]))
+          let start = defaultNoteStart, format = defaultNoteFormat;
+          if (!currentSection.done) for await (const properties of xml.elements(currentSection.value.open + 1, currentSection.value.end, [`${kind}Pr`])) {
             for await (const setting of xml.elements(properties.open + 1, properties.end, ["numStart"], true)) start = Number(await value(xml, setting, "val"));
-          const marker = formatCounter(start + resolvedNotes++, kind === "endnote" ? "lowerRoman" : "decimal"), markerSpan = await literal(marker);
+            for await (const numbering of xml.elements(properties.open + 1, properties.end, ["numFmt"], true)) format = (await value(xml, numbering, "val"))!;
+          }
+          const marker = formatCounter(start + resolvedNotes++, format), markerSpan = await literal(marker);
           await used.set(key, markerSpan);
           const labelRun = (await labelRuns.get(BigInt(note.position)))!;
           const labelStrike = await labelDoubleStrikes.get(BigInt(note.position)) ? "double" : Boolean(labelRun & (1n << 42n));

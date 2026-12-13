@@ -16,8 +16,8 @@ const text = (value: string) => escape(value).replaceAll(" ", "<text:s/>").repla
 /** Reuse the retained Word reader and ZIP codec: media, XML and indexes stay in caller storage. */
 export async function retainTextOdt(storage: PagedStorage, document: RetainedOfficeBlocks, signal: AbortSignal): Promise<ZipSealedArchive> {
   const body = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), masters = new RetainedSpans(storage, signal);
-  const images = new IntegerTable(storage), encoder = new TextEncoder(), snapshot = document.snapshot();
-  let serial = 0, imageCount = 0;
+  const endnotes = new IntegerTable(storage), images = new IntegerTable(storage), encoder = new TextEncoder(), snapshot = document.snapshot();
+  let serial = 0, imageCount = 0, endnoteCount = 0;
   const append = async (spans: RetainedSpans, value: string) => {
     for (let offset = 0; offset < value.length;) {
       signal.throwIfAborted();
@@ -48,10 +48,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     const position = image.pagePosition;
     await append(output, `<draw:frame draw:name="Image${index + 1}" text:anchor-type="${position ? "page" : "as-char"}" svg:width="${image.width}pt" svg:height="${image.height}pt"${position ? ` text:anchor-page-number="1" svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`);
   };
-  const footnote = async (output: RetainedSpans, note: NonNullable<Exclude<FootnoteLine, string>["content"]>) => {
+  const noteBody = async (output: RetainedSpans, note: NonNullable<Exclude<FootnoteLine, string>["content"]>) => {
     const blocks = new RetainedOfficeBlocks(storage, signal);
-    let start = 0, offset = 0, styleOffset = 0, paragraph = 0;
-    const emit = async (end: number) => {
+    let start = 0, offset = 0, styleOffset = 0, paragraph = 0, pageBreak = false;
+    const emit = async (end: number, paragraphEnd = true) => {
+      const block = blocks.snapshot().count;
       const firstStyle = styleOffset;
       while (styleOffset < note.styles.size) {
         const bytes = await storage.read(note.styles.position + styleOffset, 8);
@@ -62,14 +63,22 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         {position: note.styles.position + firstStyle, size: styleOffset - firstStyle}, -start);
       const bytes = await storage.read(note.paragraphs.position + paragraph * 104, 104), view = new DataView(bytes.buffer, bytes.byteOffset, 104);
       const before = view.getFloat64(0), after = view.getFloat64(8), alignment = view.getFloat64(32);
-      const name = await style("paragraph", `<style:paragraph-properties fo:margin-top="${before ? (before - 1) / 20 : 0}pt" fo:margin-bottom="${after ? (after - 1) / 20 : 0}pt" fo:margin-left="${view.getFloat64(40)}pt" fo:text-indent="${view.getFloat64(48)}pt" fo:text-align="${alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "justify" : "left"}"/>`);
+      const name = await style("paragraph", `<style:paragraph-properties fo:margin-top="${before ? (before - 1) / 20 : 0}pt" fo:margin-bottom="${after ? (after - 1) / 20 : 0}pt" fo:margin-left="${view.getFloat64(40)}pt" fo:text-indent="${view.getFloat64(48)}pt" fo:text-align="${alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "justify" : "left"}"${pageBreak ? ' fo:break-before="page"' : ""}/>`);
       await append(output, `<text:p text:style-name="${name}">`);
-      await styledText(output, blocks.streamBlock(blocks.snapshot(), paragraph), blocks.styles(blocks.snapshot(), paragraph));
+      await styledText(output, blocks.streamBlock(blocks.snapshot(), block), blocks.styles(blocks.snapshot(), block));
       await append(output, "</text:p>");
-      paragraph++; start = end + 1;
+      if (paragraphEnd) paragraph++;
+      start = end + 1; pageBreak = false;
     };
     for await (const bytes of read(note.text)) {
-      for (let index = 0; index < bytes.length; index++) if (bytes[index] === 30) await emit(offset + index);
+      for (let index = 0; index < bytes.length; index++) {
+        const end = offset + index;
+        if (bytes[index] === 30) await emit(end);
+        else if (bytes[index] === 11 || bytes[index] === 12) {
+          if (end > start) await emit(end, false);
+          start = end + 1; pageBreak = true;
+        }
+      }
       offset += bytes.length;
     }
     if (start < note.text.size || !paragraph) await emit(note.text.size);
@@ -77,15 +86,16 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = []) => {
     const iterator = runs[Symbol.asyncIterator](), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
     const bodies = notes.flatMap(line => typeof line === "string" || !line.content ? [] : [line.content]);
-    let noteIndex = 0;
+    let noteIndex = 0, repeatedEndnote = false;
     let run = await iterator.next(), position = 0, opened = false, current: typeof run.value;
     const close = async () => {
       await append(output, text(decoder.decode()));
-      if (current?.footnoteReference) {
+      if (repeatedEndnote) await append(output, "</text:note-ref>");
+      else if (current?.footnoteReference || current?.endnote) {
         await append(output, "</text:note-citation><text:note-body>");
-        const note = bodies[noteIndex++];
+        const note = current.endnote ?? bodies[noteIndex++];
         if (!note) throw new Error("Missing retained DOCX footnote body");
-        await footnote(output, note);
+        await noteBody(output, note);
         await append(output, "</text:note-body></text:note>");
       }
       if (opened) await append(output, "</text:span>");
@@ -101,6 +111,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           if (active !== current) {
             await close();
             current = active;
+            repeatedEndnote = active?.endnote ? Boolean(await endnotes.get(BigInt(active.endnote.id))) : false;
             if (active?.uri) {
               await append(output, '<text:a text:style-name="Hyperlink" text:visited-style-name="Hyperlink" xlink:type="simple" xlink:href="');
               const uriDecoder = new TextDecoder("utf-8", {ignoreBOM: true});
@@ -110,21 +121,27 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
               }
               await append(output, `${escape(uriDecoder.decode())}">`);
             }
-            if (active) {
-              const size = active.footnoteReference ? active.citationSize ?? active.size : active.size;
+            if (active && !active.noteLabel) {
+              const size = active.footnoteReference || active.endnote ? active.citationSize ?? active.size : active.size;
               const properties = `fo:font-weight="${active.bold ? "bold" : "normal"}" fo:font-style="${active.italic ? "italic" : "normal"}"` +
                 (active.fontFamily ? ` fo:font-family="${escape(active.sourceFontFamily ?? (active.fontFamily === "Courier" ? "Liberation Mono" : active.fontFamily === "Times-Roman" ? "Liberation Serif" : active.fontFamily === "Helvetica" ? "Liberation Sans" : active.fontFamily))}"` : "") +
                 (size ? ` fo:font-size="${size}pt"` : "") + (active.color ? ` fo:color="#${active.color}"` : "") +
                 (active.highlight ? ' fo:background-color="#FFFF00"' : "") + (active.underline ? ` style:text-underline-style="solid" style:text-underline-type="${active.underline === 2 ? "double" : "single"}"` : "") +
                 (active.strike ? ' style:text-line-through-style="solid"' + (active.strike === "double" ? ' style:text-line-through-type="double"' : "") : "") + (active.smallCaps ? ' fo:font-variant="small-caps"' : "") +
-                (active.verticalAlign ? ` style:text-position="${active.verticalAlign === "superscript" ? "super" : "sub"} 58%"` : "");
+                (active.verticalAlign || repeatedEndnote ? ` style:text-position="${repeatedEndnote || active.verticalAlign === "superscript" ? "super" : "sub"} 58%"` : "");
               const name = await style("text", `<style:text-properties ${properties}/>`);
               await append(output, `<text:span text:style-name="${name}">`); opened = true;
-              if (active.footnoteReference) await append(output, `<text:note text:id="Footnote${++serial}" text:note-class="footnote"><text:note-citation>`);
+              if (active.endnote) {
+                if (repeatedEndnote) await append(output, `<text:note-ref text:ref-name="Endnote${active.endnote.id}" text:reference-format="text">`);
+                else {
+                  await endnotes.set(BigInt(active.endnote.id), 1n); endnoteCount++;
+                  await append(output, `<text:note text:id="Endnote${active.endnote.id}" text:note-class="endnote"><text:note-citation>`);
+                }
+              } else if (active.footnoteReference) await append(output, `<text:note text:id="Footnote${++serial}" text:note-class="footnote"><text:note-citation>`);
             }
           }
           const count = Math.min(bytes.length - offset, (active ? active.start + active.length : !run.done ? run.value.start : Infinity) - position);
-          await append(output, text(decoder.decode(bytes.subarray(offset, offset + count), {stream: true})));
+          if (!active?.noteLabel) await append(output, text(decoder.decode(bytes.subarray(offset, offset + count), {stream: true})));
           position += count; offset += count;
         }
         await yieldTurn(signal);
@@ -154,6 +171,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   };
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
+    if (await document.endnoteSeparator(snapshot, block) !== undefined) continue;
     const page = await document.pageSizeAt(snapshot, block);
     const changed = block === 0;
     if (changed) {
@@ -237,10 +255,16 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     yield encoder.encode("</office:text></office:body></office:document-content>");
   })(), attributes);
   await writer.addSource("styles.xml", (async function* () {
-    yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${namespaces} office:version="1.3"><office:styles><style:default-style style:family="paragraph"><style:text-properties fo:font-family="Liberation Sans" fo:font-size="11pt"/></style:default-style><style:style style:name="Hyperlink" style:family="text"/></office:styles><office:automatic-styles>`);
+    yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${namespaces} office:version="1.3"><office:styles><style:default-style style:family="paragraph"><style:text-properties fo:font-family="Liberation Sans" fo:font-size="${document.defaultFontSize ?? 11}pt"/></style:default-style><style:style style:name="Hyperlink" style:family="text"/>`);
+    if (endnoteCount) yield encoder.encode('<style:style style:name="EndnoteSymbol" style:family="text"/><style:style style:name="EndnoteAnchor" style:family="text"><style:text-properties style:text-position="super 58%"/></style:style><text:notes-configuration text:note-class="endnote" text:citation-style-name="EndnoteSymbol" text:citation-body-style-name="EndnoteAnchor" style:num-format="i" text:start-value="0"/>');
+    yield encoder.encode('</office:styles><office:automatic-styles>');
     yield* read(styleSpan);
     yield encoder.encode("</office:automatic-styles><office:master-styles>"); yield* read(masterSpan);
     yield encoder.encode("</office:master-styles></office:document-styles>");
+  })(), attributes);
+  if (endnoteCount) await writer.addSource("settings.xml", (async function* () {
+    // Word endnotes continue below the body; Writer otherwise creates an endnote page.
+    yield encoder.encode('<?xml version="1.0" encoding="UTF-8"?><office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" office:version="1.3"><office:settings><config:config-item-set config:name="ooo:configuration-settings" xmlns:ooo="http://openoffice.org/2004/office"><config:config-item config:name="ContinuousEndnotes" config:type="boolean">true</config:config-item><config:config-item config:name="AddExternalLeading" config:type="boolean">true</config:config-item></config:config-item-set></office:settings></office:document-settings>');
   })(), attributes);
   for (let index = 0; index < imageCount; index++) {
     const position = Number(await images.get(BigInt(index * 3))), size = Number(await images.get(BigInt(index * 3 + 1))), png = await images.get(BigInt(index * 3 + 2));
@@ -248,6 +272,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   }
   await writer.addSource("META-INF/manifest.xml", (async function* () {
     yield encoder.encode(`<?xml version="1.0"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${mime}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>`);
+    if (endnoteCount) yield encoder.encode('<manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>');
     for (let index = 0; index < imageCount; index++) {
       const png = await images.get(BigInt(index * 3 + 2));
       yield encoder.encode(`<manifest:file-entry manifest:full-path="Pictures/image${index + 1}.${png ? "png" : "jpg"}" manifest:media-type="image/${png ? "png" : "jpeg"}"/>`);

@@ -310,7 +310,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   let segmentNotes: FootnoteLine[] = [], remainingNotes = 0, endnoteCount = 0, sectionEndnoteCount = 0;
   let defaultEndnotePosition = "docEnd", noteSeparatorHeight = 0;
   const endnotes = new SpanMap(storage, signal), endnoteStyles = new SpanMap(storage, signal);
-  const endnoteParagraphs = new SpanMap(storage, signal);
+  const endnoteParagraphs = new SpanMap(storage, signal), endnoteReferences = new SpanMap(storage, signal);
   const emitEndnotes = async (sectionEnd: boolean) => {
     const count = sectionEnd ? sectionEndnoteCount : endnoteCount;
     if (!count) return;
@@ -347,7 +347,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (line) await documentBlocks!.setLineSpacing(first, end, {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"});
             first = end;
           } else {
+            const pageBreak = documentBlocks!.snapshot().count;
             await documentBlocks!.addPageBreak(bytes[i] === 11);
+            await documentBlocks!.setEndnoteSeparator(pageBreak, 0);
             if (documentBlocks!.snapshot().count === first + 1) first++;
           }
           start = end + 1;
@@ -570,6 +572,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const sizeCs = (!reference || name === "footnoteReference") && !math && !image && !pageField ? Number(await runProperties?.sizesCs.get(BigInt(run.name.start)) ?? 0n) / 2 : 0;
         if (ruby || combine || rotation || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || imprint || shadow || shading || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
+          const endnote = name === "endnoteReference" ? await endnoteReferences.get(await literal(String(span.position))) : undefined;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold || heading), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, ruby?.size ?? size ?? 0].entries()) view.setFloat64(index * 8, value);
           view.setInt32(112, characterSpacing);
@@ -586,9 +589,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[87] = underline;
           bytes[88] = image ? 3 : 0;
           const background = highlight || (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);
-          if (!image && !math && (ruby || combine && combineBrackets !== "none" || runBorder || sizeCs || italicCs || boldCs || fontFamilyCs || pageField === "PAGE" && background)) {
+          if (!image && !math && (endnote || ruby || combine && combineBrackets !== "none" || runBorder || sizeCs || italicCs || boldCs || fontFamilyCs || pageField === "PAGE" && background)) {
             bytes[118] |= 2;
-            const payload = await literal(JSON.stringify({ruby, combineBrackets, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
+            const payload = await literal(JSON.stringify({endnote: endnote ? JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))) : undefined, ruby, combineBrackets, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
             view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
           }
           if (background && !image && !math && !(bytes[118] & 2)) {
@@ -1442,8 +1445,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               view.setFloat64(0, view.getFloat64(0) + (view.getFloat64(0) > markerOffset ? markerSpan.size - 1 : 0));
               await shifted.add({position: await storage.append(bytes), size: 120});
             }
-            await endnotes.set(key, content); await endnoteStyles.set(key, await shifted.finish());
-            await endnoteParagraphs.set(key, (await noteParagraphs.get(await literal(id)))!);
+            const styles = await shifted.finish(), paragraphs = (await noteParagraphs.get(await literal(id)))!;
+            await endnotes.set(key, content); await endnoteStyles.set(key, styles);
+            await endnoteParagraphs.set(key, paragraphs);
+            await endnoteReferences.set(await literal(String(markerSpan.position)), await literal(JSON.stringify({id: markerSpan.position, text: content, styles, paragraphs})));
             return markerSpan;
           }
           const noteStart = segmentNotes.length;
@@ -1599,6 +1604,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     if (documentBlocks) {
       const font = await runProperties?.runs.get(0n) ?? 0n, family = Number(await fonts?.runs.get(0n) ?? 0n);
       const size = Number((font >> 5n) & 2047n) / 2 || 11;
+      documentBlocks.defaultFontSize = size;
       noteSeparatorHeight = docxLineAdvance(docxFontHeight(size, !!(font & 2n), !!(font & 4n), docxFontFamilies[family - 1]), undefined);
     }
     const heading = async (block: OfficeElement) => {

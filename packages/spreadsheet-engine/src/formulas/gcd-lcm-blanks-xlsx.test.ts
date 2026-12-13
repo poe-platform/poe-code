@@ -8,6 +8,7 @@ import { recalculateWorkbook } from "./evaluator.js";
 // Excel reference: IronCalc cbb40012a4e3a69a989058ce0e24e17438668522,
 // xlsx/tests/calc_tests/MATH_AND_TRIGONOMETRY/LCM_GCD.xlsx,
 // LCM_GCD!D34/E34 (#N/A) and D13/E13 (#VALUE!).
+// GCD_LCM.xlsx I13/J13 cache numeric zero for the entirely blank G13:H13 range.
 it("round-trips GCD/LCM omitted operands, blank references, and numeric zeros with typed caches", async () => {
   const context: CapabilityContext = {
     signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
@@ -16,6 +17,15 @@ it("round-trips GCD/LCM omitted operands, blank references, and numeric zeros wi
   const cases = [
     ["GCD(,5)", "e", 42], ["LCM(,5)", "e", 42],
     ["GCD(A1,A2,A3)", "e", 15], ["LCM(A1,A2,A3)", "e", 15],
+    ["GCD(A1:A3)", "n", 0], ["LCM(A1:A3)", "n", 0],
+    ["GCD(A1:A1048576)", "n", 0], ["LCM(A1:A1048576)", "n", 0],
+    ["_xlfngnumeric.GCD(A1:A3)", "e", 15], ["_xlfngnumeric.LCM(A1:A3)", "e", 15],
+    ["GCD(A1:A3,5)", "n", 5], ["LCM(A1:A3,5)", "n", 5],
+    ["GCD(A1:A3,0)", "n", 0], ["LCM(A1:A3,0)", "n", 0],
+    ["GCD(A1:A3,-1)", "e", 36], ["LCM(A1:A3,-1)", "e", 36],
+    ["GCD(A1:A3,NA())", "e", 42], ["LCM(A1:A3,NA())", "e", 42],
+    ["GCD(A1:A3,)", "e", 42], ["LCM(A1:A3,)", "e", 42],
+    ["GCD(A1:A3,12,18)", "n", 6], ["LCM(A1:A3,12,18)", "n", 36],
     ["GCD(A1,5)", "n", 5], ["LCM(A1,5)", "n", 5],
     ["GCD(0,6)", "n", 6], ["LCM(0,6)", "n", 0]
   ] as const;

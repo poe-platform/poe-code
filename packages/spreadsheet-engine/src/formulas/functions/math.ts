@@ -307,9 +307,14 @@ export const mathSpecialForms: Readonly<Record<string, SpecialForm>> = {
     const excel = functionName.startsWith("EXCEL."), name = excel ? functionName.slice(6) : functionName;
     if ((name === "GCD" || name === "LCM") && nodes.some(node => node.kind === "omitted")) return error("#N/A");
     const values: number[] = [];
+    let hasExcelRange = false;
     for (const node of nodes) {
       const value = host.evaluate(node, true, false, true);
-      for (const cell of collect(value, host)) {
+      if (excel && value.kind === "range" && (value.firstRow !== value.lastRow
+        || value.firstColumn !== value.lastColumn || node.kind === "reference" && node.last)) hasExcelRange = true;
+      const cells = excel && value.kind === "range" ? host.storedRangeValues(value) : collect(value, host);
+      for (const cell of cells) {
+        host.tick();
         if (cell.kind === "error") return cell;
         if ((name === "GCD" || name === "LCM" || name === "MULTINOMIAL") && cell.kind === "boolean") return error("#VALUE!");
         if (cell.kind === "number") values.push(cell.value);
@@ -339,6 +344,8 @@ export const mathSpecialForms: Readonly<Record<string, SpecialForm>> = {
       if (last - first === 2) return numericResult(preciseHypot(values[first]!, values[first + 1]!, host));
       return numericResult(Math.sqrt(sum(values.slice(first, last).map(x => x * x), host.tick)));
     }
+    // Excel distinguishes an empty area from separate blank-cell arguments.
+    if (!values.length && hasExcelRange) return numericResult(0);
     if (!values.length) return error(name === "MULTINOMIAL" ? "#NUM!" : "#VALUE!");
     if (name === "MULTINOMIAL" && values.some(x => x < 0)) return error("#NUM!");
     if (name === "MULTINOMIAL") {

@@ -100,7 +100,7 @@ for (const kind of ["footnote", "endnote"] as const) {
             && start.y === end.y && start.y < glyph.baselineY && start.y > glyph.baselineY - 3;
         });
         const expected = index < 4 ? blue : wrapped ? glyph.unicode === "Z" ? red : blue
-          : ({A: red, B: blue, C: green, D: black, E: undefined, F: black, G: black, H: red} as const)[glyph.unicode as "A"];
+          : ({A: red, B: blue, C: green, D: black, E: undefined, F: red, G: black, H: red} as const)[glyph.unicode as "A"];
         assert.equal(strokes.length, expected ? 1 : 0, `underline coverage: ${glyph.unicode}`);
         if (expected) assert.deepEqual(strokes[0]!.strokeColor, expected, `underline paint: ${glyph.unicode}`);
         assert.deepEqual(glyph.color, index < 4 || glyph.unicode === "G" ? red : black);

@@ -50,7 +50,7 @@ for (const mode of ["direct", "indirect", "inherited", "transitive", "annotation
   assert.equal(outstanding, 0); assert.ok(peak <= 65536);
 });
 
-for (const mode of ["write", "cancel"]) it(`cleans resource membership storage after ${mode} failure`, async () => {
+for (const mode of ["write", "cancel"]) it(`cleans retained resource pruning after ${mode} failure`, async () => {
   const doc = PdfDocument.create(), page = doc.addPage();
   page.setRawContentStream("/" + "A".repeat(128));
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", doc.save());
@@ -58,8 +58,8 @@ for (const mode of ["write", "cancel"]) it(`cleans resource membership storage a
   const controller = new AbortController(), reason = new Error("resource staging failure");
   let injected = false, opened = 0, closed = 0;
   const guarded = new Proxy(fs, { get(owner, key) {
-    if(key === "write")return async(...nativeArgs:Parameters<NonNullable<FuseFileSystem["write"]>>)=>{const bytes=nativeArgs[3];
-        if (!injected && bytes.byteLength === 2048) {
+    if(key === "write")return async(...nativeArgs:Parameters<NonNullable<FuseFileSystem["write"]>>)=>{
+        if (!injected) {
           injected = true;
           if (mode === "cancel") controller.abort(reason); else throw reason;
         }

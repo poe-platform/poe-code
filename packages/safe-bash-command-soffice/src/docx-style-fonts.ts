@@ -53,7 +53,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     }
     return size;
   };
-  return (paragraph: XmlElement, run: XmlElement, tableBold?: boolean, tableColor?: XmlElement, tableSize?: string, tableItalic?: boolean, tableStrike?: boolean, tableUnderline?: XmlElement, automaticColor = "000000", tableDoubleStrike?: XmlElement, tableShadow?: boolean, tableSmallCaps?: boolean, tableOutline?: boolean, tableVerticalAlign?: XmlElement, tableCaps?: boolean, tableSpacing?: XmlElement, tableScale?: XmlElement, tableHighlight?: XmlElement, tableHidden?: boolean, tableImprint?: boolean) => {
+  return (paragraph: XmlElement, run: XmlElement, tableBold?: boolean, tableColor?: XmlElement, tableSize?: string, tableItalic?: boolean, tableStrike?: boolean, tableUnderline?: XmlElement, automaticColor = "000000", tableDoubleStrike?: XmlElement, tableShadow?: boolean, tableSmallCaps?: boolean, tableOutline?: boolean, tableVerticalAlign?: XmlElement, tableCaps?: boolean, tableSpacing?: XmlElement, tableScale?: XmlElement, tableHighlight?: XmlElement, tableHidden?: boolean, tableImprint?: boolean, tableEmboss?: boolean) => {
     const paragraphStyle = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
     const properties = child(run, "rPr");
     const characterStyle = definitions.get(attribute(child(properties, "rStyle"), "val") ?? "");
@@ -69,6 +69,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
       if (name === "imprint" && tableImprint !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableImprint;
       if (name === "strike" && tableStrike !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableStrike;
       if (name === "outline" && tableOutline !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableOutline;
+      if (name === "emboss" && tableEmboss !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableEmboss;
       return direct ? enabled(direct) : inherited;
     };
     const fallbackSize = child(defaults, "sz");

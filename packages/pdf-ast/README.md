@@ -28,6 +28,10 @@ full renderer's pixel calculations. Evaluated paths/images and nested layer
 state remain caller-owned or resident; this API alone is not a complete bounded
 file renderer. Its driver handles cropping, rotation and anisotropic resampling.
 
+`encodeRetainedPng` accepts `alpha: "opaque"` for known-opaque RGBA streams,
+validates their alpha and length while compressing, and spills compressed output
+through the caller filesystem using the existing bounded storage cache.
+
 `renderOperationStreamWindow(page, operations, window, options)` accepts a
 replayable async operation source and paints each operation before advancing.
 Opaque output first scans for compositing effects to preserve background colors;

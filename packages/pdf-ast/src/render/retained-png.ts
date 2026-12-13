@@ -1,3 +1,4 @@
+import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { readBytes } from "@poe-code/safe-fs/contracts";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import { PdfError } from "../errors.js";
@@ -14,8 +15,8 @@ export interface PdfRetainedPngOptions {
   /** Aggregate live pixel and compressed staging bytes. */
   readonly maxStagingBytes?: number;
   readonly maxOutputBytes?: number;
-  /** Auto omits alpha only when every input alpha sample is opaque. */
-  readonly alpha?: "auto" | "rgba";
+  /** Auto inspects pixels; opaque validates known-opaque raster output while compressing. */
+  readonly alpha?: "auto" | "rgba" | "opaque";
   readonly signal?: AbortSignal;
 }
 function maximum(value: number | undefined): number {
@@ -28,8 +29,8 @@ function maximum(value: number | undefined): number {
  * compressed-length discovery use only caller-authorized retained staging. */
 export async function* encodeRetainedPng(width: number, height: number, input: AsyncIterable<Uint8Array>, storage: PdfIndexStorage,
   options: PdfRetainedPngOptions = {}): AsyncGenerator<Uint8Array, void, void> {
-  const { signal } = options; signal?.throwIfAborted();
-  if (options.alpha !== undefined && options.alpha !== "auto" && options.alpha !== "rgba") throw new RangeError("Invalid PNG alpha mode");
+  const signal = options.signal ?? new AbortController().signal; signal.throwIfAborted();
+  if (options.alpha !== undefined && options.alpha !== "auto" && options.alpha !== "rgba" && options.alpha !== "opaque") throw new RangeError("Invalid PNG alpha mode");
   if (![width, height].every(value => Number.isSafeInteger(value) && value > 0 && value <= 0xffffffff) || !Number.isSafeInteger(width * height * 4)) throw new PdfError("E_LIMIT", "PNG dimension limit exceeded");
   const chunkBytes = options.chunkBytes ?? 65536;
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 1) throw new RangeError("Invalid PNG chunk size");
@@ -52,12 +53,43 @@ export async function* encodeRetainedPng(width: number, height: number, input: A
     }
   }
   try {
-    pixels = await PdfFileSource.fromStream(storage.fs, storage.directory, inspect(), { chunkBytes, maxInputBytes: stagingLimit, ...(signal ? { signal } : {}) });
-    opaque &&= inputBytes >= height * (width * 3 + 1);
-    compressed = await PdfFileSource.fromStream(storage.fs, storage.directory,
-      deflatePngPixels(width, height, pixels.stream(0, pixels.size, signal), opaque, chunkBytes, signal, options.colorMode),
-      { chunkBytes, maxInputBytes: Math.min(stagingLimit - pixels.size, outputLimit - framingBytes, 0xffffffff), ...(signal ? { signal } : {}) });
-    await pixels.close(); pixels = undefined;
+    if (options.alpha === "opaque") {
+      async function* checked() {
+        for await (const bytes of inspect()) {
+          if (!opaque) throw new PdfError("E_PARSE", "PNG opaque input contains transparency");
+          yield bytes;
+        }
+        if (!opaque || inputBytes !== expected) throw new PdfError("E_PARSE", "PNG opaque input length or alpha mismatch");
+      }
+      // Use the same default bounded cache as retained sources, but dirty
+      // pages spill only on eviction instead of writing then immediately reading
+      // a complete compressed stream. Backing remains the caller's filesystem.
+      const cache = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
+      const start = cache.allocate(0); let length = 0, failed = false;
+      try {
+        const maximum = Math.min(stagingLimit, outputLimit - framingBytes, 0xffffffff);
+        for await (const bytes of deflatePngPixels(width, height, checked(), true, chunkBytes, signal, options.colorMode)) {
+          if (bytes.length > maximum - length) throw new PdfError("E_LIMIT", "PNG staging or output byte limit exceeded");
+          const at = cache.allocate(bytes.length); await cache.write(at, bytes); length += bytes.length;
+        }
+        async function* contents() {
+          for (let at = 0; at < length; at += Math.min(chunkBytes, 16384)) {
+            signal.throwIfAborted();
+            yield await cache.read(start + at, Math.min(chunkBytes, 16384, length - at));
+          }
+        }
+        yield* framePngChunks(width, height, true, length, contents(), chunkBytes, signal, dpi, dpiY, options.colorMode);
+      } catch (error) { failed = true; throw error; }
+      finally { await cache.close().catch(error => { if (!failed) throw error; }); }
+      return;
+    } else {
+      pixels = await PdfFileSource.fromStream(storage.fs, storage.directory, inspect(), { chunkBytes, maxInputBytes: stagingLimit, ...(signal ? { signal } : {}) });
+      opaque &&= inputBytes >= height * (width * 3 + 1);
+      compressed = await PdfFileSource.fromStream(storage.fs, storage.directory,
+        deflatePngPixels(width, height, pixels.stream(0, pixels.size, signal), opaque, chunkBytes, signal, options.colorMode),
+        { chunkBytes, maxInputBytes: Math.min(stagingLimit - pixels.size, outputLimit - framingBytes, 0xffffffff), ...(signal ? { signal } : {}) });
+      await pixels.close(); pixels = undefined;
+    }
     yield* framePngChunks(width, height, opaque, compressed.size, compressed.stream(0, compressed.size, signal), chunkBytes, signal, dpi, dpiY, options.colorMode);
   } catch (error) { failed = true; throw error; }
   finally {

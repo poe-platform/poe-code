@@ -39,12 +39,24 @@ export async function* deflatePngPixels(width: number, height: number, input: As
       const chunk = append(packed); packed = 0; return chunk;
     };
     for await (const bytes of readBytes(input, signal)) {
-      for (let at = 0; at < bytes.length && position < expected; at++, position++) {
+      for (let at = 0; at < bytes.length && position < expected;) {
         if (position % (width * 4) === 0) { const chunk = append(0); if (chunk) yield chunk; }
-        { const chunk = sample(bytes[at]!); if (chunk) yield chunk; }
+        // Copy complete RGB pixels without dispatching one append per channel.
+        // Partial input/output pixels keep the same byte-wise boundary path.
+        const pixels = opaque && colorMode === "rgb" && position % 4 === 0
+          ? Math.min(Math.floor((bytes.length - at) / 4), Math.floor((buffer.length - used) / 3), width - position / 4 % width)
+          : 0;
+        if (pixels) {
+          for (let end = at + pixels * 4; at < end; at += 4) {
+            buffer[used++] = bytes[at]!; buffer[used++] = bytes[at + 1]!; buffer[used++] = bytes[at + 2]!;
+          }
+          position += pixels * 4;
+          if (used === buffer.length) { yield buffer; buffer = new Uint8Array(chunkBytes); used = 0; }
+        } else {
+          const chunk = sample(bytes[at++]!); position++; if (chunk) yield chunk;
+        }
       }
       if (++work % 64 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
-      if (position === expected) break;
     }
     while (position < expected) {
       if (position % (width * 4) === 0) { const chunk = append(0); if (chunk) yield chunk; }

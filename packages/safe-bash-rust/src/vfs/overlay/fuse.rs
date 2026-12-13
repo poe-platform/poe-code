@@ -1739,8 +1739,11 @@ impl FuseFileSystem for OverlayFuse {
         }
         for (layer, backing) in held.layers.iter().enumerate() {
             if let Some((ino, dh)) = backing {
-                self.shared.layers[layer].readdir(*ino, *dh, 0, 0, options)?;
+                let page = self.shared.layers[layer].readdir(*ino, *dh, 0, 0, options)?;
                 options.check()?;
+                if !page.entries.is_empty() || page.eof {
+                    return Err("EIO: invalid overlay backing directory probe".into());
+                }
             }
         }
         {

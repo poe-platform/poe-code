@@ -637,6 +637,7 @@ struct CallbackFs {
     discarded_releases: std::sync::atomic::AtomicUsize,
     directory_releases: std::sync::atomic::AtomicUsize,
     directory_name: std::sync::Mutex<Option<Vec<u8>>>,
+    directory_probe: std::sync::Mutex<Option<FuseDirectoryPage>>,
     cycle: bool,
     delegate_unlink: bool,
     special: Option<(safe_bash_rust::vfs::VfsEntryKind, u32)>,
@@ -652,6 +653,7 @@ impl CallbackFs {
             discarded_releases: Default::default(),
             directory_releases: Default::default(),
             directory_name: Default::default(),
+            directory_probe: Default::default(),
             cycle: false,
             delegate_unlink: false,
             special: None,
@@ -768,6 +770,9 @@ impl FuseFileSystem for CallbackFs {
         if maximum == 0 {
             let page = self.inner.readdir(ino, dh, offset, maximum, options)?;
             self.call("directory_probed");
+            if let Some(page) = self.directory_probe.lock().unwrap().as_ref() {
+                return Ok(page.clone());
+            }
             return Ok(page);
         }
         self.call("readdir");
@@ -1072,6 +1077,51 @@ fn overlay_directory_callbacks_can_retire_the_active_handle_and_forget_its_inode
     );
     assert!(lower.hooks.lock().unwrap().is_empty());
     block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_rejects_malformed_directory_probes_before_reading_or_issuing_cookies() {
+    use std::sync::atomic::Ordering;
+    for in_upper in [false, true] {
+        for eof in [false, true] {
+            for maximum in [0, 10] {
+                let backing = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+                let dir = block_on(backing.inner.mkdir(backing.root(), b"dir", None, &Default::default())).unwrap();
+                backing.forget(dir.entry.ino, 1).unwrap();
+                seed(&backing.inner, b"/dir/first", b"one");
+                let other = Arc::new(MemoryVfs::new().fuse());
+                let fs = if in_upper { OverlayFuse::new(other.clone(), backing.clone()) }
+                    else { OverlayFuse::new(backing.clone(), other.clone()) }.unwrap();
+                let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+                let dh = fs.opendir(dir.ino, &Default::default()).unwrap();
+                *backing.directory_probe.lock().unwrap() = Some(FuseDirectoryPage {
+                    entries: if eof { vec![] } else { vec![FuseDirectoryEntry {
+                        name: b"unexpected".to_vec(),
+                        kind: safe_bash_rust::vfs::VfsEntryKind::File,
+                        cookie: 1,
+                    }] },
+                    eof,
+                });
+                let error = fs.readdir(dir.ino, dh, 0, maximum, &Default::default()).unwrap_err();
+                assert!(error.starts_with("EIO:"), "upper={in_upper}, eof={eof}, maximum={maximum}: {error}");
+                assert_eq!(backing.pages.load(Ordering::Relaxed), 0);
+                *backing.directory_probe.lock().unwrap() = None;
+                assert!(fs.readdir(dir.ino, dh, 1, 10, &Default::default()).unwrap_err().starts_with("EINVAL:"));
+                let probe = fs.readdir(dir.ino, dh, 0, 0, &Default::default()).unwrap();
+                assert!(probe.entries.is_empty() && !probe.eof);
+                let page = fs.readdir(dir.ino, dh, 0, 10, &Default::default()).unwrap();
+                assert!(page.eof);
+                assert_eq!(page.entries.len(), 1);
+                assert_eq!(page.entries[0].name, b"first");
+                assert_eq!(page.entries[0].cookie, 1);
+                fs.releasedir(dir.ino, dh).unwrap();
+                fs.forget(dir.ino, 1).unwrap();
+                block_on(fs.destroy()).unwrap();
+                assert_eq!(backing.directory_releases.load(Ordering::Relaxed), 1);
+                block_on(backing.destroy()).unwrap(); block_on(other.destroy()).unwrap();
+            }
+        }
+    }
 }
 
 #[test]

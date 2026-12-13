@@ -6,6 +6,45 @@ import { writeFuseFile, readFuseFile } from "../../safe-fs/src/fs/fuse-runtime.j
 const bytes = (value: string) => new TextEncoder().encode(value);
 
 for (const layer of ["upper", "lower"] as const) {
+  for (const malformed of ["entries", "eof"] as const) {
+    for (const maximum of [0, 10]) {
+      test(`overlay refuses ${layer} probe ${malformed} before reading a ${maximum}-entry page`, async () => {
+        const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+        const backing = layer === "upper" ? upper : lower;
+        await writeFuseFile(backing, "/first", bytes("one"));
+        const fs = createOverlayFuseFileSystem({ upper, lower });
+        const dh = await fs.opendir(fs.root), read = backing.readdir;
+        let pages = 0, releases = 0;
+        const release = backing.releasedir;
+        backing.releasedir = async (...args) => { releases++; await release(...args); };
+        backing.readdir = async (...args) => {
+          const page = await read(...args);
+          if (args[3] !== 0) { pages++; return page; }
+          return malformed === "eof" ? { entries: [], eof: true } : {
+            entries: [{ name: bytes("unexpected"), type: "file", nextOffset: 1n }], eof: false,
+          };
+        };
+        try {
+          await assert.rejects(fs.readdir(fs.root, dh, 0n, maximum), { code: "EIO" });
+          assert.equal(pages, 0);
+          backing.readdir = read;
+          await assert.rejects(fs.readdir(fs.root, dh, 1n, 10), { code: "EINVAL" });
+          assert.deepEqual(await fs.readdir(fs.root, dh, 0n, 0), { entries: [], eof: false });
+          const page = await fs.readdir(fs.root, dh, 0n, 10);
+          assert.equal(page.eof, true);
+          assert.deepEqual(page.entries, [{ name: bytes("first"), type: "file", nextOffset: 1n }]);
+        } finally {
+          backing.readdir = read;
+          await fs.releasedir(fs.root, dh);
+          await fs.destroy(); await upper.destroy(); await lower.destroy();
+          assert.equal(releases, 1);
+        }
+      });
+    }
+  }
+}
+
+for (const layer of ["upper", "lower"] as const) {
   for (const name of [new Uint8Array(), bytes("."), bytes(".."), bytes("../escape"), bytes("nul\0name"), new Uint8Array(256).fill(97)]) {
     test(`overlay rejects invalid ${layer} directory name ${JSON.stringify(new TextDecoder().decode(name))} without issuing cookies`, async () => {
       const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();

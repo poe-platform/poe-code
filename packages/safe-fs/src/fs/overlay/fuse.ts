@@ -1080,7 +1080,10 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       const held = directory(ino, dh);
       if (typeof offset !== "bigint" || offset < 0n || offset >= 2n ** 64n || !Number.isSafeInteger(maximum) || maximum < 0) fail("EINVAL");
       if (held.generation !== generation) fail("EAGAIN");
-      for (const layer of [held.upper, held.lower]) if (layer) await layer.side.core.readdir(layer.side.ino, layer.dh, 0n, 0, options);
+      for (const layer of [held.upper, held.lower]) if (layer) {
+        const page = await layer.side.core.readdir(layer.side.ino, layer.dh, 0n, 0, options);
+        if (!Array.isArray(page?.entries) || page.entries.length !== 0 || page.eof !== false) fail("EIO");
+      }
       if (held.generation !== generation) fail("EAGAIN");
       if (offset > held.highWater) fail("EINVAL");
       if (!maximum) return { entries: [], eof: false };

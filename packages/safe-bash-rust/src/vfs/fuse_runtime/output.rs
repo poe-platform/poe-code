@@ -328,6 +328,38 @@ impl<'fs, 'operation> FuseOutputStream<'fs, 'operation> {
         result
     }
 
+    /// Advance over a sparse record without replacing bytes already in the file.
+    pub(crate) fn seek_forward(&mut self, count: usize) -> Result<bool, String> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        let controls = &self.options.resolution.operation;
+        controls.check()?;
+        let info = self.file.fs.file_info(self.file.path.entry.ino, self.file.fh, controls)?;
+        if !info.seekable || self.options.write_operation == Some(FuseWriteOperation::Append) && !info.append_position {
+            return Ok(false);
+        }
+        self.offset = self.offset.checked_add(count as u64).ok_or("EFBIG: output offset overflow")?;
+        Ok(true)
+    }
+
+    /// Materialize a trailing hole using the retained handle, without shortening a tail.
+    pub(crate) fn extend_to_position(&mut self) -> Result<(), String> {
+        if self.file.path.entry.stat.metadata.mode & 0o170000 != 0o100000 {
+            return Ok(());
+        }
+        let controls = &self.options.resolution.operation;
+        controls.check()?;
+        let fs = self.file.fs;
+        let ino = self.file.path.entry.ino;
+        let fh = self.file.fh;
+        if fs.seek_end(ino, fh, controls)? < self.offset {
+            run_fuse_future(fs.setattr(ino, &FuseAttributes { size: Some(self.offset), ..Default::default() }, Some(fh),
+                &FuseSetattrOptions { mutation: FuseMutationOptions { operation: controls.clone(), ..Default::default() }, ..Default::default() }))?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn flush(&mut self) -> Result<(), String> {
         if let Some(error) = &self.failure {
             return Err(error.clone());
@@ -381,20 +413,21 @@ fn write_output_chunk(
     while position < bytes.len() {
         controls.check()?;
         let chunk = &bytes[position..bytes.len().min(position.saturating_add(chunk_size))];
-        let count = if append {
-            file.fs
-                .append(file.path.entry.ino, file.fh, chunk, &FuseMutationOptions { operation: controls.clone(), ..Default::default() })?
-                .count
+        let (count, position_after_append) = if append {
+            let result = file.fs
+                .append(file.path.entry.ino, file.fh, chunk, &FuseMutationOptions { operation: controls.clone(), ..Default::default() })?;
+            (result.count, result.position)
         } else {
-            file.fs
-                .write(file.path.entry.ino, file.fh, *offset, chunk, &FuseMutationOptions { operation: controls.clone(), ..Default::default() })?
+            (file.fs
+                .write(file.path.entry.ino, file.fh, *offset, chunk, &FuseMutationOptions { operation: controls.clone(), ..Default::default() })?, None)
         };
         if count == 0 || count > chunk.len() {
             return Err("EIO: invalid output write count".into());
         }
-        *offset = offset
-            .checked_add(count as u64)
-            .ok_or("EFBIG: output offset overflow")?;
+        *offset = match position_after_append {
+            Some(position) => position,
+            None => offset.checked_add(count as u64).ok_or("EFBIG: output offset overflow")?,
+        };
         position += count;
     }
     Ok(())

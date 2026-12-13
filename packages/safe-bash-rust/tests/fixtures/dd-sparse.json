@@ -1,0 +1,410 @@
+[
+  {
+    "name": "022_tail_sparse",
+    "script": "umask 022\nprintf '\\130\\131\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "58590000"],
+      ["output", 416, 2, "5859636465666768"],
+      ["alias", 416, 2, "5859636465666768"],
+      ["reader", 420, 1, "5859636465666768"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "022_tail_dense",
+    "script": "umask 022\nprintf '\\130\\131\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 conv=notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "58590000"],
+      ["output", 416, 2, "5859000065666768"],
+      ["alias", 416, 2, "5859000065666768"],
+      ["reader", 420, 1, "5859000065666768"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "022_tail_truncate",
+    "script": "umask 022\nprintf '\\130\\131\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 conv=sparse status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "58590000"],
+      ["output", 416, 2, "58590000"],
+      ["alias", 416, 2, "58590000"],
+      ["reader", 420, 1, "58590000"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "022_tail_fresh",
+    "script": "umask 022\nprintf '\\130\\131\\000\\000' >input\ndd if=input of=output bs=2 conv=sparse status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\nfind . -type f | sort\n",
+    "stdout": "./input\n./output\n./status\n",
+    "files": [
+      ["input", 420, 1, "58590000"],
+      ["output", 420, 1, "58590000"],
+      ["alias"],
+      ["reader"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "022_middle_sparse",
+    "script": "umask 022\nprintf '\\130\\131\\000\\000\\132\\132' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "585900005a5a"],
+      ["output", 416, 2, "585963645a5a6768"],
+      ["alias", 416, 2, "585963645a5a6768"],
+      ["reader", 420, 1, "585963645a5a6768"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "022_allzero_sparse",
+    "script": "umask 022\nprintf '\\000\\000\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "00000000"],
+      ["output", 416, 2, "6162636465666768"],
+      ["alias", 416, 2, "6162636465666768"],
+      ["reader", 420, 1, "6162636465666768"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "022_partial_sparse",
+    "script": "umask 022\nprintf '\\130\\131\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "585900"],
+      ["output", 416, 2, "5859636465666768"],
+      ["alias", 416, 2, "5859636465666768"],
+      ["reader", 420, 1, "5859636465666768"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "022_mixed_dense_record",
+    "script": "umask 022\nprintf '\\130\\131\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=4 conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "58590000"],
+      ["output", 416, 2, "5859000065666768"],
+      ["alias", 416, 2, "5859000065666768"],
+      ["reader", 420, 1, "5859000065666768"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "022_seek_sparse",
+    "script": "umask 022\nprintf '\\130\\131\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output ibs=4 obs=2 seek=1 conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "58590000"],
+      ["output", 416, 2, "6162585965666768"],
+      ["alias", 416, 2, "6162585965666768"],
+      ["reader", 420, 1, "6162585965666768"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "022_extend_sparse",
+    "script": "umask 022\nprintf '\\130\\131\\000\\000\\000\\000\\000\\000\\000\\000\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "585900000000000000000000"],
+      ["output", 416, 2, "585963646566676800000000"],
+      ["alias", 416, 2, "585963646566676800000000"],
+      ["reader", 420, 1, "585963646566676800000000"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "022_stdin_sparse",
+    "script": "umask 022\nprintf '\\130\\131\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd of=output bs=2 conv=sparse,notrunc status=none <input\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "58590000"],
+      ["output", 416, 2, "5859636465666768"],
+      ["alias", 416, 2, "5859636465666768"],
+      ["reader", 420, 1, "5859636465666768"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "022_stdin_dense",
+    "script": "umask 022\nprintf '\\130\\131\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd of=output bs=2 conv=notrunc status=none <input\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "58590000"],
+      ["output", 416, 2, "5859000065666768"],
+      ["alias", 416, 2, "5859000065666768"],
+      ["reader", 420, 1, "5859000065666768"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "077_tail_sparse",
+    "script": "umask 077\nprintf '\\130\\131\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 384, 1, "58590000"],
+      ["output", 416, 2, "5859636465666768"],
+      ["alias", 416, 2, "5859636465666768"],
+      ["reader", 384, 1, "5859636465666768"],
+      ["status", 384, 1, "300a"]
+    ]
+  },
+  {
+    "name": "077_tail_dense",
+    "script": "umask 077\nprintf '\\130\\131\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 conv=notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 384, 1, "58590000"],
+      ["output", 416, 2, "5859000065666768"],
+      ["alias", 416, 2, "5859000065666768"],
+      ["reader", 384, 1, "5859000065666768"],
+      ["status", 384, 1, "300a"]
+    ]
+  },
+  {
+    "name": "077_tail_truncate",
+    "script": "umask 077\nprintf '\\130\\131\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 conv=sparse status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 384, 1, "58590000"],
+      ["output", 416, 2, "58590000"],
+      ["alias", 416, 2, "58590000"],
+      ["reader", 384, 1, "58590000"],
+      ["status", 384, 1, "300a"]
+    ]
+  },
+  {
+    "name": "077_tail_fresh",
+    "script": "umask 077\nprintf '\\130\\131\\000\\000' >input\ndd if=input of=output bs=2 conv=sparse status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\nfind . -type f | sort\n",
+    "stdout": "./input\n./output\n./status\n",
+    "files": [
+      ["input", 384, 1, "58590000"],
+      ["output", 384, 1, "58590000"],
+      ["alias"],
+      ["reader"],
+      ["status", 384, 1, "300a"]
+    ]
+  },
+  {
+    "name": "077_middle_sparse",
+    "script": "umask 077\nprintf '\\130\\131\\000\\000\\132\\132' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 384, 1, "585900005a5a"],
+      ["output", 416, 2, "585963645a5a6768"],
+      ["alias", 416, 2, "585963645a5a6768"],
+      ["reader", 384, 1, "585963645a5a6768"],
+      ["status", 384, 1, "300a"]
+    ]
+  },
+  {
+    "name": "077_allzero_sparse",
+    "script": "umask 077\nprintf '\\000\\000\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 384, 1, "00000000"],
+      ["output", 416, 2, "6162636465666768"],
+      ["alias", 416, 2, "6162636465666768"],
+      ["reader", 384, 1, "6162636465666768"],
+      ["status", 384, 1, "300a"]
+    ]
+  },
+  {
+    "name": "077_partial_sparse",
+    "script": "umask 077\nprintf '\\130\\131\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 384, 1, "585900"],
+      ["output", 416, 2, "5859636465666768"],
+      ["alias", 416, 2, "5859636465666768"],
+      ["reader", 384, 1, "5859636465666768"],
+      ["status", 384, 1, "300a"]
+    ]
+  },
+  {
+    "name": "077_mixed_dense_record",
+    "script": "umask 077\nprintf '\\130\\131\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=4 conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 384, 1, "58590000"],
+      ["output", 416, 2, "5859000065666768"],
+      ["alias", 416, 2, "5859000065666768"],
+      ["reader", 384, 1, "5859000065666768"],
+      ["status", 384, 1, "300a"]
+    ]
+  },
+  {
+    "name": "077_seek_sparse",
+    "script": "umask 077\nprintf '\\130\\131\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output ibs=4 obs=2 seek=1 conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 384, 1, "58590000"],
+      ["output", 416, 2, "6162585965666768"],
+      ["alias", 416, 2, "6162585965666768"],
+      ["reader", 384, 1, "6162585965666768"],
+      ["status", 384, 1, "300a"]
+    ]
+  },
+  {
+    "name": "077_extend_sparse",
+    "script": "umask 077\nprintf '\\130\\131\\000\\000\\000\\000\\000\\000\\000\\000\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 384, 1, "585900000000000000000000"],
+      ["output", 416, 2, "585963646566676800000000"],
+      ["alias", 416, 2, "585963646566676800000000"],
+      ["reader", 384, 1, "585963646566676800000000"],
+      ["status", 384, 1, "300a"]
+    ]
+  },
+  {
+    "name": "077_stdin_sparse",
+    "script": "umask 077\nprintf '\\130\\131\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd of=output bs=2 conv=sparse,notrunc status=none <input\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 384, 1, "58590000"],
+      ["output", 416, 2, "5859636465666768"],
+      ["alias", 416, 2, "5859636465666768"],
+      ["reader", 384, 1, "5859636465666768"],
+      ["status", 384, 1, "300a"]
+    ]
+  },
+  {
+    "name": "077_stdin_dense",
+    "script": "umask 077\nprintf '\\130\\131\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd of=output bs=2 conv=notrunc status=none <input\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 384, 1, "58590000"],
+      ["output", 416, 2, "5859000065666768"],
+      ["alias", 416, 2, "5859000065666768"],
+      ["reader", 384, 1, "5859000065666768"],
+      ["status", 384, 1, "300a"]
+    ]
+  },
+  {
+    "name": "reblock",
+    "script": "umask 022\nprintf 'XY\\000\\000\\000\\000Z' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output ibs=3 obs=2 conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "5859000000005a"],
+      ["output", 416, 2, "5859636465665a68"],
+      ["alias", 416, 2, "5859636465665a68"],
+      ["reader", 420, 1, "5859636465665a68"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "reblock_mixed",
+    "script": "umask 022\nprintf 'XY\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output ibs=2 obs=4 conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "58590000"],
+      ["output", 416, 2, "5859000065666768"],
+      ["alias", 416, 2, "5859000065666768"],
+      ["reader", 420, 1, "5859000065666768"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "partial_extend",
+    "script": "umask 022\nprintf 'XY\\000\\000\\000\\000\\000\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output ibs=3 obs=2 conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "585900000000000000"],
+      ["output", 416, 2, "585963646566676800"],
+      ["alias", 416, 2, "585963646566676800"],
+      ["reader", 420, 1, "585963646566676800"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "seek_extend",
+    "script": "umask 022\nprintf '\\000\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 seek=5 conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "000000"],
+      ["output", 416, 2, "61626364656667680000000000"],
+      ["alias", 416, 2, "61626364656667680000000000"],
+      ["reader", 420, 1, "61626364656667680000000000"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "append_tail",
+    "script": "umask 022\nprintf 'XY\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 oflag=append conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "58590000"],
+      ["output", 416, 2, "616263646566676858590000"],
+      ["alias", 416, 2, "616263646566676858590000"],
+      ["reader", 420, 1, "616263646566676858590000"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "append_middle",
+    "script": "umask 022\nprintf 'XY\\000\\000ZZ' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 oflag=append conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "585900005a5a"],
+      ["output", 416, 2, "616263646566676858595a5a"],
+      ["alias", 416, 2, "616263646566676858595a5a"],
+      ["reader", 420, 1, "616263646566676858595a5a"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "append_zero",
+    "script": "umask 022\nprintf '\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 oflag=append conv=sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "0000"],
+      ["output", 416, 2, "6162636465666768"],
+      ["alias", 416, 2, "6162636465666768"],
+      ["reader", 420, 1, "6162636465666768"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "stdout",
+    "script": "umask 022\nprintf 'XY\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input >output bs=2 conv=sparse status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "58590000"],
+      ["output", 416, 2, "58590000"],
+      ["alias", 416, 2, "58590000"],
+      ["reader", 420, 1, "58590000"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "sync",
+    "script": "umask 022\nprintf 'X' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=4 conv=sync,sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "58"],
+      ["output", 416, 2, "5800000065666768"],
+      ["alias", 416, 2, "5800000065666768"],
+      ["reader", 420, 1, "5800000065666768"],
+      ["status", 420, 1, "300a"]
+    ]
+  },
+  {
+    "name": "swab",
+    "script": "umask 022\nprintf 'YX\\000\\000' >input\nprintf abcdefgh >output\nchmod 640 output\nln output alias\nexec 3<output\ndd if=input of=output bs=2 conv=swab,sparse,notrunc status=none\nrc=$?\nprintf '%s\\n' \"$rc\" >status\ncat <&3 >reader\nexec 3<&-\nfind . -type f | sort\n",
+    "stdout": "./alias\n./input\n./output\n./reader\n./status\n",
+    "files": [
+      ["input", 420, 1, "59580000"],
+      ["output", 416, 2, "5859636465666768"],
+      ["alias", 416, 2, "5859636465666768"],
+      ["reader", 420, 1, "5859636465666768"],
+      ["status", 420, 1, "300a"]
+    ]
+  }
+]

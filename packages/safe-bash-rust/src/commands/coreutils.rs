@@ -20250,13 +20250,20 @@ fn cmd_dd(
         fs.flush(file.path.entry.ino, file.fh, &operation)?;
         fs.fsync(file.path.entry.ino, file.fh, data_only, &operation)
     };
+    let mut last_sparse = false;
     let mut write_record = |record: &[u8]| {
+        last_sparse = false;
         if out_file.is_none() {
             if !write(1, &crate::vfs::bytes_to_stream_string(record), &mut result) {
                 return false;
             }
         } else if let Some(target) = &mut target
-            && let Err(e) = budget.tick_fs_op().and_then(|()| budget.add_output_bytes(record.len())).and_then(|()| target.push(record)).and_then(|()| {
+            && let Err(e) = budget.tick_fs_op().and_then(|()| budget.add_output_bytes(record.len())).and_then(|()| {
+                if conv_set.contains("sparse") && record.iter().all(|byte| *byte == 0) {
+                    last_sparse = target.seek_forward(record.len())?;
+                }
+                if last_sparse { Ok(()) } else { target.push(record) }
+            }).and_then(|()| {
                 if oflags.contains(&"sync") || oflags.contains(&"dsync") {
                     sync_file(target, !oflags.contains(&"sync"))
                 } else {
@@ -20593,10 +20600,14 @@ fn cmd_dd(
         }
     }
 
-    if writable && let Some(target) = target {
-        let sync = if conv_set.contains("fsync") || conv_set.contains("fdatasync") {
-            sync_file(&target, !conv_set.contains("fsync"))
-        } else { Ok(()) };
+    if writable && let Some(mut target) = target {
+        let sync = (if last_sparse {
+            budget.tick_fs_op().and_then(|()| target.extend_to_position())
+        } else { Ok(()) }).and_then(|()| {
+            if conv_set.contains("fsync") || conv_set.contains("fdatasync") {
+                sync_file(&target, !conv_set.contains("fsync"))
+            } else { Ok(()) }
+        });
         if let Err(e) = crate::vfs::fuse_runtime::run_fuse_future(target.finish(sync)) {
         result.stderr.push_str(&format!(
             "dd: closing output file '{}': {}\n",

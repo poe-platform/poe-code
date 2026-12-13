@@ -40,6 +40,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     let strike: XmlElement | undefined, firstRowStrike: XmlElement | undefined;
     let color: XmlElement | undefined, firstRowColor: XmlElement | undefined;
     let size: XmlElement | undefined, firstRowSize: XmlElement | undefined;
+    let underline: XmlElement | undefined, firstRowUnderline: XmlElement | undefined;
     let font: XmlElement | undefined, firstRowFont: XmlElement | undefined;
     let firstRowShading: XmlElement | undefined, lastRowShading: XmlElement | undefined, firstColumnShading: XmlElement | undefined, lastColumnShading: XmlElement | undefined, look = child(properties, "tblLook");
     const bands: (XmlElement | undefined)[] = [], columnBands: (XmlElement | undefined)[] = [];
@@ -59,6 +60,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       }
       const justification = child(child(style, "pPr"), "jc");
       if (justification) justifications[0] ??= attribute(justification, "val") ?? "";
+      underline ??= child(child(style, "rPr"), "u");
+      firstRowUnderline ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "u");
       bold ??= child(child(style, "rPr"), "b");
       italic ??= child(child(style, "rPr"), "i");
       strike ??= child(child(style, "rPr"), "strike");
@@ -105,6 +108,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const bolds: (boolean | undefined)[] = [];
     const italics: (boolean | undefined)[] = [];
     const strikes: (boolean | undefined)[] = [];
+    const underlines: (XmlElement | undefined)[] = [];
     const fonts: (XmlElement | undefined)[] = [];
     const colors: (XmlElement | undefined)[] = [], sizes: (XmlElement | undefined)[] = [];
     const paragraphAlignments: (string | undefined)[][] = [];
@@ -120,6 +124,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       strikes.push(selectedStrike ? [undefined, "1", "true", "on"].includes(attribute(selectedStrike, "val")) : undefined);
       colors.push(selected ? firstRowColor ?? color : color);
       sizes.push(selected ? firstRowSize ?? size : size);
+      underlines.push(selected ? firstRowUnderline ?? underline : underline);
       fonts.push(selected ? firstRowFont ?? font : font);
       const band = docxHorizontalBand(mask, index, index === rows.length - 1, isHeader);
       const rowShading = index > 0 && index === rows.length - 1 && lastRow && lastRowShading ? lastRowShading : selected ? firstRowShading : undefined;
@@ -137,7 +142,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     // Writer defaults the table border distance to 0.19 cm when no margin is authored.
     const halfBorder = border ? (docxTableBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"))?.width ?? 0) / 2 : 0;
     const offset = compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(docxCellMargin(attribute(margin, "w"), 190 * 72 / 2540), halfBorder) : halfBorder;
-    return {strikes, italics, paragraphAlignments, fonts, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), direction: attribute(direction, "val"), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
+    return {strikes, italics, paragraphAlignments, underlines, fonts, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), direction: attribute(direction, "val"), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
       indent: alignment === "center" || alignment === "right" || alignment === "end" ? 0 : docxTableIndent(attribute(indentation, "w"), attribute(indentation, "type")) + offset};
   };
 }

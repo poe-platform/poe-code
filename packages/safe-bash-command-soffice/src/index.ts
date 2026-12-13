@@ -542,10 +542,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             const first = text.length, firstStyle = spans.length;
             const fields = new DocxBodyFields();
             let fontFamilyCs: string | undefined, boldCs: boolean | undefined, italicCs: boolean | undefined, sizeCs: number | undefined;
-            const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined, fontFamily?: DocxFontFamily, highlight: boolean | string = false, verticalAlign?: string, position?: number, characterSpacing?: number, horizontalScale?: number, outline = false, color?: string, emphasis?: number, shadow = false, emboss = false, imprint = false, strike: boolean | "double" = false, border?: DocxRunBorder, smallCaps = false, caps = false, turkishCase = false): void => {
+            const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined, fontFamily?: DocxFontFamily, highlight: boolean | string = false, verticalAlign?: string, position?: number, characterSpacing?: number, horizontalScale?: number, outline = false, color?: string, emphasis?: number, shadow = false, emboss = false, imprint = false, strike: boolean | "double" = false, border?: DocxRunBorder, smallCaps = false, caps = false, turkishCase = false, underline = 0, underlineColor?: string): void => {
               const run = part.localName === "fldSimple" ? [...pptxElements(part, "r")][0] : part;
               if (run?.localName === "r") {
-                ({fontFamilyCs, boldCs, italicCs, sizeCs, bold, italic, smallCaps, caps, turkishCase, size, verticalAlign, characterSpacing, horizontalScale, outline = false, color, emphasis, shadow = false, emboss = false, imprint = false, strike, border, shading: highlight = false} = styleFonts(paragraph, run, resolvedTable?.bolds[rowIndex], resolvedTable?.colors[rowIndex], resolvedTable?.sizes[rowIndex], resolvedTable?.italics[rowIndex], resolvedTable?.strikes[rowIndex]));
+                ({underline, underlineColor, fontFamilyCs, boldCs, italicCs, sizeCs, bold, italic, smallCaps, caps, turkishCase, size, verticalAlign, characterSpacing, horizontalScale, outline = false, color, emphasis, shadow = false, emboss = false, imprint = false, strike, border, shading: highlight = false} = styleFonts(paragraph, run, resolvedTable?.bolds[rowIndex], resolvedTable?.colors[rowIndex], resolvedTable?.sizes[rowIndex], resolvedTable?.italics[rowIndex], resolvedTable?.strikes[rowIndex], resolvedTable?.underlines[rowIndex]));
                 if (border?.style === "thick" || border?.style === "dotDotDash" || border?.style === "dotDash") border = undefined;
                 fontFamily = fonts?.resolve(paragraph, run, resolvedTable?.fonts[rowIndex]);
                 for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
@@ -562,12 +562,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               const pageField = pdf && (part.localName === "fldSimple" && docxPageField(attribute(part, "instr") ?? "") || part.localName === "fldChar" && fields.marker(attribute(part, "fldCharType")));
               if (pageField || part.localName === "t" && !fields.suppress) {
                 const value = pageField ? "1" : pdf && caps ? docxDisplayUppercase(part.text, turkishCase) : part.text;
-                if (pdf && (fontFamilyCs || boldCs || italicCs || sizeCs || smallCaps || border || strike || imprint || emboss || shadow || emphasis || outline || color || horizontalScale || characterSpacing || fontFamily || bold || italic || pageField || highlight || verticalAlign || position !== undefined || size !== undefined)) spans.push({start: text.length, end: text.length + value.length, fontFamilyCs, boldCs, italicCs, sizeCs, bold, italic, smallCaps, turkishCase, outline, color, emphasis, shadow, emboss, imprint, strike, border, pageField, size, characterSpacing, horizontalScale, fontFamily, highlight, ...(position !== undefined ? {position, size: size ?? 10, baselineRise: docxPosition(position, size ?? 10, bold, italic, fontFamily).baselineRise}
+                if (pdf && (underline || fontFamilyCs || boldCs || italicCs || sizeCs || smallCaps || border || strike || imprint || emboss || shadow || emphasis || outline || color || horizontalScale || characterSpacing || fontFamily || bold || italic || pageField || highlight || verticalAlign || position !== undefined || size !== undefined)) spans.push({start: text.length, end: text.length + value.length, underline, underlineColor, fontFamilyCs, boldCs, italicCs, sizeCs, bold, italic, smallCaps, turkishCase, outline, color, emphasis, shadow, emboss, imprint, strike, border, pageField, size, characterSpacing, horizontalScale, fontFamily, highlight, ...(position !== undefined ? {position, size: size ?? 10, baselineRise: docxPosition(position, size ?? 10, bold, italic, fontFamily).baselineRise}
                   : verticalAlign === "superscript" || verticalAlign === "subscript" ? {escapementSize: size ?? 10, ...docxScript(size ?? 10, verticalAlign, bold, italic, fontFamily, emphasis)} : {})});
                 text += value;
                 return;
               }
-              for (const child of part.children) visit(child, bold, italic, size, fontFamily, highlight, verticalAlign, position, characterSpacing, horizontalScale, outline, color, emphasis, shadow, emboss, imprint, strike, border, smallCaps, caps, turkishCase);
+              for (const child of part.children) visit(child, bold, italic, size, fontFamily, highlight, verticalAlign, position, characterSpacing, horizontalScale, outline, color, emphasis, shadow, emboss, imprint, strike, border, smallCaps, caps, turkishCase, underline, underlineColor);
             };
             visit(paragraph);
             if (nested || horizontal) {
@@ -2550,8 +2550,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const metrics = active.underlineOffset === undefined ? docxSingleUnderline(size, active.bold, active.italic, active.fontFamily) : undefined;
               const underlineY = y + (metrics ? -metrics.offset : size * active.underlineOffset!);
               if (active.emboss || active.imprint) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x, x + advance, underlineY, metrics?.width ?? size * 0.05, active.color, active.underlineColor, active.imprint ? -0.3 : 0.3)]);
-              else page.drawLine({x1: x, x2: x + advance, y1: underlineY, y2: underlineY,
-                stroke: rgb(0, 0, 0), strokeWidth: metrics?.width ?? size * 0.05});
+              else {
+                const paint = active.underlineColor ?? active.color ?? "000000";
+                page.drawLine({x1: x, x2: x + advance, y1: underlineY, y2: underlineY,
+                  stroke: rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255), strokeWidth: metrics?.width ?? size * 0.05});
+              }
               draws++;
             }
             if (active?.strike) {

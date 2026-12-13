@@ -1,3 +1,4 @@
+import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
 import { docxRunSize } from "./docx-run-size.js";
 import { docxRunColor } from "./docx-color.js";
 import { docxCellDirection } from "./docx-cell-direction.js";
@@ -13,6 +14,7 @@ import { docxShading } from "./docx-shading.js";
 
 export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, settings?: OfficeXml) {
   const colors = new IntegerTable(storage), sizes = new IntegerTable(storage), fonts = new IntegerTable(storage);
+  const underlines = new IntegerTable(storage);
   const directions = new IntegerTable(storage), bidiVisuals = new IntegerTable(storage);
   const borders = new IntegerTable(storage), bolds = new IntegerTable(storage), italics = new IntegerTable(storage), strikes = new IntegerTable(storage);
   const alignments = new IntegerTable(storage), paragraphAlignments = new IntegerTable(storage);
@@ -156,6 +158,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     let strike: boolean | undefined, firstRowStrike: boolean | undefined;
     let color: OfficeElement | undefined, firstRowColor: OfficeElement | undefined;
     let size: OfficeElement | undefined, firstRowSize: OfficeElement | undefined;
+    let underline: OfficeElement | undefined, firstRowUnderline: OfficeElement | undefined;
     let font: OfficeElement | undefined, firstRowFont: OfficeElement | undefined;
     let fill: OfficeElement | undefined, firstRowShading: OfficeElement | undefined, lastRowShading: OfficeElement | undefined, firstColumnShading: OfficeElement | undefined, lastColumnShading: OfficeElement | undefined, resolvedDirection = false;
     for (let visited = 0; style && styles; visited++) {
@@ -163,6 +166,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       if (visited >= count) throw new Error("Invalid DOCX style inheritance cycle");
       color ??= await runProperty(styles, style, "color");
       size ??= await runProperty(styles, style, "sz");
+      underline ??= await runProperty(styles, style, "u");
       font ??= await runProperty(styles, style, "rFonts");
       fill ??= await shading(styles, style);
       bold ??= await toggleProperty(styles, style, "b");
@@ -181,6 +185,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         if (type === "firstRow") {
           firstRowColor ??= await runProperty(styles, conditional, "color");
           firstRowSize ??= await runProperty(styles, conditional, "sz");
+          firstRowUnderline ??= await runProperty(styles, conditional, "u");
           firstRowFont ??= await runProperty(styles, conditional, "rFonts");
           firstRowShading ??= await shading(styles, conditional);
         }
@@ -219,7 +224,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       style = await lookup(styles, style, "basedOn");
     }
     if (fill && styles) await fills.set(BigInt(table.first), await shadingFill(styles, fill));
-    if ((strike !== undefined || firstRowStrike !== undefined || italic !== undefined || firstRowItalic !== undefined || justifications.length || font || firstRowFont || size || firstRowSize || color || firstRowColor || bold !== undefined || firstRowBold !== undefined || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length) && styles) {
+    if ((strike !== undefined || firstRowStrike !== undefined || italic !== undefined || firstRowItalic !== undefined || justifications.length || underline || firstRowUnderline || font || firstRowFont || size || firstRowSize || color || firstRowColor || bold !== undefined || firstRowBold !== undefined || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length) && styles) {
       const rows = xml.elements(table.open + 1, table.end, ["tr"]);
       const bandFills: bigint[] = [], columnFills: bigint[] = [];
       let index = 0, firstRowFill: bigint | undefined, firstColumnFill: bigint | undefined, lastColumnFill: bigint | undefined;
@@ -262,6 +267,19 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         const selectedFont = (index === 0 ? firstRow : header) ? firstRowFont ?? font : font;
         if (selectedFont) for await (const paragraph of xml.elements(row.open + 1, row.end, ["p", "tbl"], true)) {
           if (await xml.name(paragraph.name) === "p") await fonts.set(BigInt(paragraph.first), BigInt(selectedFont.first));
+        }
+        const selectedUnderline = (index === 0 ? firstRow : header) ? firstRowUnderline ?? underline : underline;
+        if (selectedUnderline) {
+          const kind = docxRunUnderline(await value(styles, selectedUnderline, "val"));
+          let themed = false;
+          for (const name of ["themeColor", "themeTint", "themeShade"])
+            if (await styles.attribute(selectedUnderline, name)) themed = true;
+          const color = kind ? docxRunUnderlineColor(await value(styles, selectedUnderline, "color"), themed) : undefined;
+          const paint = BigInt(kind) << 25n | (color === undefined ? 0n : BigInt(parseInt(color, 16) + 1));
+          for await (const cell of xml.elements(row.open + 1, row.end, ["tc"]))
+            for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p", "tbl"])) {
+              if (await xml.name(paragraph.name) === "p") await underlines.set(BigInt(paragraph.name.start), paint);
+            }
         }
         const selectedSize = (index === 0 ? firstRow : header) ? firstRowSize ?? size : size;
         if (selectedSize) {
@@ -347,5 +365,5 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       await indents.set(BigInt(table.first), BigInt(await storage.append(bytes)));
     }
   }
-  return {strikes, italics, paragraphAlignments, fonts, sizes, overrideTableStyleFontSize, bolds, colors, fills, indents, alignments, borders, cellMargins, directions, bidiVisuals};
+  return {strikes, italics, paragraphAlignments, underlines, fonts, sizes, overrideTableStyleFontSize, bolds, colors, fills, indents, alignments, borders, cellMargins, directions, bidiVisuals};
 }

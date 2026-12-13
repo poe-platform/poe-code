@@ -13930,10 +13930,34 @@ test("C locale regex character classes select punctuation, controls, and complem
       }
     }
     for (const pat of [String.raw`[\D]`, String.raw`[^\D]`, String.raw`[\S]`, String.raw`[\W_]`, "[!a]", "[A-z]"]) {
-      const cmd = "sed 's/" + pat + "/X/gi' in";
+      // Both engines support bracket shorthands in extended sed.
+      const cmd = "sed -E 's/" + pat + "/X/gi' in";
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.equal(a.exitCode, 0, a.stderr);
       assert.deepEqual([b.exitCode,b.stdout,b.stderr], [a.exitCode,a.stdout,a.stderr], cmd);
+    }
+    // Recorded GNU sed 4.9 BRE results: Rust deliberately treats these as
+    // literal bracket members. GNU ERE is not an oracle for our extensions.
+    for (const [pat, expected] of [
+      [String.raw`[\D]`, "A1_z !\t\v=~\n"],
+      [String.raw`[^\D]`, "XXXXXXXXXX\n"],
+      [String.raw`[\S]`, "A1_z !\t\v=~\n"],
+      [String.raw`[\W_]`, "A1Xz !\t\v=~\n"],
+    ]) {
+      const cmd = "sed 's/" + pat + "/X/gi' in";
+      const result = await rs.exec(cmd);
+      assert.deepEqual([result.exitCode,result.stdout,result.stderr], [0,expected,""], cmd);
+    }
+    await writeFuseFile(rs.fs, "/literal", Buffer.from("DdSsWw_\n"));
+    for (const [pat, expected] of [
+      [String.raw`[\D]`, "XXSsWw_\n"],
+      [String.raw`[^\D]`, "DdXXXXX\n"],
+      [String.raw`[\S]`, "DdXXWw_\n"],
+      [String.raw`[\W_]`, "DdSsXXX\n"],
+    ]) {
+      const cmd = "sed 's/" + pat + "/X/gi' literal";
+      const result = await rs.exec(cmd);
+      assert.deepEqual([result.exitCode,result.stdout,result.stderr], [0,expected,""], cmd);
     }
   } finally { await rs.dispose(); }
 });

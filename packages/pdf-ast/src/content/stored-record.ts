@@ -15,6 +15,8 @@ const enum Tag {
   Zero,
   One,
   Integer,
+  // Short geometry/metadata arrays encode their length in the tag.
+  SmallArray = 16,
   KnownString = 32,
   // The upper half of the tag byte holds nonnegative integers directly.
   SmallInteger = 128
@@ -74,7 +76,8 @@ function encodeSmall(value: unknown, storage: PdfPixelStorage, bytes: Uint8Array
       bytes.set(value, used); used += value.length;
     } else if (typeof value === "object") {
       if (Array.isArray(value)) {
-        bytes[used++] = Tag.Array; view.setFloat64(used, value.length, true); used += 8;
+        if (value.length < 16) bytes[used++] = Tag.SmallArray + value.length;
+        else { bytes[used++] = Tag.Array; view.setFloat64(used, value.length, true); used += 8; }
         for (const child of value) if (!visit(child, depth + 1)) return false;
       } else {
         bytes[used++] = Tag.Object;
@@ -149,9 +152,11 @@ function* encode(value: unknown, storage: PdfPixelStorage, bytes = new Uint8Arra
       } else if (typeof value === "object") {
         if (ancestors.has(value)) throw new TypeError("Cyclic capture value");
         ancestors.add(value);
-        bytes[used++] = Array.isArray(value) ? Tag.Array : Tag.Object;
-        if (Array.isArray(value)) { view.setFloat64(used, value.length, true); used += 8; }
         const array = Array.isArray(value);
+        if (Array.isArray(value)) {
+          if (value.length < 16) bytes[used++] = Tag.SmallArray + value.length;
+          else { bytes[used++] = Tag.Array; view.setFloat64(used, value.length, true); used += 8; }
+        } else bytes[used++] = Tag.Object;
         frames.push({ value, array, children: Array.isArray(value) ? value[Symbol.iterator]() : keys(value) });
       } else throw new TypeError("Unsupported capture value");
       for (;;) {
@@ -295,11 +300,11 @@ function decodeSmall(bytes: Uint8Array, view: DataView, storage: PdfPixelStorage
         else object[key] = value;
       }
       value = object;
-    } else if (tag === Tag.String || tag === Tag.Bytes || tag === Tag.Array) {
-      const size = view.getFloat64(take(8), true);
+    } else if (tag === Tag.String || tag === Tag.Bytes || tag === Tag.Array || (tag >= Tag.SmallArray && tag < Tag.KnownString)) {
+      const size = tag >= Tag.SmallArray ? tag - Tag.SmallArray : view.getFloat64(take(8), true);
       if (!Number.isSafeInteger(size) || size < 0 || size > bytes.length - offset ||
           (tag === Tag.String && size * 2 > bytes.length - offset)) throw new Error("Invalid capture field length");
-      if (tag === Tag.Array) {
+      if (tag === Tag.Array || (tag >= Tag.SmallArray && tag < Tag.KnownString)) {
         const array: unknown[] = [];
         for (let i = 0; i < size; i++) {
           if (!visit(depth + 1)) return false;
@@ -364,8 +369,9 @@ function matchSmall(bytes: Uint8Array, view: DataView, path: readonly string[], 
         if (key) matched = child;
       }
     }
-    if (tag === Tag.Array) {
-      const count = size(tag);
+    if (tag === Tag.Array || (tag >= Tag.SmallArray && tag < Tag.KnownString)) {
+      const count = tag >= Tag.SmallArray ? tag - Tag.SmallArray : size(tag);
+      if (count > bytes.length - offset) throw new Error("Invalid capture field length");
       for (let i = 0; i < count; i++) if (visit(depth + 1, -1) === undefined) return undefined;
     } else if (tag === Tag.Bytes) take(size(tag));
     else if (tag === Tag.Number || tag === Tag.Integer) take(tag === Tag.Number ? 8 : 4);
@@ -499,8 +505,9 @@ class RecordReader {
       } else remaining--;
       const current = tag ?? (await this.take(1))[0];
       tag = undefined;
-      if (current === Tag.Object || current === Tag.Array) {
-        const children = current === Tag.Object ? -1 : await this.size(Tag.Array);
+      if (current === Tag.Object || current === Tag.Array || (current! >= Tag.SmallArray && current! < Tag.KnownString)) {
+        const children = current === Tag.Object ? -1 : current! >= Tag.SmallArray ? current! - Tag.SmallArray : await this.size(Tag.Array);
+        if (children > this.remaining) throw new Error("Invalid capture field length");
         if (frames.length === 32) await spilled.push(frames.shift()!);
         frames.push(remaining);
         remaining = children;
@@ -592,15 +599,15 @@ class RecordReader {
           frames.push({ value: {}, remaining: -1, key: undefined });
           continue;
         } else {
-          if (tag !== Tag.Number && tag !== Tag.String && tag !== Tag.Bytes && tag !== Tag.Array)
+          if (tag !== Tag.Number && tag !== Tag.String && tag !== Tag.Bytes && tag !== Tag.Array && !(tag >= Tag.SmallArray && tag < Tag.KnownString))
             throw new Error("Invalid capture tag");
-          const sizeField = this.number();
+          const sizeField = tag >= Tag.SmallArray ? tag - Tag.SmallArray : this.number();
           const size = typeof sizeField === "number" ? sizeField : await sizeField;
           if (tag === Tag.Number) value = size;
           else {
             if (!Number.isSafeInteger(size) || size < 0 || size > this.remaining ||
                 (tag === Tag.String && size * 2 > this.remaining)) throw new Error("Invalid capture field length");
-            if (tag === Tag.Array) {
+            if (tag === Tag.Array || (tag >= Tag.SmallArray && tag < Tag.KnownString)) {
               value = [];
               if (size) { frames.push({ value: value as unknown[], remaining: size, key: undefined }); continue; }
             } else if (tag === Tag.Bytes) {

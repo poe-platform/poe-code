@@ -24,6 +24,53 @@ function backing(capacity: number) {
   return storage;
 }
 
+it.each(Array.from({ length: 17 }, (_, length) => length))("packs short array lengths into their tag (%i)", async length => {
+  const input = Array(length).fill(2), encoded: Uint8Array[] = [];
+  for (const scratch of [undefined, new Uint8Array(24)]) {
+    const storage = backing(4096);
+    const position = await writeStoredRecord(storage, input, -1, undefined, scratch);
+    expect(await readStoredRecord(storage, position)).toEqual({ value: input, next: -1 });
+    const header = await storage.read(position, 16);
+    const size = new DataView(header.buffer, header.byteOffset, header.byteLength).getFloat64(8, true);
+    expect(size).toBe(length + (length < 16 ? 1 : 9));
+    encoded.push(await storage.read(position + 16, size));
+  }
+  expect(encoded[0]).toEqual(encoded[1]);
+});
+
+it.each([0, 40, 5000])("reads and skips short arrays in resident, deep and large records (%i)", async size => {
+  const storage = backing(65536);
+  let nested: unknown = Array.from({ length: 16 }, (_, length) => Array(length).fill(2));
+  if (size === 40) for (let i = 0; i < size; i++) nested = [nested];
+  const input = { skipped: Array(size === 5000 ? size : 0).fill(127), nested, kind: "glyph" };
+  const position = await writeStoredRecord(storage, input);
+  expect((await readStoredRecord(storage, position)).value).toEqual(input);
+  expect((await storedRecordMatches(storage, position, ["kind"], "glyph")).matched).toBe(true);
+  expect((await storedRecordMatches(storage, position, ["nested"], "glyph")).matched).toBe(false);
+});
+
+it.each([false, true])("rejects truncated short arrays before decoding or skipping (large: %s)", async large => {
+  for (let length = 1; length < 16; length++) {
+    const storage = backing(8192);
+    // A large outer array forces the iterative reader and matcher.
+    const payload = new Uint8Array(large ? 5010 : 1);
+    if (large) {
+      payload[0] = 7;
+      new DataView(payload.buffer).setFloat64(1, 5001, true);
+      payload.fill(128, 9, 5009);
+    }
+    payload[payload.length - 1] = 16 + length;
+    const header = new Uint8Array(16), view = new DataView(header.buffer);
+    view.setFloat64(0, -1, true); view.setFloat64(8, payload.length, true);
+    const position = storage.allocate(16 + payload.length);
+    await storage.write(position, header);
+    for (let at = 0; at < payload.length; at += 4096)
+      await storage.write(position + 16 + at, payload.subarray(at, at + 4096));
+    await expect(readStoredRecord(storage, position)).rejects.toThrow("Invalid capture field length");
+    await expect(storedRecordMatches(storage, position, ["kind"], "glyph")).rejects.toThrow("Invalid capture field length");
+  }
+});
+
 it.each([false, true])("packs byte-sized positive metadata into one tag (streamed: %s)", async streamed => {
   const storage = backing(4096);
   const input = Array.from({ length: 128 }, (_, i) => i);

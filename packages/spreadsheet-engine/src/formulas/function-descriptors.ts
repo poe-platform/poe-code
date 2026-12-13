@@ -594,11 +594,9 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
   },
-  "EXACT": {
-    "signature": "SS",
-    "flags": "GNM_FUNC_SIMPLE",
-    "group": "fn-string"
-  },
+  ...Object.fromEntries(["EXACT", "EXCEL.EXACT"].map(name => [name, {
+    signature: "SS", flags: "GNM_FUNC_SIMPLE", group: "fn-string"
+  }])),
   ...Object.fromEntries(["FIND", "EXCEL.FIND"].map(name => [name, {
     signature: "SS|f", flags: "GNM_FUNC_SIMPLE", group: "fn-string"
   }])),

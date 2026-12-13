@@ -60,6 +60,8 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "LOWER": "_xlfngnumeric.LOWER",
   "EXCEL.UPPER": "UPPER",
   "UPPER": "_xlfngnumeric.UPPER",
+  "EXCEL.EXACT": "EXACT",
+  "EXACT": "_xlfngnumeric.EXACT",
   "EXCEL.LEFT": "LEFT",
   "LEFT": "_xlfngnumeric.LEFT",
   "EXCEL.RIGHT": "RIGHT",

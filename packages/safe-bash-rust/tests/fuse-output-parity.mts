@@ -46,6 +46,38 @@ test("root output follows open error precedence", async () => {
   } finally { await fs.destroy(); }
 });
 
+test("cancelled output creation retires acquisitions and owned cleanup", async () => {
+  for (const [flag, ownCleanup] of [["w", false], ["a", false], ["wx", false], ["ax", false], ["wx", true], ["ax", true]] as const) {
+    const raw = createMemoryFuseFileSystem();
+    const controller = new AbortController();
+    const reason = new Error("cancelled after creation");
+    let releases = 0;
+    const fs = { ...raw,
+      async create(...args: Parameters<NonNullable<typeof raw.create>>) {
+        const created = await raw.create!(...args);
+        controller.abort(reason);
+        return created;
+      },
+      async release(...args: Parameters<typeof raw.release>) {
+        releases++;
+        assert.equal(args[2]?.discard, true);
+        return raw.release(...args);
+      },
+    };
+    try {
+      await assert.rejects(openFuseFile(fs, "/file", { flag, ownCleanup, signal: controller.signal }), error => error === reason);
+      assert.equal(releases, 1);
+      if (ownCleanup) await assert.rejects(raw.lookup(raw.root, bytes("file")), { code: "ENOENT" });
+      else {
+        const entry = await raw.lookup(raw.root, bytes("file"));
+        assert.equal(entry.attr.size, 0n);
+        await raw.forget(entry.ino, 1);
+        await assert.rejects(raw.getattr(entry.ino), { code: "EBADF" });
+      }
+    } finally { await raw.destroy(); }
+  }
+});
+
 test("acquired transfer hints bound output writes and appends", async () => {
   for (const flag of ["w", "a"] as const) {
     for (const [hint, type, expected] of [

@@ -221,7 +221,7 @@ pub async fn open_fuse_output_checked<'a>(
         name,
         ino: created.entry.ino,
     });
-    Ok(OpenedFuseFile {
+    let mut file = OpenedFuseFile {
         path: ResolvedFusePath {
             entry: created.entry,
             canonical_path,
@@ -233,8 +233,18 @@ pub async fn open_fuse_output_checked<'a>(
         cleanup: created.cleanup,
         fs,
         completion: None,
-        discard_on_drop: false,
-    })
+        discard_on_drop: true,
+    };
+    if let Err(error) = controls.check() {
+        let result = if let Some(cleanup) = &file.cleanup {
+            combine_cleanup(Err(error), cleanup.remove(&Default::default()).await)
+        } else {
+            Err(error)
+        };
+        return combine_cleanup(result, file.release(&FuseReleaseOptions { discard: true }));
+    }
+    file.discard_on_drop = false;
+    Ok(file)
 }
 
 /// A retained output for callers that push chunks, including commands that

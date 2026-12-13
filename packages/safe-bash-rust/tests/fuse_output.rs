@@ -379,6 +379,7 @@ struct PartialFs {
     fail_second_append: bool,
     cancel_after_append: Option<safe_bash_rust::CancellationToken>,
     cancel_after_write: Option<safe_bash_rust::CancellationToken>,
+    cancel_after_create: Option<safe_bash_rust::CancellationToken>,
     cancel_after_truncate: Option<safe_bash_rust::CancellationToken>,
     cancel_after_flush: Option<safe_bash_rust::CancellationToken>,
     truncate_gate: Option<safe_bash_rust::CancellationToken>,
@@ -418,6 +419,7 @@ impl PartialFs {
             fail_second_append: false,
             cancel_after_append: None,
             cancel_after_write: None,
+            cancel_after_create: None,
             cancel_after_truncate: None,
             cancel_after_flush: None,
             truncate_gate: None,
@@ -648,7 +650,11 @@ impl FuseFileSystem for PartialFs {
                 ))
                 .unwrap();
             }
-            self.inner.create(parent, name, options).await
+            let created = self.inner.create(parent, name, options).await?;
+            if let Some(cancel) = &self.cancel_after_create {
+                cancel.cancel();
+            }
+            Ok(created)
         })
     }
     fn setattr<'a>(
@@ -1435,6 +1441,48 @@ fn output_acquisition_failures_yield_to_concurrent_cancellation() {
             );
         } else {
             assert!(!stat_fuse_path(&storage.fuse(), b"/file", &Default::default()).is_ok());
+        }
+    }
+}
+
+#[test]
+fn cancelled_output_creation_retires_acquisitions_and_owned_cleanup() {
+    for (flag, own_cleanup) in [
+        (FuseCreateFlag::Write, false),
+        (FuseCreateFlag::Append, false),
+        (FuseCreateFlag::WriteExclusive, false),
+        (FuseCreateFlag::AppendExclusive, false),
+        (FuseCreateFlag::WriteExclusive, true),
+        (FuseCreateFlag::AppendExclusive, true),
+    ] {
+        let storage = MemoryVfs::new();
+        let mut fs = PartialFs::new(&storage);
+        let cancel = safe_bash_rust::CancellationToken::new();
+        fs.cancel_after_create = Some(cancel.clone());
+        let result = fuse_async::block_on(open_fuse_output(&fs, b"/file", &OpenFuseOutputOptions {
+            flag,
+            own_cleanup,
+            resolution: ResolveFusePathOptions {
+                operation: FuseOptions { cancel: Some(&cancel), ..Default::default() },
+                ..Default::default()
+            },
+            ..Default::default()
+        }));
+        let error = match result {
+            Err(error) => error,
+            Ok(_) => panic!("cancelled creation returned an output handle"),
+        };
+        assert!(error.starts_with("ECANCELED:"), "{error}");
+        assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
+        assert!(fs.writes.lock().unwrap().is_empty());
+        let raw = storage.fuse();
+        if own_cleanup {
+            assert!(raw.lookup(raw.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        } else {
+            let entry = raw.lookup(raw.root(), b"file", &Default::default()).unwrap();
+            assert_eq!(entry.stat.metadata.size, 0);
+            raw.forget(entry.ino, 1).unwrap();
+            assert!(raw.getattr(entry.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
         }
     }
 }

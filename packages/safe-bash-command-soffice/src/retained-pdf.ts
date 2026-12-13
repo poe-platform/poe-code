@@ -106,7 +106,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let changedFootnotes = false, pageFootnoteCount = 0;
   let y = layout.top, column = 0, previousAfter = 0, previousLeading = 0, pageNotes: FootnoteLine[] = [];
   let frameY = 0;
-  let imageAdvance = 0, imageLineHeight = 0, imageLineAscent = 0, imageParagraphTop = 0;
+  let imageAdvance = 0, imageLineHeight = 0, imageLineAscent = 0, imageParagraphTop = 0, imageLineOffset = 0;
   const columnLeft = () => left + column * (contentWidth + (stories?.columnGap ?? 0));
   const storyImages = new Map<string, NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>>();
   const bodyBottom = () => layout.bottom + (pageNotes.length ? footnoteHeight(pageNotes) + 10 : 0);
@@ -456,6 +456,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             lineHeight = Math.max(lineHeight, candidate.height + (candidate.margins?.top ?? 0) + (candidate.margins?.bottom ?? 0));
             continues = candidate.continues;
           }
+          const alignment = await text.alignment?.(snapshot, block);
+          imageLineOffset = alignment === "center" || alignment === "right" ? (contentWidth - lineWidth) / (alignment === "center" ? 2 : 1) : 0;
           imageLineHeight = fixedHeight ?? (lineSpacing?.rule === "atLeast" ? docxLineAdvance(lineHeight, lineSpacing) : lineHeight + leading);
           // Fixed lines use Writer's 80% ascent in integral twips. Minimum
           // spacing expands the shared ascent; proportional leading stays below it.
@@ -468,7 +470,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       // Recover the line-box top from the default text baseline, then place
       // every inline picture above the same measured line baseline.
-      const imageLeft = image.pagePosition?.x ?? left + imageAdvance + (margins?.left ?? 0), imageTop = image.pagePosition ? height - image.pagePosition.y : y + (layout.baselineInset || docxParagraphAscent(11)) - (margins?.top ?? 0) + naturalHeight - imageLineAscent;
+      const imageLeft = image.pagePosition?.x ?? left + imageLineOffset + imageAdvance + (margins?.left ?? 0), imageTop = image.pagePosition ? height - image.pagePosition.y : y + (layout.baselineInset || docxParagraphAscent(11)) - (margins?.top ?? 0) + naturalHeight - imageLineAscent;
       // Fly pictures use the paragraph paint area, including its upper spacing,
       // rather than text's per-line clip. Keep original pixels and transforms.
       const clipImage = fixedHeight !== undefined && imageLineAscent < naturalHeight;

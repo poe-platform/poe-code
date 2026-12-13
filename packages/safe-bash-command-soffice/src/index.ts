@@ -966,7 +966,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           }
           flush();
           if (imageMargins && previousImage?.imageMargins) previousImage.imageContinues = true;
-          blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt});
+          blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt, alignment: inline ? alignment : undefined});
         } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, owner: run.localName === "r" ? run : current.owner, ruby, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri})));
       }
       flush();
@@ -1313,7 +1313,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   let currentSize: DocxPageSize = blocks[0]?.pageSize ?? {width, height};
   ({width, height} = currentSize);
   let layout = docxStoryLayout(width, height, stories, 1, storyPageCount, 1 + pageNumberOffset, currentSize.margins, 1, pageNumberFormat);
-  let imageAdvance = 0, imageLineHeight = 0;
+  let imageAdvance = 0, imageLineHeight = 0, imageLineOffset = 0;
   const storyImages = new Map<Uint8Array, ReturnType<typeof doc.embedPng>>();
   const addPage = () => {
     const number = doc.pageCount + 1 + pageNumberOffset;
@@ -2778,8 +2778,21 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const previousPage = page;
         ensureSpace(boxHeight + 12);
         if (page !== previousPage) { imageAdvance = 0; imageLineHeight = 0; }
+        if (!imageAdvance) {
+          let lineWidth = boxWidth, continues = block.imageContinues;
+          for (let next = blockIndex + 1; continues && next < blocks.length; next++) {
+            if (++work % 32 === 0) yield undefined;
+            const candidate = blocks[next]!;
+            if (candidate.kind !== "image" || candidate.pagePosition) break;
+            const candidateWidth = (candidate.width ?? 400) + (candidate.imageMargins?.left ?? 0) + (candidate.imageMargins?.right ?? 0);
+            if (lineWidth + candidateWidth > layout.contentWidth) break;
+            lineWidth += candidateWidth;
+            continues = candidate.imageContinues;
+          }
+          imageLineOffset = block.alignment === "center" || block.alignment === "right" ? (layout.contentWidth - lineWidth) / (block.alignment === "center" ? 2 : 1) : 0;
+        }
       }
-      const imageLeft = block.pagePosition?.x ?? layout.left + imageAdvance + (margins?.left ?? 0), imageTop = block.pagePosition ? height - block.pagePosition.y : y - (margins?.top ?? 0);
+      const imageLeft = block.pagePosition?.x ?? layout.left + imageLineOffset + imageAdvance + (margins?.left ?? 0), imageTop = block.pagePosition ? height - block.pagePosition.y : y - (margins?.top ?? 0);
       const contentStart = page.getContentAst().length;
       let imageX = imageLeft + (block.flipHorizontal ? w : 0), imageY = block.flipVertical ? imageTop : imageTop - h;
       let imageWidth = block.flipHorizontal ? -w : w, imageHeight = block.flipVertical ? -h : h;

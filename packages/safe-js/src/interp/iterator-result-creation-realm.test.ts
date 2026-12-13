@@ -36,18 +36,24 @@ beforeAll(async () => {
   reader = readMarker;
 });
 
-it.each(iterators.flatMap(({ expression, values }) => [0, 1, 2].map(skip => ({ expression, values, skip }))))(
-  "retains iterator result realm: $expression after $skip steps", async ({ expression, values, skip }) => {
-    const source = `const iterator=${expression};for(let i=0;i<${skip};i++)iterator.next();return [()=>iterator.next(),Object.prototype,()=>{Object.prototype.marker=9}]`;
+it.each(iterators)(
+  "retains iterator result realms through exhaustion: $expression", async ({ expression, values }) => {
+    const source = `const iterator=${expression};return [()=>iterator.next(),Object.prototype,()=>{Object.prototype.marker=9}]`;
     const exported = (await run(source)).returnValue;
     if (!Array.isArray(exported) || !isSandboxClosure(exported[0]) || !isSandboxClosure(exported[2])) throw new Error("Expected SDK exports");
     const context = { stack: [], thisValue: undefined };
-    const result = await exported[0].call([], context);
-    expect(await getter.call([result], context) === exported[1]).toBe(true);
-    expect(deepCopyFromSandbox(result)).toEqual({ value: values[skip], done: skip >= values.length });
+    const results = [];
+    for (let step = 0; step < 3; step++) {
+      const result = await exported[0].call([], context);
+      expect(await getter.call([result], context) === exported[1]).toBe(true);
+      expect(deepCopyFromSandbox(result)).toEqual({ value: values[step], done: step >= values.length });
+      results.push(result);
+    }
     await exported[2].call([], context);
-    expect(await reader.call([result], context)).toBe(9);
-    expect(() => deepCopyFromSandbox(result)).toThrow();
+    for (const result of results) {
+      expect(await reader.call([result], context)).toBe(9);
+      expect(() => deepCopyFromSandbox(result)).toThrow();
+    }
   }
 );
 

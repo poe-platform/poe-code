@@ -1119,10 +1119,21 @@ function *fillEdgesScanline4x4Steps(
   const intersections = Array.isArray(edges) && edges.length <= 128 ? new Float64Array(edges.length * 2) : undefined;
   const deltas = intersections ? undefined : new Float64Array(columns * 4);
   const winding = intersections ? undefined : new Float64Array(columns * 4);
+  const active: Edge[] | undefined = intersections ? [] : undefined;
   let band = edges;
   for (let py = startRow; py <= endRow; py++) {
     if (++work % 256 === 0) yield;
     if (!Array.isArray(edges) && (py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);
+    // Resident paths have at most 128 edges. Reject edges outside four rows
+    // once per band, preserving crossing order and exact per-sample arithmetic below.
+    if (active && (py - startRow) % 4 === 0) {
+      active.length = 0;
+      for (const edge of edges as Edge[]) {
+        if ((edge.y0 <= py + 3.875 && edge.y1 > py + 0.125) ||
+            (edge.y1 <= py + 3.875 && edge.y0 > py + 0.125)) active.push(edge);
+      }
+      band = active;
+    }
     rowCounts.fill(0);
     for (let si = 0; si < 4; si++) {
       if (intersections) computeResidentScanlineCounts(band, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4);
@@ -1225,10 +1236,21 @@ function *fillMaskScanline4x4Steps(
   const intersections = Array.isArray(edges) && edges.length <= 128 ? new Float64Array(edges.length * 2) : undefined;
   const deltas = intersections ? undefined : new Float64Array(columns * 4);
   const winding = intersections ? undefined : new Float64Array(columns * 4);
+  const active: Edge[] | undefined = intersections ? [] : undefined;
   let band = edges;
   for (let py = startRow; py <= endRow; py++) {
     if (++work % 256 === 0) yield;
     if (!Array.isArray(edges) && (py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);
+    // Resident paths have at most 128 edges. Reject edges outside four rows
+    // once per band, preserving crossing order and exact per-sample arithmetic below.
+    if (active && (py - startRow) % 4 === 0) {
+      active.length = 0;
+      for (const edge of edges as Edge[]) {
+        if ((edge.y0 <= py + 3.875 && edge.y1 > py + 0.125) ||
+            (edge.y1 <= py + 3.875 && edge.y0 > py + 0.125)) active.push(edge);
+      }
+      band = active;
+    }
     rowCounts.fill(0);
     for (let si = 0; si < 4; si++) {
       if (intersections) computeResidentScanlineCounts(band, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4);

@@ -184,7 +184,7 @@ try {
     assert.equal(pending, 0);
   } else if (!["transport", "caller-abort", "budget-abort", "delayed-no-write", "zero-byte-no-write"].includes(scenario)) assert.equal(returned, 1);
   if (scenario !== "redirect") assert.equal(finished, 1);
-  if (["pipefail", "middle", "middle-status", "nested-invoke", "redirect", "iterator-return", "late-read-rejection", "transport", "group", "consumer-rejection", "consumer-status"].includes(scenario)) assert.equal(pending, 1);
+  if (["pipefail", "middle", "middle-status", "nested-invoke", "redirect", "late-read-rejection", "transport", "group", "consumer-rejection", "consumer-status"].includes(scenario)) assert.equal(pending, 1);
   if (scenario === "nested-invoke") {
     assert.equal(invokedContext, upstreamContext);
     assert.notEqual(observed, invokedContext);

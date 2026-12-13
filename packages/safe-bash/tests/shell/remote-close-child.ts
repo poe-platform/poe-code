@@ -46,9 +46,7 @@ export async function runRemoteCloseChild(args: readonly string[], input?: strin
       });
       child.stdin?.end(input);
     });
-    const closeElapsedMs = performance.now() - started;
-    const residualAtClose = groupAlive();
-    let residual = residualAtClose;
+    let residual = groupAlive();
     if (!timedOut && performance.now() >= deadline) expire();
     while (residual && !timedOut && !oversized) {
       const remaining = deadline - performance.now();
@@ -57,8 +55,7 @@ export async function runRemoteCloseChild(args: readonly string[], input?: strin
       if (!timedOut) residual = groupAlive();
     }
     if (residual) stop();
-    return { pid: child.pid, ...result, timedOut, oversized, residual, residualAtClose,
-      closeElapsedMs, elapsedMs: performance.now() - started, stdout, stderr };
+    return { ...result, timedOut, oversized, residual, stdout, stderr };
   } catch (error) {
     stop();
     throw error;

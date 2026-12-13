@@ -162,6 +162,9 @@ The combined check writes through SafeJS, reads
 and removes through Safe Bash, and checks both libraries against the same SafeFS
 instance in strict source and emitted-declaration consumers. A mismatched SafeJS
 filesystem dependency fails verification; the verifier never overrides its pin.
+The declaration consumer also requires invalid adapters, unbranded inodes, and
+interchanged file/directory handles to fail type checking, so erased nominal types
+or `any` cannot pass solely by accepting valid inputs.
 Registry receipt and archive propagation are retried within the configured bounds.
 After those checks pass, only npm's structured missing-release errors (`E404` and
 `ETARGET`) start another installation attempt. Dependency conflicts, invalid

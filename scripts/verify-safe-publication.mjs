@@ -497,11 +497,28 @@ ${withPoeCode ? 'export { fs as rootFs, Shell as RootShell, makeFsModule as root
         await files.writeFile(path.join(consumer, "consumer.mts"), `
 import { fs, consumer } from "./types/producer.mjs";
 import { readFuseFile, type FuseFileSystem } from "@poe-platform/safe-fs/core";
-${selectedPackage === "safe-js" ? 'import { run } from "@poe-platform/safe-js";' : 'import { Shell } from "@poe-platform/safe-bash";'}
+${selectedPackage === "safe-js" ? 'import { run, makeFsModule } from "@poe-platform/safe-js";' : 'import { Shell } from "@poe-platform/safe-bash";'}
 const canonical: FuseFileSystem = fs;
 await readFuseFile(canonical, "/published");
+// These calls are compiled only. Valid-input checks alone also accept any or erased brands.
+// @ts-expect-error Emitted filesystem declarations must reject incomplete adapters.
+const invalidFs: typeof fs = {};
+// @ts-expect-error Inodes must remain opaque rather than accepting numeric identifiers.
+await fs.getattr(1n);
+// @ts-expect-error An unbranded object must not manufacture an inode.
+const invalidInode: typeof fs.root = {};
+const file = await fs.open(fs.root, { access: "read" });
+const directory = await fs.opendir(fs.root);
+// @ts-expect-error File and directory handles must retain distinct nominal identities.
+await fs.read(fs.root, directory, 0n, 1);
+// @ts-expect-error Directory reads must reject file handles.
+await fs.readdir(fs.root, file, 0n, 1);
+// @ts-expect-error File handles must not be usable as inodes.
+await fs.getattr(file);
+// @ts-expect-error The public consumer must reject incomplete filesystem adapters.
+${selectedPackage === "safe-js" ? 'makeFsModule({ adapter: {} });' : 'new Shell({ fs: {} });'}
 ${selectedPackage === "safe-js" ? 'await run("return 1", { modules: { fs: consumer } });' : 'const shell: Shell = consumer;\nawait shell.exec("pwd");\nnew Shell({ fs: canonical });'}
-${withSafeJs ? 'import { run, makeFsModule } from "@poe-platform/safe-js";\nimport { fsModule } from "./types/producer.mjs";\nawait run("return 1", { modules: { fs: fsModule } });\nmakeFsModule({ adapter: canonical });' : ""}
+${withSafeJs ? 'import { run, makeFsModule } from "@poe-platform/safe-js";\nimport { fsModule } from "./types/producer.mjs";\nawait run("return 1", { modules: { fs: fsModule } });\nmakeFsModule({ adapter: canonical });\n// @ts-expect-error SafeJS must reject incomplete filesystem adapters.\nmakeFsModule({ adapter: {} });' : ""}
 ${withToolcraft ? 'import { toolcraftFs, toolcraftPlugin } from "./types/producer.mjs";\nconst toolcraftCanonical: FuseFileSystem = toolcraftFs;\nawait readFuseFile(toolcraftCanonical, "/published");\nnew Shell({ fs: toolcraftFs }).use(toolcraftPlugin);' : ""}
 ${withTerminalPilot ? `import { services, terminalPilotGroup } from "./types/producer.mjs";
 import { defineGroup } from "toolcraft";

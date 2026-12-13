@@ -5,6 +5,7 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import ts from "typescript";
 import { createFsFromVolume, Volume } from "memfs";
 import { describe, expect, it, vi } from "vitest";
 import { readRegistry, runCommand, verifyCloudflareArtifacts, verifyPublication } from "./verify-safe-publication.mjs";
@@ -182,6 +183,70 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
 }
 
 describe("public safe-package verification", () => {
+  it.each(["safe-bash", "safe-js"].flatMap(selectedPackage =>
+    ["valid", "filesystem any", "inode bigint", "handle identity", "consumer filesystem any"]
+      .map(defect => ({ selectedPackage, defect }))))(
+    "type-checks installed declaration safety: $selectedPackage $defect", async ({ selectedPackage, defect }) => {
+      const context = fixture(false, selectedPackage);
+      const install = context.run.getMockImplementation()!;
+      let checked = 0;
+      context.run.mockImplementation(async (command, args, options) => {
+        const output = await install(command, args, options);
+        if (args.at(-1) !== "consumer.mts") return output;
+        checked++;
+        const filename = join(options.cwd, "consumer.mts");
+        const source = await context.files.readFile(filename, "utf8") as string;
+        const declarations = `
+          declare const inode: unique symbol, file: unique symbol, directory: unique symbol;
+          type Inode = ${defect === "inode bigint" ? "bigint" : "{ readonly [inode]: true }"};
+          type File = { readonly [file]: true };
+          type Directory = ${defect === "handle identity" ? "File" : "{ readonly [directory]: true }"};
+          export interface FuseFileSystem {
+            root: Inode;
+            getattr(ino: Inode): Promise<void>;
+            open(ino: Inode, options: { access: "read" }): Promise<File>;
+            opendir(ino: Inode): Promise<Directory>;
+            read(ino: Inode, handle: File, offset: bigint, size: number): Promise<Uint8Array>;
+            readdir(ino: Inode, handle: Directory, offset: bigint, size: number): Promise<void>;
+          }
+          export declare const fs: ${defect === "filesystem any" ? "any" : "FuseFileSystem"};
+          export declare function readFuseFile(fs: FuseFileSystem, path: string): Promise<Uint8Array>;
+          export declare class Shell {
+            constructor(options: { fs: ${defect === "consumer filesystem any" ? "any" : "FuseFileSystem"} });
+            exec(command: string): Promise<void>;
+          }
+          export declare const consumer: Shell;
+          export declare function makeFsModule(options: { adapter: ${defect === "consumer filesystem any" ? "any" : "FuseFileSystem"} }): Shell;
+          export declare function run(source: string, options: { modules: { fs: Shell } }): Promise<void>;
+        `;
+        const compilerOptions: ts.CompilerOptions = {
+          strict: true, noEmit: true, types: [], target: ts.ScriptTarget.ES2022,
+          module: ts.ModuleKind.ESNext, lib: ["lib.es2022.d.ts"]
+        };
+        const host = ts.createCompilerHost(compilerOptions);
+        const getSourceFile = host.getSourceFile.bind(host);
+        host.getSourceFile = (file, languageVersion, ...rest) => file === filename
+          ? ts.createSourceFile(file, source, languageVersion, true)
+          : file === "/installed.d.ts" ? ts.createSourceFile(file, declarations, languageVersion, true)
+            : getSourceFile(file, languageVersion, ...rest);
+        host.resolveModuleNames = names => names.map(() => ({ resolvedFileName: "/installed.d.ts" }));
+        const diagnostics = ts.getPreEmitDiagnostics(ts.createProgram([filename], compilerOptions, host));
+        if (diagnostics.length) throw new Error(diagnostics.map(diagnostic =>
+          ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")).join("\n"));
+        return output;
+      });
+      if (defect === "valid") {
+        await context.verify({ maxAttempts: 1 });
+        expect(checked).toBe(2);
+      } else {
+        await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Unused '@ts-expect-error' directive");
+        expect(checked).toBe(1);
+        expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
+      }
+      expect(await context.files.readdir("/out")).toEqual([]);
+    }
+  );
+
   it.each(["consumer", "home", "manifest"])("does not carry npm %s state into the Bun consumer", async state => {
     const context = fixture();
     const execute = context.run.getMockImplementation()!;

@@ -3,6 +3,9 @@ import { Volume } from "memfs";
 import { run, textContext, textFixture } from "../tests/fixtures/text.js";
 import { extractDocumentText } from "./text.js";
 import { inspectDocumentTable } from "./table-read.js";
+import { rasterPng } from "../tests/fixtures/raster.js";
+import { writeArchive } from "./archive-write.js";
+import { DocumentXmlEditor } from "./xml-write.js";
 import { readArchive } from "./archive.js";
 import { validateDocumentArchive } from "./validation.js";
 
@@ -101,4 +104,68 @@ it("retains inherited XML language/space and exact prefixes while filling cloned
   const archive = await readArchive(bytes, textContext), xml = new TextDecoder().decode(archive.members.find(member => member.name === "word/document.xml")!.bytes);
   expect(xml).toContain('xml:lang="en-GB"'); expect(xml).toContain('xml:lang="en-US"'); expect(xml).toContain('xml:space="preserve"');
   expect((await extractDocumentText(bytes, textContext)).text).toBe(" New ");
+});
+
+// Reopen every saved result: generated occurrence IDs must not become layout differences.
+it.each(["block", "row"])("reuses saved image-containing %s repeats without losing owned identities", async layout => {
+  const drawing = '<w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="19050" cy="9525"/><wp:docPr id="9" name="Original"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="9" name="Original"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="19050" cy="9525"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>';
+  const paragraph = `<w:p><w:bookmarkStart w:id="4" w:name="harbor"/>${field("name")}<w:bookmarkEnd w:id="4"/><w:hyperlink w:anchor="harbor">${run("Jump")}</w:hyperlink><w:commentRangeStart w:id="9"/><w:r>${drawing}</w:r><w:commentRangeEnd w:id="9"/><w:r><w:commentReference w:id="9"/></w:r></w:p>`;
+  const body = layout === "block" ? region(paragraph) : `<w:tbl><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid>${region(`<w:tr><w:tc>${paragraph}</w:tc></w:tr>`)}</w:tbl>`;
+  const source = await readArchive(await textFixture(body, { comments: { kind: "comments", xml: '<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:comment w:id="9" w:author="Editor"><w:p><w:r><w:t>Note</w:t></w:r></w:p></w:comment></w:comments>' } }), textContext);
+  const media = rasterPng();
+  const archive = { ...source, members: [...source.members.map(member => {
+    if (!["word/_rels/document.xml.rels", "[Content_Types].xml"].includes(member.name)) return member;
+    const xml = new DocumentXmlEditor(member.bytes);
+    xml.insertChildren(xml.root, member.name.endsWith(".rels") ? '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/pixel.png"/>' : '<Default Extension="png" ContentType="image/png"/>');
+    return { ...member, bytes: xml.serialize() };
+  }), { name: "word/media/pixel.png", bytes: media, directory: false, modified: new Date("2025-01-01T00:00:00Z") }] };
+  const chunks: Uint8Array[] = [];
+  await writeArchive(archive, { async write(bytes) { chunks.push(bytes); } }, { order: "input", compression: "store" }, textContext);
+  const records = (values: string[]) => values.map(value => ({ values: [{ binding: "name", value }] }));
+  const three = await repeat(Buffer.concat(chunks), records(["日本 🌊", "", "Third"]));
+  const two = await repeat(three.bytes, records(["עברית", ""]));
+  const cleared = await repeat(three.bytes, []);
+  const filled = await repeat(cleared.bytes, records(["Back", "Again"]));
+  for (const [saved, values] of [[three, ["日本 🌊", "", "Third"]], [two, ["עברית", ""]], [cleared, [""]], [filled, ["Back", "Again"]]] as const) {
+    const reopened = await readArchive(saved.bytes, textContext);
+    const { inspectDocumentControls } = await import("./controls.js");
+    const controls = (await inspectDocumentControls(saved.bytes, {}, textContext)).items;
+    expect(controls.filter(item => item.tag === "name").map(item => item.value)).toEqual(values);
+    for (const member of archive.members.filter(member => !["word/document.xml", "word/_rels/document.xml.rels", "word/comments.xml"].includes(member.name))) expect(reopened.members.find(item => item.name === member.name)!.bytes).toEqual(member.bytes);
+    const xml = new DocumentXmlEditor(reopened.members.find(item => item.name === "word/document.xml")!.bytes);
+    const nodes = (node: typeof xml.root): typeof xml.root[] => [node, ...node.children.flatMap(nodes)];
+    const all = nodes(xml.root);
+    const attrs = (name: string, attribute: string) => all.filter(node => node.localName === name).map(node => node.attributes.find(attr => attr.localName === attribute)!.value);
+    for (const name of ["docPr", "cNvPr", "bookmarkStart", "commentRangeStart"]) {
+      const ids = attrs(name, "id"); expect(ids).toHaveLength(values.length); expect(new Set(ids).size).toBe(ids.length);
+    }
+    const ids = attrs("id", "val"); expect(new Set(ids).size).toBe(ids.length);
+    expect(attrs("hyperlink", "anchor")).toEqual(attrs("bookmarkStart", "name"));
+    expect(attrs("bookmarkEnd", "id")).toEqual(attrs("bookmarkStart", "id"));
+    expect(attrs("commentReference", "id")).toEqual(attrs("commentRangeStart", "id"));
+    expect(attrs("commentRangeEnd", "id")).toEqual(attrs("commentRangeStart", "id"));
+    const comments = new DocumentXmlEditor(reopened.members.find(item => item.name === "word/comments.xml")!.bytes);
+    for (const id of attrs("commentReference", "id")) expect(comments.root.children.find(node => node.attributes.some(attr => attr.localName === "id" && attr.value === id))?.children[0]?.children[0]?.children[0]?.text).toBe("Note");
+    const relationships = new DocumentXmlEditor(reopened.members.find(item => item.name === "word/_rels/document.xml.rels")!.bytes);
+    for (const id of attrs("blip", "embed")) expect(relationships.root.children.find(node => node.attributes.some(attr => attr.localName === "Id" && attr.value === id))?.attributes.find(attr => attr.localName === "Target")?.value).toBe("media/pixel.png");
+  }
+  const changed = await readArchive(three.bytes, textContext);
+  const member = changed.members.find(member => member.name === "word/document.xml")!;
+  const xml = new DocumentXmlEditor(member.bytes);
+  const pending = [xml.root];
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (node.localName === "cNvPr") { xml.setAttribute(node, "name", "Different picture"); break; }
+    pending.push(...node.children);
+  }
+  const altered: Uint8Array[] = [];
+  await writeArchive({ ...changed, members: changed.members.map(item => item === member ? { ...item, bytes: xml.serialize() } : item) }, { async write(bytes) { altered.push(bytes); } }, { order: "input", compression: "store" }, textContext);
+  const { editDocumentControlRepeats } = await import("./control-repeat.js");
+  const fs = Volume.fromJSON({ "/output": "REPEAT-GUARD-KEEP\n" });
+  const context = { ...textContext, encoding: { order: "input" as const, compression: "store" as const }, stdout: { async write(bytes: Uint8Array) { fs.appendFileSync("/output", bytes); } } };
+  await expect(editDocumentControlRepeats(Buffer.concat(altered), { control: 1, data: records(["New"]), output: "-" }, context)).rejects.toThrow("conflicting declaration schemas or layouts");
+  await expect(editDocumentControlRepeats(three.bytes, { control: 1, data: records(["New", "Again"]), output: "-", limit: [{ name: "matches", value: 1 }] }, context)).rejects.toMatchObject({ code: "limit-exceeded" });
+  const controller = new AbortController(); controller.abort();
+  await expect(editDocumentControlRepeats(three.bytes, { control: 1, data: [], output: "-" }, { ...context, signal: controller.signal })).rejects.toMatchObject({ code: "cancelled" });
+  expect(fs.readFileSync("/output", "utf8")).toBe("REPEAT-GUARD-KEEP\n");
 });

@@ -312,6 +312,38 @@ fn malformed_pages_and_cookie_cycles_fail_without_leaking() {
     }
 }
 #[test]
+fn exhausted_directory_finishes_before_late_cancellation() {
+    let storage = storage();
+    for (eof, count) in [(true, 1), (false, 1), (true, 2)] {
+        let names: &[(&[u8], u64)] = &[(b"a", 1), (b"b", 2)];
+        let fs = DirectoryFs::new(&storage, vec![page(&names[..count], eof)]);
+        let cancel = CancellationToken::new();
+        let options = FuseReadDirectoryOptions {
+            resolution: ResolveFusePathOptions {
+                operation: FuseOptions {
+                    cancel: Some(&cancel),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut entries = iterate_fuse_directory(&fs, b"/dir", &options).unwrap();
+        assert_eq!(entries.next().unwrap().unwrap().name, b"a");
+        cancel.cancel();
+        if eof && count == 1 {
+            assert!(entries.next().is_none());
+        } else {
+            assert!(entries.next().unwrap().unwrap_err().starts_with("ECANCELED:"));
+        }
+        assert!(entries.next().is_none());
+        assert_eq!(fs.requests.lock().unwrap().len(), 1);
+        assert_eq!(fs.releases.load(Ordering::Relaxed), 1);
+        assert_eq!(fs.forgets.load(Ordering::Relaxed), 1);
+    }
+}
+
+#[test]
 fn cancellation_close_drop_and_errors_retire_both_acquisitions() {
     let storage = storage();
     let fs = DirectoryFs::new(&storage, vec![page(&[(b"a", 1)], false)]);

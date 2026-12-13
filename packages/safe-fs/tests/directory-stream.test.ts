@@ -45,6 +45,35 @@ it("memory streams reject changed directories and preserve cancellation and perm
   } finally { await fs.destroy(); }
 });
 
+it.each([
+  { eof: true, count: 1, complete: true },
+  { eof: false, count: 1, complete: false },
+  { eof: true, count: 2, complete: false },
+])("directory cancellation after yielding an entry respects completion: %j", async ({ eof, count, complete }) => {
+  const core = createMemoryFuseFileSystem();
+  await mkdirFusePath(core, "/dir");
+  const controller = new AbortController(), reason = new Error("stop listing");
+  const read = vi.fn(async () => ({
+    entries: Array.from({ length: count }, (_, index) => ({
+      name: Uint8Array.of(97 + index), type: "file" as const, nextOffset: BigInt(index + 1),
+    })),
+    eof,
+  }));
+  const close = vi.spyOn(core, "releasedir"), forget = vi.spyOn(core, "forget");
+  const fs = { ...core, readdir: read };
+  try {
+    const stream = iterateFuseDirectory(fs, "/dir", { signal: controller.signal });
+    expect(decode((await stream.next()).value!.name)).toBe("a");
+    controller.abort(reason);
+    if (complete) expect((await stream.next()).done).toBe(true);
+    else await expect(stream.next()).rejects.toBe(reason);
+    expect((await stream.next()).done).toBe(true);
+    expect(read).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+    expect(forget).toHaveBeenCalledOnce();
+  } finally { await core.destroy(); }
+});
+
 it("readonly uses bounded native pages and retires the backing directory", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/file", new Uint8Array());

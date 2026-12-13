@@ -156,6 +156,17 @@ and removes through Safe Bash, and checks both libraries against the same SafeFS
 instance in strict source and emitted-declaration consumers. A mismatched SafeJS
 filesystem dependency fails verification; the verifier never overrides its pin.
 
+Add `--with-toolcraft <exact-version>@<40-character-commit>` to include the matching
+`toolcraft`, `toolcraft-schema` and `toolcraft-openapi` release in the same consumer.
+Their provenance must identify `release-toolcraft.yml` and their supplied source;
+`--source-ref` applies to these packages too. This works with or without standalone
+SafeJS. The check creates a command using the published schema and OpenAPI APIs,
+runs it through Toolcraft's Safe Bash plugin, and verifies that its writes are
+visible through the canonical SafeFS instance and ordinary shell commands.
+Strict source and emitted-declaration consumers also pass the same filesystem
+and plugin between Toolcraft and Safe Bash. Duplicate bundled SafeFS runtimes or
+incompatible peer resolution fail verification.
+
 This repeats the archive, provenance, fresh-install, import and Cloudflare
 artifact gates without publishing anything. npm first resolves a lockfile with
 `--package-lock-only`, then installs it with `npm ci` using a separate empty

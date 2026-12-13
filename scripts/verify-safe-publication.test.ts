@@ -24,6 +24,9 @@ const integrity = `sha512-${digest.toString("base64")}`;
 const names = ["safe-fs", "safe-bash"].map(name => `@poe-platform/${name}`);
 const safeJsVersion = "1.0.107";
 const safeJsSource = "ce653e7789d6e8ab83e9d76c277fc750ba6b4d46";
+const toolcraftVersion = "1.0.10";
+const toolcraftSource = "b04cb266e2ac50d2afcf19cdbbad8e5bbf2ff692";
+const toolcraftNames = ["toolcraft", "toolcraft-schema", "toolcraft-openapi"];
 
   async function artifacts(files = createFsFromVolume(new Volume()).promises, root = "/consumer/node_modules/@poe-platform/safe-bash") {
     const adapter = "dist/node_modules/@poe-code/safe-playwright-cloudflare";
@@ -85,18 +88,19 @@ describe("published Cloudflare artifacts", () => {
   });
 });
 
-function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs = false) {
+function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs = false, withToolcraft = false) {
   const names = selectedPackage === "safe-js" ? ["@poe-platform/safe-js"] : ["@poe-platform/safe-fs", "@poe-platform/safe-bash"];
   if (withSafeJs) names.push("@poe-platform/safe-js");
+  if (withToolcraft) names.push(...toolcraftNames);
   const fixturePath = fileURLToPath(new URL("./fixtures/safe-fuse-consumer.mjs", import.meta.url));
   const files = createFsFromVolume(Volume.fromJSON({ [fixturePath]: readFileSync(fixturePath, "utf8") })).promises;
   const metadata = names.map(name => {
-    const releaseVersion = withSafeJs && name === "@poe-platform/safe-js" ? safeJsVersion : version;
+    const releaseVersion = toolcraftNames.includes(name) ? toolcraftVersion : withSafeJs && name === "@poe-platform/safe-js" ? safeJsVersion : version;
     return {
       name, version: releaseVersion,
-      repository: { type: "git", url: `git+${repository}.git`, directory: `packages/${name.split("/")[1]}` },
+      repository: { type: "git", url: `git+${repository}.git`, directory: `packages/${name.split("/").at(-1)}` },
       dist: {
-        tarball: `${registry}/${name}/-/${name.split("/")[1]}-${releaseVersion}.tgz`,
+        tarball: `${registry}/${name}/-/${name.split("/").at(-1)}-${releaseVersion}.tgz`,
         integrity,
         attestations: { url: `${registry}/-/npm/v1/attestations/${encodeURIComponent(name)}@${releaseVersion}` }
       }
@@ -108,8 +112,8 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
     subject: [{ name: `pkg:npm/${name.replace("@", "%40")}@${version}`, digest: { sha512: digest.toString("hex") } }],
     predicateType: "https://slsa.dev/provenance/v1",
     predicate: { buildDefinition: {
-      externalParameters: { workflow: { repository, path: ".github/workflows/release-safe.yml", ref: "refs/heads/main" } },
-      resolvedDependencies: [{ uri: `git+${repository}@refs/heads/main`, digest: { gitCommit: withSafeJs && name === "@poe-platform/safe-js" ? safeJsSource : source } }]
+      externalParameters: { workflow: { repository, path: toolcraftNames.includes(name) ? ".github/workflows/release-toolcraft.yml" : ".github/workflows/release-safe.yml", ref: "refs/heads/main" } },
+      resolvedDependencies: [{ uri: `git+${repository}@refs/heads/main`, digest: { gitCommit: toolcraftNames.includes(name) ? toolcraftSource : withSafeJs && name === "@poe-platform/safe-js" ? safeJsSource : source } }]
     } }
   }));
   const fetch = vi.fn(async (url: string, _options?: RequestInit) => {
@@ -161,13 +165,108 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
   const sleep = vi.fn(async () => {});
   const log = vi.fn();
   return { metadata, statements, files, fetch, run, sleep, log,
-    verify: (overrides = {}) => verifyPublication({ package: selectedPackage, version, source, withSafeJs: withSafeJs ? `${safeJsVersion}@${safeJsSource}` : undefined, workDir: "/out", maxAttempts: 2, retryDelayMs: 1, ...overrides }, {
+    verify: (overrides = {}) => verifyPublication({ package: selectedPackage, version, source, withSafeJs: withSafeJs ? `${safeJsVersion}@${safeJsSource}` : undefined, withToolcraft: withToolcraft ? `${toolcraftVersion}@${toolcraftSource}` : undefined, workDir: "/out", maxAttempts: 2, retryDelayMs: 1, ...overrides }, {
       files: files as unknown as typeof import("node:fs/promises"), fetch, run,
       sleep: sleep as unknown as typeof import("node:timers/promises").setTimeout, log
     }) };
 }
 
 describe("public safe-package verification", () => {
+  it("verifies the published Toolcraft cohort with the shared SafeFS runtime and types", async () => {
+    const context = fixture(false, "safe-bash", true, true);
+    const execute = context.run.getMockImplementation()!;
+    const checked: string[] = [];
+    context.run.mockImplementation(async (command, args, options) => {
+      await execute(command, args, options);
+      if (args.includes("--package-lock-only")) {
+        for (const name of toolcraftNames) expect(args).toContain(`${name}@${toolcraftVersion}`);
+      }
+      if (args.includes("--eval")) {
+        expect(args.at(-1)).toContain('from "toolcraft/safe-bash"');
+        expect(args.at(-1)).toContain('from "toolcraft-schema"');
+        expect(args.at(-1)).toContain('from "toolcraft-openapi"');
+        expect(args.at(-1)).toContain("assert.equal(safeFs.getFuseRuntimeIdentity(invocation.fs), safeFs.getFuseRuntimeIdentity(toolcraftFs))");
+        checked.push(command === "bun" ? "bun" : "node");
+      }
+      if (args.at(-1) === "producer.mts") {
+        const text = await context.files.readFile(join(options.cwd, "producer.mts"), "utf8");
+        expect(text).toContain('export const toolcraftFs: ToolcraftInvocation["fs"] = fs');
+        expect(text).toContain("export const toolcraftPlugin = toolcraftCommands(");
+      }
+      if (args.at(-1) === "consumer.mts") {
+        const text = await context.files.readFile(join(options.cwd, "consumer.mts"), "utf8");
+        expect(text).toContain('import { toolcraftFs, toolcraftPlugin } from "./types/producer.mjs"');
+        expect(text).toContain("new Shell({ fs: toolcraftFs }).use(toolcraftPlugin)");
+      }
+    });
+    await context.verify({ maxAttempts: 1 });
+    expect(checked).toEqual(["node", "bun", "node", "bun"]);
+    for (const name of toolcraftNames) {
+      expect(context.fetch).toHaveBeenCalledWith(`${registry}/${name}/${toolcraftVersion}`, expect.anything());
+    }
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it.each(toolcraftNames)("rejects %s provenance from the wrong publishing workflow", async name => {
+    const context = fixture(false, "safe-bash", false, true);
+    const index = context.metadata.findIndex(item => item.name === name);
+    context.statements[index].predicate.buildDefinition.externalParameters.workflow.path = ".github/workflows/release-safe.yml";
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("provenance");
+    expect(context.run).not.toHaveBeenCalled();
+  });
+
+  it.each(toolcraftNames)("rejects %s provenance from the wrong source", async name => {
+    const context = fixture(false, "safe-bash", false, true);
+    const index = context.metadata.findIndex(item => item.name === name);
+    context.statements[index].predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit = source;
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("provenance");
+    expect(context.run).not.toHaveBeenCalled();
+  });
+
+  it.each(["npm", "bun"])("rejects duplicate SafeFS bundled by Toolcraft in the %s installation", async installer => {
+    const context = fixture(false, "safe-bash", false, true);
+    const execute = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await execute(command, args, options);
+      if (command === installer && (args[0] === "ci" || args.includes("--frozen-lockfile"))) {
+        const directory = join(options.cwd, "node_modules/toolcraft/node_modules/@poe-platform/safe-fs");
+        await context.files.mkdir(directory, { recursive: true });
+        await context.files.writeFile(join(directory, "package.json"), JSON.stringify({ name: "@poe-platform/safe-fs", version }));
+      }
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Duplicate SafeFS runtime");
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it.each(["runtime", "producer.mts", "consumer.mts"])("rejects Toolcraft %s failures and cleans the consumer", async stage => {
+    const context = fixture(false, "safe-bash", false, true);
+    const execute = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await execute(command, args, options);
+      if (stage === "runtime" ? args.includes("--eval") : args.at(-1) === stage) {
+        throw new Error("Toolcraft filesystem contract failed");
+      }
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Toolcraft filesystem contract failed");
+    expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it.each(["", toolcraftVersion, `${toolcraftVersion}@main`, `latest@${toolcraftSource}`, `${toolcraftVersion}@${toolcraftSource}@extra`])(
+    "rejects a non-exact Toolcraft selection %s before registry access", async withToolcraft => {
+      const context = fixture();
+      await expect(context.verify({ withToolcraft })).rejects.toThrow();
+      expect(context.fetch).not.toHaveBeenCalled();
+      expect(context.run).not.toHaveBeenCalled();
+    }
+  );
+
+  it("requires the SafeFS/Bash pair for the Toolcraft shell consumer", async () => {
+    const context = fixture(false, "safe-js");
+    await expect(context.verify({ withToolcraft: `${toolcraftVersion}@${toolcraftSource}` })).rejects.toThrow("requires the SafeFS/Safe Bash release");
+    expect(context.fetch).not.toHaveBeenCalled();
+  });
+
   it("verifies independently versioned SafeJS alongside the matching SafeFS/Bash pair", async () => {
     const context = fixture(false, "safe-bash", true);
     const execute = context.run.getMockImplementation()!;

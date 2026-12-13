@@ -55,7 +55,7 @@ export function runCommand(command, args, options) {
 }
 
 function metadataIdentity(metadata, name, version) {
-  if (metadata.name !== name || metadata.version !== version || metadata.repository?.url !== `git+${repository}.git` || metadata.repository?.directory !== `packages/${name.split("/")[1]}`) {
+  if (metadata.name !== name || metadata.version !== version || metadata.repository?.url !== `git+${repository}.git` || metadata.repository?.directory !== `packages/${name.split("/").at(-1)}`) {
     throw new Error(`${name}@${version}: incorrect metadata identity`);
   }
   const integrity = metadata.dist?.integrity;
@@ -69,7 +69,7 @@ function metadataIdentity(metadata, name, version) {
   };
 }
 
-function verifySource(attestations, identity, source, sourceRef) {
+function verifySource(attestations, identity, source, sourceRef, workflowPath) {
   const envelope = attestations.attestations?.find(attestation => attestation.predicateType === provenanceType)?.bundle?.dsseEnvelope;
   if (envelope?.payloadType !== "application/vnd.in-toto+json" || typeof envelope.payload !== "string") throw new Error(`${identity.name}: missing provenance`);
   const statement = JSON.parse(Buffer.from(envelope.payload, "base64").toString("utf8"));
@@ -79,7 +79,7 @@ function verifySource(attestations, identity, source, sourceRef) {
   const digest = Buffer.from(identity.integrity.slice(7), "base64").toString("hex");
   if (statement.predicateType !== provenanceType ||
       subject?.length !== 1 || subject[0].name !== `pkg:npm/${identity.name.replace("@", "%40")}@${identity.version}` || subject[0].digest?.sha512 !== digest ||
-      workflow?.repository !== repository || workflow.path !== ".github/workflows/release-safe.yml" || workflow.ref !== sourceRef ||
+      workflow?.repository !== repository || workflow.path !== workflowPath || workflow.ref !== sourceRef ||
       !definition.resolvedDependencies?.some(dependency => dependency.uri === `git+${repository}@${sourceRef}` && dependency.digest?.gitCommit === source)) {
     throw new Error(`${identity.name}@${identity.version}: provenance does not match archive and source ${source}`);
   }
@@ -285,19 +285,56 @@ try {
 }
 `;
 
-export async function verifyPublication({ package: selectedPackage = "safe-bash", version, source, sourceRef = "refs/heads/main", withSafeJs, workDir, cloudflare = false, maxAttempts = 180, retryDelayMs = 10_000, timeoutMs = 2_400_000 }, {
+const toolcraftSmoke = `
+import { defineGroup } from "toolcraft";
+import { toolcraftCommands } from "toolcraft/safe-bash";
+import { S } from "toolcraft-schema";
+import { defineApiCommand } from "toolcraft-openapi";
+const toolcraftFs = safeFs.createMemoryFuseFileSystem();
+try {
+  const command = defineApiCommand({
+    name: "write", params: S.Object({ value: S.String() }),
+    handler: async ({ fs, params }) => {
+      await fs.writeFile("/toolcraft", params.value);
+      return await fs.readFile("/toolcraft");
+    }
+  });
+  const shell = new safeBash.Shell({ fs: toolcraftFs }).use(safeBash.standardCommands()).use(toolcraftCommands(
+    defineGroup({ name: "published", children: [command] }),
+    { services: invocation => { assert.equal(safeFs.getFuseRuntimeIdentity(invocation.fs), safeFs.getFuseRuntimeIdentity(toolcraftFs)); return {}; } }
+  ));
+  const result = await shell.exec("published write --value shared --output json");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), { result: "shared" });
+  assert.equal(new TextDecoder().decode(await safeFs.readFuseFile(toolcraftFs, "/toolcraft")), "shared");
+  const read = await shell.exec("cat /toolcraft");
+  assert.equal(read.exitCode, 0, read.stderr);
+  assert.equal(read.stdout, "shared");
+  const removed = await shell.exec("rm /toolcraft");
+  assert.equal(removed.exitCode, 0, removed.stderr);
+  await assert.rejects(safeFs.readFuseFile(toolcraftFs, "/toolcraft"), error => error instanceof safeFs.FsError && error.code === "ENOENT");
+} finally {
+  await toolcraftFs.destroy();
+}
+`;
+
+export async function verifyPublication({ package: selectedPackage = "safe-bash", version, source, sourceRef = "refs/heads/main", withSafeJs, withToolcraft, workDir, cloudflare = false, maxAttempts = 180, retryDelayMs = 10_000, timeoutMs = 2_400_000 }, {
   files = fs, fetch = globalThis.fetch, run = runCommand, sleep = delay, log = console.log
 } = {}) {
   if (selectedPackage !== "safe-bash" && selectedPackage !== "safe-js") throw new Error("Package must be safe-bash or safe-js");
   if (cloudflare && selectedPackage !== "safe-bash") throw new Error("Cloudflare verification requires the SafeFS/Safe Bash release");
   const releases = (selectedPackage === "safe-js" ? ["safe-js"] : ["safe-fs", "safe-bash"])
-    .map(name => ({ name: `@poe-platform/${name}`, version, source }));
-  if (withSafeJs !== undefined) {
-    if (selectedPackage !== "safe-bash" || typeof withSafeJs !== "string" || withSafeJs.split("@").length !== 2) {
-      throw new Error("withSafeJs requires the SafeFS/Safe Bash release and an exact version@source");
+    .map(name => ({ name: `@poe-platform/${name}`, version, source, workflow: ".github/workflows/release-safe.yml" }));
+  for (const [option, selection, names, workflow] of [
+    ["withSafeJs", withSafeJs, ["@poe-platform/safe-js"], ".github/workflows/release-safe.yml"],
+    ["withToolcraft", withToolcraft, ["toolcraft", "toolcraft-schema", "toolcraft-openapi"], ".github/workflows/release-toolcraft.yml"]
+  ]) {
+    if (selection === undefined) continue;
+    if (selectedPackage !== "safe-bash" || typeof selection !== "string" || selection.split("@").length !== 2) {
+      throw new Error(`${option} requires the SafeFS/Safe Bash release and an exact version@source`);
     }
-    const [version, source] = withSafeJs.split("@");
-    releases.push({ name: "@poe-platform/safe-js", version, source });
+    const [version, source] = selection.split("@");
+    releases.push(...names.map(name => ({ name, version, source, workflow })));
   }
   for (const { version, source } of releases) {
     const versionParts = typeof version === "string" ? version.split(".") : [];
@@ -325,7 +362,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
     try {
       signal.throwIfAborted();
       log(`Verifying ${description}, attempt ${attempt}/${maxAttempts}`);
-      for (const { name, version, source } of releases) {
+      for (const { name, version, source, workflow } of releases) {
         const metadata = JSON.parse((await readRegistry(`${registry}/${encodeURIComponent(name)}/${version}`, { maxBytes: 1_048_576, signal }, fetch)).toString("utf8"));
         const identity = metadataIdentity(metadata, name, version);
         if (identities.has(name) && JSON.stringify(identities.get(name)) !== JSON.stringify(identity)) throw new Error(`${name}: public archive identity changed during propagation`);
@@ -334,7 +371,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
         const bytes = await readRegistry(identity.tarball, { maxBytes: 268_435_456, signal, onChunk: chunk => hash.update(chunk) }, fetch);
         if (`sha512-${hash.digest("base64")}` !== identity.integrity) throw new Error(`${name}: downloaded archive integrity mismatch`);
         const attestations = JSON.parse((await readRegistry(identity.attestations, { maxBytes: 4_194_304, signal }, fetch)).toString("utf8"));
-        verifySource(attestations, identity, source, sourceRef);
+        verifySource(attestations, identity, source, sourceRef, workflow);
         log(`Downloaded ${name}@${version}: ${bytes} bytes, ${identity.integrity}, source ${source}`);
       }
       signal.throwIfAborted();
@@ -382,7 +419,8 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
         await verifyInstalled(files, consumer, identities.values(), installer);
         const cloudflareGuest = cloudflare ? await verifyCloudflareArtifacts(files, path.join(consumer, "node_modules", "@poe-platform/safe-bash")) : undefined;
         await files.writeFile(path.join(consumer, "fuse-consumer.mjs"), await files.readFile(new URL("./fixtures/safe-fuse-consumer.mjs", import.meta.url)));
-        const smoke = (withSafeJs ? combinedSmoke : selectedPackage === "safe-js" ? safeJsSmoke : importSmoke) + '\nawait import("./fuse-consumer.mjs");';
+        const smoke = (withSafeJs ? combinedSmoke : selectedPackage === "safe-js" ? safeJsSmoke : importSmoke) +
+          (withToolcraft ? toolcraftSmoke : "") + '\nawait import("./fuse-consumer.mjs");';
         await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--input-type=module", "--eval", smoke], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
         if (cloudflare) await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--input-type=module", "--eval", `
 import assert from "node:assert/strict";
@@ -404,6 +442,15 @@ ${selectedPackage === "safe-js" ? 'import { makeFsModule } from "@poe-platform/s
 export const fs = createMemoryFuseFileSystem();
 export const consumer = ${selectedPackage === "safe-js" ? "makeFsModule({ adapter: fs })" : "new Shell({ fs })"};
 ${withSafeJs ? 'import { makeFsModule } from "@poe-platform/safe-js";\nexport const fsModule = makeFsModule({ adapter: fs });' : ""}
+${withToolcraft ? `import { defineGroup } from "toolcraft";
+import { toolcraftCommands, type ToolcraftInvocation } from "toolcraft/safe-bash";
+import { S } from "toolcraft-schema";
+import { defineApiCommand } from "toolcraft-openapi";
+export const toolcraftFs: ToolcraftInvocation["fs"] = fs;
+export const toolcraftPlugin = toolcraftCommands(defineGroup({ name: "published", children: [
+  defineApiCommand({ name: "read", params: S.Object({}), handler: ({ fs }) => fs.readFile("/published") })
+] }));
+new Shell({ fs: toolcraftFs }).use(toolcraftPlugin);` : ""}
 `);
         await files.writeFile(path.join(consumer, "consumer.mts"), `
 import { fs, consumer } from "./types/producer.mjs";
@@ -413,6 +460,7 @@ const canonical: FuseFileSystem = fs;
 await readFuseFile(canonical, "/published");
 ${selectedPackage === "safe-js" ? 'await run("return 1", { modules: { fs: consumer } });' : 'const shell: Shell = consumer;\nawait shell.exec("pwd");\nnew Shell({ fs: canonical });'}
 ${withSafeJs ? 'import { run, makeFsModule } from "@poe-platform/safe-js";\nimport { fsModule } from "./types/producer.mjs";\nawait run("return 1", { modules: { fs: fsModule } });\nmakeFsModule({ adapter: canonical });' : ""}
+${withToolcraft ? 'import { toolcraftFs, toolcraftPlugin } from "./types/producer.mjs";\nconst toolcraftCanonical: FuseFileSystem = toolcraftFs;\nawait readFuseFile(toolcraftCanonical, "/published");\nnew Shell({ fs: toolcraftFs }).use(toolcraftPlugin);' : ""}
 `);
         await files.rm(path.join(consumer, "types"), { recursive: true, force: true });
         const compile = ["--permission", "--allow-fs-read=" + consumer, "--allow-fs-write=" + consumer,
@@ -447,9 +495,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       version: { type: "string" }, source: { type: "string" }, "source-ref": { type: "string", default: "refs/heads/main" }, "work-dir": { type: "string" },
       cloudflare: { type: "boolean", default: false },
       "with-safe-js": { type: "string" },
+      "with-toolcraft": { type: "string" },
       attempts: { type: "string", default: "180" }, "timeout-ms": { type: "string", default: "2400000" }
     } });
-    await verifyPublication({ package: values.package, version: values.version, source: values.source, sourceRef: values["source-ref"], withSafeJs: values["with-safe-js"], cloudflare: values.cloudflare, workDir: values["work-dir"] ?? "out/safe-publication",
+    await verifyPublication({ package: values.package, version: values.version, source: values.source, sourceRef: values["source-ref"], withSafeJs: values["with-safe-js"], withToolcraft: values["with-toolcraft"], cloudflare: values.cloudflare, workDir: values["work-dir"] ?? "out/safe-publication",
       maxAttempts: Number(values.attempts), timeoutMs: Number(values["timeout-ms"]) });
   } catch (error) {
     console.error(String(error.message ?? error).slice(0, 4_096));

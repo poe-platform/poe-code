@@ -118,9 +118,21 @@ for (const mode of ["command", "async", "sync"] as const) {
     const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
     const fills = display.paths.filter(p => p.fillColor), strokes = display.paths.filter(p => p.strokeColor);
     assert.equal(fills.length, 1);
-    assert.equal(strokes.length, 2, "underline and strike remain visible");
     const target = display.glyphs.filter(g => g.color.r === 1);
     assert.equal(target.map(g => g.unicode).join(""), "Target");
+    const decorations = strokes.map(bounds), levels = [...new Set(decorations.map(line => line[1]!))].sort((a, b) => a - b);
+    assert.equal(levels.length, 2, "underline and strike remain visible");
+    assert.ok(levels[0]! < target[0]!.baselineY && levels[1]! > target[0]!.baselineY);
+    // Script positioning can split the strokes per glyph; both bands must stay continuous.
+    for (const level of levels) {
+      let right = target[0]!.matrix[4];
+      for (const line of decorations.filter(line => line[1] === level).sort((a, b) => a[0]! - b[0]!)) {
+        assert.equal(line[3], level, "decoration stays horizontal");
+        assert.ok(Math.abs(line[0]! - right) < 0.00001, "decoration has no gaps or overlaps");
+        right = line[2]!;
+      }
+      assert.ok(Math.abs(right - display.glyphs[12]!.matrix[4]) < 0.00001, "decoration ends before the following run");
+    }
     // Writer's 58% superscript size makes 20pt text 11.6pt; decoration uses that size.
     assert.ok(target.every(g => g.fontSize === 11.6 && g.fontName === "Helvetica-Bold"));
     const rect = bounds(fills[0]!);

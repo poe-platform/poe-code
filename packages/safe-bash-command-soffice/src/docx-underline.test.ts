@@ -29,7 +29,9 @@ async function convert(input: Uint8Array, route: typeof routes[number] | "file" 
 function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number) {
   // Helvetica and its bold/italic faces share these fixture glyph widths (AFM units).
   // Use the horizontal advance: some interpreters include text rise in advanceWidth.
-  const advance = (glyph: {unicode: string; fontSize: number}) => (glyph.unicode === " " ? 278 : glyph.unicode === "Z" ? 611 : 667) * glyph.fontSize / 1000;
+  // These 11pt automatic scripts lay out at 127 twips, then paint at 6.4pt.
+  const advance = (glyph: {unicode: string; fontSize: number}) => (glyph.unicode === " " ? 278 : glyph.unicode === "Z" ? 611 : 667)
+    * (glyph.fontSize === 6.4 ? 6.35 : glyph.fontSize) / 1000;
   for (let page = 0; page < pdf.pageCount; page++) {
     const {glyphs, paths} = pdf.getPage(page).evaluateDisplayList();
     const lines = paths.map(path => {
@@ -47,7 +49,7 @@ function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number)
       for (const [index, line] of covered.entries()) {
         // Liberation Sans device-rounded geometry: single center/width and double centers/width.
         const metrics = new Map([[11, [1.2, 0.6, 0.8, 2.1, 0.4]], [18, [2, 1, 1.4, 3.2, 0.6]],
-          [20, [2.2, 1.1, 1.5, 3.6, 0.7]], [6.4, [0.8, 0.4, 0.5, 1.4, 0.2]], [7.15, [0.8, 0.4, 0.5, 1.4, 0.2]]]).get(glyph.fontSize)!;
+          [20, [2.2, 1.1, 1.5, 3.6, 0.7]], [6.4, [0.8, 0.4, 0.5, 1.4, 0.2]]]).get(glyph.fontSize)!;
         const width = covered.length === 1 ? metrics[1]! : metrics[4]!;
         const offset = covered.length === 1 ? metrics[0]! : metrics[2 + index]!;
         assert.ok(Math.abs(line.width - width) < 0.001);

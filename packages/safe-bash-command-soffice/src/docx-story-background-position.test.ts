@@ -72,7 +72,9 @@ async function check(input: Uint8Array, route: Route, height: number, top: numbe
     right = rect.x + rect.width;
   }
   close(right, page.glyphs[page.glyphs.indexOf(target.at(-1)!) + 1]!.matrix[4], "background stops before the unshaded neighbor");
-  close(right - rects[0]!.x, 37.992 * target[0]!.fontSize / 12, "background width");
+  // Automatic 12pt scripts lay out at 139 twips (6.95pt), then paint at 7pt.
+  const layoutSize = target[0]!.fontSize === 7 ? 6.95 : target[0]!.fontSize;
+  close(right - rects[0]!.x, 37.992 * layoutSize / 12, "background width");
   return page;
 }
 for (const route of ["command", "file", "async", "sync"] as const)

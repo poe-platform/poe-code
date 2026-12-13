@@ -85,7 +85,12 @@ it(`keeps inherited, overridden and script ${kind} fonts continuous (${route})`,
     assert.equal(glyph.fontSize, index === 2 ? 7 : 12);
     close(glyph.baselineY - story[0]!.baselineY, index === 2 ? 4.7 : 0, "script/reset baseline", 0.051);
     assert.ok(glyph.outline?.segments.length);
-    if (index) close(glyph.matrix[4], story[index - 1]!.bbox[2], "adjacent runs use the emitted font advance", 0.01);
+    if (index) {
+      const previous = story[index - 1]!;
+      // The automatic script uses 139 twips for layout but 7pt for PDF painting.
+      const advance = (previous.bbox[2] - previous.matrix[4]) * (index === 3 ? 6.95 / 7 : 1);
+      close(glyph.matrix[4], previous.matrix[4] + advance, "adjacent runs use the layout advance", 0.01);
+    }
   }
 });
 

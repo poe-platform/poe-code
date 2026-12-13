@@ -1732,10 +1732,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         // Read only one edge at a time from each adjoining row, including grid spans.
         async function* rowBorders(row: OfficeElement | undefined, side: "top" | "bottom") {
           if (!row) return;
-          const position = await tableProperties?.rowCellBorders.get(BigInt(row.first * 2));
-          const size = await tableProperties?.rowCellBorders.get(BigInt(row.first * 2 + 1));
-          const inherited: import("./odp-cell-borders.js").OdpCellBorders = size ? JSON.parse(new TextDecoder().decode(await storage.read(Number(position), Number(size)))) : {};
           for await (const {cell, colSpan} of horizontalCells(row)) {
+            const position = await tableProperties?.inheritedCellBorders.get(BigInt(cell.first * 2));
+            const size = await tableProperties?.inheritedCellBorders.get(BigInt(cell.first * 2 + 1));
+            const inherited: import("./odp-cell-borders.js").OdpCellBorders = size ? JSON.parse(new TextDecoder().decode(await storage.read(Number(position), Number(size)))) : {};
             let border = inherited[side];
             for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
               if (await xml.name(properties.name) !== "tcPr") break;
@@ -1757,9 +1757,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         let previousRow: OfficeElement | undefined;
         for await (const row of xml.elements(block.open + 1, block.end, ["tr"])) {
-          const position = await tableProperties?.rowCellBorders.get(BigInt(row.first * 2));
-          const size = await tableProperties?.rowCellBorders.get(BigInt(row.first * 2 + 1));
-          const inheritedBorders: import("./odp-cell-borders.js").OdpCellBorders = size ? JSON.parse(new TextDecoder().decode(await storage.read(Number(position), Number(size)))) : {};
           let rowTopBorder = 0, rowTopMargin = 0, rowSpacing = tableSpacing;
           for await (const properties of xml.elements(row.open + 1, row.end, ["trPr"], true))
             for await (const spacing of xml.elements(properties.open + 1, properties.end, ["tblCellSpacing"], true))
@@ -1784,7 +1781,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (leftMargin !== undefined) vertical.left = Number(leftMargin) / 20;
               const rightMargin = await tableProperties?.cellRightMargins.get(BigInt(cell.first));
               if (rightMargin !== undefined) vertical.right = Number(rightMargin) / 20;
-              const cellBorders: import("./odp-cell-borders.js").OdpCellBorders = {...inheritedBorders};
+              const position = await tableProperties?.inheritedCellBorders.get(BigInt(cell.first * 2));
+              const size = await tableProperties?.inheritedCellBorders.get(BigInt(cell.first * 2 + 1));
+              const cellBorders: import("./odp-cell-borders.js").OdpCellBorders = size ? JSON.parse(new TextDecoder().decode(await storage.read(Number(position), Number(size)))) : {};
               for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
                 if (await xml.name(properties.name) !== "tcPr") break;
                 for await (const group of xml.elements(properties.open + 1, properties.end, ["tcBorders"], true)) {

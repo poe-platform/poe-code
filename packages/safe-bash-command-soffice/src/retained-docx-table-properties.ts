@@ -1,3 +1,4 @@
+import { docxTableCellBorders } from "./docx-table-cell-borders.js";
 import { docxRunHighlight } from "./docx-highlight.js";
 import { docxIndent } from "./docx-indent.js";
 import { docxLineSpacing } from "./docx-line-spacing.js";
@@ -18,7 +19,7 @@ import { docxShading } from "./docx-shading.js";
 
 export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, settings?: OfficeXml) {
   const colors = new IntegerTable(storage), sizes = new IntegerTable(storage), fonts = new IntegerTable(storage);
-  const rowCellBorders = new IntegerTable(storage);
+  const inheritedCellBorders = new IntegerTable(storage);
   const cellTopMargins = new IntegerTable(storage);
   const cellBottomMargins = new IntegerTable(storage);
   const cellAlignments = new IntegerTable(storage);
@@ -319,7 +320,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     let wholeUnderlineColor: OfficeElement | undefined;
     let font: OfficeElement | undefined;
     const regionalFonts: ((OfficeElement | undefined)[] | undefined)[] = [];
-    const firstRowBorders: import("./odp-cell-borders.js").OdpCellBorders = {};
+    const regionalBorders: (import("./odp-cell-borders.js").OdpCellBorders | undefined)[] = [];
     let fill: OfficeElement | undefined, firstRowShading: OfficeElement | undefined, lastRowShading: OfficeElement | undefined, firstColumnShading: OfficeElement | undefined, lastColumnShading: OfficeElement | undefined;
     for (let visited = 0; style && styles; visited++) {
       context.signal.throwIfAborted();
@@ -414,17 +415,18 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
           const property = await runProperty(styles, conditional, "sz");
           if (property) regionalSizes[region] = await value(styles, property, "val") ?? "";
         }
-        if (type === "firstRow") {
-          firstRowShading ??= await shading(styles, conditional);
+        if (type === "firstRow") firstRowShading ??= await shading(styles, conditional);
+        if (region > 0) {
+          const regionBorders = regionalBorders[region] ??= {};
           for await (const properties of styles.elements(conditional.open + 1, conditional.end, ["tcPr"], true))
             for await (const group of styles.elements(properties.open + 1, properties.end, ["tcBorders"], true))
               for (const side of ["top", "right", "bottom", "left"] as const) {
-                if (Object.hasOwn(firstRowBorders, side)) continue;
+                if (Object.hasOwn(regionBorders, side)) continue;
                 const logical = side === "left" ? "start" : side === "right" ? "end" : side;
                 for await (const edge of styles.elements(group.open + 1, group.end, [side, logical], true)) {
                   const style = await value(styles, edge, "val");
                   if (style !== "single" && style !== "dotted" && style !== "dashed" && style !== "double" && style !== "nil" && style !== "none") throw new Error("Unsupported DOCX cell border style");
-                  firstRowBorders[side] = docxTableBorder(style, await value(styles, edge, "sz"), await value(styles, edge, "color")) ?? null;
+                  regionBorders[side] = docxTableBorder(style, await value(styles, edge, "sz"), await value(styles, edge, "color")) ?? null;
                   if (await styles.name(edge.name) === logical) break;
                 }
               }
@@ -501,9 +503,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     regionalUnderlineColors[0] ??= wholeUnderlineColor;
     if (size !== undefined) regionalSizes[0] ??= size;
     if (fill && styles) await fills.set(BigInt(table.first), await shadingFill(styles, fill));
-    const firstRowPaint = Object.keys(firstRowBorders).length ? new TextEncoder().encode(JSON.stringify(firstRowBorders)) : undefined;
-    const firstRowPosition = firstRowPaint ? await storage.append(firstRowPaint) : undefined;
-    if ((firstRowPaint || bottomMargins.length || topMargins.length || verticals.length || regionalDirections.length || rightMargins.length || leftMargins.length || regionalHighlights.length || regionalScales.length || regionalSpacings.length || regionalDoubleStrikes.length || regionalShadows.length || regionalImprints.length || regionalEmbosses.length || regionalOutlines.length || regionalRunShadings.length || regionalEmphasis.length || regionalVerticalAligns.length || regionalStrikes.length || capsRegions.length || smallCapsRegions.length || italicRegions.length || firstLineIndents.length || hangingIndents.length || rightIndents.length || leftIndents.length || justifications.length || lines.length || lineRules.length || beforeSpacing.length || afterSpacings.length || regionalUnderlines.length || regionalFonts.length || regionalSizes.length || regionalColors.length || regionalBolds.length || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length || corners.length) && styles) {
+    if ((regionalBorders.length || bottomMargins.length || topMargins.length || verticals.length || regionalDirections.length || rightMargins.length || leftMargins.length || regionalHighlights.length || regionalScales.length || regionalSpacings.length || regionalDoubleStrikes.length || regionalShadows.length || regionalImprints.length || regionalEmbosses.length || regionalOutlines.length || regionalRunShadings.length || regionalEmphasis.length || regionalVerticalAligns.length || regionalStrikes.length || capsRegions.length || smallCapsRegions.length || italicRegions.length || firstLineIndents.length || hangingIndents.length || rightIndents.length || leftIndents.length || justifications.length || lines.length || lineRules.length || beforeSpacing.length || afterSpacings.length || regionalUnderlines.length || regionalFonts.length || regionalSizes.length || regionalColors.length || regionalBolds.length || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length || corners.length) && styles) {
       const rows = xml.elements(table.open + 1, table.end, ["tr"]);
       const bandFills: bigint[] = [], columnFills: bigint[] = [], cornerFills: bigint[] = [];
       let index = 0, firstRowFill: bigint | undefined, firstColumnFill: bigint | undefined, lastColumnFill: bigint | undefined;
@@ -516,15 +516,17 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
           for await (const property of xml.elements(group.open + 1, group.end, ["tblHeader"], true))
             header = [undefined, "1", "true", "on"].includes(await value(xml, property, "val"));
         }
-        if ((index === 0 ? firstRow : header) && firstRowPaint) {
-          await rowCellBorders.set(BigInt(row.first * 2), BigInt(firstRowPosition!));
-          await rowCellBorders.set(BigInt(row.first * 2 + 1), BigInt(firstRowPaint.length));
-        }
-        if (regionalHighlights.length || regionalScales.length || regionalSpacings.length || regionalDoubleStrikes.length || regionalShadows.length || regionalImprints.length || regionalEmbosses.length || regionalOutlines.length || regionalRunShadings.length || regionalEmphasis.length || regionalVerticalAligns.length || regionalStrikes.length || regionalUnderlines.length || regionalFonts.length || capsRegions.length || smallCapsRegions.length || italicRegions.length || regionalSizes.length || regionalColors.length || regionalBolds.length || bottomMargins.length || topMargins.length || verticals.length || regionalDirections.length || rightMargins.length || leftMargins.length || firstLineIndents.length || hangingIndents.length || rightIndents.length || leftIndents.length || justifications.length || lines.length || lineRules.length || beforeSpacing.length || afterSpacings.length) {
+        if (regionalBorders.length || regionalHighlights.length || regionalScales.length || regionalSpacings.length || regionalDoubleStrikes.length || regionalShadows.length || regionalImprints.length || regionalEmbosses.length || regionalOutlines.length || regionalRunShadings.length || regionalEmphasis.length || regionalVerticalAligns.length || regionalStrikes.length || regionalUnderlines.length || regionalFonts.length || capsRegions.length || smallCapsRegions.length || italicRegions.length || regionalSizes.length || regionalColors.length || regionalBolds.length || bottomMargins.length || topMargins.length || verticals.length || regionalDirections.length || rightMargins.length || leftMargins.length || firstLineIndents.length || hangingIndents.length || rightIndents.length || leftIndents.length || justifications.length || lines.length || lineRules.length || beforeSpacing.length || afterSpacings.length) {
           const cells = xml.elements(row.open + 1, row.end, ["tc"]);
           let column = 0;
           for (let current = await cells.next(); !current.done; column++) {
             const cell = current.value, following = await cells.next();
+            const selectedBorders = docxTableCellBorders(regionalBorders, look, index, !!next.done, header, column, !!following.done);
+            if (Object.keys(selectedBorders).length) {
+              const paint = new TextEncoder().encode(JSON.stringify(selectedBorders));
+              await inheritedCellBorders.set(BigInt(cell.first * 2), BigInt(await storage.append(paint)));
+              await inheritedCellBorders.set(BigInt(cell.first * 2 + 1), BigInt(paint.length));
+            }
             const selectedDoubleStrike = docxTableParagraphProperty(regionalDoubleStrikes, look, index, !!next.done, header, column, !!following.done);
             const selectedShadow = docxTableParagraphProperty(regionalShadows, look, index, !!next.done, header, column, !!following.done);
             const selectedImprint = docxTableParagraphProperty(regionalImprints, look, index, !!next.done, header, column, !!following.done);
@@ -705,9 +707,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         if (await xml.name(properties.name) === "tc") break;
         for await (const group of xml.elements(properties.open + 1, properties.end, ["tblBorders"], true)) {
           tableBorders.rowExceptions ??= {left: tableBorders.left?.width ?? 0, right: tableBorders.right?.width ?? 0};
-          const position = await rowCellBorders.get(BigInt(row.first * 2));
-          const size = await rowCellBorders.get(BigInt(row.first * 2 + 1));
-          const edges: import("./odp-cell-borders.js").OdpCellBorders = size ? JSON.parse(new TextDecoder().decode(await storage.read(Number(position), Number(size)))) : {};
+          const edges: import("./odp-cell-borders.js").OdpCellBorders = {};
           for (const side of ["top", "right", "bottom", "left"] as const) {
             const logical = side === "left" ? "start" : side === "right" ? "end" : side;
             for await (const edge of xml.elements(group.open + 1, group.end, [side, logical], true)) {
@@ -717,11 +717,19 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
               if (await xml.name(edge.name) === logical) break;
             }
           }
-          if (firstExceptionRow) for (const side of ["left", "right"] as const)
-            tableBorders.rowExceptions[side] = (edges[side] === undefined ? tableBorders[side] : edges[side])?.width ?? 0;
-          const paint = new TextEncoder().encode(JSON.stringify(edges));
-          await rowCellBorders.set(BigInt(row.first * 2), BigInt(await storage.append(paint)));
-          await rowCellBorders.set(BigInt(row.first * 2 + 1), BigInt(paint.length));
+          let firstCell = true;
+          for await (const cell of xml.elements(row.open + 1, row.end, ["tc"], true)) {
+            const position = await inheritedCellBorders.get(BigInt(cell.first * 2));
+            const size = await inheritedCellBorders.get(BigInt(cell.first * 2 + 1));
+            const inherited: import("./odp-cell-borders.js").OdpCellBorders = size ? JSON.parse(new TextDecoder().decode(await storage.read(Number(position), Number(size)))) : {};
+            const resolved = {...inherited, ...edges};
+            if (firstExceptionRow && firstCell) for (const side of ["left", "right"] as const)
+              tableBorders.rowExceptions[side] = (resolved[side] === undefined ? tableBorders[side] : resolved[side])?.width ?? 0;
+            const paint = new TextEncoder().encode(JSON.stringify(resolved));
+            await inheritedCellBorders.set(BigInt(cell.first * 2), BigInt(await storage.append(paint)));
+            await inheritedCellBorders.set(BigInt(cell.first * 2 + 1), BigInt(paint.length));
+            firstCell = false;
+          }
         }
       }
       firstExceptionRow = false;
@@ -764,5 +772,5 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       await indents.set(BigInt(table.first), BigInt(await storage.append(bytes)));
     }
   }
-  return {emphases, runShadings, scales, highlights, spacings, shadows, imprints, rowCellBorders, cellBottomMargins, cellTopMargins, cellAlignments, cellRightMargins, cellLeftMargins, paragraphHangingIndents, paragraphRightIndents, doubleStrikes, outlines, embosses, strikes, italics, smallCaps, caps, verticalAligns, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, overrideTableStyleFontSize, bolds, colors, fills, indents, alignments, borders, cellMargins, directions, bidiVisuals};
+  return {emphases, runShadings, scales, highlights, spacings, shadows, imprints, inheritedCellBorders, cellBottomMargins, cellTopMargins, cellAlignments, cellRightMargins, cellLeftMargins, paragraphHangingIndents, paragraphRightIndents, doubleStrikes, outlines, embosses, strikes, italics, smallCaps, caps, verticalAligns, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, overrideTableStyleFontSize, bolds, colors, fills, indents, alignments, borders, cellMargins, directions, bidiVisuals};
 }

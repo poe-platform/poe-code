@@ -537,7 +537,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
                   if (pdf && property.localName === "position") position = docxRunPosition(attribute(property, "val") ?? "");
                 }
               }
-              if (horizontal && (part.localName === "br" || part.localName === "cr")) {text += "\n"; return;}
+              if (part.localName === "br" || part.localName === "cr") {text += "\n"; return;}
               if (pdf && part.localName === "instrText") { fields.addInstruction(part.text); return; }
               const pageField = pdf && (part.localName === "fldSimple" && docxPageField(attribute(part, "instr") ?? "") || part.localName === "fldChar" && fields.marker(attribute(part, "fldCharType")));
               if (pageField || part.localName === "t" && !fields.suppress) {
@@ -565,13 +565,16 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         });
       });
       const cellVerticals = tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
-        const vertical: DocxCellVertical = {top: resolvedTable?.top ?? 0, bottom: resolvedTable?.bottom ?? 0};
+        const vertical: DocxCellVertical = {top: resolvedTable?.top ?? 0, bottom: resolvedTable?.bottom ?? 0, left: resolvedTable?.left ?? 5.4, right: resolvedTable?.right ?? 5.4};
         const alignment = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "vAlign");
         const value = alignment && attribute(alignment, "val");
         if (value === "center" || value === "bottom") vertical.alignment = value;
         const margins = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "tcMar");
-        for (const edge of margins?.children ?? []) if (edge.localName === "top" || edge.localName === "bottom")
-          vertical[edge.localName] = docxCellMargin(attribute(edge, "w"), vertical[edge.localName]);
+        for (const edge of margins?.children ?? []) {
+          const side = edge.localName === "start" ? "left" : edge.localName === "end" ? "right" : edge.localName;
+          if (side === "top" || side === "bottom" || side === "left" || side === "right")
+            vertical[side] = docxCellMargin(attribute(edge, "w"), vertical[side]!);
+        }
         return vertical;
       }));
       const cellFills = pdf ? tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
@@ -2197,7 +2200,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const cellParagraphs = block.rows.map((row, rowIndex) => row.map((text, column) => {
         const paragraphs: NonNullable<DocBlock["cellParagraphs"]>[number][number] = block.cellParagraphs?.[rowIndex]?.[column]?.length
           ? block.cellParagraphs[rowIndex]![column]!
-          : !block.htmlAutoWidth && block.cellDirections?.[rowIndex]?.[column] ? [] : [{left: 0, top: 0, text, styles: block.cellStyles?.[rowIndex]?.[column] ?? [], margins: [cellPadding, cellPadding]}];
+          : [{left: 0, top: 0, text, styles: block.cellStyles?.[rowIndex]?.[column] ?? [], margins: [cellPadding, cellPadding],
+            ...(block.cellDirections?.[rowIndex]?.[column] ? {lineSpacing: {line: 240, rule: "auto" as const}} : {})}];
         let extraTop = 0, paragraphTop = 0, previousAfter = 0;
         return paragraphs.flatMap(paragraph => {
           if (paragraph.image) {
@@ -2213,7 +2217,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             return [{...paragraph, top, image}];
           }
           if (!paragraph.margins) return [paragraph];
-          const available = Math.max(1, (columnWidths?.[column] ?? colWidth) - (paragraph.margins[0] + paragraph.margins[1]));
+          const available = block.cellDirections?.[rowIndex]?.[column] ? Infinity : Math.max(1, (columnWidths?.[column] ?? colWidth) - (paragraph.margins[0] + paragraph.margins[1]));
           const byteOffsets: number[] = [];
           let byte = 0, index = 0;
           for (const character of paragraph.text) {
@@ -2348,7 +2352,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const cellStart = tags ? page.getContentAst().length : 0;
           const vertical = block.cellVerticals?.[rIdx]?.[cIdx];
           const offsetY = vertical ? docxCellVerticalOffset(vertical, height, cellHeights[rIdx]![cIdx]!) : cellPadding - 6;
-          const paragraphs = cellParagraphs?.[rIdx]?.[cIdx];
+          const paragraphs = cellParagraphs[rIdx]![cIdx]!;
+          const direction = block.cellDirections?.[rIdx]?.[cIdx];
+          const cellWidth = columnWidths?.[cIdx] ?? colWidth;
+          const offsetX = direction && vertical ? docxCellVerticalOffset(vertical, cellWidth,
+            paragraphs.reduce((extent, paragraph) => Math.max(extent, paragraph.top + (paragraph.height ?? 10)), 0), direction) : 0;
           const contents = paragraphs?.length ? paragraphs : [{shaped: undefined, left: 0, top: undefined, continuation: false, inset: undefined, image: undefined, text: cellText, styles: block.cellStyles?.[rIdx]?.[cIdx] ?? []}];
           for (const paragraph of contents) {
           const paragraphStart = tags ? page.getContentAst().length : 0;
@@ -2360,8 +2368,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             continue;
           }
           const cellText = paragraph.text, styles = paragraph.styles;
-          const direction = block.cellDirections?.[rIdx]?.[cIdx];
-          const cellWidth = columnWidths?.[cIdx] ?? colWidth;
           let offset = 0, styleIndex = 0, x = direction ? 0 : cellX + (paragraph.inset ?? cellPadding + paragraph.left * (cellWidth - cellPadding * 2)), draws = 0, previousSpacing = 0;
           let runBox: {border: DocxRunBorder; left: number; right: number; top: number; bottom: number} | undefined;
           const finishCellBorder = () => {
@@ -2393,7 +2399,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const source = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : active?.image ? "" : cellText.slice(offset, end);
             for (const {text: value, size} of active?.smallCaps && !active.pageField ? docxSmallCaps(source, active.size ?? 10, active.turkishCase) : [{text: source, size: active?.size ?? 10}]) {
             const font = runFont(active?.fontFamily, active?.bold, active?.italic, value);
-            const y = (paragraph.top !== undefined ? rowTop - 16 - paragraph.top - offsetY : direction ? 0 : vertical ? rowTop - 16 - offsetY : exact || cellParagraphs?.[rIdx]?.some(cell => cell.length) ? rowTop - 16 : rowBottom + 6) + (active?.baselineRise ?? 0);
+            const y = (direction ? -(paragraph.top ?? 0) : paragraph.top !== undefined ? rowTop - 16 - paragraph.top - offsetY : vertical ? rowTop - 16 - offsetY : exact || cellParagraphs?.[rIdx]?.some(cell => cell.length) ? rowTop - 16 : rowBottom + 6) + (active?.baselineRise ?? 0);
             if (!sameRunBorder(runBox?.border, active?.border)) finishCellBorder();
             if (active?.border) {
               const border = active.border, clearance = border.width + border.space;
@@ -2518,10 +2524,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           if ((exact || direction) && draws) {
             const nodes = page.getContentAst(), text = nodes.splice(-draws);
             nodes.push({kind: "graphics-group", ops: [
-              {kind: "path-op", segments: [{kind: "rect", x: cellX, y: rowBottom, width: cellWidth, height}], paint: "n", clip: "W"},
+              {kind: "path-op", segments: [{kind: "rect", x: cellX, y: rowBottom + (direction && exact ? vertical?.bottom ?? 0 : 0), width: cellWidth,
+                height: direction && exact ? Math.max(0, height - (vertical?.top ?? 0) - (vertical?.bottom ?? 0)) : height}], paint: "n", clip: "W"},
               ...(direction ? [{kind: "state-op" as const, operator: "cm", operands: (direction === "tbRl"
-                ? [0, -1, 1, 0, cellX + cellWidth - 16, rowTop - 6]
-                : [0, 1, -1, 0, cellX + 16, rowBottom + 6]).map(value => cosNumber(value))}] : []), ...text
+                ? [0, -1, 1, 0, cellX + cellWidth - 16 - offsetX, rowTop - (vertical?.top ?? 6)]
+                : [0, 1, -1, 0, cellX + 16 + offsetX, rowBottom + (vertical?.bottom ?? 6)]).map(value => cosNumber(value))}] : []), ...text
             ]});
             page.setContentAst(nodes);
           }

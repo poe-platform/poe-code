@@ -668,7 +668,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (!nested) yield {shaped: undefined, left: 0, top: undefined, continuation: false, inset: undefined, text: table!.streamCell(row, cell), styles: table!.styles?.(row, cell)};
           }
           for await (const paragraph of contents()) {
-          const cellLines = paragraph.top === undefined && !direction ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal, table.cellLineMetrics ?? (table.cellBorderModel ? "writer" : !!frame)) : undefined;
+          const cellLines = paragraph.top === undefined ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), direction ? Infinity : Math.max(1, cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal, direction ? "writer" : table.cellLineMetrics ?? (table.cellBorderModel ? "writer" : !!frame)) : undefined;
+          const offsetX = direction && vertical && cellLines ? docxCellVerticalOffset(vertical, cellWidth, cellLines.height, direction) + Number(await cellLines.baselines.get(0n)) / 1000 - 10 : 0;
           if (cellLines) textY -= Number(await cellLines.baselines.get(0n)) / 1000 - 10;
           if (pdf.tags && !paragraph.continuation) await pdf.append(pdf.tags.end());
           if (pdf.tags) await pdf.append(await pdf.tags.begin(0, undefined, cellTag));
@@ -682,7 +683,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           let line = 0, characterPosition = 0;
           let baseline = cellLines ? Number(await cellLines.baselines.get(0n)) / 1000 : 10;
           let nextLine = paragraph.top === undefined && cellLines?.count ? Number(await cellLines.starts.get(0n)) : Infinity;
-          const alignments = paragraph.top === undefined && cellLines ? table.alignments?.(row, cell)[Symbol.asyncIterator]() : undefined;
+          const alignments = paragraph.top === undefined && cellLines && !direction ? table.alignments?.(row, cell)[Symbol.asyncIterator]() : undefined;
           let alignment = await alignments?.next(), factor = 0;
           const lineOffset = async () => {
             while (alignment && !alignment.done && alignment.value.start <= characterPosition) {
@@ -847,8 +848,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             await flush();
           };
-          const transform = paragraph.top !== undefined ? [1, 0, 0, 1, x + (paragraph.inset ?? 6 + paragraph.left * (cellWidth - 12)), top - 16 - paragraph.top - offsetY] : direction === "tbRl" ? [0, -1, 1, 0, x + cellWidth - 16, top - 6]
-            : direction === "btLr" ? [0, 1, -1, 0, x + 16, bottom + 6]
+          const transform = paragraph.top !== undefined ? [1, 0, 0, 1, x + (paragraph.inset ?? 6 + paragraph.left * (cellWidth - 12)), top - 16 - paragraph.top - offsetY] : direction === "tbRl" ? [0, -1, 1, 0, x + cellWidth - 16 - offsetX, top - (vertical?.top ?? 6)]
+            : direction === "btLr" ? [0, 1, -1, 0, x + 16 + offsetX, bottom + (vertical?.bottom ?? 6)]
             : [1, 0, 0, 1, x + (vertical?.left ?? 6), textY];
           const matrix = transform.join(" ");
           const clipBottom = bottom + (exactHeight === undefined ? 0 : vertical?.bottom ?? 0);

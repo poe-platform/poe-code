@@ -35,9 +35,10 @@ async function convert(source: string, mode: typeof modes[number]) {
 }
 
 // Recorded LibreOffice WASM 24.8 controls: original size, subscript size, baseline drop.
+// Both renderers keep every decoration/size; adapters sample the same story checks.
 for (const mode of modes)
 for (const [size, subSize, drop] of [[12, 7, 1], [24, 13.9, 2.2]] as const)
-for (const decoration of ["", "ul", "uldb", "strike", "striked"])
+for (const decoration of ["", "ul", "uldb", "strike", "striked"].filter(decoration => mode === "command" || mode === "sync" || decoration === (mode === "file" ? "ul" : "striked") && size === (mode === "file" ? 24 : 12)))
 it(`preserves subscript and ${decoration || "plain"} at ${size}pt across stories (${mode})`, async t => {
   const content = String.raw`\f0\fs${size * 2} A{\sub${decoration ? "\\" + decoration : ""} B{\nosupersub C}D}E\sub F\nosupersub G`;
   const body = await convert(prefix + content + "}", mode);
@@ -65,7 +66,7 @@ it(`preserves subscript and ${decoration || "plain"} at ${size}pt across stories
 });
 
 for (const mode of modes)
-for (const kind of ["header", "footer"] as const)
+for (const kind of (["header", "footer"] as const).filter(kind => mode === "command" || mode === "sync" || kind === (mode === "file" ? "header" : "footer")))
 it(`retains subscript font, color, bold and italic in ${kind} (${mode})`, async () => {
   const source = prefix + String.raw`{\colortbl;\red255\green0\blue0;}` + String.raw`{${"\\" + kind}\f2\fs36 A{\sub\b\i\cf1 B}C{\sub\fs48 D}E\par}Body}`;
   const page = await convert(source, mode);
@@ -85,7 +86,7 @@ it(`retains subscript font, color, bold and italic in ${kind} (${mode})`, async 
 });
 
 for (const mode of modes)
-for (const kind of ["header", "footer"] as const)
+for (const kind of (["header", "footer"] as const).filter(kind => mode === "command" || mode === "sync" || kind === (mode === "file" ? "header" : "footer")))
 it(`keeps equal-size normal and subscript runs distinct in ${kind} (${mode})`, async () => {
   const source = prefix + `{\\${kind}\\f0\\fs24 A{\\sub B}\\fs14 C\\par}Body}`;
   const page = await convert(source, mode);

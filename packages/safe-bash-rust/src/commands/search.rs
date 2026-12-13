@@ -1037,6 +1037,12 @@ impl ZeroRegex {
         )
     }
 
+    pub(super) fn sed(pattern: &str, ignore_case: bool) -> Result<Self, String> {
+        let branches = parse_rx_branches(pattern, false, RxDialect::Sed { ignore_case })
+            .map_err(|err| err.message)?;
+        Ok(Self::from_branches([branches], ignore_case, false, false))
+    }
+
     pub(super) fn extended(pattern: &str, ignore_case: bool) -> Result<Self, String> {
         let branches = parse_rx_branches(pattern, false, RxDialect::SedExtended { ignore_case })
             .map_err(|err| err.message)?;
@@ -2154,6 +2160,7 @@ struct RxFlags {
 
 enum RxDialect<'a> {
     Auto,
+    Sed { ignore_case: bool },
     Csplit,
     SedExtended { ignore_case: bool },
     Awk,
@@ -2494,7 +2501,7 @@ fn parse_rx_branches(
         groups: Vec::new(),
     };
     let normalized;
-    let source = if matches!(dialect, RxDialect::Auto) {
+    let source = if matches!(dialect, RxDialect::Auto | RxDialect::Sed { .. }) {
         normalized = normalize_bre_escapes(pat);
         &normalized
     } else {
@@ -3009,6 +3016,20 @@ fn parse_rx_branches(
                         scalar(&mut idx)?
                     } else {
                         lo
+                    };
+                    // C-locale sed folds letter endpoints before expanding a positive range.
+                    let hi = if matches!(dialect, RxDialect::Sed { ignore_case: true })
+                        && !negate
+                        && lo.is_ascii_uppercase()
+                        && hi.is_ascii_lowercase()
+                    {
+                        let folded = hi.to_ascii_uppercase();
+                        if lo > folded {
+                            return Err("reversed character range".into());
+                        }
+                        folded
+                    } else {
+                        hi
                     };
                     if rg && lo > hi {
                         return Err("invalid ERE character range".into());

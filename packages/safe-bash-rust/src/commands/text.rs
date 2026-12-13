@@ -4,7 +4,7 @@ mod awk_source;
 mod awk_value;
 use awk_value::Scalar;
 type StagedPatchWrites = Vec<(String, Option<Vec<u8>>)>;
-use crate::commands::search::{ZeroRegex, replace_regex_in_text};
+use crate::commands::search::ZeroRegex;
 use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::{path::absolute_operand, resolve_posix_path};
 use crate::ExecutionBudget;
@@ -1387,6 +1387,9 @@ fn parse_sed_cmd(stmt: &str, extended: bool, cwd: &str) -> Result<Option<SedCmd>
             if pat.is_empty() && ignore_case {
                 return Err("sed: flags on an empty regex are not supported\n".to_string());
             }
+            if !pat.is_empty() && ignore_case {
+                ZeroRegex::sed(&pat, true).map_err(|error| format!("sed: {error}\n"))?;
+            }
             SedOp::Substitute {
                 pat,
                 repl,
@@ -1643,6 +1646,11 @@ fn parse_one_sed_addr(s: &str, extended: bool) -> (Option<SedAddr>, &str, Option
                     Ok((p, _)) => p,
                     Err(e) => return (None, s, Some(format!("sed: {e}\n"))),
                 };
+                if !conv.is_empty() && ic {
+                    if let Err(error) = ZeroRegex::sed(&conv, true) {
+                        return (None, s, Some(format!("sed: {error}\n")));
+                    }
+                }
                 return (Some(SedAddr::Regex(conv, ic)), final_rest, None);
             }
             pat.push(chars[idx]);
@@ -1715,7 +1723,9 @@ fn addr_matches(
                 return Ok(a == b);
             }
             let unescaped = eff_pat.replace("\\n", "\n");
-            Ok(ZeroRegex::new(vec![unescaped], eff_ic, false, false, false).is_match(line))
+            ZeroRegex::sed(&unescaped, eff_ic)
+                .map(|rx| rx.is_match(line))
+                .map_err(|error| format!("sed: {error}\n"))
         }
     }
 }
@@ -2060,16 +2070,13 @@ fn exec_sed_cmds(
                     *last_regex = Some(pair.clone());
                     pair
                 };
-                let (new_text, did_replace) = replace_regex_in_text(
-                    &pattern_space.text,
-                    &eff_pat,
-                    repl,
-                    eff_ic,
-                    *global,
-                    *nth,
-                );
+                let rx = match ZeroRegex::sed(&eff_pat, eff_ic) {
+                    Ok(rx) => rx,
+                    Err(error) => return SedFlow::Error(format!("sed: {error}\n")),
+                };
+                let (new_text, count) = rx.replace_count(&pattern_space.text, repl, *global, *nth);
                 pattern_space.text = new_text;
-                if did_replace {
+                if count > 0 {
                     *subst_made = true;
                     if *print_flag {
                         out.write_record(&pattern_space.text, pattern_space.unterminated, rec_term);
@@ -11128,6 +11135,76 @@ mod tests {
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn sed_folded_ranges_preserve_neighboring_punctuation() {
+        // GNU sed 4.9, LC_ALL=C: replace every match with X in these exact bytes.
+        let input = "AZ[\\]^_`az";
+        for extended in [false, true] {
+            for (pattern, ignore_case, expected) in [
+                ("[A-z]", true, "XX[\\]^_`XX"),
+                ("[A-z]", false, "XXXXXXXXXX"),
+                ("[M-a]", false, "AXXXXXXXXz"),
+                ("[Z-a]", false, "AXXXXXXXXz"),
+                ("[A-m]", true, "XZ[\\]^_`Xz"),
+                ("[M-z]", true, "AX[\\]^_`aX"),
+                ("[a-z]", true, "XX[\\]^_`XX"),
+                ("[A-Z_]", true, "XX[\\]^X`XX"),
+                ("[A-z_]", true, "XX[\\]^X`XX"),
+                ("[A-_]", true, "XXXXXXX`XX"),
+                ("[Z-_]", true, "AXXXXXX`aX"),
+                ("[^A-z]", true, "AZ[\\]^_`az"),
+            ] {
+                let script = format!("s/{pattern}/X/g{}", if ignore_case { "i" } else { "" });
+                let out = cmd_sed(
+                    &args(&[if extended { "-E" } else { "-e" }, &script]),
+                    input,
+                    "/",
+                    &BTreeMap::new(),
+                    &MemoryVfs::new().fuse(),
+                    &ExecutionBudget::default(),
+                );
+                assert_eq!(
+                    out.exit_code, 0,
+                    "{script}, extended={extended}: {}",
+                    out.stderr
+                );
+                assert_eq!(out.stderr, "", "{script}, extended={extended}");
+                assert_eq!(out.stdout, expected, "{script}, extended={extended}");
+            }
+            for pattern in ["[M-a]", "[Z-a]"] {
+                for script in [format!("s/{pattern}/X/gi"), format!("/{pattern}/Ip")] {
+                    for input in [input, ""] {
+                        let out = cmd_sed(
+                            &args(&[if extended { "-E" } else { "-e" }, &script]),
+                            input,
+                            "/",
+                            &BTreeMap::new(),
+                            &MemoryVfs::new().fuse(),
+                            &ExecutionBudget::default(),
+                        );
+                        assert_eq!(out.exit_code, 2, "{script}, extended={extended}");
+                        assert_eq!(out.stdout, "", "{script}, extended={extended}");
+                        assert_eq!(
+                            out.stderr, "sed: reversed character range\n",
+                            "{script}, extended={extended}"
+                        );
+                    }
+                }
+            }
+            let out = cmd_sed(
+                &args(&["-n", if extended { "-E" } else { "-e" }, "/[A-z]/Ip"]),
+                "_\nA\nZ\na\nz\n",
+                "/",
+                &BTreeMap::new(),
+                &MemoryVfs::new().fuse(),
+                &ExecutionBudget::default(),
+            );
+            assert_eq!(out.exit_code, 0, "{}", out.stderr);
+            assert_eq!(out.stderr, "");
+            assert_eq!(out.stdout, "A\nZ\na\nz\n", "extended={extended}");
+        }
     }
 
     #[test]

@@ -163,8 +163,11 @@ heights use caller-backed scratch storage with bounded transfer windows and cach
 Cell ordinal and coordinate indexes each inherit safe-fs `IntegerTable`’s entry
 limit and span all sheets; shared-string lookup and export coordinate indexes
 inherit the same limit. These entry caches are separate from the caller’s
-`workingFiles.cacheBytes` page budget and the 16 KiB record transfer windows. Rows
-replay through schema recognition and cell decoding in source order. Parts also
+`workingFiles.cacheBytes` page budget and the 16 KiB record transfer windows. Cell
+replay retains at most one immutable style with a serialized record of at most
+16 KiB; larger styles are read from storage each time. Reused styles still charge
+the full node, text and depth budgets on each workbook admission. Rows replay
+through schema recognition and cell decoding in source order. Parts also
 used as opaque metadata preserve that role's original XML. Individual rows,
 strings, parser tokens and other metadata remain resident. Scalar conversions
 replay stored cells in row-major order and row/column metadata in insertion order.

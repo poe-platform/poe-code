@@ -1,5 +1,6 @@
 import { IntegerTable } from '@poe-code/safe-fs/storage';
 import type { Cell, CellValue } from '@poe-code/spreadsheet-ast';
+import { createRecordSnapshot } from '@poe-code/spreadsheet-ast/model';
 import type { CapabilityContext } from '@poe-code/spreadsheet-engine/contracts';
 import { createXlsxRecords } from './stored-records.js';
 
@@ -10,14 +11,29 @@ const special = (value: CellValue | undefined): string | null => value?.kind ===
  * coordinate index for row-major source replay. Both caches span all sheets. */
 export function createXlsxCellStorage(context: CapabilityContext) {
   let ordinals: IntegerTable | undefined, coordinates: IntegerTable | undefined;
-  // A bounded value cache shares style snapshots even when callers copy objects.
+  // A bounded value index deduplicates stored styles even when callers copy objects.
   const styles = new Map<string, number>();
-  const { storage, check, serial, append, read } = createXlsxRecords(context, () => { ordinals = undefined; coordinates = undefined; styles.clear(); });
+  // Repeated cells share one owned style; larger styles stay in caller storage.
+  let retainedStyle: { pointer: number; value: NonNullable<Cell['style']> } | undefined;
+  const { storage, check, serial, append, read } = createXlsxRecords(context, () => { ordinals = undefined; coordinates = undefined; styles.clear(); retainedStyle = undefined; });
   ordinals = new IntegerTable(storage); coordinates = new IntegerTable(storage);
   const base = (sheet: number) => BigInt(sheet) << 34n;
   async function decode(pointer: bigint): Promise<Cell> {
     const { value: [cell, value, cache, style] } = await read<Record>(Number(pointer));
-    return { ...cell, ...(style === null ? {} : { style: (await read<NonNullable<Cell['style']>>(style)).value }), ...(value === null ? {} : { value: { kind: 'number' as const, value: Number(value) } }),
+    let decodedStyle: Cell['style'];
+    if (style !== null) {
+      if (retainedStyle?.pointer === style) decodedStyle = retainedStyle.value;
+      else {
+        const record = await read<NonNullable<Cell['style']>>(style);
+        decodedStyle = record.value;
+        retainedStyle = undefined;
+        if (record.end - style <= 16384) {
+          decodedStyle = createRecordSnapshot(context.limits)(decodedStyle);
+          retainedStyle = { pointer: style, value: decodedStyle };
+        }
+      }
+    }
+    return { ...cell, ...(decodedStyle === undefined ? {} : { style: decodedStyle }), ...(value === null ? {} : { value: { kind: 'number' as const, value: Number(value) } }),
       ...(cache === null ? {} : { cachedResult: { kind: 'number' as const, value: Number(cache) } }) };
   }
   async function* values(sheet: number, sorted = false): AsyncGenerator<Cell> {

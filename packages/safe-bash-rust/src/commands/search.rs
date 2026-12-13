@@ -11588,10 +11588,8 @@ where
     };
     let input_str = input_buf.as_str();
 
-    if !matches!(
-        delim_mode,
-        XargsDelimMode::Null | XargsDelimMode::Custom('\0')
-    ) && input_str.contains('\0')
+    if matches!(delim_mode, XargsDelimMode::Custom(d) if d != '\0')
+        && input_str.contains('\0')
     {
         err.push_str("xargs: NUL in non-NUL-delimited input\n");
         return BuiltinOutcome {
@@ -11690,6 +11688,7 @@ where
                 batch_mode == XargsBatchMode::MaxLines,
                 eof_marker.as_deref(),
                 &mut parsed_items,
+                &mut err,
             ) {
                 err.push_str(&format!("xargs: {msg}\n"));
                 exit_code = 1;
@@ -11864,9 +11863,12 @@ fn parse_xargs_whitespace_items(
     line_mode: bool,
     eof_marker: Option<&str>,
     out: &mut Vec<(String, usize)>,
+    err: &mut String,
 ) -> Result<(), String> {
     let mut token = String::new();
     let mut in_token = false;
+    let mut truncated = false;
+    let mut warned = false;
     let mut quote: Option<char> = None;
     let mut escaped = false;
     let mut line_id = 1usize;
@@ -11909,12 +11911,21 @@ fn parse_xargs_whitespace_items(
     };
 
     for ch in input.chars() {
+        if ch == '\0' {
+            truncated = true;
+            if !warned {
+                err.push_str("xargs: WARNING: a NUL character occurred in the input.  It cannot be passed through in the argument list.  Did you mean to use the --null option?\n");
+                warned = true;
+            }
+        }
         if escaped {
             if ch == '\n' {
                 escaped = false;
                 continue;
             }
-            token.push(ch);
+            if !truncated {
+                token.push(ch);
+            }
             in_token = true;
             escaped = false;
             line_has_blank = false;
@@ -11927,7 +11938,9 @@ fn parse_xargs_whitespace_items(
             } else if ch == '\n' {
                 break;
             } else {
-                token.push(ch);
+                if !truncated {
+                    token.push(ch);
+                }
                 in_token = true;
             }
             line_has_blank = false;
@@ -11949,9 +11962,10 @@ fn parse_xargs_whitespace_items(
             if in_token {
                 let finished = std::mem::take(&mut token);
                 in_token = false;
-                if !replace_mode || !finished.is_empty() {
+                if !replace_mode || !finished.is_empty() || truncated {
                     line_tokens.push(finished);
                 }
+                truncated = false;
             }
             if flush_line(
                 &mut line_tokens,
@@ -11965,25 +11979,28 @@ fn parse_xargs_whitespace_items(
         }
         if ch == ' ' || ch == '\t' {
             if replace_mode {
-                if in_token {
+                if in_token && !truncated {
                     token.push(ch);
                 }
             } else {
                 if in_token {
                     line_tokens.push(std::mem::take(&mut token));
                     in_token = false;
+                    truncated = false;
                 }
                 line_has_blank = true;
             }
             continue;
         }
-        token.push(ch);
+        if !truncated {
+            token.push(ch);
+        }
         in_token = true;
         line_has_blank = false;
     }
 
     if quote.is_none() && in_token {
-        if !replace_mode || !token.is_empty() {
+        if !replace_mode || !token.is_empty() || truncated {
             line_tokens.push(token);
         }
     }

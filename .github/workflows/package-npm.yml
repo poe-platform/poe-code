@@ -58,7 +58,6 @@ jobs:
             format('packages/{0}/package.json', inputs.package)) }}
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-npm-dependencies/${{ inputs.package }}/
-      - uses: oven-sh/setup-bun@v2
       - name: Set the release version and published SafeFS dependency
         id: version
         if: inputs.publish
@@ -84,11 +83,14 @@ jobs:
           NODE
         env:
           RELEASE_VERSION: ${{ inputs.version }}
+      - uses: oven-sh/setup-bun@v2
+        if: "!inputs.publish || steps.version.outputs.publish == 'true'"
       - name: Select package and published dependencies
         run: node scripts/isolated-package.mjs prepare "$PACKAGE"
+        if: "!inputs.publish || steps.version.outputs.publish == 'true'"
       - name: Wait for the checked SafeFS artifact or an already-public release
         id: filesystem
-        if: inputs.publish && inputs.package == 'safe-bash'
+        if: steps.version.outputs.publish == 'true' && inputs.package == 'safe-bash'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ inputs.version }}
@@ -169,11 +171,14 @@ jobs:
           NODE
         env:
           SAFE_FS_TARBALL: ${{ steps.filesystem.outputs.tarball }}
+        if: "!inputs.publish || steps.version.outputs.publish == 'true'"
       - name: Use the published shared command runtime
-        if: inputs.package != 'safe-fs'
+        if: (!inputs.publish || steps.version.outputs.publish == 'true') &&
+          inputs.package != 'safe-fs'
         run: node scripts/isolated-package.mjs shared-runtime "$PACKAGE"
       - name: Install native filesystem headers
-        if: inputs.package == 'safe-fs'
+        if: (!inputs.publish || steps.version.outputs.publish == 'true') &&
+          inputs.package == 'safe-fs'
         run: |
           sudo apt-get update
           sudo apt-get install -y libfuse3-dev
@@ -181,6 +186,7 @@ jobs:
         run: node -e 'console.log("POE_CI_RUNTIME=" +
           JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch,image:process.env.ImageOS,imageVersion:process.env.ImageVersion,rust:require("node:child_process").execFileSync("rustc",["--version","--verbose"],{encoding:"utf8"})}))'
           >> "$GITHUB_ENV"
+        if: "!inputs.publish || steps.version.outputs.publish == 'true'"
       - name: Restore package task cache
         uses: actions/cache@v6.1.0
         with:
@@ -189,7 +195,8 @@ jobs:
             }}-node${{ steps.node.outputs.node-version }}-${{ github.sha }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-github-package-${{
             inputs.package }}-node${{ steps.node.outputs.node-version }}-
-        if: inputs.package != 'safe-fs'
+        if: (!inputs.publish || steps.version.outputs.publish == 'true') &&
+          inputs.package != 'safe-fs'
       - name: Build, lint, and test this package
         run: |-
           if [ "$PACKAGE" = safe-bash ]; then
@@ -204,6 +211,7 @@ jobs:
           else
             npx --no-install turbo run build lint test:unit --filter="./packages/$PACKAGE" --force=${{ inputs.package == 'safe-fs' }}
           fi
+        if: "!inputs.publish || steps.version.outputs.publish == 'true'"
       - name: Pack the public npm package
         if: steps.version.outputs.publish == 'true'
         run: |-
@@ -300,7 +308,7 @@ jobs:
           compression-level: 0
           retention-days: 7
       - name: Verify the matching public SafeFS release before publishing Bash
-        if: inputs.publish && inputs.package == 'safe-bash'
+        if: steps.version.outputs.publish == 'true' && inputs.package == 'safe-bash'
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |-

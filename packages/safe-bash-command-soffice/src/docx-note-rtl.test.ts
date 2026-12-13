@@ -118,24 +118,44 @@ it(`retains rejection and atomic output for enabled RTL (${route})`, async () =>
 
 for (const route of ["command", "file"] as const)
 for (const failure of ["input limit", "output limit", "storage", "cancel publication"] as const)
-it(`preserves disabled RTL source and existing output on ${failure} (${route})`, async () => {
-  const input = fixture("footnote", "hebrew"), original = input.slice(), previous = Uint8Array.of(1, 2, 3);
+for (const control of failure === "storage" ? [false, true] : [false])
+it(`preserves ${control ? "omitted" : "disabled"} RTL source and existing output on ${failure} (${route})`, async () => {
+  const input = fixture("footnote", "hebrew", control), original = input.slice(), previous = Uint8Array.of(1, 2, 3);
   const backing = createMemoryFuseFileSystem(), fs = createQuotaFuseFileSystem(backing, {maxBytes: failure === "storage" ? input.length + previous.length : 16 * 1024 * 1024, maxOpenFiles: 8});
   const controller = new AbortController(), cancelled = new Error("cancel note publication");
   try {
     await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
-    const publish = fs.publish!; let intercepted = false;
-    if (failure === "cancel publication") fs.publish = async (parent, name, chunks, options) => publish(parent, name, (async function* () {
-      for await (const bytes of chunks) {intercepted = true; controller.abort(cancelled); yield bytes;}
-    })(), options);
+    const publish = fs.publish!; let intercepted = false, publicationStarted = false, publicationError: unknown;
+    fs.publish = async (parent, name, chunks, options) => {
+      publicationStarted = true;
+      try {
+        return await publish(parent, name, failure === "cancel publication" ? (async function* () {
+          for await (const bytes of chunks) {intercepted = true; controller.abort(cancelled); yield bytes;}
+        })() : chunks, options);
+      } catch (error) {publicationError = error; throw error;}
+    };
     const limits = failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {};
     let diagnostic = "";
     const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {diagnostic += new TextDecoder().decode(bytes);}}};
     const operation = async () => route === "file" ? runSofficeFileCli(args, {filesystem: fs, signal: controller.signal, limits, ...io})
       : createSofficeCommand({limits}).execute({command: "soffice", cwd: "/", env: {}, fs, signal: controller.signal, ...createCommandArguments(args), stdin: toByteSource(""), ...io});
     if (failure === "storage") {
-      assert.equal((await operation()).exitCode, 1);
-      assert.ok(diagnostic.includes("quota"), diagnostic);
+      // Cache capacity determines whether quota is reached while preparing the
+      // PDF (conversion diagnostic) or publishing it (propagated filesystem error).
+      const result = await operation().catch(error => {
+        assert.equal(publicationStarted, true);
+        assert.equal(error, publicationError);
+        assert.ok(error instanceof Error && "code" in error);
+        assert.equal(error.code, "ENOSPC");
+      });
+      if (publicationStarted) {
+        assert.ok(publicationError);
+        assert.equal(result, undefined);
+        assert.equal(diagnostic, "");
+      } else {
+        assert.equal(result?.exitCode, 1);
+        assert.ok(diagnostic.includes("Filesystem quota exceeded"), diagnostic);
+      }
     } else await assert.rejects(operation,
     (error: unknown) => failure === "cancel publication" ? error === cancelled
       : error instanceof Error && error.message === `${failure === "input limit" ? "Input" : "Output"} byte limit exceeded`);

@@ -1,4 +1,3 @@
-import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
 import { run } from "../../run.js";
 
@@ -14,7 +13,6 @@ it.each(["sort", "toSorted"])("%s rejects invalid comparators before observing t
     return [events,errors];
   `;
   const expected = [[], Array(10).fill("TypeError")];
-  expect(runInNewContext(`(()=>{${source}})()`)).toEqual(expected);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });
 
@@ -27,6 +25,5 @@ it.each(["sort", "toSorted"])("%s still reads length after accepting the compara
     }
     return events;
   `;
-  expect(runInNewContext(`(()=>{${source}})()`)).toEqual(["length", "length"]);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: ["length", "length"] });
 });

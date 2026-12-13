@@ -83,3 +83,15 @@ it("ignores unresolved hAnsi themes only when unused", async () => {
 for (const failure of ["limit", "cancel"] as const) it(`preserves ASCII input and output on ${failure}`, async () => {
   await convert(document(paragraph("Plain ASCII 123")), "command", failure);
 });
+
+for (const route of ["command", "file", "async", "sync"] as const)
+it(`validates actually used inherited table font slots (${route})`, async () => {
+  for (const text of ["ASCII", "caf&#233;"]) {
+    const input = createStoredZipArchive({
+      "word/styles.xml": new TextEncoder().encode(`<w:styles ${namespace}><w:style w:type="table" w:styleId="T"><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/></w:rPr><w:tblStylePr w:type="firstRow"><w:rPr><w:rFonts w:hAnsi="Unused Missing Font"/></w:rPr></w:tblStylePr></w:style></w:styles>`),
+      "word/document.xml": new TextEncoder().encode(`<w:document ${namespace}><w:body><w:tbl><w:tblPr><w:tblStyle w:val="T"/><w:tblLook w:val="0620"/></w:tblPr><w:tr><w:tc><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>`)
+    });
+    const output = await convert(input, route, text === "ASCII" ? undefined : "font");
+    if (text === "ASCII") assert.ok(PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs.every(glyph => glyph.fontName === "LiberationSerif"));
+  }
+});

@@ -318,7 +318,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     const regionalUnderlineColors: (OfficeElement | undefined)[] = [];
     let wholeUnderlineColor: OfficeElement | undefined;
     let font: OfficeElement | undefined;
-    const regionalFonts: (OfficeElement | undefined)[] = [];
+    const regionalFonts: ((OfficeElement | undefined)[] | undefined)[] = [];
     const firstRowBorders: import("./odp-cell-borders.js").OdpCellBorders = {};
     let fill: OfficeElement | undefined, firstRowShading: OfficeElement | undefined, lastRowShading: OfficeElement | undefined, firstColumnShading: OfficeElement | undefined, lastColumnShading: OfficeElement | undefined;
     for (let visited = 0; style && styles; visited++) {
@@ -393,7 +393,13 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
           regionalUnderlines[region] ??= property;
           regionalUnderlineColors[region] ??= await underlineColor(property);
         }
-        if (region >= 0) regionalFonts[region] ??= await runProperty(styles, conditional, "rFonts");
+        if (region >= 0) {
+          const fonts = await runProperty(styles, conditional, "rFonts");
+          if (fonts) for (const [slot, name] of ["ascii", "hAnsi"].entries()) {
+            if (await styles.attribute(fonts, name) || await styles.attribute(fonts, name + "Theme"))
+              (regionalFonts[region] ??= [])[slot] ??= fonts;
+          }
+        }
         if (region >= 0) regionalBolds[region] ??= await toggleProperty(styles, conditional, "b");
         if (region >= 0) regionalDoubleStrikes[region] ??= await toggleProperty(styles, conditional, "dstrike");
         if (region >= 0) regionalShadows[region] ??= await toggleProperty(styles, conditional, "shadow");
@@ -487,7 +493,8 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     if (outline !== undefined) regionalOutlines[0] ??= outline;
     if (emboss !== undefined) regionalEmbosses[0] ??= emboss;
     if (wholeJustification !== undefined) justifications[0] ??= wholeJustification;
-    if (font !== undefined) regionalFonts[0] ??= font;
+    if (font !== undefined) for (let slot = 0; slot < 2; slot++) (regionalFonts[0] ??= [])[slot] ??= font;
+    const fontSlots = [0, 1].map(slot => regionalFonts.map(fonts => fonts?.[slot]));
     if (bold !== undefined) regionalBolds[0] ??= bold;
     if (color !== undefined) regionalColors[0] ??= color;
     if (underline !== undefined) regionalUnderlines[0] ??= underline;
@@ -573,7 +580,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
                 if (await styles.attribute(selectedColor, name)) themed = true;
               paint = BigInt(parseInt(docxRunColor(await value(styles, selectedColor, "val"), themed)!, 16) + 1);
             }
-            const selectedFont = docxTableParagraphProperty(regionalFonts, look, index, !!next.done, header, column, !!following.done);
+            const selectedFonts = fontSlots.map(regions => docxTableParagraphProperty(regions, look, index, !!next.done, header, column, !!following.done));
             const selectedUnderline = docxTableParagraphProperty(regionalUnderlines, look, index, !!next.done, header, column, !!following.done);
             let underlinePaint: bigint | undefined;
             if (selectedUnderline) {
@@ -606,9 +613,10 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
             const line = docxTableParagraphProperty(lines, look, index, !!next.done, header, column, !!following.done);
             const rule = docxTableParagraphProperty(lineRules, look, index, !!next.done, header, column, !!following.done);
             const resolvedLine = line !== undefined || rule !== undefined ? docxLineSpacing(line ?? "240", rule) : undefined;
-            if (emphasisKind !== undefined || selectedEmboss !== undefined || runBackground !== undefined || selectedHighlight || scale !== undefined || tracking !== undefined || selectedVerticalAlign || selectedDoubleStrike !== undefined || selectedShadow !== undefined || selectedStrike !== undefined || underlinePaint !== undefined || selectedFont || selectedCaps !== undefined || selectedSmallCaps !== undefined || selectedItalic !== undefined || halfPoints !== undefined || paint !== undefined || selectedBold !== undefined || firstLineIndent !== undefined || indentPosition !== undefined || hangingIndent !== undefined || rightIndent !== undefined || alignment !== undefined || before !== undefined || after !== undefined || resolvedLine) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p", "tbl"])) {
+            if (emphasisKind !== undefined || selectedEmboss !== undefined || runBackground !== undefined || selectedHighlight || scale !== undefined || tracking !== undefined || selectedVerticalAlign || selectedDoubleStrike !== undefined || selectedShadow !== undefined || selectedStrike !== undefined || underlinePaint !== undefined || selectedFonts.some(Boolean) || selectedCaps !== undefined || selectedSmallCaps !== undefined || selectedItalic !== undefined || halfPoints !== undefined || paint !== undefined || selectedBold !== undefined || firstLineIndent !== undefined || indentPosition !== undefined || hangingIndent !== undefined || rightIndent !== undefined || alignment !== undefined || before !== undefined || after !== undefined || resolvedLine) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p", "tbl"])) {
               if (await xml.name(paragraph.name) !== "p") continue;
-              if (selectedFont) await fonts.set(BigInt(paragraph.first), BigInt(selectedFont.first));
+              for (const [slot, font] of selectedFonts.entries())
+                if (font) await fonts.set(BigInt(paragraph.first * 2 + slot), BigInt(font.first));
               if (underlinePaint !== undefined) await underlines.set(BigInt(paragraph.name.start), underlinePaint);
               if (paint !== undefined) await colors.set(BigInt(paragraph.name.start), paint);
               if (selectedDoubleStrike !== undefined) await doubleStrikes.set(BigInt(paragraph.name.start), selectedDoubleStrike ? 2n : 1n);

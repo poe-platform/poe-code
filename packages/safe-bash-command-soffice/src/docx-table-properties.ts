@@ -98,7 +98,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const regionalUnderlineColors: (XmlElement | undefined)[] = [];
     let underlineColor: XmlElement | undefined;
     let font: XmlElement | undefined;
-    const regionalFonts: (XmlElement | undefined)[] = [];
+    const regionalFonts: ((XmlElement | undefined)[] | undefined)[] = [];
     const firstRowBorders: OdpCellBorders = {};
     let firstRowShading: XmlElement | undefined, lastRowShading: XmlElement | undefined, firstColumnShading: XmlElement | undefined, lastColumnShading: XmlElement | undefined, look = child(properties, "tblLook");
     const corners: (XmlElement | undefined)[] = [];
@@ -145,7 +145,13 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
           regionalUnderlines[region] ??= property;
           regionalUnderlineColors[region] ??= docxUnderlinePaint(property);
         }
-        if (region >= 0) regionalFonts[region] ??= child(child(conditional, "rPr"), "rFonts");
+        if (region >= 0) {
+          const fonts = child(child(conditional, "rPr"), "rFonts");
+          for (const [slot, name] of ["ascii", "hAnsi"].entries()) {
+            if (attribute(fonts, name) !== undefined || attribute(fonts, name + "Theme") !== undefined)
+              (regionalFonts[region] ??= [])[slot] ??= fonts;
+          }
+        }
         if (region >= 0) regionalBolds[region] ??= child(child(conditional, "rPr"), "b");
         if (region >= 0) regionalDoubleStrikes[region] ??= child(child(conditional, "rPr"), "dstrike");
         if (region >= 0) regionalHidden[region] ??= child(child(conditional, "rPr"), "vanish");
@@ -314,7 +320,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const spacings: (XmlElement | undefined)[][] = [];
     const highlights: (XmlElement | undefined)[][] = [];
     const underlines: (XmlElement | undefined)[][] = [];
-    if (font !== undefined) regionalFonts[0] ??= font;
+    if (font !== undefined) for (let slot = 0; slot < 2; slot++) (regionalFonts[0] ??= [])[slot] ??= font;
+    const fontSlots = [0, 1].map(slot => regionalFonts.map(fonts => fonts?.[slot]));
     const fonts: (XmlElement | undefined)[][] = [];
     const colors: (XmlElement | undefined)[][] = [], sizes: (string | undefined)[][] = [];
     const cellLeftMargins: (number | undefined)[][] = [];
@@ -356,7 +363,12 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       underlines.push(cells.map((_, column) => inheritDocxUnderline(
         docxTableParagraphProperty(regionalUnderlines, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1),
         docxTableParagraphProperty(regionalUnderlineColors, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1))));
-      fonts.push(cells.map((_, column) => docxTableParagraphProperty(regionalFonts, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
+      fonts.push(cells.map((_, column) => {
+        const selected = fontSlots.map(regions => docxTableParagraphProperty(regions, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1));
+        const element = selected[0] ?? selected[1];
+        // Preserve each slot's literal/theme pair instead of replacing rFonts.
+        return element && {...element, attributes: selected.flatMap((fonts, slot) => fonts?.attributes.filter(attribute => [slot === 0 ? "ascii" : "hAnsi", slot === 0 ? "asciiTheme" : "hAnsiTheme"].includes(attribute.localName)) ?? [])};
+      }));
       sizes.push(cells.map((_, column) => docxTableParagraphProperty(regionalSizes, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       colors.push(cells.map((_, column) => docxTableParagraphProperty(regionalColors, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       bolds.push(cells.map((_, column) => {

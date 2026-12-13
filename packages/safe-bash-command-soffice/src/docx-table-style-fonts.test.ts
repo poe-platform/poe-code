@@ -92,6 +92,30 @@ it(`resolves per-style document-default fonts (${route})`, async () => {
   }
 });
 
+// Exact inputs and compact glyph metrics from LibreOffice WASM 24.8.8.0,
+// converter 2.7.2. The hAnsi-only cases retain the whole-table ASCII slot.
+for (const route of ["command", "file", "async", "sync"] as const)
+it(`inherits table ASCII slots independently of conditional hAnsi (${route})`, async () => {
+  const expected = JSON.parse(await readFile(new URL("./fixtures/docx-table-font-slots/expected.json", import.meta.url), "utf8")) as Record<string, [string, string, number, number, number][]>;
+  for (const [name, reference] of Object.entries(expected)) {
+    if ((route === "file" || route === "async") && name !== "firstRow-hansi-only" && name !== "firstRow-ascii-only") continue;
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-font-slots/${name}.docx`, import.meta.url)));
+    const pdf = await convert(input, route);
+    assert.equal(pdf.pageCount, 1);
+    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    assert.equal(glyphs.length, reference.length);
+    glyphs.forEach((glyph, index) => {
+      const [text, family, size, x, y] = reference[index]!;
+      assert.equal(glyph.unicode, text, name);
+      assert.equal(glyph.fontName, family.split("+").at(-1), `${name}: glyph ${index}`);
+      assert.equal(glyph.fontSize, size);
+      assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
+      assert.ok(Math.abs(glyph.matrix[4] - x) <= 0.2, `${name}: glyph ${index} x`);
+      assert.ok(Math.abs(glyph.baselineY - y) <= 0.2, `${name}: glyph ${index} baseline`);
+    });
+  }
+});
+
 const font = (name: string) => `<w:rFonts w:ascii="${name}" w:hAnsi="${name}"/>`;
 const conditional = (name: string) => `<w:tblStylePr w:type="firstRow"><w:rPr>${font(name)}</w:rPr></w:tblStylePr>`;
 function authored({base = `<w:rPr>${font("Courier New")}</w:rPr>`, derived = "", look = 'w:val="0620"', paragraph = "", run = "", definitions = "", text = "Target", theme = "", columns = 1, secondTable = false} = {}) {
@@ -117,6 +141,8 @@ for (const route of ["command", "sync"] as const) {
     ["whole reset", {derived: `<w:rPr>${font("Arial")}</w:rPr>`}, ["LiberationSans", "LiberationSans", "LiberationSans"]],
     ["direct reset", {run: font("Arial")}, ["LiberationSans", "LiberationSans", "LiberationSans"]],
     ["hAnsi only", {derived: '<w:rPr><w:rFonts w:hAnsi="Courier New"/></w:rPr>'}, ["LiberationMono", "LiberationMono", "LiberationMono"]],
+    ["conditional slot from parent", {base: conditional("Times New Roman"), derived: '<w:tblStylePr w:type="firstRow"><w:rPr><w:rFonts w:hAnsi="Courier New"/></w:rPr></w:tblStylePr>'}, ["LiberationSerif", "LiberationSans", "LiberationSans"]],
+    ["unused conditional hAnsi theme", {derived: `<w:rPr>${font("Times New Roman")}</w:rPr><w:tblStylePr w:type="firstRow"><w:rPr><w:rFonts w:hAnsiTheme="unresolved"/></w:rPr></w:tblStylePr>`}, ["LiberationSerif", "LiberationSerif", "LiberationSerif"]],
     ["default paragraph precedence", {definitions: `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr>${font("Arial")}</w:rPr></w:style>`}, ["LiberationSans", "LiberationSans", "LiberationSans"]],
     ["character over paragraph", {paragraph: '<w:pStyle w:val="P"/>', run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="paragraph" w:styleId="P"><w:rPr>${font("Times New Roman")}</w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:rPr>${font("Arial")}</w:rPr></w:style>`}, ["LiberationSans", "LiberationSans", "LiberationSans"]],
     ["paragraph precedence", {paragraph: '<w:pStyle w:val="P"/>', definitions: `<w:style w:type="paragraph" w:styleId="PB"><w:rPr>${font("Times New Roman")}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="P"><w:basedOn w:val="PB"/></w:style>`}, ["LiberationSerif", "LiberationSerif", "LiberationSerif"]],
@@ -156,6 +182,7 @@ for (const [label, options, selected] of [
   ["corner before row and column", {base: regionFont("lastRow") + regionFont("lastCol") + regionFont("seCell", "Arial"), look: 'w:val="0740"'}, [1,3,4]],
   ["row before column", {base: regionFont("lastRow", "Arial") + regionFont("lastCol"), look: 'w:val="0740"'}, [1,3]],
   ["vertical before horizontal band", {base: regionFont("band1Vert") + regionFont("band1Horz", "Arial"), look: 'w:val="0000"'}, [0,2,4]],
+  ["ASCII column survives row hAnsi", {base: regionFont("lastCol"), derived: '<w:tblStylePr w:type="firstRow"><w:rPr><w:rFonts w:hAnsi="Times New Roman"/></w:rPr></w:tblStylePr>', look: 'w:val="0720"'}, [1,3,5]],
   ["regional direct reset", {base: regionFont("lastCol"), look: 'w:val="0700"', run: font("Arial")}, []],
   ["regional paragraph reset", {base: regionFont("lastCol"), look: 'w:val="0700"', paragraph: '<w:pStyle w:val="P"/>', definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style>'}, []],
   ["regional character reset", {base: regionFont("lastCol"), look: 'w:val="0700"', run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style>'}, []],
@@ -177,7 +204,7 @@ it(`resolves ${label} per cell (${route})`, async () => {
 for (const route of ["command", "file"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps table-style fonts bounded and atomic on ${failure} (${route})`, async t => {
-  const input = authored({base: regionFont("lastCol"), look: 'w:val="0700"', columns: 2});
+  const input = new Uint8Array(await readFile(new URL("./fixtures/docx-table-font-slots/firstCol-hansi-only.docx", import.meta.url)));
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = new TextEncoder().encode("existing PDF");
   let painted = false, written = 0, largestRead = 0, largestWrite = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
@@ -187,7 +214,7 @@ it(`keeps table-style fonts bounded and atomic on ${failure} (${route})`, async 
   t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
     largestWrite = Math.max(largestWrite, bytes.length);
     written += bytes.length;
-    if (written > 2048) {
+    if (written > input.byteLength + 2048) {
       await this.prepare();
       painted = true;
       if (failure === "cancellation") controller.abort();

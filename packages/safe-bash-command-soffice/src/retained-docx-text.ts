@@ -1180,6 +1180,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   }
                   const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
                   view.setFloat64(0, length); view.setFloat64(8, span.size); view.setFloat64(16, Number(Boolean(properties & 2n))); view.setFloat64(24, Number(Boolean(properties & 4n))); view.setFloat64(72, halfPoints / 2); bytes[89] = family; bytes[87] = Number((properties >> 48n) & 3n); bytes[86] = await noteRuns?.doubleStrikes.get(BigInt(element.name.start)) ? 2 : Number(Boolean(properties & (1n << 42n)));
+                  bytes[86]! |= Number(Boolean(properties & 65536n)) << 7;
                   bytes[90] = Number(Boolean(properties & 16n) && !(properties & 1n));
                   if (bytes[90] && turkishCase) bytes[88]! |= 128;
                   bytes[119] = Number(Boolean(properties & (1n << 63n)));
@@ -1280,7 +1281,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const sectionEnd = placement === "sectEnd";
             const key = await literal(`${sectionEnd ? sectionIndex : "document"}:${sectionEnd ? sectionEndnoteCount++ : endnoteCount++}`), source = (await noteStyles.get(await literal(id)))!;
             const shifted = new RetainedSpans(storage, signal), label = new Uint8Array(120), labelView = new DataView(label.buffer);
-            labelView.setFloat64(0, markerOffset); labelView.setFloat64(8, markerSpan.size); labelView.setFloat64(16, Number(labelBold)); labelView.setFloat64(24, Number(labelItalic)); labelView.setFloat64(72, labelSize); label[89] = labelFamily; label[86] = labelStrike === "double" ? 2 : Number(labelStrike);
+            labelView.setFloat64(0, markerOffset); labelView.setFloat64(8, markerSpan.size); labelView.setFloat64(16, Number(labelBold)); labelView.setFloat64(24, Number(labelItalic)); labelView.setFloat64(72, labelSize); label[89] = labelFamily; label[86] = (labelStrike === "double" ? 2 : Number(labelStrike)) | Number(Boolean(labelRun & 65536n)) << 7;
             if (labelHighlight) { label[88] = 2; labelView.setUint32(48, parseInt(labelHighlight, 16)); }
             if (labelColor) label.set(encoder.encode(labelColor), 80);
             await shifted.add({position: await storage.append(label), size: label.length});
@@ -1305,7 +1306,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             lines.setIndent({left: indentView.getFloat64(8), firstLine: indentView.getFloat64(16), right: indentView.getFloat64(24)});
             const alignment = indentView.getFloat64(0);
             lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : "left";
-            lines.addParagraphText(marker, {color: labelColor, highlight: labelHighlight, bold: labelBold, italic: labelItalic, strike: labelStrike, fontFamily: docxFontFamilies[labelFamily - 1], ...(labelSize ? {size: labelSize} : {})});
+            lines.addParagraphText(marker, {autoKerning: Boolean(labelRun & 65536n), color: labelColor, highlight: labelHighlight, bold: labelBold, italic: labelItalic, strike: labelStrike, fontFamily: docxFontFamilies[labelFamily - 1], ...(labelSize ? {size: labelSize} : {})});
             const styles = (await noteStyles.get(key))!;
             let cursor = 0, paragraph = 0, firstLine = 0;
             const finishParagraph = async () => {
@@ -1329,8 +1330,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               firstLine = lines.lines.length;
               if (footnoteHeight(segmentNotes) > documentBlocks.pageSize.height) throw new Error("DOCX footnotes do not fit on page");
             };
-            const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0, underline = 0, bold = false, italic = false, color?: string, strike: boolean | "double" = false, highlight?: string, baselineRise = 0, escapementSize?: number, position?: number, characterSpacing = 0, horizontalScale?: number, outline = false, emphasis = 0, shadow = false, emboss = false, imprint = false, smallCaps = false, border?: import("./docx-run-border.js").DocxRunBorder, turkishCase = false, complex?: Pick<DocxStoryStyle, "sizeCs" | "fontFamilyCs" | "boldCs" | "italicCs">) => {
-              const decoder = new TextDecoder(), style = {...complex, smallCaps, turkishCase, border, imprint, emboss, shadow, emphasis, outline, horizontalScale, characterSpacing, position, escapementSize, ...(escapementSize === undefined ? {} : {layoutSize: docxScript(escapementSize, "superscript", bold, italic, fontFamily).layoutSize}), baselineRise: position === undefined ? baselineRise : docxPosition(position, fontSize || 11, bold, italic, fontFamily).baselineRise, bold, italic, strike, fontFamily, underline, underlineTab: !!underline, color, highlight, ...(fontSize ? {size: fontSize} : {})};
+            const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0, underline = 0, bold = false, italic = false, color?: string, strike: boolean | "double" = false, highlight?: string, baselineRise = 0, escapementSize?: number, position?: number, characterSpacing = 0, horizontalScale?: number, outline = false, emphasis = 0, shadow = false, emboss = false, imprint = false, smallCaps = false, border?: import("./docx-run-border.js").DocxRunBorder, turkishCase = false, complex?: Pick<DocxStoryStyle, "sizeCs" | "fontFamilyCs" | "boldCs" | "italicCs">, autoKerning = false) => {
+              const decoder = new TextDecoder(), style = {...complex, autoKerning, smallCaps, turkishCase, border, imprint, emboss, shadow, emphasis, outline, horizontalScale, characterSpacing, position, escapementSize, ...(escapementSize === undefined ? {} : {layoutSize: docxScript(escapementSize, "superscript", bold, italic, fontFamily).layoutSize}), baselineRise: position === undefined ? baselineRise : docxPosition(position, fontSize || 11, bold, italic, fontFamily).baselineRise, bold, italic, strike, fontFamily, underline, underlineTab: !!underline, color, highlight, ...(fontSize ? {size: fontSize} : {})};
               for await (const bytes of read({position: note.position + start, size})) {
                 const parts = decoder.decode(bytes, {stream: true}).split("\x1e");
                 for (const [index, part] of parts.entries()) {
@@ -1346,7 +1347,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const start = view.getFloat64(0), size = view.getFloat64(8);
               const payload = bytes[118]! & 2 ? JSON.parse(new TextDecoder().decode(await storage.read(view.getFloat64(48), view.getFloat64(56)))) : undefined;
               await add(cursor, start - cursor);
-              await add(start, size, docxFontFamilies[bytes[89]! - 1], view.getFloat64(72), bytes[87]!, Boolean(view.getFloat64(16)), Boolean(view.getFloat64(24)), bytes[80] ? new TextDecoder().decode(bytes.subarray(80, 86)) : undefined, bytes[86] === 2 ? "double" : Boolean(bytes[86]), payload?.shading ?? ((bytes[88]! & 3) === 2 ? view.getUint32(48).toString(16).padStart(6, "0") : undefined), view.getFloat64(64), bytes[88]! & 4 ? view.getFloat64(104) : undefined, bytes[88]! & 64 ? view.getFloat64(64) : undefined, view.getInt32(112), view.getUint16(116) || undefined, Boolean(bytes[118]! & 1), bytes[118]! >> 4, Boolean(bytes[118]! & 4), Boolean(bytes[119]), Boolean(bytes[118]! & 8), Boolean(bytes[90]! & 1), payload?.border, Boolean(bytes[88]! & 128), payload);
+              await add(start, size, docxFontFamilies[bytes[89]! - 1], view.getFloat64(72), bytes[87]!, Boolean(view.getFloat64(16)), Boolean(view.getFloat64(24)), bytes[80] ? new TextDecoder().decode(bytes.subarray(80, 86)) : undefined, (bytes[86]! & 127) === 2 ? "double" : Boolean(bytes[86]! & 127), payload?.shading ?? ((bytes[88]! & 3) === 2 ? view.getUint32(48).toString(16).padStart(6, "0") : undefined), view.getFloat64(64), bytes[88]! & 4 ? view.getFloat64(104) : undefined, bytes[88]! & 64 ? view.getFloat64(64) : undefined, view.getInt32(112), view.getUint16(116) || undefined, Boolean(bytes[118]! & 1), bytes[118]! >> 4, Boolean(bytes[118]! & 4), Boolean(bytes[119]), Boolean(bytes[118]! & 8), Boolean(bytes[90]! & 1), payload?.border, Boolean(bytes[88]! & 128), payload, Boolean(bytes[86]! & 128));
               cursor = start + size;
             }
             await add(cursor, note.size - cursor);

@@ -1,3 +1,4 @@
+import {continuesRunKerning, fontPairKerning} from "./pptx-kerning.js";
 import { docxCircleFont } from "./docx-circle-font.js";
 import {docxMathRise, docxMathSize} from "./docx-math.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
@@ -259,6 +260,15 @@ export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "ma
         shift += gap;
       }
       x += shift;
+      // The final pair belongs to this run even when the following run resets
+      // kerning. Include it in both wrapping advances and the painted line.
+      const next = selected[stop], last = glyphs.at(-1);
+      if (last && stop < end && !(level % 2) && embedding.levels[stop] === level
+          && next?.font === font && !"\t\r\n".includes(text[stop]!)
+          && continuesRunKerning(style, next.style)) {
+        const adjustment = fontPairKerning(engine, Array.from(last.unicode).at(-1)!, String.fromCodePoint(text.codePointAt(stop)!)) * engine.unitsPerEm * widthScale;
+        last.advance += adjustment; x += adjustment;
+      }
       let box: DocxShapedBorder | undefined;
       const border = style?.border;
       if (border && !border.style && glyphs.length) {

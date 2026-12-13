@@ -134,7 +134,24 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
           name: entry.name,
           async *contents() {
             try {
-              yield* entry.chunks;
+              // Copy borrowed encoder fragments before advancing the encoder.
+              // One fixed window also bounds read-ahead while publication waits.
+              const buffer = new Uint8Array(65536);
+              let used = 0;
+              for await (const bytes of entry.chunks) {
+                signal.throwIfAborted();
+                for (let offset = 0; offset < bytes.length;) {
+                  const count = Math.min(buffer.length - used, bytes.length - offset);
+                  buffer.set(bytes.subarray(offset, offset + count), used);
+                  used += count; offset += count;
+                  if (used === buffer.length) {
+                    yield buffer;
+                    signal.throwIfAborted();
+                    used = 0;
+                  }
+                }
+              }
+              if (used) yield buffer.subarray(0, used);
               await producer.return(undefined);
               await report();
             } catch (error) { producerFailed = true; throw error; }

@@ -1,3 +1,4 @@
+import { docxRotationAdvance, docxRotationMetrics } from "./docx-character-rotation.js";
 import { isComplexScript } from "./docx-bidi.js";
 import { isDocxSimpleScript } from "./docx-pdf-font.js";
 import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
@@ -42,6 +43,11 @@ export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], sp
     let ascent = line.fontAscent ?? 0, descent = line.fontDescent ?? 0;
     // Tab spans only paint decoration; they do not change the note line box.
     for (const run of line.runs) if ("text" in run && run.tabWidth === undefined) {
+      if (run.rotation) {
+        const metrics = docxRotationMetrics(docxRotationAdvance(run.text, run), run);
+        ascent = Math.max(ascent, metrics.ascent); descent = Math.max(descent, metrics.descent);
+        continue;
+      }
       // Only the taller Noto fallback enlarges the authored note line.
       let fallback;
       for (const char of run.text) if (char.codePointAt(0)! > 0x3000 && (fallback = docxCircleFont(char.codePointAt(0)!))) break;

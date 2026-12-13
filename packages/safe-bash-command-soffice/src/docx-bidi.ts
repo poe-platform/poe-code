@@ -1,3 +1,4 @@
+import { docxRotationMetrics } from "./docx-character-rotation.js";
 import {continuesRunKerning, fontPairKerning} from "./pptx-kerning.js";
 import { docxCircleFont } from "./docx-circle-font.js";
 import {docxMathRise, docxMathSize} from "./docx-math.js";
@@ -22,7 +23,7 @@ const isLatinMark = (cp: number) => cp >= 0x300 && cp <= 0x304 || cp >= 0x306 &&
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
 export interface DocxShapedGlyph<T = Style> {
   font: ParsedTrueTypeFont; id: number; unicode: string; x: number; y: number; advance: number; size: number;
-  style: T | undefined; skew: number; index: number; actualText?: string; baselineRise?: number; citationSize?: number; combineMetrics?: {ascent: number; descent: number};
+  style: T | undefined; skew: number; index: number; actualText?: string; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
 }
 
 export interface DocxShapedBorder {
@@ -68,7 +69,7 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "combine" | "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
+export function docxBidiText<T extends Pick<Style, "rotation" | "combine" | "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
   // Buffered body output also uses this shaper for authored pair kerning.
   let needed = direction === "rtl" || styles.some(style => style.autoKerning || style.combine);
   for (const char of text) if (char.codePointAt(0)! > 0x3000 && docxCircleFont(char.codePointAt(0)!) || isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
@@ -77,7 +78,7 @@ export function docxBidiText<T extends Pick<Style, "combine" | "color" | "autoKe
   if (styles.length > 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
   const byteOffsets: number[] = [], indices = new Map<number, number>();
   let rendered = "";
-  const selected: {font?: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number; complexScript: boolean; attached?: boolean; baselineRise?: number; citationSize?: number; combineMetrics?: {ascent: number; descent: number}}[] = [];
+  const selected: {font?: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number; complexScript: boolean; attached?: boolean; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number}}[] = [];
   let byte = 0, styleIndex = 0;
   let previousHebrew = false, previousStyle: T | undefined;
   for (let i = 0; i < text.length;) {
@@ -108,7 +109,7 @@ export function docxBidiText<T extends Pick<Style, "combine" | "color" | "autoKe
     // needs its base's shaping context and reduced small-caps size.
     const attached = isLatinMark(cp) && previous &&
       (["bold", "italic", "fontFamily", "size", "smallCaps", "turkishCase", "verticalAlign",
-        "combine", "horizontalScale", "characterSpacing", "autoKerning"] as const).every(key => previous.style?.[key] === style?.[key])
+        "rotation", "combine", "horizontalScale", "characterSpacing", "autoKerning"] as const).every(key => previous.style?.[key] === style?.[key])
       && sameRunBorder(previous.style?.border, style?.border) ? previous : undefined;
     const simple = attached?.font ?? (isLatinMark(cp) ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : complex && char === " " && style?.fontFamilyCs === "Noto Sans" ? docxEmbeddedFont("Regular", "Noto Sans") : complex || control(cp) ? docxEmbeddedFont(hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily) : docxPdfFont(display, bold, italic, style?.fontFamily));
     const font = typeof simple !== "string" ? simple : simple === "standard"
@@ -295,6 +296,17 @@ export function docxBidiText<T extends Pick<Style, "combine" | "color" | "autoKe
         const adjustment = fontPairKerning(engine, Array.from(last.unicode).at(-1)!, String.fromCodePoint(text.codePointAt(stop)!)) * engine.unitsPerEm * widthScale;
         last.advance += adjustment; x += adjustment;
       }
+      if (style?.rotation && glyphs.length) {
+        const metrics = docxRotationMetrics(x, {...style, size});
+        const rotation = direction === "rtl" ? -1 : 1;
+        for (const glyph of glyphs) {
+          const along = glyph.x, above = glyph.y;
+          glyph.rotation = rotation; glyph.rotationMetrics = metrics;
+          glyph.x = rotation === 1 ? metrics.fontAscent - above : metrics.width - metrics.fontAscent + above;
+          glyph.y = rotation === 1 ? along - metrics.descent : metrics.ascent - along;
+        }
+        x = metrics.width;
+      }
       let box: DocxShapedBorder | undefined;
       const border = style?.border;
       if (border && !border.style && glyphs.length) {
@@ -396,7 +408,8 @@ export function docxBidiText<T extends Pick<Style, "combine" | "color" | "autoKe
       mathAscent = Math.max(mathAscent, textAscent);
       mathDescent = Math.max(mathDescent, textDescent);
     }
-    if (glyph?.style?.combine) { widths.set(byteOffsets[run.first]!, run.width); continue; }
+    if (glyph?.rotationMetrics) for (let index = run.first; index < run.end; index++) selected[index]!.rotationMetrics = glyph.rotationMetrics;
+    if (glyph?.style?.combine || glyph?.style?.rotation) { widths.set(byteOffsets[run.first]!, run.width); continue; }
     for (const glyph of run.glyphs) widths.set(byteOffsets[glyph.index]!, (widths.get(byteOffsets[glyph.index]!) ?? 0) + glyph.advance);
   }
   return {

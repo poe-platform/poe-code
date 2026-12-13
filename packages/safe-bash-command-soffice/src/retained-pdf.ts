@@ -1,3 +1,4 @@
+import { docxRotationAdvance, docxRotationMetrics } from "./docx-character-rotation.js";
 import { docxFitWidth } from "./docx-pdf-font.js";
 import { docxFitSpacing } from "./docx-run-size.js";
 import { packRunBorder, unpackRunBorder, sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
@@ -133,6 +134,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
         if (!("text" in run)) continue;
         const style: DocxStoryStyle = run, scale = (style.horizontalScale ?? 100) / 100, size = style.size ?? 11, baseline = baselines[index]! + (style.baselineRise ?? 0);
+        const rotation = style.rotation ? docxRotationMetrics(docxRotationAdvance(run.text, style), style) : undefined;
+        if (rotation) await pdf.append(`q\n0 1 -1 0 ${left + run.x + rotation.fontAscent + baseline} ${baseline - rotation.descent - left - run.x} cm\n`);
         const spacing = docxCharacterSpacing(style.characterSpacing, size);
         const trackingWidth = spacing * Math.max(0, [...run.text].length - (spacing < 0 ? 1 : 0));
         if (style.highlight) {
@@ -168,10 +171,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         // PDF character spacing uses text space; keep authored tracking in page points.
         if (spacing) await pdf.append(`${spacing / scale} Tc\n`);
         let advance = 0;
-        for (const value of style.layoutSize === undefined ? [run.text] : run.text) {
+        for (const value of style.layoutSize === undefined && !rotation ? [run.text] : run.text) {
           const painted = await pdf.text(value, !!style.bold, size, style.italic, style.fontFamily);
-          const width = style.layoutSize === undefined ? painted : docxRunWidth(value, style.layoutSize, !!style.bold, !!style.italic, style.fontFamily);
-          if (style.layoutSize !== undefined) await pdf.append(`[${formatPdfNumber((painted - width) * 1000 / size)}] TJ\n`);
+          const width = rotation ? docxRotationAdvance(value, {...style, horizontalScale: 100, characterSpacing: 0}) : style.layoutSize === undefined ? painted : docxRunWidth(value, style.layoutSize, !!style.bold, !!style.italic, style.fontFamily);
+          if (rotation || style.layoutSize !== undefined) await pdf.append(`[${formatPdfNumber((painted - width) * 1000 / size)}] TJ\n`);
           advance += width * scale;
         }
         advance += trackingWidth;
@@ -223,7 +226,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + run.x} ${y} m ${left + run.x + advance} ${y} l S\n`);
           }
         }
-        await pdf.append("Q\n");
+        await pdf.append(rotation ? "Q\nQ\n" : "Q\n");
       }
     }
     pageNotes = [];
@@ -975,13 +978,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const alignment = await text.alignment?.(snapshot, block), unitScale = bodyFit || alignment ? 1_000_000 : 1000;
     const tabStops = await text.tabStops?.(snapshot, block, contentWidth) ?? [];
     const tabLayout = !!tabStops.length || text.defaultTabStop !== undefined;
+    const rotations = new IntegerTable(storage);
     let hasInlineImages = false, hasEscapement = false, hasRunBorders = false;
     let sized = !!frame || !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
     if (text.styles) for await (const style of text.styles(snapshot, block)) {
+      if (style.rotation) {
+        const decoder = new TextDecoder(); let advance = 0;
+        for await (const bytes of text.streamBlock(snapshot, block, {start: style.start, length: style.length})) {
+          signal.throwIfAborted(); advance += docxRotationAdvance(decoder.decode(bytes, {stream: true}), style);
+        }
+        advance += docxRotationAdvance(decoder.decode(), style);
+        await rotations.set(BigInt(style.start), BigInt(Math.round(advance * 1_000_000)));
+      }
       hasRunBorders ||= !!style.border;
       hasInlineImages ||= !!style.image;
       hasEscapement ||= style.escapementSize !== undefined;
-      if (style.border || style.emphasis || style.horizontalScale || style.characterSpacing || style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) sized = true;
+      if (style.rotation || style.border || style.emphasis || style.horizontalScale || style.characterSpacing || style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) sized = true;
     }
     if (!sized && text.defaultTabStop !== undefined) for await (const bytes of text.streamBlock(snapshot, block)) {
       signal.throwIfAborted();
@@ -1096,6 +1108,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const bytes = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
         while (measurementStyle && !measurementStyle.done && measurementStyle.value.start + measurementStyle.value.length <= position) measurementStyle = await measurementStyles!.next();
         const active = measurementStyle && !measurementStyle.done && measurementStyle.value.start <= position ? measurementStyle.value : undefined;
+        const rotation = active?.rotation ? docxRotationMetrics(Number(await rotations.get(BigInt(active.start))) / 1_000_000, active) : undefined;
         const measuredBorder = bidi ? undefined : active?.border;
         hasPageFields ||= !!active?.pageField;
         // Writer TXT fallback glyphs keep the authored Courier line metrics.
@@ -1131,7 +1144,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         previousStyle = active;
         previousPaintSize = paintSize; previousFitSize = fitSize;
         previousCharacter = character === "\n" || character === "\t" ? "" : display;
-        if (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && !active?.preserveSpace && (!active?.combine || character === "\n" || character === "\t")) {
+        if (!rotation && (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && !active?.preserveSpace && (!active?.combine || character === "\n" || character === "\t"))) {
           if (tabNumber && wordDecimal === undefined) wordDecimal = wordUnits;
           await finishWord();
           if (character === "\t" && tabLayout) {
@@ -1173,7 +1186,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const math = active?.start === position ? active.math : undefined;
           const image = active?.start === position ? active.image : undefined;
           if (image && wordBytes) { await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position; }
-          let units = image ? Math.ceil((image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0)) * unitScale) : bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? (measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
+          let units = rotation ? (position === active!.start ? rotation.width * unitScale : 0) : image ? Math.ceil((image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0)) * unitScale) : bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? (measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
           if (!bodyFit && (frame || !active?.verticalAlign)) units = Math.ceil(units);
           if (!afterSpace) units += kernUnits;
           if (math && units > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
@@ -1191,7 +1204,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const borderClearance = active?.border ? active.border.width + active.border.space : 0;
           // Impress paints list labels against the body line without enlarging it.
           if (!active?.presentationMarker) {
-            if (bidiFont?.combineMetrics) {
+            if (bidiFont?.rotationMetrics) {
+              ascent = Math.max(ascent, bidiFont.rotationMetrics.ascent + ascentOffset);
+              descent = Math.max(descent, bidiFont.rotationMetrics.descent);
+              natural = Math.max(natural, bidiFont.rotationMetrics.ascent + bidiFont.rotationMetrics.descent);
+            } else if (rotation) {
+              ascent = Math.max(ascent, rotation.ascent + ascentOffset);
+              descent = Math.max(descent, rotation.descent);
+              natural = Math.max(natural, rotation.ascent + rotation.descent);
+            } else if (bidiFont?.combineMetrics) {
               ascent = Math.max(ascent, bidiFont.combineMetrics.ascent + ascentOffset);
               descent = Math.max(descent, bidiFont.combineMetrics.descent);
               natural = Math.max(natural, bidiFont.combineMetrics.ascent + bidiFont.combineMetrics.descent);
@@ -1758,6 +1779,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await emitBookmarks(offset);
             await emitComments(offset);
             const end = Math.min(limit, bookmark && !bookmark.done ? bookmark.value.offset : limit, comment && !comment.done ? comment.value.offset : limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
+            const rotation = active?.rotation ? docxRotationMetrics(Number(await rotations.get(BigInt(active.start))) / 1_000_000, active) : undefined;
+            const rotationOrigin = rotation ? x : undefined;
+            if (rotation) {
+              await pdf.append(`ET\nq\n0 1 -1 0 ${x + rotation.fontAscent + y} ${y - rotation.descent - x} cm\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+            }
             const color = active?.color;
             const nextPaint = color ? [0, 2, 4].map(start => Number.parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
             if (paint !== nextPaint) { await pdf.append(`${nextPaint} rg\n`); paint = nextPaint; }
@@ -1899,7 +1925,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   await pdf.emboss(docxEmbossPaths(value, x, y + rise, fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, scale, undefined, active.imprint ? -0.3 : 0.3), paint);
                   await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n${paint === "0 0 0" ? "1 1 1" : paint} rg\n`);
                 }
-                return pdf.text(value, active?.bold ?? heading, fontSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize * fontSize / paintSize : undefined);
+                const painted = await pdf.text(value, active?.bold ?? heading, fontSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize * fontSize / paintSize : undefined);
+                return rotation ? docxRotationAdvance(value, {...active, size: fontSize, horizontalScale: 100, characterSpacing: 0}) : painted;
               };
               let firstCharacter = true;
               const draw = async (value: string) => {
@@ -1926,7 +1953,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       && (manualBreak || x + width + docxRunWidth(" ", part.size, active.bold ?? heading, !!active.italic, active.fontFamily) * scale > columnLeft() + lineIndent(firstLine) + lineWidth(firstLine))) width -= tracking;
                     await highlight(width, active, part.size, rise);
                   }
-                  if (active && (active.emphasis || tracking || active.autoKerning || kernEnabled)) {
+                  if (active && (rotation || active.emphasis || tracking || active.autoKerning || kernEnabled)) {
                     let run = "";
                     for (const character of part.text) {
                       const previousStyle = firstCharacter ? previousPaintedStyle : active;
@@ -1963,7 +1990,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                         }
                       }
                       run += character; paintedCharacter = character; paintedSize = part.size;
-                      if (tracking > 0 || active.emphasis) {
+                      if (rotation || tracking > 0 || active.emphasis) {
                         x += (await paintText(run, part.size)) * scale + Math.max(0, tracking);
                         await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`); run = "";
                       }
@@ -2020,6 +2047,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (active?.markerAdvance && end === active.start + active.length) {
               x += active.markerAdvance;
               await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+            }
+            if (rotation && rotationOrigin !== undefined) {
+              await finishPatternUnderline();
+              x = rotationOrigin + rotation.width;
+              await pdf.append(`ET\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+              paintedCharacter = ""; paintedStyle = undefined;
             }
             if (link) link.right = x;
             offset = end;

@@ -1,3 +1,4 @@
+import { docxRotationAdvance, docxRotationMetrics, sameRotatedRun } from "./docx-character-rotation.js";
 import {docxBidiText} from "./docx-bidi.js";
 import {DocxCellLines} from "./docx-cell-lines.js";
 import {shapeDocxStory, type DocxStoryShapedLine} from "./docx-story-bidi.js";
@@ -23,7 +24,7 @@ import { docxEmphasisMetrics, docxFontDescent, docxFontHeight, docxParagraphAsce
 import { docxTabLeader, nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
 import { PdfError } from "@poe-code/pdf-ast";
 
-export interface DocxStoryStyle { noteLabel?: boolean; fontFamilyCs?: string | undefined; sizeCs?: number | undefined; boldCs?: boolean | undefined; italicCs?: boolean | undefined; turkishCase?: boolean; caps?: boolean; smallCaps?: boolean; border?: DocxRunBorder | undefined; emphasis?: number | undefined; imprint?: boolean; emboss?: boolean; shadow?: boolean; outline?: boolean; combine?: boolean | undefined; horizontalScale?: number | undefined; characterSpacing?: number | undefined; position?: number | undefined; escapementSize?: number | undefined; spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; layoutSize?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; underlineColor?: string | undefined; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
+export interface DocxStoryStyle { rotation?: boolean | undefined; noteLabel?: boolean; fontFamilyCs?: string | undefined; sizeCs?: number | undefined; boldCs?: boolean | undefined; italicCs?: boolean | undefined; turkishCase?: boolean; caps?: boolean; smallCaps?: boolean; border?: DocxRunBorder | undefined; emphasis?: number | undefined; imprint?: boolean; emboss?: boolean; shadow?: boolean; outline?: boolean; combine?: boolean | undefined; horizontalScale?: number | undefined; characterSpacing?: number | undefined; position?: number | undefined; escapementSize?: number | undefined; spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; layoutSize?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; underlineColor?: string | undefined; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
 
 export type StoryBidiStyle = Omit<DocxStoryStyle, "underline" | "bold" | "italic"> & {image?: never; math?: never; start: number; length: number; end: number; bold: boolean; italic: boolean; underline: number};
 export interface DocxStoryLine<Image> {
@@ -119,7 +120,7 @@ export class DocxStoryContent<Image = never> {
     if (!text) return;
     this.bounds.add(text, style);
     const last = this.parts.at(-1);
-    if (last && "text" in last && last.combine === style.combine && last.fontFamilyCs === style.fontFamilyCs && last.sizeCs === style.sizeCs && last.boldCs === style.boldCs && last.italicCs === style.italicCs && last.turkishCase === style.turkishCase && last.caps === style.caps && last.smallCaps === style.smallCaps && sameRunBorder(last.border, style.border) && last.emphasis === style.emphasis && last.emboss === style.emboss && last.imprint === style.imprint && last.shadow === style.shadow && last.outline === style.outline && last.horizontalScale === style.horizontalScale && last.characterSpacing === style.characterSpacing && last.position === style.position && last.escapementSize === style.escapementSize && last.spaceExpansion === style.spaceExpansion && last.layoutSize === style.layoutSize && last.size === style.size && last.baselineRise === style.baselineRise && last.autoKerning === style.autoKerning && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.underlineColor === style.underlineColor && last.strike === style.strike && last.color === style.color && last.highlight === style.highlight && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
+    if (last && "text" in last && last.combine === style.combine && last.rotation === style.rotation && last.fontFamilyCs === style.fontFamilyCs && last.sizeCs === style.sizeCs && last.boldCs === style.boldCs && last.italicCs === style.italicCs && last.turkishCase === style.turkishCase && last.caps === style.caps && last.smallCaps === style.smallCaps && sameRunBorder(last.border, style.border) && last.emphasis === style.emphasis && last.emboss === style.emboss && last.imprint === style.imprint && last.shadow === style.shadow && last.outline === style.outline && last.horizontalScale === style.horizontalScale && last.characterSpacing === style.characterSpacing && last.position === style.position && last.escapementSize === style.escapementSize && last.spaceExpansion === style.spaceExpansion && last.layoutSize === style.layoutSize && last.size === style.size && last.baselineRise === style.baselineRise && last.autoKerning === style.autoKerning && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.underlineColor === style.underlineColor && last.strike === style.strike && last.color === style.color && last.highlight === style.highlight && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
     else this.parts.push({text, ...style});
   }
   simple(instruction: string, style: DocxStoryStyle = {}): void {
@@ -332,7 +333,7 @@ export class DocxStoryLines<Image = never> {
       throw new RangeError("Word PDF bidi paragraph working limit exceeded");
     const length = new TextEncoder().encode(text).length;
     const last = this.paragraphStyles.at(-1);
-    if (last && this.paragraphStyle === style) {last.length += length; last.end += length;}
+    if (last && (this.paragraphStyle === style || this.paragraphStyle && sameRotatedRun(this.paragraphStyle, style))) {last.length += length; last.end += length;}
     else this.paragraphStyles.push({...style, start: this.paragraphBytes, length, end: this.paragraphBytes + length,
       bold: !!style.bold, italic: !!style.italic, underline: style.underline === true ? 1 : style.underline || 0});
     this.paragraphStyle = style;
@@ -354,10 +355,11 @@ export class DocxStoryLines<Image = never> {
       const width = this.maximum - this.right - x, shaped = bidi.line(span.start, span.end, width);
       let ascent = 0, descent = 0, natural = 0;
       for (const glyph of shaped.glyphs) {
-        if (glyph.combineMetrics) {
-          ascent = Math.max(ascent, glyph.combineMetrics.ascent);
-          descent = Math.max(descent, glyph.combineMetrics.descent);
-          natural = Math.max(natural, glyph.combineMetrics.ascent + glyph.combineMetrics.descent);
+        const portion = glyph.rotationMetrics ?? glyph.combineMetrics;
+        if (portion) {
+          ascent = Math.max(ascent, portion.ascent);
+          descent = Math.max(descent, portion.descent);
+          natural = Math.max(natural, portion.ascent + portion.descent);
           continue;
         }
         const size = glyph.style?.escapementSize ?? glyph.size;
@@ -405,6 +407,16 @@ export class DocxStoryLines<Image = never> {
     if (!text) return;
     if (style.caps || style.smallCaps) {
       for (const segment of storyDisplayText(text, style)) this.add(segment.text, segment.style);
+      return;
+    }
+    if (style.rotation) {
+      this.flushText();
+      const metrics = docxRotationMetrics(docxRotationAdvance(text, style), style);
+      if (this.width + metrics.width > this.maximum - this.right && this.runs.length) this.endLine();
+      this.runs.push({...style, text, x: this.width});
+      this.width += metrics.width; this.textX = this.width;
+      this.lineHeight = Math.max(this.lineHeight, metrics.ascent + metrics.descent);
+      this.previousCharacter = "";
       return;
     }
     let previousStyle = this.style;

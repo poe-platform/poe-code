@@ -1,3 +1,4 @@
+import { docxRotationAdvance, docxRotationMetrics, sameRotatedRun } from "./docx-character-rotation.js";
 import {docxBidiText} from "./docx-bidi.js";
 import {drawDocxBidiLine} from "./docx-bidi-pdf.js";
 import { docxFitWidth } from "./docx-pdf-font.js";
@@ -403,7 +404,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             const directPosition = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "position");
             const position = directPosition ? docxRunPosition(attribute(directPosition, "val") ?? "") : undefined;
             // Endnotes enter body layout: preserve the source size and alignment until measurement.
-            const runMetrics = {combine: inherited.combine, underlineColor: inherited.underlineColor,autoKerning: inherited.autoKerning, sizeCs: inherited.sizeCs, fontFamilyCs: inherited.fontFamilyCs, boldCs: inherited.boldCs, italicCs: inherited.italicCs, border: inherited.border?.style === "thick" || inherited.border?.style === "dotDotDash" || inherited.border?.style === "dotDash" ? undefined : inherited.border, imprint: inherited.imprint, emboss: inherited.emboss, shadow: inherited.shadow, emphasis: inherited.emphasis, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? lines ? {escapementSize: size ?? 11, ...docxScript(size ?? 11, inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily, inherited.emphasis)} : {size: size ?? 12, verticalAlign: inherited.verticalAlign} : {})};
+            const runMetrics = {combine: inherited.combine, rotation: inherited.rotation, underlineColor: inherited.underlineColor, autoKerning: inherited.autoKerning, sizeCs: inherited.sizeCs, fontFamilyCs: inherited.fontFamilyCs, boldCs: inherited.boldCs, italicCs: inherited.italicCs, border: inherited.border?.style === "thick" || inherited.border?.style === "dotDotDash" || inherited.border?.style === "dotDash" ? undefined : inherited.border, imprint: inherited.imprint, emboss: inherited.emboss, shadow: inherited.shadow, emphasis: inherited.emphasis, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, ...(position !== undefined ? {position, baselineRise: docxPosition(position, size ?? (lines ? 11 : 12), inherited.bold, inherited.italic, fontFamily).baselineRise} : inherited.verticalAlign ? lines ? {escapementSize: size ?? 11, ...docxScript(size ?? 11, inherited.verticalAlign, inherited.bold, inherited.italic, fontFamily, inherited.emphasis)} : {size: size ?? 12, verticalAlign: inherited.verticalAlign} : {})};
             const underline = inherited.underline;
             const highlight = inherited.highlight || inherited.shading;
             for (const node of run.children) {
@@ -707,11 +708,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       };
       const mixedPictures = pdf && [...pptxElements(element, "t")].some(run => run.text.length > 0);
       const fields = new DocxBodyFields();
-      const runs = [...element.children].reverse().map(run => ({run, owner: undefined as XmlElement | undefined, combine: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, owner: undefined as XmlElement | undefined, combine: false, rotation: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         let {run} = current;
-        let {combine, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri} = current;
+        let {combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri} = current;
         if (pdf && run.localName === "instrText") { fields.addInstruction(run.text); continue; }
         const pageField = pdf && (run.localName === "fldSimple" && docxPageField(attribute(run, "instr") ?? "") || run.localName === "fldChar" && fields.marker(attribute(run, "fldCharType")));
         if (pageField && run.localName === "fldSimple") run = [...pptxElements(run, "r")][0] ?? run;
@@ -719,7 +720,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         if (run.localName === "hyperlink") uri = hyperlinks.get(attribute(run, "id") ?? "");
         if (run.localName === "r") {
           fontFamily = fonts?.resolve(element, run);
-          ({combine, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, size, sizeCs, fontFamilyCs, boldCs, italicCs, color, verticalAlign, underline, underlineColor, strike, shading: highlight = false} = styleFonts(element, run)); strike = strike === true;
+          ({combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, size, sizeCs, fontFamilyCs, boldCs, italicCs, color, verticalAlign, underline, underlineColor, strike, shading: highlight = false} = styleFonts(element, run)); strike = strike === true;
           for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
             const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
             if (property.localName === "b") bold = enabled;
@@ -762,7 +763,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         }
         else if (run.localName === "t" || run.localName === "tab") {
           const value = run.localName === "tab" ? "\t" : caps ? docxDisplayUppercase(run.text) : run.text;
-          if (pdf && (combine || autoKerning || italicCs || fontFamilyCs || boldCs || sizeCs || border || imprint || shadow || emboss || outline || emphasis || horizontalScale || characterSpacing || smallCaps || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri)) styles.push({start: text.length, end: text.length + value.length, combine, autoKerning, bold, italic, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, ...offset});
+          if (pdf && (rotation || combine || autoKerning || italicCs || fontFamilyCs || boldCs || sizeCs || border || imprint || shadow || emboss || outline || emphasis || horizontalScale || characterSpacing || smallCaps || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri)) styles.push({start: text.length, end: text.length + value.length, rotation, combine, autoKerning, bold, italic, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, ...offset});
           text += value;
         }
         else if (pdf && resolveNotes.has(run.localName)) {
@@ -839,7 +840,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           flush();
           if (imageMargins && previousImage?.imageMargins) previousImage.imageContinues = true;
           blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt});
-        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, owner: run.localName === "r" ? run : current.owner, combine, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri})));
+        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, owner: run.localName === "r" ? run : current.owner, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri})));
       }
       flush();
       if (blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill});
@@ -1223,6 +1224,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (!("text" in run)) continue;
         const size = "size" in run ? run.size ?? 11 : 11, family = "fontFamily" in run ? run.fontFamily : undefined;
         const font = runFont(family, "bold" in run && run.bold, "italic" in run && run.italic, run.text), x = layout.left + run.x;
+        const rotation = "rotation" in run && run.rotation ? docxRotationMetrics(docxRotationAdvance(run.text, run), run) : undefined;
+        const rotationContent = rotation ? page.getContentAst().length : 0;
         const baseline = baselines[index]! + ("baselineRise" in run ? run.baselineRise ?? 0 : 0);
         const paint = "color" in run ? run.color : undefined;
         const color = paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : rgb(0, 0, 0);
@@ -1260,7 +1263,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         const foreground = embossed && (!paint || paint === "000000") ? rgb(1, 1, 1) : color;
         let advance = 0;
-        for (const text of layoutSize !== undefined || spacing || "emphasis" in run && run.emphasis ? [...run.text] : [run.text]) {
+        for (const text of rotation || layoutSize !== undefined || spacing || "emphasis" in run && run.emphasis ? [...run.text] : [run.text]) {
           if ("outline" in run && run.outline && !embossed) drawOutlinedText(page, text, {x: x + advance, y: baseline, size, font, color: foreground});
           else page.drawText(text, {x: x + advance, y: baseline, size, font, color: foreground});
           if (scale !== 1) {
@@ -1271,7 +1274,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             page.setContentAst(content);
           }
           if ("emphasis" in run && run.emphasis) page.drawPath(docxEmphasisPath(text, run.emphasis, x + advance, baseline, size, "bold" in run && run.bold, "italic" in run && run.italic, family, scale), {fill: color, fillRule: "evenodd"});
-          advance += (layoutSize === undefined ? font.widthOfTextAtSize(text, size) : docxRunWidth(text, layoutSize, "bold" in run && !!run.bold, "italic" in run && !!run.italic, family)) * scale + spacing;
+          advance += (rotation ? docxRotationAdvance(text, {size, fontFamily: family, bold: "bold" in run && !!run.bold, italic: "italic" in run && !!run.italic}) : layoutSize === undefined ? font.widthOfTextAtSize(text, size) : docxRunWidth(text, layoutSize, "bold" in run && !!run.bold, "italic" in run && !!run.italic, family)) * scale + spacing;
         }
         if ("strike" in run && run.strike) {
           const single = run.strike === "double" ? undefined : docxSingleStrike(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
@@ -1294,6 +1297,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if ((run.emboss || run.imprint) && (run.underline === 1 || run.underline === true)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x + left!, x + right!, baseline + offset, metrics.width, run.color, run.underlineColor, run.imprint ? -0.3 : 0.3)]);
             else page.drawLine({x1: x + left!, x2: x + right!, y1: baseline + offset, y2: baseline + offset, stroke: underlineStroke, strokeWidth: metrics.width});
           }
+        }
+        if (rotation) {
+          const content = page.getContentAst(), drawing = content.splice(rotationContent);
+          content.push({kind: "graphics-group", ops: [
+            {kind: "state-op", operator: "cm", operands: [0, 1, -1, 0, x + rotation.fontAscent + baseline, baseline - rotation.descent - x].map(value => cosNumber(value))}, ...drawing
+          ]});
+          page.setContentAst(content);
         }
       }
     }
@@ -1394,6 +1404,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const spacingRule = block.lineSpacing;
       const lineSpacing = spacingRule?.rule === "auto" ? spacingRule.line / 240 : 1;
       const text = block.text ?? "", styles = block.styles ?? [];
+      for (let index = 1; index < styles.length;) {
+        const previous = styles[index - 1]!, current = styles[index]!;
+        if (previous.end === current.start && sameRotatedRun(previous, current)) { previous.end = current.end; styles.splice(index, 1); }
+        else index++;
+      }
+      const rotations = new Map(styles.filter(style => style.rotation).map(style => [style.start,
+        docxRotationMetrics(docxRotationAdvance(text.slice(style.start, style.end), style), style)]));
       const byteOffsets = new Uint32Array(text.length + 1);
       let byte = 0;
       for (let index = 0; index < text.length;) {
@@ -1405,7 +1422,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const bidi = docxBidiText(text, styles.map(style => ({...style, start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!})), heading, new AbortController().signal, block.direction);
       const graphicOnly = twipSpacing && styles.length > 0 && styles.every(style => style.image) && text === "\ufffc".repeat(styles.length);
       let textAscent = bidi?.textAscent ?? 0, textDescent = bidi?.textDescent ?? 0;
-      if (!textAscent && styles.some(style => style.math)) for (const style of styles) {
+      if (!textAscent && styles.some(style => style.rotation || style.math)) for (const style of styles) {
         const surroundingSize = style.size ?? size;
         const a = docxParagraphAscent(surroundingSize, style.bold, !!style.italic, style.fontFamily);
         textAscent = Math.max(textAscent, a);
@@ -1456,7 +1473,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const lineMaximum = (first: boolean) => Math.max(1, Math.floor(maximum * lineWidth(first) / layout.contentWidth));
       let lines: string[];
       if (block.preformatted && !styles.length && !tabStops && !alignment) lines = text.split("\n");
-      else if (sized || block.indent || styles.some(style => style.math)) {
+      else if (sized || block.indent || styles.some(style => style.rotation || style.math)) {
         lines = [];
         let line = "", word = "", units = 0, wordUnits = 0, offset = 0, styleIndex = 0;
         let space = columns ? docxColumnTextWidth(" ", heading) : 1, whitespace = false, gap = " ";
@@ -1478,6 +1495,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         for (const char of text) {
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
           const style = styles[styleIndex], active = style && style.start <= offset ? style : undefined;
+          const rotation = active?.rotation ? rotations.get(active.start) : undefined;
           const measuredBorder = bidi ? undefined : active?.border;
           const math = active?.start === offset ? active.math : undefined, runSize = active?.math ? docxMathSize : active?.size ?? size;
           const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
@@ -1496,7 +1514,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             - measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
           previousPaintSize = paintSize; previousFitSize = fitSize;
           previousSpacing = char === "\n" || char === "\t" ? undefined : active?.characterSpacing;
-          if (char !== "\u00a0" && !char.trim() && (!active?.combine || char === "\n" || char === "\t")) {
+          if (!rotation && (char !== "\u00a0" && !char.trim() && (!active?.combine || char === "\n" || char === "\t"))) {
             finishWord();
             if (char === "\t" && tabStops) {
               const span = measureTab(offset + 1, styleIndex);
@@ -1523,7 +1541,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const afterSpace = whitespace;
             if (afterSpace) { space += trackingAdvance * unitScale; gapPaintAdjustment += trackingAdjustment; }
             whitespace = false;
-            let next = bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : active?.image ? Math.ceil((active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0)) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? ((measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + (afterSpace ? 0 : trackingAdvance)) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
+            let next = rotation ? (offset === active!.start ? rotation.width * unitScale : 0) : bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : active?.image ? Math.ceil((active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0)) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? ((measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + (afterSpace ? 0 : trackingAdvance)) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
             next += markerAdvance * unitScale;
             if (!bodyFit && (block.pagePosition || !active?.verticalAlign)) next = Math.ceil(next);
             if (math && next > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
@@ -1590,6 +1608,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             justificationWidth += Math.round(width * 20) / 20 - width;
           }
           covered = Math.max(covered, style.end);
+          const rotation = rotations.get(style.start);
+          if (rotation) {
+            ascent = Math.max(ascent, rotation.ascent + ascentOffset); descent = Math.max(descent, rotation.descent);
+            natural = Math.max(natural, rotation.ascent + rotation.descent); continue;
+          }
           if (style.border) {
             const clearance = style.border.width + style.border.space;
             const positioned = style.position === undefined ? undefined : docxPosition(style.position, runSize, style.bold, !!style.italic, style.fontFamily);
@@ -1615,10 +1638,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             natural = Math.max(natural, textAscent + textDescent, (math.ascent + math.descent) * docxMathSize);
           }
           for (const glyph of shaped.glyphs) {
-            if (glyph.combineMetrics) {
-              ascent = Math.max(ascent, glyph.combineMetrics.ascent + ascentOffset);
-              descent = Math.max(descent, glyph.combineMetrics.descent);
-              natural = Math.max(natural, glyph.combineMetrics.ascent + glyph.combineMetrics.descent);
+            const portion = glyph.rotationMetrics ?? glyph.combineMetrics;
+            if (portion) {
+              ascent = Math.max(ascent, portion.ascent + ascentOffset);
+              descent = Math.max(descent, portion.descent);
+              natural = Math.max(natural, portion.ascent + portion.descent);
               continue;
             }
             // Note blanks supply proportional leading without moving the
@@ -1742,6 +1766,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         else {
           const display = line === "\ufffc" && equations[0]?.display ? equations[0] : undefined;
           let x = display ? left() + lineIndent(lineIndex === 0) + (lineWidth(lineIndex === 0) - display.width * size) / 2 : lineLeft, link: {uri: string; left: number; right: number} | undefined;
+          let rotationPaint: {start: number; x: number; advance: number} | undefined;
           const finishLink = () => {
             if (link) page.addLinkAnnotation({uri: link.uri, rect: [link.left, y - descent, link.right, y + ascent]});
             link = undefined;
@@ -1875,6 +1900,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const tracking = docxCharacterSpacing(active?.characterSpacing, spaceSize);
               if (tracking < 0 && previousSpacing === active?.characterSpacing) x += tracking;
               previousSpacing = active?.characterSpacing;
+              const rotation = active?.rotation ? rotations.get(active.start) : undefined;
+              const rotationContent = rotation ? page.getContentAst().length : 0;
+              if (rotation) {
+                if (rotationPaint?.start !== active!.start) rotationPaint = {start: active!.start, x, advance: 0};
+                x = rotationPaint.x + rotationPaint.advance;
+              }
               const expansion = (active?.spaceExpansion ?? 0) + Math.max(0, tracking);
               const advance = (!block.pagePosition && active?.verticalAlign ? docxFitWidth(" ", script.layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : font.widthOfTextAtSize(" ", spaceSize)) * (active?.horizontalScale ?? 100) / 100 + expansion + beforeSpace + afterSpace;
               if (active?.highlight) {
@@ -1913,6 +1944,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const lineY = y + rise + (strike ? Math.round(strike.offset * 20) / 20 : offset);
                 page.drawLine({x1: x, x2: x + advance, y1: lineY, y2: lineY, stroke: spaceColor, strokeWidth: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? spaceSize * 0.05});
               }
+              if (rotation && rotationPaint) {
+                const content = page.getContentAst(), drawing = content.splice(rotationContent);
+                content.push({kind: "graphics-group", ops: [
+                  {kind: "state-op", operator: "cm", operands: [0, 1, -1, 0, rotationPaint.x + rotation.fontAscent + y, y - rotation.descent - rotationPaint.x].map(value => cosNumber(value))}, ...drawing
+                ]});
+                page.setContentAst(content);
+                rotationPaint.advance += docxRotationAdvance(" ", active!);
+                x = rotationPaint.x + rotation.width - advance;
+              }
               x += advance;
               if (runBox) runBox.right = x - Math.max(0, tracking);
               if (active && offset + 1 === active.end) x += active.markerAdvance ?? 0;
@@ -1926,7 +1966,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               changeRunBorder(active);
               if (paintStyleIndex !== styleIndex) { x += spacingLoss; spacingLoss = 0; paintStyleIndex = styleIndex; }
               let end = Math.min(limit, active ? active.end : style?.start ?? limit);
-              if (active?.emphasis || active?.characterSpacing || !block.pagePosition && active?.verticalAlign) end = Math.min(end, offset + String.fromCodePoint(text.codePointAt(offset)!).length);
+              if (active?.rotation || active?.emphasis || active?.characterSpacing || !block.pagePosition && active?.verticalAlign) end = Math.min(end, offset + String.fromCodePoint(text.codePointAt(offset)!).length);
               // Keep standard-font spans intact and paint Unicode with its own
               // embedded face, matching the character metrics used for layout.
               if (!active?.image && !active?.math && !active?.pageField) {
@@ -1939,6 +1979,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   }
                   at += character.length;
                 }
+              }
+              const rotation = active?.rotation ? rotations.get(active.start) : undefined;
+              const rotationContent = rotation ? page.getContentAst().length : 0;
+              if (rotation) {
+                if (rotationPaint?.start !== active!.start) rotationPaint = {start: active!.start, x, advance: 0};
+                x = rotationPaint.x + rotationPaint.advance;
               }
               const bold = active?.bold ?? heading, italic = active?.italic, runSize = active?.math ? docxMathSize : active?.size ?? size;
               if (link?.uri !== active?.uri) finishLink();
@@ -2014,7 +2060,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     page.setContentAst(content);
                   }
                   if (active?.emphasis) page.drawPath(docxEmphasisPath(segment.text, active.emphasis, x, y + rise, segment.size, bold, italic, active.fontFamily, (active.horizontalScale ?? 100) / 100), {fill: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color, fillRule: "evenodd"});
-                  const advance = (!block.pagePosition && active?.verticalAlign ? docxFitWidth(segment.text, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(segment.text, segment.size)) * (active?.horizontalScale ?? 100) / 100 + Math.max(0, tracking);
+                  const advance = (rotation ? docxRotationAdvance(segment.text, {...active, size: segment.size, horizontalScale: 100, characterSpacing: 0}) : !block.pagePosition && active?.verticalAlign ? docxFitWidth(segment.text, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(segment.text, segment.size)) * (active?.horizontalScale ?? 100) / 100 + Math.max(0, tracking);
                   const underline = (active?.underline === 1 || active?.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(segment.size, active.bold, !!active.italic, active.fontFamily) : undefined;
                   const underlinePaint = active?.underlineColor ?? paint;
                   if (active?.shadow) page.setContentAst([...page.getContentAst(), ...docxUnderlineShadow(active, x, x + advance + Math.min(0, tracking), y + rise, segment.size, heading ? "1A2647" : "000000")]);
@@ -2041,6 +2087,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   // Positive tracking advances the next glyph, but stays outside the border.
                   if (runBox) runBox.right = x - Math.max(0, tracking);
                 }
+              }
+              if (rotation && rotationPaint) {
+                rotationPaint.advance = x - rotationPaint.x;
+                const content = page.getContentAst(), drawing = content.splice(rotationContent);
+                content.push({kind: "graphics-group", ops: [
+                  {kind: "state-op", operator: "cm", operands: [0, 1, -1, 0, rotationPaint.x + rotation.fontAscent + y, y - rotation.descent - rotationPaint.x].map(value => cosNumber(value))}, ...drawing
+                ]});
+                page.setContentAst(content); x = rotationPaint.x + rotation.width;
               }
               if (active && end === active.end) x += active.markerAdvance ?? 0;
               if (link) link.right = x;

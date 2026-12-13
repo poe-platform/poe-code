@@ -13,6 +13,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
   const fonts = new Map<ParsedTrueTypeFont, {name: string; glyphs: Map<number, string>}>();
   const content: PdfContentNode[] = [...docxBidiBorderPaths(line.borders, x, y)];
   for (const glyph of line.glyphs) {
+    const rotationStart = content.length;
     let font = fonts.get(glyph.font);
     if (!font) { font = {name: `F${fonts.size}`, glyphs: new Map()}; fonts.set(glyph.font, font); }
     font.glyphs.set(glyph.id, glyph.unicode);
@@ -69,6 +70,13 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
     if (style?.emphasis) {
       const segments = docxEmphasisPath(glyph.unicode, style.emphasis, x + glyph.x, y + glyph.y + rise, glyph.size, !!style.bold, !!style.italic, style.fontFamily, scale, glyph);
       if (segments.length) content.push({kind: "path-op", segments, paint: "f*"});
+    }
+    if (glyph.rotation) {
+      const left = x + glyph.x, bottom = y + glyph.y + rise;
+      const drawings = content.splice(rotationStart);
+      content.push({kind: "graphics-group", ops: [
+        {kind: "state-op", operator: "cm", operands: [0, glyph.rotation, -glyph.rotation, 0, left + glyph.rotation * bottom, bottom - glyph.rotation * left].map(value => cosNumber(value))}, ...drawings
+      ]});
     }
   }
   const resources = cosDict({Font: cosDict(Object.fromEntries([...fonts].map(([font, entry]) => [entry.name, embedTrueTypeFontInCos(page.cosDoc, font, entry.glyphs)])))});

@@ -186,6 +186,7 @@ export class RetainedPdf {
       const style = glyph.style, size = style?.size ?? glyph.size;
       const rise = glyph.baselineRise ?? style?.baselineRise ?? docxScript(size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;
       const left = x + glyph.x, bottom = y + glyph.y + rise, scale = (style?.horizontalScale ?? 100) / 100;
+      if (glyph.rotation) await this.append(`ET\nq\n0 ${glyph.rotation} ${-glyph.rotation} 0 ${left + glyph.rotation * bottom} ${bottom - glyph.rotation * left} cm\nBT\n`);
       if (style?.highlight) {
         const highlight = style.highlight;
         const {ascent, descent} = docxHighlightMetrics(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
@@ -229,6 +230,7 @@ export class RetainedPdf {
         }
         await this.append("Q\nBT\n");
       }
+      if (glyph.rotation) await this.append("ET\nQ\nBT\n");
       if (style?.uri) await this.link(style.uri, [left, bottom - glyph.size * 0.25, left + glyph.advance, bottom + glyph.size]);
     }
     // A control-only line still needs a text-showing operation for ActualText.

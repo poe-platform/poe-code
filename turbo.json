@@ -1713,6 +1713,12 @@
         "!$TURBO_ROOT$/packages/safe-bash-byte-codec-engine/{dist,target,node_modules}/**",
         "$TURBO_ROOT$/packages/terminal-png-rust/**",
         "!$TURBO_ROOT$/packages/terminal-png-rust/{dist,target,node_modules}/**"
+      ],
+      "passThroughEnv": [
+        "RUSTC_WRAPPER",
+        "SCCACHE_DIR",
+        "SCCACHE_SERVER_UDS",
+        "SCCACHE_IDLE_TIMEOUT"
       ]
     },
     "terminal-png-mcp-rust#build": {

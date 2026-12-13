@@ -97,8 +97,8 @@ jobs:
           NODE
       - name: Identify compiler runtime
         run: node -e 'console.log("POE_CI_RUNTIME=" + JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch,image:process.env.ImageOS,imageVersion:process.env.ImageVersion,rust:require("node:child_process").execFileSync("rustc",["--version","--verbose"],{encoding:"utf8"})}))' >> "$GITHUB_ENV"
-      - name: Install Tesseract compiler cache
-        if: inputs.package == 'tesseract-rust'
+      - name: Install Rust compiler cache
+        if: inputs.package == 'tesseract-rust' || inputs.package == 'git-rust'
         uses: Mozilla-Actions/sccache-action@v0.0.11
         with:
           version: v0.21.0
@@ -122,6 +122,23 @@ jobs:
           path: out/tesseract-sccache/cache
           key: ${{ runner.os }}-${{ runner.arch }}-tesseract-sccache-v0.21.0-${{ github.sha }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-tesseract-sccache-v0.21.0-
+      - name: Configure Git compiler cache
+        if: inputs.package == 'git-rust'
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out/git-sccache"
+          {
+            echo "RUSTC_WRAPPER=$SCCACHE_PATH"
+            echo "SCCACHE_DIR=$GITHUB_WORKSPACE/out/git-sccache/cache"
+            echo "SCCACHE_SERVER_UDS=$GITHUB_WORKSPACE/out/git-sccache/server.sock"
+            echo "SCCACHE_IDLE_TIMEOUT=0"
+          } >> "$GITHUB_ENV"
+      - name: Restore Git compiler cache
+        if: inputs.package == 'git-rust'
+        uses: actions/cache@v6.1.0
+        with:
+          path: out/git-sccache/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-git-sccache-v0.21.0-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-git-sccache-v0.21.0-
       - name: Restore package task cache
         uses: actions/cache@v6.1.0
         with:

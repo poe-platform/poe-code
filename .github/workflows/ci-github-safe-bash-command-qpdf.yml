@@ -26,6 +26,8 @@ on:
       - packages/safe-bash-rust/tests/fixtures/stream-recovery.json
       - packages/safe-bash-rust/tests/fixtures/strict-catalogs.json
       - tests/fixtures/media/form-need-appearances.pdf
+      - packages/safe-bash-rust/tests/fixtures/qpdf-split-labels-tiny.pdf
+      - packages/safe-bash-rust/tests/fixtures/qpdf-split-labels-nested.pdf
   pull_request:
     paths:
       - packages/safe-bash-command-qpdf/**
@@ -51,6 +53,8 @@ on:
       - packages/safe-bash-rust/tests/fixtures/stream-recovery.json
       - packages/safe-bash-rust/tests/fixtures/strict-catalogs.json
       - tests/fixtures/media/form-need-appearances.pdf
+      - packages/safe-bash-rust/tests/fixtures/qpdf-split-labels-tiny.pdf
+      - packages/safe-bash-rust/tests/fixtures/qpdf-split-labels-nested.pdf
   workflow_dispatch: {}
 permissions:
   contents: read

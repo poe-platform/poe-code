@@ -665,7 +665,9 @@
         "$TURBO_ROOT$/packages/safe-bash-rust/tests/fixtures/recovered-catalogs.json",
         "$TURBO_ROOT$/packages/safe-bash-rust/tests/fixtures/stream-recovery.json",
         "$TURBO_ROOT$/packages/safe-bash-rust/tests/fixtures/strict-catalogs.json",
-        "$TURBO_ROOT$/tests/fixtures/media/form-need-appearances.pdf"
+        "$TURBO_ROOT$/tests/fixtures/media/form-need-appearances.pdf",
+        "$TURBO_ROOT$/packages/safe-bash-rust/tests/fixtures/qpdf-split-labels-tiny.pdf",
+        "$TURBO_ROOT$/packages/safe-bash-rust/tests/fixtures/qpdf-split-labels-nested.pdf"
       ]
     },
     "safe-bash-command-soffice#test:unit": {

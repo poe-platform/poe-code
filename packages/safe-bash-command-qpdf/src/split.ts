@@ -35,7 +35,7 @@ export async function* splitPageOutputs(document: PdfRetainedDocument, storage: 
     for (let start = 0; start < count; start += group) {
       signal.throwIfAborted(); const end = Math.min(count, start + group);
       function* indices() { for (let index = start; index < end; index++) yield index; }
-      yield { name: formatSplitName(target, count, group, start + 1, end), chunks: copyRetainedPagesChunks(document, indices(), storage, { ...(version ? { version } : {}), metadata, signal, normalizeContent, decodeLevel, compressStreams: streamDataMode === "compress", uncompressStreams: streamDataMode === "uncompress", linearize, objectStreams, qdf, ...(pageRotation ? { pageRotation } : {}) }) };
+      yield { name: formatSplitName(target, count, group, start + 1, end), chunks: copyRetainedPagesChunks(document, indices(), storage, { ...(version ? { version } : {}), metadata, signal, selectPageLabels: true, normalizeContent, decodeLevel, compressStreams: streamDataMode === "compress", uncompressStreams: streamDataMode === "uncompress", linearize, objectStreams, qdf, ...(pageRotation ? { pageRotation } : {}) }) };
     }
   } catch (error) { failed = true; throw error; }
   finally { await backing?.close().catch(error => { if (!failed) return Promise.reject(error); }); }

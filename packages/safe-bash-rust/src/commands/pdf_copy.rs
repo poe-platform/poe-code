@@ -805,6 +805,7 @@ impl PageOutput {
     ) -> Option<Vec<u8>> {
         let mut output = Self::new(limit);
         output.set_info(source, &[b"Title", b"Author", b"Subject", b"Keywords"])?;
+        output.copy_selected_labels(source, pages.clone())?;
         output.copy_pages(source, pages, false, |i| rotations.get(i).copied().flatten().map(CopyRotation::Before), None, None)?;
         if compress_unfiltered {
             for body in &mut output.bodies[2..] {

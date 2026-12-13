@@ -927,15 +927,39 @@
         },
         "part-1.pdf": {
           "pages": 1,
-          "labels": []
+          "labels": [
+            {
+              "index": 0,
+              "label": {
+                "/S": "/D",
+                "/St": 1
+              }
+            }
+          ]
         },
         "part-2.pdf": {
           "pages": 1,
-          "labels": []
+          "labels": [
+            {
+              "index": 0,
+              "label": {
+                "/S": "/D",
+                "/St": 2
+              }
+            }
+          ]
         },
         "part-3.pdf": {
           "pages": 1,
-          "labels": []
+          "labels": [
+            {
+              "index": 0,
+              "label": {
+                "/S": "/D",
+                "/St": 3
+              }
+            }
+          ]
         }
       }
     },
@@ -1089,15 +1113,39 @@
         },
         "part-1.pdf": {
           "pages": 1,
-          "labels": []
+          "labels": [
+            {
+              "index": 0,
+              "label": {
+                "/S": "/D",
+                "/St": 1
+              }
+            }
+          ]
         },
         "part-2.pdf": {
           "pages": 1,
-          "labels": []
+          "labels": [
+            {
+              "index": 0,
+              "label": {
+                "/S": "/D",
+                "/St": 2
+              }
+            }
+          ]
         },
         "part-3.pdf": {
           "pages": 1,
-          "labels": []
+          "labels": [
+            {
+              "index": 0,
+              "label": {
+                "/S": "/D",
+                "/St": 3
+              }
+            }
+          ]
         }
       }
     },
@@ -1176,15 +1224,39 @@
         },
         "part-1.pdf": {
           "pages": 1,
-          "labels": []
+          "labels": [
+            {
+              "index": 0,
+              "label": {
+                "/S": "/D",
+                "/St": 2147483648
+              }
+            }
+          ]
         },
         "part-2.pdf": {
           "pages": 1,
-          "labels": []
+          "labels": [
+            {
+              "index": 0,
+              "label": {
+                "/S": "/D",
+                "/St": 2147483649
+              }
+            }
+          ]
         },
         "part-3.pdf": {
           "pages": 1,
-          "labels": []
+          "labels": [
+            {
+              "index": 0,
+              "label": {
+                "/S": "/D",
+                "/St": 2147483650
+              }
+            }
+          ]
         }
       }
     },

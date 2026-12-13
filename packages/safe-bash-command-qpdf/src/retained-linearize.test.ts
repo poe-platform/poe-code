@@ -52,6 +52,17 @@ for (const layout of [["--set-page-labels", "1:r/2/前", "3://Appendix", "--"], 
     if (name === "in.pdf" && mode !== "replace") continue;
     const actualBytes = name === "-" ? new Uint8Array(Buffer.concat(stdout)) : await readFuseFile(fs, "/" + name);
     if (mode === "encrypted") assert.deepEqual(PdfDocument.load(actualBytes, { password: "reader" }).save(), PdfDocument.load(bytes, { password: "reader" }).save());
+    else if (mode.startsWith("split") && layout.includes("--set-page-labels")) {
+      // Label objects are allocated before pages by the buffered copier and after
+      // pages by the retained copier; object numbers need not match.
+      const actual = PdfDocument.load(actualBytes), expectedDoc = PdfDocument.load(bytes);
+      assert.deepEqual(actual.getMetadata(), expectedDoc.getMetadata());
+      assert.deepEqual(actual.getPages().map(page => page.getRawContentStream()), expectedDoc.getPages().map(page => page.getRawContentStream()));
+      const report = await runQpdfCli([name, "--json", "--json-key=pagelabels"], new Map([[name, actualBytes]]));
+      const expectedReport = await runQpdfCli([name, "--json", "--json-key=pagelabels"], files);
+      assert.equal(report.exitCode, 0, report.stderr);
+      assert.deepEqual(JSON.parse(report.stdout).pagelabels, JSON.parse(expectedReport.stdout).pagelabels);
+    }
     else assert.deepEqual(actualBytes, bytes, name);
   }
   assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);

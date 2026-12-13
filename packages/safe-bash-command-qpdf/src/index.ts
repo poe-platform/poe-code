@@ -2890,6 +2890,7 @@ function* executeQpdfCli(
       if (wMeta.keywords) subDoc.setKeywords(wMeta.keywords);
       const indices: number[] = [];
       for (let k = startIdx; k <= endIdx; k++) indices.push(k);
+      yield* copySelectedPageLabels(subDoc, workingDoc, indices);
       (yield* subDoc.copyPagesFromSteps(workingDoc, indices));
       if (shouldNormalizeContent) {
         for (const page of subDoc.getPages()) {

@@ -725,6 +725,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             return factor ? (cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6) - Number(await cellLines!.widths.get(BigInt(line))) / 1_000_000) * factor : 0;
           };
           let runX = await lineOffset(), runY = 0, textPaint = "0 0 0", previousSpacing = 0;
+          let previousCharacter = "";
           const comments = exportNotes ? table.comments?.(row, cell)[Symbol.asyncIterator]() : undefined;
           let comment = await comments?.next();
           const emitComments = async (offset: number, size: number) => {
@@ -769,8 +770,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   await pdf.append(`${matrix} Tm\n${runX} ${runY} Td\n`);
                 } else { runBox.top = Math.max(runBox.top, top); runBox.bottom = Math.min(runBox.bottom, bottom); }
               }
+              const spacing = docxCharacterSpacing(characterSpacing, size);
+              const leadingTracking = spacing < 0 && previousSpacing === characterSpacing ? docxPortionTracking(previousCharacter, chunk[0]!, spacing) : 0;
               if (highlighted) {
-                const width = docxRunWidth(chunk, size, bold, italic, family) * scale + [...chunk].length * docxCharacterSpacing(characterSpacing, size);
+                const width = docxRunWidth(chunk, size, bold, italic, family) * scale + docxTextTracking(chunk, spacing) + leadingTracking;
                 // Backgrounds cover the full portion around its unshifted baseline.
                 const portionSize = escapementSize ?? size;
                 const {ascent, descent} = position ? docxPosition(position, portionSize, bold, italic, family)
@@ -778,8 +781,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await pdf.append(`ET\nq\n${matrix} cm\n${typeof highlighted === "string" ? [0, 2, 4].map(i => parseInt(highlighted.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${runX} ${runY - descent} ${width} ${ascent + descent} re f\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               }
               if (shadow && !emboss && !imprint) {
-                const spacing = docxCharacterSpacing(characterSpacing, size);
-                const shadowX = runX + (spacing < 0 && previousSpacing === characterSpacing ? spacing : 0);
+                const shadowX = runX + leadingTracking;
                 await pdf.append(`ET\nq\n${matrix} cm\n`);
                 for (const path of docxTextShadow(chunk, shadowX, runY + rise, size, bold, italic, family, color, scale, spacing)) {
                   signal.throwIfAborted();
@@ -788,12 +790,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await pdf.append(`\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
               }
               if (emboss || imprint) {
-                const spacing = docxCharacterSpacing(characterSpacing, size);
-                let reliefX = runX + (spacing < 0 && previousSpacing === characterSpacing ? spacing : 0);
+                let reliefX = runX + leadingTracking, previous = "";
                 await pdf.append(`ET\nq\n${matrix} cm\nBT\n`);
                 for (const character of chunk) {
+                  if (previous) reliefX += docxPortionTracking(previous, character, spacing);
                   await pdf.emboss(docxEmbossPaths(character, reliefX, runY + rise, size, bold, italic, family, scale, undefined, imprint ? -0.3 : 0.3), textPaint);
-                  reliefX += docxRunWidth(character, size, bold, italic, family) * scale + spacing;
+                  reliefX += docxRunWidth(character, size, bold, italic, family) * scale;
+                  previous = character;
                 }
                 await pdf.append(`ET\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n${textPaint === "0 0 0" ? "1 1 1" : textPaint} rg\n`);
               }
@@ -801,7 +804,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const startX = runX;
               if (characterSpacing || emphasis) {
                 for (const character of chunk) {
-                  const tracking = docxCharacterSpacing(characterSpacing, size);
+                  const tracking = docxPortionTracking(previousCharacter, character, spacing);
                   if (tracking < 0 && previousSpacing === characterSpacing) {
                     await pdf.append(`[${formatPdfNumber(-tracking / size / scale * 1000)}] TJ\n`);
                     runX += tracking;
@@ -825,8 +828,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     runX += tracking;
                   }
                   previousSpacing = characterSpacing;
+                  previousCharacter = character;
                 }
-              } else { runX += await pdf.text(chunk, bold, size, italic, family) * scale; previousSpacing = 0; }
+              } else { runX += await pdf.text(chunk, bold, size, italic, family) * scale; previousSpacing = 0; previousCharacter = chunk.at(-1)!; }
               if (outlined && !emboss && !imprint) await pdf.append(`0 Tr\n${textPaint} rg\n`);
               if (emboss || imprint) await pdf.append(`${textPaint} rg\n`);
               if (underline === 1) {
@@ -856,7 +860,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await finishCellBorder();
                 const nextBaseline = Number(await cellLines!.baselines.get(BigInt(line + 1))) / 1000;
                 nextLine = ++line < cellLines!.count ? Number(await cellLines!.starts.get(BigInt(line))) : Infinity;
-                runX = await lineOffset(); runY += baseline - nextBaseline; previousSpacing = 0;
+                runX = await lineOffset(); runY += baseline - nextBaseline; previousSpacing = 0; previousCharacter = "";
                 await pdf.append(`${matrix} Tm\n${runX} ${runY} Td\n`);
                 baseline = nextBaseline;
               }

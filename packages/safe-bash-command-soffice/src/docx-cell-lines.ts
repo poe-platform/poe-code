@@ -1,6 +1,7 @@
 import type {ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {docxEmphasisMetrics, docxFontHeight, docxParagraphAscent, docxPosition} from "./docx-font-height.js";
 import {docxLineAdvance, type DocxLineSpacing} from "./docx-line-spacing.js";
+import {docxPortionTracking} from "./docx-run-size.js";
 import {sameRunBorder} from "./docx-run-border.js";
 import type {DocxRunBorder} from "./docx-run-border.js";
 import type {DocxFontFamily} from "./docx-run-font.js";
@@ -17,6 +18,7 @@ export class DocxCellLines {
   private breakWidth = 0;
   private beforeBreak = 0;
   private previousTracking = 0;
+  private previousCharacter = "";
   private border: DocxRunBorder | undefined;
   private wordTracking = 0;
   private size = 0;
@@ -56,9 +58,10 @@ export class DocxCellLines {
     return {start, end, width, top, left, height: this.spacing ? advance - ascent + 10 - leadingAdjustment : 10 + Math.max(0, (size - 10) * 0.5)};
   }
   *add(character: string, length: number, advance: number, size = 10, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxRunBorder, font?: ParsedTrueTypeFont) {
-    const leadingTracking = tracking < 0 && tracking === this.previousTracking ? tracking : 0;
+    const leadingTracking = tracking < 0 && tracking === this.previousTracking ? docxPortionTracking(this.previousCharacter, character, tracking) : 0;
     advance += Math.max(0, tracking) + leadingTracking;
     this.previousTracking = tracking;
+    this.previousCharacter = character;
     const offset = this.spacing && imageHeight === undefined
       ? position !== undefined ? docxPosition(position, size, bold, italic, family) : emphasis ? docxEmphasisMetrics(emphasis, size, bold, italic, family) : undefined
       : undefined;
@@ -76,6 +79,7 @@ export class DocxCellLines {
       this.position += length;
       this.start = this.end = this.breakEnd = this.position;
       this.previousTracking = this.wordTracking = 0;
+      this.previousCharacter = "";
       this.border = undefined;
       this.width = this.inkWidth = this.size = this.wordSize = this.descent = this.wordDescent = 0;
       return;

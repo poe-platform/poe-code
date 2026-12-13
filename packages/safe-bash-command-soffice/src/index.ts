@@ -2431,6 +2431,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           const cellText = paragraph.text, styles = paragraph.styles;
           let offset = 0, styleIndex = 0, x = direction ? 0 : cellX + (paragraph.inset ?? cellPadding + paragraph.left * (cellWidth - cellPadding * 2)), draws = 0, previousSpacing = 0;
+          let previousCharacter = "";
           let runBox: {border: DocxRunBorder; left: number; right: number; top: number; bottom: number} | undefined;
           const finishCellBorder = () => {
             if (!runBox) return;
@@ -2484,8 +2485,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               continue;
             }
             const scale = (active?.horizontalScale ?? 100) / 100;
-            const advance = docxRunWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily) * scale + [...value].length * docxCharacterSpacing(active?.characterSpacing, size)
-              - ((active?.characterSpacing ?? 0) < 0 && active?.characterSpacing !== previousSpacing ? docxCharacterSpacing(active?.characterSpacing, size) : 0);
+            const spacing = docxCharacterSpacing(active?.characterSpacing, size);
+            const leadingTracking = spacing < 0 && previousSpacing === active?.characterSpacing ? docxPortionTracking(previousCharacter, value[0] ?? "", spacing) : 0;
+            const advance = docxRunWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily) * scale + docxTextTracking(value, spacing) + leadingTracking;
             if (active?.highlight) {
               const portionSize = active.escapementSize ?? size;
               const {ascent, descent} = active.position ? docxPosition(active.position, portionSize, !!active.bold, !!active.italic, active.fontFamily)
@@ -2495,8 +2497,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               draws++;
             }
             if (active?.shadow && !active.emboss && !active.imprint) {
-              const spacing = docxCharacterSpacing(active.characterSpacing, size);
-              const shadowX = x + (spacing < 0 && previousSpacing === active.characterSpacing ? spacing : 0);
+              const shadowX = x + leadingTracking;
               const content = page.getContentAst();
               for (const shadow of docxTextShadow(value, shadowX, y, size, !!active.bold, !!active.italic, active.fontFamily, active.color, scale, spacing)) {
                 content.push(shadow); draws++;
@@ -2505,24 +2506,26 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             const foreground = (active?.emboss || active?.imprint) && (!active.color || active.color === "000000") ? "FFFFFF" : active?.color;
             if (active?.emboss || active?.imprint) {
-              const content = page.getContentAst(), spacing = docxCharacterSpacing(active.characterSpacing, size);
+              const content = page.getContentAst();
               const relief = !active.color || ["000000", "FFFFFF"].includes(active.color.toUpperCase()) ? 0 : 192 / 255;
-              let reliefX = x + (spacing < 0 && previousSpacing === active.characterSpacing ? spacing : 0);
+              let reliefX = x + leadingTracking, previous = "";
               for (const character of value) {
+                if (previous) reliefX += docxPortionTracking(previous, character, spacing);
                 for (const segments of docxEmbossPaths(character, reliefX, y, size, !!active.bold, !!active.italic, active.fontFamily, scale, undefined, active.imprint ? -0.3 : 0.3)) {
                   content.push({kind: "marked-content", tag: "Artifact", children: [{kind: "graphics-group", ops: [
                     {kind: "state-op", operator: "rg", operands: [relief, relief, relief].map(value => cosNumber(value))},
                     {kind: "path-op", segments, paint: "f"}
                   ]}]}); draws++;
                 }
-                reliefX += docxRunWidth(character, size, !!active.bold, !!active.italic, active.fontFamily) * scale + spacing;
+                reliefX += docxRunWidth(character, size, !!active.bold, !!active.italic, active.fontFamily) * scale;
+                previous = character;
               }
               page.setContentAst(content);
             }
             if (active?.characterSpacing || active?.emphasis) {
               let characterX = x;
               for (const character of value) {
-                if ((active.characterSpacing ?? 0) < 0 && previousSpacing === active.characterSpacing) characterX += docxCharacterSpacing(active.characterSpacing, size);
+                if ((active.characterSpacing ?? 0) < 0 && previousSpacing === active.characterSpacing) characterX += docxPortionTracking(previousCharacter, character, spacing);
                 const textOptions = {x: characterX, y, size, font, color: foreground
                   ? rgb(parseInt(foreground.slice(0, 2), 16) / 255, parseInt(foreground.slice(2, 4), 16) / 255, parseInt(foreground.slice(4, 6), 16) / 255) : rgb(0, 0, 0)};
                 if (active.outline && !active.emboss && !active.imprint) drawOutlinedText(page, character, textOptions);
@@ -2540,6 +2543,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 }
                 characterX += docxRunWidth(character, size, !!active.bold, !!active.italic, active.fontFamily) * scale + docxCharacterSpacing(Math.max(0, active.characterSpacing ?? 0), size);
                 previousSpacing = active.characterSpacing ?? 0;
+                previousCharacter = character;
                 draws++;
               }
               draws--;
@@ -2580,6 +2584,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
             }
             previousSpacing = active?.characterSpacing ?? 0;
+            previousCharacter = value.at(-1) ?? previousCharacter;
             x += advance; draws++;
             if (runBox) runBox.right = x - docxCharacterSpacing(Math.max(0, active?.characterSpacing ?? 0), size);
             }

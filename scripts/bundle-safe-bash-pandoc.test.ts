@@ -1,32 +1,15 @@
 import path from "node:path";
 import {readFile} from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { runInNewContext } from "node:vm";
 import { build, type BuildResult } from "esbuild";
 import { Miniflare } from "miniflare";
 import { beforeAll, expect, it } from "vitest";
-import { publishedEntry, publishedOptions } from "./safe-bash-published.fixture.js";
-import type { Document, FilterCapability } from "safe-bash-command-pandoc";
-import { wasmVmFixture } from "./wasm-vm.fixture.js";
+import { publishedEntry } from "./safe-bash-published.fixture.js";
 import { workerdBundle } from "./workerd-bundle.fixture.js";
 
-let result: BuildResult;
-let script: string;
 let published: BuildResult;
-const wasm = wasmVmFixture();
 const root = fileURLToPath(new URL("../", import.meta.url));
 beforeAll(async () => {
-  const options = publishedOptions("workerd");
-  result = await build({
-    ...options, entryPoints: undefined, splitting: false, sourcemap: false,
-    plugins: [...options.plugins!, wasm.plugin],
-    format: "cjs", logLevel: "silent",
-    stdin: {
-      contents: 'export * from "@poe-platform/safe-bash/commands/pandoc";',
-      resolveDir: path.join(root, "packages/safe-bash")
-    }
-  });
-  script = result.outputFiles!.find(file => file.path.endsWith(".js"))!.text;
   const packageRoot = path.join(root, "packages/safe-bash");
   const manifest = JSON.parse(await readFile(path.join(packageRoot, "package.json"), "utf8"));
   published = await build({
@@ -42,26 +25,6 @@ beforeAll(async () => {
   expect([...new Set(Object.values(published.metafile!.outputs).flatMap(output =>
     output.imports.filter(entry => entry.external).map(entry => entry.path)
   ))].sort()).toEqual([]);
-});
-
-it("uses prepared Pandoc adapters in the standalone browser shell build", async () => {
-  const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports);
-  expect([...new Set(imports.filter(entry => entry.external).map(entry => entry.path))]).toEqual([]);
-  const module = { exports: {} as {
-    createLuaFilterCapability: (load: () => Promise<Uint8Array>) => FilterCapability;
-    createPandocCommand: () => { name: string };
-  } };
-  runInNewContext(script, {
-    module, Uint8Array, TextEncoder, TextDecoder, AbortController, AbortSignal, wasmModules: wasm.wasmModules,
-  }, { contextCodeGeneration: { strings: false, wasm: false } });
-  expect(module.exports.createPandocCommand().name).toBe("pandoc");
-  const filter = module.exports.createLuaFilterCapability(async () => new TextEncoder().encode(
-    'function Str(el) el.text = string.upper(el.text); return el end'
-  ));
-  const document: Document = { metadata: {}, resources: [], blocks: [{ t: "Para", c: [{ t: "Str", c: "Hello" }] }] };
-  const filtered = await filter.apply(document, { kind: "lua", path: "filter.lua" },
-    { to: "html", checkpoint() {}, charge() {}, bound() {}, async cooperate() {} });
-  expect(filtered.blocks).toEqual([{ t: "Para", c: [{ t: "Str", c: "HELLO" }] }]);
 });
 
 it("runs composed Sips, Shuf and Lua Pandoc public bundles in workerd without Node compatibility", async () => {

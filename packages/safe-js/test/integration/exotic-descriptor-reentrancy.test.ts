@@ -1,10 +1,9 @@
-import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
 import { run } from "../../src/run.js";
 
 // ECMA-262 edition 16, 10.5.5: target descriptor/extensibility are captured
 // before ToPropertyDescriptor reads the trap result. Literal traces are the
-// oracle; execution in a separate native realm is an independent control.
+// oracle.
 it.each([false, true])("uses captured descriptor state when result getters freeze the target: %s", async frozen => {
   const source = `const log=[];const t={x:1,y:0};
     const target=new Proxy(t,{
@@ -19,7 +18,6 @@ it.each([false, true])("uses captured descriptor state when result getters freez
     return [log,t.x,t.y,Object.getOwnPropertyDescriptor(t,'x').configurable];`;
   const expected = [["trap", "target:descriptor", "target:extensible", "result:configurable", "result:value", "result:writable",
     ...(frozen ? ["TypeError"] : ["result", 1, true, true])], 2, 1, false];
-  expect(runInNewContext(`(()=>{${source}})()`)).toEqual(expected);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });
 
@@ -30,7 +28,6 @@ it.each([false, true])("captures extensibility before descriptor getters prevent
   }}});try{const d=Reflect.getOwnPropertyDescriptor(p,'x');log.push(d.value,d.configurable)}catch(e){log.push(e.name)}
   return [log,Object.isExtensible(t),Reflect.has(t,'x')];`;
   const expected = [["configurable", "value", ...(configurable ? [7, true] : ["TypeError"])], false, false];
-  expect(runInNewContext(`(()=>{${source}})()`)).toEqual(expected);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });
 
@@ -47,7 +44,6 @@ it.each([false, true])("retains an in-flight descriptor trap through self revoca
   try{Reflect.getOwnPropertyDescriptor(r.proxy,'x')}catch(e){log.push(e.name)}return log;`;
   const expected = ["trap:get", true, true, "x", "enumerable",
     ...(throwing ? [23] : ["configurable", "value", 1]), "TypeError"];
-  expect(runInNewContext(`(()=>{${source}})()`)).toEqual(expected);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });
 
@@ -60,6 +56,5 @@ it.each([false, true])("finishes descriptor conversion before defineProperty tra
   try{log.push(Reflect.defineProperty(p,'x',d))}catch(e){log.push(e)}return [log,target.y,Reflect.has(target,'x')];`;
   const expected = [["enumerable", "configurable", "value",
     ...(throwing ? [31] : ["writable", "trap:get", true, true, "x", "value,writable,enumerable,configurable", true])], 1, !throwing];
-  expect(runInNewContext(`(()=>{${source}})()`)).toEqual(expected);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });

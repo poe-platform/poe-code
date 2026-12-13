@@ -124,7 +124,7 @@ for (const attributes of ['w:line="0"', 'w:line="-1"', 'w:line="NaN"', 'w:line="
   });
 }
 
-for (const spacing of ['w:line="480"', 'w:line="600" w:lineRule="atLeast"'])
+for (const spacing of ['w:line="480"', 'w:line="600" w:lineRule="atLeast"', 'w:line="360" w:lineRule="exact"'])
 for (const failure of ["output limit", "cancellation"] as const) it(`preserves spaced source and output on ${failure} (${spacing})`, async () => {
   const input = document(paragraph("A</w:t><w:br/><w:t>B", `<w:spacing ${spacing}/>`)), previous = Uint8Array.of(1, 2, 3);
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
@@ -329,4 +329,52 @@ for (const [rule, line, advance] of [
   assert.ok(glyphs.every(g => Math.abs(g.color.r - 160 / 255) < 0.001 && Math.abs(g.color.g - 32 / 255) < 0.001 && Math.abs(g.color.b - 48 / 255) < 0.001));
   assert.ok(Math.abs(glyphs[0]!.baselineY - glyphs[2]!.baselineY - advance) < 0.002,
     `expected ${advance}, got ${glyphs[0]!.baselineY - glyphs[2]!.baselineY}`);
+});
+
+// Recorded @matbee/libreoffice-converter 2.7.2 WASM results, not native execution.
+// Reference wrapper: b72a3d584bc28c5111afafcf25def7a24fb5fcb0.
+const exactBottomCases = JSON.parse(readFileSync(new URL("./fixtures/docx-exact-line-bottom/wasm.json", import.meta.url), "utf8")) as {
+  id: string; pages: {height: number; labels: string[]; origins: number[][]}[];
+}[];
+for (const fixture of exactBottomCases) it(`reserves the complete exact line box (${fixture.id})`, async () => {
+  const input = readFileSync(new URL(`./fixtures/docx-exact-line-bottom/${fixture.id}.docx`, import.meta.url));
+  const pages = await convert(input, "soffice");
+  assert.deepEqual(pages.map(page => page.map(glyph => glyph.unicode).join("")), fixture.pages.map(page => page.labels.join("")));
+  for (const [pageIndex, glyphs] of pages.entries()) {
+    const expected = fixture.pages[pageIndex]!;
+    for (const [lineIndex, origin] of expected.origins.entries()) {
+      const first = glyphs[lineIndex * 3]!;
+      assert.ok(Math.abs(first.matrix[4] - origin[0]!) < 0.15);
+      assert.ok(Math.abs(first.baselineY - (expected.height - origin[1]!)) < 0.06);
+      // PDF coordinates grow upwards; compare distance from the first baseline.
+      assert.ok(Math.abs(glyphs[0]!.baselineY - first.baselineY - (origin[1]! - expected.origins[0]![1]!)) < 0.002);
+      assert.equal(first.fontSize, 12);
+    }
+  }
+});
+for (const route of ["sync", "bytes", "file"] as const) it(`preserves exact bottom fitting through ${route}`, async () => {
+  const fixture = exactBottomCases[1]!;
+  const input = readFileSync(new URL(`./fixtures/docx-exact-line-bottom/${fixture.id}.docx`, import.meta.url));
+  const pages = await convert(input, route);
+  assert.deepEqual(pages.map(page => page.map(glyph => glyph.unicode).join("")), fixture.pages.map(page => page.labels.join("")));
+  const expected = await convert(input, "soffice");
+  for (const [pageIndex, glyphs] of pages.entries()) for (const [index, glyph] of glyphs.entries()) {
+    assert.ok(Math.abs(glyph.baselineY - expected[pageIndex]![index]!.baselineY) < 0.002);
+    assert.ok(Math.abs(glyph.matrix[4] - expected[pageIndex]![index]!.matrix[4]) < 0.002);
+  }
+});
+
+for (const height of [160, 161, 162, 163, 164, 170]) it(`fits exact lines across 2/3/1-column sections (${height}pt)`, async () => {
+  const perColumn = height <= 162 ? 6 : 7, expected: string[] = [];
+  const body = [2, 3, 1].map((columns, sectionIndex) => {
+    const labels = Array.from({length: 16}, (_, index) => `${"ABC"[sectionIndex]}${String(index + 1).padStart(2, "0")}`);
+    for (let first = 0; first < labels.length; first += perColumn * columns) expected.push(labels.slice(first, first + perColumn * columns).join(""));
+    const section = `<w:sectPr><w:type w:val="nextPage"/><w:pgSz w:w="12240" w:h="${height * 20}"/><w:pgMar w:top="360" w:bottom="360" w:left="1800" w:right="1800"/><w:cols w:num="${columns}" w:space="360"/></w:sectPr>`;
+    return labels.map((label, index) => paragraph(label, '<w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="exact"/>' + (sectionIndex < 2 && index === labels.length - 1 ? section : ""), '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/>')).join("") + (sectionIndex === 2 ? section : "");
+  }).join("");
+  const pages = await convert(document(body), "soffice");
+  assert.deepEqual(pages.map(page => page.map(glyph => glyph.unicode).join("")), expected);
+  const first = pages[0]!;
+  assert.equal(first[perColumn * 3]!.matrix[4], 315);
+  assert.ok(Math.abs(first[0]!.baselineY - first[perColumn * 3]!.baselineY) < 0.002);
 });

@@ -1923,7 +1923,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const borderHeight = border ? border.space + border.width : 0;
         const baselineOffset = spacingRule?.rule === "atLeast" ? advance - docxLineAdvance(natural, undefined)
           : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
-        const lineNeeded = Math.max(block.pageSize || spacingRule ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), border ? advance + (heading ? 2 : 1) : 0) + borderHeight;
+        // Exact spacing reserves the authored box as well as the painted descent.
+        const lineNeeded = Math.max(block.pageSize || spacingRule ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), spacingRule?.rule === "exact" ? advance - (twipSpacing && heading ? layout.baselineInset : size) : 0, border ? advance + (heading ? 2 : 1) : 0) + borderHeight;
         if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
         if (measuring) {
           if (block.keepLines || block.keepNext && keeps.has(blockIndex + 1) || lineIndex === 0) measuredNeed = Math.max(measuredNeed, measuredHeight + leadingChange + lineNeeded);

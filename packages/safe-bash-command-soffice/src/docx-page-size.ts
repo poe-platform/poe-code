@@ -12,6 +12,20 @@ export function docxPageNumberStart(value: string | undefined): number | undefin
   return start;
 }
 
+// LibreOffice i18nutil/source/utility/paper.cxx (d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1).
+// Writer's paper edges in 1/100mm, in PaperInfo table order. The first edge
+// within 1.25pt wins, even when the other page dimension is custom.
+const paperDimensions = [
+  84100, 118900, 59400, 42000, 29700, 21000, 14800, 25000, 35300, 17600, 21590, 27940,
+  35560, 43180, 12500, 22900, 32400, 16200, 11400, 11000, 22000, 18000, 27000, 28000,
+  55880, 86360, 111760, 18415, 26670, 33020, 9843, 19050, 9208, 16510, 22543, 10478,
+  24130, 11430, 26353, 12065, 18400, 26000, 13000, 14000, 20300, 25700, 36400, 18200,
+  12800, 13970, 21519, 27517, 25400, 29210, 45800, 23000, 37783, 10000, 22860, 38100,
+  22700, 35600, 30500, 48700, 32233, 33000, 20000, 10500, 30480, 7400, 5200, 3700,
+  2600, 100000, 141400, 70700, 50000, 8800, 6200, 4400, 3100, 64800, 8100, 5700,
+  45720, 60960, 91440, 121920, 15750, 17500, 19500, 19700, 27300, 33866, 14288, 15875,
+];
+
 /** DOCX page dimensions are twips; PDF's default user space is points. */
 export function docxPageDimension(value: string | undefined, fallback: number): number {
   if (value === undefined) return fallback;
@@ -19,7 +33,9 @@ export function docxPageDimension(value: string | undefined, fallback: number): 
   if (!value || [...value].some(character => character < "0" || character > "9")) throw new Error("Invalid DOCX page dimension");
   const points = Number(value) / 20;
   if (!Number.isFinite(points) || points <= 0 || points > 14400) throw new Error("Invalid DOCX page dimension");
-  return points;
+  const mm100 = Math.round(points * 2540 / 72);
+  const paper = paperDimensions.find(edge => Math.abs(edge - mm100) < 44);
+  return paper === undefined ? points : Math.round(paper * 1440 / 2540) / 20;
 }
 
 export interface DocxPageSize {

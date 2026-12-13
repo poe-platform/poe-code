@@ -1590,8 +1590,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
       // y is the default-font baseline, not the top of the line box. Reserve
       // the painted descent after shifting to this line's actual baseline.
+      // Exact spacing also reserves the complete authored line box.
       // Unmeasured plain-text layouts retain their fixed-grid pagination.
-      const lineNeeded = Math.max(measuredLines ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), paragraphBox ? advance - baselineInset : 0, border ? advance + (heading ? 2 : 1) : 0) + borderHeight + topInset + bottomInset;
+      const lineNeeded = Math.max(measuredLines ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), paragraphBox || spacingRule?.rule === "exact" ? advance - baselineInset : 0, border ? advance + (heading ? 2 : 1) : 0) + borderHeight + topInset + bottomInset;
       if (paragraphBox && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported ODT paragraph box: does not fit on page with its line");
       if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
       const next = end < count && await words.get(BigInt(end * 9 + 2)) === 0n ? end + 1 : end;

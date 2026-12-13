@@ -1646,15 +1646,6 @@
         "assets/**"
       ]
     },
-    "terminal-pilot-mcp#build": {
-      "dependsOn": [
-        "^build"
-      ],
-      "outputs": [
-        "dist/**",
-        "assets/**"
-      ]
-    },
     "safe-bash-command-git#build": {
       "dependsOn": [
         "^build"

@@ -1,4 +1,3 @@
-import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
 import { run } from "../../run.js";
@@ -69,31 +68,23 @@ describe("MC-003 independent standard numeric constants", () => {
   describe.each(["dot", "computed"] as const)("%s property access", (access) => {
     it.each(numericConstants)("preserves Number.%s", async (name, expected) => {
       const expression = access === "dot" ? `Number.${name}` : `Number[${JSON.stringify(name)}]`;
-      const native = runInNewContext(expression, {}, { timeout: 1_000 });
-
-      expect(native).toBe(expected);
-
       const result = await run(`return ${expression};`, {
         budget: new Budget({ maxSteps: 100 })
       });
 
       expect(result.ok).toBe(true);
       if (!result.ok) throw result.error;
-      expect(result.returnValue).toBe(native);
+      expect(result.returnValue).toBe(expected);
     });
   });
 
-  it.each(expressions)("matches native %s", async (expression, expected) => {
-    const native = runInNewContext(expression, {}, { timeout: 1_000 });
-
-    expect(native).toBe(expected);
-
+  it.each(expressions)("matches recorded %s", async (expression, expected) => {
     const result = await run(`return ${expression};`, {
       budget: new Budget({ maxSteps: 1_000 })
     });
 
     expect(result.ok).toBe(true);
     if (!result.ok) throw result.error;
-    expect(result.returnValue).toBe(native);
+    expect(result.returnValue).toBe(expected);
   });
 });

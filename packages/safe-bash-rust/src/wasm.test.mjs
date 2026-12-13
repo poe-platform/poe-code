@@ -12089,28 +12089,73 @@ test("pdftk output flags edit the form owner and catalog without replacing the d
 
 
 test("pdftk separates output options from operands and requires explicit binary stdout", async () => {
-  const {PdfDocument}=await import("@poe-code/pdf-ast");
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {pdftkCommands}=await import("@poe-platform/safe-bash/commands/pdftk");
-  const d=PdfDocument.create(); d.addPage().drawText("first",{x:20,y:30}); d.addPage();
-  const bytes=d.save(),secret=d.save({encrypt:{userPassword:"Key",ownerPassword:"owner"}});
-  const fs=createMemoryFuseFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true})),rust=new RustWasmBash({cwd:"/"});
+  const { PdfDocument } = await import("@poe-code/pdf-ast");
+  const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+  const { pdftkCommands } = await import("@poe-platform/safe-bash/commands/pdftk");
+  const doc = PdfDocument.create();
+  doc.addPage().drawText("first", { x: 20, y: 30 });
+  doc.addPage();
+  const files = {
+    "/In": doc.save(),
+    "/Secret": doc.save({ encrypt: { userPassword: "Key", ownerPassword: "owner" } }),
+    "/Note": new TextEncoder().encode("InfoBegin\nInfoKey: Title\nInfoValue: sample\n"),
+  };
+  const fs = createMemoryFuseFileSystem(), env = { TMPDIR: "/scratch" };
+  const js = new Shell({ cwd: "/", fs, env }).use(agentCommands()).use(pdftkCommands({ replace: true }));
+  const rust = new RustWasmBash({ cwd: "/", env });
   try {
-    for(const f of [fs,rust.fs]) {await writeFuseFile(f, "/In",bytes);await writeFuseFile(f, "/Secret",secret);await writeFuseFile(f, "/Note",Buffer.from("InfoBegin\nInfoKey: Title\nInfoValue: sample\n"));}
-    for(const [cmd,target] of [["pdftk In output -",null],["pdftk In CaT output -",null],["pdftk A=In SHUFFLE OUTPUT old A2 OUTPUT Result A1","Result"],["pdftk Secret InPuT_Pw Key ROTATE 2east output -",null],["pdftk In UPDATE_INFO output - < Note",null],["pdftk In attach_files output Result Note TO_PAGE 1","Result"],["pdftk In Dump_Data OUTPUT old OUTPUT Report","Report"]]) {
-      const expected=await js.exec(cmd),r=await rust.exec(cmd);
-      assert.equal(expected.exitCode,0,expected.stderr);assert.equal(r.exitCode,0,r.stderr);
-      const a=target?await readFuseFile(rust.fs, "/"+target):r.stdoutBytes,b=target?await readFuseFile(fs, "/"+target):expected.stdoutBytes;
-      assert.ok(b.length>0);assert.ok(Buffer.from(a).equals(b),cmd);
+    for (const f of [fs, rust.fs]) {
+      await mkdirFusePath(f, "/scratch");
+      for (const [path, bytes] of Object.entries(files)) await writeFuseFile(f, path, bytes);
     }
-    for (const cmd of ["pdftk In", "pdftk In cat", "pdftk In output", "pdftk In rotate 2east", "pdftk In output In"]) {
-      const expected=await js.exec(cmd), result=await rust.exec(cmd);
-      assert.equal(expected.exitCode,1,cmd);
-      assert.deepEqual([result.exitCode,result.stdout,result.stderr], [1,"",expected.stderr],cmd);
-      assert.deepEqual(await readFuseFile(rust.fs,"/In"),bytes);
+    for (const [cmd, target] of [
+      ["pdftk In output -", null],
+      ["pdftk In CaT output -", null],
+      ["pdftk A=In SHUFFLE A2 A1 OUTPUT old OUTPUT Result", "Result"],
+      ["pdftk Secret InPuT_Pw Key ROTATE 2east output -", null],
+      ["pdftk In UPDATE_INFO output - < Note", null],
+      ["pdftk In attach_files Note TO_PAGE 1 output Result", "Result"],
+      ["pdftk In Dump_Data OUTPUT old OUTPUT Report", "Report"],
+    ]) {
+      const expected = await js.exec(cmd), result = await rust.exec(cmd);
+      assert.equal(expected.exitCode, 0, expected.stderr);
+      assert.deepEqual([result.exitCode, result.stderr], [0, expected.stderr], cmd);
+      const actualBytes = target ? await readFuseFile(rust.fs, "/" + target) : result.stdoutBytes;
+      const expectedBytes = target ? await readFuseFile(fs, "/" + target) : expected.stdoutBytes;
+      assert.ok(expectedBytes.length > 0, cmd);
+      if (target === "Report") assert.deepEqual(actualBytes, expectedBytes, cmd);
+      else {
+        await assertPdftkDocumentEqual(actualBytes, expectedBytes, cmd);
+        assert.equal(PdfDocument.load(actualBytes).getPageCount(), 2, cmd);
+      }
+      if (target) assert.deepEqual([result.stdout, expected.stdout], ["", ""], cmd);
+      for (const f of [fs, rust.fs]) {
+        for (const [path, bytes] of Object.entries(files)) assert.deepEqual(await readFuseFile(f, path), bytes, cmd);
+        assert.deepEqual(await readFuseDirectory(f, "/scratch"), [], cmd);
+        await assert.rejects(statFusePath(f, "/old"), { code: "ENOENT" });
+      }
     }
-    await assert.rejects(statFusePath(rust.fs, "/old"),{code:"ENOENT"});
-  } finally {await rust.dispose();}
+    for (const [cmd, unexpected] of [
+      ["pdftk A=In SHUFFLE OUTPUT old A2 OUTPUT Result A1", "A2"],
+      ["pdftk In attach_files output Result Note TO_PAGE 1", "Note"],
+      ["pdftk In output Result flaten", "flaten"],
+      ["pdftk In"], ["pdftk In cat"], ["pdftk In output"],
+      ["pdftk In rotate 2east"], ["pdftk In output In"],
+    ]) {
+      for (const f of [fs, rust.fs]) await writeFuseFile(f, "/Result", Buffer.from("KEEP"));
+      const expected = await js.exec(cmd), result = await rust.exec(cmd);
+      assert.equal(expected.exitCode, 1, cmd);
+      assert.equal(expected.stdout, "", cmd);
+      if (unexpected) assert.equal(expected.stderr, `Error: Unexpected data in output section: ${unexpected}\n`, cmd);
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [1, "", expected.stderr], cmd);
+      for (const f of [fs, rust.fs]) {
+        assert.equal(Buffer.from(await readFuseFile(f, "/Result")).toString(), "KEEP", cmd);
+        for (const [path, bytes] of Object.entries(files)) assert.deepEqual(await readFuseFile(f, path), bytes, cmd);
+        assert.deepEqual(await readFuseDirectory(f, "/scratch"), [], cmd);
+        await assert.rejects(statFusePath(f, "/old"), { code: "ENOENT" });
+      }
+    }
+  } finally { await rust.dispose(); }
 });
 
 

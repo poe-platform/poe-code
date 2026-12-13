@@ -200,15 +200,16 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const eom = name === "EOMONTH";
     if (scalarArg(a, 0, h).kind === "boolean" || scalarArg(a, 1, h).kind === "boolean")
       return error("#VALUE!");
-    const n = numberArg(a, 0, h), months = numberArg(a, 1, h), date = serialDate(n, h);
-    // Excel cache DATE_around_1900.xlsx B13 normalizes only this qualified case.
-    if (name === "EXCEL.EDATE" && h.book.dateSystem !== "1904" && n === 60 && months === 0)
-      return numericResult(59);
+    const n = numberArg(a, 0, h), months = numberArg(a, 1, h);
+    const phantom = name === "EXCEL.EDATE" && h.book.dateSystem !== "1904" && Math.trunc(n) === 60;
+    // Carry Excel's February 29 from a real January 29, shifting one extra month.
+    // This retains day 29 until shiftMonths clamps it to the target month's length.
+    const date = phantom ? gregorian(1900, 1, 29) : serialDate(n, h);
     if (!date) return error(!eom ? "#NUM!" : "#VALUE!");
     if (!eom && n < 0 || Math.abs(months) > 1073741823) return error("#NUM!");
     // EOMONTH treats Excel serial zero as January 0, not Gregorian December 31.
     if (eom && n === 0 && h.book.dateSystem !== "1904") date.setUTCFullYear(1900, 0, 1);
-    const shifted = shiftMonths(date, Math.trunc(months), eom);
+    const shifted = shiftMonths(date, Math.trunc(months) + (phantom ? 1 : 0), eom);
     const serial = dateSerial(shifted, h);
     // EDATE permits serial zero, represented by Gregorian December 31, 1899.
     if (!eom && serial === 0) return numericResult(0);

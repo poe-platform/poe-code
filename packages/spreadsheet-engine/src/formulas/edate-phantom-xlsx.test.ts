@@ -14,14 +14,25 @@ const context: CapabilityContext = {
 
 // Excel cache: IronCalc cbb40012a4e3a69a989058ce0e24e17438668522,
 // xlsx/tests/calc_tests/DATE_AND_TIME/DATE_around_1900.xlsx, Sheet1!B13.
-// Nonzero shifts from serial 60 are not qualified by that workbook.
-it.each([false, true])("round-trips EDATE's zero-month phantom normalization (date1904=%s)", async date1904 => {
+// Signed shifts: Excel 16.0 build 20527, zac-scheiwe/xlcalc v0.7.0:
+// https://github.com/zac-scheiwe/xlcalc/releases/download/v0.7.0/xlcalc-golden-5c59873.zip
+// Archive SHA256: 694d1c1e2d5dfc67ef1513ff6e9c2669f12c9029f421bab6941a24dce722ed2c.
+// conformance/golden/bh_fn_misc3.json, T!A124/A125: 89/29;
+// fuzz9_d00.json, T!A235/A1030/A1290/A1407: 89/425/89/425.
+// The 1904 positive-shift control also matches OfficeIMO 2f74fa7d392287559f097df3c391a774fdf794de,
+// Sources/OfficeIMO.TestAssets/Documents/ExcelFormulaCorpus/function-conformance-1904.xlsx, B130.
+it.each([false, true])("round-trips EDATE's phantom month shifts (date1904=%s)", async date1904 => {
   const sheet = utils.aoa_to_sheet([[60], [59], [61], [0]]);
-  const formulas = ["EDATE(A1,0)", "EDATE(A2,0)", "EDATE(A3,0)", "EDATE(A4,0)", "EDATE(DATE(2024,1,31),1)"];
-  const expected = date1904 ? [60, 59, 61, 0, 43889] : [59, 59, 61, 0, 45351];
+  const formulas = [
+    "EDATE(A1,0)", "EDATE(A2,0)", "EDATE(A3,0)", "EDATE(A4,0)", "EDATE(DATE(2024,1,31),1)",
+    "EDATE(A1,1)", "EDATE(A1,-1)", "EDATE(A1,1.9)", "EDATE(60.5,1)", "EDATE(60.5,12)", "EDATE(A1,12)"
+  ];
+  const expected = date1904
+    ? [60, 59, 61, 0, 43889, 91, 31, 91, 91, 425, 425]
+    : [59, 59, 61, 0, 45351, 89, 29, 89, 89, 425, 425];
   formulas.forEach((f, row) => { sheet[`B${row + 1}`] = { t: "n", f }; });
   sheet.C1 = { t: "s", f: 'B1&"|ok"' };
-  sheet["!ref"] = "A1:C5";
+  sheet["!ref"] = `A1:C${formulas.length}`;
   const source = utils.book_new();
   source.Workbook = { WBProps: { date1904 } };
   utils.book_append_sheet(source, sheet, "Dates");
@@ -39,8 +50,12 @@ it.each([false, true])("round-trips EDATE's zero-month phantom normalization (da
   expect(b1.children.find(node => node.localName === "f")!.text).toBe(formulas[0]);
 });
 
-it("preserves native EDATE and EOMONTH rejection of the phantom date", () => {
-  for (const [formula, value] of [["EDATE(60,0)", "#NUM!"], ["EOMONTH(60,0)", "#VALUE!"]] as const) {
+it("preserves native phantom-date rejection and Excel month-shift bounds", () => {
+  for (const [formula, value] of [
+    ["EDATE(60,0)", "#NUM!"], ["EDATE(60,1)", "#NUM!"], ["EDATE(60,-1)", "#NUM!"],
+    ["EOMONTH(60,0)", "#VALUE!"], ["EXCEL.EDATE(60,1E10)", "#NUM!"],
+    ["EXCEL.EDATE(60.5,-5)", "#NUM!"]
+  ] as const) {
     const result = recalculateWorkbook({ sheets: [{ id: "s", name: "Dates", cells: [
       { row: 0, column: 0, formula: `=${formula}`, value: { kind: "blank" } }
     ] }] }, context, true);

@@ -142,6 +142,8 @@ pull. Sources must implement prompt cleanup; the engine cannot forcibly terminat
 an uncooperative source. Cleanup preserves an existing failure and otherwise
 propagates cleanup errors. Invocation state is local and limits are snapshotted.
 
+Text output coalesces ready characters into bounded chunks, flushing before input
+waits and cooperative scheduling so slow sources still publish progress.
 Output streams can deliver a prefix before failure; discard it on nonzero status.
 Diagnostics have a separate `tokenBytes + 1024` byte bound. Input acquisition
 errors emit no document/header bytes. No VFS outputs or images are created by the

@@ -87,15 +87,15 @@ export function createRtfTokenizer(source: AsyncIterable<Uint8Array> | Uint8Arra
     return null;
   };
 
-  const parseControl = async (at: number, initialControl: number): Promise<RtfToken> => {
+  const readControl = function* (at: number, initialControl: number): Generator<Promise<number>, RtfToken, number> {
     let control = initialControl;
     if (control < 0) fail('Truncated control', at);
     if (control === 39) {
       budget.bound('tokenBytes',4,at);
       const rh = readFast();
-      const high = hex(typeof rh === 'number' ? rh : await rh);
+      const high = hex(typeof rh === 'number' ? rh : yield rh);
       const rl = readFast();
-      const low = hex(typeof rl === 'number' ? rl : await rl);
+      const low = hex(typeof rl === 'number' ? rl : yield rl);
       if (high < 0 || low < 0) fail('Malformed hex escape', at);
       if (!header) fail('Missing RTF header', at);
       return emit({kind:'byte', byte:high * 16 + low, escaped:true, offset:at});
@@ -109,14 +109,14 @@ export function createRtfTokenizer(source: AsyncIterable<Uint8Array> | Uint8Arra
     while (letter(control)) {
       budget.bound('tokenBytes', ++size, at); budget.charge('retainedBytes',2,at); tokenRetained += 2; name += String.fromCharCode(control);
       const rn = readFast();
-      control = typeof rn === 'number' ? rn : await rn;
+      control = typeof rn === 'number' ? rn : yield rn;
     }
     let parameter: number | undefined;
     const negative = control === 45;
     if (negative) {
       budget.bound('tokenBytes', ++size, at);
       const rneg = readFast();
-      control = typeof rneg === 'number' ? rneg : await rneg;
+      control = typeof rneg === 'number' ? rneg : yield rneg;
     }
     if (digit(control)) {
       let value = 0;
@@ -125,7 +125,7 @@ export function createRtfTokenizer(source: AsyncIterable<Uint8Array> | Uint8Arra
         if (value > Math.floor((2147483648 - (control - 48)) / 10)) fail('Control parameter overflow', at);
         value = value * 10 + control - 48;
         const rd = readFast(name === 'bin');
-        control = typeof rd === 'number' ? rd : await rd;
+        control = typeof rd === 'number' ? rd : yield rd;
       }
       if (!negative && value > 2147483647) fail('Control parameter overflow', at);
       parameter = negative ? -value : value;
@@ -141,66 +141,24 @@ export function createRtfTokenizer(source: AsyncIterable<Uint8Array> | Uint8Arra
       budget.charge('binaryBytes', parameter, at);
       for (let i = 0; i < parameter; i++) {
         const rb = readFast(true);
-        if ((typeof rb === 'number' ? rb : await rb) < 0) fail('Truncated binary payload', at);
+        if ((typeof rb === 'number' ? rb : yield rb) < 0) fail('Truncated binary payload', at);
       }
       return emit({kind:'binary', length:parameter, offset:at});
     }
     return emit({kind:'control', name, parameter, offset:at});
   };
 
-  const parseControlSync = (at: number, initialControl: number): RtfToken => {
-    let control = initialControl;
-    if (control < 0) fail('Truncated control', at);
-    if (control === 39) {
-      budget.bound('tokenBytes', 4, at);
-      const high = hex(readFast() as number);
-      const low = hex(readFast() as number);
-      if (high < 0 || low < 0) fail('Malformed hex escape', at);
-      if (!header) fail('Missing RTF header', at);
-      return emit({ kind: 'byte', byte: high * 16 + low, escaped: true, offset: at });
-    }
-    if (!letter(control)) {
-      budget.bound('tokenBytes', 2, at);
-      if (!header) fail('Missing RTF header', at);
-      return emit(control === 10 ? { kind: 'control', name: 'par', parameter: undefined, offset: at } : { kind: 'symbol', name: String.fromCharCode(control), offset: at });
-    }
-    let name = '', size = 0;
-    while (letter(control)) {
-      budget.bound('tokenBytes', ++size, at); budget.charge('retainedBytes', 2, at); tokenRetained += 2; name += String.fromCharCode(control);
-      control = readFast() as number;
-    }
-    let parameter: number | undefined;
-    const negative = control === 45;
-    if (negative) {
-      budget.bound('tokenBytes', ++size, at);
-      control = readFast() as number;
-    }
-    if (digit(control)) {
-      let value = 0;
-      while (digit(control)) {
-        budget.bound('tokenBytes', ++size, at);
-        if (value > Math.floor((2147483648 - (control - 48)) / 10)) fail('Control parameter overflow', at);
-        value = value * 10 + control - 48;
-        control = readFast(name === 'bin') as number;
-      }
-      if (!negative && value > 2147483647) fail('Control parameter overflow', at);
-      parameter = negative ? -value : value;
-    } else if (negative) fail('Missing signed parameter', at);
-    if (control !== 32 && control >= 0) pending = control;
-    if (!header) {
-      if (depth !== 1 || name !== 'rtf' || parameter !== 1) fail('Expected RTF version 1 header', at);
-      header = true;
-    }
-    budget.release('retainedBytes', tokenRetained); tokenRetained = 0;
-    if (name === 'bin') {
-      if (parameter === undefined || parameter < 0) throw new UnrtfError('E_PARSE', 'Invalid binary count', at);
-      budget.charge('binaryBytes', parameter, at);
-      for (let i = 0; i < parameter; i++) {
-        if ((readFast(true) as number) < 0) fail('Truncated binary payload', at);
-      }
-      return emit({ kind: 'binary', length: parameter, offset: at });
-    }
-    return emit({kind:'control', name, parameter, offset:at});
+  const parseControl = (at: number, initialControl: number): RtfToken | Promise<RtfToken> => {
+    // Keep ready control bytes synchronous. Only an input pull or cooperative
+    // yield should make the renderer flush its pending text before waiting.
+    const parser = readControl(at, initialControl);
+    let next = parser.next();
+    if (next.done) return next.value;
+    const resume = async (): Promise<RtfToken> => {
+      while (!next.done) next = parser.next(await next.value);
+      return next.value;
+    };
+    return resume();
   };
 
   const handleByte = (byte: number, at: number): RtfToken | null | Promise<RtfToken | null> | 'continue' => {
@@ -223,35 +181,7 @@ export function createRtfTokenizer(source: AsyncIterable<Uint8Array> | Uint8Arra
       return emit({kind:'byte', byte:byte === 9 ? 32 : byte, escaped:false, offset:at});
     }
     const rc0 = readFast();
-    if (typeof rc0 === 'number') {
-      if (isSyncBytes) return parseControlSync(at, rc0);
-      if (rc0 !== 39 && letter(rc0) && index + 32 < chunk.length && (offset & 4095) < 4000) {
-        let look = index;
-        let c = rc0;
-        while (letter(c) && look < chunk.length) {
-          c = chunk[look++]!;
-          if (c === 13) break;
-        }
-        if (c !== 13 && !(rc0 === 98 && chunk[index] === 105 && chunk[index + 1] === 110)) {
-          let dLook = look;
-          let dc = c;
-          if (dc === 45 && dLook < chunk.length) dc = chunk[dLook++]!;
-          while (digit(dc) && dLook < chunk.length) {
-            dc = chunk[dLook++]!;
-            if (dc === 13) break;
-          }
-          if (dc !== 13 && dLook < chunk.length && (isSyncBytes || (offset & 4095) + dLook - index <= 4096)) {
-            return parseControlSync(at, rc0);
-          }
-        }
-      }
-      if (rc0 !== 39 && !letter(rc0) && rc0 >= 0) {
-        budget.bound('tokenBytes', 2, at);
-        if (!header) fail('Missing RTF header', at);
-        return emit(rc0 === 10 ? {kind:'control', name:'par', parameter:undefined, offset:at} : {kind:'symbol', name:String.fromCharCode(rc0), offset:at});
-      }
-      return parseControl(at, rc0);
-    }
+    if (typeof rc0 === 'number') return parseControl(at, rc0);
     return rc0.then(c => parseControl(at, c));
   };
 

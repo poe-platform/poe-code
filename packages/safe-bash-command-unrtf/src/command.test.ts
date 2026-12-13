@@ -219,6 +219,27 @@ test('cancellation during output closes the parser and permits a clean next invo
   assert.equal(new TextDecoder().decode(Uint8Array.from(next.stdout)),'<A>\nB');
 });
 
+test('a failed coalesced write preserves the sink error and closes input', async () => {
+  const f = await fixture(['--text']);
+  const failure = new Error('sink failed');
+  let closed = false, writes = 0;
+  Object.assign(f.context, {
+    stdin: (async function* () {
+      try { yield new TextEncoder().encode("{\\rtf1 \\'41\\'42\\'43}"); }
+      finally { closed = true; }
+    })(),
+    stdout: { async write(bytes: Uint8Array) {
+      writes++;
+      assert.equal(new TextDecoder().decode(bytes), 'ABC');
+      throw failure;
+    } },
+  });
+  await assert.rejects(Promise.resolve(createUnrtfCommand().execute(f.context)), error => error === failure);
+  assert.equal(writes, 1);
+  assert.equal(closed, true);
+  await Promise.all(f.cleanups.map(callback => callback()));
+});
+
 test('output quotas report failure with an admitted prefix and close input', async () => {
   const f = await fixture(['--text']);
   let closed = false;

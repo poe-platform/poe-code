@@ -512,7 +512,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const rgb = (inherited >> 17n) & 33554431n;
           color = rgb ? (Number(rgb) - 1).toString(16).padStart(6, "0") : undefined;
         }
-        underline = Number((await runProperties?.underlines.get(BigInt(run.name.start)) ?? 0n) >> 25n);
+        const decoration = await runProperties?.underlines.get(BigInt(run.name.start)) ?? 0n;
+        underline = Number(decoration >> 25n);
+        const underlineRgb = decoration & 33554431n;
+        underlineColor = underlineRgb ? (Number(underlineRgb) - 1).toString(16).padStart(6, "0") : undefined;
         if ((inherited >> 5n) & 2047n) size ??= Number((inherited >> 5n) & 2047n) / 2;
         while (link && !link.done && link.value.end < run.first) link = await links.next();
         const linked = link && !link.done && link.value.first < run.first ? link.value : undefined;

@@ -719,7 +719,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         if (run.localName === "hyperlink") uri = hyperlinks.get(attribute(run, "id") ?? "");
         if (run.localName === "r") {
           fontFamily = fonts?.resolve(element, run);
-          ({autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, size, sizeCs, fontFamilyCs, boldCs, italicCs, color, verticalAlign, underline, strike, shading: highlight = false} = styleFonts(element, run)); strike = strike === true; underlineColor = undefined;
+          ({autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, size, sizeCs, fontFamilyCs, boldCs, italicCs, color, verticalAlign, underline, underlineColor, strike, shading: highlight = false} = styleFonts(element, run)); strike = strike === true;
           for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
             const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
             if (property.localName === "b") bold = enabled;

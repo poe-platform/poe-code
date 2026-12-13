@@ -8,6 +8,7 @@ import { createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileC
 const fixture = String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}}\margl1440\margr1440\margt1440\margb1440\f0\fs24 First page\page Second page\par}`;
 
 for (const mode of ["sync", "async", "command", "file"] as const) {
+  // Both renderers cover every break; adapters retain styled pages and margins.
   for (const [name, source, pages] of [
     ["reference", fixture, ["First page", "Second page"]],
     ["repeated breaks", String.raw`{\rtf1 First\page\page Second\page Third\par}`, ["First", "", "Second", "Third"]],
@@ -15,7 +16,7 @@ for (const mode of ["sync", "async", "command", "file"] as const) {
     ["leading break", String.raw`{\rtf1\page First\par}`, ["", "First"]],
     ["hidden and escaped controls", String.raw`{\rtf1 First{\*\unknown\page Hidden}\\page\page Second}`, ["First\\page", "Second"]],
     ["scoped styles and margins", String.raw`{\rtf1{\fonttbl{\f0 Courier New;}}{\colortbl;\red255;}\margl2880\margt2880\f0\b\i\fs30\cf1 First\page Second{\plain Normal}\par}`, ["First", "SecondNormal"]]
-  ] as const) it(`preserves RTF page breaks: ${name} (${mode})`, async () => {
+  ] as const) if (mode === "sync" || mode === "command" || name === "scoped styles and margins") it(`preserves RTF page breaks: ${name} (${mode})`, async () => {
     const input = new TextEncoder().encode(source), original = input.slice();
     const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.rtf"];
     let output: Uint8Array;

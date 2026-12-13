@@ -702,9 +702,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           async function* contents() {
             let nested = false;
             if (table!.paragraphs) for await (const paragraph of table!.paragraphs(row, cell, cellWidth)) { nested = true; yield paragraph; }
-            if (!nested) yield {shaped: undefined, left: 0, top: undefined, continuation: false, inset: undefined, text: table!.streamCell(row, cell), styles: table!.styles?.(row, cell)};
+            if (!nested) yield {shaped: undefined, left: 0, top: undefined, minimumCellHeight: undefined, continuation: false, inset: undefined, text: table!.streamCell(row, cell), styles: table!.styles?.(row, cell)};
           }
           for await (const paragraph of contents()) {
+          if (exactHeight !== undefined && !direction && paragraph.minimumCellHeight !== undefined &&
+            Math.round((height - (vertical?.top ?? 6) - (vertical?.bottom ?? 6)) * 20) <= Math.round(paragraph.minimumCellHeight * 20)) continue;
           const cellLines = paragraph.top === undefined ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, direction ? height - (vertical?.top ?? 6) - (vertical?.bottom ?? 6) : cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal, direction ? "writer" : table.cellLineMetrics ?? (table.cellBorderModel ? "writer" : !!frame)) : undefined;
           const offsetX = direction && vertical && cellLines ? docxCellVerticalOffset(vertical, cellWidth, cellLines.height, direction) + Number(await cellLines.baselines.get(0n)) / 1000 - 10 : 0;
           if (cellLines) textY -= Number(await cellLines.baselines.get(0n)) / 1000 - 10;

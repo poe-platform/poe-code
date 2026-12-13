@@ -2332,7 +2332,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           : [{left: 0, top: 0, text, styles: block.cellStyles?.[rowIndex]?.[column] ?? [], margins: [cellPadding, cellPadding],
             ...(block.cellDirections?.[rowIndex]?.[column] ? {lineSpacing: {line: 240, rule: "auto" as const}} : {})}];
         let extraTop = 0, paragraphTop = 0, previousAfter = 0;
-        return paragraphs.flatMap(paragraph => {
+        return paragraphs.flatMap((paragraph, paragraphIndex) => {
           if (paragraph.image) {
             const margins = paragraph.image.margins;
             const scale = Math.min(1, Math.max(1, cellWidths[rowIndex]![column]! - cellPadding * 2 - (margins?.left ?? 0) - (margins?.right ?? 0)) / paragraph.image.width);
@@ -2376,9 +2376,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           spans.push(lines.finish());
           paragraphTop += Math.max(previousAfter, paragraph.before ?? 0);
+          const minimumCellHeight = paragraph.lineSpacing && paragraphIndex === paragraphs.length - 1 && (paragraph.after ?? 0) > 0
+            ? paragraphTop + paragraph.after! : undefined;
           const result = spans.map((span, index) => {
             const shaped = bidi?.line(byteOffsets[span.start]!, byteOffsets[span.end]!, available - span.left);
-            return {...paragraph, shaped, continuation: index > 0,
+            return {...paragraph, shaped, minimumCellHeight, continuation: index > 0,
             inset: paragraph.margins![0] + span.left + (paragraph.alignment ? (available - span.left - (shaped?.width ?? span.width)) / (paragraph.alignment === "center" ? 2 : 1) : 0),
             top: (paragraph.lineSpacing ? paragraphTop : paragraph.top + extraTop) + span.top, height: span.height + (paragraph.lineSpacing && index === spans.length - 1 ? paragraph.after ?? 0 : 0), text: paragraph.text.slice(span.start, span.end),
             styles: paragraph.styles.filter(style => style.end > span.start && style.start < span.end).map(style => ({...style, start: style.start - span.start, end: style.end - span.start}))};
@@ -2505,6 +2507,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             paragraphs.reduce((extent, paragraph) => Math.max(extent, paragraph.top + (paragraph.height ?? 10)), 0), direction) : 0;
           const contents = paragraphs?.length ? paragraphs : [{shaped: undefined, left: 0, top: undefined, continuation: false, inset: undefined, image: undefined, text: cellText, styles: block.cellStyles?.[rIdx]?.[cIdx] ?? []}];
           for (const paragraph of contents) {
+          if (exact && !direction && "minimumCellHeight" in paragraph && typeof paragraph.minimumCellHeight === "number" &&
+            Math.round((height - (vertical?.top ?? cellPadding) - (vertical?.bottom ?? cellPadding)) * 20) <= Math.round(paragraph.minimumCellHeight * 20)) continue;
           const paragraphStart = tags ? page.getContentAst().length : 0;
           if (paragraph.image) {
             const image = paragraph.image;

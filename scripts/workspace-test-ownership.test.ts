@@ -202,12 +202,12 @@ describe("workspace test ownership", () => {
     const root = fileURLToPath(new URL("../", import.meta.url));
     const selection = workspaceUnitSelections(root).find(value => value.path === "packages/terminal-pilot");
     expect(selection).toMatchObject({
-      selectors: ["packages/terminal-pilot/src/"],
-      exclusions: ["packages/terminal-pilot/src/**"],
+      selectors: ["packages/terminal-pilot/"],
+      exclusions: ["packages/terminal-pilot/**"],
       hasHooks: true,
       requiresNativePool: true
     });
-    expect(workspaceTestExclusions(root)).toContain("packages/terminal-pilot/src/**");
+    expect(workspaceTestExclusions(root)).toContain("packages/terminal-pilot/**");
   });
 
   it("preserves the declared empty-selection policy", () => {

@@ -86,22 +86,23 @@ describe("maintained literal workspace test selectors", () => {
   });
 
   for (const workspace of ["superintendent", "terminal-pilot"]) {
+    const expectedSelector = workspace === "terminal-pilot" ? `packages/${workspace}/` : `packages/${workspace}/src/`;
     for (const event of ["test", "test:unit"] as const) {
       for (const enumeration of ["unavailable", "empty", "nonempty"] as const) {
         it(`${workspace} ${event} keeps its directory filter when rg is ${enumeration}`, async () => {
           expect(await captureArguments(workspace, event, enumeration)).toEqual({
-            arguments: ["run", `packages/${workspace}/src/`, ...(workspace === "terminal-pilot" ? ["--pool=forks"] : [])],
+            arguments: ["run", expectedSelector, ...(workspace === "terminal-pilot" ? ["--pool=forks"] : [])],
             stderr: ""
           });
         });
       }
     }
 
-    it(`${workspace} retains current and future nested src paths without enumerating filenames in argv`, async () => {
+    it(`${workspace} retains current and future owned paths without enumerating filenames in argv`, async () => {
       const { arguments: capturedArguments } = await captureArguments(workspace, "test:unit", "empty");
       const selector = capturedArguments[1];
-      expect(selector).toBe(`packages/${workspace}/src/`);
-      const current = fastGlob.sync(`packages/${workspace}/src/**/*.test.ts`, { cwd: root });
+      expect(selector).toBe(expectedSelector);
+      const current = fastGlob.sync(`${expectedSelector}**/*.test.ts`, { cwd: root });
       expect(current.length).toBeGreaterThan(0);
       for (const filename of [
         ...current,
@@ -111,9 +112,10 @@ describe("maintained literal workspace test selectors", () => {
         expect(filename.startsWith(selector!)).toBe(true);
         expect(capturedArguments).not.toContain(filename);
       }
-      expect(`packages/${workspace}/src-sibling/other.test.ts`.startsWith(selector!)).toBe(false);
+      expect(`packages/${workspace}-sibling/src/other.test.ts`.startsWith(selector!)).toBe(false);
+      expect(`packages/${workspace}/src-sibling/other.test.ts`.startsWith(selector!)).toBe(workspace === "terminal-pilot");
       expect("packages/terminal-pilot/scripts/build-assets.test.ts".startsWith(selector!)).toBe(
-        false
+        workspace === "terminal-pilot"
       );
     });
   }

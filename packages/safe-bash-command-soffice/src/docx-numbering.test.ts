@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import { OfficeXml } from "./retained-office-xml.js";
 import { docxDocumentPrefix, docxDocumentSuffix, docxMetadata } from "./docx-parts.js";
 
@@ -32,7 +32,14 @@ async function convert(source: Uint8Array) {
   assert.equal(result.exitCode, 0, stderr);
   assert.equal(stderr, "");
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
-  return PdfDocument.load(await readFuseFile(fs, "/out/input.pdf")).extractText().trim();
+  const text = PdfDocument.load(await readFuseFile(fs, "/out/input.pdf")).extractText().trim();
+  const files = new Map([["/input.docx", source]]);
+  const sync = runSofficeCliSync(["--convert-to", "pdf", "/input.docx"], files);
+  assert.equal(sync.exitCode, 0, sync.stderr);
+  assert.equal(PdfDocument.load(files.get("/input.pdf")!).extractText().trim(), text);
+  assert.deepEqual(files.get("/input.docx"), original);
+  await fs.destroy();
+  return text;
 }
 
 for (const [format, normal, overridden] of [
@@ -64,6 +71,14 @@ it("uses each referenced level's format and instance override, and restarts chil
 
 it("uses an unvisited parent level's start and format", async () => {
   assert.equal(await convert(document(level(0, "upperRoman", 4) + level(1, "upperLetter", 7, "%1.%2)"), "", [1, 1])), "IV.G) Item1\nIV.H) Item2");
+});
+
+it("inherits Roman numbering through paragraph styles", async () => {
+  const entries = readZipArchiveEntries(document(level(0, "upperRoman", 3999)));
+  const numbering = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>';
+  entries.set("word/document.xml", encoder.encode(new TextDecoder().decode(entries.get("word/document.xml")).replaceAll(numbering, '<w:pStyle w:val="Child"/>')));
+  entries.set("word/styles.xml", encoder.encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Base"><w:pPr>${numbering}</w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`));
+  assert.equal(await convert(createStoredZipArchive(Object.fromEntries(entries))), "MMMCMXCIX. Item1\nMMMM. Item2");
 });
 
 for (const [format, template, marker] of [["bullet", "•", "• "], ["bullet", "\uf0b7", "• "], ["none", "%1.", ""]] as const) it(`preserves ${format} marker ${template}`, async () => {

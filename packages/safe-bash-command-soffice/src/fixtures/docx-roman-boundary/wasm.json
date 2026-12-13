@@ -1,0 +1,98 @@
+[
+  {
+    "name": "note-number-compose-footnote-upperRoman-9",
+    "text": "Before IXafter.Before Xafter.Second body paragraph.IXBefore Abc xyz AfterSecond paragraphXBefore Note two AfterSecond paragraph",
+    "markers": [
+      {"offset": 7, "glyphs": [["I", 128.8, 713.5, 7.0], ["X", 130.732, 713.5, 7.0], ["a", 135.35, 708.75, 12.0]]},
+      {"offset": 51, "glyphs": [["I", 90.1, 152.1, 12.0], ["X", 93.424, 152.1, 12.0], ["B", 101.45, 152.1, 12.0]]},
+      {"offset": 22, "glyphs": [["X", 128.8, 687.65, 7.0], ["a", 133.45, 682.9, 12.0]]},
+      {"offset": 89, "glyphs": [["X", 90.1, 100.4, 12.0], ["B", 98.1, 100.4, 12.0]]}
+    ]
+  },
+  {
+    "name": "note-number-compose-footnote-upperRoman-3999",
+    "text": "Before MMMCMXCIXafter.Before MMMMafter.Second body paragraph.MMMCMXCIXBefore Abc xyz AfterSecond paragraphMMMMBefore Note two AfterSecond paragraph",
+    "markers": [
+      {"offset": 7, "glyphs": [["M", 128.8, 713.5, 7.0], ["M", 134.589, 713.5, 7.0], ["M", 140.371, 713.5, 7.0], ["C", 146.16, 713.5, 7.0], ["M", 151.179, 713.5, 7.0], ["X", 156.968, 713.5, 7.0], ["C", 161.602, 713.5, 7.0], ["I", 166.628, 713.5, 7.0], ["X", 168.553, 713.5, 7.0], ["a", 173.2, 708.75, 12.0]]},
+      {"offset": 61, "glyphs": [["M", 90.1, 152.1, 12.0], ["M", 100.096, 152.1, 12.0], ["M", 110.092, 152.1, 12.0], ["C", 120.088, 152.1, 12.0], ["M", 128.752, 152.1, 12.0], ["X", 138.748, 152.1, 12.0], ["C", 146.74, 152.1, 12.0], ["I", 155.404, 152.1, 12.0], ["X", 158.728, 152.1, 12.0], ["B", 166.75, 152.1, 12.0]]},
+      {"offset": 29, "glyphs": [["M", 128.8, 687.65, 7.0], ["M", 134.589, 687.65, 7.0], ["M", 140.371, 687.65, 7.0], ["M", 146.16, 687.65, 7.0], ["a", 151.95, 682.9, 12.0]]},
+      {"offset": 106, "glyphs": [["M", 90.1, 100.4, 12.0], ["M", 100.096, 100.4, 12.0], ["M", 110.092, 100.4, 12.0], ["M", 120.088, 100.4, 12.0], ["B", 130.1, 100.4, 12.0]]}
+    ]
+  },
+  {
+    "name": "note-number-compose-footnote-lowerRoman-9",
+    "text": "Before ixafter.Before xafter.Second body paragraph.ixBefore Abc xyz AfterSecond paragraphxBefore Note two AfterSecond paragraph",
+    "markers": [
+      {"offset": 7, "glyphs": [["i", 128.8, 713.5, 7.0], ["x", 130.34, 713.5, 7.0], ["a", 133.8, 708.75, 12.0]]},
+      {"offset": 51, "glyphs": [["i", 90.1, 152.1, 12.0], ["x", 92.764, 152.1, 12.0], ["B", 98.75, 152.1, 12.0]]},
+      {"offset": 22, "glyphs": [["x", 128.8, 687.65, 7.0], ["a", 132.3, 682.9, 12.0]]},
+      {"offset": 89, "glyphs": [["x", 90.1, 100.4, 12.0], ["B", 96.1, 100.4, 12.0]]}
+    ]
+  },
+  {
+    "name": "note-number-compose-footnote-lowerRoman-3999",
+    "text": "Before mmmcmxcixafter.Before mmmmafter.Second body paragraph.mmmcmxcixBefore Abc xyz AfterSecond paragraphmmmmBefore Note two AfterSecond paragraph",
+    "markers": [
+      {"offset": 7, "glyphs": [["m", 128.8, 713.5, 7.0], ["m", 134.589, 713.5, 7.0], ["m", 140.371, 713.5, 7.0], ["c", 146.16, 713.5, 7.0], ["m", 149.632, 713.5, 7.0], ["x", 155.421, 713.5, 7.0], ["c", 158.893, 713.5, 7.0], ["i", 162.365, 713.5, 7.0], ["x", 163.905, 713.5, 7.0], ["a", 167.4, 708.75, 12.0]]},
+      {"offset": 61, "glyphs": [["m", 90.1, 152.1, 12.0], ["m", 100.096, 152.1, 12.0], ["m", 110.092, 152.1, 12.0], ["c", 120.088, 152.1, 12.0], ["m", 126.088, 152.1, 12.0], ["x", 136.084, 152.1, 12.0], ["c", 142.084, 152.1, 12.0], ["i", 148.084, 152.1, 12.0], ["x", 150.748, 152.1, 12.0], ["B", 156.75, 152.1, 12.0]]},
+      {"offset": 29, "glyphs": [["m", 128.8, 687.65, 7.0], ["m", 134.589, 687.65, 7.0], ["m", 140.371, 687.65, 7.0], ["m", 146.16, 687.65, 7.0], ["a", 151.95, 682.9, 12.0]]},
+      {"offset": 106, "glyphs": [["m", 90.1, 100.4, 12.0], ["m", 100.096, 100.4, 12.0], ["m", 110.092, 100.4, 12.0], ["m", 120.088, 100.4, 12.0], ["B", 130.1, 100.4, 12.0]]}
+    ]
+  },
+  {
+    "name": "note-number-compose-endnote-upperRoman-9",
+    "text": "Before IXafter.Before Xafter.Second body paragraph.IXBefore Abc xyz AfterSecond paragraphXBefore Note two AfterSecond paragraph",
+    "markers": [
+      {"offset": 7, "glyphs": [["I", 128.8, 713.5, 7.0], ["X", 130.732, 713.5, 7.0], ["a", 135.35, 708.75, 12.0]]},
+      {"offset": 51, "glyphs": [["I", 90.1, 629.45, 12.0], ["X", 93.424, 629.45, 12.0], ["B", 101.45, 629.45, 12.0]]},
+      {"offset": 22, "glyphs": [["X", 128.8, 687.65, 7.0], ["a", 133.45, 682.9, 12.0]]},
+      {"offset": 89, "glyphs": [["X", 90.1, 577.75, 12.0], ["B", 98.1, 577.75, 12.0]]}
+    ]
+  },
+  {
+    "name": "note-number-compose-endnote-upperRoman-3999",
+    "text": "Before MMMCMXCIXafter.Before MMMMafter.Second body paragraph.MMMCMXCIXBefore Abc xyz AfterSecond paragraphMMMMBefore Note two AfterSecond paragraph",
+    "markers": [
+      {"offset": 7, "glyphs": [["M", 128.8, 713.5, 7.0], ["M", 134.589, 713.5, 7.0], ["M", 140.371, 713.5, 7.0], ["C", 146.16, 713.5, 7.0], ["M", 151.179, 713.5, 7.0], ["X", 156.968, 713.5, 7.0], ["C", 161.602, 713.5, 7.0], ["I", 166.628, 713.5, 7.0], ["X", 168.553, 713.5, 7.0], ["a", 173.2, 708.75, 12.0]]},
+      {"offset": 61, "glyphs": [["M", 90.1, 629.45, 12.0], ["M", 100.096, 629.45, 12.0], ["M", 110.092, 629.45, 12.0], ["C", 120.088, 629.45, 12.0], ["M", 128.752, 629.45, 12.0], ["X", 138.748, 629.45, 12.0], ["C", 146.74, 629.45, 12.0], ["I", 155.404, 629.45, 12.0], ["X", 158.728, 629.45, 12.0], ["B", 166.75, 629.45, 12.0]]},
+      {"offset": 29, "glyphs": [["M", 128.8, 687.65, 7.0], ["M", 134.589, 687.65, 7.0], ["M", 140.371, 687.65, 7.0], ["M", 146.16, 687.65, 7.0], ["a", 151.95, 682.9, 12.0]]},
+      {"offset": 106, "glyphs": [["M", 90.1, 577.75, 12.0], ["M", 100.096, 577.75, 12.0], ["M", 110.092, 577.75, 12.0], ["M", 120.088, 577.75, 12.0], ["B", 130.1, 577.75, 12.0]]}
+    ]
+  },
+  {
+    "name": "note-number-compose-endnote-lowerRoman-9",
+    "text": "Before ixafter.Before xafter.Second body paragraph.ixBefore Abc xyz AfterSecond paragraphxBefore Note two AfterSecond paragraph",
+    "markers": [
+      {"offset": 7, "glyphs": [["i", 128.8, 713.5, 7.0], ["x", 130.34, 713.5, 7.0], ["a", 133.8, 708.75, 12.0]]},
+      {"offset": 51, "glyphs": [["i", 90.1, 629.45, 12.0], ["x", 92.764, 629.45, 12.0], ["B", 98.75, 629.45, 12.0]]},
+      {"offset": 22, "glyphs": [["x", 128.8, 687.65, 7.0], ["a", 132.3, 682.9, 12.0]]},
+      {"offset": 89, "glyphs": [["x", 90.1, 577.75, 12.0], ["B", 96.1, 577.75, 12.0]]}
+    ]
+  },
+  {
+    "name": "note-number-compose-endnote-lowerRoman-3999",
+    "text": "Before mmmcmxcixafter.Before mmmmafter.Second body paragraph.mmmcmxcixBefore Abc xyz AfterSecond paragraphmmmmBefore Note two AfterSecond paragraph",
+    "markers": [
+      {"offset": 7, "glyphs": [["m", 128.8, 713.5, 7.0], ["m", 134.589, 713.5, 7.0], ["m", 140.371, 713.5, 7.0], ["c", 146.16, 713.5, 7.0], ["m", 149.632, 713.5, 7.0], ["x", 155.421, 713.5, 7.0], ["c", 158.893, 713.5, 7.0], ["i", 162.365, 713.5, 7.0], ["x", 163.905, 713.5, 7.0], ["a", 167.4, 708.75, 12.0]]},
+      {"offset": 61, "glyphs": [["m", 90.1, 629.45, 12.0], ["m", 100.096, 629.45, 12.0], ["m", 110.092, 629.45, 12.0], ["c", 120.088, 629.45, 12.0], ["m", 126.088, 629.45, 12.0], ["x", 136.084, 629.45, 12.0], ["c", 142.084, 629.45, 12.0], ["i", 148.084, 629.45, 12.0], ["x", 150.748, 629.45, 12.0], ["B", 156.75, 629.45, 12.0]]},
+      {"offset": 29, "glyphs": [["m", 128.8, 687.65, 7.0], ["m", 134.589, 687.65, 7.0], ["m", 140.371, 687.65, 7.0], ["m", 146.16, 687.65, 7.0], ["a", 151.95, 682.9, 12.0]]},
+      {"offset": 106, "glyphs": [["m", 90.1, 577.75, 12.0], ["m", 100.096, 577.75, 12.0], ["m", 110.092, 577.75, 12.0], ["m", 120.088, 577.75, 12.0], ["B", 130.1, 577.75, 12.0]]}
+    ]
+  },
+  {
+    "name": "list-format-boundary-upperRoman-3998",
+    "text": "MMMCMXCVIII.Item 1MMMCMXCIX.Item 2MMMM.Item 3"
+  },
+  {
+    "name": "list-format-boundary-upperRoman-4000",
+    "text": "MMMM.Item 1MMMMI.Item 2MMMMII.Item 3"
+  },
+  {
+    "name": "list-format-boundary-lowerRoman-3998",
+    "text": "mmmcmxcviii.Item 1mmmcmxcix.Item 2mmmm.Item 3"
+  },
+  {
+    "name": "list-format-boundary-lowerRoman-4000",
+    "text": "mmmm.Item 1mmmmi.Item 2mmmmii.Item 3"
+  }
+]

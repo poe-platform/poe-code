@@ -1,0 +1,74 @@
+import type { XmlElement } from "@poe-code/safe-fs/xml";
+import { formatCounter } from "./retained-docx-numbering.js";
+
+/** Buffered counterpart of retained DOCX list numbering for synchronous PDF export. */
+export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElement | undefined) {
+  const child = (node: XmlElement | undefined, name: string) => node?.children.find(entry => entry.localName === name);
+  const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(entry => entry.localName === name && entry.namespace !== "http://www.w3.org/2000/xmlns/")?.value;
+  const property = (node: XmlElement | undefined, name: string) => attribute(child(node, name), "val");
+  const abstracts = new Map<string, XmlElement>(), instances = new Map<string, XmlElement>(), styles = new Map<string, XmlElement>();
+  const counters = new Map<string, (number | null)[]>();
+  let defaultStyle: XmlElement | undefined;
+  for (const element of root?.children ?? []) {
+    const abstract = element.localName === "abstractNum";
+    if (!abstract && element.localName !== "num") continue;
+    const id = attribute(element, abstract ? "abstractNumId" : "numId");
+    if (id !== undefined) (abstract ? abstracts : instances).set(id, element);
+  }
+  for (const style of styleRoot?.children ?? []) {
+    if (style.localName !== "style" || attribute(style, "type") !== "paragraph") continue;
+    const id = attribute(style, "styleId");
+    if (id === undefined) continue;
+    styles.set(id, style);
+    if (["1", "true", "on"].includes(attribute(style, "default") ?? "")) defaultStyle = style;
+  }
+  return (paragraph: XmlElement): string => {
+    let id: string | undefined, levelValue: string | undefined;
+    const inherit = (element: XmlElement) => {
+      const properties = child(child(element, "pPr"), "numPr");
+      id ??= property(properties, "numId");
+      levelValue ??= property(properties, "ilvl");
+    };
+    inherit(paragraph);
+    const selector = property(child(paragraph, "pPr"), "pStyle");
+    let style = selector === undefined ? defaultStyle : styles.get(selector);
+    for (let visited = 0; style; visited++) {
+      if (visited >= styles.size) throw new Error("Invalid DOCX style inheritance cycle");
+      inherit(style);
+      style = styles.get(property(style, "basedOn") ?? "");
+    }
+    if (!id || id === "0") return "";
+    const instance = instances.get(id), level = Number(levelValue ?? "0");
+    if (!instance || !Number.isInteger(level) || level < 0 || level > 8) return "";
+    const definitions: (XmlElement | undefined)[] = new Array(9), starts: (string | undefined)[] = new Array(9);
+    for (const override of instance.children.filter(entry => entry.localName === "lvlOverride")) {
+      const index = Number(attribute(override, "ilvl"));
+      if (!Number.isInteger(index) || index < 0 || index > 8) continue;
+      starts[index] = property(override, "startOverride");
+      definitions[index] = child(override, "lvl");
+    }
+    for (const definition of abstracts.get(property(instance, "abstractNumId") ?? "")?.children ?? []) {
+      if (definition.localName !== "lvl") continue;
+      const index = Number(attribute(definition, "ilvl"));
+      if (Number.isInteger(index) && index >= 0 && index <= 8) definitions[index] ??= definition;
+    }
+    const definition = definitions[level];
+    if (!definition) return "";
+    const start = Number(starts[level] ?? property(definition, "start") ?? "1");
+    if (!Number.isSafeInteger(start)) return "";
+    const counts = counters.get(id) ?? [];
+    counts[level] = counts[level] == null ? start : counts[level]! + 1;
+    counts.length = level + 1;
+    counters.set(id, counts);
+    const format = property(definition, "numFmt"), ordered = format !== "bullet" && format !== "none";
+    let marker = property(definition, "lvlText") || (ordered ? `%${level + 1}.` : "•");
+    if (ordered) for (let index = 0; index <= 8; index++) {
+      const placeholder = `%${index + 1}`;
+      if (!marker.includes(placeholder)) continue;
+      const referenced = definitions[index], value = counts[index] ?? Number(starts[index] ?? property(referenced, "start") ?? "1");
+      marker = marker.replaceAll(placeholder, formatCounter(value, property(referenced, "numFmt") ?? ""));
+    }
+    if (format === "bullet" && [...marker].some(char => char.codePointAt(0)! >= 0xe000 && char.codePointAt(0)! <= 0xf8ff)) marker = "•";
+    return format === "none" ? "" : marker;
+  };
+}

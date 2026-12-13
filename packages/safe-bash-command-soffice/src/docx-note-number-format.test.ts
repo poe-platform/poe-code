@@ -103,9 +103,10 @@ it("uses each endnote section format without restarting the document counter", a
 
 for (const route of ["file", "command"] as const)
 for (const kind of ["footnote", "endnote"] as const)
+for (const [format, start, last] of [["upperLetter", 52, "AAA"], ["upperRoman", 3999, "MMMM"]] as const)
 for (const failure of ["none", "storage limit", "cancel publication", "output limit"] as const)
-it(`${kind} formats preserve bounded storage and atomic output: ${failure} (${route})`, async () => {
-  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(fixture(kind, "upperLetter", undefined, 52))), "padding.bin": new Uint8Array(9 * 1024 * 1024)});
+it(`${kind} ${format} formats preserve bounded storage and atomic output: ${failure} (${route})`, async () => {
+  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(fixture(kind, format, undefined, start))), "padding.bin": new Uint8Array(9 * 1024 * 1024)});
   const fs = createMemoryFuseFileSystem(), saved = encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
   const scratch = new Set<unknown>(); let created = 0, closed = 0, writes = 0, largest = 0;
   const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), read = fs.read.bind(fs), write = fs.write!.bind(fs), publish = fs.publish!.bind(fs);
@@ -139,7 +140,7 @@ it(`${kind} formats preserve bounded storage and atomic output: ${failure} (${ro
     fs.read = read;
     assert.ok(created > 0 && writes > 0); assert.equal(closed, created);
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/input.pdf"), saved);
-    else assert.ok(PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).extractText().includes("AAA"));
+    else assert.ok(PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).extractText().includes(last));
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally { await fs.destroy(); }

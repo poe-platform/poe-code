@@ -14,10 +14,13 @@ export function formatCounter(number: number, format: string): string {
       number = Math.floor(number / 26);
     }
   } else if (format === "upperRoman" || format === "lowerRoman") {
-    // Bound marker expansion even when an input supplies an enormous start value.
-    if (number > 3999) throw new Error("Roman list number exceeds supported range");
     for (const [value, numeral] of [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]] as const) {
-      while (number >= value) { marker += numeral; number -= value; }
+      const count = Math.floor(number / value);
+      // LibreOffice repeats M past 3999. Bound the label to one retained text
+      // chunk, as for note letters, before allocating an authored expansion.
+      if (marker.length + count * numeral.length > 16384) throw new Error("Roman list number exceeds supported range");
+      marker += numeral.repeat(count);
+      number %= value;
     }
   } else return String(number);
   return format === "lowerLetter" || format === "lowerRoman" ? marker.toLowerCase() : marker;

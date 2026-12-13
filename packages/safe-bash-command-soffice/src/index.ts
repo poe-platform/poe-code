@@ -25,6 +25,7 @@ import { odtPdfBlocks } from "./odt-blocks.js";
 import { docxCellParagraphs } from "./docx-cell.js";
 import { DocxBodyFields, docxPageField } from "./docx-body-fields.js";
 import { formatCounter } from "./retained-docx-numbering.js";
+import { docxNumbering } from "./docx-numbering.js";
 import { docxOutline } from "./docx-outline.js";
 import { PdfOutline } from "./pdf-outline.js";
 import { PdfParagraphTags, useTaggedPdf } from "./pdf-tags.js";
@@ -207,6 +208,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
     }
   }
   const styleRoot = stylesBytes ? parseXml(new TextDecoder().decode(stylesBytes)) : undefined;
+  const numberingBytes = pdf ? entries.get("word/numbering.xml") : undefined;
+  const listMarker = numberingBytes ? docxNumbering(parseXml(new TextDecoder().decode(numberingBytes)), styleRoot) : undefined;
   const outlineLevel = docxOutline(styleRoot);
   const fonts = pdf ? new DocxRunFonts(styleRoot, fontTheme ? parseXml(new TextDecoder().decode(fontTheme)) : undefined) : undefined;
   const source = new TextDecoder().decode(docXmlBytes);
@@ -613,8 +616,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         if (tab.localName === "tab") addDocxTabStop(tabStops, attribute(tab, "val"), attribute(tab, "pos"), attribute(tab, "leader"));
       const keepNext = pdf && element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "keepNext");
       const firstBlock = blocks.length;
-      let text = ""; pendingFootnotes = [];
-      let styles: NonNullable<DocBlock["styles"]> = [];
+      const marker = listMarker?.(element);
+      let text = marker ? marker + " " : ""; pendingFootnotes = [];
+      let styles: NonNullable<DocBlock["styles"]> = marker ? [{start: 0, end: text.length, ...styleFonts(element, element), fontFamily: fonts?.resolve(element, element)}] : [];
       const flush = () => {
         const value = text.split("\n").map(line => line.trim()).join("\n");
         if (value) {

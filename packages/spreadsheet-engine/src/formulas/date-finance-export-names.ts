@@ -4,6 +4,8 @@ export const excelDateFinanceNames = {
   "YEARFRAC": "_xlfngnumeric.YEARFRAC",
   "EXCEL.NETWORKDAYS": "NETWORKDAYS",
   "NETWORKDAYS": "_xlfngnumeric.NETWORKDAYS",
+  "EXCEL.DAYS360": "DAYS360",
+  "DAYS360": "_xlfngnumeric.DAYS360",
   "EXCEL.WORKDAY": "WORKDAY",
   "WORKDAY": "_xlfngnumeric.WORKDAY",
   "EXCEL.EDATE": "EDATE",

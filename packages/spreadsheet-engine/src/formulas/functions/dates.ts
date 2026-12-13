@@ -264,25 +264,37 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     if (to !== 60 && !serialDate(to, h) || from !== 60 && !serialDate(from, h)) return error("#VALUE!");
     return numericResult(to - from);
   },
-  DAYS360: (a, h) => {
+  ...Object.fromEntries(["DAYS360", "EXCEL.DAYS360"].map(name => [name, ((a, h) => {
     const start = numberArg(a, 0, h), end = numberArg(a, 1, h);
     const value = scalarArg(a, 2, h);
     if (value.kind === "error") return value;
     const method = asBoolean(value);
     const limit = dateSerial(gregorian(10000, 1, 1), h);
     if (start < 0 || end < 0 || start >= limit || end >= limit) return error("#NUM!");
-    const from = serialDate(start, h), to = serialDate(end, h);
+    const excelLeapDay = name === "EXCEL.DAYS360" && h.book.dateSystem !== "1904";
+    const phantomStart = excelLeapDay && Math.floor(start + 0.5 / 86400) === 60;
+    const phantomEnd = excelLeapDay && Math.floor(end + 0.5 / 86400) === 60;
+    // Use February 28 for the Gregorian year/month only; retain the phantom day below.
+    const from = serialDate(phantomStart ? 59 : start, h), to = serialDate(phantomEnd ? 59 : end, h);
     if (!from || !to || method === undefined) return error("#VALUE!");
-    if (method) return numericResult(dayCount(from, to, numberArg(a, 2, h) === 2 ? 6 : 4));
-    // Excel US DAYS360 preserves argument order and adjusts only the starting February end.
-    // Financial day-count bases have different February and reversed-range rules.
-    let d1 = from.getUTCDate(), d2 = to.getUTCDate();
-    // In the 1900 system, serial zero is January day zero, equivalent to December 30 on a 360-day calendar.
-    if (to.getUTCFullYear() === 1899) d2 = 30;
-    if (d1 === 31 || from.getUTCMonth() === 1 && d1 === gregorian(from.getUTCFullYear(), 3, 0).getUTCDate()) d1 = 30;
-    if (d2 === 31 && d1 === 30) d2 = 30;
+    let d1 = phantomStart ? 29 : from.getUTCDate(), d2 = phantomEnd ? 29 : to.getUTCDate();
+    const firstFebruaryEnd = phantomStart || from.getUTCMonth() === 1 && d1 === gregorian(from.getUTCFullYear(), 3, 0).getUTCDate();
+    if (method) {
+      d1 = Math.min(d1, 30); d2 = Math.min(d2, 30);
+      // Retain the native numeric method 2, which adjusts both February ends.
+      if (numberArg(a, 2, h) === 2) {
+        if (firstFebruaryEnd) d1 = 30;
+        if (phantomEnd || to.getUTCMonth() === 1 && d2 === gregorian(to.getUTCFullYear(), 3, 0).getUTCDate()) d2 = 30;
+      }
+    } else {
+      // US DAYS360 preserves argument order and adjusts only the starting February end.
+      // Serial zero is January day zero, equivalent to December 30 on a 360-day calendar.
+      if (to.getUTCFullYear() === 1899) d2 = 30;
+      if (d1 === 31 || firstFebruaryEnd) d1 = 30;
+      if (d2 === 31 && d1 === 30) d2 = 30;
+    }
     return numericResult((to.getUTCFullYear() - from.getUTCFullYear()) * 360 + (to.getUTCMonth() - from.getUTCMonth()) * 30 + d2 - d1);
-  },
+  }) as FunctionImplementation])),
   ...Object.fromEntries(["YEARFRAC", "EXCEL.YEARFRAC"].map(name => [name, ((a, h) => {
     if (name === "EXCEL.YEARFRAC" && a.some(value => value?.kind === "boolean")) return error("#VALUE!");
     const from = serialDate(numberArg(a, 0, h), h), to = serialDate(numberArg(a, 1, h), h), rawBasis = numberArg(a, 2, h), basis = Math.trunc(rawBasis);

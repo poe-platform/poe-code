@@ -40,7 +40,7 @@ it("recalculates Excel US month ends and retains inputs, formulas and caches thr
   cases.forEach(([start, end, value], row) => {
     expect(independent[`A${row + 1}`]).toMatchObject({ t: "n", v: start });
     expect(independent[`B${row + 1}`]).toMatchObject({ t: "n", v: end });
-    expect(independent[`C${row + 1}`]).toMatchObject({ t: "n", v: value, f: `DAYS360(A${row + 1},B${row + 1})` });
+    expect(independent[`C${row + 1}`]).toMatchObject({ t: "n", v: value, f: `_xlfngnumeric.DAYS360(A${row + 1},B${row + 1})` });
   });
 });
 

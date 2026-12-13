@@ -79,6 +79,7 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
   "EXCEL.EDATE": dateFinanceFunctionDescriptors.EDATE,
   "EXCEL.EOMONTH": { ...dateFinanceFunctionDescriptors.EOMONTH, signature: "ff" },
   "EXCEL.WORKDAY": dateFinanceFunctionDescriptors.WORKDAY,
+  "EXCEL.DAYS360": dateFinanceFunctionDescriptors.DAYS360,
   "EXCEL.NETWORKDAYS": { ...dateFinanceFunctionDescriptors.NETWORKDAYS, signature: "ff|A" },
   "ODF.QUOTIENT": numericFunctionDescriptors.QUOTIENT,
   ...Object.fromEntries(["BITAND", "BITOR", "BITXOR", "BITLSHIFT", "BITRSHIFT"].map(name => [

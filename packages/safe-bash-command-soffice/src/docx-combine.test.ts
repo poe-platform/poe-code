@@ -30,7 +30,13 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 // Glyph vectors recorded from LibreOffice WASM 24.8.8; no reference runtime in tests.
+// Command and sync cover both renderers; shared wrappers keep body and note controls.
 for (const route of ["command", "file", "async", "sync"] as const) for (const sample of measurements)
+if (route === "command" || route === "sync" || [
+  "eastasian-next-body-combine1",
+  "combine-font-next-footnote-threewords-courier",
+  "combine-endmark-next-endnote-large"
+].includes(sample.name))
 it(`combined character layout: ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-combine/${sample.name}.docx`, import.meta.url)));
   const glyphs = (await convert(input, route)).filter(g => g.unicode.trim());

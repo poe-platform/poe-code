@@ -171,7 +171,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             await append(escape(target.decode(), true) + '"}{\\fldrslt ');
           }
           await append(`{\\cf${run.color ? await colors.get(BigInt(parseInt(run.color, 16))) : 0}`);
-          if (run.underlineColor) await append(`\\ulc${await colors.get(BigInt(parseInt(run.underlineColor, 16)))}`);
+          if (run.underline && run.underlineColor) await append(`\\ulc${await colors.get(BigInt(parseInt(run.underlineColor, 16)))}`);
           if (run.highlight) await append(`\\highlight${await colors.get(0xffff00n)}`);
           await append(`\\kerning${run.autoKerning ? 1 : 0}${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}${run.size === undefined ? "" : `\\fs${run.size * 2}`} `);
           if (run.pageField === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt }}");

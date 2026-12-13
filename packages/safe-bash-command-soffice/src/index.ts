@@ -604,7 +604,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           ?? element.children.find(child => child.localName === "tblPr")?.children.find(child => child.localName === "tblCellSpacing");
         if (Number(spacing && attribute(spacing, "w")) > 0) continue;
         const top = row.reduce((maximum, cell) => Math.max(maximum, cell.top), 0);
-        for (const [column, cell] of row.entries()) if (!cellDirections?.[index]?.[column]) cell.top = top;
+        const bottom = row.reduce((maximum, cell) => Math.max(maximum, cell.bottom), 0);
+        for (const [column, cell] of row.entries()) {
+          if (!cellDirections?.[index]?.[column]) cell.top = top;
+          cell.bottom = bottom;
+        }
       }
       const cellFills = pdf ? tableRows.map((row, rowIndex) => row.children.filter(child => child.localName === "tc").map((cell, cellIndex) => {
         const shading = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "shd");

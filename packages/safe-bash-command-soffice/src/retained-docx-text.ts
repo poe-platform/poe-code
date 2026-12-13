@@ -1719,7 +1719,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             await above.return();
           }
-          let cells = 0;
+          let cells = 0, bottomMargin = 0;
           for await (const cell of xml.elements(row.open + 1, row.end, ["tc"])) {
             if (geometry && !columnWidths) for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
               if (await xml.name(properties.name) !== "tcPr") break;
@@ -1823,6 +1823,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               await documentBlocks.setCellParagraphs(await paragraphs.finish());
               const cellText = await text(cell, true, cell, false, true);
               await addImages(cell, true);
+              bottomMargin = Math.max(bottomMargin, vertical.bottom);
               await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical, colSpan, cellBorders); cells += colSpan;
             } else if (markup) {
               if (!cells) {
@@ -1864,7 +1865,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 repeatHeader = !value || ["1", "true", "on"].includes(setting);
               }
             }
-            await documentBlocks.endRow(undefined, repeatHeader, exactHeight, minimumHeight, rowSpacing > 0 ? undefined : rowTopMargin);
+            await documentBlocks.endRow(undefined, repeatHeader, exactHeight, minimumHeight, rowSpacing > 0 ? undefined : rowTopMargin, rowSpacing > 0 ? undefined : bottomMargin);
           }
           previousRow = row;
           if (markup && cells) await table.add(await literal(html ? "</tr>\n" : "</w:tr>"));

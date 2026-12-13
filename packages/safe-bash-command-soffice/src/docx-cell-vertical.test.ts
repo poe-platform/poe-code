@@ -56,8 +56,8 @@ for (const route of ['command', 'sync']) {
     assert.equal(baseline('0'), 720 - top - 9.4);
     assert.equal(baseline('3'), baseline('0'), 'omitted alignment defaults to top');
     assert.equal(baseline('1'), 720 - top - 9.4 - Math.max(0, actualHeight - top - bottom - 11.5) / 2);
-    // Collapsed rows share the largest top padding, including overflowing cells.
-    const cellTop = top, cellBottom = padding ? 10 : 0;
+    // Collapsed rows share the largest padding on each vertical edge.
+    const cellTop = top, cellBottom = bottom;
     assert.equal(baseline('2'), 720 - cellTop - 9.4 - Math.max(0, actualHeight - cellTop - cellBottom - 11.5));
     if (multiple) assert.equal(baseline('last'), baseline('0') - 23);
   });

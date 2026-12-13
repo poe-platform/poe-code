@@ -106,6 +106,7 @@ export interface RetainedTable {
   /** Zero reserves a cell covered by a vertical merge. */
   rowSpan?(row: number, column: number): Promise<number>;
   vertical?(row: number, column: number): Promise<DocxCellVertical | undefined>;
+  sharedBottomMargin?(row: number): Promise<number | undefined>;
   direction?(row: number, column: number): Promise<"tbRl" | "btLr" | undefined>;
   fill?(row: number, column: number): Promise<string | undefined>;
   minimumRowHeight?(row: number): Promise<number>;

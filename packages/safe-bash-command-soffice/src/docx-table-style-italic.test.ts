@@ -26,10 +26,14 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 // Selected fonts recorded from LibreOffice WASM 24.8.8.0, converter 2.7.2.
+for (const [prefix, cases] of [
+  ["table-text-more-next-i", [["plain", []], ["whole", [0,1,2,3,4,5,6,7]], ["firstRow", [0,1]], ["disabled", []], ["override", [1]]]],
+  ["table-default-more-next-i", [["inherited", []], ["explicit-derived", [0,1,2,3,4,5,6,7]], ["no-default", [0,1,2,3,4,5,6,7]], ["matching-default", [0,1,2,3,4,5,6,7]], ["direct-reset", []], ["no-docdefaults", [0,1,2,3,4,5,6,7]]]]
+] as const)
 for (const route of ["command", "file", "async", "sync"] as const)
-it(`inherits table-style italic and honors selection and direct resets (${route})`, async () => {
-  for (const [name, selected] of [["plain", []], ["whole", [0,1,2,3,4,5,6,7]], ["firstRow", [0,1]], ["disabled", []], ["override", [1]]] as const) {
-    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-italic/table-text-more-next-i-${name}.docx`, import.meta.url)));
+it(`resolves ${prefix} italic selection, defaults and resets (${route})`, async () => {
+  for (const [name, selected] of cases) {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-italic/${prefix}-${name}.docx`, import.meta.url)));
     const pdf = await convert(input, route);
     assert.equal(pdf.pageCount, 1);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
@@ -44,17 +48,22 @@ it(`inherits table-style italic and honors selection and direct resets (${route}
   }
 });
 
-function authored({base = '<w:rPr><w:i/></w:rPr>', derived = '', look = 'w:val="0620"', paragraph = '', run = '', definitions = '', text = 'Target', header = false} = {}) {
+function authored({base = '<w:rPr><w:i/></w:rPr>', derived = '', look = 'w:val="0620"', paragraph = '', run = '', definitions = '', defaults = '', text = 'Target', header = false} = {}) {
   const p = (text: string, properties = '', runProperties = '') => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:rPr>${runProperties}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
   return createStoredZipArchive({
     'word/document.xml': encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${p('Before')}<w:tbl><w:tblPr><w:tblStyle w:val="Derived"/><w:tblLook ${look}/></w:tblPr><w:tblGrid><w:gridCol w:w="1800"/></w:tblGrid>${[0,1,2].map(() => `<w:tr>${header ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}<w:tc>${p(text, paragraph, run)}</w:tc></w:tr>`).join('')}</w:tbl>${p('After')}</w:body></w:document>`),
-    'word/styles.xml': encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="table" w:styleId="Base">${base}</w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived}</w:style>${definitions}</w:styles>`)
+    'word/styles.xml': encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${defaults ? `<w:docDefaults><w:rPrDefault><w:rPr>${defaults}</w:rPr></w:rPrDefault></w:docDefaults>` : ""}<w:style w:type="table" w:styleId="Base">${base}</w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived}</w:style>${definitions}</w:styles>`)
   });
 }
 const conditional = (value: string) => `<w:tblStylePr w:type="firstRow"><w:rPr><w:i w:val="${value}"/></w:rPr></w:tblStylePr>`;
 for (const route of ['command', 'sync'] as const) {
   for (const [label, options, italic] of [
     ['base whole', {}, [true,true,true]],
+    ['default reset', {defaults: '<w:i w:val="0"/>'}, [false,false,false]],
+    ['default keeps conditional inheritance', {defaults: '<w:i w:val="0"/>', base: conditional('1')}, [true,false,false]],
+    ['direct overrides default', {defaults: '<w:i w:val="0"/>', run: '<w:i/>'}, [true,true,true]],
+    ['paragraph overrides default', {defaults: '<w:i w:val="0"/>', paragraph: '<w:pStyle w:val="P"/>', definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:i/></w:rPr></w:style>'}, [true,true,true]],
+    ['character overrides default', {defaults: '<w:i w:val="0"/>', run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:i/></w:rPr></w:style>'}, [true,true,true]],
     ['base first row', {base: conditional('1')}, [true,false,false]],
     ['explicit selection', {base: conditional('1'), look: 'w:val="0600" w:firstRow="true"'}, [true,false,false]],
     ['explicit disabled', {base: conditional('1'), look: 'w:val="0620" w:firstRow="off"'}, [false,false,false]],

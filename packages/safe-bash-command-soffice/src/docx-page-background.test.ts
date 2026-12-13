@@ -69,7 +69,9 @@ it(`paints backgrounds beneath borders, text and images on every Word page (${mo
       if (r === 0 && g === 0 && b === 255) blue++;
       if (r < 80 && g < 80 && b < 80) dark++;
     }
-    assert.ok(green > 470000); assert.ok(red >= 72 * 72 && red <= 73 * 73); assert.ok(dark > 0); assert.ok(blue > 2000);
+    assert.ok(green > 470000); assert.ok(red >= 72 * 72 && red <= 73 * 73); assert.ok(dark > 0);
+    // The isolated top border spans the body between the default 72pt margins.
+    assert.equal(blue, (page.width - 2 * 72) * 3);
   }
 });
 

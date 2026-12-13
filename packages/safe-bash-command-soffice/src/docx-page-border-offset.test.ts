@@ -41,13 +41,13 @@ function checkPaint(actual: Rect[], expected: Rect[]) {
     if (covers(expected, x, y)) assert.ok(covers(actual, x, y, 0.051), `missing paint at ${x}, ${y}`);
   }
 }
-function checkPdf(pdf: PdfDocument, fixture: typeof reference.cases[number]) {
+function checkPdf(pdf: PdfDocument, fixture: typeof reference.cases[number], glyphs = reference.glyphs) {
   assert.equal(pdf.pageCount, 2);
   for (let index = 0; index < pdf.pageCount; index++) {
     const page = pdf.getPage(index), display = page.evaluateDisplayList();
     assert.equal(page.width, 612); assert.equal(page.height, 792);
-    assert.equal(display.glyphs.length, reference.glyphs[index]!.length);
-    for (const [i, [char, x, y]] of reference.glyphs[index]!.entries()) {
+    assert.equal(display.glyphs.length, glyphs[index]!.length);
+    for (const [i, [char, x, y]] of glyphs[index]!.entries()) {
       const glyph = display.glyphs[i]!;
       assert.equal(glyph.unicode, char);
       assert.ok(Math.abs(glyph.matrix[4] - x) <= 0.11);
@@ -82,9 +82,26 @@ for (const route of ["file", "async"] as const) it(`exports default text-relativ
   checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture);
 });
 
+const sideFixtures = new URL("./fixtures/docx-page-border-sides/", import.meta.url);
+const sides: {groups: (typeof reference)[]} = JSON.parse(readFileSync(new URL("reference.json", sideFixtures), "utf8"));
+for (const group of sides.groups) {
+  for (const route of ["command", "sync"] as const) for (const fixture of group.cases)
+  it(`bounds isolated page borders by body margins (${route}, ${fixture.input})`, async () => {
+    checkPdf(await convert(readFileSync(new URL(fixture.input, sideFixtures)), route), fixture, group.glyphs);
+  });
+  for (const route of ["file", "async"] as const) it(`exports isolated page borders through ${route} (${group.cases[0]!.input})`, async () => {
+    const fixture = group.cases[0]!;
+    checkPdf(await convert(readFileSync(new URL(fixture.input, sideFixtures)), route), fixture, group.glyphs);
+  });
+}
+
+for (const sample of [
+  {directory: fixtures, fixture: reference.cases.find(fixture => fixture.input === "page-border-next-text-all-sz24-sp12.docx")!, glyphs: reference.glyphs},
+  {directory: sideFixtures, fixture: sides.groups[1]!.cases[1]!, glyphs: sides.groups[1]!.glyphs}
+])
 for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
-it(`retains bounded I/O and atomic page-border publication (${route}, ${failure})`, async () => {
-  const source = readFileSync(new URL("page-border-next-text-all-sz24-sp12.docx", fixtures));
+it(`retains bounded I/O and atomic page-border publication (${route}, ${failure}, ${sample.fixture.input})`, async () => {
+  const source = readFileSync(new URL(sample.fixture.input, sample.directory));
   const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(256 * 1024)});
   const fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
   const scratch = new Set<unknown>(); let created = 0, closed = 0, writes = 0, largest = 0;
@@ -124,7 +141,7 @@ it(`retains bounded I/O and atomic page-border publication (${route}, ${failure}
     assert.equal(closed, created);
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/output/input.pdf"), saved);
     else {
-      checkPdf(PdfDocument.load(await readFuseFile(fs, "/output/input.pdf")), reference.cases.find(fixture => fixture.input === "page-border-next-text-all-sz24-sp12.docx")!);
+      checkPdf(PdfDocument.load(await readFuseFile(fs, "/output/input.pdf")), sample.fixture, sample.glyphs);
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "output"]);

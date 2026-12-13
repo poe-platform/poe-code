@@ -19,8 +19,9 @@ export function docxPageBorder(style: string | undefined, size: string | undefin
 
 export function* docxPageBorderLines(borders: DocxPageBorders | undefined, width: number, height: number, margins?: Record<typeof docxPageEdges[number], number>) {
   if (!borders) return;
-  let left = borders.bounds?.left ?? borders.left?.space ?? 0, right = width - (borders.bounds?.right ?? borders.right?.space ?? 0);
-  let bottom = borders.bounds?.bottom ?? borders.bottom?.space ?? 0, top = height - (borders.bounds?.top ?? borders.top?.space ?? 0);
+  // An unbordered edge keeps its body margin; present edges retain their page inset.
+  let left = borders.bounds?.left ?? borders.left?.space ?? margins?.left ?? 54, right = width - (borders.bounds?.right ?? borders.right?.space ?? margins?.right ?? 54);
+  let bottom = borders.bounds?.bottom ?? borders.bottom?.space ?? margins?.bottom ?? 54, top = height - (borders.bounds?.top ?? borders.top?.space ?? margins?.top ?? 72);
   if (borders.offsetFrom === "text") {
     // Text-relative borders extend outward from the body by spacing plus their
     // full thickness; the existing line placement then uses the stroke center.

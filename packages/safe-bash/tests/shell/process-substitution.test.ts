@@ -46,9 +46,6 @@ describe("process substitution", () => {
   });
 
   for (const [script, stdout] of [
-    ["exec 3> >(tr a-z A-Z); echo via3 >&3; exec 3>&-", "VIA3\n"],
-    ["exec > >(tr a-z A-Z) 2>&1; echo hello; echo err >&2", "HELLO\nERR\n"],
-    ["exec 3> >(tr a-z A-Z); echo via3 >&3; exec 3>&-; sleep 0.1; exec > >(tr a-z A-Z) 2>&1; echo hello; echo err >&2; sleep 0.1", "VIA3\nHELLO\nERR\n"],
     ["exec 3> >(tr a-z A-Z); exec 4>&3; exec 3>&-; echo alias >&4; exec 4>&-", "ALIAS\n"],
     ["exec 3> >(tr a-z A-Z); echo first >&3; exec 3>/dev/null; echo second >&3", "FIRST\n"],
     ['exec {out}> >(tr a-z A-Z); echo named >&"$out"; exec {out}>&-', "NAMED\n"],

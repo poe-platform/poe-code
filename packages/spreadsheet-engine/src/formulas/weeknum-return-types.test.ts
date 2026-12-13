@@ -38,7 +38,7 @@ describe.each(["1900", "1904"] as const)("WEEKNUM return types in the %s calenda
   it.each([
     ['"invalid",TRUE', "#VALUE!"], ["-1,TRUE", "#NUM!"], ["-1,FALSE", "#NUM!"],
     ["#DIV/0!,TRUE", "#DIV/0!"], ["#N/A,FALSE", "#N/A"],
-    ["TRUE,#REF!", "#REF!"], ["-1,#N/A", "#N/A"]
+    ["TRUE,#REF!", "#VALUE!"], ["-1,#N/A", "#NUM!"]
   ])("preserves date and error precedence for %s", (args, value) => {
     expect(calculate(`=WEEKNUM(${args})`)).toEqual({ kind: "error", value });
   });

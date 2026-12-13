@@ -100,7 +100,7 @@ const released = [
   ],
   [
     "WEEKNUM",
-    "f|f",
+    "f|E",
     "fn-date"
   ],
   [

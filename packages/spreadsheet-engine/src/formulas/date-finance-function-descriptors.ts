@@ -96,7 +96,7 @@ export const dateFinanceFunctionDescriptors = {
     "group": "fn-date"
   },
   "WEEKNUM": {
-    "signature": "f|f",
+    "signature": "f|E",
     "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_UNITLESS",
     "group": "fn-date"
   },

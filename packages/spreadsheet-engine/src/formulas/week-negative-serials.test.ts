@@ -33,7 +33,7 @@ describe.each(["1900", "1904"] as const)("week functions in the %s date system",
     it.each(["#DIV/0!", "#N/A", "#REF!", "#VALUE!"])("propagates %s from either argument", value => {
       expect(calculate(`=${name}(${value},2)`)).toEqual({ kind: "error", value });
       expect(calculate(`=${name}(46023,${value})`)).toEqual({ kind: "error", value });
-      expect(calculate(`=${name}(-1,${value})`)).toEqual({ kind: "error", value });
+      expect(calculate(`=${name}(-1,${value})`)).toEqual({ kind: "error", value: name === "WEEKNUM" ? "#NUM!" : value });
     });
   });
 

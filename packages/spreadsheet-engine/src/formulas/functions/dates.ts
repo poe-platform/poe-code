@@ -240,8 +240,12 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     if (scalarArg(a, 0, h).kind === "boolean") return error("#VALUE!");
     const serial = numberArg(a, 0, h);
     if (serial < 0) return error("#NUM!");
-    if (scalarArg(a, 1, h).kind === "boolean") return error("#VALUE!");
-    const method = Math.floor(numberArg(a, 1, h, 1));
+    // Retain method errors until the date's Boolean and negative checks have run.
+    const value = scalarArg(a, 1, h);
+    if (value.kind === "error") return value;
+    if (value.kind === "boolean") return error("#VALUE!");
+    const method = Math.floor(value.kind === "string"
+      ? Number(matchNumber(value.value, h) ?? NaN) : numberArg(a, 1, h, 1));
     const start = method === 1 || method === 17 ? 0 : method === 2 ? 1 : method - 10;
     const day = Math.floor(serial);
     if (h.book.dateSystem !== "1904" && day <= 366 && [1, 2, 11, 12, 13, 14, 15, 16, 17].includes(method)) {

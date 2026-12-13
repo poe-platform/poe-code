@@ -49,7 +49,7 @@ describe.each(["1900", "1904"] as const)("WEEKNUM input types with the %s date s
 
   it.each([
     "=WEEKNUM(1/0)", "=WEEKNUM(1/0,21)", "=WEEKNUM(46023,1/0)",
-    "=WEEKNUM(A1)", "=WEEKNUM(A1,21)", "=WEEKNUM(46023,A1)", "=WEEKNUM(TRUE,A1)"
+    "=WEEKNUM(A1)", "=WEEKNUM(A1,21)", "=WEEKNUM(46023,A1)"
   ])("propagates argument errors in %s", formula => {
     expect(calculate(formula, [
       { row: 0, column: 0, formula: "=1/0", value: { kind: "blank" } }

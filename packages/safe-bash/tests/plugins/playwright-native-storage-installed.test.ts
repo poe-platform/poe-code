@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { lstat, mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
@@ -31,8 +30,7 @@ async function admitInstallation() {
   assert.ok(admission.consumer.startsWith(dirname(admissionPath) + sep), 'Use the independently retained qualification installation');
   const consumer = admission.consumer;
   assert.equal(await realpath(consumer), consumer);
-  const lockBytes = await readFile(join(consumer, 'package-lock.json'));
-  const lock = JSON.parse(lockBytes.toString('utf8'));
+  const lock = JSON.parse(await readFile(join(consumer, 'package-lock.json'), 'utf8'));
   for (const name of ['safe-bash', 'safe-fs', 'safe-js']) {
     const specifier = '@poe-platform/' + name;
     const directory = join(consumer, 'node_modules', specifier);
@@ -52,7 +50,7 @@ async function admitInstallation() {
   for (const name of ['createPlaywrightCli', 'createPlaywrightAdapter', 'createPlaywrightPrivateTargetTransport', 'createPlaywrightStorageOriginPreparer']) assert.equal(typeof publicModule[name], 'function', name);
   assert.equal(publicModule.readPlaywrightStorageState, undefined, 'Qualification must not rely on a private storage reader');
   assert.equal(publicModule.replacePlaywrightStorageState, undefined, 'Cancellation must use the public command path');
-  return { consumer, version, source, lockSha256: createHash('sha256').update(lockBytes).digest('hex') };
+  return { consumer, version, source };
 }
 
 test(`installed-public storage replay: ${cloudflare ? 'actual Cloudflare/local workerd' : 'native Chromium'}`, { skip: !runtime || !admissionPath, timeout: 60_000 }, async context => {
@@ -90,10 +88,9 @@ export default { async fetch(request, env) {
     if (path.includes('/node_modules/@poe-platform/')) assert.ok(path.startsWith(admission.consumer + sep), 'No tool installation can override public product artifacts');
     const stat = await lstat(path); assert.ok(stat.isFile() && !stat.isSymbolicLink());
     assert.equal(await realpath(path), path);
-    inputs.push({ path, size: stat.size, sha256: createHash('sha256').update(await readFile(path)).digest('hex') });
+    inputs.push(path);
   }
-  assert.ok(inputs.some(input => input.path.startsWith(join(admission.consumer, 'node_modules/@poe-platform/safe-bash') + sep)));
-  await writeFile(join(directory, 'inputs.json'), JSON.stringify({ admission, noProductOverlays: true, inputs }, null, 2));
+  assert.ok(inputs.some(path => path.startsWith(join(admission.consumer, 'node_modules/@poe-platform/safe-bash') + sep)));
   let report: Report;
   if (cloudflare) {
     assert.equal(require(resolve(runtime!, 'node_modules/@cloudflare/playwright/package.json')).version, '1.3.6');

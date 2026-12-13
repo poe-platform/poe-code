@@ -1450,7 +1450,17 @@ fn run_head_or_tail(
             } else {
                 Ok(())
             };
-            admission.and_then(|()| source.read(stdin.text, maximum, &mut copy))
+            let result = admission.and_then(|()| source.read(stdin.text, maximum, &mut copy));
+            if result.is_ok()
+                && name == "head"
+                && negative
+                && matches!(source.source, super::InputSource::File(handle, _) if handle.regular && handle.info.seekable)
+            {
+                // EOF consumed the excluded window. Regular files leave it at
+                // the shared cursor for the next reader; pipes consume it.
+                source.position.borrow_mut().offset -= window.len() as u64;
+            }
+            result
         } else {
             let bytes = input.get_or_insert_with(|| stream_string_to_bytes(stdin.text));
             copy(&bytes[consumed..], true).map(|(_, used)| {

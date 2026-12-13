@@ -501,7 +501,6 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               const run = part.localName === "fldSimple" ? [...pptxElements(part, "r")][0] : part;
               if (run?.localName === "r") {
                 ({bold, italic, smallCaps, caps, turkishCase, size, verticalAlign, characterSpacing, horizontalScale, outline = false, color, emphasis, shadow = false, emboss = false, imprint = false, strike, border, shading: highlight = false} = styleFonts(paragraph, run));
-                if (border?.style === "dotted") border = undefined;
                 fontFamily = fonts?.resolve(paragraph, run);
                 for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
                   const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
@@ -2065,9 +2064,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (!runBox) return;
             const {border, left, right, top, bottom} = runBox;
             const color = rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255);
-            for (const [x1, y1, x2, y2] of runBorderLines(border, left, right + border.width + border.space, top, bottom)) {
-              page.drawLine({x1, y1, x2, y2, stroke: color, strokeWidth: border.style === "double" ? border.width / 3 : border.width}); draws++;
-            }
+            const content = page.getContentAst();
+            content.push({kind: "graphics-group", ops: [
+              {kind: "state-op", operator: "RG", operands: [color.r, color.g, color.b].map(value => cosNumber(value))},
+              {kind: "state-op", operator: "w", operands: [cosNumber(border.style === "double" ? border.width / 3 : border.width)]},
+              {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
+              {kind: "state-op", operator: "d", operands: [{kind: "array", items: (border.style === "dotted" ? [0.5, 1] : []).map(value => cosNumber(value))}, cosNumber(0)]},
+              ...Array.from(runBorderLines(border, left, right + border.width + border.space, top, bottom), ([x1, y1, x2, y2]) => ({
+                kind: "path-op" as const, paint: "S" as const, segments: [{kind: "move" as const, x: x1, y: y1}, {kind: "line" as const, x: x2, y: y2}]
+              }))
+            ]});
+            page.setContentAst(content); draws++;
             x += border.width + border.space;
             runBox = undefined;
           };

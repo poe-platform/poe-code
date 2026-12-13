@@ -667,6 +667,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             runX += border.width + border.space;
             const color = [0, 2, 4].map(i => parseInt(border.color.slice(i, i + 2), 16) / 255).join(" ");
             await pdf.append(`ET\nq\n${matrix} cm\n${color} RG\n${border.style === "double" ? border.width / 3 : border.width} w\n`);
+            if (border.style === "dotted") await pdf.append("[0.5 1] 0 d\n0 J\n");
             for (const [x1, y1, x2, y2] of runBorderLines(border, left, right + border.width + border.space, top, bottom))
               await pdf.append(`${x1} ${y1} m\n${x2} ${y2} l S\n`);
             await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);

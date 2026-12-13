@@ -147,15 +147,14 @@ for (const route of ["command", "sync"] as const) {
 }
 
 for (const route of ["command", "sync"] as const)
-for (const context of ["table", "header", "footer", "footnote", "endnote"] as const) {
-  it(`keeps dotted support limited to body text beside ${context} (${route})`, async () => {
+for (const context of ["header", "footer", "footnote", "endnote"] as const) {
+  it(`keeps dotted support limited to body and table text beside ${context} (${route})`, async () => {
     const displays = [];
     for (const border of [blue, '<w:bdr w:val="none"/>']) {
       const namespace = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
       const story = context === "header" || context === "footer", note = context === "footnote" || context === "endnote";
       const paragraph = `<w:p>${run("Outside", note ? '<w:rStyle w:val="OutsideBorder"/>' : border)}</w:p>`;
-      const body = `<w:p>${run("Body")}${note ? `<w:r><w:${context}Reference w:id="1"/></w:r>` : ""}</w:p>`
-        + (context === "table" ? `<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>${paragraph}</w:tc></w:tr></w:tbl>` : "");
+      const body = `<w:p>${run("Body")}${note ? `<w:r><w:${context}Reference w:id="1"/></w:r>` : ""}</w:p>`;
       const parts: Record<string, Uint8Array> = {
         "word/document.xml": encode(`<w:document xmlns:w="${namespace}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}<w:sectPr>${story ? `<w:${context}Reference w:type="default" r:id="story"/>` : ""}<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`)
       };

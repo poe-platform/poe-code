@@ -822,7 +822,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
               const shapedFont = character.trim() ? bidi?.fontAt(cursor) : undefined;
               const advance = bidi ? bidi.widthAt(cursor) : math ? math.width * docxMathSize : docxRunWidth(display, paintSize, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
               if (math && advance > available) throw new Error("Unsupported DOCX equation: wider than the table cell");
-              for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : shapedFont?.size ?? active?.escapementSize ?? active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily, undefined, math ? undefined : active?.position, math || bidi ? 0 : docxCharacterSpacing(active?.characterSpacing, paintSize), math ? 0 : active?.emphasis, math || bidi ? undefined : active?.border, shapedFont?.font)) yield line(span);
+              for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : shapedFont?.size ?? active?.escapementSize ?? active?.size, !!active?.bold, !!active?.italic, active?.fontFamily, undefined, math ? undefined : active?.position, math || bidi ? 0 : docxCharacterSpacing(active?.characterSpacing, paintSize), math ? 0 : active?.emphasis, math || bidi ? undefined : active?.border, shapedFont?.font)) yield line(span);
               cursor += count;
             }
           }

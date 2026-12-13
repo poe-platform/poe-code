@@ -7,6 +7,7 @@ import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseF
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import measurements from "./fixtures/docx-empty-cell-font/metrics.json" with {type: "json"};
+import breakMeasurements from "./fixtures/docx-cell-break-font/metrics.json" with {type: "json"};
 
 type Route = "command" | "file" | "async" | "sync";
 async function convert(input: Uint8Array, route: Route) {
@@ -34,12 +35,12 @@ function close(actual: number, expected: number, label: string) {
 
 // Recorded LibreOffice WASM metrics; the full matrix runs once per renderer.
 for (const route of ["command", "sync", "file", "async"] as const)
-for (const sample of measurements.filter(sample => route === "command" || route === "sync" || sample.name.includes("courier-24")))
+for (const sample of [...measurements, ...breakMeasurements].filter(sample => route === "command" || route === "sync" || sample.name.includes("courier-24")))
 it(`sizes empty cell paragraphs from their font: ${sample.name} (${route})`, async () => {
-  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-empty-cell-font/${sample.name}.docx`, import.meta.url)));
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/${sample.name.startsWith("cell-break") ? "docx-cell-break-font" : "docx-empty-cell-font"}/${sample.name}.docx`, import.meta.url)));
   const display = await convert(input, route);
   const filled = sample.name.endsWith("-filled");
-  assert.equal(display.glyphs.map(g => g.unicode).join(""), `${filled ? "XX" : ""}Row 2 cell 1Row 2 cell 2`);
+  assert.equal(display.glyphs.map(g => g.unicode).join(""), `${filled ? sample.name.startsWith("cell-break") ? "XXXX" : "XX" : ""}Row 2 cell 1Row 2 cell 2`);
   for (const glyph of display.glyphs.filter(g => g.unicode === "R")) close(792 - glyph.baselineY, sample.nextRowBaseline, "next row baseline");
   const cells = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === "rect"));
   assert.equal(cells.length, 2);
@@ -47,11 +48,11 @@ it(`sizes empty cell paragraphs from their font: ${sample.name} (${route})`, asy
 });
 
 const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-function authored(filled: boolean, inheritance: "mark" | "style" | "default" | "ordinary", spacing = "", row = "", padding = 0) {
+function authored(filled: boolean | string, inheritance: "mark" | "style" | "default" | "ordinary", spacing = "", row = "", padding = 0) {
   const family = inheritance === "ordinary" ? "Arial" : "Courier New", size = inheritance === "ordinary" ? 11 : 24;
   const font = `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>`;
   const mark = inheritance === "mark" ? `<w:rPr>${font}</w:rPr>` : inheritance === "style" ? '<w:pStyle w:val="Child"/>' : "";
-  const paragraph = `<w:p><w:pPr>${mark}${spacing}</w:pPr>${filled ? `<w:r><w:rPr>${font}</w:rPr><w:t>X</w:t></w:r>` : ""}</w:p>`;
+  const paragraph = `<w:p><w:pPr>${mark}${spacing}</w:pPr>${typeof filled === "string" ? filled : filled ? `<w:r><w:rPr>${font}</w:rPr><w:t>X</w:t></w:r>` : ""}</w:p>`;
   const cell = `<w:tc><w:tcPr><w:shd w:fill="CCFFFF"/><w:tcMar><w:top w:w="${padding * 20}"/><w:bottom w:w="${padding * 20}"/></w:tcMar></w:tcPr>${paragraph}</w:tc>`;
   const styles = inheritance === "default" ? `<w:docDefaults><w:rPrDefault><w:rPr>${font}</w:rPr></w:rPrDefault></w:docDefaults>` : inheritance === "style" ? `<w:style w:type="paragraph" w:styleId="Base"><w:rPr>${font}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>` : "";
   return createStoredZipArchive({
@@ -66,6 +67,25 @@ for (const route of ["command", "sync"] as const) {
     assert.equal(empty.glyphs.map(g => g.unicode).join(""), "Next");
     assert.deepEqual(empty.paths, filled.paths);
     assert.deepEqual(empty.glyphs.map(({unicode, matrix, fontSize}) => ({unicode, matrix, fontSize})), filled.glyphs.slice(1).map(({unicode, matrix, fontSize}) => ({unicode, matrix, fontSize})));
+  });
+  for (const inheritance of ["mark", "style", "default", "ordinary"] as const)
+  for (const separator of ["<w:br/>", "<w:cr/><w:br/>"])
+  it(`sizes break-only lines with ${inheritance} fonts: ${separator} (${route})`, async () => {
+    const font = inheritance === "ordinary" ? '<w:rFonts w:ascii="Arial"/><w:sz w:val="22"/>' : '<w:rFonts w:ascii="Courier New"/><w:sz w:val="48"/>';
+    const empty = await convert(authored(`<w:r>${separator}</w:r>`, inheritance), route);
+    const filled = await convert(authored(`<w:r><w:rPr>${font}</w:rPr><w:t>X</w:t>${separator}<w:t>X</w:t></w:r>`, inheritance), route);
+    assert.equal(empty.glyphs.map(g => g.unicode).join(""), "Next");
+    assert.deepEqual(empty.paths, filled.paths);
+    assert.deepEqual(empty.glyphs.map(({unicode, matrix, fontSize, fontName}) => ({unicode, matrix, fontSize, fontName})), filled.glyphs.slice(2).map(({unicode, matrix, fontSize, fontName}) => ({unicode, matrix, fontSize, fontName})));
+  });
+  for (const [label, content, control] of [
+    ["direct break size", '<w:r><w:rPr><w:rFonts w:ascii="Courier New"/><w:sz w:val="16"/></w:rPr><w:br/><w:br/></w:r>', '<w:r><w:rPr><w:rFonts w:ascii="Courier New"/><w:sz w:val="16"/></w:rPr><w:t>X</w:t><w:br/><w:t>X</w:t><w:br/><w:t>X</w:t></w:r>'],
+    ["surrounding text", '<w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t>A</w:t></w:r><w:r><w:rPr><w:sz w:val="96"/></w:rPr><w:br/></w:r><w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t>B</w:t></w:r>', '<w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t>A</w:t><w:br/><w:t>B</w:t></w:r>'],
+    ["trailing text font", '<w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t>A</w:t><w:br/></w:r>', '<w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t>A</w:t><w:br/><w:t>X</w:t></w:r>']
+  ] as const) it(`preserves ${label} metrics (${route})`, async () => {
+    const actual = await convert(authored(content, "default"), route), expected = await convert(authored(control, "default"), route);
+    assert.deepEqual(actual.paths, expected.paths);
+    assert.deepEqual(actual.glyphs.slice(-4).map(({unicode, matrix, fontSize, fontName}) => ({unicode, matrix, fontSize, fontName})), expected.glyphs.slice(-4).map(({unicode, matrix, fontSize, fontName}) => ({unicode, matrix, fontSize, fontName})));
   });
   for (const [name, spacing, row, padding, height] of [
     ["double line", '<w:spacing w:line="480"/>', "", 0, 39.85],
@@ -87,7 +107,7 @@ for (const route of ["command", "sync"] as const) {
 
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps empty cell layout bounded and atomic on ${failure}`, async t => {
-  const input = new Uint8Array(await readFile(new URL("./fixtures/docx-empty-cell-font/empty-cell-font-next-courier-24-empty.docx", import.meta.url)));
+  const input = new Uint8Array(await readFile(new URL("./fixtures/docx-cell-break-font/cell-break-font-next-courier-24-break.docx", import.meta.url)));
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = new TextEncoder().encode("existing PDF");
   let painted = false, largestRead = 0, largestWrite = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;

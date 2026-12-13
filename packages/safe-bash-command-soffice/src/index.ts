@@ -600,12 +600,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
                   if (pdf && property.localName === "position") position = docxRunPosition(attribute(property, "val") ?? "");
                 }
               }
-              if (part.localName === "br" || part.localName === "cr") {text += "\n"; return;}
+              const lineBreak = part.localName === "br" || part.localName === "cr";
               if (pdf && part.localName === "instrText") { fields.addInstruction(part.text); return; }
               const pageField = pdf && (part.localName === "fldSimple" && docxPageField(attribute(part, "instr") ?? "") || part.localName === "fldChar" && fields.marker(attribute(part, "fldCharType")));
-              if (pageField || (part.localName === "t" || pdf && part.localName === "tab") && !fields.suppress) {
+              if (lineBreak || pageField || (part.localName === "t" || pdf && part.localName === "tab") && !fields.suppress) {
                 color ??= automaticColor;
-                const value = pageField ? "1" : part.localName === "tab" ? "\t" : pdf && caps ? docxDisplayUppercase(part.text, turkishCase) : part.text;
+                const value = lineBreak ? "\n" : pageField ? "1" : part.localName === "tab" ? "\t" : pdf && caps ? docxDisplayUppercase(part.text, turkishCase) : part.text;
                 if (pdf && (underline || fontFamilyCs || boldCs || italicCs || sizeCs || smallCaps || border || strike || imprint || emboss || shadow || emphasis || outline || color || horizontalScale || characterSpacing || fontFamily || bold || italic || pageField || highlight || verticalAlign || position !== undefined || size !== undefined)) spans.push({start: text.length, end: text.length + value.length, underline, underlineColor, fontFamilyCs, boldCs, italicCs, sizeCs, bold, italic, smallCaps, turkishCase, outline, color, emphasis, shadow, emboss, imprint, strike, border, pageField, size, characterSpacing, horizontalScale, fontFamily, highlight, ...(position !== undefined ? {position, size: size ?? 10, baselineRise: docxPosition(position, size ?? 10, bold, italic, fontFamily).baselineRise}
                   : verticalAlign === "superscript" || verticalAlign === "subscript" ? {escapementSize: size ?? 10, ...docxScript(size ?? 10, verticalAlign, bold, italic, fontFamily, emphasis)} : {})});
                 text += value;
@@ -615,7 +615,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             };
             visit(paragraph);
             if (nested || horizontal) {
-              const value = text.slice(first), trim = value.includes("\t") ? 0 : value.length - value.trimStart().length;
+              const value = text.slice(first);
+              let trim = 0, end = value.length;
+              if (!value.includes("\t")) {
+                while (trim < end && value[trim] !== "\n" && !value[trim]!.trim()) trim++;
+                while (end > trim && value[end - 1] !== "\n" && !value[end - 1]!.trim()) end--;
+              }
               const {alignment, spacing, direction, indent} = paragraphProperties(paragraph, listMarker?.(paragraph)?.definition, resolvedTable?.paragraphAlignments[rowIndex]?.[column], resolvedTable?.paragraphAfterSpacings[rowIndex]?.[column], resolvedTable?.paragraphBefore[rowIndex]?.[column], resolvedTable?.paragraphLineSpacing[rowIndex]?.[column], resolvedTable?.paragraphRightIndents[rowIndex]?.[column], resolvedTable?.paragraphHangingIndents[rowIndex]?.[column], resolvedTable?.paragraphLeftIndents[rowIndex]?.[column], resolvedTable?.paragraphFirstLineIndents[rowIndex]?.[column]);
               const paragraphIndent = docxIndent(indent?.[0], indent?.[1], indent?.[2], indent?.[3]);
               const font = styleFonts(paragraph, paragraph, resolvedTable?.bolds[rowIndex]?.[column], resolvedTable?.colors[rowIndex]?.[column], resolvedTable?.sizes[rowIndex]?.[column], resolvedTable?.italics[rowIndex]?.[column], resolvedTable?.strikes[rowIndex]?.[column], undefined, undefined, resolvedTable?.doubleStrikes[rowIndex]?.[column], resolvedTable?.shadows[rowIndex]?.[column], resolvedTable?.smallCaps[rowIndex]?.[column], undefined, resolvedTable?.verticalAligns[rowIndex]?.[column], resolvedTable?.caps[rowIndex]?.[column], resolvedTable?.spacings[rowIndex]?.[column], resolvedTable?.scales[rowIndex]?.[column], resolvedTable?.highlights[rowIndex]?.[column]);
@@ -626,7 +631,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               const family = fonts?.resolve(paragraph, mark, resolvedTable?.fonts[rowIndex]?.[column]);
               const paragraphMarkMetrics = {ascent: docxParagraphAscent(size, font.bold, font.italic, family), height: docxFontHeight(size, font.bold, font.italic, family)};
               layout.push({left, top, direction, defaultTabStop, paragraphMarkMetrics, firstLine: paragraphIndent.firstLine, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex]?.[column])), ...(nested ? {} : {margins: [margins[0] + paragraphIndent.left, margins[1] + (paragraphIndent.right ?? 0)], alignment: alignment === "center" || alignment === "right" ? alignment : undefined,
-                lineSpacing: docxLineSpacing(spacing[2], spacing[3]) ?? {line: 240, rule: "auto"}, before: docxParagraphSpacing(spacing[0]), after: docxParagraphSpacing(spacing[1])}), text: value.includes("\t") ? value : value.trim(),
+                lineSpacing: docxLineSpacing(spacing[2], spacing[3]) ?? {line: 240, rule: "auto"}, before: docxParagraphSpacing(spacing[0]), after: docxParagraphSpacing(spacing[1])}), text: value.slice(trim, end),
                 styles: spans.slice(firstStyle).map(span => ({...span, start: span.start - first - trim, end: span.end - first - trim}))});
             }
           }
@@ -2374,7 +2379,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             // Neutral fallback spaces affect width, not the occupied script line band.
             const shapedFont = character.trim() ? bidi?.fontAt(byteOffsets[position]!) : undefined;
             const advance = bidi ? bidi.widthAt(byteOffsets[position]!) : image ? image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0) : docxRunWidth(display, paintSize, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
-            spans.push(...lines.add(character, character.length, advance, shapedFont?.size ?? active?.escapementSize ?? active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily,
+            spans.push(...lines.add(character, character.length, advance, shapedFont?.size ?? active?.escapementSize ?? active?.size, !!active?.bold, !!active?.italic, active?.fontFamily,
               image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : undefined, active?.position, image || bidi ? 0 : docxCharacterSpacing(active?.characterSpacing, paintSize), image ? 0 : active?.emphasis, image || bidi ? undefined : active?.border, shapedFont?.font));
             position += character.length;
           }

@@ -62,7 +62,12 @@ export class DocxCellLines {
     this.paragraphAdvance = this.height + leadingAdjustment;
     return {start, end, width, top, left, height: this.spacing ? advance - ascent + 10 - leadingAdjustment : 10 + Math.max(0, (size - 10) * 0.5)};
   }
-  *add(character: string, length: number, advance: number, size = 10, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxRunBorder, font?: ParsedTrueTypeFont) {
+  *add(character: string, length: number, advance: number, size?: number, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxRunBorder, font?: ParsedTrueTypeFont) {
+    const lineBreak = character === "\n" || character === "\r";
+    // A break without a run size keeps the preceding run's metrics, or the
+    // paragraph mark's metrics when there has not been any text.
+    const emptyBreak = lineBreak && size === undefined;
+    size ??= 10;
     const leadingTracking = tracking < 0 && tracking === this.previousTracking ? docxPortionTracking(this.previousCharacter, character, tracking) : 0;
     advance += Math.max(0, tracking) + leadingTracking;
     this.previousTracking = tracking;
@@ -76,9 +81,9 @@ export class DocxCellLines {
     if (!sameRunBorder(this.border, border)) advance += 2 * clearance;
     this.border = border;
     ascent += clearance; descent += clearance;
-    this.emptyAscent = ascent;
-    this.emptyDescent = descent;
-    if (character === '\n' || character === '\r') {
+    if (emptyBreak) {ascent = this.emptyAscent; descent = this.emptyDescent;}
+    else {this.emptyAscent = ascent; this.emptyDescent = descent;}
+    if (lineBreak) {
       if (!this.size) {this.size = ascent; this.descent = descent;}
       yield this.finish();
       this.position += length;

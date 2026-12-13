@@ -1,0 +1,7 @@
+{
+  "reference": "LibreOffice WASM (@matbee/libreoffice-converter 2.7.2)",
+  "libreofficeSource": "d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1 (explanatory source; not attested WASM build provenance)",
+  "sourceRevision": "38d2cf6011d31b88f693465562dab58058eeb345",
+  "dependencyRevision": "45363cd37d67fe0649e423ea047246bf2a7331fa",
+  "description": "Two empty paragraphs, a break-only paragraph, and X/break/X controls in two cyan cells. Arial, Times New Roman and Courier New at 8/24pt; hideMark disabled. Next-row baselines from the supplied WASM PDFs, measured from page top."
+}

@@ -1,0 +1,74 @@
+[
+  {
+    "name": "cell-break-font-next-arial-8-paragraphs",
+    "nextRowBaseline": 100.7
+  },
+  {
+    "name": "cell-break-font-next-arial-8-break",
+    "nextRowBaseline": 100.7
+  },
+  {
+    "name": "cell-break-font-next-arial-8-filled",
+    "nextRowBaseline": 100.7
+  },
+  {
+    "name": "cell-break-font-next-arial-24-paragraphs",
+    "nextRowBaseline": 137.5
+  },
+  {
+    "name": "cell-break-font-next-arial-24-break",
+    "nextRowBaseline": 137.5
+  },
+  {
+    "name": "cell-break-font-next-arial-24-filled",
+    "nextRowBaseline": 137.5
+  },
+  {
+    "name": "cell-break-font-next-times-8-paragraphs",
+    "nextRowBaseline": 100.7
+  },
+  {
+    "name": "cell-break-font-next-times-8-break",
+    "nextRowBaseline": 100.7
+  },
+  {
+    "name": "cell-break-font-next-times-8-filled",
+    "nextRowBaseline": 100.7
+  },
+  {
+    "name": "cell-break-font-next-times-24-paragraphs",
+    "nextRowBaseline": 137.5
+  },
+  {
+    "name": "cell-break-font-next-times-24-break",
+    "nextRowBaseline": 137.5
+  },
+  {
+    "name": "cell-break-font-next-times-24-filled",
+    "nextRowBaseline": 137.5
+  },
+  {
+    "name": "cell-break-font-next-courier-8-paragraphs",
+    "nextRowBaseline": 100.4
+  },
+  {
+    "name": "cell-break-font-next-courier-8-break",
+    "nextRowBaseline": 100.4
+  },
+  {
+    "name": "cell-break-font-next-courier-8-filled",
+    "nextRowBaseline": 100.4
+  },
+  {
+    "name": "cell-break-font-next-courier-24-paragraphs",
+    "nextRowBaseline": 136.7
+  },
+  {
+    "name": "cell-break-font-next-courier-24-break",
+    "nextRowBaseline": 136.7
+  },
+  {
+    "name": "cell-break-font-next-courier-24-filled",
+    "nextRowBaseline": 136.7
+  }
+]

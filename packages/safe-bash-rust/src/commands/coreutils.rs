@@ -14942,15 +14942,23 @@ fn cmd_csplit(
                     current_line = target as usize;
                 }
             } else if let Some(line_no) = pat.line {
+                let range_error = || {
+                    let repetition = if rep > 0 {
+                        format!(" on repetition {rep}")
+                    } else {
+                        String::new()
+                    };
+                    format!("csplit: '{line_no}': line number out of range{repetition}\n")
+                };
                 let target = line_no.saturating_mul(rep + 1);
                 piece_open = true;
                 if (suppress && current_line + 1 > lines.len()) || next_line > lines.len() {
-                    fail_msg = Some(format!("csplit: '{line_no}': line number out of range\n"));
+                    fail_msg = Some(range_error());
                     break 'outer;
                 }
                 while next_line < target {
                     if next_line > lines.len() {
-                        fail_msg = Some(format!("csplit: '{line_no}': line number out of range\n"));
+                        fail_msg = Some(range_error());
                         break 'outer;
                     }
                     let rem_l = lines[next_line - 1];
@@ -14963,7 +14971,7 @@ fn cmd_csplit(
                     break 'outer;
                 }
                 if !suppress && current_line + 1 > lines.len() {
-                    fail_msg = Some(format!("csplit: '{line_no}': line number out of range\n"));
+                    fail_msg = Some(range_error());
                     break 'outer;
                 }
             }

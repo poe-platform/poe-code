@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { readFile } from "node:fs/promises";
+import recordedScripts from "./fixtures/docx-script-wave-space/metrics.json" with {type: "json"};
 import { PdfDocument } from "@poe-code/pdf-ast";
+import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { docxWaveUnderline } from "./docx-font-height.js";
@@ -113,8 +116,18 @@ for (const kind of ["body", "footnote", "endnote"] as const) {
 
 for (const kind of ["body", "footnote", "endnote"] as const)
 for (const failure of ["output limit", "cancellation"] as const)
-it(`keeps ${kind} wave output atomic on ${failure}`, async t => {
-  const fs = createMemoryFuseFileSystem(), input = fixture(kind, run("HH HH", '<w:u w:val="wave"/>')), previous = Uint8Array.of(1, 2, 3);
+for (const script of ["baseline", "superscript", "subscript"])
+it(`keeps ${kind} ${script} wave storage bounded and output atomic on ${failure}`, async t => {
+  const fs = createMemoryFuseFileSystem(), input = fixture(kind, run("HH HH", `<w:u w:val="wave"/><w:vertAlign w:val="${script}"/>`)), previous = Uint8Array.of(1, 2, 3);
+  const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
+  t.mock.method(PagedStorage.prototype, "read", async function(this: PagedStorage, position: number, size: number) {
+    assert.ok(size <= 16384);
+    return read.call(this, position, size);
+  });
+  t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
+    assert.ok(bytes.length <= 16384);
+    return write.call(this, position, bytes);
+  });
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
   const controller = new AbortController(), append = RetainedPdf.prototype.append;
   let curves = 0;
@@ -130,6 +143,60 @@ it(`keeps ${kind} wave output atomic on ${failure}`, async t => {
   if (failure === "cancellation") assert.equal(curves, 1);
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
   assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+});
+
+// Recorded converter 2.7.2 / LibreOffice WASM 24.8.8.0, core
+// d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Rectangles use top-down PDF points.
+for (const sample of recordedScripts)
+for (const route of (sample.name.startsWith("wave-reduced") ? ["command"] : ["command", "file", "async", "sync"]) as Route[])
+it(`keeps the recorded automatic script wave continuous: ${sample.name} (${route})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-script-wave-space/${sample.name}.docx`, import.meta.url)));
+  const actual = await convert(input, route);
+  assert.equal(waves(actual).length, 1, "ordinary script spaces must not restart the wave");
+  const path = waves(actual)[0]!, start = path.segments[0]!, end = path.segments.at(-1)!;
+  assert.ok(start.kind === "move" && end.kind === "cubic");
+  assert.equal(path.segments.length - 1, sample.curves);
+  assert.equal(path.strokeWidth, 0.05);
+  assert.ok(Math.abs(start.x - sample.rect[0]!) < 0.2);
+  assert.ok(Math.abs(end.x - sample.rect[2]!) < 0.2);
+  assert.ok(Math.abs(start.y - (792 - (sample.rect[1]! + sample.rect[3]!) / 2)) < 0.01);
+  for (const [index, curve] of path.segments.slice(1).entries()) {
+    assert.ok(curve.kind === "cubic");
+    assert.ok(Math.abs(curve.x1 - start.x - index * 1.6) < 0.001);
+    assert.ok(Math.abs(curve.y1 - start.y) < 0.001);
+    assert.ok(Math.abs(curve.y2 - start.y - (index % 2 ? -0.8 : 0.8)) < 0.001);
+    assert.ok(Math.abs(curve.x - start.x - (index + 1) * 1.6) < 0.001);
+    assert.ok(Math.abs(curve.y - start.y) < 0.001);
+  }
+  assert.ok(actual.glyphs.filter(g => g.unicode === "H").every(g => g.fontSize === 7));
+  if (sample.name.startsWith("wave-compose")) {
+    const name = sample.name.slice(0, -4) + "single";
+    const single = await convert(new Uint8Array(await readFile(new URL(`./fixtures/docx-script-wave-space/${name}.docx`, import.meta.url))), route);
+    assert.deepEqual(layout(actual), layout(single), "wave painting preserves font, scale, rise and glyph placement");
+  }
+});
+
+for (const route of ["command", "sync"] as const)
+for (const kind of ["body", "footnote", "endnote"] as const)
+for (const script of ["superscript", "subscript"])
+for (const boundary of ["spaces", "style", "hard space", "wrap"])
+it(`preserves ${script} wave ${boundary} boundaries in ${kind} (${route})`, async () => {
+  const content = (underline: string) => {
+    const properties = font("Arial", 12) + `<w:vertAlign w:val="${script}"/><w:u w:val="${underline}"/>`;
+    return boundary === "style" ? run("HH ", properties) + run("HH", properties + '<w:b/>')
+      : run(boundary === "spaces" ? "HH   HH" : boundary === "hard space" ? "HH\u00a0HH HH" : "HH HH HH HH HH HH HH HH", properties);
+  };
+  const width = boundary === "wrap" ? 4320 : 12240;
+  const actual = await convert(fixture(kind, content("wave"), "", "", width), route);
+  const single = await convert(fixture(kind, content("single"), "", "", width), route);
+  assert.deepEqual(layout(actual), layout(single));
+  const paths = waves(actual);
+  if (boundary === "wrap") {
+    const lines = new Set(actual.glyphs.filter(g => g.unicode === "H").map(g => Math.round(g.baselineY * 1000)));
+    assert.ok(lines.size > 1);
+    assert.equal(paths.length, lines.size, "one continuous wave per wrapped line");
+    assert.equal(new Set(paths.map(p => p.segments[0]?.kind === "move" && p.segments[0].y)).size, paths.length);
+  } else assert.equal(paths.length, boundary === "style" ? 2 : boundary === "hard space" ? 3 : 1);
 });
 
 // Recorded LibreOffice WASM 24.8.8: Courier 24pt HH HH spans exactly

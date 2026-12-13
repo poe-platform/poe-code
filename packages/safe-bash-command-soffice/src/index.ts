@@ -1952,7 +1952,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   const underlinePaint = active?.underlineColor ?? paint;
                   if (active?.underline === 4) {
                     const stroke = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
-                    for (const [left, right] of waveUnderlineRanges(segment.text, value => font.widthOfTextAtSize(value, segment.size) * (active?.horizontalScale ?? 100) / 100)) {
+                    for (const [left, right] of waveUnderlineRanges(segment.text, value => (!block.pagePosition && active.verticalAlign ? docxFitWidth(value, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(value, segment.size)) * (active.horizontalScale ?? 100) / 100)) {
                       if (left || segment.text.startsWith("\u00a0")) finishWave();
                       addWave(active, x + left, x + right, segment.size, rise, stroke);
                     }

@@ -1923,7 +1923,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     }
                   }
                   if (active?.underline === 4) {
-                    for (const [left, right] of waveUnderlineRanges(part.text, value => docxRunWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.autoKerning) * scale)) {
+                    for (const [left, right] of waveUnderlineRanges(part.text, value => (!frame && active.verticalAlign ? docxFitWidth(value, layoutSize * part.size / paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.autoKerning)) * scale)) {
                       if (left || part.text.startsWith("\u00a0")) await finishWave();
                       await addWave(active, waveLeft + left, waveLeft + right, rise, paint);
                     }

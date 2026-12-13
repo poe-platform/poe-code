@@ -1687,7 +1687,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const rgb = color ? [0, 2, 4].map(start => parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
             await decorate({...active, strike: false}, x, next, rise, rgb);
           }
-          if (active?.strike === "double") {
+          if (active?.strike === "double" || (active?.strike && active.underline !== 3)) {
             const color = active.color;
             const rgb = color ? [0, 2, 4].map(start => parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
             await decorate({...active, underline: 0}, x, next, rise, rgb);

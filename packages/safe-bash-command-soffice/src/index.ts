@@ -1808,8 +1808,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     stroke: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color});
                 }
               }
-              if (active?.strike === "double") {
-                const metrics = docxDoubleStrike(paintSize, active.bold, !!active.italic, active.fontFamily);
+              if (active?.strike === "double" || (active?.strike && active.underline !== 3)) {
+                const single = active.strike === "double" ? undefined : (active.fontStrike ? docxFontStrike : docxSingleStrike)(paintSize, active.bold, !!active.italic, active.fontFamily);
+                const metrics = single ? {width: Math.round(single.width * 20) / 20, offsets: [Math.round(single.offset * 20) / 20]} : docxDoubleStrike(paintSize, active.bold, !!active.italic, active.fontFamily);
                 for (const offset of metrics.offsets) {
                   const center = y + rise + offset;
                   page.drawLine({x1: x, x2: next, y1: center, y2: center, strokeWidth: metrics.width,

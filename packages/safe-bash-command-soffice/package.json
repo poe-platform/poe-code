@@ -31,7 +31,7 @@
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
-    "lint": "eslint src && npm run typecheck",
+    "lint": "eslint src && tsc -p tsconfig.test.json",
     "test": "node --import tsx --test src/*.test.ts",
     "test:unit": "node --import tsx --test src/*.test.ts",
     "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"

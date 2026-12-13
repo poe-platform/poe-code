@@ -45,6 +45,7 @@ it(`fits body words using resolved font advances: ${sample.name} (${route})`, as
 
 // Independent sums of the bundled fonts' hmtx advances (fontkit, 12pt), before
 // PDF thousandth-em rounding. Include boundaries on both sides of PDF metrics.
+// Vary margins on fixed Letter paper so Writer's paper-size snapping cannot move the boundary.
 const controls = [
   {family: "Times New Roman", style: "Italic", word: "Wide", count: 6, raw: 162.9375, width: 162.95},
   {family: "Carlito", style: "Regular", word: "Hello", count: 3, raw: 81.275390625, width: 81.25},
@@ -59,7 +60,7 @@ it(`resolves nearby ${sample.family} ${sample.style} ${sample.word} boundary (${
   const format = `<w:rPr><w:rFonts w:ascii="${sample.family}"/><w:sz w:val="24"/>${sample.style.includes("Bold") ? "<w:b/>" : ""}${sample.style.includes("Italic") ? "<w:i/>" : ""}</w:rPr>`;
   const runs = (split ? [...text] : [text]).map(value => `<w:r>${format}<w:t xml:space="preserve">${value}</w:t></w:r>`).join("");
   for (const width of [sample.width - 0.05, sample.width, sample.width + 0.05]) {
-    const xml = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${runs}</w:p><w:sectPr><w:pgSz w:w="${Math.round((width + 120) * 20)}" w:h="15840"/><w:pgMar w:left="1200" w:right="1200" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`;
+    const xml = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${runs}</w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1200" w:right="${Math.round((552 - width) * 20)}" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`;
     const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(xml)});
     const glyphs = (await convert(input, route)).filter(g => g.unicode !== " ");
     assert.equal(glyphs.map(g => g.unicode).join(""), sample.word.repeat(sample.count));
@@ -74,7 +75,7 @@ it(`fits transformed font advances (${route}, ${scale}%, ${spacing}twips)`, asyn
   // Choose the adjacent authored twip widths around the transformed font advance.
   for (const width of [Math.floor(raw * 20) / 20, Math.ceil(raw * 20) / 20]) {
     const format = `<w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:w w:val="${scale}"/><w:spacing w:val="${spacing}"/></w:rPr>`;
-    const xml = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r>${format}<w:t>${text}</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="${Math.round((width + 120) * 20)}" w:h="15840"/><w:pgMar w:left="1200" w:right="1200" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`;
+    const xml = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r>${format}<w:t>${text}</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1200" w:right="${Math.round((552 - width) * 20)}" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`;
     const glyphs = (await convert(createStoredZipArchive({"word/document.xml": new TextEncoder().encode(xml)}), route)).filter(g => g.unicode !== " ");
     assert.equal(glyphs.map(g => g.unicode).join(""), "HelloHelloHello");
     assert.equal(glyphs.filter(g => g.baselineY === glyphs[0]!.baselineY).map(g => g.unicode).join(""), raw > width ? "HelloHello" : "HelloHelloHello");

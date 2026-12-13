@@ -388,9 +388,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
                 while (start < end && " \t\r\n".includes(node.text[start]!)) start++;
                 while (end > start && " \t\r\n".includes(node.text[end - 1]!)) end--;
               }
-              const value = inherited.caps ? docxDisplayUppercase(node.text.slice(start, end)) : node.text.slice(start, end);
-              styles.push({smallCaps: inherited.smallCaps, preserveSpace: space === "preserve", start: text.length, end: text.length + value.length, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size, ...runMetrics, underline, highlight, color: inherited.color});
-              text += value; lines?.add(value, {smallCaps: inherited.smallCaps, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, highlight, underline: !!underline, ...(size === undefined ? {} : {size}), ...runMetrics});
+              const value = inherited.caps ? docxDisplayUppercase(node.text.slice(start, end), inherited.turkishCase) : node.text.slice(start, end);
+              styles.push({smallCaps: inherited.smallCaps, turkishCase: inherited.turkishCase, preserveSpace: space === "preserve", start: text.length, end: text.length + value.length, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size, ...runMetrics, underline, highlight, color: inherited.color});
+              text += value; lines?.add(value, {smallCaps: inherited.smallCaps, turkishCase: inherited.turkishCase, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, highlight, underline: !!underline, ...(size === undefined ? {} : {size}), ...runMetrics});
             }
           }
           if (kind === "endnote") {
@@ -1265,7 +1265,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
           const style = styles[styleIndex], active = style && style.start <= offset ? style : undefined;
           const runSize = active?.math ? docxMathSize : active?.size ?? size;
-          const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char) : char;
+          const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
           const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
           if (!char.trim() && !active?.preserveSpace) {
             if (width && !whitespace) gap = measureFit(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
@@ -1312,7 +1312,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const style = styles[styleIndex], active = style && style.start <= offset ? style : undefined;
           const measuredBorder = bidi ? undefined : active?.border;
           const math = active?.start === offset ? active.math : undefined, runSize = active?.math ? docxMathSize : active?.size ?? size;
-          const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char) : char;
+          const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
           const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
           const tracking = measureSpacing(active?.characterSpacing, paintSize);
           const trackingAdvance = bidi ? 0 : Math.max(0, measureSpacing(previousSpacing, previousPaintSize))
@@ -1713,7 +1713,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               } else {
                 const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
                 const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
-                for (const segment of active?.smallCaps ? docxSmallCaps(part, paintSize) : [{text: part, size: paintSize}]) {
+                for (const segment of active?.smallCaps ? docxSmallCaps(part, paintSize, active.turkishCase) : [{text: part, size: paintSize}]) {
                   font = runFont(active?.fontFamily, bold, italic, segment.text);
                   if (active?.highlight) {
                     const portionSize = active.escapementSize ?? (active.verticalAlign ? runSize : segment.size);

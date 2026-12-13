@@ -719,11 +719,17 @@ export class CosRangeLexer {
     this.state.offset = value;
   }
 
-  private async run<T>(work: LexWork<T>, emit?: (bytes: Uint8Array) => Promise<void>): Promise<T> {
+  private run<T>(work: LexWork<T>, emit?: (bytes: Uint8Array) => Promise<void>): T | Promise<T> {
+    this.signal?.throwIfAborted();
+    const step = work.next();
+    // Most tokens fit the current window. Enter the async driver only when
+    // grammar work actually requests source bytes or stored-string output.
+    return step.done ? step.value : this.resume(work, step, emit);
+  }
+
+  private async resume<T>(work: LexWork<T>, step: IteratorResult<number | Uint8Array, T>, emit?: (bytes: Uint8Array) => Promise<void>): Promise<T> {
     let reads = 0;
     try {
-      this.signal?.throwIfAborted();
-      let step = work.next();
       while (!step.done) {
         let bytes: Uint8Array;
         if (typeof step.value === "number")
@@ -762,7 +768,8 @@ export class CosRangeLexer {
     if (this.active) throw new Error("PDF lexer operation is pending");
     this.active = true;
     try {
-      const token = await this.run(this.state.nextTokenSteps()),
+      const result = this.run(this.state.nextTokenSteps());
+      const token = result instanceof Promise ? await result : result,
         storage = this.stringStorage;
       if (!storage || !token || (token.kind !== "string" && token.kind !== "hex-string"))
         return token;

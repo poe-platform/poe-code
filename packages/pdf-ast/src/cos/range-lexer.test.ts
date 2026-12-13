@@ -1,3 +1,4 @@
+import { createHook } from "node:async_hooks";
 import {rangeFileSystem} from '../../testing/fuse.js';
 import { describe, expect, it, vi } from "vitest";
 import { PdfFileSource } from "../source.js";
@@ -22,6 +23,43 @@ const samples = [
   "(unterminated(inner)\r\n/Next 2 >>",
   "/empty/ /bad#xx /trailing# <0z1> (unterminated",
 ];
+
+it("does not suspend resident token parsing through an internal async driver", async () => {
+  const bytes = new TextEncoder().encode("12 /Name true null ET ".repeat(20));
+  const source = { size: bytes.length, chunkBytes: bytes.length, async read(at: number, count: number) { return bytes.slice(at, at + count); } };
+  const lexer = new CosRangeLexer(source), expected = new CosByteLexer(bytes);
+  // Fill the source window before counting resident tokens.
+  expect(await lexer.nextToken()).toEqual(expected.nextToken());
+  let promises = 0;
+  const tokens: (CosToken | undefined)[] = [];
+  const hook = createHook({ init(_id, type) { if (type === "PROMISE") promises++; } });
+  try {
+    hook.enable();
+    for (let i = 0; i < 100; i++) tokens.push(await lexer.nextToken());
+  } finally { hook.disable(); }
+  for (const token of tokens) expect(token).toEqual(expected.nextToken());
+  // The public async call and its consumer remain; resident grammar work does
+  // not need another promise and continuation for every token.
+  expect(promises).toBeLessThan(250);
+});
+
+it("releases the cursor after a resident token fails and checks resident cancellation", async () => {
+  const bytes = new TextEncoder().encode("12 (too long) 34");
+  const read = vi.fn(async (at: number, count: number) => bytes.slice(at, at + count));
+  const controller = new AbortController();
+  const lexer = new CosRangeLexer({ size: bytes.length, chunkBytes: bytes.length, read }, {
+    maxTokenBytes: 4, signal: controller.signal
+  });
+  expect(await lexer.nextToken()).toMatchObject({ kind: "number", value: 12 });
+  await expect(lexer.nextToken()).rejects.toMatchObject({ code: "E_LIMIT" });
+  lexer.offset = bytes.length - 2;
+  expect(await lexer.nextToken()).toMatchObject({ kind: "number", value: 34 });
+  lexer.offset = 0;
+  const reason = new Error("resident token cancelled");
+  controller.abort(reason);
+  await expect(lexer.nextToken()).rejects.toBe(reason);
+  expect(read).toHaveBeenCalledOnce();
+});
 
 it.each(["number", "keyword", "name"])("scans long %s tokens without a generator dispatch per cached byte", async kind => {
   const length = 16384, chunkBytes = 1024;

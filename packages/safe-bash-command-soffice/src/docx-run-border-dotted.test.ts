@@ -148,7 +148,7 @@ for (const route of ["command", "sync"] as const) {
 
 for (const route of ["command", "sync"] as const)
 for (const context of ["header", "footer", "footnote", "endnote"] as const) {
-  it(`keeps dotted support limited to body and table text beside ${context} (${route})`, async () => {
+  it(`preserves dotted border scope beside ${context} (${route})`, async () => {
     const displays = [];
     for (const border of [blue, '<w:bdr w:val="none"/>']) {
       const namespace = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -169,7 +169,13 @@ for (const context of ["header", "footer", "footnote", "endnote"] as const) {
       displays.push((await convert(createStoredZipArchive(parts), route)).getPage(0).evaluateDisplayList());
     }
     assert.ok(displays[0]!.glyphs.map(g => g.unicode).join("").includes("Outside"));
-    assert.deepEqual(displays[0]!.paths, displays[1]!.paths, "non-body dotted borders keep their previous unsupported behavior");
+    if (context === "header" || context === "footer") {
+      assert.equal(displays[0]!.paths.length, 4);
+      for (const path of displays[0]!.paths) assert.deepEqual(path.dashArray, [0.5, 1]);
+      assert.equal(displays[1]!.paths.length, 0);
+      return;
+    }
+    assert.deepEqual(displays[0]!.paths, displays[1]!.paths, "note dotted borders keep their previous unsupported behavior");
     assert.deepEqual(displays[0]!.glyphs.map(g => [g.unicode, ...g.matrix]), displays[1]!.glyphs.map(g => [g.unicode, ...g.matrix]));
   });
 }

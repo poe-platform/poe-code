@@ -54,6 +54,6 @@ export function* docxStoryBorderLines<Image>(line: DocxStoryLine<Image>, left: n
     }
     const stroke = {r: parseInt(border.color.slice(0, 2), 16) / 255, g: parseInt(border.color.slice(2, 4), 16) / 255, b: parseInt(border.color.slice(4, 6), 16) / 255};
     for (const [x1, y1, x2, y2] of runBorderLines(border, left + first.x - clearance, left + right + clearance, baseline + ascent, baseline - descent))
-      yield {x1, y1, x2, y2, stroke, strokeWidth: border.style === "double" ? border.width / 3 : border.width};
+      yield {x1, y1, x2, y2, stroke, style: border.style, strokeWidth: border.style === "double" ? border.width / 3 : border.width};
   }
 }

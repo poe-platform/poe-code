@@ -28,14 +28,14 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 // Recorded LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2.
-const references = (await Promise.all(["wasm.json", "composition-wasm.json"].map(async name =>
+const references = (await Promise.all(["wasm.json", "composition-wasm.json", "dashed-wasm.json"].map(async name =>
   JSON.parse(await readFile(new URL(`./fixtures/docx-story-run-border/${name}`, import.meta.url), "utf8"))
 ))).flat() as {
   name: string; glyphs: {text: string; x: number; y: number; size: number; color: number[]}[];
-  paths: {rect: number[]; width: number; color: number[]}[];
+  paths: {rect: number[]; width: number; color: number[]; dashes?: string; items?: [string, number[], number[]][]}[];
 }[];
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const reference of references.filter(value => route === "command" || route === "sync" || value.name.endsWith("size12-pad3") || value.name.endsWith("-super") || value.name.endsWith("-sub"))) {
+for (const reference of references.filter(value => route === "command" || route === "sync" || value.name.startsWith("border-style-context-") || value.name.startsWith("border-context-expanded-") || value.name.endsWith("size12-pad3") || value.name.endsWith("-super") || value.name.endsWith("-sub"))) {
   it(`preserves story run border ${reference.name} (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-run-border/${reference.name}.docx`, import.meta.url)));
     const pdf = await convert(input, route), page = pdf.getPage(0), display = page.evaluateDisplayList();
@@ -52,7 +52,17 @@ for (const reference of references.filter(value => route === "command" || route 
       assert.deepEqual(glyph.color, {r: Math.round(target.color[0]! * 255) / 255, g: Math.round(target.color[1]! * 255) / 255, b: Math.round(target.color[2]! * 255) / 255});
     }
     if (bordered) {
-      const coordinates = display.paths.flatMap(path => {
+      if (reference.paths[0]?.dashes !== undefined) assert.equal(display.paths.length, reference.paths.length);
+      const coordinates = display.paths.flatMap((path, index) => {
+        const target = reference.paths[index]!;
+        assert.deepEqual(path.dashArray ?? [], target?.dashes === "[ 8 2.5 ] 0" ? [8, 2.5] : []);
+        assert.equal(path.dashPhase ?? 0, 0);
+        assert.equal(path.lineCap ?? 0, 0);
+        if (target?.items) {
+          const endpoints = path.segments.flatMap(segment => "x" in segment ? [[segment.x, 792 - segment.y]] : []);
+          const expected = target.items[0]!.slice(1) as number[][];
+          endpoints.forEach((point, end) => point.forEach((value, axis) => assert.ok(Math.abs(value - expected[end]![axis]!) < 0.3, "border endpoints and direction")));
+        }
         assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 1});
         assert.equal(path.strokeWidth, reference.paths[0]!.width);
         return path.segments.flatMap(segment => "x" in segment ? [[segment.x, 792 - segment.y]] : []);
@@ -65,9 +75,10 @@ for (const reference of references.filter(value => route === "command" || route 
   });
 }
 for (const kind of ["header", "footer"] as const)
+for (const style of ["single", "dashed"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage"] as const)
-it(`keeps ${kind} border conversion bounded and atomic (${failure})`, async t => {
-  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-run-border/context-border-compose-${kind}-super.docx`, import.meta.url)));
+it(`keeps ${kind} ${style} border conversion bounded and atomic (${failure})`, async t => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-run-border/${style === "dashed" ? `border-style-context-${kind}-dashed` : `context-border-compose-${kind}-super`}.docx`, import.meta.url)));
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), previous = encode("existing PDF");
   let injected = false, largestRead = 0, largestWrite = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
@@ -111,9 +122,14 @@ it(`keeps ${kind} border conversion bounded and atomic (${failure})`, async t =>
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
     else {
       const display = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList();
-      const edges = display.paths.flatMap(path => path.segments.flatMap(segment => "y" in segment ? [segment.y] : []));
-      assert.ok(Math.abs(Math.max(...edges) - Math.min(...edges) - 20.75) < 0.01, "spilled script border retains source height");
-      assert.equal(display.glyphs.find(glyph => glyph.unicode === "H")?.fontSize, 7);
+      if (style === "dashed") {
+        assert.equal(display.paths.length, 4);
+        for (const path of display.paths) assert.deepEqual(path.dashArray, [8, 2.5]);
+      } else {
+        const edges = display.paths.flatMap(path => path.segments.flatMap(segment => "y" in segment ? [segment.y] : []));
+        assert.ok(Math.abs(Math.max(...edges) - Math.min(...edges) - 20.75) < 0.01, "spilled script border retains source height");
+        assert.equal(display.glyphs.find(glyph => glyph.unicode === "H")?.fontSize, 7);
+      }
     }
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally { await fs.destroy(); }

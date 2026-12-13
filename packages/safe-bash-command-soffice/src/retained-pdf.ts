@@ -2000,7 +2000,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const baseline = top - (line.ascent ?? line.height - 4);
         for (const border of docxStoryBorderLines(line, finalLayout.left, baseline)) {
           signal.throwIfAborted();
-          await pdf.append(`q\n${border.stroke.r} ${border.stroke.g} ${border.stroke.b} RG\n${border.strokeWidth} w\n${border.x1} ${border.y1} m ${border.x2} ${border.y2} l S\nQ\n`);
+          await pdf.append(`q\n${border.style === "dashed" ? "0 J\n[8 2.5] 0 d\n" : ""}${border.stroke.r} ${border.stroke.g} ${border.stroke.b} RG\n${border.strokeWidth} w\n${border.x1} ${border.y1} m ${border.x2} ${border.y2} l S\nQ\n`);
         }
         for (const run of line.runs) {
           signal.throwIfAborted();

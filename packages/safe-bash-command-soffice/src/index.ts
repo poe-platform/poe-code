@@ -2326,7 +2326,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       let top = kind === "header" ? finalLayout.headerY : finalLayout.footerY;
       for (const line of finalLayout[kind]) {
         const baseline = top - (line.ascent ?? line.height - 4);
-        for (const border of docxStoryBorderLines(line, finalLayout.left, baseline)) page.drawLine(border);
+        for (const border of docxStoryBorderLines(line, finalLayout.left, baseline)) {
+          if (border.style !== "dashed") { page.drawLine(border); continue; }
+          const content = page.getContentAst();
+          content.push({kind: "graphics-group", ops: [
+            {kind: "state-op", operator: "RG", operands: [border.stroke.r, border.stroke.g, border.stroke.b].map(value => cosNumber(value))},
+            {kind: "state-op", operator: "w", operands: [cosNumber(border.strokeWidth)]},
+            {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
+            {kind: "state-op", operator: "d", operands: [{kind: "array", items: [8, 2.5].map(value => cosNumber(value))}, cosNumber(0)]},
+            {kind: "path-op", paint: "S", segments: [{kind: "move", x: border.x1, y: border.y1}, {kind: "line", x: border.x2, y: border.y2}]}
+          ]});
+          page.setContentAst(content);
+        }
         for (const run of line.runs) {
           if ("text" in run) {
             const baseline = top - (line.ascent ?? line.height - 4) + (run.baselineRise ?? 0);

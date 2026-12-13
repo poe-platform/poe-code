@@ -297,8 +297,8 @@ impl Raster {
                 (g.width.unwrap_or(w), g.height.unwrap_or(h))
             };
             let (cw, ch) = (cw.round().max(1.), ch.round().max(1.));
-            let x = Gravity::axis(w - cw, g.x, gravity.0).trunc();
-            let y = Gravity::axis(h - ch, g.y, gravity.1).trunc();
+            let x = Gravity::axis(w - cw, g.x, gravity.0).trunc() - self.page.x as f64;
+            let y = Gravity::axis(h - ch, g.y, gravity.1).trunc() - self.page.y as f64;
             if x == w || y == h {
                 return;
             }
@@ -401,6 +401,28 @@ impl Raster {
         if matches!(code, 5 | 7) {
             if self.page.width == 0 { self.page.width = self.width as u32; }
             if self.page.height == 0 { self.page.height = self.height as u32; }
+            // ImageMagick scales the cloned canvas to the transposed raster,
+            // then swaps its axes. Offsets use its shared scale for near ratios.
+            let mut sx = self.height as f64 / self.width as f64;
+            let mut sy = self.width as f64 / self.height as f64;
+            let width = (sy * self.page.height as f64 + 0.5).floor() as u32;
+            let height = (sx * self.page.width as f64 + 0.5).floor() as u32;
+            if (sx - sy).abs() < 2. {
+                sx = sx.min(sy);
+                sy = sx;
+            }
+            let x = (sy * self.page.y as f64 - 0.5).ceil() as i64;
+            let y = (sx * self.page.x as f64 - 0.5).ceil() as i64;
+            self.page.width = width;
+            self.page.height = height;
+            self.page.x = if code == 7 { width as i64 - self.height as i64 - x } else { x };
+            self.page.y = if code == 7 { height as i64 - self.width as i64 - y } else { y };
+        } else if code == 2 {
+            let width = if self.page.width == 0 { self.width as i64 } else { self.page.width.into() };
+            self.page.x = width - self.width as i64 - self.page.x;
+        } else if code == 4 {
+            let height = if self.page.height == 0 { self.height as i64 } else { self.page.height.into() };
+            self.page.y = height - self.height as i64 - self.page.y;
         }
         (self.width, self.height) = mcp_protocol_rust::cooperate::block_on(
             terminal_png_rust::image::orient_async(

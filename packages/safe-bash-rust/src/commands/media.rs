@@ -22654,16 +22654,7 @@ mod media_unit_tests {
     #[test]
     fn convert_auto_orients_mirrored_and_rotated_inputs_once() {
         let fs = MemoryVfs::new().fuse();
-        for (orientation, hash) in [
-            (
-                5,
-                "26c92938058635b1bbe9c97f3f23da3a52cf4b125c6f059c5f7e303ce73116fa",
-            ),
-            (
-                7,
-                "971f1058e0782f54b8e9a18834c65c4e97c43938b0d4d977f67d3ee2aafc99ff",
-            ),
-        ] {
+        for (orientation, page_x, page_y) in [(5, 0, 0), (7, 2, -2)] {
             let im = png_pixels::Raster {
                 page: Default::default(),
                 quantum: None,
@@ -22678,19 +22669,25 @@ mod media_unit_tests {
                     .map(|i| std::array::from_fn(|j| ((i * 4 + j) * 43) as u8))
                     .collect(),
             };
+            let source = &im.pixels;
+            let expected: Vec<_> = (0..9).flat_map(|y| (0..7).map(move |x| {
+                source[if orientation == 5 { x * 9 + y } else { (6 - x) * 9 + 8 - y }]
+            })).collect();
             fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.png", &im.png(), &Default::default())).unwrap();
-            let r = cmd_media_doc(
-                "convert",
-                &media_args(&["in.png", "-auto-orient", "-auto-orient", "o.png"]),
-                "",
-                "/",
-                &fs, &crate::ExecutionBudget::default(),
-            );
-            assert_eq!(r.exit_code, 0, "{}", r.stderr);
-            assert_eq!(
-                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.png", &Default::default())).unwrap())),
-                hash
-            );
+            for args in [
+                &["in.png", "-auto-orient", "o.png"][..],
+                &["in.png", "-auto-orient", "-auto-orient", "o.png"][..],
+            ] {
+                let r = cmd_media_doc(
+                    "convert", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default(),
+                );
+                assert_eq!(r.exit_code, 0, "{}", r.stderr);
+                let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.png", &Default::default())).unwrap();
+                let out = png_pixels::Raster::decode(&bytes, 4096).unwrap();
+                assert_eq!((out.width, out.height, out.density, out.orientation), (7, 9, 96, Some(1)));
+                assert_eq!((out.page.width, out.page.height, out.page.x, out.page.y), (9, 7, page_x, page_y));
+                assert_eq!(out.pixels, expected, "orientation {orientation}: {args:?}");
+            }
         }
     }
 
@@ -24547,18 +24544,6 @@ mod media_unit_tests {
                 "3be0b896c69db15af49ca359a310a0e2b368ffdf7fa101ee7e04113fb6b0599d",
             ),
             (
-                "b.png -gravity southeast -crop 4x3+1+1 out.png",
-                "7c2e47138470810096883fe9825ce5ed28c9f286cee377bc6366e93cbfbf3a1d",
-            ),
-            (
-                "b.png -transpose -flop -crop 4x5+1+2 out.png",
-                "b4567e400a6759af9e60a5227f93323da58095c54701ec59981534e1bfe31600",
-            ),
-            (
-                "b.png -extent 16x20+2+4 out.png",
-                "9352f8ca71d0444b53db33d8144055b15f8410e3314aa0e10038304b23c08662",
-            ),
-            (
                 "b.png -border 3x2 out.png",
                 // Translucent source pixels blend over the default opaque border.
                 "b1aec5edafa2aaf1565f324a933de0ae5678845b924e19f4a60a7e56210f97cc",
@@ -24573,6 +24558,44 @@ mod media_unit_tests {
                 "{args:?}"
             );
         }
+
+        let input = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/b.png", &Default::default())).unwrap();
+        let source = png_pixels::Raster::decode(&input, 4096).unwrap().pixels;
+        // Recorded ImageMagick 6.9.12-98 Q16 crop pixels and virtual canvases.
+        for (args, width, height, page, indices) in [
+            (
+                "b.png -gravity southeast -crop 4x3+1+1 out.png", 4, 3, (7, 5, 2, 1),
+                (0..3).flat_map(|y| (0..4).map(move |x| (y + 1) * 7 + x + 2)).collect::<Vec<_>>(),
+            ),
+            (
+                "b.png -transpose -flop -crop 4x5+1+2 out.png", 3, 5, (7, 5, 2, 2),
+                (0..5).flat_map(|y| (0..3).map(move |x| (4 - x) * 7 + y + 2)).collect(),
+            ),
+        ] {
+            let args = media_args(&args.split_whitespace().collect::<Vec<_>>());
+            let r = cmd_media_doc("magick", &args, "", "/", &fs, &crate::ExecutionBudget::default());
+            assert_eq!(r.exit_code, 0, "{}", r.stderr);
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap();
+            let out = png_pixels::Raster::decode(&bytes, 4096).unwrap();
+            assert_eq!((out.width, out.height, out.density, out.orientation), (width, height, 72, None));
+            assert_eq!((out.page.width, out.page.height, out.page.x, out.page.y), page);
+            assert_eq!(out.pixels, indices.iter().map(|&i| source[i]).collect::<Vec<_>>(), "{args:?}");
+        }
+        let r = cmd_media_doc(
+            "magick", &media_args(&["b.png", "-extent", "16x20+2+4", "out.png"]),
+            "", "/", &fs, &crate::ExecutionBudget::default(),
+        );
+        assert_eq!(r.exit_code, 0, "{}", r.stderr);
+        let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap();
+        let out = png_pixels::Raster::decode(&bytes, 4096).unwrap();
+        assert_eq!((out.width, out.height, out.density, out.orientation), (16, 20, 72, None));
+        // Recorded native extent: retained translucent samples blend over white.
+        let mut expected = vec![[255; 4]; 16 * 20];
+        expected[..5].copy_from_slice(&[
+            [147, 162, 84, 255], [148, 168, 93, 255], [147, 162, 84, 255],
+            [147, 143, 63, 255], [152, 118, 34, 255],
+        ]);
+        assert_eq!(out.pixels, expected);
     }
 
     #[test]

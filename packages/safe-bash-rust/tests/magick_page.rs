@@ -58,7 +58,7 @@ fn saved_png_preserves_virtual_canvas_and_explicit_resets() {
     ];
     let plain = png::encode(2, 3, colors.as_flattened()).unwrap();
     let offset = tagged(&plain, [6, 5, 2, 1]);
-    // Recorded ImageMagick results: raster dimensions, page, and source pixel indices.
+    // Recorded ImageMagick 6.9.12-98 Q16 results: raster dimensions, page, and source pixel indices.
     let cases = &[
         ("-crop 1x1+0+0", false, [1, 1], [2, 3, 0, 0], &[0usize][..]),
         ("-crop 1x1+1+1", false, [1, 1], [2, 3, 1, 1], &[3]),
@@ -78,6 +78,18 @@ fn saved_png_preserves_virtual_canvas_and_explicit_resets() {
             [3, 2, 0, 0],
             &[0, 2, 4, 1, 3, 5],
         ),
+        ("-crop 1x3+1+0 -transpose", false, [3, 1], [1, 6, 0, 3], &[1, 3, 5]),
+        ("-transverse", false, [3, 2], [2, 3, -1, 1], &[5, 3, 1, 4, 2, 0]),
+        ("-transpose -flop", false, [3, 2], [2, 3, -1, 0], &[4, 2, 0, 5, 3, 1]),
+        ("-transpose -flip", false, [3, 2], [2, 3, 0, 1], &[1, 3, 5, 0, 2, 4]),
+        ("-transpose -flop -crop 2x2+0+0", false, [2, 2], [2, 3, 0, 0], &[2, 0, 3, 1]),
+        ("-transpose -flop +repage -crop 2x2+0+0", false, [2, 2], [3, 2, 0, 0], &[4, 2, 5, 3]),
+        ("-transpose", true, [3, 2], [3, 9, 1, 1], &[0, 2, 4, 1, 3, 5]),
+        ("-transverse", true, [3, 2], [3, 9, -1, 6], &[5, 3, 1, 4, 2, 0]),
+        ("-crop 2x2+1+1", true, [1, 2], [6, 5, 2, 1], &[0, 2]),
+        ("-gravity center -crop 2x2+1+1", true, [1, 2], [6, 5, 2, 1], &[0, 2]),
+        ("-gravity southeast -crop 2x2-3+0", true, [1, 2], [6, 5, 3, 1], &[1, 3]),
+        ("-crop 1x1+3+2", true, [1, 1], [6, 5, 3, 2], &[3]),
         ("", true, [2, 3], [6, 5, 2, 1], &[0, 1, 2, 3, 4, 5]),
         ("+repage", true, [2, 3], [2, 3, 0, 0], &[0, 1, 2, 3, 4, 5]),
         ("", false, [2, 3], [2, 3, 0, 0], &[0, 1, 2, 3, 4, 5]),

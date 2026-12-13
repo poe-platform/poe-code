@@ -1063,6 +1063,64 @@ fn overlay_batches_directory_reads_without_losing_shadowed_entries_or_cookie_rep
 }
 
 #[test]
+fn overlay_reuses_issued_directory_cookies_after_backward_seeks() {
+    use std::sync::atomic::Ordering;
+    for layer in ["upper", "lower", "mixed"] {
+        let lower = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+        let upper = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+        for backing in [&lower, &upper] {
+            let dir = block_on(backing.inner.mkdir(backing.root(), b"dir", Some(0o755), &Default::default())).unwrap();
+            backing.forget(dir.entry.ino, 1).unwrap();
+        }
+        for index in 0..1024 {
+            let path = format!("/dir/file{index:04}");
+            seed(if layer == "upper" { &upper.inner } else { &lower.inner }, path.as_bytes(), b"");
+            if layer == "mixed" && index < 512 { seed(&upper.inner, path.as_bytes(), b""); }
+        }
+        let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+        let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+        let dh = fs.opendir(dir.ino, &Default::default()).unwrap();
+        let mut pages = std::collections::HashMap::new();
+        let mut offset = 0;
+        loop {
+            let page = fs.readdir(dir.ino, dh, offset, 16, &Default::default()).unwrap();
+            let eof = page.eof;
+            let next = page.entries.last().map_or(offset, |entry| entry.cookie);
+            pages.insert(offset, page);
+            if eof { break; }
+            offset = next;
+        }
+        // Revisit an evicted early position and the final page without replaying
+        // the prefix on every read. Zero-size probes must not change positions.
+        for cookie in [16, 1008] {
+            lower.pages.store(0, Ordering::Relaxed);
+            upper.pages.store(0, Ordering::Relaxed);
+            for _ in 0..8 {
+                let probe = fs.readdir(dir.ino, dh, cookie, 0, &Default::default()).unwrap();
+                assert!(probe.entries.is_empty());
+                assert!(!probe.eof);
+                let mut page = fs.readdir(dir.ino, dh, cookie, 16, &Default::default()).unwrap();
+                assert_eq!(page.entries, pages[&cookie].entries);
+                assert_eq!(page.eof, pages[&cookie].eof);
+                page.entries[0].name.fill(0);
+            }
+            let reads = lower.pages.load(Ordering::Relaxed) + upper.pages.load(Ordering::Relaxed);
+            assert!(reads <= 10, "{layer} cookie {cookie}: {reads} backing reads for eight replays");
+        }
+        let rewind = fs.readdir(dir.ino, dh, 0, 16, &Default::default()).unwrap();
+        assert_eq!(rewind.entries, pages[&0].entries);
+        assert!(fs.readdir(dir.ino, dh, 1025, 1, &Default::default()).unwrap_err().starts_with("EINVAL:"));
+        seed(&upper.inner, b"/dir/new", b"");
+        assert!(fs.readdir(dir.ino, dh, 1008, 16, &Default::default()).unwrap_err().starts_with("EAGAIN:"));
+        fs.releasedir(dir.ino, dh).unwrap();
+        fs.forget(dir.ino, 1).unwrap();
+        assert_eq!(lower.directory_releases.load(Ordering::Relaxed), 1);
+        assert_eq!(upper.directory_releases.load(Ordering::Relaxed), 1);
+        block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
 fn overlay_rejects_backing_cookie_cycles_even_when_every_lower_entry_is_shadowed() {
     let lower = Arc::new(CallbackFs {
         cycle: true,

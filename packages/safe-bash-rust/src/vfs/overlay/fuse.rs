@@ -14,7 +14,7 @@ mod origin;
 use crate::CancellationToken;
 use crate::vfs::fuse::*;
 use crate::vfs::{EntryIdentity, VfsEntryKind};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -88,6 +88,7 @@ struct Directory {
     generation: u64,
     layers: [Option<(FuseInode, FuseDirectoryHandle)>; 2],
     cursor: Cursor,
+    checkpoints: VecDeque<Cursor>,
     high_water: u64,
 }
 enum Held {
@@ -1665,6 +1666,7 @@ impl FuseFileSystem for OverlayFuse {
             generation: self.shared.state.lock().unwrap().generation,
             layers: [None, None],
             cursor: Cursor::default(),
+            checkpoints: VecDeque::new(),
             high_water: 0,
         };
         for (layer, backing) in [node.upper, node.lower].into_iter().enumerate() {
@@ -1750,11 +1752,14 @@ impl FuseFileSystem for OverlayFuse {
                 eof: false,
             });
         }
-        let mut cursor = if offset == held.cursor.ordinal {
-            held.cursor
-        } else {
-            Cursor::default()
-        };
+        let mut cursor = Cursor::default();
+        if offset != 0 {
+            for position in std::iter::once(&held.cursor).chain(&held.checkpoints) {
+                if position.ordinal <= offset && position.ordinal > cursor.ordinal {
+                    cursor = *position;
+                }
+            }
+        }
         while cursor.ordinal < offset && cursor.phase < 2 {
             let remaining = (offset - cursor.ordinal).min(128) as usize;
             self.page(&held, &mut cursor, remaining, options)?;
@@ -1762,6 +1767,7 @@ impl FuseFileSystem for OverlayFuse {
         if cursor.ordinal != offset {
             return Err("EAGAIN: overlay directory changed".into());
         }
+        let start = cursor;
         let entries = self.page(&held, &mut cursor, maximum, options)?;
         {
             let mut state = self.shared.state.lock().unwrap();
@@ -1769,6 +1775,13 @@ impl FuseFileSystem for OverlayFuse {
                 return Err("EAGAIN: overlay directory changed".into());
             }
             if let Some(held) = state.directories.get_mut(&dh.id) {
+                // Keep both page boundaries, bounded independently of directory size.
+                for position in [start, cursor] {
+                    if position.ordinal == 0 { continue; }
+                    held.checkpoints.retain(|saved| saved.ordinal != position.ordinal);
+                    held.checkpoints.push_back(position);
+                    if held.checkpoints.len() > 32 { held.checkpoints.pop_front(); }
+                }
                 held.cursor = cursor;
                 held.high_water = held.high_water.max(cursor.ordinal);
             }

@@ -955,10 +955,14 @@ function computeResidentScanlineCounts(edges: Iterable<Edge | undefined>, scanY:
     else if (before !== 0 && value === 0) {
       const first = Math.max(0, Math.ceil((start - 0.125) * 4) - sampleOffset);
       const end = Math.min(samples, Math.floor((x - 0.125) * 4) + 1 - sampleOffset);
-      for (let index = first; index < end;) {
-        const count = Math.min(end - index, 4 - index % 4);
-        rowCounts[index >>> 2] = rowCounts[index >>> 2]! + count;
-        index += count;
+      if (first < end) {
+        const firstPixel = first >>> 2, lastPixel = (end - 1) >>> 2;
+        if (firstPixel === lastPixel) rowCounts[firstPixel] = rowCounts[firstPixel]! + end - first;
+        else {
+          rowCounts[firstPixel] = rowCounts[firstPixel]! + 4 - first % 4;
+          for (let pixel = firstPixel + 1; pixel < lastPixel; pixel++) rowCounts[pixel] = rowCounts[pixel]! + 4;
+          rowCounts[lastPixel] = rowCounts[lastPixel]! + end - lastPixel * 4;
+        }
       }
     }
   }

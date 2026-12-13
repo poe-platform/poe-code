@@ -380,31 +380,33 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
       registryPending = false;
       signal.throwIfAborted();
       directory = await files.mkdtemp(path.join(root, "attempt-"));
-      const consumer = path.join(directory, "consumer");
-      const home = path.join(directory, "home");
-      await files.mkdir(consumer);
-      await files.mkdir(home);
-      const userconfig = path.join(directory, "user.npmrc");
-      const globalconfig = path.join(directory, "global.npmrc");
-      await files.writeFile(userconfig, "");
-      await files.writeFile(globalconfig, "");
-      await files.writeFile(path.join(consumer, "package.json"), JSON.stringify({
-        name: "safe-publication-consumer", version: "0.0.0", private: true, type: "module",
-        devDependencies: {
-          typescript: "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
-          "@types/node": "https://registry.npmjs.org/@types/node/-/node-25.9.4.tgz"
-        }
-      }));
-      const env = { PATH: process.env.PATH, HOME: home, TMPDIR: directory, npm_config_userconfig: userconfig, npm_config_globalconfig: globalconfig };
       const args = ["--ignore-scripts", "--no-audit", "--no-fund", "--workspaces=false", "--package-lock=true",
         "--prefer-online", "--prefer-offline=false", "--offline=false", "--fetch-retries=0", "--fetch-timeout=30000",
         `--registry=${registry}`];
       for (const installer of ["npm", "bun"]) {
+        const installRoot = path.join(directory, installer);
+        const consumer = path.join(installRoot, "consumer");
+        const home = path.join(installRoot, "home");
+        await files.mkdir(consumer, { recursive: true });
+        await files.mkdir(home);
+        const userconfig = path.join(installRoot, "user.npmrc");
+        const globalconfig = path.join(installRoot, "global.npmrc");
+        await files.writeFile(userconfig, "");
+        await files.writeFile(globalconfig, "");
+        await files.writeFile(path.join(consumer, "package.json"), JSON.stringify({
+          name: "safe-publication-consumer", version: "0.0.0", private: true, type: "module",
+          dependencies: Object.fromEntries(releases.map(({ name, version }) => [name, version])),
+          devDependencies: {
+            typescript: "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
+            "@types/node": "https://registry.npmjs.org/@types/node/-/node-25.9.4.tgz"
+          }
+        }));
+        const env = { PATH: process.env.PATH, HOME: home, TMPDIR: installRoot, npm_config_userconfig: userconfig, npm_config_globalconfig: globalconfig };
         log(`Resolving and installing public ${installer} dependencies with an empty cache`);
         if (installer === "npm") {
           try {
             await run("npm", ["install", "--json", "--save-exact", ...args.filter(arg => !withTerminalPilot || arg !== "--ignore-scripts"),
-              `--cache=${path.join(directory, "install-cache")}`, ...releases.map(({ name, version }) => `${name}@${version}`)],
+              `--cache=${path.join(installRoot, "install-cache")}`, ...releases.map(({ name, version }) => `${name}@${version}`)],
               { cwd: consumer, env, signal, timeout: 120_000 });
           } catch (error) {
             // npm can still reach a stale registry replica after our receipts
@@ -414,12 +416,10 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
             throw error;
           }
         } else {
-          await files.rm(path.join(consumer, "node_modules"), { recursive: true, force: true });
-          await files.rm(path.join(consumer, "package-lock.json"));
           await files.writeFile(path.join(consumer, ".npmrc"),
             `registry=${registry}\n@poe-platform:registry=${registry}\n@poe-code:registry=${registry}\n`);
           await run("bun", ["install", ...(withTerminalPilot ? [] : ["--ignore-scripts"]), "--no-cache", `--registry=${registry}`], {
-            cwd: consumer, env: { ...env, BUN_INSTALL_CACHE_DIR: path.join(directory, "bun-install-cache") },
+            cwd: consumer, env: { ...env, BUN_INSTALL_CACHE_DIR: path.join(installRoot, "bun-install-cache") },
             signal, timeout: 120_000
           });
         }
@@ -428,7 +428,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
           log("Authenticating registry signatures and provenance attestations with npm");
           const audit = JSON.parse(await run("npm", ["audit", "signatures", "--json", "--include-attestations",
             `--prefix=${consumer}`, "--prefer-online", "--fetch-retries=0", "--fetch-timeout=30000",
-            `--registry=${registry}`, `--cache=${path.join(directory, "signature-cache")}`],
+            `--registry=${registry}`, `--cache=${path.join(installRoot, "signature-cache")}`],
           { cwd: consumer, env, signal, timeout: 120_000 }));
           if (!Array.isArray(audit.invalid) || audit.invalid.length || !Array.isArray(audit.missing) || audit.missing.length || !Array.isArray(audit.verified)) {
             throw new Error("Registry signatures or authenticated provenance are missing or invalid");
@@ -518,7 +518,6 @@ new Shell({ fs: rootCanonical });
 new RootShell({ fs: canonical });
 rootFsModule({ adapter: canonical });` : ""}
 `);
-        await files.rm(path.join(consumer, "types"), { recursive: true, force: true });
         const compile = ["--permission", "--allow-fs-read=" + consumer, "--allow-fs-write=" + consumer,
           path.join(consumer, "node_modules/typescript/bin/tsc6"), "--module", "NodeNext", "--target", "ES2022",
           "--strict", "--noEmitOnError", "--types", "node"];

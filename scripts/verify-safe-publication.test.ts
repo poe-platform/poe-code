@@ -190,6 +190,37 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
 }
 
 describe("public safe-package verification", () => {
+  it.each(["consumer", "home", "manifest"])("does not carry npm %s state into the Bun consumer", async state => {
+    const context = fixture();
+    const execute = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      const filename = state === "manifest"
+        ? join(options.cwd, "package.json")
+        : join(state === "home" ? options.env.HOME : options.cwd, "npm-generated");
+      if (command === "npm" && args[0] === "install") {
+        if (state === "manifest") {
+          const manifest = JSON.parse(await context.files.readFile(filename, "utf8") as string);
+          manifest.imports = { "#generated": "./npm-generated.mjs" };
+          await context.files.writeFile(filename, JSON.stringify(manifest));
+        } else {
+          await context.files.writeFile(filename, "npm lifecycle output");
+        }
+      }
+      if (command === "bun" && args[0] === "install") {
+        if (state === "manifest") {
+          const manifest = JSON.parse(await context.files.readFile(filename, "utf8") as string);
+          expect(manifest).not.toHaveProperty("imports");
+          expect(manifest.dependencies).toEqual(Object.fromEntries(context.metadata.map(({ name, version }) => [name, version])));
+        } else {
+          await expect(context.files.stat(filename)).rejects.toMatchObject({ code: "ENOENT" });
+        }
+      }
+      return execute(command, args, options);
+    });
+    await context.verify({ maxAttempts: 1 });
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
   it.each(["npm", "bun"])("resolves and installs with one fresh %s command", async installer => {
     const context = fixture();
     await context.verify({ maxAttempts: 1 });
@@ -666,7 +697,11 @@ describe("public safe-package verification", () => {
         "--strict", "--noEmitOnError", "--types", "node"
       ]));
       expect(args).not.toContain("--skipLibCheck");
-      expect(options.env).toEqual({ ...context.run.mock.calls[0][2].env, PATH: "" });
+      expect(options.env).toEqual({
+        PATH: "", HOME: join(options.cwd, "../home"), TMPDIR: join(options.cwd, ".."),
+        npm_config_userconfig: join(options.cwd, "../user.npmrc"),
+        npm_config_globalconfig: join(options.cwd, "../global.npmrc")
+      });
       expect(options.timeout).toBe(30_000);
       const source = await context.files.readFile(join(options.cwd, stage), "utf8");
       if (stage === "producer.mts") {
@@ -882,10 +917,10 @@ describe("public safe-package verification", () => {
       expect(await context.files.readFile(join(options.cwd, "fuse-consumer.mjs"), "utf8")).toBe(
         readFileSync(new URL("./fixtures/safe-fuse-consumer.mjs", import.meta.url), "utf8")
       );
-      const node = context.run.mock.calls.find(([runtime]) => runtime === process.execPath)!;
+      const node = context.run.mock.calls.find(([runtime, , config]) => runtime === process.execPath && config.cwd === options.cwd)!;
       expect(args.at(-1)).toBe(node[1].at(-1));
       expect(options.cwd).toBe(node[2].cwd);
-      expect(options.env).toEqual(context.run.mock.calls[0][2].env);
+      expect(options.env).toEqual({ ...node[2].env, PATH: process.env.PATH });
       expect(options.timeout).toBe(30_000);
       return output;
     });

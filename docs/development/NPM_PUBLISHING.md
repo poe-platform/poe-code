@@ -151,7 +151,10 @@ node scripts/verify-safe-publication.mjs \
 
 Each archive is checked against its own version, source and integrity; the
 `--source-ref` applies to all three. Ordinary npm and Bun resolution must produce
-one canonical SafeFS runtime. The combined check writes through SafeJS, reads
+one canonical SafeFS runtime. Each installer starts with a separate empty consumer,
+home and cache, using the same exact package versions. Generated files, manifest
+changes and lifecycle state from npm cannot carry over into the Bun check.
+The combined check writes through SafeJS, reads
 and removes through Safe Bash, and checks both libraries against the same SafeFS
 instance in strict source and emitted-declaration consumers. A mismatched SafeJS
 filesystem dependency fails verification; the verifier never overrides its pin.

@@ -35,7 +35,7 @@ import { PdfParagraphTags, useTaggedPdf } from "./pdf-tags.js";
 import { pdfaPart } from "./pdfa.js";
 import { docxPageEdges, docxPageBorder, docxPageBorderLines, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxParagraphBorder } from "./docx-paragraph-borders.js";
-import { docxTableBorderLines } from "./docx-table-borders.js";
+import { docxTableBorder, docxTableBorderLines } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
 import { isBinaryWordInput } from "./binary-word.js";
@@ -492,6 +492,22 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       }));
       const cellStyles: NonNullable<DocBlock["styles"]>[][] = [];
       const cellParagraphs: NonNullable<DocBlock["cellParagraphs"]> = [];
+      const cellBorders = pdf ? tableRows.map((row, rowIndex) => row.children.filter(child => child.localName === "tc").flatMap((cell, cellIndex) => {
+        const borders: import("./odp-cell-borders.js").OdpCellBorders = {};
+        const group = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "tcBorders");
+        for (const side of ["top", "right", "bottom", "left"] as const) {
+          const edge = group?.children.find(child => child.localName === (side === "left" ? "start" : side === "right" ? "end" : side))
+            ?? group?.children.find(child => child.localName === side);
+          if (edge) {
+            const style = attribute(edge, "val");
+            if (style !== "single" && style !== "nil" && style !== "none") throw new Error("Unsupported DOCX cell border style");
+            borders[side] = docxTableBorder(style, attribute(edge, "sz"), attribute(edge, "color")) ?? null;
+          }
+        }
+        const span = cellColSpans[rowIndex]![cellIndex]!;
+        return Array.from({length: span}, (_, offset) => ({...borders,
+          ...(offset ? {left: null} : {}), ...(offset + 1 < span ? {right: null} : {})}));
+      })) : undefined;
       const cellDirections = tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
         const property = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "textDirection");
         const value = property ? attribute(property, "val") : resolvedTable?.direction;
@@ -564,6 +580,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           return text.trim();
         });
       });
+      const rowTopBorders = cellBorders?.map((row, index) => row.reduce((width, cell) => Math.max(width,
+        (cell.top === undefined ? resolvedTable?.borders[index === 0 ? "top" : "insideH"] : cell.top)?.width ?? 0), 0));
       const cellVerticals = tableRows.map((row, rowIndex) => row.children.filter(child => child.localName === "tc").map((cell, cellIndex) => {
         const vertical: DocxCellVertical = {top: resolvedTable?.top ?? 0, bottom: resolvedTable?.bottom ?? 0, left: resolvedTable?.left ?? 5.4, right: resolvedTable?.right ?? 5.4};
         const alignment = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "vAlign");
@@ -575,7 +593,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           if (side === "top" || side === "bottom" || side === "left" || side === "right")
             vertical[side] = docxCellMargin(attribute(edge, "w"), vertical[side]!);
         }
-        if (pdf && !cellDirections?.[rowIndex]?.[cellIndex]) vertical.top += resolvedTable?.borders[rowIndex === 0 ? "top" : "insideH"]?.width ?? 0;
+        if (pdf && !cellDirections?.[rowIndex]?.[cellIndex]) vertical.top += rowTopBorders?.[rowIndex] ?? 0;
         return vertical;
       }));
       const cellFills = pdf ? tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
@@ -612,7 +630,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         exactRowHeights.push(pdf && height ? docxExactRowHeight(value, rule) : undefined);
         minimumRowHeights.push(pdf && height && (rule === undefined || rule === "atLeast") ? docxExactRowHeight(value, "exact") : undefined);
       }
-      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, tableIndent: resolvedTable?.indent, exactRowHeights, minimumRowHeights, cellStyles, cellParagraphs, cellDirections, cellVerticals, cellColSpans, borders, ...(cellFills ? {cellFills} : {})});
+      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, tableIndent: resolvedTable?.indent, exactRowHeights, minimumRowHeights, cellStyles, cellParagraphs, cellDirections, cellVerticals, cellColSpans, ...(cellBorders ? {cellBorders} : {}), borders, ...(cellFills ? {cellFills} : {})});
     } else if (element.localName === "p") {
       const style = [...pptxElements(element, "pStyle")][0];
       const styleName = style ? (attribute(style, "val") ?? "").toLowerCase() : "";
@@ -2324,7 +2342,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (block.htmlBorder) {
           for (const line of htmlTableBorderLines(block.htmlBorder, tableLeft, rowTop, tableWidth, height, colCount, first, last, columnWidths)) page.drawLine(line);
         } else if (block.borders) {
-          for (const line of docxTableBorderLines(block.borders, tableLeft, rowTop, tableWidth, height, colCount, first, last, columnWidths, borderPageTop)) {
+          for (const line of docxTableBorderLines(block.borders, tableLeft, rowTop, tableWidth, height, colCount, first, last, columnWidths, borderPageTop, block.cellBorders?.[rIdx], first ? undefined : block.cellBorders?.[rIdx - 1])) {
             const content = page.getContentAst();
             content.push({kind: "graphics-group", ops: [
               {kind: "state-op", operator: "RG", operands: [line.stroke.r, line.stroke.g, line.stroke.b].map(value => cosNumber(value))},

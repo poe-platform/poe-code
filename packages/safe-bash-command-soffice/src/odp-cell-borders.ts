@@ -1,7 +1,7 @@
 import { odtLength } from "./odt-length.js";
 import type { RetainedTable } from "./retained-blocks.js";
 
-interface Border { width: number; color: string; style?: "dashed" | "double" }
+interface Border { width: number; color: string; style?: "single" | "dotted" | "dashed" | "double" }
 export type OdpCellBorders = Partial<Record<"top" | "right" | "bottom" | "left", Border | null>>;
 
 export function odfBorders(attributes: Map<string, string>, kind: "paragraph" | "page" | "table" | "presentation"): OdpCellBorders {

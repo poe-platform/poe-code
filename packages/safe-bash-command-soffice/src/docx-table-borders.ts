@@ -1,3 +1,5 @@
+import type { OdpCellBorders } from "./odp-cell-borders.js";
+
 export const docxTableEdges = ["top", "left", "bottom", "right", "insideH", "insideV"] as const;
 export type DocxTableBorders = Partial<Record<typeof docxTableEdges[number], ReturnType<typeof docxTableBorder>>>;
 
@@ -15,10 +17,9 @@ export function docxTableBorder(style: string | undefined, size: string | undefi
 }
 
 /** Draw shared horizontal borders after the lower row fill, once per boundary. */
-export function* docxTableBorderLines(borders: DocxTableBorders, left: number, top: number, width: number, height: number, columns: number, first: boolean, last: boolean, columnWidths?: readonly number[], pageTop = top) {
+export function* docxTableBorderLines(borders: DocxTableBorders, left: number, top: number, width: number, height: number, columns: number, first: boolean, last: boolean, columnWidths?: readonly number[], pageTop = top, cells?: readonly OdpCellBorders[], above?: readonly OdpCellBorders[]) {
   const right = left + width, bottom = top - height;
-  const line = (edge: typeof docxTableEdges[number], x1: number, y1: number, x2: number, y2: number, phase = 0) => {
-    const border = borders[edge];
+  const line = (edge: typeof docxTableEdges[number], x1: number, y1: number, x2: number, y2: number, phase = 0, border: OdpCellBorders["top"] = borders[edge]) => {
     if (!border) return undefined;
     return {x1, y1, x2, y2, style: border.style, strokeWidth: border.style === "double" ? border.width / 3 : border.width, dashArray: border.style === "dotted" ? [0.5, 1] : border.style === "dashed" ? [8, 2.5] : [], dashPhase: border.style === "dotted" ? phase % 1.5 : border.style === "dashed" ? phase % 10.5 : 0, stroke: {
       r: parseInt(border.color.slice(0, 2), 16) / 255,
@@ -26,6 +27,41 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
       b: parseInt(border.color.slice(4, 6), 16) / 255
     }};
   };
+  if (cells?.some(cell => Object.keys(cell).length) || above?.some(cell => Object.keys(cell).length)) {
+    if (Object.values(borders).some(border => border?.style === "double")) throw new Error("Unsupported DOCX double table border with cell overrides");
+    const resolve = (edge: typeof docxTableEdges[number], a: OdpCellBorders["top"], b?: OdpCellBorders["top"]) =>
+      a !== undefined || b !== undefined ? a && (!b || a.width >= b.width) ? a : b ?? null : borders[edge];
+    const xs = [left];
+    for (let column = 0; column < columns; column++) xs.push(xs[column]! + (columnWidths?.[column] ?? width / columns));
+    const sides = Array.from({length: columns + 1}, (_, column) => resolve(column === 0 ? "left" : column === columns ? "right" : "insideV", cells?.[column]?.left, cells?.[column - 1]?.right));
+    const upper = Array.from({length: columns}, (_, column) => resolve(first ? "top" : "insideH", cells?.[column]?.top, first ? undefined : above?.[column]?.bottom));
+    const lower = Array.from({length: columns}, (_, column) => resolve(last ? "bottom" : "insideH", cells?.[column]?.bottom));
+    for (const bottomEdge of last ? [false, true] : [false]) {
+      const edge = bottomEdge ? "bottom" : first ? "top" : "insideH";
+      const resolved = bottomEdge ? lower : upper;
+      for (let column = 0; column < columns;) {
+        const border = resolved[column];
+        if (!border) { column++; continue; }
+        let end = column + 1;
+        while (end < columns && resolved[end]?.width === border.width && resolved[end]?.color === border.color && resolved[end]?.style === border.style) end++;
+        const y = (bottomEdge ? bottom : top) - border.width / 2;
+        const stroke = line(edge, xs[column]! - (sides[column]?.width ?? 0) / 2, y, xs[end]! + (sides[end]?.width ?? 0) / 2, y, 0, border);
+        if (stroke) yield stroke;
+        column = end;
+      }
+    }
+    for (let column = 0; column <= columns; column++) {
+      const edge = column === 0 ? "left" : column === columns ? "right" : "insideV";
+      const border = sides[column];
+      // Pass null explicitly so a cleared edge cannot regain its table default.
+      const outer = column === 0 || column === columns;
+      const start = top - (outer ? 0 : Math.max(upper[column - 1]?.width ?? 0, upper[column]?.width ?? 0));
+      const end = bottom - (outer && last ? Math.max(lower[column - 1]?.width ?? 0, lower[column]?.width ?? 0) : 0);
+      const stroke = line(edge, xs[column]!, end, xs[column]!, start, pageTop - start, border ?? null);
+      if (stroke) yield stroke;
+    }
+    return;
+  }
   // Exterior horizontals cover side junctions; shared horizontals stop at them.
   const leftHalf = (borders.left?.width ?? 0) / 2, rightHalf = (borders.right?.width ?? 0) / 2;
   const vertical = (column: number) => borders[column === 0 ? "left" : column === columns ? "right" : "insideV"];

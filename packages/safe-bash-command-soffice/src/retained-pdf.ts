@@ -609,7 +609,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (layout.top - needed < layout.bottom) throw new Error("Unsupported table headers: do not fit on page with a data row");
         if (y - needed < bodyBottom()) await finishPage();
       }
-      const cellBorderLines = table.cellBorders ? new OdpTableBorderLines(table, signal) : undefined;
+      const cellBorderLines = table.cellBorders && !table.borders ? new OdpTableBorderLines(table, signal) : undefined;
       let taggedPage = 0, tableTag = 0, borderPageTop = 0;
       const drawRow = async (row: number, first: boolean, last: boolean) => {
         if (pdf.tags && taggedPage !== page) { tableTag = await pdf.tags.structure("Table"); taggedPage = page; }
@@ -636,7 +636,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           fillX += cellWidth;
         }
         if (table.borders) {
-          for (const line of docxTableBorderLines(table.borders, tableLeft, top, tableWidth, height, table.columns, first, last, table.columnWidths, borderPageTop)) {
+          const bordersForRow = async (index: number) => {
+            const result = [];
+            if (table.cellBorders && index >= 0) for (let cell = 0; cell < await table.cells(index); cell++) {
+              signal.throwIfAborted();
+              const borders = await table.cellBorders(index, cell), span = await table.colSpan?.(index, cell) ?? 1;
+              for (let offset = 0; offset < span; offset++) result.push({...borders,
+                ...(offset ? {left: null} : {}), ...(offset + 1 < span ? {right: null} : {})});
+            }
+            return result;
+          };
+          const cellBorders = await bordersForRow(row), above = first ? undefined : await bordersForRow(row - 1);
+          for (const line of docxTableBorderLines(table.borders, tableLeft, top, tableWidth, height, table.columns, first, last, table.columnWidths, borderPageTop, cellBorders, above)) {
             signal.throwIfAborted();
             await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n0 J\n[${line.dashArray.join(" ")}] ${line.dashPhase} d\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
           }

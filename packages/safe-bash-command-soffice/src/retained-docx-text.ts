@@ -16,7 +16,7 @@ import { retainDocxCell } from "./retained-docx-cell.js";
 import { DocxBodyFields, docxPageField } from "./docx-body-fields.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxPageEdges, docxPageBorder, validateDocxPageBorders } from "./docx-page-borders.js";
-import type { DocxTableBorders } from "./docx-table-borders.js";
+import { docxTableBorder, type DocxTableBorders } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
 import { retainDocxOutline } from "./retained-docx-outline.js";
@@ -1680,6 +1680,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         let topBorder = borders.top?.width ?? 0;
         for await (const row of xml.elements(block.open + 1, block.end, ["tr"])) {
+          let rowTopBorder = 0;
+          if (documentBlocks) for await (const cell of xml.elements(row.open + 1, row.end, ["tc"])) {
+            let width = topBorder;
+            for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
+              if (await xml.name(properties.name) !== "tcPr") break;
+              for await (const group of xml.elements(properties.open + 1, properties.end, ["tcBorders"], true))
+                for await (const edge of xml.elements(group.open + 1, group.end, ["top"], true))
+                  width = docxTableBorder(await tableAttribute(edge, "val"), await tableAttribute(edge, "sz"), await tableAttribute(edge, "color"))?.width ?? 0;
+            }
+            rowTopBorder = Math.max(rowTopBorder, width);
+          }
           let cells = 0;
           for await (const cell of xml.elements(row.open + 1, row.end, ["tc"])) {
             if (geometry && !columnWidths) for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
@@ -1688,6 +1699,21 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             if (documentBlocks) {
               const vertical = {...tableVertical};
+              const cellBorders: import("./odp-cell-borders.js").OdpCellBorders = {};
+              for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
+                if (await xml.name(properties.name) !== "tcPr") break;
+                for await (const group of xml.elements(properties.open + 1, properties.end, ["tcBorders"], true)) {
+                  for (const side of ["top", "right", "bottom", "left"] as const) {
+                    const logical = side === "left" ? "start" : side === "right" ? "end" : side;
+                    for await (const edge of xml.elements(group.open + 1, group.end, [side, logical], true)) {
+                      const style = await tableAttribute(edge, "val");
+                      if (style !== "single" && style !== "nil" && style !== "none") throw new Error("Unsupported DOCX cell border style");
+                      cellBorders[side] = docxTableBorder(style, await tableAttribute(edge, "sz"), await tableAttribute(edge, "color")) ?? null;
+                      if (await xml.name(edge.name) === logical) break;
+                    }
+                  }
+                }
+              }
               for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
                 if (await xml.name(properties.name) !== "tcPr") break;
                 for await (const margins of xml.elements(properties.open + 1, properties.end, ["tcMar"], true))
@@ -1751,13 +1777,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 return span;
               };
-              if (!direction) vertical.top += topBorder;
+              if (!direction) vertical.top += rowTopBorder;
               const layout = direction ? undefined : await retainDocxCell(xml, cell, storage, signal, vertical, paragraphProperties?.alignments, retainParagraph);
               if (!layout) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"], true)) await retainParagraph(paragraph);
               await documentBlocks.setCellParagraphs(await paragraphs.finish());
               const cellText = await text(cell, true, cell, false, true);
               await addImages(cell, true);
-              await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical, colSpan); cells += colSpan;
+              await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical, colSpan, cellBorders); cells += colSpan;
             } else if (markup) {
               if (!cells) {
                 if (!rows) await table.add(await literal(html ? "<table>\n" : "<w:tbl>"));

@@ -715,7 +715,14 @@ fn copy_entry<'a>(
         .then(|| target.entry.as_ref())
         .flatten();
     if let Some(old) = existing {
-        if !different(fs, input.ino, old.ino, controls)? {
+        // Backing up a distinct regular-file name retains the shared inode and
+        // publishes a new destination. The same directory entry is never safe.
+        if !different(fs, input.ino, old.ino, controls)?
+            && (settings.backup.is_none()
+                || link_entry.stat.metadata.kind != VfsEntryKind::File
+                || !direct_entry.is_some_and(|entry| entry.stat.metadata.kind == VfsEntryKind::File)
+                || same_binding(fs, &source, &direct, controls)?)
+        {
             return Err(format!(
                 "{} and {} are the same file",
                 shell_quoted_operand(display.0),

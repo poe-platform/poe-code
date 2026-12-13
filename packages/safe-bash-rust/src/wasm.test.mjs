@@ -11232,8 +11232,6 @@ test("qpdf reverses PNG and TIFF row predictors in filtered streams", async () =
 
 
 test("qpdf decodes LZW phrase references, width changes and row predictors", async () => {
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {qpdfCommands}=await import("@poe-platform/safe-bash/commands/qpdf");
   const {cosArray,cosDict,cosName,cosNumber,cosRef,cosStream,serializeCosDocument,encodeLzw}=await import("@poe-code/pdf-ast");
   const sample=Buffer.from("ABABABA".repeat(60));
   const literals=Buffer.from(Array.from({length:2200},(_,i)=>i&255));
@@ -11253,14 +11251,12 @@ test("qpdf decodes LZW phrase references, width changes and row predictors", asy
   const values=[cosDict({Type:cosName("Catalog"),Pages:cosRef(2)}),cosDict({Type:cosName("Pages"),Kids:cosArray([]),Count:cosNumber(0)}),
     ...cases.map(([raw,params],i)=>cosStream(raw,{compress:false,dict:cosDict({Filter:cosName(i%2?"LZW":"LZWDecode"),DecodeParms:cosDict(params)})}))];
   const bytes=serializeCosDocument({objects:values.map((value,i)=>({objectNumber:i+1,generationNumber:0,value})),rootRef:cosRef(1)});
-  const fs=createMemoryFuseFileSystem(),wasm=new RustWasmBash({cwd:"/",files:{"/lzw.pdf":bytes}});await writeFuseFile(fs, "/lzw.pdf",bytes);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const wasm=new RustWasmBash({cwd:"/",forceNative:true,files:{"/lzw.pdf":bytes}});
   try {
     for(const [i,[,,expected]] of cases.entries()) {
       const script="qpdf /lzw.pdf --show-object="+(i+3)+" --filtered-stream-data";
-      const want=await js.exec(script),got=await wasm.exec(script);
-      assert.equal(want.exitCode,0,want.stderr);assert.deepEqual(Buffer.from(want.stdoutBytes),expected);
-      assert.deepEqual([got.exitCode,got.stderr,got.stdoutBytes],[want.exitCode,want.stderr,want.stdoutBytes],script);
+      const got=await wasm.exec(script);
+      assert.deepEqual([got.exitCode,got.stderr,Buffer.from(got.stdoutBytes)],[0,"",expected],script);
     }
   } finally {await wasm.dispose();}
 });
@@ -12090,24 +12086,22 @@ test("pdftk reads inherited form values, widget states and choice options from e
 
 test("pdftk annotation reports retain URI action order and text encoding",async()=>{
   const {PdfDocument,cosArray:a,cosString:s,cosNumber:n,cosName:k,cosDict:d,dictSet,cosBool}=await import("@poe-code/pdf-ast");
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {pdftkCommands}=await import("@poe-platform/safe-bash/commands/pdftk");
   const doc=PdfDocument.create(),page=doc.addPage(),second=doc.addPage(),root=doc.cos.resolveDict(doc.cos.rootRef);
   dictSet(root,"Dests",d({Chapter:a([second.ref,k("Fit")])}));
   const action=d({S:k("GoTo"),D:k("Chapter")}),ref=doc.cos.allocateObject(action);
   dictSet(action,"Next",a([d({S:k("URI"),URI:s("résumé")}),d({S:k("GoToR"),F:d({UF:s("file.pdf")}),D:a([n(4),k("Fit")])}),d({S:k("URI"),URI:s("second")}),ref]));
   dictSet(page.pageDict,"Annots",a([d({Subtype:k("Link"),A:ref,Rect:a([1,2,3,4].map(x=>n(x))),Contents:s("café"),Open:cosBool(true),F:n(4),C:a([n(1),n(0),n(1)])}),d({Dest:a([page.ref,k("Fit")])})]));
-  const files={"/in":doc.save()},fs=createMemoryFuseFileSystem(),rust=new RustWasmBash({cwd:"/",files});
-  await writeFuseFile(fs, "/in",files["/in"]);const js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true}));
+  const files={"/in":doc.save()},rust=new RustWasmBash({cwd:"/",forceNative:true,files});
   try{
     for(const op of ["dump_data_annots","dump_data_annots_utf8"]){
       const cmd="pdftk in "+op;
-      const expected=await js.exec(cmd);assert.equal(expected.exitCode,0,expected.stderr);assert.equal(expected.stdout, "NumberOfPages: 2\n---\nAnnotSubtype: Link\nAnnotRect: 1.0 2.0 3.0 4.0\nAnnotPageNumber: 1\nAnnotActionSubtype: URI\nAnnotActionURI: " +
+      const expected="NumberOfPages: 2\n---\nAnnotSubtype: Link\nAnnotRect: 1.0 2.0 3.0 4.0\nAnnotPageNumber: 1\nAnnotActionSubtype: URI\nAnnotActionURI: " +
         (op.endsWith("_utf8") ? "résumé" : "r&#233;sum&#233;") +
-        "\nAnnotActionSubtype: URI\nAnnotActionURI: second\n---\nAnnotSubtype: Annot\nAnnotRect: 0.0 0.0 0.0 0.0\nAnnotPageNumber: 1\n");
-      assert.equal((await rust.exec(cmd)).stdout,expected.stdout);
+        "\nAnnotActionSubtype: URI\nAnnotActionURI: second\n---\nAnnotSubtype: Annot\nAnnotRect: 0.0 0.0 0.0 0.0\nAnnotPageNumber: 1\n";
+      const actual=await rust.exec(cmd);
+      assert.deepEqual([actual.exitCode,actual.stdout,actual.stderr],[0,expected,""]);
       assert.equal((await rust.exec(cmd+" output report")).exitCode,0);
-      assert.equal(Buffer.from(await readFuseFile(rust.fs, "/report")).toString(),expected.stdout);
+      assert.equal(Buffer.from(await readFuseFile(rust.fs, "/report")).toString(),expected);
     }
   }finally{await rust.dispose();}
 });

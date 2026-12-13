@@ -2011,7 +2011,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
 
           const isFill = ["f", "F", "f*", "B", "B*", "b", "b*"].includes(node.paint);
           const isStroke = ["S", "s", "B", "B*", "b", "b*"].includes(node.paint);
-          const evaluatedFillPattern = isFill && (yield* paintPattern(transformedSegments,
+          const evaluatedFillPattern = isFill && !!st.fillPatternName && (yield* paintPattern(transformedSegments,
             node.paint.includes("*") ? "evenodd" : "nonzero", activeResources, activeFonts, depth, mcid, actualText, storedSegments));
           if (evaluatedFillPattern && !isStroke) {
             yield* applyClip();
@@ -2310,7 +2310,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                   }
                   const isFillGlyph = st.textRenderMode === 0 || st.textRenderMode === 2 || st.textRenderMode === 4 || st.textRenderMode === 6;
                   const isStrokeGlyph = st.textRenderMode === 1 || st.textRenderMode === 2 || st.textRenderMode === 5 || st.textRenderMode === 6;
-                  const patterned = isFillGlyph && (yield* paintPattern(transformedGlyphSegs, "nonzero",
+                  const patterned = isFillGlyph && !!st.fillPatternName && (yield* paintPattern(transformedGlyphSegs, "nonzero",
                     activeResources, activeFonts, depth, mcid, actualText, transformedStoredGlyph));
                   const paint: PdfEvaluatedPath = {
                     segments: transformedGlyphSegs,

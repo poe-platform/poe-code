@@ -10978,8 +10978,8 @@ test("qpdf reads the last row of overlapping xref subsections and stops at a vis
   const xref=body.length;
   const revisions="xref\n3 2\n0000000000 00000 f \n"+row(offsets[4])+"3 2\n"+row(offsets[3])+row(newest);
   const files={
-    "/overlap.pdf":Buffer.from(body+revisions+"trailer << /Size 5 /Prev "+old+" >>\nstartxref\n"+xref+"\n%%EOF"),
-    "/deleted.pdf":Buffer.from(body+revisions+"4 1\n0000000000 00001 f \ntrailer << /Size 5 /Prev "+old+" >>\nstartxref\n"+xref+"\n%%EOF"),
+    "/overlap.pdf":Buffer.from(body+revisions+"trailer << /Size 5 /Root 1 0 R /Prev "+old+" >>\nstartxref\n"+xref+"\n%%EOF"),
+    "/deleted.pdf":Buffer.from(body+revisions+"4 1\n0000000000 00001 f \ntrailer << /Size 5 /Root 1 0 R /Prev "+old+" >>\nstartxref\n"+xref+"\n%%EOF"),
     "/visited.pdf":Buffer.from(body+"xref\n1 4\n"+[...offsets.slice(1,4),newest].map(row).join("")+
       "trailer << /Size 5 /Root 1 0 R /Prev "+xref+" >>\nstartxref\n"+xref+"\n%%EOF")
   };
@@ -11191,7 +11191,7 @@ test("qpdf reads and copies pages stored inside compressed PDF object streams", 
   const bytes=doc.save({objectStreams:"generate"});
   const previous=Number(Buffer.from(bytes).toString("latin1").split("startxref").at(-1).split("%%EOF")[0].trim());
   const revision="12 0 obj\n(latest)\nendobj\n";
-  const increment=revision+"xref\n12 1\n"+String(bytes.length+1).padStart(10,"0")+" 00000 n \ntrailer << /Size 13 /Prev "+
+  const increment=revision+"xref\n12 1\n"+String(bytes.length+1).padStart(10,"0")+" 00000 n \ntrailer << /Size 13 /Root "+doc.cos.rootRef.objectNumber+" "+doc.cos.rootRef.generationNumber+" R /Prev "+
     previous+" >>\nstartxref\n"+(bytes.length+1+revision.length)+"\n%%EOF";
   const files={"/obj.pdf":bytes,"/increment.pdf":Buffer.concat([bytes,Buffer.from("\n"+increment)])};
   const fs=createMemoryFuseFileSystem(),wasm=new RustWasmBash({cwd:"/",files});

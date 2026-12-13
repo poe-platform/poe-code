@@ -531,13 +531,17 @@ class RecordReader {
 
   async value(): Promise<unknown> {
     if (this.length <= 4096) {
-      // Refill owns the borrowed page. Consume it only if bounded decoding wins;
-      // otherwise replay the same bytes through the iterative decoder below.
-      await this.refill(1);
-      const value = decodeSmall(this.bytes, this.view, this.storage);
-      if (value !== undefined) { this.offset = this.bytes.length; return value; }
-      this.offset = 0;
-      this.work = 0;
+      this.signal?.throwIfAborted();
+      const bytes = await this.storage.read(this.position, this.length, this.signal ? { signal: this.signal } : undefined);
+      this.signal?.throwIfAborted();
+      if (bytes.length !== this.length) throw new Error("Incomplete capture record");
+      // Bounded decoding finishes before another suspension and owns its output.
+      // Only the iterative fallback needs to retain an owned encoded page.
+      const value = decodeSmall(bytes, new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), this.storage);
+      this.loaded = this.length;
+      if (value !== undefined) return value;
+      this.bytes = bytes.slice();
+      this.view = new DataView(this.bytes.buffer, this.bytes.byteOffset, this.bytes.byteLength);
     }
     return this.largeValue();
   }

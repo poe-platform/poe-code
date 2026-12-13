@@ -24,6 +24,43 @@ function backing(capacity: number) {
   return storage;
 }
 
+it("decodes small borrowed records without copying the encoded page", async () => {
+  const data = new Uint8Array(4096);
+  const copies = vi.fn();
+  const storage: PdfPixelStorage = {
+    allocate: () => 0,
+    async write(position, bytes) { data.set(bytes, position); },
+    async read(position, length) {
+      const bytes = data.subarray(position, position + length);
+      bytes.slice = (...args) => { copies(); return Uint8Array.prototype.slice.apply(bytes, args); };
+      return bytes;
+    }
+  };
+  const input = { kind: "glyph", bytes: new Uint8Array([1, 2, 3]), nested: ["text", 42] };
+  await writeStoredRecord(storage, input);
+  const record = await readStoredRecord<typeof input>(storage, 0);
+  expect(record.value).toEqual(input);
+  data.fill(0);
+  expect(record.value).toEqual(input);
+  expect(copies).not.toHaveBeenCalled();
+});
+
+it.each([false, true])("preserves cancellation after a small record body read (truncated: %s)", async truncated => {
+  const storage = backing(4096), controller = new AbortController();
+  const reason = new Error("cancelled during body read");
+  await writeStoredRecord(storage, { value: 42 });
+  const read = storage.read;
+  storage.read = async (position, length, options) => {
+    const bytes = await read(position, length, options);
+    if (position === 16) {
+      controller.abort(reason);
+      return truncated ? bytes.subarray(1) : bytes;
+    }
+    return bytes;
+  };
+  await expect(readStoredRecord(storage, 0, controller.signal)).rejects.toBe(reason);
+});
+
 it.each(["bytes", "string"])("stores large %s without JSON expansion", async (kind) => {
   const payload =
     kind === "bytes" ? new Uint8Array(65536).fill(255) : "\0\ud800\uffff".repeat(16384);

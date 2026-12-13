@@ -6,6 +6,85 @@ use safe_bash_rust::{
 use std::sync::Arc;
 
 #[test]
+fn xargs_default_replacement_has_no_input_operand() {
+    let mut cases = Vec::new();
+    for options in ["-I{}", "-I {}", "-i", "-i{}", "--replace", "--replace={}"] {
+        for (input, expected) in [("x\n", "\n"), ("x\ny\n", "\n\n"), ("", "")] {
+            cases.push((options, input, expected));
+        }
+    }
+    cases.extend([
+        ("-I{}", "\n \t\nx\n\ny\n", "\n\n"),
+        ("-I{} -s6", "abc\n", "\n"),
+        ("-I{} -0 -s6", "abc\0", "\n"),
+        ("-I{} -d, -s6", "abc,", "\n"),
+        ("-I{} echo {}", "x\ny\n", "x\ny\n"),
+        ("-I{} echo {}", "", ""),
+        ("-I{} echo fixed", "x\ny\n", "fixed\nfixed\n"),
+        ("", "x\ny\n", "x y\n"),
+        ("", "", "\n"),
+        ("-r", "", ""),
+    ]);
+
+    let mut failures = Vec::new();
+    for profile in ["memory", "mount", "overlay"] {
+        let memory = Arc::new(MemoryVfs::new().fuse());
+        let fs: Arc<dyn FuseFileSystem> = match profile {
+            "memory" => memory,
+            "mount" => Arc::new(
+                MountFuse::new(vec![FuseMount {
+                    path: "/".into(),
+                    core: memory,
+                    read_only: false,
+                }])
+                .unwrap(),
+            ),
+            "overlay" => {
+                Arc::new(OverlayFuse::new(memory, Arc::new(MemoryVfs::new().fuse())).unwrap())
+            }
+            _ => unreachable!(),
+        };
+        let mut shell = Shell::new(
+            fs.clone(),
+            ShellOptions {
+                cwd: Some("/".into()),
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        for &(options, input, expected) in &cases {
+            for command in [
+                format!("xargs {options}"),
+                format!("cat | xargs {options}"),
+                format!("cat > /input; xargs -a /input {options}"),
+            ] {
+                let result = shell
+                    .exec_with_options(
+                        &command,
+                        ExecOptions {
+                            stdin: Some(input.into()),
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+                assert!(!result.used_typescript_bridge);
+                if (
+                    result.exit_code,
+                    result.stdout.as_str(),
+                    result.stderr.as_str(),
+                ) != (0, expected, "")
+                {
+                    failures.push(format!("{profile} {command} input {input:?}: {result:?}"));
+                }
+            }
+        }
+        drop(shell);
+        run_fuse_future(fs.destroy()).unwrap();
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn xargs_replacement_preserves_blanks_at_newline_and_eof() {
     let (mut shell, _) = Shell::with_memory_fs();
     for (input, expected) in [

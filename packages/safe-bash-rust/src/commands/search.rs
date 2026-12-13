@@ -11541,8 +11541,7 @@ where
         i += 1;
     }
 
-    let implicit_echo = cmd_words.is_empty();
-    if implicit_echo {
+    if cmd_words.is_empty() {
         cmd_words.push("echo".to_string());
     }
 
@@ -11661,9 +11660,6 @@ where
         if res.exit_code == 255 {
             return Some(124);
         }
-        if res.exit_code == 126 || res.exit_code == 127 {
-            return Some(res.exit_code);
-        }
         if res.exit_code != 0 {
             *exit_code = 123;
         }
@@ -11733,18 +11729,14 @@ where
                     };
                 }
                 let mut invoke = vec![cmd_words[0].clone()];
-                let expanded_len = if implicit_echo {
-                    base_bytes.saturating_add(item_len + 1)
-                } else {
-                    cmd_words[1..]
-                        .iter()
-                        .fold(stream_byte_len(&cmd_words[0]) + 1, |size, word| {
-                            let matches = word.matches(repl).count();
-                            let literal = stream_byte_len(word) - matches * stream_byte_len(repl);
-                            size.saturating_add(literal + 1)
-                                .saturating_add(matches.saturating_mul(item_len))
-                        })
-                };
+                let expanded_len = cmd_words[1..]
+                    .iter()
+                    .fold(stream_byte_len(&cmd_words[0]) + 1, |size, word| {
+                        let matches = word.matches(repl).count();
+                        let literal = stream_byte_len(word) - matches * stream_byte_len(repl);
+                        size.saturating_add(literal + 1)
+                            .saturating_add(matches.saturating_mul(item_len))
+                    });
                 if expanded_len > max_bytes {
                     err.push_str("xargs: expanded arguments exceed command size limit\n");
                     return BuiltinOutcome {
@@ -11753,11 +11745,7 @@ where
                         exit_code: 2,
                     };
                 }
-                if implicit_echo {
-                    invoke.push(item);
-                } else {
-                    invoke.extend(cmd_words[1..].iter().map(|word| word.replace(repl, &item)));
-                }
+                invoke.extend(cmd_words[1..].iter().map(|word| word.replace(repl, &item)));
                 if let Some(abort_code) = run_batch(&invoke, &mut out, &mut err, &mut exit_code) {
                     return BuiltinOutcome {
                         stdout: out,
@@ -14068,10 +14056,10 @@ mod tests {
     }
 
     #[test]
-    fn xargs_replaces_only_initial_arguments_of_an_explicit_command() {
+    fn xargs_replaces_only_initial_arguments() {
         let fs = MemoryVfs::new().fuse();
         for (operands, expected) in [
-            (vec![], vec!["echo", "abc"]),
+            (vec![], vec!["echo"]),
             (vec!["show"], vec!["show"]),
             (vec!["show", "literal"], vec!["show", "literal"]),
             (vec!["show{}", "{}x{}"], vec!["show{}", "abcxabc"]),

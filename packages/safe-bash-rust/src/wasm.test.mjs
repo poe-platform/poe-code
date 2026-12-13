@@ -12412,38 +12412,55 @@ test("pdfunite flattens nested bookmarks and remaps destinations in repeated inp
 
 test("qpdf replaces page labels while retaining the existing document",async()=>{
   const {PdfDocument,cosDict,cosArray,dictSet}=await import("@poe-code/pdf-ast");
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {qpdfCommands}=await import("@poe-platform/safe-bash/commands/qpdf");
   const doc=PdfDocument.create();doc.setTitle("Label test");
   for(let i=0;i<3;i++)doc.addPage().drawText("Page "+i,{x:15,y:25});
   dictSet(doc.cos.resolveDict(doc.cos.rootRef),"PageLabels",doc.cos.allocateObject(cosDict({Nums:cosArray([])})));
   const files={"/in":doc.save(),"/secret":doc.save({encrypt:{userPassword:"pass",ownerPassword:"owner"}}),"/attachment":Buffer.from("example")};
-  const fs=createMemoryFuseFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
+  const original=await qpdfDocumentGraph(files["/in"]);
+  const rs=new RustWasmBash({cwd:"/",forceNative:true,files});
   try {
-    for(const [k,b] of Object.entries(files))await writeFuseFile(fs, k,b);
+    // Native qpdf retains effective labels in split output, including the starting number.
+    // Compare the complete input graph plus requested edits, not an older JS command's output.
     for(const [args,outputs] of [
-      ["in --set-page-labels 1:r/2/前 3://Appendix -- out",["out"]],
-      ["in --remove-page-labels --linearize --set-page-labels 1:A/2/end 3: -- --add-attachment attachment -- out",["out"]],
-      ["in --pages . 3,1 -- --set-page-labels 1: -- --object-streams=generate out",["out"]],
-      ["--password=pass --decrypt secret --set-page-labels 1:D/3/β -- out",["out"]],
-      ["in --set-page-labels 1:r/2 3:A -- --split-pages=2 part-%d.pdf",["part-1-2.pdf","part-3-3.pdf"]],
+      ["in --set-page-labels 1:r/2/前 3://Appendix -- out",[["out",[0,1,2],[0,{P:"前",S:"/r",St:2},2,{P:"Appendix"}]]]],
+      ["in --remove-page-labels --linearize --set-page-labels 1:A/2/end 3: -- --add-attachment attachment -- out",[["out",[0,1,2],[0,{P:"end",S:"/A",St:2},2,{}]]]],
+      ["in --pages . 3,1 -- --set-page-labels 1: -- --object-streams=generate out",[["out",[2,0],[0,{}]]]],
+      ["--password=pass --decrypt secret --set-page-labels 1:D/3/β -- out",[["out",[0,1,2],[0,{P:"β",S:"/D",St:3}]]]],
+      ["in --set-page-labels 1:r/2 3:A -- --split-pages=2 part-%d.pdf",[["part-1-2.pdf",[0,1],[0,{S:"/r",St:2}]],["part-3-3.pdf",[2],[0,{S:"/A",St:1}]]]],
     ]) {
-      const cmd="qpdf "+args;
-      for(const sh of [js,rs]){const r=await sh.exec(cmd);assert.equal(r.exitCode,0,cmd+": "+r.stderr);}
-      for(const name of outputs){
-        const expected=await readFuseFile(fs, "/"+name),actual=await readFuseFile(rs.fs, "/"+name);
-        assert.deepEqual(await qpdfDocumentGraph(actual),await qpdfDocumentGraph(expected),cmd);
+      const cmd="qpdf "+args,r=await rs.exec(cmd);
+      assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,"",""],cmd);
+      for(const [name,selected,labels] of outputs){
+        const expected=structuredClone(original);
+        expected.root.PageLabels={Nums:labels};
+        expected.root.Pages.Count=selected.length;
+        expected.root.Pages.Kids=selected.map(index=>original.root.Pages.Kids[index]);
+        if(args.includes("--add-attachment")) {
+          const stream={dict:{Params:{Size:files["/attachment"].length},Type:"/EmbeddedFile"},data:files["/attachment"].toString("base64")};
+          expected.root.Names={EmbeddedFiles:{Names:["attachment",{EF:{F:stream,UF:stream},F:"attachment",Type:"/Filespec",UF:"attachment"}]}};
+        }
+        assert.deepEqual(await qpdfDocumentGraph(await readFuseFile(rs.fs,"/"+name)),expected,cmd);
       }
     }
-    for (const specs of ["3:n/Appendix", "bad", "1:D/0", "2:A/-2/end", "1:前", "100000000000000000000000000:r", "0:D", "2:D", "1:D 3:r 2:A"]) {
-      for (const backend of [fs,rs.fs]) await writeFuseFile(backend, "/out",Buffer.from("original"));
-      const cmd="qpdf in --set-page-labels "+specs+" -- out";
-      const want=await js.exec(cmd),got=await rs.exec(cmd);
-      assert.equal(want.exitCode,2,cmd);
-      assert.deepEqual([got.exitCode,got.stdout,got.stderr],[2,want.stdout,want.stderr],cmd);
-      for (const backend of [fs,rs.fs]) assert.deepEqual(Buffer.from(await readFuseFile(backend, "/out")),Buffer.from("original"));
+    for (const [specs,message] of [
+      ["3:n/Appendix","page label spec must be n:[D|a|A|r|R][/start[/prefix]]"],
+      ["bad","page label spec must be n:[D|a|A|r|R][/start[/prefix]]"],
+      ["1:D/0","starting page number must be >= 1"],
+      ["2:A/-2/end","page label spec must be n:[D|a|A|r|R][/start[/prefix]]"],
+      ["1:前","page label spec must be n:[D|a|A|r|R][/start[/prefix]]"],
+      ["100000000000000000000000000:r","overflow/underflow converting 100000000000000000000000000 to 64-bit integer"],
+      ["0:D","the first page label specification must start with page 1"],
+      ["2:D","the first page label specification must start with page 1"],
+      ["1:D 3:r 2:A","page label specifications must be in order by first page"],
+    ]) {
+      await writeFuseFile(rs.fs,"/out",Buffer.from("original"));
+      const cmd="qpdf in --set-page-labels "+specs+" -- out",got=await rs.exec(cmd);
+      assert.deepEqual([got.exitCode,got.stdout,got.stderr],[2,"","qpdf: "+message+"\n"],cmd);
+      assert.deepEqual(Buffer.from(await readFuseFile(rs.fs,"/out")),Buffer.from("original"));
     }
-  } finally { await js.dispose(); await rs.dispose();}
+    for(const [name,bytes] of Object.entries(files))assert.deepEqual(Buffer.from(await readFuseFile(rs.fs,name)),Buffer.from(bytes));
+    assert.equal(rs._companion,null);
+  } finally { await rs.dispose();}
 });
 
 

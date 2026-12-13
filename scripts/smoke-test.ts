@@ -107,16 +107,14 @@ async function install(): Promise<InstallContext> {
           NPM_CONFIG_REGISTRY: "https://registry.npmjs.org/",
           NPM_CONFIG_USERCONFIG: path.join(sdkProjectDir, "empty.npmrc"),
           NPM_CONFIG_GLOBALCONFIG: path.join(sdkProjectDir, "empty-global.npmrc"),
-          NPM_CONFIG_CACHE: path.join(sdkProjectDir, "lock-cache"),
+          NPM_CONFIG_CACHE: path.join(sdkProjectDir, "fresh-npm-cache"),
           BUN_INSTALL_CACHE_DIR: path.join(sdkProjectDir, "bun-cache")
         }
       };
       if (installer === "npm") {
-        execSync("npm install --package-lock-only --ignore-scripts --no-audit --no-fund --loglevel=error", options);
-        execSync("npm ci --no-audit --no-fund --cache ../fresh-npm-cache --loglevel=error", options);
+        execSync("npm install --no-audit --no-fund --loglevel=error", options);
       } else {
-        execSync("bun install --lockfile-only --no-cache", options);
-        execSync("bun install --frozen-lockfile --no-cache", options);
+        execSync("bun install --no-cache", options);
       }
     }
 

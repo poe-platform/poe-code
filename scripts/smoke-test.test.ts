@@ -123,10 +123,8 @@ describe("packed smoke build selection", () => {
     await import("./smoke-test.js");
     expect(stageRootPackage).not.toHaveBeenCalled();
     expect(execSync.mock.calls.map(([command]) => command)).toEqual([
-      "npm install --package-lock-only --ignore-scripts --no-audit --no-fund --loglevel=error",
-      "npm ci --no-audit --no-fund --cache ../fresh-npm-cache --loglevel=error",
-      "bun install --lockfile-only --no-cache",
-      "bun install --frozen-lockfile --no-cache"
+      "npm install --no-audit --no-fund --loglevel=error",
+      "bun install --no-cache"
     ]);
     for (const installer of ["npm", "bun"]) {
       const directory = "/smoke-owned/sdk/" + installer;
@@ -144,10 +142,8 @@ describe("packed smoke build selection", () => {
     expect(execSync.mock.calls.map(([command]) => command)).toEqual([
       "npm query .bundled --workspaces=false",
       'npm pack "/smoke-owned/pack/package" --pack-destination "/smoke-owned/pack" --silent --ignore-scripts',
-      "npm install --package-lock-only --ignore-scripts --no-audit --no-fund --loglevel=error",
-      "npm ci --no-audit --no-fund --cache ../fresh-npm-cache --loglevel=error",
-      "bun install --lockfile-only --no-cache",
-      "bun install --frozen-lockfile --no-cache"
+      "npm install --no-audit --no-fund --loglevel=error",
+      "bun install --no-cache"
     ]);
     for (const installer of ["npm", "bun"]) {
       const directory = "/smoke-owned/sdk/" + installer;
@@ -172,7 +168,7 @@ describe("packed smoke build selection", () => {
       expect(options?.env?.NPM_CONFIG_REGISTRY).toBe("https://registry.npmjs.org/");
       expect(options?.env?.NPM_CONFIG_USERCONFIG).toBe("/smoke-owned/sdk/empty.npmrc");
       expect(options?.env?.NPM_CONFIG_GLOBALCONFIG).toBe("/smoke-owned/sdk/empty-global.npmrc");
-      expect(options?.env?.NPM_CONFIG_CACHE).toBe("/smoke-owned/sdk/lock-cache");
+      expect(options?.env?.NPM_CONFIG_CACHE).toBe("/smoke-owned/sdk/fresh-npm-cache");
       for (const name of ["NODE_AUTH_TOKEN", "NPM_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "GH_PACKAGES_TOKEN"]) expect(options?.env).not.toHaveProperty(name);
     }
     expect(execSync.mock.calls.some(([command]) => command.includes(" -g "))).toBe(false);
@@ -196,7 +192,7 @@ describe("packed smoke build selection", () => {
     await expect(execute(async () => "wrong-key", vi.fn())).rejects.toThrow("Credentials SDK failed");
   });
 
-  it.each(["npm install ", "npm ci ", "bun install --lockfile-only", "bun install --frozen-lockfile"])(
+  it.each(["npm install ", "bun install "])(
     "retains %s errors and removes both consumers", async prefix => {
       const failure = new Error("unavailable package tarball");
       execSync.mockImplementation(command => {

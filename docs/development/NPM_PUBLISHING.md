@@ -252,7 +252,10 @@ Run packaging checks serially: build and packing hooks mutate workspace
 goes to stderr so `npm pack --json` retains machine-readable stdout. The root
 package retains its own `prepack` build and declaration-layout preparation.
 
-The root smoke check emits declarations from its installed FUSE consumer, then
+The root smoke check installs the exact tarball once each with npm and Bun in
+separate empty consumers using fresh caches and public npm, without credentials.
+Each installation resolves its own lockfile and dependencies in the same command.
+It emits declarations from its installed FUSE consumer, then
 strictly compiles a second consumer against those emitted declarations. It
 checks filesystem interchange with public SafeFS, Shell and SafeJS in both npm
 and Bun installations, with compiler reads confined to the installed consumer.

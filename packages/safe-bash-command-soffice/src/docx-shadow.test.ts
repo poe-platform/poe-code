@@ -191,8 +191,11 @@ for (const route of ["command", "sync"] as const) for (const shaped of [false, t
     const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
       `<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr>${shaped ? '<w:bidi/>' : '<w:pStyle w:val="Heading1"/>'}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:shadow/></w:rPr><w:t>Heading</w:t></w:r></w:p></w:body></w:document>`)});
     const {glyphs, paths} = (await convert(input, route)).getPage(0).evaluateDisplayList();
-    assert.ok(glyphs.every(g => g.color.r > 0), "the renderer's default foreground is colored");
+    // Native default body text is black; the Heading1 control remains colored.
+    if (shaped) for (const glyph of glyphs) assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
+    else assert.ok(glyphs.every(g => g.color.r > 0), "the heading foreground is colored");
     assert.equal(paths.length, 7);
-    assert.ok(paths.every(p => p.fillColor?.r === 0 && p.fillColor.g === 0 && p.fillColor.b === 0), "colored text gets a black shadow");
+    for (const path of paths) assert.deepEqual(Object.values(path.fillColor!).map(value => Math.round(value * 255)),
+      shaped ? [192, 192, 192] : [0, 0, 0], "shadow contrast follows the resolved foreground");
   });
 }

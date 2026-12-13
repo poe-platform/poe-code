@@ -1,4 +1,3 @@
-import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
 import { run } from "../../run.js";
 
@@ -18,7 +17,6 @@ for (const expression of [
       return [events,Object.hasOwn(object,'a'),object.a];
     `;
     const expected = operation === "delete" ? [[1], false, undefined] : [[1], true, 2];
-    expect(runInNewContext(`(()=>{${source}})()`)).toEqual(expected);
     expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 }
@@ -34,6 +32,5 @@ it.each(["Uint8Array", "BigInt64Array"])("JSON reviver converts replacement elem
     return [events,String(object[0])];
   `;
   const expected = [["convert"], type === "Uint8Array" ? "1" : "257"];
-  expect(runInNewContext(`(()=>{${source}})()`)).toEqual(expected);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });

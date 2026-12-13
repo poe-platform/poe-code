@@ -1216,7 +1216,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     const payload = await literal(JSON.stringify({border: supportedBorder, shading: highlight, ...complex}));
                     view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
                   }
-                  if (name === "tab" && bytes[87] === 1) bytes[88]! |= 8;
+                  if (name === "tab" && bytes[87]) bytes[88]! |= 8;
                   const position = await storage.append(bytes); await styles.add({position, size: bytes.length});
                   await content.add(span); length += span.size;
                 }
@@ -1329,8 +1329,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               firstLine = lines.lines.length;
               if (footnoteHeight(segmentNotes) > documentBlocks.pageSize.height) throw new Error("DOCX footnotes do not fit on page");
             };
-            const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0, underline = false, bold = false, italic = false, color?: string, strike: boolean | "double" = false, highlight?: string, baselineRise = 0, escapementSize?: number, position?: number, characterSpacing = 0, horizontalScale?: number, outline = false, emphasis = 0, shadow = false, emboss = false, imprint = false, smallCaps = false, border?: import("./docx-run-border.js").DocxRunBorder, turkishCase = false, complex?: Pick<DocxStoryStyle, "sizeCs" | "fontFamilyCs" | "boldCs" | "italicCs">) => {
-              const decoder = new TextDecoder(), style = {...complex, smallCaps, turkishCase, border, imprint, emboss, shadow, emphasis, outline, horizontalScale, characterSpacing, position, escapementSize, ...(escapementSize === undefined ? {} : {layoutSize: docxScript(escapementSize, "superscript", bold, italic, fontFamily).layoutSize}), baselineRise: position === undefined ? baselineRise : docxPosition(position, fontSize || 11, bold, italic, fontFamily).baselineRise, bold, italic, strike, fontFamily, underline, underlineTab: underline, color, highlight, ...(fontSize ? {size: fontSize} : {})};
+            const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0, underline = 0, bold = false, italic = false, color?: string, strike: boolean | "double" = false, highlight?: string, baselineRise = 0, escapementSize?: number, position?: number, characterSpacing = 0, horizontalScale?: number, outline = false, emphasis = 0, shadow = false, emboss = false, imprint = false, smallCaps = false, border?: import("./docx-run-border.js").DocxRunBorder, turkishCase = false, complex?: Pick<DocxStoryStyle, "sizeCs" | "fontFamilyCs" | "boldCs" | "italicCs">) => {
+              const decoder = new TextDecoder(), style = {...complex, smallCaps, turkishCase, border, imprint, emboss, shadow, emphasis, outline, horizontalScale, characterSpacing, position, escapementSize, ...(escapementSize === undefined ? {} : {layoutSize: docxScript(escapementSize, "superscript", bold, italic, fontFamily).layoutSize}), baselineRise: position === undefined ? baselineRise : docxPosition(position, fontSize || 11, bold, italic, fontFamily).baselineRise, bold, italic, strike, fontFamily, underline, underlineTab: !!underline, color, highlight, ...(fontSize ? {size: fontSize} : {})};
               for await (const bytes of read({position: note.position + start, size})) {
                 const parts = decoder.decode(bytes, {stream: true}).split("\x1e");
                 for (const [index, part] of parts.entries()) {
@@ -1346,7 +1346,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const start = view.getFloat64(0), size = view.getFloat64(8);
               const payload = bytes[118]! & 2 ? JSON.parse(new TextDecoder().decode(await storage.read(view.getFloat64(48), view.getFloat64(56)))) : undefined;
               await add(cursor, start - cursor);
-              await add(start, size, docxFontFamilies[bytes[89]! - 1], view.getFloat64(72), bytes[87] === 1, Boolean(view.getFloat64(16)), Boolean(view.getFloat64(24)), bytes[80] ? new TextDecoder().decode(bytes.subarray(80, 86)) : undefined, bytes[86] === 2 ? "double" : Boolean(bytes[86]), payload?.shading ?? ((bytes[88]! & 3) === 2 ? view.getUint32(48).toString(16).padStart(6, "0") : undefined), view.getFloat64(64), bytes[88]! & 4 ? view.getFloat64(104) : undefined, bytes[88]! & 64 ? view.getFloat64(64) : undefined, view.getInt32(112), view.getUint16(116) || undefined, Boolean(bytes[118]! & 1), bytes[118]! >> 4, Boolean(bytes[118]! & 4), Boolean(bytes[119]), Boolean(bytes[118]! & 8), Boolean(bytes[90]! & 1), payload?.border, Boolean(bytes[88]! & 128), payload);
+              await add(start, size, docxFontFamilies[bytes[89]! - 1], view.getFloat64(72), bytes[87]!, Boolean(view.getFloat64(16)), Boolean(view.getFloat64(24)), bytes[80] ? new TextDecoder().decode(bytes.subarray(80, 86)) : undefined, bytes[86] === 2 ? "double" : Boolean(bytes[86]), payload?.shading ?? ((bytes[88]! & 3) === 2 ? view.getUint32(48).toString(16).padStart(6, "0") : undefined), view.getFloat64(64), bytes[88]! & 4 ? view.getFloat64(104) : undefined, bytes[88]! & 64 ? view.getFloat64(64) : undefined, view.getInt32(112), view.getUint16(116) || undefined, Boolean(bytes[118]! & 1), bytes[118]! >> 4, Boolean(bytes[118]! & 4), Boolean(bytes[119]), Boolean(bytes[118]! & 8), Boolean(bytes[90]! & 1), payload?.border, Boolean(bytes[88]! & 128), payload);
               cursor = start + size;
             }
             await add(cursor, note.size - cursor);

@@ -504,7 +504,7 @@ export class DocxStoryLines<Image = never> {
     const next = nextDocxTab(this.tabStops, this.width, this.maximum - this.right, fieldWidth, decimalWidth);
     const dots = fieldWidth === undefined ? "" : docxTabLeader(this.tabStops, this.width, next, this.measure(".", style.layoutSize ?? style.size ?? 11, !!style.bold, !!style.italic, style.fontFamily) * (style.horizontalScale ?? 100) / 100);
     if (dots) this.runs.push({...style, text: dots, x: this.width});
-    if (next > this.width && style.underlineTab && (style.underline === true || style.underline === 1))
+    if (next > this.width && style.underlineTab && (style.underline === true || style.underline === 1 || style.underline === 2))
       this.runs.push({...style, text: "", x: this.width, tabWidth: next - this.width, strike: false, highlight: false});
     this.width = next; this.textX = this.width;
     this.previousCharacter = "";

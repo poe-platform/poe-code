@@ -195,8 +195,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
         }
         if (style.underline) {
-          const metrics = docxSingleUnderline(size, !!style.bold, !!style.italic, style.fontFamily), bottom = baseline - metrics.offset;
-          await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + run.x} ${bottom} m ${left + run.x + ("tabWidth" in run ? run.tabWidth ?? advance : advance)} ${bottom} l S\n`);
+          const single = style.underline === 2 ? undefined : docxSingleUnderline(size, !!style.bold, !!style.italic, style.fontFamily);
+          const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!style.bold, !!style.italic, style.fontFamily);
+          for (const offset of metrics.offsets) {
+            const bottom = baseline + offset;
+            await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + run.x} ${bottom} m ${left + run.x + ("tabWidth" in run ? run.tabWidth ?? advance : advance)} ${bottom} l S\n`);
+          }
         }
         if (style.strike) {
           const single = style.strike === "double" ? undefined : (typeof line !== "string" && line.fontStrike === false ? docxSingleStrike : docxFontStrike)(size, !!style.bold, !!style.italic, style.fontFamily);
@@ -1655,7 +1659,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
           const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
           const leader = docxTabLeader(tabStops, x - columnLeft(), next - columnLeft(), docxRunWidth(".", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
-          if (active?.underlineTab && active.underline === 1) {
+          if (active?.underlineTab && (active.underline === 1 || active.underline === 2)) {
             const color = active.color;
             const rgb = color ? [0, 2, 4].map(start => parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
             await decorate({...active, strike: false}, x, next, rise, rgb);

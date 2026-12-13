@@ -412,12 +412,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               if (kind === "endnote" && node.localName === "br" && attribute(node, "type") === "page") { flush(); destination.push({kind: "pageBreak"}); continue; }
               if (node.localName === "br" || node.localName === "cr") {
                 styles.push({start: text.length, end: text.length + 1, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size, ...runMetrics, underline, highlight, color: inherited.color});
-                text += "\n"; lines?.addParagraphText("\n", {bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, highlight, underline: !!underline, ...(size === undefined ? {} : {size}), ...runMetrics});
+                text += "\n"; lines?.addParagraphText("\n", {bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, highlight, underline, ...(size === undefined ? {} : {size}), ...runMetrics});
                 continue;
               }
               if (node.localName === "tab") {
-                styles.push({start: text.length, end: text.length + 1, bold: inherited.bold, italic: inherited.italic, fontFamily, size, ...runMetrics, underline, underlineTab: underline === 1, color: inherited.color});
-                text += "\t"; lines?.addParagraphText("\t", {bold: inherited.bold, italic: inherited.italic, fontFamily, color: inherited.color, underline: underline === 1, underlineTab: underline === 1, ...(size === undefined ? {} : {size}), ...runMetrics});
+                styles.push({start: text.length, end: text.length + 1, bold: inherited.bold, italic: inherited.italic, fontFamily, size, ...runMetrics, underline, underlineTab: !!underline, color: inherited.color});
+                text += "\t"; lines?.addParagraphText("\t", {bold: inherited.bold, italic: inherited.italic, fontFamily, color: inherited.color, underline, underlineTab: !!underline, ...(size === undefined ? {} : {size}), ...runMetrics});
                 continue;
               }
               if (node.localName !== "t") continue;
@@ -429,7 +429,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               }
               const value = inherited.caps ? docxDisplayUppercase(node.text.slice(start, end), inherited.turkishCase) : node.text.slice(start, end);
               styles.push({smallCaps: inherited.smallCaps, turkishCase: inherited.turkishCase, preserveSpace: space === "preserve", start: text.length, end: text.length + value.length, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size, ...runMetrics, underline, highlight, color: inherited.color});
-              text += value; lines?.addParagraphText(value, {smallCaps: inherited.smallCaps, turkishCase: inherited.turkishCase, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, highlight, underline: !!underline, ...(size === undefined ? {} : {size}), ...runMetrics});
+              text += value; lines?.addParagraphText(value, {smallCaps: inherited.smallCaps, turkishCase: inherited.turkishCase, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, highlight, underline, ...(size === undefined ? {} : {size}), ...runMetrics});
             }
           }
           if (kind === "endnote") {
@@ -1227,8 +1227,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           for (const offset of metrics.offsets) page.drawLine({x1: x, x2: x + width, y1: baseline + offset, y2: baseline + offset, stroke: color, strokeWidth: metrics.width});
         }
         if ("underline" in run && run.underline) {
-          const metrics = docxSingleUnderline(size, "bold" in run && run.bold, "italic" in run && run.italic, family), y = baseline - metrics.offset;
-          page.drawLine({x1: x, x2: x + ("tabWidth" in run ? run.tabWidth ?? width : width), y1: y, y2: y, stroke: color, strokeWidth: metrics.width});
+          const single = run.underline === 2 ? undefined : docxSingleUnderline(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
+          const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
+          for (const offset of metrics.offsets) {
+            const y = baseline + offset;
+            page.drawLine({x1: x, x2: x + ("tabWidth" in run ? run.tabWidth ?? width : width), y1: y, y2: y, stroke: color, strokeWidth: metrics.width});
+          }
         }
       }
     }
@@ -1736,11 +1740,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               font = runFont(active?.fontFamily, active?.bold ?? heading, active?.italic);
               const leader = docxTabLeader(tabStops, x - left(), next - left(), font.widthOfTextAtSize(".", paintSize));
               const paint = active?.color;
-              if (active?.underlineTab && active.underline === 1) {
-                const metrics = docxSingleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily);
-                const bottom = y + rise - metrics.offset;
-                page.drawLine({x1: x, x2: next, y1: bottom, y2: bottom, strokeWidth: metrics.width,
-                  stroke: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color});
+              if (active?.underlineTab && (active.underline === 1 || active.underline === 2)) {
+                const single = active.underline === 1 ? docxSingleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily) : undefined;
+                const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily);
+                for (const offset of metrics.offsets) {
+                  const bottom = y + rise + offset;
+                  page.drawLine({x1: x, x2: next, y1: bottom, y2: bottom, strokeWidth: metrics.width,
+                    stroke: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color});
+                }
               }
               if (leader) page.drawText(leader, {x, y: y + rise, size: paintSize, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
               x = next;

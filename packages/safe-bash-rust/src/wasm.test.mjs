@@ -3470,8 +3470,10 @@ test("anonymous retained bytes count against the memory budget until release and
 
 test("split ZIP plugins stage complete volumes and extract through checked ancestors",{skip:typeof WebAssembly.Suspending!=="function"},async()=>{
   const {Shell, archiveCommands}=await import("@poe-platform/safe-bash");
-  const bytes=Uint8Array.from({length:145000},(_,i)=>i%223),fs=createMemoryFuseFileSystem(),plugin=()=>archiveCommands({zipHost:{volume:({disk})=>"/out.z"+String(disk+1).padStart(2,"0")}});
-  const js=new Shell({fs,cwd:"/"}).use(plugin()),rust=new RustWasmBash({cwd:"/"}).use(plugin());
+  const {zipCommands}=await import("safe-bash-command-zip");
+  const {unzipCommands}=await import("safe-bash-command-unzip");
+  const bytes=Uint8Array.from({length:145000},(_,i)=>i%223),fs=createMemoryFuseFileSystem(),options={zipHost:{volume:({disk})=>"/out.z"+String(disk+1).padStart(2,"0")}};
+  const js=new Shell({fs,cwd:"/"}).use(archiveCommands(options)),rust=new RustWasmBash({cwd:"/"}).use(zipCommands(options)).use(unzipCommands(options));
   try {
     const run=async(sh,fs)=>{
       await writeFuseFile(fs, "/source",bytes);await setattrFusePath(fs, "/source",{atimeNs:1700000000000000000n, mtimeNs:1700000000000000000n});
@@ -3489,11 +3491,12 @@ test("split ZIP plugins stage complete volumes and extract through checked ances
 
 test("Rust plugin directories support conditional creation and metadata restoration", {skip:typeof WebAssembly.Suspending!=="function"}, async () => {
   const {Shell, archiveCommands}=await import("@poe-platform/safe-bash");
+  const {unzipCommands}=await import("safe-bash-command-unzip");
   const ref=createMemoryFuseFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
   try {
     await mkdirFusePath(ref, "/member",{mode:0o751});await setattrFusePath(ref, "/member",{atimeNs:1700000000000000000n, mtimeNs:1700000000000000000n});
     assert.equal((await js.exec("zip -q0 -s64k input.zip member")).exitCode,0);
-    await writeFuseFile(rust.fs, "/input.zip",await readFuseFile(ref, "/input.zip"));rust.use(archiveCommands());
+    await writeFuseFile(rust.fs, "/input.zip",await readFuseFile(ref, "/input.zip"));rust.use(unzipCommands());
     for(const [sh,fs] of [[js,ref],[rust,rust.fs]]) {
       const r=await sh.exec("unzip -qo input.zip -d output");
       assert.equal(r.exitCode,0,r.stderr);
@@ -4148,12 +4151,13 @@ test("the du plugin walks directories and follows symlinks through scoped Wasm m
 test("document plugin cleanup drains before the next command and preserves failures", {skip: typeof WebAssembly.Suspending !== "function"}, async () => {
   const {Shell} = await import("@poe-platform/safe-bash");
   const {docxCommands} = await import("@poe-platform/safe-bash/commands/docx");
+  const {docxCommands:rustDocxCommands} = await import("safe-bash-command-docx");
   for (const native of [false, true]) {
     const fs = createMemoryFuseFileSystem();
     const sh = native ? new RustWasmBash({cwd:"/"}) : new Shell({fs,cwd:"/"});
     const store = native ? sh.fs : fs, trace = [];
     const failures = [new Error("first"), new Error("second")];
-    sh.use(docxCommands({engine:{async execute(req) {
+    sh.use((native ? rustDocxCommands : docxCommands)({engine:{async execute(req) {
       const count = Number(new TextDecoder().decode(req.args[0]));
       trace.push("run");
       for (let i = 0; i < 2; i++) req.registerCleanup(async () => {

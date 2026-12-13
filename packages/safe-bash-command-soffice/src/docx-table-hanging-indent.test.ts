@@ -47,22 +47,24 @@ it(`inherits table paragraph hanging indentation: ${name} (${route})`, async () 
       const glyph = page.glyphs[index++]!;
       close(792 - glyph.baselineY, Number(y));
       assert.equal(glyph.fontSize, size);
+      assert.equal(glyph.fontName, "LiberationSans");
+      assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
     }
   }
 });
 
 const spacing = (value: string) => `<w:pPr><w:ind w:hanging="${value}"/></w:pPr>`;
-function authored({normal = "", paragraph = "", direct = "", alignment = "", derived = "", whole = "360", directFirst = ""} = {}) {
+function authored({normal = "", paragraph = "", direct = "", alignment = "", derived = "", whole = "360", directFirst = "", defaults = "120", conditional = ""} = {}) {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns}><w:body><w:tbl><w:tblPr><w:tblStyle w:val="Derived"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc>${["Alpha beta gamma delta epsilon zeta"].map(text => `<w:p><w:pPr>${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${paragraph ? '<w:pStyle w:val="Para"/>' : ""}${directFirst ? `<w:ind w:firstLine="${directFirst}"/>` : direct ? `<w:ind w:hanging="${direct}"/>` : ""}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`).join("")}</w:tc></w:tr></w:tbl></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="24"/></w:rPr></w:rPrDefault><w:pPrDefault>${spacing("120")}</w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal">${normal ? spacing(normal) : ""}</w:style><w:style w:type="paragraph" w:styleId="ParaBase">${paragraph ? spacing(paragraph) : ""}</w:style><w:style w:type="paragraph" w:styleId="Para"><w:basedOn w:val="ParaBase"/></w:style><w:style w:type="table" w:styleId="Base">${whole ? spacing(whole) : ""}</w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived ? spacing(derived) : ""}</w:style></w:styles>`)
+    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="24"/></w:rPr></w:rPrDefault><w:pPrDefault>${defaults ? spacing(defaults) : ""}</w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal">${normal ? spacing(normal) : ""}</w:style><w:style w:type="paragraph" w:styleId="ParaBase">${paragraph ? spacing(paragraph) : ""}</w:style><w:style w:type="paragraph" w:styleId="Para"><w:basedOn w:val="ParaBase"/></w:style><w:style w:type="table" w:styleId="Base">${conditional ? `<w:tblStylePr w:type="${conditional}">${spacing(whole)}</w:tblStylePr>` : whole ? spacing(whole) : ""}</w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived ? spacing(derived) : ""}</w:style></w:styles>`)
   });
 }
 for (const route of ["command", "sync"] as const)
-for (const options of [{}, {normal: "0"}, {normal: "240"}, {paragraph: "0"}, {paragraph: "480"}, {direct: "0"}, {direct: "600"}, {derived: "0"}, {derived: "720"}, {whole: ""}])
+for (const options of [{}, {normal: "0"}, {normal: "240"}, {paragraph: "0"}, {paragraph: "480"}, {direct: "0"}, {direct: "600"}, {derived: "0"}, {derived: "720"}, {whole: ""}, {defaults: ""}, {defaults: "360"}, {defaults: "0", conditional: "firstRow"}, {defaults: "0", conditional: "wholeTable"}])
 it(`preserves hanging indentation inheritance and resets ${JSON.stringify(options)} (${route})`, async () => {
-  const expected = options.direct || options.paragraph || options.normal || options.derived || options.whole || (options.whole === "" ? "120" : "360");
+  const expected = options.direct || options.paragraph || options.normal || options.derived || (options.conditional ? "360" : options.defaults === "" ? "360" : options.defaults ?? "120");
   assert.deepEqual(await convert(authored(options), route), await convert(authored({...options, direct: expected}), route));
 });
 
@@ -119,7 +121,7 @@ it(`keeps table paragraph hanging indentation bounded and atomic on ${failure} (
 
 for (const route of ["command", "sync"] as const) {
   it(`moves only the first line exactly 18pt without clamping (${route})`, async () => {
-    const plain = await convert(authored({whole: "0"}), route), hanging = await convert(authored(), route);
+    const plain = await convert(authored({whole: "0", defaults: ""}), route), hanging = await convert(authored({defaults: ""}), route);
     assert.equal(plain.glyphs[0]!.matrix[4] - hanging.glyphs[0]!.matrix[4], 18);
     const next = hanging.glyphs.find(g => g.baselineY !== hanging.glyphs[0]!.baselineY)!;
     assert.equal(next.matrix[4], plain.glyphs[0]!.matrix[4]);

@@ -58,6 +58,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const corners: (XmlElement | undefined)[] = [];
     const bands: (XmlElement | undefined)[] = [], columnBands: (XmlElement | undefined)[] = [];
     const rightIndents: (string | undefined)[] = [], hangingIndents: (string | undefined)[] = [];
+    let wholeHangingIndent: string | undefined;
     let wholeRightIndent: string | undefined;
     let wholeFirstLineIndent: string | undefined;
     let wholeJustification: string | undefined, wholeLeftIndent: string | undefined;
@@ -93,7 +94,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       // Seed each style before parent inheritance; conditional properties inherit separately.
       wholeLeftIndent ??= attribute(child(child(style, "pPr"), "ind"), "left") ?? defaultLeftIndent;
       wholeFirstLineIndent ??= attribute(child(child(style, "pPr"), "ind"), "firstLine") ?? defaultFirstLineIndent;
-      hangingIndents[0] ??= attribute(child(child(style, "pPr"), "ind"), "hanging");
+      wholeHangingIndent ??= attribute(child(child(style, "pPr"), "ind"), "hanging")
+        ?? attribute(child(child(child(defaults, "pPrDefault"), "pPr"), "ind"), "hanging");
       wholeRightIndent ??= attribute(child(child(style, "pPr"), "ind"), "end") ?? attribute(child(child(style, "pPr"), "ind"), "right") ?? defaultRightIndent;
       const spacing = child(child(style, "pPr"), "spacing"), rule = attribute(spacing, "lineRule");
       // Each table style includes document defaults before inheriting its parent.
@@ -153,6 +155,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     if (wholeLeftIndent !== undefined) leftIndents[0] ??= wholeLeftIndent;
     if (wholeFirstLineIndent !== undefined) firstLineIndents[0] ??= wholeFirstLineIndent;
     if (wholeRightIndent !== undefined) rightIndents[0] ??= wholeRightIndent;
+    if (wholeHangingIndent !== undefined) hangingIndents[0] ??= wholeHangingIndent;
     if (wholeJustification !== undefined) justifications[0] ??= wholeJustification;
     const flag = attribute(look, "firstRow");
     const firstRow = flag === undefined ? (Number.parseInt(attribute(look, "val") ?? "0", 16) & 0x20) !== 0 : ["1", "true", "on"].includes(flag);

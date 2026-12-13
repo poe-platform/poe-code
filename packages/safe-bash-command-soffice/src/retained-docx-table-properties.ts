@@ -104,6 +104,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
   let defaultBold: boolean | undefined, defaultItalic: boolean | undefined;
   let defaultFirstLineIndent: string | undefined;
   let defaultLeftIndent: string | undefined;
+  let defaultHangingIndent: string | undefined;
   let defaultStrike: boolean | undefined;
   let defaultRightIndent: string | undefined;
   let defaultSize = "20";
@@ -130,6 +131,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         defaultLine = await paragraphProperty(properties, "spacing", "line") ?? (defaultRule === "auto" ? "240" : undefined);
         defaultFirstLineIndent = await paragraphProperty(properties, "ind", "firstLine");
         defaultLeftIndent = await paragraphProperty(properties, "ind", "left");
+        defaultHangingIndent = await paragraphProperty(properties, "ind", "hanging");
         defaultBefore = await paragraphProperty(properties, "spacing", "before");
         defaultAfter = await paragraphProperty(properties, "spacing", "after");
       }
@@ -201,6 +203,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     const corners: (OfficeElement | undefined)[] = [];
     const bands: (OfficeElement | undefined)[] = [], columnBands: (OfficeElement | undefined)[] = [];
     const rightIndents: (string | undefined)[] = [], hangingIndents: (string | undefined)[] = [];
+    let wholeHangingIndent: string | undefined;
     let wholeRightIndent: string | undefined;
     let wholeFirstLineIndent: string | undefined;
     let wholeJustification: string | undefined, wholeLeftIndent: string | undefined;
@@ -288,7 +291,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         const before = await paragraphProperty(style, "spacing", "before") ?? defaultBefore;
         if (before !== undefined) beforeSpacing[0] = before;
       }
-      hangingIndents[0] ??= await paragraphProperty(style, "ind", "hanging");
+      wholeHangingIndent ??= await paragraphProperty(style, "ind", "hanging") ?? defaultHangingIndent;
       wholeRightIndent ??= await paragraphProperty(style, "ind", "end") ?? await paragraphProperty(style, "ind", "right") ?? defaultRightIndent;
       // Document defaults seed each table style before its parent is inherited.
       afterSpacings[0] ??= await paragraphProperty(style, "spacing", "after") ?? defaultAfter;
@@ -318,6 +321,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     if (wholeLeftIndent !== undefined) leftIndents[0] ??= wholeLeftIndent;
     if (wholeFirstLineIndent !== undefined) firstLineIndents[0] ??= wholeFirstLineIndent;
     if (wholeRightIndent !== undefined) rightIndents[0] ??= wholeRightIndent;
+    if (wholeHangingIndent !== undefined) hangingIndents[0] ??= wholeHangingIndent;
     if (wholeJustification !== undefined) justifications[0] ??= wholeJustification;
     if (fill && styles) await fills.set(BigInt(table.first), await shadingFill(styles, fill));
     if ((strike !== undefined || firstRowStrike !== undefined || italic !== undefined || firstRowItalic !== undefined || firstLineIndents.length || hangingIndents.length || rightIndents.length || leftIndents.length || justifications.length || lines.length || lineRules.length || beforeSpacing.length || afterSpacings.length || underline || firstRowUnderline || font || firstRowFont || size || firstRowSize || color || firstRowColor || bold !== undefined || firstRowBold !== undefined || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length || corners.length) && styles) {

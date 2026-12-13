@@ -1450,6 +1450,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         x += border.width + border.space;
         const color = [0, 2, 4].map(i => parseInt(border.color.slice(i, i + 2), 16) / 255).join(" ");
         await pdf.append(`ET\nq\n${border.style === "dashed" ? "0 J\n[8 2.5] 0 d\n" : ""}${color} RG\n${border.style === "double" ? border.width / 3 : border.width} w\n`);
+        if (border.style === "dotDash") await pdf.append("[8 2.5 2.5 2.5] 0 d\n0 J\n");
         if (border.style === "dotted") await pdf.append("[0.5 1] 0 d\n0 J\n");
         if (border.style === "dotDotDash") await pdf.append("[8 2.5 2.5 2.5 2.5 2.5] 0 d\n0 J\n");
         for (const [x1, y1, x2, y2] of runBorderLines(border, left, right + border.width + border.space, y + ascent, y - descent))

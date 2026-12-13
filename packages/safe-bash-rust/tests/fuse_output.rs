@@ -354,6 +354,8 @@ struct PartialFs {
     permissions: bool,
     creation_modes: std::sync::Mutex<Vec<Option<u32>>>,
     directory_modes: std::sync::Mutex<Vec<Option<u32>>>,
+    publication_modes: std::sync::Mutex<Vec<Option<u32>>>,
+    publication_error: Option<&'static str>,
     storage: MemoryVfs,
     inner: safe_bash_rust::vfs::memory::MemoryFuse,
     maximum: usize,
@@ -388,6 +390,8 @@ impl PartialFs {
             permissions: true,
             creation_modes: Default::default(),
             directory_modes: Default::default(),
+            publication_modes: Default::default(),
+            publication_error: None,
             storage: storage.clone(),
             inner: storage.fuse(),
             maximum: 257,
@@ -424,6 +428,25 @@ macro_rules! delegate {
     )*};
 }
 impl FuseFileSystem for PartialFs {
+    fn publish<'a>(
+        &'a self, parent: FuseInode, name: &'a [u8], source: Box<dyn FuseByteSource + 'a>,
+        options: &'a FusePublicationOptions<'a>,
+    ) -> FuseFuture<'a, FusePublishedEntry> {
+        Box::pin(async move {
+            self.publication_modes.lock().unwrap().push(options.mode);
+            if !self.permissions && options.mode.is_some() {
+                return Err("ENOTSUP: publication permissions unavailable".into());
+            }
+            if let Some(error) = self.publication_error {
+                if error == "ECANCELED" {
+                    options.mutation.operation.cancel.unwrap().cancel();
+                } else {
+                    return Err(format!("{error}: publication refused"));
+                }
+            }
+            self.inner.publish(parent, name, source, options).await
+        })
+    }
     fn mkdir<'a>(
         &'a self, parent: FuseInode, name: &'a [u8], mode: Option<u32>,
         options: &'a FuseMkdirOptions<'a>,
@@ -2667,5 +2690,156 @@ fn mkdir_omits_modes_without_provider_permissions() {
         assert_eq!(*fs.directory_modes.lock().unwrap(), [None, None], "{script}");
         let created = stat_fuse_path(&storage.fuse(), b"/parent/child", &Default::default()).unwrap();
         assert_eq!(created.metadata.kind, VfsEntryKind::Directory, "{script}");
+    }
+}
+
+#[test]
+fn compression_publication_respects_permission_capability_and_preserves_failures() {
+    use safe_bash_rust::{BackendMode, Shell, ShellOptions};
+    use std::sync::{Arc, atomic::Ordering};
+
+    for permissions in [true, false] {
+        for error in [None, Some("EACCES"), Some("ENOTSUP"), Some("ECANCELED")] {
+            for keep in [true, false] {
+                for decompress in [true, false] {
+                    let storage = MemoryVfs::new();
+                    let (input, output, data) = if decompress {
+                        (
+                            "/source.gz",
+                            "/source",
+                            safe_bash_rust::commands::codecs::gzip_compress(b"data\0"),
+                        )
+                    } else {
+                        ("/source", "/source.gz", b"data\0".to_vec())
+                    };
+                    run_fuse_future(write_fuse_file(
+                        &storage.fuse(),
+                        input.as_bytes(),
+                        &data,
+                        &OpenFuseOutputOptions {
+                            mode: Some(0o755),
+                            ..Default::default()
+                        },
+                    ))
+                    .unwrap();
+                    if error.is_some() {
+                        run_fuse_future(write_fuse_file(
+                            &storage.fuse(),
+                            output.as_bytes(),
+                            b"existing",
+                            &OpenFuseOutputOptions {
+                                mode: Some(0o640),
+                                ..Default::default()
+                            },
+                        ))
+                        .unwrap();
+                    }
+                    let initial_entries = read_fuse_directory(&storage.fuse(), b"/", &Default::default()).unwrap().len();
+                    let mut provider = PartialFs::new(&storage);
+                    provider.permissions = permissions;
+                    provider.publication_error = error;
+                    let fs = Arc::new(provider);
+                    let mut shell = Shell::new(
+                        fs.clone(),
+                        ShellOptions {
+                            cwd: Some("/".into()),
+                            mode: BackendMode::NativeOnly,
+                            ..Default::default()
+                        },
+                    );
+                    let result = shell.exec(&format!(
+                        "gzip -f {} {} {input}",
+                        if keep { "-k" } else { "" },
+                        if decompress { "-d" } else { "" }
+                    ));
+                    assert_eq!(
+                        *fs.publication_modes.lock().unwrap(),
+                        [permissions.then_some(0o755)]
+                    );
+                    assert_eq!(fs.releases.load(Ordering::Relaxed), 1);
+                    if let Some(error) = error {
+                        let diagnostic = match result {
+                            Ok(result) => {
+                                assert_ne!(result.exit_code, 0);
+                                result.stderr
+                            }
+                            Err(error) => error,
+                        };
+                        assert!(
+                            diagnostic.contains(if error == "ECANCELED" {
+                                "cancel"
+                            } else {
+                                error
+                            }),
+                            "{diagnostic}"
+                        );
+                        assert_eq!(
+                            run_fuse_future(read_fuse_file(
+                                &storage.fuse(),
+                                input.as_bytes(),
+                                &Default::default()
+                            ))
+                            .unwrap(),
+                            data
+                        );
+                        assert_eq!(
+                            stat_fuse_path(&storage.fuse(), input.as_bytes(), &Default::default())
+                                .unwrap()
+                                .metadata
+                                .mode
+                                & 0o777,
+                            0o755
+                        );
+                        assert_eq!(
+                            run_fuse_future(read_fuse_file(
+                                &storage.fuse(),
+                                output.as_bytes(),
+                                &Default::default()
+                            ))
+                            .unwrap(),
+                            b"existing"
+                        );
+                        assert_eq!(
+                            stat_fuse_path(&storage.fuse(), output.as_bytes(), &Default::default())
+                                .unwrap()
+                                .metadata
+                                .mode
+                                & 0o777,
+                            0o640
+                        );
+                    } else {
+                        let result = result.unwrap();
+                        assert_eq!(result.exit_code, 0, "{result:?}");
+                        let bytes = run_fuse_future(read_fuse_file(
+                            &storage.fuse(),
+                            output.as_bytes(),
+                            &Default::default(),
+                        ))
+                        .unwrap();
+                        assert_eq!(
+                            if decompress {
+                                bytes
+                            } else {
+                                safe_bash_rust::commands::codecs::gzip_decompress(&bytes).unwrap()
+                            },
+                            b"data\0"
+                        );
+                        assert_eq!(
+                            stat_fuse_path(&storage.fuse(), input.as_bytes(), &Default::default())
+                                .is_ok(),
+                            keep
+                        );
+                    }
+                    assert_eq!(
+                        read_fuse_directory(&storage.fuse(), b"/", &Default::default())
+                            .unwrap()
+                            .len(),
+                        initial_entries + usize::from(keep && error.is_none())
+                    );
+                    drop(shell);
+                    run_fuse_future(fs.destroy()).unwrap();
+                }
+            }
+        }
     }
 }

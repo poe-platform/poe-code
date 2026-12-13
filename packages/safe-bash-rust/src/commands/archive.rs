@@ -7099,6 +7099,9 @@ pub(super) fn cmd_gzip(
             {
                 let publish = (|| -> Result<(), String> {
                     let operation = FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
+                    let mode = fs.getattr(publication.parent, None,
+                        &crate::vfs::fuse::FuseGetattrOptions { operation: operation.clone(), expected: None })?
+                        .permissions.then_some(p.stat.mode & 0o777);
                     let expected = publication.entry.as_ref().map(|entry| entry.stat.revision.clone()
                         .ok_or("ENOTSUP: destination has no conditional revision")).transpose()?;
                     let source_guard = p.source.entry_binding()?;
@@ -7109,7 +7112,7 @@ pub(super) fn cmd_gzip(
                     let published = run_fuse_future(fs.publish(publication.parent, &publication.name,
                         Box::new(super::FuseBytesSource::new(&output)), &FusePublicationOptions {
                             mutation: FuseMutationOptions { operation, ancestors: &ancestors, entries: std::slice::from_ref(&source_guard), ..Default::default() },
-                            expected, mode: Some(0o600), max_bytes: Some(output.len() as u64), remove,
+                            expected, mode, max_bytes: Some(output.len() as u64), remove,
                             ..Default::default()
                         }))?;
                     fs.forget(published.entry.ino, 1)

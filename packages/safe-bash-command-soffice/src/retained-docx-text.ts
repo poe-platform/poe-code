@@ -535,7 +535,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           verticalAlign = alignment === 1n ? "superscript" : alignment === 2n ? "subscript" : undefined;
           color = rgb === 0x1000001n ? automaticColor ?? "000000" : rgb ? (Number(rgb) - 1).toString(16).padStart(6, "0") : undefined;
         }
-        if (table && documentBlocks) highlight = Object.values(docxNoteHighlightColors)[Number((inherited >> 43n) & 31n) - 1] ?? false;
+        if (documentBlocks && (table || inherited & 8n)) highlight = Object.values(docxNoteHighlightColors)[Number((inherited >> 43n) & 31n) - 1] ?? false;
         color ??= automaticColor;
         const decoration = await runProperties?.underlines.get(BigInt(run.name.start)) ?? 0n;
         underline = Number(decoration >> 25n);

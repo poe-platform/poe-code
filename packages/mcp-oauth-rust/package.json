@@ -48,6 +48,6 @@
     "directory": "packages/mcp-oauth-rust"
   },
   "peerDependencies": {
-    "@poe-platform/safe-fs": "1.0.43"
+    "@poe-platform/safe-fs": "^1.0.43"
   }
 }

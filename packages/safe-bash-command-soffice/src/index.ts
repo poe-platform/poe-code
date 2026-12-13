@@ -54,7 +54,7 @@ import { docxColumnTextWidth, wrapDocxColumnText } from "./docx-columns.js";
 import { docxMathBox, docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
 import { docxRunHighlight } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
-import { docxRunColor } from "./docx-color.js";
+import { docxRunColor, docxRunTextColor } from "./docx-color.js";
 import { docxCellTextColor, docxShading } from "./docx-shading.js";
 import {readFuseFile,writeFuseFile,mkdirFusePath,statFusePath} from "@poe-code/safe-fs/runtime-core";
 import { applyPdfFilter } from "./pdf-filter.js";
@@ -834,7 +834,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         if (run.localName === "hyperlink") uri = hyperlinks.get(attribute(run, "id") ?? "");
         if (run.localName === "r") {
           fontFamily = fonts?.resolve(element, run);
-          ({combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, size, sizeCs, fontFamilyCs, boldCs, italicCs, color, verticalAlign, underline, underlineColor, strike, shading: highlight = false} = styleFonts(element, run));
+          const inherited = styleFonts(element, run);
+          ({combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, size, sizeCs, fontFamilyCs, boldCs, italicCs, color, verticalAlign, underline, underlineColor, strike, shading: highlight = false} = inherited);
+          if (inherited.autoColor && inherited.shading) color = docxRunTextColor(parseInt(inherited.shading, 16));
           for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
             const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
             if (property.localName === "b") bold = enabled;
@@ -848,7 +850,6 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               underlineColor = underline ? docxRunUnderlineColor(attribute(property, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined)) : undefined;
             }
             if (pdf && property.localName === "highlight") highlight = docxRunHighlight(attribute(property, "val")) || highlight;
-            if (pdf && property.localName === "color") color = docxRunColor(attribute(property, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined));
             if (pdf && property.localName === "position") position = docxRunPosition(attribute(property, "val") ?? "");
             if (pdf && property.localName === "sz") size = docxRunSize(attribute(property, "val") ?? "");
             if (property.localName === "vertAlign") {

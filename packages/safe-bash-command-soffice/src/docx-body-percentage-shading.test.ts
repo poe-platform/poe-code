@@ -9,10 +9,11 @@ import {docxShading} from "./docx-shading.js";
 import samples from "./docx-body-percentage-colors.json" with {type: "json"};
 
 const encode = (text: string) => new TextEncoder().encode(text);
+// Pin authored black so this background matrix is independent of automatic contrast.
 function document(name: string) {
   const [kind, palette] = name.split("-");
   const shading = kind === "plain" ? "" : `<w:shd w:val="${kind}" w:fill="99CCFF" w:color="${palette === "auto" ? "auto" : "CC3300"}"/>`;
-  return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/>${shading}</w:rPr><w:t>Mix Ab12</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800"/></w:sectPr></w:body></w:document>`)});
+  return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/><w:color w:val="000000"/>${shading}</w:rPr><w:t>Mix Ab12</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800"/></w:sectPr></w:body></w:document>`)});
 }
 function bounds(path: PdfEvaluatedPath) {
   const points = path.segments.flatMap(segment => segment.kind === "rect" ? [[segment.x, segment.y], [segment.x + segment.width, segment.y + segment.height]]

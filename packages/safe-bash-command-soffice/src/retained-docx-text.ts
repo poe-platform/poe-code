@@ -30,7 +30,7 @@ import { docxFontHeight, docxParagraphAscent, docxPosition, docxScript } from ".
 import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
 import { docxRunHighlight, docxNoteHighlightColors } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
-import { docxRunColor } from "./docx-color.js";
+import { docxRunColor, docxRunTextColor } from "./docx-color.js";
 import { docxCellTextColor, docxShading } from "./docx-shading.js";
 import { retainedDocxMath } from "./docx-math.js";
 import { docxVisibleTokens } from "./docx-hidden-text.js";
@@ -527,12 +527,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (size) fontFamilyCs = new TextDecoder().decode(await storage.read(position, size));
           }
         }
+        const rgb = (inherited >> 17n) & 33554431n;
         if (inherited & 8n) {
           bold = Boolean(inherited & 2n); italic = Boolean(inherited & 4n);
           strike = await runProperties?.doubleStrikes.get(BigInt(run.name.start)) ? "double" : Boolean(inherited & (1n << 42n));
           const alignment = (inherited >> 48n & 3n);
           verticalAlign = alignment === 1n ? "superscript" : alignment === 2n ? "subscript" : undefined;
-          const rgb = (inherited >> 17n) & 33554431n;
           color = rgb === 0x1000001n ? automaticColor ?? "000000" : rgb ? (Number(rgb) - 1).toString(16).padStart(6, "0") : undefined;
         }
         if (table && documentBlocks) highlight = ((inherited >> 43n) & 31n) === 7n;
@@ -554,6 +554,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         let runBorder = !reference && !math && !image && !pageField ? unpackRunBorder(await runProperties?.borders.get(BigInt(run.name.start)) ?? 0n) : undefined;
         if (table && (runBorder?.style === "thick" || runBorder?.style === "dotDotDash" || runBorder?.style === "dotDash")) runBorder = undefined;
         const shading = !reference && !math && !image && !pageField ? await runProperties?.shading.get(BigInt(run.name.start)) ?? 0n : 0n;
+        if (!table && shading && inherited & 8n && (rgb === 0n || rgb === 0x1000001n))
+          color = docxRunTextColor(Number(shading - 1n));
         const imprint = !reference && !math && !image && Boolean(await runProperties?.imprints.get(BigInt(run.name.start)));
         const shadow = !reference && !math && !image && Boolean(await runProperties?.shadows.get(BigInt(run.name.start)));
         const emphasis = !reference && !math && !image ? Number(await runProperties?.emphasis.get(BigInt(run.name.start)) ?? 0n) : 0;

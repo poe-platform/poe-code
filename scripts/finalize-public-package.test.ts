@@ -45,7 +45,7 @@ describe("standalone public npm artifacts", () => {
     expect(fs.existsSync(nested + "/moment")).toBe(condition !== "matching");
     expect(fs.existsSync(nested + "/moment-timezone")).toBe(condition !== "matching");
   });
-  for (const [name, version] of [["zod", "4.1.8"], ["hyperdyperid", "1.2.0"]]) {
+  for (const [name, version] of [["zod", "4.1.8"], ["hyperdyperid", "1.2.0"], ["hono", "4.12.34"], ["yaml", "2.9.0"], ["@noble/hashes", "2.4.0"], ["jose", "6.2.3"]]) {
     it.each(["matching", "missing outer", "different version", "dependent leaf", "shadowed package"])(`shares the qualified ${name} leaf independently (%s)`, condition => {
       const root = "/package", modules = root + "/dist/node_modules";
       const nested = modules + "/@poe-code/safe-js/dist/node_modules";
@@ -67,6 +67,7 @@ describe("standalone public npm artifacts", () => {
       if (condition === "matching") for (const filename of Object.keys(expected)) {
         if (filename.startsWith(nested + "/" + name + "/")) delete expected[filename];
       }
+      if (condition === "matching" && name.startsWith("@")) expected[nested + "/" + name.split("/")[0]] = null;
       removeDevelopmentArtifacts(root);
       removeDevelopmentArtifacts(root);
       expect(vol.toJSON()).toEqual(expected);

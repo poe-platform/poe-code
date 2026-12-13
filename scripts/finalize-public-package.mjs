@@ -104,12 +104,13 @@ export function removeDevelopmentArtifacts(directory) {
   }
   const { name } = JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8"));
   if (name !== "@poe-platform/safe-bash") return;
-  // Keep the calendar pair together; the two dependency-free leaves qualify
+  // Keep the calendar pair together; dependency-free leaves qualify
   // independently. Retain complete canonical packages, including types/licenses.
   const modules = path.join(directory, "dist/node_modules");
   for (const group of [
     [["moment", "2.31.0"], ["moment-timezone", "0.6.6"]],
-    [["zod", "4.1.8"]], [["hyperdyperid", "1.2.0"]]
+    [["zod", "4.1.8"]], [["hyperdyperid", "1.2.0"]],
+    [["hono", "4.12.34"]], [["yaml", "2.9.0"]], [["@noble/hashes", "2.4.0"]], [["jose", "6.2.3"]]
   ]) {
     const copies = group.map(([name, version]) => ({
       name, version, outer: path.join(modules, name), nested: path.join(modules, "@poe-code/safe-js/dist/node_modules", name)

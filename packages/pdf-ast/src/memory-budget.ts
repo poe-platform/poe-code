@@ -6,7 +6,7 @@ export class PdfMemoryBudget {
   private live = 0;
   get liveBytes(): number { return this.live; }
 
-  constructor(readonly maxMemoryBytes = Infinity) {
+  constructor(readonly maxMemoryBytes = Infinity, private readonly parent?: Pick<PdfMemoryBudget, "reserve">) {
     if (maxMemoryBytes !== Infinity && (!Number.isSafeInteger(maxMemoryBytes) || maxMemoryBytes < 0)) {
       throw new RangeError("maxMemoryBytes must be a nonnegative safe integer or Infinity");
     }
@@ -17,12 +17,14 @@ export class PdfMemoryBudget {
     if (bytes > Math.min(this.maxMemoryBytes, Number.MAX_SAFE_INTEGER) - this.live) {
       throw new PdfError("E_LIMIT", "PDF working-memory byte limit exceeded");
     }
+    const releaseParent = this.parent?.reserve(bytes);
     this.live += bytes;
     let released = false;
     return () => {
       if (released) return;
       released = true;
       this.live -= bytes;
+      releaseParent?.();
     };
   }
 }

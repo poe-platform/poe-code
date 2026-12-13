@@ -164,8 +164,11 @@ and transient read/write copies before allocation. Cache eviction, `releaseCache
 and `close()` release their reservations; failed reads and staging release their
 temporary reservations. Pass the same instance to concurrent sources. Omission
 or `Infinity` leaves admission unlimited; zero permits no nonempty allocation.
-Negative, fractional, unsafe and NaN limits are rejected. Returned read buffers
-transfer to the caller and no longer count against the source's reservation.
+Negative, fractional, unsafe and NaN limits are rejected.
+`new PdfMemoryBudget(maxMemoryBytes, hostBudget)` also reserves against the
+host's allowance, so separate PDF operations cannot reset a shared host budget.
+Returned read buffers transfer to the caller and no longer count against the
+source's reservation.
 Producer buffers, decoder/parser/edit state, backend storage and runtime overhead
 are separate: this source budget alone is not an editing or process RSS cap.
 

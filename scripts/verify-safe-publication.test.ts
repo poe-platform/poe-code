@@ -183,11 +183,14 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
 }
 
 describe("public safe-package verification", () => {
-  it.each(["safe-bash", "safe-js"].flatMap(selectedPackage =>
-    ["valid", "filesystem any", "inode bigint", "handle identity", "consumer filesystem any"]
+  it.each(["safe-bash", "safe-js", "cohort"].flatMap(selectedPackage =>
+    (selectedPackage === "cohort"
+      ? ["valid", "root filesystem any", "root shell any", "root module any", "toolcraft filesystem any", "installer filesystem any"]
+      : ["valid", "filesystem any", "inode bigint", "handle identity", "consumer filesystem any"])
       .map(defect => ({ selectedPackage, defect }))))(
     "type-checks installed declaration safety: $selectedPackage $defect", async ({ selectedPackage, defect }) => {
-      const context = fixture(false, selectedPackage);
+      const cohort = selectedPackage === "cohort";
+      const context = fixture(false, cohort ? "safe-bash" : selectedPackage, false, cohort, cohort, cohort);
       const install = context.run.getMockImplementation()!;
       let checked = 0;
       context.run.mockImplementation(async (command, args, options) => {
@@ -214,10 +217,21 @@ describe("public safe-package verification", () => {
           export declare class Shell {
             constructor(options: { fs: ${defect === "consumer filesystem any" ? "any" : "FuseFileSystem"} });
             exec(command: string): Promise<void>;
+            use(plugin: object): Shell;
           }
           export declare const consumer: Shell;
           export declare function makeFsModule(options: { adapter: ${defect === "consumer filesystem any" ? "any" : "FuseFileSystem"} }): Shell;
           export declare function run(source: string, options: { modules: { fs: Shell } }): Promise<void>;
+          export declare const rootFs: ${defect === "root filesystem any" ? "any" : "FuseFileSystem"};
+          export declare class RootShell {
+            constructor(options: { fs: ${defect === "root shell any" ? "any" : "FuseFileSystem"} });
+          }
+          export declare function rootFsModule(options: { adapter: ${defect === "root module any" ? "any" : "FuseFileSystem"} }): Shell;
+          export declare const toolcraftFs: ${defect === "toolcraft filesystem any" ? "any" : "FuseFileSystem"};
+          export declare const toolcraftPlugin: object;
+          export declare const services: { terminalPilotInstaller?: { fs?: ${defect === "installer filesystem any" ? "any" : "FuseFileSystem"} } };
+          export declare const terminalPilotGroup: object;
+          export declare function defineGroup(options: { name: string; children: object[] }): object;
         `;
         const compilerOptions: ts.CompilerOptions = {
           strict: true, noEmit: true, types: [], target: ts.ScriptTarget.ES2022,

@@ -165,6 +165,9 @@ filesystem dependency fails verification; the verifier never overrides its pin.
 The declaration consumer also requires invalid adapters, unbranded inodes, and
 interchanged file/directory handles to fail type checking, so erased nominal types
 or `any` cannot pass solely by accepting valid inputs.
+When their cohorts are selected, invalid-adapter checks also cover the root SDK's
+filesystem, Shell and SafeJS module, Toolcraft's filesystem, and TerminalPilot's
+installer service through their emitted declarations.
 Registry receipt and archive propagation are retried within the configured bounds.
 After those checks pass, only npm's structured missing-release errors (`E404` and
 `ETARGET`) start another installation attempt. Dependency conflicts, invalid

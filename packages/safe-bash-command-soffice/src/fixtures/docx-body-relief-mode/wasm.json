@@ -1,0 +1,91 @@
+{
+  "converter": "@matbee/libreoffice-converter 2.7.2",
+  "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": {
+    "emboss-emboss0-direct": "plain",
+    "emboss-emboss0-character": "plain",
+    "emboss-emboss1-direct": "emboss",
+    "emboss-emboss1-character": "plain",
+    "emboss-imprint0-direct": "plain",
+    "emboss-imprint0-character": "plain",
+    "emboss-imprint1-direct": "imprint",
+    "emboss-imprint1-character": "imprint",
+    "imprint-emboss0-direct": "plain",
+    "imprint-emboss0-character": "plain",
+    "imprint-emboss1-direct": "emboss",
+    "imprint-emboss1-character": "emboss",
+    "imprint-imprint0-direct": "plain",
+    "imprint-imprint0-character": "plain",
+    "imprint-imprint1-direct": "imprint",
+    "imprint-imprint1-character": "plain",
+    "control-plain": "plain",
+    "control-emboss": "emboss",
+    "control-imprint": "imprint"
+  },
+  "glyphs": [
+    {
+      "char": "M",
+      "origin": [
+        90.0999984741211,
+        83.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "i",
+      "origin": [
+        100.09600067138672,
+        83.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "x",
+      "origin": [
+        102.76000213623047,
+        83.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": " ",
+      "origin": [
+        108.76000213623047,
+        83.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "A",
+      "origin": [
+        112.08399963378906,
+        83.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "b",
+      "origin": [
+        120.07599639892578,
+        83.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "1",
+      "origin": [
+        126.74800109863281,
+        83.25
+      ],
+      "size": 12.0
+    },
+    {
+      "char": "2",
+      "origin": [
+        133.4199981689453,
+        83.25
+      ],
+      "size": 12.0
+    }
+  ]
+}

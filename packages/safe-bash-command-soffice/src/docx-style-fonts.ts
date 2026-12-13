@@ -57,9 +57,26 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     const paragraphStyle = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
     const properties = child(run, "rPr");
     const characterStyle = definitions.get(attribute(child(properties, "rStyle"), "val") ?? "");
+    let characterRelief: "emboss" | "imprint" | "none" | undefined;
+    for (let style = pdf ? characterStyle : undefined, count = 0; style; count++) {
+      if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
+      const emboss = child(child(style, "rPr"), "emboss"), imprint = child(child(style, "rPr"), "imprint");
+      if (emboss || imprint) {
+        characterRelief = imprint && enabled(imprint) ? "imprint" : emboss && enabled(emboss) ? "emboss" : "none";
+        break;
+      }
+      style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
+    }
     const resolve = (name: string) => {
       const fallback = child(defaults, name), direct = child(properties, name);
       const inherited = inherit(characterStyle, name, inherit(paragraphStyle, name, fallback ? enabled(fallback) : false));
+      // Either relief tag replaces the weaker mode, including an explicit false.
+      // Enabled character styles still toggle the same paragraph property.
+      if (name === "emboss" || name === "imprint") {
+        if (direct) return enabled(direct);
+        if (child(properties, name === "emboss" ? "imprint" : "emboss")) return false;
+        if (characterRelief !== undefined) return characterRelief === name && inherited;
+      }
       if (name === "b" && tableBold !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableBold;
       if (name === "i" && tableItalic !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableItalic;
       if (name === "smallCaps" && tableSmallCaps !== undefined && !caseDefined) return tableSmallCaps;

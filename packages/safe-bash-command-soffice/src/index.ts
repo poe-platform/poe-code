@@ -2008,10 +2008,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               if (leader) {
                 page.drawText(leader, {x, y: y + rise, size: paintSize, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
-                if (leader[0] === "_" || (leader[0] === "-" || leader[0] === "·") && leader.length > 1) {
-                  const spacing = leader[0] === "_" ? (next - x) / leader.length - font.widthOfTextAtSize(leader[0], paintSize)
-                    : docxTabLeaderSpacing(leader.length, next - x, paintSize, font.widthOfTextAtSize(leader[0]!, paintSize),
-                      docxFitWidth(leader[0]!, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
+                if ((leader[0] === "_" || leader[0] === "-" || leader[0] === "·") && leader.length > 1) {
+                  const spacing = docxTabLeaderSpacing(leader.length, next - x, paintSize, font.widthOfTextAtSize(leader[0]!, paintSize),
+                    docxFitWidth(leader[0]!, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
                   const content = page.getContentAst(), drawing = content.pop()!;
                   content.push({kind: "graphics-group", ops: [
                     {kind: "text-object", commands: [{kind: "char-spacing", charSpace: spacing}]}, drawing

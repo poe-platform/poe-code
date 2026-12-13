@@ -43,11 +43,11 @@ const near = (actual: number, expected: number, tolerance = 0.011) => assert.ok(
 
 // Recorded Matbee LibreOffice WASM 2.7.2 controls: 12pt, 144pt stop,
 // 90pt left margin, Alpha<TAB>Beta.
-for (const route of routes) for (const [font, alignment, count, dotCount, underscoreCount, beta, y] of [
-  ["Arial", "left", 28, 33, 18, 234, 708.75],
-  ["Arial", "right", 22, 26, 14, 209.316, 708.75],
-  ["Courier New", "left", 15, 15, 16, 234, 710],
-  ["Courier New", "right", 11, 11, 12, 205.2, 710]
+for (const route of routes) for (const [font, alignment, count, dotCount, underscoreCount, underscoreStart, underscoreAdvance, beta, y] of [
+  ["Arial", "left", 28, 33, 18, 120.7, 6.276, 234, 708.75],
+  ["Arial", "right", 22, 26, 14, 120.7, 6.3, 209.316, 708.75],
+  ["Courier New", "left", 15, 15, 16, 126, 6.72, 234, 710],
+  ["Courier New", "right", 11, 11, 12, 126, 6.54, 205.2, 710]
 ] as const) it(`fills ${font} ${alignment} body tabs with supported leaders and preserves none/dot controls (${route})`, async () => {
   const plain = await convert(document(paragraph(run("Alpha\tBeta", font), tab(2880, alignment, "none"))), route);
   for (const [leader, character, expected] of [["hyphen", "-", count], ["middleDot", "·", count], ["dot", ".", dotCount], ["underscore", "_", underscoreCount], ["heavy", "_", underscoreCount]] as const) {
@@ -67,8 +67,10 @@ for (const route of routes) for (const [font, alignment, count, dotCount, unders
     }
     const last = fill.at(-1)!;
     assert.ok(gapEnd - last.matrix[4] - last.advanceWidth < last.advanceWidth + 0.011);
-    if (character === "_") for (let index = 1; index < fill.length; index++)
-      near(fill[index]!.matrix[4] - fill[index - 1]!.matrix[4], (gapEnd - gapStart) / expected);
+    // Compare every underscore origin with recorded WASM output, including the last
+    // glyph: dividing the gap by the count overshoots the reference endpoint.
+    if (character === "_") for (const [index, glyph] of fill.entries())
+      near(glyph.matrix[4], underscoreStart + index * underscoreAdvance, 0.05);
   }
 });
 

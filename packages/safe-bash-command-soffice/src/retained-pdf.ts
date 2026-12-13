@@ -1834,12 +1834,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const nextPaint = color ? [0, 2, 4].map(start => Number.parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
             if (paint !== nextPaint) { await pdf.append(`${nextPaint} rg\n`); paint = nextPaint; }
             if (rise) await pdf.append(`${rise} Ts\n`);
-            if ((leader[0] === "-" || leader[0] === "·") && leader.length > 1) await pdf.append(`${formatPdfNumber(docxTabLeaderSpacing(leader.length, next - x, paintSize,
+            if ((leader[0] === "_" || leader[0] === "-" || leader[0] === "·") && leader.length > 1) await pdf.append(`${formatPdfNumber(docxTabLeaderSpacing(leader.length, next - x, paintSize,
               docxRunWidth(leader[0], paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily),
               docxFitWidth(leader[0], paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)))} Tc\n`);
-            if (leader[0] === "_") await pdf.append(`${(next - x) / leader.length - docxRunWidth(leader[0], paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)} Tc\n`);
             await pdf.text(leader, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
-            if (leader[0] === "_" || (leader[0] === "-" || leader[0] === "·") && leader.length > 1) await pdf.append("0 Tc\n");
+            if ((leader[0] === "_" || leader[0] === "-" || leader[0] === "·") && leader.length > 1) await pdf.append("0 Tc\n");
             if (rise) await pdf.append("0 Ts\n");
           }
           await emitBookmarks(offset);

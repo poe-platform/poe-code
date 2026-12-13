@@ -53,7 +53,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     }
     return size;
   };
-  return (paragraph: XmlElement, run: XmlElement, tableBold?: boolean, tableColor?: XmlElement, tableSize?: string, tableItalic?: boolean, tableStrike?: boolean, tableUnderline?: XmlElement, automaticColor = "000000", tableSmallCaps?: boolean) => {
+  return (paragraph: XmlElement, run: XmlElement, tableBold?: boolean, tableColor?: XmlElement, tableSize?: string, tableItalic?: boolean, tableStrike?: boolean, tableUnderline?: XmlElement, automaticColor = "000000", tableDoubleStrike?: XmlElement, tableSmallCaps?: boolean) => {
     const paragraphStyle = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
     const properties = child(run, "rPr");
     const characterStyle = definitions.get(attribute(child(properties, "rStyle"), "val") ?? "");
@@ -95,7 +95,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     const shadingColor = attribute(shading, shadingKind === "solid" ? "color" : "fill") ?? "auto";
     const background = shading && ["clear", "solid"].includes(shadingKind) && !(shadingKind === "clear" && shadingColor === "auto") ? docxRunColor(shadingColor, false) : undefined;
     const highlight = pdf ? child(properties, "highlight") ?? inheritedProperty(paragraphStyle, "highlight") : undefined;
-    const doubleStrike = pdf ? child(properties, "dstrike") ?? inheritedProperty(characterStyle, "dstrike") ?? inheritedProperty(paragraphStyle, "dstrike") ?? child(defaults, "dstrike") : undefined;
+    const doubleStrike = pdf ? child(properties, "dstrike") ?? inheritedProperty(characterStyle, "dstrike") ?? inheritedProperty(paragraphStyle, "dstrike") ?? tableDoubleStrike ?? child(defaults, "dstrike") : undefined;
     const underline = pdf ? child(properties, "u") ?? inheritedProperty(characterStyle, "u") ?? inheritedProperty(paragraphStyle, "u") ?? tableUnderline ?? child(defaults, "u") : undefined;
     const spacing = pdf ? child(properties, "spacing") ?? inheritedProperty(characterStyle, "spacing") ?? inheritedProperty(paragraphStyle, "spacing") ?? child(defaults, "spacing") : undefined;
     const kern = pdf ? child(properties, "kern") ?? inheritedProperty(characterStyle, "kern") ?? inheritedProperty(paragraphStyle, "kern") ?? child(defaults, "kern") : undefined;

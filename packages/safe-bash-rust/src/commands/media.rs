@@ -153,6 +153,8 @@ mod bmp;
 mod exiftool_argfiles;
 #[path = "exiftool_json.rs"]
 mod exiftool_json;
+#[path = "exiftool_jpeg.rs"]
+mod exiftool_jpeg;
 #[path = "exiftool_png.rs"]
 mod exiftool_png;
 #[path = "fax.rs"]
@@ -16107,6 +16109,10 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                     for (k, v) in pdf.exif {
                         collect(&k, v);
                     }
+                } else if src_bytes.starts_with(b"\xff\xd8") {
+                    if let Err(e) = exiftool_jpeg::inspect(&src_bytes, |k, v, _| collect(k, v)) {
+                        tags_from_file_err = Some(e.into());
+                    }
                 } else if exiftool_png::candidate(&src_bytes) {
                     if let Err(e) = exiftool_png::inspect(&src_bytes, |k, v, _| collect(k, v)) {
                         tags_from_file_err = Some(e.into());
@@ -16176,13 +16182,15 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                 continue;
             }
             let copied;
-            let updates = if tags_from_file.is_some() && (is_pdf || exiftool_png::candidate(&data))
+            let updates = if tags_from_file.is_some() && (is_pdf || data.starts_with(b"\xff\xd8") || exiftool_png::candidate(&data))
             {
                 copied = updates
                     .iter()
                     .filter(|(k, _)| {
                         if is_pdf {
                             pdf_reader::INFO_TAGS.contains(&k.as_str())
+                        } else if data.starts_with(b"\xff\xd8") {
+                            exiftool_jpeg::writable(k)
                         } else {
                             exiftool_png::writable(k)
                         }
@@ -16193,7 +16201,9 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
             } else {
                 &updates
             };
-            let edited = if !is_pdf && exiftool_png::candidate(&data) {
+            let edited = if !is_pdf && data.starts_with(b"\xff\xd8") {
+                exiftool_jpeg::edit(&data, updates, budget)
+            } else if !is_pdf && exiftool_png::candidate(&data) {
                 exiftool_png::edit(&data, updates, budget)
             } else if is_pdf && data.split(|&b| b == b'\n').nth(1) != Some(b"%%SAFE_PDF_V2%%") {
                 pdf_reader::edit_info(&data, updates, tags_from_file.is_some())
@@ -16404,9 +16414,13 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
             insert("FileType", im.fmt);
             insert("MIMEType", mime);
             insert("ImageSize", format!("{}x{}", im.w, im.h));
-            for (k, v) in im.exif {
-                if !k.starts_with("__") {
-                    insert(&k, v);
+            if data.starts_with(b"\xff\xd8") {
+                exiftool_jpeg::inspect(data, |k, v, _| insert(k, v))?;
+            } else {
+                for (k, v) in im.exif {
+                    if !k.starts_with("__") {
+                        insert(&k, v);
+                    }
                 }
             }
         }

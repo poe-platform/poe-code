@@ -3,7 +3,7 @@ import { WORK_QUANTUM } from "../cooperative.js";
 import { functionDescriptors } from "./function-descriptors.js";
 import { snapshotRuntimeFunctions } from "./runtime-functions.js";
 import { SsconvertError, type CapabilityContext, type Diagnostic } from "../contracts.js";
-import { MAX_SHEET_SIZE, snapshotWorkbook, type Cell, type CellValue, type Sheet, type Workbook } from "@poe-code/spreadsheet-ast";
+import { MAX_SHEET_SIZE, snapshotWorkbook, type Cell, type CellValue, type FormulaGroup, type Sheet, type Workbook } from "@poe-code/spreadsheet-ast";
 import { foldSheetName } from "@poe-code/spreadsheet-ast/case-fold";
 import type { FormulaNode, ParsePosition } from "./ast.js";
 import { parseExpression } from "./parser.js";
@@ -75,6 +75,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
   const cleared = new Set<Cell>(), tablePending = new Set<Cell>();
   const arrayKeys = new Map<Cell, string>();
   const expressions = new Map<Cell, FormulaNode>(), matrices = new Map<string, Value>();
+  const arrayExpressions = new Map<FormulaGroup, FormulaNode>();
   const scalarLabels = new WeakMap<object, { node: Extract<FormulaNode, { kind: "reference" }>; position: ParsePosition }>();
   let activeCell: Cell | undefined;
   const dynamicCells = new Set<Cell>(), dynamicRanges = new Map<Cell, Map<string, CalculationRange>>();
@@ -97,7 +98,10 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     if (!cell.formula) continue;
     const group = sheet.formulaGroups?.find(group => group.id === cell.formulaGroup && group.kind === "array");
     if (group) arrayKeys.set(cell, `${sheet.id}:${group.id}`);
-    const root = parse(cell.formula, { sheet: sheet.id, row: group?.range.startRow ?? cell.row, column: group?.range.startColumn ?? cell.column }, cell.arrayStringLiterals);
+    // Array members share their group's expression, origin and string convention.
+    // Keep this cache local to the calculation; shared formulas still parse per cell.
+    const root = (group && arrayExpressions.get(group)) ?? parse(cell.formula, { sheet: sheet.id, row: group?.range.startRow ?? cell.row, column: group?.range.startColumn ?? cell.column }, cell.arrayStringLiterals);
+    if (group) arrayExpressions.set(group, root);
     expressions.set(cell, root);
     if (work - checkpoint >= WORK_QUANTUM) { checkpoint = work; yield; }
   }

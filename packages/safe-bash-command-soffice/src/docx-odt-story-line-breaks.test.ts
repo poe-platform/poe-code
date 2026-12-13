@@ -16,9 +16,9 @@ function text(node: XmlElement): string {
   return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
 }
 const alignments = ["left", "center", "right"];
-function input(paragraphs: string[], properties = "", lineBreak = "<w:br/>") {
+function input(paragraphs: string[], properties = "", lineBreak = "<w:br/>", before: (number | undefined)[] = []) {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-  const story = paragraphs.map((value, index) => `<w:p><w:pPr><w:jc w:val="${alignments[index % alignments.length]}"/></w:pPr>${value ? `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${value.replaceAll("\n", `</w:t>${lineBreak}<w:t xml:space="preserve">`).replaceAll("\t", "</w:t><w:tab/><w:t>")}</w:t></w:r>` : ""}</w:p>`).join("");
+  const story = paragraphs.map((value, index) => `<w:p><w:pPr><w:jc w:val="${alignments[index % alignments.length]}"/>${before[index] === undefined ? "" : `<w:spacing w:before="${before[index]}"/>`}</w:pPr>${value ? `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${value.replaceAll("\n", `</w:t>${lineBreak}<w:t xml:space="preserve">`).replaceAll("\t", "</w:t><w:tab/><w:t>")}</w:t></w:r>` : ""}</w:p>`).join("");
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:t>Body</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="header"/><w:footerReference w:type="default" r:id="footer"/></w:sectPr></w:body></w:document>`),
     "word/_rels/document.xml.rels": encode(`<Relationships>${["header", "footer"].map(kind => `<Relationship Id="${kind}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="${kind}.xml"/>`).join("")}</Relationships>`),
@@ -26,7 +26,7 @@ function input(paragraphs: string[], properties = "", lineBreak = "<w:br/>") {
     "word/footer.xml": encode(`<w:ftr ${ns}>${story}</w:ftr>`)
   });
 }
-function inspect(output: Uint8Array, paragraphs: string[]) {
+function inspect(output: Uint8Array, paragraphs: string[], before?: (number | undefined)[]) {
   const parts = readZipArchiveEntries(output);
   const styles = [...elements(parseXml(decode(parts.get("styles.xml")), {retainContent: true}))];
   for (const kind of ["header", "footer"]) {
@@ -36,10 +36,12 @@ function inspect(output: Uint8Array, paragraphs: string[]) {
     assert.deepEqual(actual.map(text), paragraphs.length ? paragraphs : [""], kind);
     assert.equal([...elements(story)].filter(node => node.localName === "line-break").length,
       paragraphs.reduce((count, paragraph) => count + paragraph.split("\n").length - 1, 0), kind);
-    if (paragraphs.length) assert.deepEqual(actual.map(paragraph => {
+    if (paragraphs.length) assert.deepEqual(actual.map((paragraph, index) => {
       const style = styles.find(node => node.localName === "style" && attr(node, "name") === attr(paragraph, "style-name"));
       assert.ok(style);
-      return attr(style.children.find(node => node.localName === "paragraph-properties")!, "text-align");
+      const properties = style.children.find(node => node.localName === "paragraph-properties")!;
+      if (before) assert.equal(attr(properties, "margin-top"), `${(before[index] ?? 0) / 20}pt`, `${kind} paragraph ${index}`);
+      return attr(properties, "text-align");
     }), paragraphs.map((_, index) => alignments[index % alignments.length]), kind);
   }
   const content = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
@@ -70,8 +72,37 @@ for (const lineBreak of ['<w:br w:type="textWrapping"/>', "<w:cr/>"])
   });
 
 const mixed = ["First\nSecond\n", "", "Bold11\nTail", ""];
+const mixedBefore = [240, 120, 0, undefined];
+// Recorded LibreOffice WASM 2.7.2: before=240 maps to a 12pt top margin,
+// increasing the two-paragraph baseline interval from 12.65pt to 24.65pt.
+for (const before of [[undefined, undefined], [240, 240], [240, 0], [240, undefined], [0, 120, undefined, 240, 0]])
+  it(`preserves story paragraph space before ${JSON.stringify(before)}`, async () => {
+    const paragraphs = before.map((_, index) => index === 3 ? "" : `Paragraph ${index}`);
+    const source = input(paragraphs, "", "<w:br/>", before), original = source.slice();
+    const files = new Map([["/source.docx", source]]);
+    const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(source, original);
+    inspect(files.get("/source.odt")!, paragraphs, before);
+  });
+
+it("preserves inherited story space before and explicit zero resets", async () => {
+  const paragraphs = ["Inherited", "Reset", "Default", ""];
+  const parts = readZipArchiveEntries(input(paragraphs, "", "<w:br/>", [undefined, 0]));
+  parts.set("word/styles.xml", encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:before="60"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Spaced"><w:pPr><w:spacing w:before="240"/></w:pPr></w:style></w:styles>'));
+  const story = paragraphs.map((value, index) => `<w:p><w:pPr><w:jc w:val="${alignments[index % alignments.length]}"/>${index < 2 ? '<w:pStyle w:val="Spaced"/>' : ""}${index === 1 ? '<w:spacing w:before="0"/>' : ""}</w:pPr><w:r><w:t>${value}</w:t></w:r></w:p>`).join("");
+  for (const kind of ["header", "footer"]) {
+    const tag = kind === "header" ? "hdr" : "ftr";
+    parts.set(`word/${kind}.xml`, encode(`<w:${tag} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${story}</w:${tag}>`));
+  }
+  const files = new Map([["/source.docx", createStoredZipArchive(Object.fromEntries(parts))]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  inspect(files.get("/source.odt")!, paragraphs, [240, 0, 60, 60]);
+});
+
 function mixedInput() {
-  const parts = readZipArchiveEntries(input(mixed, "<w:b/>"));
+  const parts = readZipArchiveEntries(input(mixed, "<w:b/>", "<w:br/>", mixedBefore));
   for (const kind of ["header", "footer"]) parts.set(`word/${kind}.xml`, encode(decode(parts.get(`word/${kind}.xml`))
     .replace("Bold11", 'Bold</w:t></w:r><w:fldSimple w:instr="PAGE"><w:r><w:t>99</w:t></w:r></w:fldSimple><w:fldSimple w:instr="NUMPAGES"><w:r><w:t>99</w:t></w:r></w:fldSimple><w:r><w:rPr><w:i/></w:rPr><w:t>')));
   return createStoredZipArchive(Object.fromEntries(parts));
@@ -94,7 +125,7 @@ for (const route of ["file", "command"] as const) it(`preserves mixed stories th
     assert.equal(result.exitCode, 0); assert.ok(chunks);
     assert.deepEqual(await readFuseFile(fs, "/source.docx"), source);
     const output = await readFuseFile(fs, "/source.odt");
-    inspect(output, mixed);
+    inspect(output, mixed, mixedBefore);
     const styles = [...elements(parseXml(decode(readZipArchiveEntries(output).get("styles.xml")), {retainContent: true}))];
     for (const kind of ["header", "footer"]) {
       const story = [...elements(styles.find(node => node.localName === kind)!)];

@@ -11,6 +11,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
   const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(entry => entry.localName === name)?.value;
   const defaultBefore = attribute(child(child(child(child(styles, "docDefaults"), "pPrDefault"), "pPr"), "spacing"), "before");
   const defaultSize = child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "sz");
+  const defaultColor = child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "color");
   const definitions = new Map<string, XmlElement>();
   let fallback: XmlElement | undefined;
   for (const style of styles?.children ?? []) {
@@ -113,7 +114,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
         const property = child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "sz");
         if (property) firstRowSize = attribute(property, "val") ?? "";
       }
-      color ??= child(child(style, "rPr"), "color");
+      // Seed this style before consulting its parent; conditional colors inherit separately.
+      color ??= child(child(style, "rPr"), "color") ?? defaultColor;
       firstRowColor ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "color");
       direction ??= child(child(style, "tcPr"), "textDirection");
       const shading = child(child(style, "tcPr"), "shd");

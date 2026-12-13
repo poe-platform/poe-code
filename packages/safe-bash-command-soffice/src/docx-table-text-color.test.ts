@@ -55,6 +55,27 @@ it(`inherits table text color with unchanged font and geometry (${route})`, asyn
   }
 });
 
+// Recorded reference colors; these controls share the original fixture geometry.
+for (const route of ["command", "sync", "file", "async"] as const)
+for (const kind of ["inherited", "explicit-derived", "no-default", "matching-default", "direct-reset", "no-docdefaults"])
+it(`seeds each table style with document-default color (${route}, ${kind})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-text-color/table-default-more-next-color-${kind}.docx`, import.meta.url)));
+  const pdf = await convert(input, route);
+  assert.equal(pdf.pageCount, 1);
+  const page = pdf.getPage(0).evaluateDisplayList();
+  assert.equal(page.paths.length, 0);
+  assert.equal(page.glyphs.length, origins.length);
+  page.glyphs.forEach((glyph, index) => {
+    const [text, x, y] = origins[index]!;
+    assert.equal(glyph.unicode, text);
+    assert.equal(glyph.fontName, "LiberationSans");
+    assert.equal(glyph.fontSize, 12);
+    assert.ok(Math.abs(glyph.matrix[4] - Number(x)) < 0.11);
+    assert.ok(Math.abs(792 - glyph.baselineY - Number(y)) < 0.11);
+    assert.deepEqual(rgb(glyph.color), kind === "inherited" || kind === "direct-reset" ? [255, 0, 0] : [0, 0, 255]);
+  });
+});
+
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const color = (value: string) => `<w:color w:val="${value}"/>`;
 function authored({look = 'w:val="0620"', base = `<w:rPr>${color("006699")}</w:rPr>`, conditional = `<w:rPr>${color("CC3300")}</w:rPr>`, derived = "", paragraph = "", content = run("Table"), after = "", headers = false} = {}) {
@@ -67,7 +88,7 @@ for (const route of ["command", "sync"] as const) {
   for (const [look, selected] of [['w:val="0600" w:firstRow="1"', true], ['w:val="0620" w:firstRow="0"', false], ['w:firstRow="true"', true], ['w:firstRow="off"', false]] as const)
   it(`inherits base table colors and honors explicit firstRow (${route}, ${look})`, async () => {
     const page = (await convert(authored({look}), route)).getPage(0).evaluateDisplayList();
-    assert.deepEqual(page.glyphs.map(g => [g.unicode, rgb(g.color)]), ([["Outside", [119, 119, 119]], ["Table", selected ? [204, 51, 0] : [0, 102, 153]], ["BodyBodyBody", [0, 102, 153]], ["After", [119, 119, 119]]] as const).flatMap(([text, paint]) => Array.from(text, c => [c, paint])));
+    assert.deepEqual(page.glyphs.map(g => [g.unicode, rgb(g.color)]), ([["Outside", [119, 119, 119]], ["Table", selected ? [204, 51, 0] : [119, 119, 119]], ["BodyBodyBody", [119, 119, 119]], ["After", [119, 119, 119]]] as const).flatMap(([text, paint]) => Array.from(text, c => [c, paint])));
   });
   it(`preserves paragraph, character, direct and auto color overrides (${route})`, async () => {
     const page = (await convert(authored({paragraph: '<w:pPr><w:pStyle w:val="Para"/></w:pPr>', content: run("Para") + run("Char", '<w:rStyle w:val="Char"/>') + run("Black", color("000000")) + run("Auto", color("auto")) + run("Direct", '<w:rStyle w:val="Char"/>' + color("112233")) + run("Reset")}), route)).getPage(0).evaluateDisplayList();
@@ -93,7 +114,7 @@ for (const route of ["command", "sync"] as const) {
   });
   it(`uses firstRow for interior header rows only (${route})`, async () => {
     const page = (await convert(authored({look: 'w:firstRow="0"', headers: true}), route)).getPage(0).evaluateDisplayList();
-    assert.deepEqual(page.glyphs.slice(7, -5).map(g => rgb(g.color)), [...Array.from({length: 5}, () => [0, 102, 153]), ...Array.from({length: 8}, () => [204, 51, 0]), ...Array.from({length: 4}, () => [0, 102, 153])]);
+    assert.deepEqual(page.glyphs.slice(7, -5).map(g => rgb(g.color)), [...Array.from({length: 5}, () => [119, 119, 119]), ...Array.from({length: 8}, () => [204, 51, 0]), ...Array.from({length: 4}, () => [119, 119, 119])]);
   });
 }
 

@@ -103,10 +103,11 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
   };
   let defaultBold: boolean | undefined;
   let defaultSize = "20";
-  let defaultFont: OfficeElement | undefined, defaultAlignment: string | undefined, defaultBefore: string | undefined, defaultAfter: string | undefined;
+  let defaultFont: OfficeElement | undefined, defaultColor: OfficeElement | undefined, defaultAlignment: string | undefined, defaultBefore: string | undefined, defaultAfter: string | undefined;
   if (styles) for await (const defaults of styles.elements(0, styles.count, ["docDefaults"]))
     for await (const properties of styles.elements(defaults.open + 1, defaults.end, ["rPrDefault", "pPrDefault"])) {
       if (await styles.name(properties.name) === "rPrDefault") {
+        defaultColor = await runProperty(styles, properties, "color");
         const size = await runProperty(styles, properties, "sz");
         if (size) defaultSize = await value(styles, size, "val") ?? "";
         defaultFont = await runProperty(styles, properties, "rFonts");
@@ -199,7 +200,8 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     for (let visited = 0; style && styles; visited++) {
       context.signal.throwIfAborted();
       if (visited >= count) throw new Error("Invalid DOCX style inheritance cycle");
-      color ??= await runProperty(styles, style, "color");
+      // Seed this style before consulting its parent; conditional colors inherit separately.
+      color ??= await runProperty(styles, style, "color") ?? defaultColor;
       if (size === undefined) {
         // Each table style includes its own default size before parent inheritance.
         const property = await runProperty(styles, style, "sz");

@@ -2228,7 +2228,7 @@ mod tests {
                 operation: FuseOptions { check: Some(&check), ..Default::default() },
                 ..Default::default()
             },
-            chunk_size: 2,
+            chunk_size: Some(2),
             ..Default::default()
         })).unwrap();
         assert_eq!(stream.next().unwrap().unwrap(), b"ab");

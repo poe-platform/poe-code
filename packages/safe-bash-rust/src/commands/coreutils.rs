@@ -670,7 +670,7 @@ pub(super) fn open_record_input<'a>(
     let path = absolute_operand(cwd, name);
     let options = FuseReadOptions {
         resolution: budget.fuse_path_options(&path)?,
-        chunk_size: chunk_size.min(65536),
+        chunk_size: Some(chunk_size.min(65536)),
         ..Default::default()
     };
     let stream = run_fuse_future(read_fuse_file_stream(
@@ -16475,7 +16475,7 @@ fn cmd_pr(
                     if let Some(entry) = unopened.take() {
                         let options = crate::vfs::fuse_runtime::FuseReadOptions {
                             resolution: budget.fuse_path_options(&path).map_err(detail)?,
-                            chunk_size: 16384,
+                            chunk_size: Some(16384),
                             ..Default::default()
                         };
                         stream = Some(crate::vfs::fuse_runtime::run_fuse_future(

@@ -140,26 +140,17 @@ fn finish_open<'a>(
     Ok(file)
 }
 
+#[derive(Default)]
 pub struct FuseReadOptions<'a> {
     pub resolution: ResolveFusePathOptions<'a>,
     /// Positioned range for incremental reads and collection. A range does not
     /// replace max_bytes when collecting an unknown or device stream.
     pub start: u64,
     pub end_exclusive: Option<u64>,
-    pub chunk_size: usize,
+    /// Explicit read size; otherwise use the retained seekable file's bounded
+    /// transfer hint, with 64 KiB as the default for other inputs.
+    pub chunk_size: Option<usize>,
     pub max_bytes: Option<usize>,
-}
-
-impl Default for FuseReadOptions<'_> {
-    fn default() -> Self {
-        Self {
-            resolution: ResolveFusePathOptions::default(),
-            start: 0,
-            end_exclusive: None,
-            chunk_size: 65536,
-            max_bytes: None,
-        }
-    }
 }
 
 /// Incremental reads own their handle until EOF, close, error or Drop. Each next
@@ -275,7 +266,7 @@ fn read_end(options: &FuseReadOptions<'_>) -> Result<u64, String> {
     let end = options.end_exclusive.unwrap_or(i64::MAX as u64);
     validate_offset(options.start)?;
     validate_offset(end)?;
-    if end < options.start || options.chunk_size == 0 {
+    if end < options.start || options.chunk_size == Some(0) {
         return Err("EINVAL: invalid read range or chunk size".into());
     }
     Ok(end)
@@ -378,11 +369,17 @@ async fn read_resolved<'a>(
         {
             return Err("EFBIG: file exceeds read byte limit".into());
         }
+        let chunk_size = options.chunk_size.unwrap_or_else(|| {
+            if regular && info.is_some_and(|info| info.seekable) {
+                file.path.entry.stat.metadata.preferred_io_block_size
+                    .unwrap_or(65536).clamp(65536, 8 * 1024 * 1024) as usize
+            } else { 65536 }
+        });
         Ok((whole_file
             && options.max_bytes.is_none()
-            && (!regular || !info.is_some_and(|info| info.seekable || info.whole_file)), discard_prefix))
+            && (!regular || !info.is_some_and(|info| info.seekable || info.whole_file)), discard_prefix, chunk_size))
     })();
-    let (needs_bound, discard_prefix) = match admission {
+    let (needs_bound, discard_prefix, chunk_size) = match admission {
         Ok(admission) => admission,
         Err(error) => {
             return combine_cleanup(Err(controls.check().err().unwrap_or(error)), file.release(&FuseReleaseOptions { discard: true }));
@@ -396,7 +393,7 @@ async fn read_resolved<'a>(
         position: if discard_prefix && options.start < end { 0 } else { options.start },
         start: options.start,
         end,
-        chunk_size: options.chunk_size,
+        chunk_size,
         max_bytes: options.max_bytes,
         total: 0,
         needs_bound,

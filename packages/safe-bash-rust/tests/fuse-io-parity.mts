@@ -1,10 +1,53 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { FsError } from "../../safe-fs/src/contracts/errors.js";
 import { createMemoryFuseFileSystem } from "../../safe-fs/src/fs/memory/index.js";
 import { createDeviceFuseFileSystem } from "../../safe-fs/src/fs/devices/fuse.js";
 import { readFuseFile, readFuseFileStream, openFuseFile, writeFuseFile } from "../../safe-fs/src/fs/fuse-runtime.js";
 const bytes = (value: string) => new TextEncoder().encode(value);
+
+test("acquired transfer hints bound default reads without overriding stream controls", async () => {
+  const raw = createMemoryFuseFileSystem();
+  const input = new Uint8Array(4 * 1024 * 1024 + 1).fill(7);
+  await writeFuseFile(raw, "/file", input);
+  try {
+    for (const [hint, seekable, type, expected] of [
+      [undefined, true, "file", 65536], [4096n, true, "file", 65536], [0n, true, "file", 65536],
+      [4194304n, true, "file", 4194304], [2n ** 64n - 1n, true, "file", 8388608],
+      [4194304n, false, "file", 65536], [4194304n, true, "character", 65536],
+    ] as const) {
+      for (const collecting of [false, true]) {
+        const reads: number[] = [];
+        let releases = 0, forgets = 0;
+        const fs = { ...raw,
+          async readAll() { throw new FsError("ENOTSUP"); },
+          async readChild() { throw new FsError("ENOTSUP"); },
+          async openReadRange() { throw new FsError("ENOTSUP"); },
+          async openSnapshot() { throw new FsError("ENOTSUP"); },
+          async getattr(...args: Parameters<typeof raw.getattr>) {
+            const stat = await raw.getattr(...args);
+            if (args[1] === undefined) return stat;
+            delete stat.preferredIoBlockSize;
+            return { ...stat, type, ...(hint === undefined ? {} : { preferredIoBlockSize: hint }) };
+          },
+          async fileInfo() { return { seekable, appendPosition: false, wholeFile: true }; },
+          async read(...args: Parameters<typeof raw.read>) { reads.push(args[3]); return raw.read(...args); },
+          async release(...args: Parameters<typeof raw.release>) { releases++; return raw.release(...args); },
+          async forget(...args: Parameters<typeof raw.forget>) { forgets++; return raw.forget(...args); },
+        };
+        const options = { maxBytes: 16 * 1024 * 1024 };
+        const output = collecting ? await readFuseFile(fs, "/file", options)
+          : Buffer.concat(await Array.fromAsync(readFuseFileStream(fs, "/file", options)));
+        assert.deepEqual(new Uint8Array(output), input);
+        assert.equal(reads[0], expected);
+        assert.equal(reads.length, Math.ceil(input.length / expected) + 1);
+        assert.equal(releases, 1);
+        assert.equal(forgets, 1);
+      }
+    }
+  } finally { await raw.destroy(); }
+});
 for (const row of readFileSync(new URL("./fixtures/fuse-io.tsv", import.meta.url), "utf8").trim().split("\n")) test(`shared runtime IO: ${row}`, async () => {
   const [kind, operation, start, end, cap, outcome, hex] = row.split("\t");
   const raw = createMemoryFuseFileSystem(), fs = createDeviceFuseFileSystem(raw);

@@ -272,7 +272,7 @@ fn preserve_identity_keeps_open_snapshot_streams_unchanged() {
         &fs,
         b"/file",
         &FuseReadOptions {
-            chunk_size: 2,
+            chunk_size: Some(2),
             ..Default::default()
         },
     ))

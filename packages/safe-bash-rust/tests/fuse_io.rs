@@ -58,7 +58,7 @@ fn stream_reads_retained_inode_incrementally_after_replacement() {
         &fs,
         b"/file",
         &FuseReadOptions {
-            chunk_size: 3,
+            chunk_size: Some(3),
             ..Default::default()
         },
     ))
@@ -101,7 +101,7 @@ fn bounded_stream_keeps_the_open_size_and_any_shorter_range() {
             b"/input",
             &FuseReadOptions {
                 end_exclusive: end,
-                chunk_size: 1,
+                chunk_size: Some(1),
                 ..Default::default()
             },
         ))
@@ -124,7 +124,7 @@ fn bounded_stream_keeps_the_open_size_and_any_shorter_range() {
         &fs,
         b"/dev/zero",
         &FuseReadOptions {
-            chunk_size: 2,
+            chunk_size: Some(2),
             ..Default::default()
         },
     ))
@@ -235,7 +235,7 @@ fn bounded_collection_and_device_streams_preserve_existing_semantics() {
             &FuseReadOptions {
                 start: 1,
                 end_exclusive: Some(4),
-                chunk_size: 2,
+                chunk_size: Some(2),
                 ..Default::default()
             }
         ))
@@ -258,7 +258,7 @@ fn bounded_collection_and_device_streams_preserve_existing_semantics() {
         &fs,
         b"/dev/zero",
         &FuseReadOptions {
-            chunk_size: 3,
+            chunk_size: Some(3),
             ..Default::default()
         },
     ))
@@ -290,7 +290,7 @@ fn cancellation_and_early_drop_retire_stream_acquisitions() {
             },
             ..Default::default()
         },
-        chunk_size: 2,
+        chunk_size: Some(2),
         ..Default::default()
     };
     let mut stream = fuse_async::block_on(read_fuse_file_stream(&fs, b"/file", &options)).unwrap();
@@ -367,6 +367,7 @@ struct IoFs {
     read_error: bool,
     file_mode: Option<u32>,
     reported_size: Option<u64>,
+    transfer_hint: Option<u64>,
     oversized: bool,
     fail_release: bool,
     cancel_after_open: Option<CancellationToken>,
@@ -395,6 +396,7 @@ impl IoFs {
             read_error: false,
             file_mode: None,
             reported_size: None,
+            transfer_hint: None,
             oversized: false,
             fail_release: false,
             cancel_after_open: None,
@@ -451,6 +453,9 @@ impl FuseFileSystem for IoFs {
             return Err("EIO: admission failed".into());
         }
         let mut stat = self.inner.getattr(ino, fh, options)?;
+        if fh.is_some() {
+            stat.metadata.preferred_io_block_size = self.transfer_hint;
+        }
         if let Some(size) = self.reported_size {
             stat.metadata.size = size;
         }
@@ -618,6 +623,100 @@ impl FuseFileSystem for IoFs {
 }
 
 #[test]
+fn acquired_transfer_hints_bound_default_reads_without_overriding_stream_controls() {
+    let storage = MemoryVfs::new();
+    let bytes = vec![7; 4 * 1024 * 1024 + 1];
+    run_fuse_future(write_fuse_file(&storage.fuse(), b"/file", &bytes, &Default::default())).unwrap();
+    for (hint, seekable, mode, expected) in [
+        (None, true, 0o100644, 65536),
+        (Some(4096), true, 0o100644, 65536),
+        (Some(0), true, 0o100644, 65536),
+        (Some(4 * 1024 * 1024), true, 0o100644, 4 * 1024 * 1024),
+        (Some(u64::MAX), true, 0o100644, 8 * 1024 * 1024),
+        (Some(4 * 1024 * 1024), false, 0o100644, 65536),
+        (Some(4 * 1024 * 1024), true, 0o020666, 65536),
+    ] {
+        for collecting in [false, true] {
+            let mut fs = IoFs::new(&storage, true);
+            fs.transfer_hint = hint;
+            fs.info.seekable = seekable;
+            fs.file_mode = Some(mode);
+            let options = FuseReadOptions { max_bytes: Some(16 * 1024 * 1024), ..Default::default() };
+            let output = if collecting {
+                run_fuse_future(read_fuse_file(&fs, b"/file", &options)).unwrap()
+            } else {
+                run_fuse_future(read_fuse_file_stream(&fs, b"/file", &options)).unwrap()
+                    .collect::<Result<Vec<_>, _>>().unwrap().concat()
+            };
+            assert_eq!(output, bytes);
+            let reads = fs.read_offsets.lock().unwrap();
+            assert_eq!(reads[0], (0, expected), "hint {hint:?}, seekable {seekable}, mode {mode:o}, collecting {collecting}");
+            assert_eq!(reads.len(), bytes.len().div_ceil(expected) + 1);
+            assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
+            assert_eq!(fs.forgets.load(std::sync::atomic::Ordering::Relaxed), 1);
+        }
+    }
+}
+
+#[test]
+fn hinted_reads_preserve_explicit_sizes_ranges_limits_and_cancellation() {
+    let storage = MemoryVfs::new();
+    let bytes = vec![7; 65537];
+    run_fuse_future(write_fuse_file(&storage.fuse(), b"/file", &bytes, &Default::default())).unwrap();
+    for chunk_size in [Some(0), Some(2), Some(65536), None] {
+        let mut fs = IoFs::new(&storage, true);
+        fs.transfer_hint = Some(4 * 1024 * 1024);
+        fs.info.seekable = true;
+        let cancel = CancellationToken::new();
+        let options = FuseReadOptions {
+            resolution: ResolveFusePathOptions {
+                operation: FuseOptions { cancel: Some(&cancel), ..Default::default() },
+                ..Default::default()
+            },
+            chunk_size,
+            ..Default::default()
+        };
+        let result = run_fuse_future(read_fuse_file_stream(&fs, b"/file", &options));
+        if chunk_size == Some(0) {
+            assert!(result.err().unwrap().starts_with("EINVAL:"));
+            assert_eq!(fs.opens.load(std::sync::atomic::Ordering::Relaxed), 0);
+            assert!(fs.read_offsets.lock().unwrap().is_empty());
+            continue;
+        }
+        let mut stream = result.unwrap();
+        let expected = chunk_size.unwrap_or(4 * 1024 * 1024);
+        assert_eq!(stream.next().unwrap().unwrap().len(), expected.min(bytes.len()));
+        assert_eq!(*fs.read_offsets.lock().unwrap(), [(0, expected)]);
+        cancel.cancel();
+        assert!(stream.next().unwrap().unwrap_err().starts_with("ECANCELED:"));
+        assert!(stream.next().is_none());
+        assert_eq!(fs.read_offsets.lock().unwrap().len(), 1);
+        assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
+        assert_eq!(fs.forgets.load(std::sync::atomic::Ordering::Relaxed), 1);
+    }
+    let mut fs = IoFs::new(&storage, true);
+    fs.transfer_hint = Some(4 * 1024 * 1024);
+    fs.info.seekable = true;
+    let output = run_fuse_future(read_fuse_file(&fs, b"/file", &FuseReadOptions {
+        max_bytes: Some(bytes.len()), ..Default::default()
+    })).unwrap();
+    assert_eq!(output, bytes);
+    assert_eq!(*fs.read_offsets.lock().unwrap(), [(0, bytes.len() + 1), (bytes.len() as u64, 1)]);
+    fs.read_offsets.lock().unwrap().clear();
+    assert!(run_fuse_future(read_fuse_file(&fs, b"/file", &FuseReadOptions {
+        max_bytes: Some(bytes.len() - 1), ..Default::default()
+    })).unwrap_err().starts_with("EFBIG:"));
+    assert!(fs.read_offsets.lock().unwrap().is_empty());
+    let output = run_fuse_future(read_fuse_file_stream(&fs, b"/file", &FuseReadOptions {
+        start: 1, end_exclusive: Some(4), max_bytes: Some(3), ..Default::default()
+    })).unwrap().collect::<Result<Vec<_>, _>>().unwrap().concat();
+    assert_eq!(output, bytes[1..4]);
+    assert_eq!(*fs.read_offsets.lock().unwrap(), [(1, 3)]);
+    assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 3);
+    assert_eq!(fs.forgets.load(std::sync::atomic::Ordering::Relaxed), 3);
+}
+
+#[test]
 fn sequential_whole_file_capability_allows_finite_prefix_reads_without_seeking_or_cap_bypass() {
     let storage = MemoryVfs::new();
     run_fuse_future(write_fuse_file(
@@ -652,7 +751,7 @@ fn sequential_whole_file_capability_allows_finite_prefix_reads_without_seeking_o
         &FuseReadOptions {
             start: 3,
             end_exclusive: Some(5),
-            chunk_size: 2,
+            chunk_size: Some(2),
             ..Default::default()
         },
     ))
@@ -772,7 +871,7 @@ fn shared_stream_and_collection_fixtures() {
             start: start.parse().unwrap(),
             end_exclusive: (*end != "-").then(|| end.parse().unwrap()),
             max_bytes: (*cap != "-").then(|| cap.parse().unwrap()),
-            chunk_size: 2,
+            chunk_size: Some(2),
             ..Default::default()
         };
         let result = if *operation == "collect" {
@@ -1176,7 +1275,7 @@ fn snapshot_streams_keep_overwritten_bytes_and_eof_through_mount_and_overlay() {
             fs.as_ref(),
             b"/file",
             &FuseReadOptions {
-                chunk_size: 2,
+                chunk_size: Some(2),
                 ..Default::default()
             },
         ))
@@ -1312,7 +1411,7 @@ fn read_range_handles_keep_absolute_offsets_full_metadata_and_wrapper_cleanup() 
             &FuseReadOptions {
                 start: 2,
                 end_exclusive: Some(5),
-                chunk_size: 2,
+                chunk_size: Some(2),
                 ..Default::default()
             },
         ))
@@ -1470,7 +1569,7 @@ fn sequential_range_prefix_stops_at_eof_empty_ranges_and_output_limits() {
             &FuseReadOptions {
                 start,
                 end_exclusive: end,
-                chunk_size: 2,
+                chunk_size: Some(2),
                 ..Default::default()
             },
         ))
@@ -1498,7 +1597,7 @@ fn sequential_range_prefix_stops_at_eof_empty_ranges_and_output_limits() {
             &FuseReadOptions {
                 start: 3,
                 end_exclusive: Some(6),
-                chunk_size: 2,
+                chunk_size: Some(2),
                 max_bytes: Some(maximum),
                 ..Default::default()
             },

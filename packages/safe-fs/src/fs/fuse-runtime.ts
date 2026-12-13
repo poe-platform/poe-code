@@ -1012,12 +1012,15 @@ async function* directoryEntries(fs: FuseFileSystem, path: FusePath, options: Re
     failed = true;
     throw error;
   } finally {
+    const abortedBeforeCleanup = signal?.aborted;
     await finishCleanup(async () => {
       let releaseFailed = false;
       try { if (dh !== undefined) await fs.releasedir(resolved!.ino, dh); }
       catch (error) { releaseFailed = true; throw error; }
       finally { if (resolved) await finishCleanup(resolved.forget, releaseFailed); }
     }, failed);
+    // Preserve completed iteration, but surface cancellation that starts during cleanup.
+    if (!failed && !abortedBeforeCleanup) signal?.throwIfAborted();
   }
 }
 

@@ -188,6 +188,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await append(masters, `${paragraphOpen ? "</text:p>" : ""}<text:p text:style-name="${name}">`);
         paragraphOpen = true;
       } else if ("text" in part) {
+        // The paragraph container already represents this retained terminator.
+        if (part.paragraphEnd) continue;
         const name = await style("text", `<style:text-properties fo:font-weight="${part.bold ? "bold" : "normal"}" fo:font-style="${part.italic ? "italic" : "normal"}"${part.color ? ` fo:color="#${part.color}"` : ""}` +
           (part.size ? ` fo:font-size="${part.size}pt"` : "") +
           (part.fontFamily ? ` fo:font-family="${escape(part.sourceFontFamily ?? (part.fontFamily === "Courier" ? "Liberation Mono" : part.fontFamily === "Times-Roman" ? "Liberation Serif" : part.fontFamily === "Helvetica" ? "Liberation Sans" : part.fontFamily))}"` : "") +

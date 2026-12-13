@@ -74,7 +74,7 @@ export interface DocxStories<Image = Uint8Array> {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-export type DocxStoryPart<Image> = {direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; numberFormat?: "ROMAN" | "roman" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[] } | {image: Image; width: number; height: number};
+export type DocxStoryPart<Image> = {direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; paragraphEnd?: true} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; numberFormat?: "ROMAN" | "roman" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[] } | {image: Image; width: number; height: number};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 // Collection bounds must also admit text that DOCX/RTF can preserve but our PDF
@@ -129,7 +129,7 @@ export class DocxStoryContent<Image = never> {
     if (!text) return;
     this.bounds.add(text, style);
     const last = this.parts.at(-1);
-    if (last && "text" in last && last.combineBrackets === style.combineBrackets && last.combine === style.combine && last.rotation === style.rotation && last.fontFamilyCs === style.fontFamilyCs && last.sizeCs === style.sizeCs && last.boldCs === style.boldCs && last.italicCs === style.italicCs && last.turkishCase === style.turkishCase && last.caps === style.caps && last.smallCaps === style.smallCaps && sameRunBorder(last.border, style.border) && last.emphasis === style.emphasis && last.emboss === style.emboss && last.imprint === style.imprint && last.shadow === style.shadow && last.outline === style.outline && last.horizontalScale === style.horizontalScale && last.characterSpacing === style.characterSpacing && last.position === style.position && last.escapementSize === style.escapementSize && last.spaceExpansion === style.spaceExpansion && last.layoutSize === style.layoutSize && last.size === style.size && last.baselineRise === style.baselineRise && last.autoKerning === style.autoKerning && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.underlineColor === style.underlineColor && last.strike === style.strike && last.color === style.color && last.highlight === style.highlight && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
+    if (last && "text" in last && !last.paragraphEnd && last.combineBrackets === style.combineBrackets && last.combine === style.combine && last.rotation === style.rotation && last.fontFamilyCs === style.fontFamilyCs && last.sizeCs === style.sizeCs && last.boldCs === style.boldCs && last.italicCs === style.italicCs && last.turkishCase === style.turkishCase && last.caps === style.caps && last.smallCaps === style.smallCaps && sameRunBorder(last.border, style.border) && last.emphasis === style.emphasis && last.emboss === style.emboss && last.imprint === style.imprint && last.shadow === style.shadow && last.outline === style.outline && last.horizontalScale === style.horizontalScale && last.characterSpacing === style.characterSpacing && last.position === style.position && last.escapementSize === style.escapementSize && last.spaceExpansion === style.spaceExpansion && last.layoutSize === style.layoutSize && last.size === style.size && last.baselineRise === style.baselineRise && last.autoKerning === style.autoKerning && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.underlineColor === style.underlineColor && last.strike === style.strike && last.color === style.color && last.highlight === style.highlight && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
     else this.parts.push({text, ...style});
   }
   simple(instruction: string, style: DocxStoryStyle = {}): void {
@@ -170,7 +170,8 @@ export class DocxStoryContent<Image = never> {
   }
   endLine(): void {
     if (this.field) throw new Error("Unterminated DOCX header/footer field");
-    this.add("\n");
+    this.bounds.add("\n");
+    this.parts.push({text: "\n", paragraphEnd: true});
   }
   finish(): void {
     if (this.field) throw new Error("Unterminated DOCX header/footer field");

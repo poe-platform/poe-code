@@ -147,7 +147,7 @@ jobs:
                 writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
                 if (manifest.name !== 'poe-code' || manifest.version !== context.nextRelease.version) throw new Error('Packed root package identity differs from the selected release.');
                 const filename = execFileSync('npm', ['pack', './out/root-publication', '--pack-destination', 'out', '--silent', '--ignore-scripts'], { encoding: 'utf8', env }).trim();
-                packedTarball = 'out/' + filename;
+                packedTarball = './out/' + filename;
                 packed = { version: manifest.version, integrity: 'sha512-' + createHash('sha512').update(readFileSync(packedTarball)).digest('base64') };
                 execFileSync('npm', ['run', 'smoke', '--', '--tarball', packedTarball], { env, stdio: 'inherit' });
               }

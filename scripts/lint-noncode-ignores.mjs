@@ -77,7 +77,6 @@ export const nonCodeDirectoryIgnores = [
   "packages/safe-bash-command-wkhtmltopdf/fixtures/**",
   "packages/safe-bash/docs/integration/**",
   "packages/safe-bash/docs/plans/**",
-  "packages/safe-bash/src/commands/which/design-evidence/**",
   "packages/safe-bash/tests/fixtures/**",
   "packages/safe-bash/tests/integration/pyodide-runtime/fixtures/**",
   "packages/safe-bash/tests/plugins/fixtures/**",

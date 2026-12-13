@@ -1,0 +1,12 @@
+mod magick_clahe;
+mod magick_clut;
+mod magick_combine;
+mod magick_contrast_stretch;
+mod magick_equalize;
+mod magick_gamma;
+mod magick_gray;
+mod magick_luminance;
+mod magick_modulate;
+mod magick_remap;
+mod magick_separate;
+mod magick_unique_colors;

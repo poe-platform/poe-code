@@ -23,3 +23,12 @@ The codec accepts bytes only, with no filesystem or container dependency. File a
 For existing in-memory APIs, `createByteCodec({ direction: "decode", format: "zlib" })` exposes a synchronous `push(bytes, final)` iterator. Drain each iterator before pushing again and call `close()` in `finally`; stopping an iterator early closes its codec. Explicitly closing a suspended codec makes its next iterator step fail as closed, without resuming backend work or reporting successful completion. Formats are `raw`, `zlib`, and `gzip`. The explicit decode-only `zlib-or-gzip` selection preserves legacy readers that accept either wrapper, including a zlib member following gzip. Gzip supports concatenated members and terminal zero padding. `consumed` reports bytes consumed from the last push. `ByteCodecError.code` distinguishes invalid data from truncation so format owners can preserve recovery policies.
 
 `transformBytes(bytes, options)` collects the result for explicit in-memory convenience operations. It is not a streaming file API and does not establish bounded memory for an image, PDF or document workflow. Those workflows must supply incremental input/output and keep any seek-dependent state in caller-authorized storage.
+
+Both byte APIs accept `memoryBudget: { reserve(bytes): () => void }`. Reservations
+precede decoder construction and output allocation; the callback may throw to deny
+admission. Decoder reservations last until close. Streaming output is charged until
+the iterator advances or returns; callers retaining chunks must account for them.
+`transformBytes` additionally charges retained chunks and the combined result until
+ownership transfers to its caller. Releases run on success and failure. Charges
+exclude caller-owned input, encoder backend storage, shared Wasm scratch space and
+runtime overhead; this is cooperative admission, not an RSS limit.

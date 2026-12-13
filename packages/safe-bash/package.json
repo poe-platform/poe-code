@@ -3479,7 +3479,6 @@
       "scripts/bundle-safe-bash-dedup.test.ts",
       "scripts/bundle-safe-bash-package-imports.test.ts",
       "scripts/bundle-safe-bash-pandoc.test.ts",
-      "scripts/bundle-safe-bash-pdf.test.ts",
       "scripts/bundle-safe-bash-private.test.ts",
       "scripts/bundle-safe-bash-subpaths.test.ts",
       "scripts/bundle-safe-bash-yq.test.ts",

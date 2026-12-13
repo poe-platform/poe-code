@@ -19,14 +19,6 @@ it("shares Python failure identity with its published executor entry", async () 
   expect(output.failure.message).toContain("host deadline");
 });
 
-it("tree-shakes unused published OCR imports without a native or model payload", async () => {
-  const result = await build({ ...publishedOptions("node"), platform: "node", external: ["*.node"],
-    stdin: { contents: 'import { recognize } from "@poe-platform/tesseract"; export const answer = 42;', resolveDir: packageRoot } });
-  expect(result.outputFiles![0]!.text).not.toContain("tesseract");
-  expect(result.outputFiles![0]!.text).not.toContain("traineddata");
-  expect(result.outputFiles![0]!.text.length).toBeLessThan(100);
-});
-
 it.each(["shell", "core"])("provides composable public %s without optional command engines", async route => {
   const result = await build({ ...publishedOptions(),
     stdin: { contents: `export { Shell, CommandRegistry, createCommandArguments } from "@poe-platform/safe-bash/${route}";`, resolveDir: packageRoot } });

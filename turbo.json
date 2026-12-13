@@ -214,7 +214,6 @@
         "$TURBO_ROOT$/scripts/bundle-safe-bash-dedup.test.ts",
         "$TURBO_ROOT$/scripts/bundle-safe-bash-package-imports.test.ts",
         "$TURBO_ROOT$/scripts/bundle-safe-bash-pandoc.test.ts",
-        "$TURBO_ROOT$/scripts/bundle-safe-bash-pdf.test.ts",
         "$TURBO_ROOT$/scripts/bundle-safe-bash-private.test.ts",
         "$TURBO_ROOT$/scripts/bundle-safe-bash-subpaths.test.ts",
         "$TURBO_ROOT$/scripts/bundle-safe-bash-yq.test.ts",

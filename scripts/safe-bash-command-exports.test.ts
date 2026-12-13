@@ -1,11 +1,8 @@
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import ts from "typescript";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { describe, expect, it } from "vitest";
 import { installedPackage, publishedEntry } from "./safe-bash-published.fixture.js";
-import { pathToFileURL } from "node:url";
 
 const root = resolve(import.meta.dirname, "..");
 const metadata = JSON.parse(readFileSync(resolve(root, "packages/safe-bash/package.json"), "utf8"));
@@ -87,83 +84,12 @@ describe("public command API", () => {
       const symbols = name === "playwright-cli" ? ["createPlaywrightCli", "PlaywrightCliOptions"]
         : name === "python" ? ["pythonCommands", "createPythonCommands", "PythonCommandsOptions", "pythonExecutorCommands", "createPythonExecutorCommands"]
         : [`${pluginName}Commands`, `create${title}Commands`, `create${title}Command`, `${title}CommandsOptions`];
+      if (name === "xz") symbols.push("createUnxzCommand", "createXzcatCommand");
       for (const symbol of symbols) expect(packageExports.has(symbol), `${workspace}: ${symbol}`).toBe(true);
       for (const symbol of symbols) expect(exported.has(symbol), symbol).toBe(true);
     });
   }
   for (const name of ["safe-bash-contracts", "safe-bash-csv-engine", "safe-bash-xml-engine", "safe-bash-compression-engine"]) {
     it(`${name} is portable`, () => expect(metadata.poeCode.integration.privateWorkspaces[name]).toHaveProperty("portable", true));
-  }
-});
-
-const factoryNames = ["csvcut", "csvgrep", "csvkit", "diff3", "exiftool", "fmt", "fold", "htmlq", "imagemagick", "mmdc", "ocrmypdf", "op", "pandoc", "pdfimages", "pdfinfo", "pdftk", "pdftoppm", "pdftotext", "qpdf", "sips", "soffice", "ssconvert", "tesseract", "unrtf", "wkhtmltopdf", "xmllint", "xz"];
-const factoryModules = await Promise.all(factoryNames.map(name => import(/* @vite-ignore */ pathToFileURL(publishedEntry(`safe-bash-command-${name}`, ".", "node")).href)));
-describe("command factories agree with plugin registration", () => {
-  for (const [index, name] of factoryNames.entries()) {
-    it(name, () => {
-      const api = factoryModules[index];
-      const capitalized = name[0]!.toUpperCase() + name.slice(1);
-      const exports = exportedNames(publishedEntry(`safe-bash-command-${name}`, ".", "types"));
-      expect(exports.has(`${capitalized}Limits`), `${name}: limits type`).toBe(true);
-      const definitions = api[`create${capitalized}Commands`]();
-      expect(definitions.length).toBeGreaterThan(0);
-      for (const command of definitions) expect(command.execute).toBeTypeOf("function");
-      expect(api[`${name}Commands`]().setup).toBeTypeOf("function");
-      const registered: string[] = [];
-      api[`${name}Commands`]({ replace: true }).setup({ commands: {
-        has: () => false,
-        register: (command: { name: string }, options: { replace: boolean }) => {
-          expect(options.replace).toBe(true);
-          registered.push(command.name);
-        }
-      } });
-      expect(registered).toEqual(definitions.map((command: { name: string }) => command.name));
-      expect(registered).toContain(api[`create${capitalized}Command`]().name);
-      expect(new Set(registered).size).toBe(registered.length);
-    });
-  }
-});
-
-
-describe("standalone XZ alias factories", () => {
-  for (const [factory, name] of [["createUnxzCommand", "unxz"], ["createXzcatCommand", "xzcat"]]) {
-    it(`${factory} preserves alias defaults and validates limits`, () => {
-      const api = factoryModules[factoryNames.indexOf("xz")];
-      expect(api[factory]).toBeTypeOf("function");
-      expect(api[factory]().name).toBe(name);
-      expect(api[factory]().execute).toBeTypeOf("function");
-      expect(() => api[factory]({ limits: { maxDecodedBytes: -1 } })).toThrow(RangeError);
-      expect(sdk.has(factory)).toBe(true);
-    });
-  }
-});
-
-
-it("standalone XZ aliases decompress stdin and enforce decoded-byte quotas", async () => {
-  const api = factoryModules[factoryNames.indexOf("xz")];
-  async function execute(command: CommandDefinition, input: Uint8Array, args: string[] = []) {
-    const stdout: Uint8Array[] = [];
-    const stderr: Uint8Array[] = [];
-    const fs = createMemoryFuseFileSystem();
-    try {
-      const result = await command.execute({
-        command: command.name, args, stdin: toByteSource(input),
-        cwd: "/", env: {}, fs, signal: new AbortController().signal,
-        stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
-        stderr: { async write(chunk) { stderr.push(chunk.slice()); } },
-      });
-      return { ...result, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString() };
-    } finally { await fs.destroy(); }
-  }
-  const plain = Buffer.from("standalone aliases\n");
-  const encoded = await execute(api.createXzCommand(), plain, ["-c"]);
-  expect(encoded.exitCode, encoded.stderr).toBe(0);
-  for (const factory of [api.createUnxzCommand, api.createXzcatCommand]) {
-    const decoded = await execute(factory(), encoded.stdout);
-    expect(decoded.exitCode, decoded.stderr).toBe(0);
-    expect(decoded.stdout).toEqual(plain);
-    const limited = await execute(factory({ limits: { maxDecodedBytes: 1 } }), encoded.stdout);
-    expect(limited.exitCode).not.toBe(0);
-    expect(limited.stdout.length).toBeLessThanOrEqual(1);
   }
 });

@@ -513,11 +513,8 @@ function computePdfBlendRgb(
   csR: number,
   csG: number,
   csB: number,
-  mode?: string
+  mode: string
 ): [number, number, number] {
-  if (!mode || mode === "Normal" || mode === "Compatible") {
-    return [csR, csG, csB];
-  }
   if (mode === "Hue") {
     const [sr, sg, sb] = pdfSetSat(csR, csG, csB, pdfSat(cbR, cbG, cbB));
     return pdfSetLum(sr, sg, sb, pdfLum(cbR, cbG, cbB));
@@ -567,7 +564,17 @@ function blendPixel(
   const cbR = rgba[idx]! / 255;
   const cbG = rgba[idx + 1]! / 255;
   const cbB = rgba[idx + 2]! / 255;
-  const [bR, bG, bB] = computePdfBlendRgb(cbR, cbG, cbB, csR, csG, csB, blendMode);
+  // Opaque destinations keep unit output alpha; retain the general path for NaN.
+  if (dstA === 1 && Number.isFinite(a) && (!blendMode || blendMode === "Normal" || blendMode === "Compatible")) {
+    rgba[idx] = Math.round((csR * a + cbR * (1 - a)) * 255);
+    rgba[idx + 1] = Math.round((csG * a + cbG * (1 - a)) * 255);
+    rgba[idx + 2] = Math.round((csB * a + cbB * (1 - a)) * 255);
+    return;
+  }
+  let bR = csR, bG = csG, bB = csB;
+  if (blendMode && blendMode !== "Normal" && blendMode !== "Compatible") {
+    [bR, bG, bB] = computePdfBlendRgb(cbR, cbG, cbB, csR, csG, csB, blendMode);
+  }
   const effR = (1 - dstA) * csR + dstA * bR;
   const effG = (1 - dstA) * csG + dstA * bG;
   const effB = (1 - dstA) * csB + dstA * bB;

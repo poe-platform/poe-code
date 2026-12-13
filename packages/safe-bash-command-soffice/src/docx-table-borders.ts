@@ -85,7 +85,7 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
       } else {
         const component = border.width / 3;
         const inset = (side: OdpCellBorders["left"], outside: boolean) => side?.style === "double"
-          ? side.width * (edge === "insideH" && outside ? 7 : 1) / 6 : -(side?.width ?? 0) / 2;
+          ? side.width * (edge === "insideH" && outside ? 7 : 1) / 6 : (side?.width ?? 0) / 2 * (edge === "insideH" && outside ? 1 : -1);
         for (const band of [0, 1]) {
           const ordinate = y - component * (0.5 + band * 2);
           const outer = edge === "top" && band === 0 || edge === "bottom" && band === 1;
@@ -117,11 +117,14 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
         const adjacent = column + (side === -1 ? -1 : 0);
         // Each band meets the horizontal edge on its own side of a shared boundary.
         const asymmetric = edge === "insideV" && upper[adjacent]?.style !== "double";
-        const start = above?.style === "double" ? above.width * (outer ? 0 : first && edge === "insideV" ? asymmetric ? 3 : 5 : 2) / 3 : column === 0 || column === columns ? 0 : above?.width ?? 0;
+        // Only the band facing a double horizontal needs its gap. Its companion
+        // continues through the junction when the resolved vertical is unchanged.
+        const continuousBand = continuing && (above?.style !== "double" || asymmetric);
+        const start = continuousBand ? 0 : above?.style === "double" ? above.width * (outer ? 0 : first && edge === "insideV" ? asymmetric ? 3 : 5 : 2) / 3 : column === 0 || column === columns ? 0 : above?.width ?? 0;
         const end = below?.style === "double" ? edge === "insideV" && lower[adjacent]?.style !== "double"
           ? lower[adjacent] ? lower[adjacent]!.width - below.width : 0
           : below.width * (outer ? 1 : edge === "insideV" ? -2 / 3 : 1 / 3) : column === 0 || column === columns ? below?.width ?? 0 : 0;
-        if (!first && !outer && above?.style === "double")
+        if (!first && !outer && !continuousBand && above?.style === "double")
           yield line(edge, x, top - above.width / 3, x, top, 0, border)!;
         const y1 = last ? bottom - end : bottom, y2 = top - start;
         if (y2 > y1) yield line(edge, x, y1, x, y2, 0, border)!;

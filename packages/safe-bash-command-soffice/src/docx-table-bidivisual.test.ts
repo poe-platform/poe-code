@@ -83,13 +83,21 @@ for (const route of ["command", "file", "async", "sync"] as const) {
       assert.equal(after.length, 8);
       after.forEach((rect, index) => {near(rect.x - before[index]!.x, offsets[index]!); near(rect.width, before[index]!.width); near(rect.height, before[index]!.height);});
       const fills = actual.paths.filter(path => path.fillColor), borders = actual.paths.filter(path => path.strokeColor);
+      const controlBorders = control.paths.filter(path => path.strokeColor);
+      const reflection = Math.min(...before.map(rect => rect.x)) + Math.max(...before.map(rect => rect.x + rect.width));
       assert.equal(borders.length, 19);
       after.forEach((rect, index) => {
         const border = borders.find(path => JSON.stringify(path.strokeColor) === JSON.stringify(fills[index]!.fillColor) &&
           path.segments.some(segment => "y" in segment && Math.abs(segment.y - rect.y - rect.height + 0.5) < 0.002));
         assert.ok(border, "cell border keeps its color and row");
         const xs = border.segments.flatMap(segment => "x" in segment ? [segment.x] : []);
-        near(Math.min(...xs), rect.x - 0.5); near(Math.max(...xs), rect.x + rect.width + 0.5);
+        const original = controlBorders.find(path => JSON.stringify(path.strokeColor) === JSON.stringify(fills[index]!.fillColor) &&
+          path.segments.some(segment => "y" in segment && Math.abs(segment.y - rect.y - rect.height + 0.5) < 0.002));
+        assert.ok(original, "control has the same colored row border");
+        const originalXs = original.segments.flatMap(segment => "x" in segment ? [segment.x] : []);
+        // Mirroring preserves the resolved joins, including interior-row corner insets.
+        near(Math.min(...xs), reflection - Math.max(...originalXs));
+        near(Math.max(...xs), reflection - Math.min(...originalXs));
       });
     }
   });

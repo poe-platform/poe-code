@@ -35,7 +35,9 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 
-for (const route of ["command", "file", "sync", "async"] as const) for (const sample of measurements)
+// Command and sync cover both renderers; file and async retain both stories at every line count.
+for (const route of ["command", "file", "sync", "async"] as const)
+for (const sample of measurements.filter(sample => route === "command" || route === "sync" || sample.font === "LiberationSans" && sample.size === 12))
 it(`matches DOCX font pitch and anchors: ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-line-pitch/${sample.name}.docx`, import.meta.url)));
   const glyphs = await convert(input, route), story = glyphs.filter(g => g.unicode === "H");

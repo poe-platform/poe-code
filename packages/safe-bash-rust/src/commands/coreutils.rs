@@ -17095,6 +17095,8 @@ fn cmd_unexpand(
                 } else if active {
                     column = if b == 8 {
                         column.saturating_sub(1)
+                    } else if b == 0 {
+                        column
                     } else {
                         column.saturating_add(1)
                     };

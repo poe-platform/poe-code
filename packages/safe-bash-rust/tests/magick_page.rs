@@ -203,3 +203,92 @@ fn offset_png_roundtrips_signed_offsets_in_all_png_coders() {
         }
     }
 }
+
+#[test]
+fn right_angle_rotations_save_rotated_png_canvas_and_pixels() {
+    let colors = [
+        [255, 0, 0, 255],
+        [0, 255, 0, 255],
+        [0, 0, 255, 255],
+        [255, 255, 0, 255],
+        [0, 255, 255, 255],
+        [255, 0, 255, 255],
+    ];
+    let plain = png::encode(2, 3, colors.as_flattened()).unwrap();
+    // Recorded ImageMagick 7.1.2-32 Q16-HDRI results, ordered by quarter turns.
+    let dimensions = [[2, 3], [3, 2], [2, 3], [3, 2]];
+    let indices = [
+        [0, 1, 2, 3, 4, 5],
+        [4, 2, 0, 5, 3, 1],
+        [5, 4, 3, 2, 1, 0],
+        [1, 3, 5, 0, 2, 4],
+    ];
+    let reset_pages = [[2, 3, 0, 0], [3, 2, 0, 0], [2, 3, 0, 0], [3, 2, 0, 0]];
+    for (input, reset, expected_pages) in [
+        (plain.clone(), "", reset_pages),
+        (
+            tagged(&plain, [6, 5, 2, 1]),
+            "",
+            [[6, 5, 2, 1], [5, 6, 1, 2], [6, 5, 2, 1], [5, 6, 1, 2]],
+        ),
+        (
+            tagged(&plain, [9, 8, 1, 2]),
+            "",
+            [[9, 8, 1, 2], [8, 9, 3, 1], [9, 8, 6, 3], [8, 9, 2, 6]],
+        ),
+        (tagged(&plain, [9, 8, 1, 2]), "+repage", reset_pages),
+    ] {
+        for (angle, turn) in [
+            (0, 0),
+            (90, 1),
+            (180, 2),
+            (270, 3),
+            (-90, 3),
+            (450, 1),
+            (360, 0),
+        ] {
+            let (mut shell, fs) = Shell::with_memory_fs();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.png",
+                &input,
+                &Default::default(),
+            ))
+            .unwrap();
+            let result = shell
+                .exec(&format!(
+                    "magick /input.png {reset} -rotate {angle} /output.png"
+                ))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{result:?}");
+            assert!(result.stdout.is_empty(), "{result:?}");
+            assert!(result.stderr.is_empty(), "{result:?}");
+            assert!(!result.used_typescript_bridge);
+            let output = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/output.png",
+                &Default::default(),
+            ))
+            .unwrap();
+            assert_eq!(
+                page(&output),
+                expected_pages[turn],
+                "{reset} -rotate {angle}"
+            );
+            let raster = png::decode(&output, 4096).unwrap();
+            assert_eq!([raster.width, raster.height], dimensions[turn]);
+            assert_eq!(raster.pixels, indices[turn].map(|i| colors[i]));
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/input.png",
+                    &Default::default(),
+                ))
+                .unwrap(),
+                input
+            );
+            let check = shell.exec("ls -A /").unwrap();
+            assert_eq!(check.stdout, "dev\ninput.png\noutput.png\n");
+        }
+    }
+}

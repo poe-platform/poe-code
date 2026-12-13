@@ -417,6 +417,17 @@ impl Raster {
             self.page.height = height;
             self.page.x = if code == 7 { width as i64 - self.height as i64 - x } else { x };
             self.page.y = if code == 7 { height as i64 - self.width as i64 - y } else { y };
+        } else if matches!(code, 3 | 6 | 8) {
+            if matches!(code, 3 | 8) && self.page.width != 0 {
+                self.page.x = i64::from(self.page.width) - self.width as i64 - self.page.x;
+            }
+            if matches!(code, 3 | 6) && self.page.height != 0 {
+                self.page.y = i64::from(self.page.height) - self.height as i64 - self.page.y;
+            }
+            if code != 3 {
+                std::mem::swap(&mut self.page.width, &mut self.page.height);
+                std::mem::swap(&mut self.page.x, &mut self.page.y);
+            }
         } else if code == 2 {
             let width = if self.page.width == 0 { self.width as i64 } else { self.page.width.into() };
             self.page.x = width - self.width as i64 - self.page.x;

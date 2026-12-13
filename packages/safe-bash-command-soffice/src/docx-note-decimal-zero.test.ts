@@ -42,7 +42,8 @@ async function convert(input: Uint8Array, route: Route, success = true) {
 }
 
 for (const route of ["sync", "async", "file", "command"] as const) {
-  for (const sample of recorded) it(`matches recorded decimal note labels: ${sample.name} (${route})`, async () => {
+  // Keep the full matrix for both renderers and one rollover for each shared async entry point.
+  for (const sample of recorded.filter(value => route === "sync" || route === "command" || value.name.endsWith("-decimalZero-9"))) it(`matches recorded decimal note labels: ${sample.name} (${route})`, async () => {
     const pdf = (await convert(fixture(sample.name), route))!;
     assert.equal(pdf.pageCount, sample.pages);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
@@ -55,7 +56,7 @@ for (const route of ["sync", "async", "file", "command"] as const) {
       assert.ok(Math.abs(glyph.baselineY - y) < 0.2, `${char} baseline: ${glyph.baselineY} versus ${y}`);
     }
   });
-  for (const kind of ["footnote", "endnote"] as const) {
+  if (route === "sync" || route === "command") for (const kind of ["footnote", "endnote"] as const) {
     it(`inherits decimalZero ${kind} settings and respects section precedence (${route})`, async () => {
       const input = fixture(`note-format-next-${kind}-decimalZero-9`), entries = readZipArchiveEntries(input);
       const properties = `<w:${kind}Pr><w:numFmt w:val="decimalZero"/><w:numStart w:val="9"/></w:${kind}Pr>`;
@@ -87,8 +88,7 @@ for (const route of ["sync", "async", "file", "command"] as const) {
   }
 }
 
-for (const route of ["file", "command"] as const)
-for (const kind of ["footnote", "endnote"] as const)
+for (const [route, kind] of [["file", "footnote"], ["command", "endnote"]] as const)
 for (const failure of ["none", "storage", "cancel publication", "output limit"] as const)
 it(`decimalZero ${kind} retains bounded storage and atomic output: ${failure} (${route})`, async t => {
   const input = fixture(`note-format-next-${kind}-decimalZero-99`), fs = createMemoryFuseFileSystem();

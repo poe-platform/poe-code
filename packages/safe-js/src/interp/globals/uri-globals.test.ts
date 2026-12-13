@@ -1,15 +1,22 @@
 import { expect, it } from "vitest";
 import { run } from "../../run.js";
-import { runInNewContext } from "node:vm";
 import { dump } from "../../dump.js";
 import { restore } from "../../restore.js";
 import { Budget } from "../budget.js";
 import { createUriGlobals } from "./uri.js";
 
-const conversions = { encodeURI, encodeURIComponent, decodeURI, decodeURIComponent, escape, unescape };
+// Native conversion and coercion observations recorded with Node.js 26.15.0.
+const conversions = {
+  encodeURI: { examples: ["a%20b/%F0%9F%8D%8B", "%2520%252F%25F0%259F%258D%258B"], space: "a%20b" },
+  encodeURIComponent: { examples: ["a%20b%2F%F0%9F%8D%8B", "%2520%252F%25F0%259F%258D%258B"], space: "a%20b" },
+  decodeURI: { examples: ["a b/🍋", " %2F🍋"], space: "a b" },
+  decodeURIComponent: { examples: ["a b/🍋", " /🍋"], space: "a b" },
+  escape: { examples: ["a%20b/%uD83C%uDF4B", "%2520%252F%25F0%259F%258D%258B"], space: "a%20b" },
+  unescape: { examples: ["a b/🍋", " /\u00f0\u009f\u008d\u008b"], space: "a b" }
+};
 
-it.each(Object.entries(conversions).flatMap(([name, convert]) =>
-  ["a b/🍋", "%20%2F%F0%9F%8D%8B"].map(input => ({ name, input, expected: convert(input) }))))(
+it.each(Object.entries(conversions).flatMap(([name, { examples }]) =>
+  ["a b/🍋", "%20%2F%F0%9F%8D%8B"].map((input, index) => ({ name, input, expected: examples[index] }))))(
   "supports $name on $input", async ({ name, input, expected }) => {
     expect(await run(`return ${name}(${JSON.stringify(input)})`)).toMatchObject({
       ok: true, returnValue: expected
@@ -17,13 +24,13 @@ it.each(Object.entries(conversions).flatMap(([name, convert]) =>
   }
 );
 
-it.each(Object.keys(conversions).flatMap(name => [
-  "undefined", "null", "42", "true", "3n", "Symbol('x')",
-  "({toString(){return 'a b'}})",
-  "({[Symbol.toPrimitive](hint){if(hint!=='string')throw 9;return 'a b'}})"
-].map(input => ({ name, input }))))("matches coercion for $name($input)", async ({ name, input }) => {
+it.each(Object.entries(conversions).flatMap(([name, { space }]) => ([
+  ["undefined", ["undefined"]], ["null", ["null"]], ["42", ["42"]], ["true", ["true"]], ["3n", ["3"]],
+  ["Symbol('x')", ["TypeError", false, true]],
+  ["({toString(){return 'a b'}})", [space]],
+  ["({[Symbol.toPrimitive](hint){if(hint!=='string')throw 9;return 'a b'}})", [space]]
+] as const).map(([input, expected]) => ({ name, input, expected }))))("matches coercion for $name($input)", async ({ name, input, expected }) => {
   const source = `try{return [${name}(${input})]}catch(error){return [error.name,error instanceof URIError,error instanceof TypeError]}`;
-  const expected = runInNewContext(`(()=>{${source}})()`);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });
 
@@ -40,8 +47,8 @@ it.each(Object.keys(conversions))("exposes metadata and rejects construction for
     .toMatchObject({ ok: true, returnValue: [name, 1, true] });
 });
 
-it.each(Object.entries(conversions).flatMap(([name, convert]) => ["pending", "completed"].map(mode => ({ name, convert, mode })) ))(
-  "preserves $name in $mode checkpoints", async ({ name, convert, mode }) => {
+it.each(Object.entries(conversions).flatMap(([name, { space: expected }]) => ["pending", "completed"].map(mode => ({ name, expected, mode })) ))(
+  "preserves $name in $mode checkpoints", async ({ name, expected, mode }) => {
     const source = `const alias=${name};await 0;return [alias===${name},alias("a b")]`;
     const pending = run(source);
     const completed = pending.catch(error => error);
@@ -49,9 +56,9 @@ it.each(Object.entries(conversions).flatMap(([name, convert]) => ["pending", "co
       if (mode === "completed") await completed;
       const snapshot = restore(JSON.parse(await dump(pending)), { source });
       const result = await completed;
-      expect(result).toMatchObject({ ok: true, returnValue: [true, convert("a b")] });
-      expect(await run(source, { snapshot: result.snapshot })).toMatchObject({ ok: true, returnValue: [true, convert("a b")] });
-      expect(await run(source, { snapshot })).toMatchObject({ ok: true, returnValue: [true, convert("a b")] });
+      expect(result).toMatchObject({ ok: true, returnValue: [true, expected] });
+      expect(await run(source, { snapshot: result.snapshot })).toMatchObject({ ok: true, returnValue: [true, expected] });
+      expect(await run(source, { snapshot })).toMatchObject({ ok: true, returnValue: [true, expected] });
     } finally { await completed; }
   }
 );

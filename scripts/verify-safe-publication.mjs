@@ -361,6 +361,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
   let lastFailure;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     let directory;
+    let registryPending = true;
     try {
       signal.throwIfAborted();
       log(`Verifying ${description}, attempt ${attempt}/${maxAttempts}`);
@@ -376,6 +377,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
         verifySource(attestations, identity, source, sourceRef, workflow);
         log(`Downloaded ${name}@${version}: ${bytes} bytes, ${identity.integrity}, source ${source}`);
       }
+      registryPending = false;
       signal.throwIfAborted();
       directory = await files.mkdtemp(path.join(root, "attempt-"));
       const consumer = path.join(directory, "consumer");
@@ -400,9 +402,17 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
       for (const installer of ["npm", "bun"]) {
         log(`Resolving and installing public ${installer} dependencies with an empty cache`);
         if (installer === "npm") {
-          await run("npm", ["install", "--save-exact", ...args.filter(arg => !withTerminalPilot || arg !== "--ignore-scripts"),
-            `--cache=${path.join(directory, "install-cache")}`, ...releases.map(({ name, version }) => `${name}@${version}`)],
-            { cwd: consumer, env, signal, timeout: 120_000 });
+          try {
+            await run("npm", ["install", "--json", "--save-exact", ...args.filter(arg => !withTerminalPilot || arg !== "--ignore-scripts"),
+              `--cache=${path.join(directory, "install-cache")}`, ...releases.map(({ name, version }) => `${name}@${version}`)],
+              { cwd: consumer, env, signal, timeout: 120_000 });
+          } catch (error) {
+            // npm can still reach a stale registry replica after our receipts
+            // propagate. Only missing releases justify another consumer attempt.
+            try { registryPending = ["E404", "ETARGET"].includes(JSON.parse(error.stdout).error?.code); }
+            catch { /* Unstructured failures are not propagation evidence. */ }
+            throw error;
+          }
         } else {
           await files.rm(path.join(consumer, "node_modules"), { recursive: true, force: true });
           await files.rm(path.join(consumer, "package-lock.json"));
@@ -536,6 +546,7 @@ rootFsModule({ adapter: canonical });` : ""}
     } catch (error) {
       lastFailure = String(error.stdout?.trim() || (error.message ?? error)).slice(0, 2_048);
       log(`Attempt ${attempt} failed: ${lastFailure}`);
+      if (!registryPending) break;
     } finally {
       if (directory) await files.rm(directory, { recursive: true, force: true });
     }

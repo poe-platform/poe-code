@@ -1111,7 +1111,7 @@ describe("public safe-package verification", () => {
 
   it.each(["tarball", "integrity"])("pins advertised %s across retries", async field => {
     const context = fixture();
-    context.run.mockRejectedValueOnce(new Error("ETARGET"));
+    context.run.mockRejectedValueOnce(Object.assign(new Error("ETARGET"), { stdout: JSON.stringify({ error: { code: "ETARGET" } }) }));
     context.sleep.mockImplementationOnce(async () => {
       if (field === "tarball") context.metadata[0].dist.tarball += "?different-artifact";
       else context.metadata[0].dist.integrity = `sha512-${Buffer.alloc(64).toString("base64")}`;
@@ -1134,7 +1134,7 @@ describe("public safe-package verification", () => {
 
   it("retries stale npm resolution with a fresh consumer and empty cache", async () => {
     const context = fixture();
-    context.run.mockRejectedValueOnce(new Error("npm ETARGET"));
+    context.run.mockRejectedValueOnce(Object.assign(new Error("npm ETARGET"), { stdout: JSON.stringify({ error: { code: "ETARGET" } }) }));
     await context.verify();
     const calls = context.run.mock.calls.filter(([command, args]) => command === "npm" && args[0] === "install");
     expect(calls).toHaveLength(2);
@@ -1145,10 +1145,51 @@ describe("public safe-package verification", () => {
 
   it("fails after bounded package-manager download failures without trying imports", async () => {
     const context = fixture();
-    context.run.mockRejectedValue(new Error("npm E404: registry archive unavailable"));
-    await expect(context.verify()).rejects.toThrow("npm E404");
+    context.run.mockRejectedValue(Object.assign(new Error("npm E404: registry archive unavailable"), { stdout: JSON.stringify({ error: { code: "E404" } }) }));
+    await expect(context.verify()).rejects.toThrow("E404");
     expect(context.run).toHaveBeenCalledTimes(2);
     expect(context.run.mock.calls.every(([command]) => command === "npm")).toBe(true);
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it.each(["ERESOLVE", "EINTEGRITY", "E401", "ELIFECYCLE"])("does not retry npm %s as registry propagation", async code => {
+    const context = fixture();
+    context.run.mockRejectedValueOnce(Object.assign(new Error(code), { stdout: JSON.stringify({ error: { code } }) }));
+    await expect(context.verify()).rejects.toThrow(code);
+    expect(context.run).toHaveBeenCalledTimes(1);
+    expect(context.sleep).not.toHaveBeenCalled();
+    expect(context.run.mock.calls[0][1]).toContain("--json");
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it.each([undefined, "npm E404", JSON.stringify({ error: { message: "E404" } })])("does not infer propagation from unstructured npm output %s", async stdout => {
+    const context = fixture();
+    context.run.mockRejectedValueOnce(Object.assign(new Error("npm failed"), { stdout }));
+    await expect(context.verify()).rejects.toThrow();
+    expect(context.run).toHaveBeenCalledTimes(1);
+    expect(context.sleep).not.toHaveBeenCalled();
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it.each(["signatures", "runtime", "declarations", "bun install"])("does not certify a release after an intermittent %s failure", async stage => {
+    const context = fixture();
+    const run = context.run.getMockImplementation()!;
+    let failed = false;
+    context.run.mockImplementation(async (command, args, options) => {
+      const selected = stage === "signatures" ? args[0] === "audit"
+        : stage === "runtime" ? args.includes("--eval")
+        : stage === "declarations" ? args.includes("--emitDeclarationOnly")
+        : command === "bun" && args[0] === "install";
+      if (selected && !failed) {
+        failed = true;
+        throw new Error(stage + " failed");
+      }
+      return run(command, args, options);
+    });
+    await expect(context.verify()).rejects.toThrow(stage + " failed");
+    expect(context.sleep).not.toHaveBeenCalled();
+    expect(context.run.mock.calls.filter(([command, args]) => command === "npm" && args[0] === "install")).toHaveLength(1);
+    expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 

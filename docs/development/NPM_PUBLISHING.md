@@ -155,6 +155,12 @@ one canonical SafeFS runtime. The combined check writes through SafeJS, reads
 and removes through Safe Bash, and checks both libraries against the same SafeFS
 instance in strict source and emitted-declaration consumers. A mismatched SafeJS
 filesystem dependency fails verification; the verifier never overrides its pin.
+Registry receipt and archive propagation are retried within the configured bounds.
+After those checks pass, only npm's structured missing-release errors (`E404` and
+`ETARGET`) start another installation attempt. Dependency conflicts, invalid
+signatures, installed identities, runtime failures and type failures stop the
+check immediately; a later successful attempt must not hide a consumer failure.
+Failed consumers are cleaned before the verifier exits.
 
 Add `--with-toolcraft <exact-version>@<40-character-commit>` to include the matching
 `toolcraft`, `toolcraft-schema` and `toolcraft-openapi` release in the same consumer.

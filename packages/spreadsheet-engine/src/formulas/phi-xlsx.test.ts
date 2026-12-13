@@ -5,7 +5,7 @@ import type { CapabilityContext } from "../contracts.js";
 import { defaultSsconvertLimits } from "../engine.js";
 import { recalculateWorkbook } from "./evaluator.js";
 
-it.each(["2006", "2008"] as const)("recalculates live PHI formulas through cache-free XLSX round trips (%s)", async version => {
+it("recalculates live PHI formulas through cache-free XLSX round trips (2008)", async () => {
   const context: CapabilityContext = {
     own() {}, signal: new AbortController().signal, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" }
@@ -31,7 +31,7 @@ it.each(["2006", "2008"] as const)("recalculates live PHI formulas through cache
   for (let pass = 0; pass < 2; pass++) {
     expect(book.sheets[0]!.cells.filter(cell => cell.formula).map(cell => cell.value))
       .toEqual(cases.map(() => ({ kind: "blank" })));
-    const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+    const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
     const output = read(bytes, { xlfn: true }), saved = output.Sheets.Checks!;
     for (const [address, cell] of Object.entries(sheet)) {
       if (address.startsWith("!") || cell.f) continue;

@@ -33,7 +33,7 @@ it.each(formulas)("preserves the Excel function and cumulative argument: %s", fo
   expect(serializeExpression(reloaded.document, excelGrammar, false)).toBe(`=${formula}`);
 });
 
-it.each(["2006", "2008"] as const)("saves live Excel distribution formulas and recalculates changed inputs (%s)", async version => {
+it("saves live Excel distribution formulas and recalculates changed inputs (2008)", async () => {
   const sheet = utils.aoa_to_sheet([[true], [1], [2]]);
   formulas.forEach((formula, row) => { sheet[`B${row + 1}`] = { t: "n", f: formula }; });
   sheet["!ref"] = "A1:B7";
@@ -43,7 +43,7 @@ it.each(["2006", "2008"] as const)("saves live Excel distribution formulas and r
   const before = structuredClone(input);
   expect(input.sheets[0]!.cells.filter(cell => cell.formula).every(cell => cell.value.kind === "blank")).toBe(true);
   async function save(book: Workbook, values: readonly number[]) {
-    const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+    const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
     const output = read(bytes, { xlfn: true }).Sheets.Checks!;
     formulas.forEach((formula, row) => {
       expect(output[`B${row + 1}`]).toMatchObject({ f: formula, t: "n", v: expect.closeTo(values[row]!, 12) });

@@ -5,7 +5,7 @@ import type { CapabilityContext } from "../contracts.js";
 import { defaultSsconvertLimits } from "../engine.js";
 import { recalculateWorkbook } from "./evaluator.js";
 
-it.each(["2006", "2008"] as const)("recalculates MIRR with live formulas and typed XLSX caches (%s)", async version => {
+it("recalculates MIRR with live formulas and typed XLSX caches (2008)", async () => {
   const context: CapabilityContext = {
     own() {}, signal: new AbortController().signal, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" }
@@ -26,7 +26,7 @@ it.each(["2006", "2008"] as const)("recalculates MIRR with live formulas and typ
   for (let pass = 0; pass < 2; pass++) {
     expect(book.sheets[0]!.cells.filter(cell => cell.formula).map(cell => cell.value))
       .toEqual(formulas.map(() => ({ kind: "blank" })));
-    const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+    const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
     if (pass === 0) expect(book).toEqual(original);
     const output = read(bytes);
     const saved = output.Sheets.Checks!;

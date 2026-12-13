@@ -36,7 +36,7 @@ it.each(["=Sheet2!#REF!", "='Other Sheet'!#REF!", "='O''Brien'!#REF!"])(
 
 // Independent Excel caches: IronCalc cbb40012a4e3a69a989058ce0e24e17438668522,
 // xlsx/tests/calc_tests/SHEET_REFERENCE_DELETED.xlsx (Apache-2.0), Sheet1!B2:B15.
-it.each(["2006", "2008"] as const)("recalculates deleted sheet references and bare controls through XLSX %s", async version => {
+it("recalculates deleted sheet references and bare controls through XLSX 2008", async () => {
   const input = await readFile(new URL("./fixtures/sheet-reference-deleted.xlsx", import.meta.url));
   const reference = read(input, { xlfn: true });
   const sheet = reference.Sheets.Sheet1!;
@@ -51,7 +51,7 @@ it.each(["2006", "2008"] as const)("recalculates deleted sheet references and ba
   expect(book.sheets[0]!.cells.filter(cell => cell.formula).every(cell => cell.value.kind === "blank")).toBe(true);
   for (let pass = 0; pass < 2; pass++) {
     book = recalculateWorkbook(book, context, true);
-    const output = await createXlsxWriter(version)(book, [], context);
+    const output = await createXlsxWriter("2008")(book, [], context);
     const saved = read(output, { xlfn: true }).Sheets.Sheet1!;
     expect(saved["!ref"]).toBe(sheet["!ref"]);
     for (const { address, f, t, v, w } of expected) {

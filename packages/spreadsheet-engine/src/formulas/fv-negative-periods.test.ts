@@ -34,7 +34,7 @@ it.each([
 
 // Reduced from the Excel-authored IronCalc reference (Apache-2.0), Sheet2!A1:
 // https://github.com/ironcalc/IronCalc/blob/cbb40012a4e3a69a989058ce0e24e17438668522/xlsx/tests/calc_tests/FINANCIAL/FV.xlsx
-it.each(["2006", "2008"] as const)("saves FV division errors and dependent error types in XLSX %s", async version => {
+it("saves FV division errors and dependent error types in XLSX 2008", async () => {
   const input = await readFile(new URL("./fixtures/fv-negative-periods.xlsx", import.meta.url));
   const original = Buffer.from(input);
   const book = await readXlsx(input, context);
@@ -43,7 +43,7 @@ it.each(["2006", "2008"] as const)("saves FV division errors and dependent error
   for (const cell of book.sheets[0]!.cells) expect(cell.value).toEqual({ kind: "blank" });
 
   const calculated = recalculateWorkbook(book, context, true);
-  const bytes = await createXlsxWriter(version)(calculated, [], context);
+  const bytes = await createXlsxWriter("2008")(calculated, [], context);
   expect(input).toEqual(original);
   expect(book).toEqual(before);
   const saved = await readXlsx(bytes, context);

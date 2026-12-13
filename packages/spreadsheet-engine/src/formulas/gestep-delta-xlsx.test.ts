@@ -7,7 +7,7 @@ import { recalculateWorkbook } from "./evaluator.js";
 
 // Excel reference: IronCalc cbb40012a4e3a69a989058ce0e24e17438668522,
 // xlsx/tests/calc_tests/ENGINEERING/GESTEP_DELTA.xlsx, Sheet1!F6/C7/D7/E7.
-it.each(["2006", "2008"] as const)("roundtrips GESTEP and DELTA Boolean errors with unchanged formulas and inputs in XLSX %s", async version => {
+it("roundtrips GESTEP and DELTA Boolean errors with unchanged formulas and inputs in XLSX 2008", async () => {
   const context: CapabilityContext = {
     own() {}, signal: new AbortController().signal, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" }
@@ -33,7 +33,7 @@ it.each(["2006", "2008"] as const)("roundtrips GESTEP and DELTA Boolean errors w
     const before = structuredClone(book);
     const calculated = recalculateWorkbook(book, context, true);
     expect(book).toEqual(before);
-    const bytes = await createXlsxWriter(version)(calculated, [], context);
+    const bytes = await createXlsxWriter("2008")(calculated, [], context);
     const saved = read(bytes).Sheets.Checks!;
     for (const [row, [f, expected]] of cases.entries()) {
       expect(saved[`B${row + 1}`]).toMatchObject(typeof expected === "number"

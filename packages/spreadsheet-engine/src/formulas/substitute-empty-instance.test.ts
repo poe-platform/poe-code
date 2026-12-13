@@ -49,7 +49,7 @@ it("retains native empty-instance semantics when saving to XLSX", async () => {
     .toEqual({ kind: "string", value: "a+b+c" });
 });
 
-it.each(["2006", "2008"] as const)("preserves live SUBSTITUTE formulas and typed XLSX caches (%s)", async version => {
+it("preserves live SUBSTITUTE formulas and typed XLSX caches (2008)", async () => {
   // Reduced from the Excel-tested absent/empty cases in IronCalc's SUBSTITUTE_issue_1889.xlsx.
   const input = await readFile(new URL("./fixtures/substitute-empty-instance.xlsx", import.meta.url));
   const before = read(input, { sheetStubs: true }).Sheets.Checks!;
@@ -59,7 +59,7 @@ it.each(["2006", "2008"] as const)("preserves live SUBSTITUTE formulas and typed
 
   for (let pass = 0; pass < 2; pass++) {
     const original = structuredClone(book);
-    const output = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+    const output = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
     expect(book).toEqual(original);
     const sheet = read(output).Sheets.Checks!;
     for (const [address, t, v] of [

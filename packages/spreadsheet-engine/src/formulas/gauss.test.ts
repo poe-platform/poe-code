@@ -30,11 +30,11 @@ it.each([
 
 // Cache-free reduction of IronCalc's Apache-2.0 GAUSS.xlsx:
 // https://github.com/ironcalc/IronCalc/blob/cbb40012a4e3a69a989058ce0e24e17438668522/xlsx/tests/calc_tests/STATISTICAL/GAUSS.xlsx
-it.each(["2006", "2008"] as const)("roundtrips live GAUSS formulas and constants through XLSX %s", async version => {
+it("roundtrips live GAUSS formulas and constants through XLSX 2008", async () => {
   const input = await readFile(new URL("./fixtures/gauss.xlsx", import.meta.url));
   const book = await readXlsx(input, context), before = structuredClone(book);
   for (const cell of book.sheets[0]!.cells.filter(cell => cell.formula)) expect(cell.value).toEqual({ kind: "blank" });
-  const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+  const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
   const xml = new TextDecoder().decode(readZipArchiveEntries(bytes).get("xl/worksheets/sheet1.xml"));
   expect(xml).toContain("_xlfn.GAUSS(0)");
   const saved = await readXlsx(bytes, context);

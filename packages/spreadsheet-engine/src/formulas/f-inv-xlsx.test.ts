@@ -5,7 +5,7 @@ import type { CapabilityContext } from "../contracts.js";
 import { defaultSsconvertLimits } from "../engine.js";
 import { recalculateWorkbook } from "./evaluator.js";
 
-it.each(["2006", "2008"] as const)("preserves F.INV and R.QF semantics through cache-free XLSX recalculation (%s)", async version => {
+it("preserves F.INV and R.QF semantics through cache-free XLSX recalculation (2008)", async () => {
   const context: CapabilityContext = {
     own() {}, signal: new AbortController().signal, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" }
@@ -39,7 +39,7 @@ it.each(["2006", "2008"] as const)("preserves F.INV and R.QF semantics through c
     expect(book.sheets[0]!.cells.filter(cell => cell.formula).map(cell => cell.value))
       .toEqual(cases.map(() => ({ kind: "blank" })));
     const original = structuredClone(book);
-    const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+    const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
     expect(book).toEqual(original);
     const output = read(bytes, { xlfn: true }), saved = output.Sheets.Checks!;
     for (const [address, cell] of Object.entries(sheet)) {

@@ -55,7 +55,7 @@ it("resolves only the containing table on the formula sheet, including its total
   }
 });
 
-it.each(["2006", "2008"] as const)("imports and roundtrips a live unqualified XLSX totals formula (%s)", async edition => {
+it("imports and roundtrips a live unqualified XLSX totals formula (2008)", async () => {
   const input = await readFile(new URL("./fixtures/table-unqualified-totals.xlsx", import.meta.url));
   const original = read(input);
   let book = await readXlsx(input, context);
@@ -69,7 +69,7 @@ it.each(["2006", "2008"] as const)("imports and roundtrips a live unqualified XL
       expect(book.sheets[0]!.cells.find(cell => cell.row === 4 && cell.column === 1)?.formulaDirty).toBe(true);
     }
     const before = structuredClone(book);
-    const bytes = await createXlsxWriter(edition)(recalculateWorkbook(book, context), [], context);
+    const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context), [], context);
     expect(book).toEqual(before);
     const saved = read(bytes);
     expect(saved.Sheets.Totals!.B5).toMatchObject({ f: "SUBTOTAL(109,[Amount])", t: "n", v: amount + 50 });

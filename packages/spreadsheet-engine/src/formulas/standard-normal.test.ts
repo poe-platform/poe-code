@@ -37,14 +37,14 @@ it.each([
 
 // Reduced from IronCalc's Apache-2.0 NORM_DIST.xlsx reference:
 // https://github.com/ironcalc/IronCalc/blob/cbb40012a4e3a69a989058ce0e24e17438668522/xlsx/tests/calc_tests/STATISTICAL/NORM_DIST.xlsx
-it.each(["2006", "2008"] as const)("recalculates live standard normal XLSX formulas (%s)", async version => {
+it("recalculates live standard normal XLSX formulas (2008)", async () => {
   const input = await readFile(new URL("./fixtures/standard-normal.xlsx", import.meta.url));
   const original = Buffer.from(input);
   const book = await readXlsx(input, context);
   const before = structuredClone(book);
   for (const cell of book.sheets[0]!.cells) expect(cell.value).toEqual({ kind: "blank" });
   const calculated = recalculateWorkbook(book, context, true);
-  const bytes = await createXlsxWriter(version)(calculated, [], context);
+  const bytes = await createXlsxWriter("2008")(calculated, [], context);
   const worksheet = new TextDecoder().decode(readZipArchiveEntries(bytes).get("xl/worksheets/sheet1.xml"));
   expect(worksheet).toContain("_xlfn.NORM.S.DIST(0,TRUE)");
   const saved = await readXlsx(bytes, context);

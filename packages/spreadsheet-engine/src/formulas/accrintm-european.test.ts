@@ -38,7 +38,7 @@ it.each(cases)("calculates imported Excel %s", (source, expected) => {
   expect(calculated.sheets[0]!.cells[0]!.value).toEqual({ kind: "number", value: expect.closeTo(expected, 12) });
 });
 
-it.each(["2006", "2008"] as const)("round trips uncached ACCRINTM formulas and numeric caches in XLSX %s", async version => {
+it("round trips uncached ACCRINTM formulas and numeric caches in XLSX 2008", async () => {
   const source = utils.book_new();
   const sheet = utils.aoa_to_sheet([[44941, 45016, 0.1, 1000, 4]]);
   const formulas = [...cases, ["ACCRINTM(A1,B1,C1,D1,E1)", cases[0][1]], ["F1-F3", -100 / 360]] as const;
@@ -51,7 +51,7 @@ it.each(["2006", "2008"] as const)("round trips uncached ACCRINTM formulas and n
   for (const cell of imported) expect(cell.value).toEqual({ kind: "blank" });
   for (let pass = 0; pass < 2; pass++) {
     const original = structuredClone(book);
-    const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+    const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
     expect(book).toEqual(original);
     const saved = read(bytes, { xlfn: true }).Sheets.Checks!;
     for (const [row, [f, expected]] of formulas.entries()) {

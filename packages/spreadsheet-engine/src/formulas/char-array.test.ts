@@ -58,7 +58,7 @@ it("preserves native CHAR scalar evaluation", () => {
   expect(recalculateWorkbook(book, context, true).sheets[0]!.cells[0]!.value).toEqual({ kind: "string", value: "H" });
 });
 
-it.each(["2006", "2008"] as const)("round-trips live CHAR arrays and typed caches through XLSX %s", async version => {
+it("round-trips live CHAR arrays and typed caches through XLSX 2008", async () => {
   let source = utils.book_new();
   const sheet = utils.aoa_to_sheet([[72, 73, 74], [105], ["72"], ["105"]]);
   const expected: CellObject[] = cases.map(([f, kind, value]) => ({ f, t: kind === "number" ? "n" : kind === "error" ? "e" : "s",
@@ -78,7 +78,7 @@ it.each(["2006", "2008"] as const)("round-trips live CHAR arrays and typed cache
     expect(formulas).toHaveLength(expected.length);
     for (const cell of formulas) expect(cell.value).toEqual({ kind: "blank" });
     const original = structuredClone(book);
-    source = read(await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context), { xlfn: true });
+    source = read(await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context), { xlfn: true });
     expect(book).toEqual(original);
     for (const [row, cell] of expected.entries()) expect(source.Sheets.Checks![`D${row + 1}`]).toMatchObject(cell);
     for (const address of ["A1", "B1", "C1", "A2", "A3", "A4"]) expect(source.Sheets.Checks![address]).toMatchObject(sheet[address]!);

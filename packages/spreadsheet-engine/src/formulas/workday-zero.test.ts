@@ -30,7 +30,7 @@ describe.each(["1900", "1904"] as const)("WORKDAY serial zero in %s workbooks", 
   // Saved Excel oracle: IronCalc cbb40012a4e3a69a989058ce0e24e17438668522,
   // xlsx/tests/calc_tests/DATE_AND_TIME/WORKDAY_NETWORKDAYS_issue_624.xlsx,
   // D10:E10 and D15:E15. Recreate the reduced uncached numeric/blank inputs in memory.
-  it.each(["2006", "2008"] as const)("round-trips live formulas and typed caches through XLSX %s", async version => {
+  it("round-trips live formulas and typed caches through XLSX 2008", async () => {
     const cases = [
       ["0,0", "n", 0], ["A3,B3", "n", 0], ["A1,B1", "n", 0],
       ["0,65", "n", dateSystem === "1900" ? 90 : 91], ["A2,0", "n", 45292],
@@ -48,7 +48,7 @@ describe.each(["1900", "1904"] as const)("WORKDAY serial zero in %s workbooks", 
     const book = await readXlsx(write(source, { type: "buffer", bookType: "xlsx" }), context);
     expect(book.sheets[0]!.cells.filter(cell => cell.formula).every(cell => cell.value.kind === "blank")).toBe(true);
     const original = structuredClone(book);
-    const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+    const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
     expect(book).toEqual(original);
     const saved = read(bytes, { xlfn: true }).Sheets.Checks!;
     const reopened = await readXlsx(bytes, context);

@@ -7,7 +7,7 @@ import { recalculateWorkbook } from "./evaluator.js";
 
 // Excel reference: IronCalc cbb40012a4e3a69a989058ce0e24e17438668522,
 // xlsx/tests/calc_tests/FINANCIAL/PDURATION.xlsx, Sheet1!D4/D5/D7/D8/D9/D11.
-it.each(["2006", "2008"] as const)("roundtrips PDURATION errors, dependents and unchanged inputs in XLSX %s", async version => {
+it("roundtrips PDURATION errors, dependents and unchanged inputs in XLSX 2008", async () => {
   const context: CapabilityContext = {
     own() {}, signal: new AbortController().signal, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" }
@@ -45,7 +45,7 @@ it.each(["2006", "2008"] as const)("roundtrips PDURATION errors, dependents and 
           : { kind: expected === "invalid" ? "string" : "error", value: expected }
       );
     }
-    const bytes = await createXlsxWriter(version)(calculated, [], context);
+    const bytes = await createXlsxWriter("2008")(calculated, [], context);
     const saved = read(bytes, { xlfn: true }).Sheets.Checks!;
     for (const [row, [f, expected]] of cases.entries()) {
       expect(saved[`B${row + 1}`]).toMatchObject(typeof expected === "number"

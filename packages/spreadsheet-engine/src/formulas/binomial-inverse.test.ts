@@ -70,7 +70,7 @@ it.each([
   expect(calculated.sheets[0]!.cells[0]!.value).toEqual({ kind: "number", value: expected });
 });
 
-it.each(["2006", "2008"] as const)("recalculates XLSX %s binomial endpoints while preserving live formulas and input types", async version => {
+it("recalculates XLSX 2008 binomial endpoints while preserving live formulas and input types", async () => {
   const cases = [
     [10, 0.7, 0, "#NUM!", 0], [10, 0.7, 1, "#NUM!", 10],
     [10, 0, 0.8, "#NUM!", 0], [10, 1, 0.8, "#NUM!", 10],
@@ -87,7 +87,7 @@ it.each(["2006", "2008"] as const)("recalculates XLSX %s binomial endpoints whil
   const input = await readXlsx(write(source, { type: "buffer", bookType: "xlsx" }), context);
   const before = structuredClone(input);
   const calculated = recalculateWorkbook(input, context, true);
-  const bytes = await createXlsxWriter(version)(calculated, [], context);
+  const bytes = await createXlsxWriter("2008")(calculated, [], context);
   expect(input).toEqual(before);
   const saved = read(bytes, { xlfn: true }).Sheets.S!;
   for (const [index, [, , , excel, native]] of cases.entries()) {

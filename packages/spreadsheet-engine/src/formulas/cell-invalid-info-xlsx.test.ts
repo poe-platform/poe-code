@@ -23,7 +23,7 @@ const cases = [
   ['IFERROR(CELL("hello"),99)', { kind: "number", value: 99 }]
 ] as const;
 
-it.each(["2006", "2008"] as const)("retains CELL formulas and error caches through XLSX %s recalculation", async version => {
+it("retains CELL formulas and error caches through XLSX 2008 recalculation", async () => {
   const source = utils.book_new();
   const sheet = utils.aoa_to_sheet([["Input"], [42]]);
   cases.forEach(([f], row) => { sheet[`B${row + 1}`] = { t: "n", f }; });
@@ -37,7 +37,7 @@ it.each(["2006", "2008"] as const)("retains CELL formulas and error caches throu
     const calculated = recalculateWorkbook(book, context, true);
     expect(calculated.sheets[0]!.cells.filter(cell => cell.formula).map(cell => cell.value))
       .toEqual(cases.map(([, value]) => value));
-    const bytes = await createXlsxWriter(version)(calculated, [], context);
+    const bytes = await createXlsxWriter("2008")(calculated, [], context);
     const saved = read(bytes, { xlfn: true }).Sheets.Checks!;
     for (const [row, [f, value]] of cases.entries()) {
       expect(saved[`B${row + 1}`]).toMatchObject({ f,

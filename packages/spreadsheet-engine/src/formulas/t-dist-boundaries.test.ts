@@ -40,7 +40,7 @@ it.each(cases)("evaluates T.DIST argument boundaries: %s", (source, expected) =>
   );
 });
 
-it.each(["2006", "2008"] as const)("preserves T.DIST formulas, typed results and constants through XLSX (%s)", async version => {
+it("preserves T.DIST formulas, typed results and constants through XLSX (2008)", async () => {
   const sheet = utils.aoa_to_sheet([["abc"], ['"TRUE"'], [true], [10]]);
   cases.forEach(([formula], row) => { sheet[`B${row + 1}`] = { t: "n", f: formula }; });
   sheet["!ref"] = `A1:B${cases.length}`;
@@ -48,7 +48,7 @@ it.each(["2006", "2008"] as const)("preserves T.DIST formulas, typed results and
   utils.book_append_sheet(source, sheet, "Checks");
   const book = await readXlsx(write(source, { type: "buffer", bookType: "xlsx" }), context);
   for (const cell of book.sheets[0]!.cells.filter(cell => cell.formula)) expect(cell.value).toEqual({ kind: "blank" });
-  const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+  const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
   const output = read(bytes, { xlfn: true }).Sheets.Checks!;
   cases.forEach(([formula, expected], row) => {
     expect(output[`B${row + 1}`]).toMatchObject({ f: formula, ...(

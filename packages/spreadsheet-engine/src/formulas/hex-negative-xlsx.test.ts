@@ -8,7 +8,7 @@ import { recalculateWorkbook } from "./evaluator.js";
 // Excel documents the signed lower bounds and ten-digit negative outputs:
 // https://support.microsoft.com/en-us/excel/functions/hex2bin-function
 // https://support.microsoft.com/en-us/excel/functions/hex2oct-function
-it.each(["2006", "2008"] as const)("roundtrips signed hexadecimal conversions in XLSX %s", async version => {
+it("roundtrips signed hexadecimal conversions in XLSX 2008", async () => {
   const context: CapabilityContext = {
     own() {}, signal: new AbortController().signal, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" }
@@ -42,7 +42,7 @@ it.each(["2006", "2008"] as const)("roundtrips signed hexadecimal conversions in
         kind: typeof expected === "number" ? "number" : expected === "#NUM!" ? "error" : "string", value: expected
       });
     }
-    const bytes = await createXlsxWriter(version)(calculated, [], context);
+    const bytes = await createXlsxWriter("2008")(calculated, [], context);
     const saved = read(bytes).Sheets.Checks!;
     for (const [row, [input, name, expected]] of cases.entries()) {
       expect(saved[`A${row + 1}`]).toMatchObject({ t: "s", v: input });

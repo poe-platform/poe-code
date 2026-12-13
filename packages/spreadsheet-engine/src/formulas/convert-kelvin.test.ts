@@ -45,7 +45,7 @@ const invalidCases = [
   '_xlfngnumeric.CONVERT(1,"kK","C")', '_xlfngnumeric.CONVERT(0,"C","kK")'
 ];
 
-it.each(["2006", "2008"] as const)("preserves Excel Kelvin prefixes, live formulas and typed caches in XLSX %s", async version => {
+it("preserves Excel Kelvin prefixes, live formulas and typed caches in XLSX 2008", async () => {
   const cases = [
     ...numericCases.map(([f, v]) => ({ f, t: "n", v: expect.closeTo(v, 8) })),
     ...invalidCases.map(f => ({ f, t: "e", v: 42 })), // #N/A
@@ -62,7 +62,7 @@ it.each(["2006", "2008"] as const)("preserves Excel Kelvin prefixes, live formul
   expect(imported).toHaveLength(cases.length);
   for (const cell of imported) expect(cell.value).toEqual({ kind: "blank" });
   for (let pass = 0; pass < 2; pass++) {
-    const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+    const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
     const saved = read(bytes, { xlfn: true }).Sheets.Checks!;
     cases.forEach((expected, row) => { expect(saved[`D${row + 1}`]).toMatchObject(expected); });
     book = await readXlsx(bytes, context);

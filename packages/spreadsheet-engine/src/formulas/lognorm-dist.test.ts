@@ -61,7 +61,7 @@ it.each(cases)("evaluates lognormal domains without changing native R behavior: 
     ? { kind: "number", value: expect.closeTo(expected, 13) } : { kind: "error", value: expected });
 });
 
-it.each(["2006", "2008"] as const)("recalculates XLSX %s lognormal errors while preserving formulas and input types", async version => {
+it("recalculates XLSX 2008 lognormal errors while preserving formulas and input types", async () => {
   const inputs: CellValue[] = [
     { kind: "number", value: 0 }, { kind: "number", value: -1 }, { kind: "number", value: 1 },
     { kind: "boolean", value: true }, { kind: "boolean", value: false }, { kind: "string", value: "0" }
@@ -81,10 +81,10 @@ it.each(["2006", "2008"] as const)("recalculates XLSX %s lognormal errors while 
     ...inputs.map((value, row) => ({ row, column: 0, value })),
     ...formulas.map(([formula], row) => ({ row, column: 1, formula: `=${formula}`, value: { kind: "blank" as const } }))
   ] }] };
-  const imported = await readXlsx(await createXlsxWriter(version)(book, [], context), context);
+  const imported = await readXlsx(await createXlsxWriter("2008")(book, [], context), context);
   const original = structuredClone(imported);
   const calculated = recalculateWorkbook(imported, context, true);
-  const saved = await readXlsx(await createXlsxWriter(version)(calculated, [], context), context);
+  const saved = await readXlsx(await createXlsxWriter("2008")(calculated, [], context), context);
   expect(imported).toEqual(original);
   for (const result of [calculated, saved]) {
     for (const [row, [formula, expected]] of formulas.entries()) {

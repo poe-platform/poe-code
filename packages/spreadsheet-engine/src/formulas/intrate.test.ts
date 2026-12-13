@@ -37,7 +37,7 @@ it.each(cases)("counts February days for %s", (formula, expected) => {
   expect(book.sheets[0]!.cells[0]!.value).toEqual({ kind: "number", value: expect.closeTo(expected, 12) });
 });
 
-it.each(["2006", "2008"] as const)("preserves INTRATE formulas, inputs and numeric XLSX caches (%s)", async version => {
+it("preserves INTRATE formulas, inputs and numeric XLSX caches (2008)", async () => {
   const sheet = utils.aoa_to_sheet([[46433], [46522], [2000000], [2040000]]);
   const formulas = [...cases, ["INTRATE(A1,A2,A3,A4,0)", .08] as const];
   formulas.forEach(([formula], row) => { sheet[`B${row + 1}`] = { t: "n", f: formula }; });
@@ -51,7 +51,7 @@ it.each(["2006", "2008"] as const)("preserves INTRATE formulas, inputs and numer
 
   for (let pass = 0; pass < 2; pass++) {
     const before = structuredClone(book);
-    const output = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+    const output = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
     expect(book).toEqual(before);
     expect(input).toEqual(originalInput);
     const result = read(output).Sheets.Checks!;

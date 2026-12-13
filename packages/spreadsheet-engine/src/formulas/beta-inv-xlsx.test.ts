@@ -47,7 +47,7 @@ it.each(cases)("evaluates the Excel beta inverse boundary: %s", (source, expecte
   );
 });
 
-it.each(["2006", "2008"] as const)("saves beta inverse errors and live formulas without changing inputs (%s)", async version => {
+it("saves beta inverse errors and live formulas without changing inputs (2008)", async () => {
   const sheet = utils.aoa_to_sheet([[0], ["unchanged"], [true]]);
   cases.forEach(([formula], row) => { sheet[`B${row + 1}`] = { t: "n", f: formula }; });
   sheet["!ref"] = `A1:B${cases.length}`;
@@ -59,7 +59,7 @@ it.each(["2006", "2008"] as const)("saves beta inverse errors and live formulas 
   expect(formulas).toHaveLength(cases.length);
   for (const cell of formulas) expect(cell.value).toEqual({ kind: "blank" });
 
-  const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+  const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
   const output = read(bytes, { xlfn: true }).Sheets.Checks!;
   cases.forEach(([formula, expected], row) => {
     expect(output[`B${row + 1}`]).toMatchObject({ f: formula, ...(

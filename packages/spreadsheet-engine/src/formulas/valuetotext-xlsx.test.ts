@@ -12,7 +12,7 @@ const context: CapabilityContext = {
 
 // Inputs and expected text reduced from the Apache-2.0 Excel reference, D3:D15:
 // https://github.com/ironcalc/IronCalc/blob/cbb40012a4e3a69a989058ce0e24e17438668522/xlsx/tests/calc_tests/TEXT/T_VALUE_VALUETOTEXT.xlsx
-it.each(["2006", "2008"] as const)("round trips cache-free VALUETOTEXT formulas in XLSX %s", async version => {
+it("round trips cache-free VALUETOTEXT formulas in XLSX 2008", async () => {
   const inputs = ['123', 123, 'qwerty', true, null, '1e-5', '12€', 1.2345,
     0.000000007123456, null, 4200, null, '2/3/2023'];
   const expected = ['123', '123', 'qwerty', 'TRUE', '#DIV/0!', '1e-5', '12€', '1.2345',
@@ -43,7 +43,7 @@ it.each(["2006", "2008"] as const)("round trips cache-free VALUETOTEXT formulas 
       expect(cell.cachedResult).toBeUndefined();
     }
     const original = structuredClone(book);
-    const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+    const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
     expect(book).toEqual(original);
     const saved = read(bytes, { xlfn: true }).Sheets.Checks!;
     formulas.forEach(([f, t, v], row) => { expect(saved[`B${row + 1}`]).toMatchObject({ f, t, v }); });

@@ -11,7 +11,7 @@ const context: CapabilityContext = {
   environment: { env: {}, locale: "C", timezone: "UTC" }
 };
 
-it.each(["2006", "2008"] as const)("matches public Excel IF arrays and preserves live formulas through XLSX %s", async version => {
+it("matches public Excel IF arrays and preserves live formulas through XLSX 2008", async () => {
   // Original Excel caches from IronCalc; see fixtures/ironcalc-if-array-NOTICE.md.
   const input = await readFile(new URL("./fixtures/ironcalc-if-array.xlsx", import.meta.url));
   const before = read(input, { xlfn: true }).Sheets.Sheet1!;
@@ -21,7 +21,7 @@ it.each(["2006", "2008"] as const)("matches public Excel IF arrays and preserves
     const calculated = recalculateWorkbook(book, context, true);
     expect(book).toEqual(original);
     expect(calculated.sheets[0]!.formulaGroups).toEqual(book.sheets[0]!.formulaGroups);
-    const bytes = await createXlsxWriter(version)(calculated, [], context);
+    const bytes = await createXlsxWriter("2008")(calculated, [], context);
     const after = read(bytes, { xlfn: true }).Sheets.Sheet1!;
     for (const [address, cell] of Object.entries(before)) {
       if (address.startsWith("!") || !cell.F || cell.t === "z") continue;

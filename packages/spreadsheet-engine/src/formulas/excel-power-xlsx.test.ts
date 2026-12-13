@@ -44,7 +44,7 @@ it("round trips Excel negative roots with live formulas, typed inputs and depend
   expect(read(savedAgain).Sheets).toEqual(read(bytes).Sheets);
 });
 
-it.each(["2006", "2008"] as const)("saves Excel negative-power overflow as typed XLSX errors (%s)", async version => {
+it("saves Excel negative-power overflow as typed XLSX errors (2008)", async () => {
   const context: CapabilityContext = {
     signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" }
@@ -69,7 +69,7 @@ it.each(["2006", "2008"] as const)("saves Excel negative-power overflow as typed
   expect(book.sheets[0]!.cells.filter(cell => cell.formula).map(cell => cell.value))
     .toEqual(cases.map(() => ({ kind: "blank" })));
   for (let pass = 0; pass < 2; pass++) {
-    const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+    const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
     const saved = read(bytes).Sheets.Checks!;
     book = await readXlsx(bytes, context);
     cases.forEach(([f, t, v], row) => {

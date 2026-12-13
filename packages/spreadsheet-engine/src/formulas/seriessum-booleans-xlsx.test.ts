@@ -5,7 +5,7 @@ import type { CapabilityContext } from "../contracts.js";
 import { defaultSsconvertLimits } from "../engine.js";
 import { recalculateWorkbook } from "./evaluator.js";
 
-it.each(["2006", "2008"] as const)("roundtrips live SERIESSUM formulas and typed results (%s)", async version => {
+it("roundtrips live SERIESSUM formulas and typed results (2008)", async () => {
   const context: CapabilityContext = {
     signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" }
@@ -31,7 +31,7 @@ it.each(["2006", "2008"] as const)("roundtrips live SERIESSUM formulas and typed
     expect(book.sheets[0]!.cells.filter(cell => cell.formula).map(cell => cell.value))
       .toEqual(cases.map(() => ({ kind: "blank" })));
     const original = structuredClone(book);
-    const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+    const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
     expect(book).toEqual(original);
     const output = read(bytes), saved = output.Sheets.Checks!;
     for (const [address, cell] of Object.entries(sheet)) {

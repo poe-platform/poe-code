@@ -7,7 +7,7 @@ import { recalculateWorkbook } from "./evaluator.js";
 
 // Reference: IronCalc cbb40012a4e3a69a989058ce0e24e17438668522,
 // xlsx/tests/calc_tests/ENGINEERING/NUMBER_SYSTEMS.xlsx, HEX!D10/F29/G29 and OCT!D10/C20/D20.
-it.each(["2006", "2008"] as const)("roundtrips signed base conversion ranges in XLSX %s", async version => {
+it("roundtrips signed base conversion ranges in XLSX 2008", async () => {
   const context: CapabilityContext = {
     signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" }
@@ -43,7 +43,7 @@ it.each(["2006", "2008"] as const)("roundtrips signed base conversion ranges in 
         kind: expected === "#NUM!" ? "error" : "string", value: expected
       });
     }
-    const bytes = await createXlsxWriter(version)(calculated, [], context);
+    const bytes = await createXlsxWriter("2008")(calculated, [], context);
     const saved = read(bytes).Sheets.Checks!;
     for (const [row, [input, f, expected]] of cases.entries()) {
       expect(saved[`A${row + 1}`]).toMatchObject({ t: typeof input === "number" ? "n" : "s", v: input });

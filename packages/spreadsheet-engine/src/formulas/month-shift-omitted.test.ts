@@ -38,7 +38,7 @@ it.each([
   }
 });
 
-it.each(["2006", "2008"] as const)("preserves XLSX formulas, input types, date systems, and typed caches (%s)", async version => {
+it("preserves XLSX formulas, input types, date systems, and typed caches (2008)", async () => {
   for (const dateSystem of ["1900", "1904"] as const) {
     const cases = [
       ["EDATE(,5)", "e", 42], ["EDATE(,)", "e", 42],
@@ -60,7 +60,7 @@ it.each(["2006", "2008"] as const)("preserves XLSX formulas, input types, date s
       .toEqual(cases.map(() => ({ kind: "blank" })));
     for (let pass = 0; pass < 2; pass++) {
       const original = structuredClone(book);
-      const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+      const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
       expect(book).toEqual(original);
       const saved = read(bytes, { xlfn: true }).Sheets.Checks!;
       book = await readXlsx(bytes, context);

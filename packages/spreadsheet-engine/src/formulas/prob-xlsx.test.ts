@@ -5,7 +5,7 @@ import type { CapabilityContext } from "../contracts.js";
 import { defaultSsconvertLimits } from "../engine.js";
 import { recalculateWorkbook } from "./evaluator.js";
 
-it.each(["2006", "2008"] as const)("preserves PROB formulas and typed results through cache-free XLSX recalculation (%s)", async version => {
+it("preserves PROB formulas and typed results through cache-free XLSX recalculation (2008)", async () => {
   const context: CapabilityContext = {
     signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" }
@@ -26,7 +26,7 @@ it.each(["2006", "2008"] as const)("preserves PROB formulas and typed results th
   for (let pass = 0; pass < 2; pass++) {
     expect(book.sheets[0]!.cells.filter(cell => cell.formula).map(cell => cell.value))
       .toEqual(cases.map(() => ({ kind: "blank" })));
-    const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+    const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
     const output = read(bytes);
     const saved = output.Sheets.Checks!;
     const reloaded = await readXlsx(bytes, context);

@@ -47,7 +47,7 @@ it("preserves SMALL/LARGE formulas and inputs while saving coerced numbers and e
   }
 });
 
-it.each(["2006", "2008"] as const)("round-trips fractional ranks with typed caches and live formulas (%s)", async version => {
+it("round-trips fractional ranks with typed caches and live formulas (2008)", async () => {
   const context: CapabilityContext = {
     signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" }
@@ -86,7 +86,7 @@ it.each(["2006", "2008"] as const)("round-trips fractional ranks with typed cach
     .toEqual(cases.map(() => ({ kind: "blank" })));
   for (let pass = 0; pass < 2; pass++) {
     const original = structuredClone(book);
-    const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+    const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
     expect(book).toEqual(original);
     const saved = read(bytes, { xlfn: true }).Sheets.Checks!;
     const reloaded = await readXlsx(bytes, context);

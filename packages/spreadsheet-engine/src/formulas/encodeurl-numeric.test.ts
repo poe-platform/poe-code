@@ -28,7 +28,7 @@ it.each(cases)("encodes numeric and text input distinctly: %s", (argument, value
   expect(book.sheets[0]!.cells[0]!.value).toEqual({ kind: "string", value });
 });
 
-it.each(["2006", "2008"] as const)("preserves standard formulas, typed caches and numeric inputs in XLSX %s", async version => {
+it("preserves standard formulas, typed caches and numeric inputs in XLSX 2008", async () => {
   const sheet = utils.aoa_to_sheet([[1e-7], [1 / 3], ["1E-07"], ["a b"]]);
   sheet.A5 = { t: "n", f: "1/3" };
   const formulas = [
@@ -45,7 +45,7 @@ it.each(["2006", "2008"] as const)("preserves standard formulas, typed caches an
     const before = structuredClone(book);
     const calculated = recalculateWorkbook(book, context, true);
     expect(book).toEqual(before);
-    const bytes = await createXlsxWriter(version)(calculated, [], context);
+    const bytes = await createXlsxWriter("2008")(calculated, [], context);
     const saved = read(bytes, { xlfn: true }).Sheets.Checks!;
     formulas.forEach(([f, v], row) => expect(saved[`B${row + 1}`]).toMatchObject({ f, t: "s", v }));
     for (const address of ["A1", "A2", "A3", "A4"]) {

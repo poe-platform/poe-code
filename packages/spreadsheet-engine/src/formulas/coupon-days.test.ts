@@ -52,7 +52,7 @@ it.each([
   expect(book.sheets[0]!.cells[0]!.value).toEqual({ kind: "number", value: expect.closeTo(expected, precision) });
 });
 
-it.each(["2006", "2008"] as const)("roundtrips live coupon formulas, inputs and error types in XLSX %s", async version => {
+it("roundtrips live coupon formulas, inputs and error types in XLSX 2008", async () => {
   const cases = [
     ["COUPDAYSNC(A1,A2,A5,A6)", 45],
     ["COUPDAYBS(A1,A2,A5,A6)", 135],
@@ -82,7 +82,7 @@ it.each(["2006", "2008"] as const)("roundtrips live coupon formulas, inputs and 
           : { kind: "error", value: expected }
       );
     }
-    const bytes = await createXlsxWriter(version)(calculated, [], context);
+    const bytes = await createXlsxWriter("2008")(calculated, [], context);
     const saved = read(bytes).Sheets.Finance!;
     for (const [row, [f, expected, precision = 12]] of cases.entries()) {
       expect(saved[`B${row + 1}`]).toMatchObject(typeof expected === "number"

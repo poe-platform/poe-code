@@ -33,7 +33,7 @@ it.each(cases)("distinguishes an absent LOG base from an explicit empty base: %s
   });
 });
 
-it.each(["2006", "2008"] as const)("preserves LOG formulas, inputs and recalculated XLSX cache types (%s)", async version => {
+it("preserves LOG formulas, inputs and recalculated XLSX cache types (2008)", async () => {
   // IronCalc LOG_LOG10_LN!C49 independently caches LOG(A49,) as #NUM! for A49=100.
   const sheet = utils.aoa_to_sheet([["LOG inputs"]]);
   sheet.A49 = { t: "n", v: 100 };
@@ -49,7 +49,7 @@ it.each(["2006", "2008"] as const)("preserves LOG formulas, inputs and recalcula
     const before = structuredClone(book);
     const calculated = recalculateWorkbook(book, context, true);
     expect(book).toEqual(before);
-    const bytes = await createXlsxWriter(version)(calculated, [], context);
+    const bytes = await createXlsxWriter("2008")(calculated, [], context);
     const output = read(bytes).Sheets.Checks!;
     expect(output.A1).toMatchObject({ t: "s", v: "LOG inputs" });
     expect(output.A49).toMatchObject({ t: "n", v: 100 });

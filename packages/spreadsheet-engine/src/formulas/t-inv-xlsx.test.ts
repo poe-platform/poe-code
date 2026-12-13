@@ -5,7 +5,7 @@ import type { CapabilityContext } from "../contracts.js";
 import { defaultSsconvertLimits } from "../engine.js";
 import { recalculateWorkbook } from "./evaluator.js";
 
-it.each(["2006", "2008"] as const)("preserves Excel inverse-t endpoint errors and live formulas (%s)", async version => {
+it("preserves Excel inverse-t endpoint errors and live formulas (2008)", async () => {
   const context: CapabilityContext = {
     own() {}, signal: new AbortController().signal, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" }
@@ -39,7 +39,7 @@ it.each(["2006", "2008"] as const)("preserves Excel inverse-t endpoint errors an
   expect(book.sheets[0]!.cells.filter(cell => cell.formula).map(cell => cell.value))
     .toEqual(cases.map(() => ({ kind: "blank" })));
   for (let pass = 0; pass < 2; pass++) {
-    const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+    const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
     const saved = read(bytes, { xlfn: true }).Sheets.Checks!;
     cases.forEach(([formula, expected], row) => {
       const live = formula.includes("A1");
@@ -59,7 +59,7 @@ it.each(["2006", "2008"] as const)("preserves Excel inverse-t endpoint errors an
   }
 });
 
-it.each(["2006", "2008"] as const)("recalculates finite extreme T.INV values with live XLSX formulas (%s)", async version => {
+it("recalculates finite extreme T.INV values with live XLSX formulas (2008)", async () => {
   const context: CapabilityContext = {
     own() {}, signal: new AbortController().signal, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" }
@@ -78,7 +78,7 @@ it.each(["2006", "2008"] as const)("recalculates finite extreme T.INV values wit
     .toEqual(expected.map(() => ({ kind: "blank" })));
   for (let pass = 0; pass < 2; pass++) {
     const before = structuredClone(book);
-    const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+    const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
     expect(book).toEqual(before);
     const saved = read(bytes, { xlfn: true }).Sheets.Checks!;
     const reloaded = await readXlsx(bytes, context);

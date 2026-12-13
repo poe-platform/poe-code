@@ -3,9 +3,9 @@ import type { OdpCellBorders } from "./odp-cell-borders.js";
 export const docxTableEdges = ["top", "left", "bottom", "right", "insideH", "insideV"] as const;
 export type DocxTableBorders = Partial<Record<typeof docxTableEdges[number], ReturnType<typeof docxTableBorder>>>;
 
-export function docxTableBorder(style: string | undefined, size: string | undefined, color: string | undefined): {style: "single" | "dotted" | "dashed" | "double"; width: number; color: string} | undefined {
+export function docxTableBorder(style: string | undefined, size: string | undefined, color: string | undefined): {style: "single" | "dotted" | "dashed" | "dotDash" | "double"; width: number; color: string} | undefined {
   if (style === "nil" || style === "none") return undefined;
-  if (style !== "single" && style !== "dotted" && style !== "dashed" && style !== "double") throw new Error("Unsupported DOCX table border style");
+  if (style !== "single" && style !== "dotted" && style !== "dashed" && style !== "dotDash" && style !== "double") throw new Error("Unsupported DOCX table border style");
   const width = size === undefined ? 4 : Number(size);
   if (size !== undefined && (!size || size.length > 64 || [...size].some(char => char < "0" || char > "9")) || !Number.isInteger(width) || width < 2 || width > 96)
     throw new Error("Invalid DOCX table border size");
@@ -21,7 +21,7 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
   const right = left + width, bottom = top - height;
   const line = (edge: typeof docxTableEdges[number], x1: number, y1: number, x2: number, y2: number, phase = 0, border: OdpCellBorders["top"] = borders[edge]) => {
     if (!border) return undefined;
-    return {x1, y1, x2, y2, style: border.style, strokeWidth: border.style === "double" ? border.width / 3 : border.width, dashArray: border.style === "dotted" ? [0.5, 1] : border.style === "dashed" ? [8, 2.5] : [], dashPhase: border.style === "dotted" ? phase % 1.5 : border.style === "dashed" ? phase % 10.5 : 0, stroke: {
+    return {x1, y1, x2, y2, style: border.style, strokeWidth: border.style === "double" ? border.width / 3 : border.width, dashArray: border.style === "dotted" ? [0.5, 1] : border.style === "dashed" ? [8, 2.5] : border.style === "dotDash" ? [8, 2.5, 2.5, 2.5] : [], dashPhase: border.style === "dotted" ? phase % 1.5 : border.style === "dashed" ? phase % 10.5 : border.style === "dotDash" ? phase % 15.5 : 0, stroke: {
       r: parseInt(border.color.slice(0, 2), 16) / 255,
       g: parseInt(border.color.slice(2, 4), 16) / 255,
       b: parseInt(border.color.slice(4, 6), 16) / 255

@@ -14812,6 +14812,11 @@ fn cmd_csplit(
     let mut created_files = Vec::new();
     let mut file_no = 0usize;
     let mut stdout = String::new();
+    let mode = 0o666
+        & !env
+            .get("\0umask")
+            .and_then(|s| u32::from_str_radix(s, 8).ok())
+            .unwrap_or(0o022);
 
     let mut finish_piece = |piece: &mut Vec<u8>, open: &mut bool| -> Result<(), String> {
         if !*open {
@@ -14820,7 +14825,7 @@ fn cmd_csplit(
         *open = false;
         let fname = format!("{prefix}{}", suffix_fn(file_no));
         let full = absolute_operand(cwd, &fname);
-        let publication = publish_split_piece(fs, budget, &full, piece, 0o666, false, input.as_ref(), &[])
+        let publication = publish_split_piece(fs, budget, &full, piece, mode, false, input.as_ref(), &[])
             .map_err(|error| {
                 if error == "would overwrite input; aborting" {
                     "csplit: output would overwrite the input file\n".to_owned()
@@ -24577,7 +24582,7 @@ mod tests {
         assert_eq!((r.exit_code, r.stdout.as_str()), (0, "3\n6\n"));
         assert_eq!(contents(&fs, "/xx00").unwrap(), &bytes[..3]);
         assert_eq!(contents(&fs, "/xx01").unwrap(), &bytes[3..]);
-        assert_eq!(stat_fuse_path(&session, b"/xx00", &Default::default()).unwrap().metadata.mode & 0o777, 0o666);
+        assert_eq!(stat_fuse_path(&session, b"/xx00", &Default::default()).unwrap().metadata.mode & 0o777, 0o644);
         assert_eq!(stat_fuse_path(&session, b"/xx01", &Default::default()).unwrap().metadata.mode & 0o777, 0o600);
 
         run_fuse_future(remove_fuse_path(&session, b"/xx00", &Default::default())).unwrap();
@@ -24597,7 +24602,7 @@ mod tests {
         run_fuse_future(setattr_fuse_path(&session, b"/xx00", &FuseAttributes { mode: Some(0o600), ..Default::default() }, &Default::default())).unwrap();
         let r = cmd_csplit(&args(&["-z", "src", "1"]), "", "/", &BTreeMap::new(), &session, &budget);
         assert_eq!((r.exit_code, r.stdout.as_str()), (0, "8\n"));
-        assert_eq!(stat_fuse_path(&session, b"/xx00", &Default::default()).unwrap().metadata.mode & 0o777, 0o666);
+        assert_eq!(stat_fuse_path(&session, b"/xx00", &Default::default()).unwrap().metadata.mode & 0o777, 0o644);
         assert_eq!(contents(&fs, "/xx00").unwrap(), b"one\ntwo\n");
     }
 

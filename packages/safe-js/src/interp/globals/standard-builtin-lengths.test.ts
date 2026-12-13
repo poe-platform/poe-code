@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { run } from "../../run.js";
 import { dump } from "../../dump.js";
 
@@ -18,16 +18,16 @@ const lengths = {
   "Number.isSafeInteger": 1, "BigInt.prototype.toString": 0
 };
 
-describe.each(Object.entries(lengths))("%s function length", (path, length) => {
-  it("matches the standard descriptor and bound lengths before and after replay", async () => {
-    const source = `await 0;const fn=${path};return [Object.getOwnPropertyDescriptor(fn,'length'),fn.bind(null).length,fn.bind(null,0).length,fn.bind(null,0,0,0).length]`;
-    const expected = [
-      { value: length, writable: false, enumerable: false, configurable: true },
-      length, Math.max(0, length - 1), 0
-    ];
-    const result = await run(source);
-    expect(result).toMatchObject({ ok: true, returnValue: expected });
-    expect(await run(source, { snapshot: JSON.parse(await dump(result)) }))
-      .toMatchObject({ ok: true, returnValue: expected });
-  });
+it("matches standard descriptors and bound lengths before and after replay", async () => {
+  const source = `await 0;return [${Object.keys(lengths).map(path =>
+    `[Object.getOwnPropertyDescriptor(${path},'length'),${path}.bind(null).length,${path}.bind(null,0).length,${path}.bind(null,0,0,0).length]`
+  ).join(",")}]`;
+  const expected = Object.values(lengths).map(length => [
+    { value: length, writable: false, enumerable: false, configurable: true },
+    length, Math.max(0, length - 1), 0
+  ]);
+  const result = await run(source);
+  expect(result).toMatchObject({ ok: true, returnValue: expected });
+  expect(await run(source, { snapshot: JSON.parse(await dump(result)) }))
+    .toMatchObject({ ok: true, returnValue: expected });
 });

@@ -9,6 +9,7 @@ import { docxShading } from "./docx-shading.js";
 export function docxTableProperties(styles: XmlElement | undefined, compatibilityMode = 0) {
   const child = (node: XmlElement | undefined, name: string) => node?.children.find(entry => entry.localName === name);
   const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(entry => entry.localName === name)?.value;
+  const defaultBefore = attribute(child(child(child(child(styles, "docDefaults"), "pPrDefault"), "pPr"), "spacing"), "before");
   const definitions = new Map<string, XmlElement>();
   let fallback: XmlElement | undefined;
   for (const style of styles?.children ?? []) {
@@ -82,7 +83,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       hangingIndents[0] ??= attribute(child(child(style, "pPr"), "ind"), "hanging");
       rightIndents[0] ??= attribute(child(child(style, "pPr"), "ind"), "end") ?? attribute(child(child(style, "pPr"), "ind"), "right");
       const spacing = child(child(style, "pPr"), "spacing"), rule = attribute(spacing, "lineRule");
-      beforeSpacing[0] ??= attribute(spacing, "before");
+      // Each table style includes document defaults before inheriting its parent.
+      beforeSpacing[0] ??= attribute(spacing, "before") ?? defaultBefore;
       lines[0] ??= attribute(spacing, "line") ?? (rule === "auto" ? "240" : undefined);
       lineRules[0] ??= rule;
       afterSpacings[0] ??= attribute(child(child(style, "pPr"), "spacing"), "after");

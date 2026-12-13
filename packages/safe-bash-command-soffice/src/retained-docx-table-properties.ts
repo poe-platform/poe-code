@@ -101,14 +101,17 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     }
     return undefined;
   };
-  let defaultFont: OfficeElement | undefined, defaultSize: OfficeElement | undefined, defaultAlignment: string | undefined;
+  let defaultFont: OfficeElement | undefined, defaultSize: OfficeElement | undefined, defaultAlignment: string | undefined, defaultBefore: string | undefined;
   if (styles) for await (const defaults of styles.elements(0, styles.count, ["docDefaults"]))
     for await (const properties of styles.elements(defaults.open + 1, defaults.end, ["rPrDefault", "pPrDefault"])) {
       if (await styles.name(properties.name) === "rPrDefault") {
         defaultSize = await runProperty(styles, properties, "sz");
         defaultFont = await runProperty(styles, properties, "rFonts");
       }
-      else defaultAlignment = await paragraphProperty(properties, "jc", "val");
+      else {
+        defaultAlignment = await paragraphProperty(properties, "jc", "val");
+        defaultBefore = await paragraphProperty(properties, "spacing", "before");
+      }
     }
   const shadingFill = async (owner: OfficeXml, shading: OfficeElement) => {
     let themed = false;
@@ -247,7 +250,8 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       lines[0] ??= await paragraphProperty(style, "spacing", "line") ?? (rule === "auto" ? "240" : undefined);
       lineRules[0] ??= rule;
       if (beforeSpacing[0] === undefined) {
-        const before = await paragraphProperty(style, "spacing", "before");
+        // Each table style includes document defaults before inheriting its parent.
+        const before = await paragraphProperty(style, "spacing", "before") ?? defaultBefore;
         if (before !== undefined) beforeSpacing[0] = before;
       }
       hangingIndents[0] ??= await paragraphProperty(style, "ind", "hanging");

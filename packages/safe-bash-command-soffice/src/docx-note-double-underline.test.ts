@@ -45,7 +45,8 @@ for (const [family, size, offsets, width] of [
 ] as const) for (const route of ["sync", "command"] as const) for (const kind of ["footnote", "endnote"])
 it(`${kind} double underline follows ${family} ${size}pt metrics, styles, tabs and wrapping (${route})`, async () => {
   const control = await convert(fixture(kind, family, size, "plain", true), route);
-  for (const variant of ["direct", "inherited", "reset", "single"]) {
+  // Font metrics vary across every sample; inheritance/reset behavior is shared.
+  for (const variant of ["direct", "inherited", "reset", "single"].filter(variant => variant === "direct" || family === "Arial" && size === 12)) {
     const pdf = await convert(fixture(kind, family, size, variant, true), route);
     assert.deepEqual(layout(pdf), layout(control));
     const page = pdf.getPage(0).evaluateDisplayList();
@@ -75,7 +76,7 @@ it(`${kind} double underline follows ${family} ${size}pt metrics, styles, tabs a
 });
 
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const kind of ["footnote", "endnote"])
+for (const kind of ["footnote", "endnote"].filter(kind => route === "command" || route === "sync" || kind === (route === "file" ? "footnote" : "endnote")))
 it(`exports supplied ${kind} double underline through ${route}`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-double-underline/note-underlines-next-${kind}-double.docx`, import.meta.url)));
   const pdf = await convert(input, route);

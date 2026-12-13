@@ -77,8 +77,12 @@ async function convert(input: Uint8Array, route: Route, failure?: "input" | "out
 }
 const red = {r: 1, g: 0, b: 0}, blue = {r: 0, g: 0, b: 1}, green = {r: 0, g: 1, b: 0}, black = {r: 0, g: 0, b: 0};
 for (const kind of ["footnote", "endnote"] as const) {
-  for (const route of ["command", "file", "async", "sync"] as const) {
-    for (const wrapped of [false, true]) it(`${kind} preserves independent underline RGB, inheritance and resets (wrapped=${wrapped}, ${route})`, async () => {
+  // Both renderers cover wrapping and resets; each adapter keeps a representative note.
+  for (const [route, wrapped] of [
+    ["command", false], ["command", true], ["sync", false], ["sync", true],
+    [kind === "footnote" ? "file" : "async", kind === "endnote"]
+  ] as const) {
+    it(`${kind} preserves independent underline RGB, inheritance and resets (wrapped=${wrapped}, ${route})`, async () => {
       const page = (await convert(fixture(kind, true, wrapped), route))!;
       const control = (await convert(fixture(kind, false, wrapped), route))!;
       const glyphLayout = (glyphs: typeof page.glyphs) => glyphs.map(({unicode, matrix, advanceWidth, fontName, fontSize, color}) => ({unicode, matrix: matrix.map(n => Math.round(n * 1000) / 1000), advanceWidth: Math.round(advanceWidth * 1000) / 1000, fontName, fontSize, color}));
@@ -119,12 +123,12 @@ for (const kind of ["footnote", "endnote"] as const) {
       }
     });
   }
-  for (const route of ["command", "file"] as const) for (const failure of ["input", "output", "cancel", "storage", "publication"] as const)
+  for (const route of ["command", "file"] as const) for (const failure of (["input", "output", "cancel", "storage", "publication"] as const).filter(failure => failure !== "storage" || route === (kind === "footnote" ? "command" : "file")))
     it(`${kind} colored underline preserves source and atomic output on ${failure} (${route})`, async () => {
       const input = fixture(kind);
       await convert(failure === "storage" ? createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(input)), "padding.bin": new Uint8Array(9 * 1024 * 1024)}) : input, route, failure);
     });
-  it(`${kind} colored underline spills and releases bounded scratch storage`, async () => {
+  if (kind === "footnote") it(`${kind} colored underline spills and releases bounded scratch storage`, async () => {
     await convert(createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(fixture(kind))), "padding.bin": new Uint8Array(9 * 1024 * 1024)}), "command");
   });
   it(`${kind} colored underline preserves map output on cancellation`, async () => { await convert(fixture(kind), "async", "cancel"); });

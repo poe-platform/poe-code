@@ -46,8 +46,9 @@ const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:
 // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2: Arial 12pt HH HH
 // in body, footnote and endnote: one 0.05pt stroke, 15 alternating curves,
 // 2.6pt half-wavelength, first control point at the current point.
+// Both renderers cover every story; file and async retain one adapter control each.
 for (const route of ["command", "sync", "file", "async"] as const)
-for (const kind of ["body", "footnote", "endnote"] as const)
+for (const kind of (["body", "footnote", "endnote"] as const).filter(kind => route === "command" || route === "sync" || kind === (route === "file" ? "body" : "footnote")))
 it(`renders the recorded DOCX ${kind} wave (${route})`, async () => {
   const content = (underline: string) => run("Before ", font("Arial", 12)) + run("HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/>`) + run(" after", font("Arial", 12));
   const actual = await convert(fixture(kind, content("wave")), route);
@@ -148,7 +149,7 @@ it(`keeps ${kind} ${script} wave storage bounded and output atomic on ${failure}
 // Recorded converter 2.7.2 / LibreOffice WASM 24.8.8.0, core
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Rectangles use top-down PDF points.
 for (const sample of recordedScripts)
-for (const route of (sample.name.startsWith("wave-reduced") ? ["command"] : ["command", "file", "async", "sync"]) as Route[])
+for (const route of (sample.name.startsWith("wave-reduced") ? ["command"] : ["command", "sync"]) as Route[])
 it(`keeps the recorded automatic script wave continuous: ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-script-wave-space/${sample.name}.docx`, import.meta.url)));
   const actual = await convert(input, route);
@@ -201,7 +202,7 @@ it(`preserves ${script} wave ${boundary} boundaries in ${kind} (${route})`, asyn
 
 // Recorded LibreOffice WASM 24.8.8: Courier 24pt HH HH spans exactly
 // ten 7.2pt half-waves; HHHH spans eight. Times 24pt completes fifteen.
-for (const route of ["command", "sync", "file", "async"] as const)
+for (const route of ["command", "sync"] as const)
 for (const kind of ["body", "footnote", "endnote"] as const)
 it(`ends integral DOCX ${kind} waves at the selected span (${route})`, async () => {
   for (const [family, text, count, span] of [

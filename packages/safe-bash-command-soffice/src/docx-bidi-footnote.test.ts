@@ -3,7 +3,6 @@ import {readFile} from "node:fs/promises";
 import {test} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
-import {defaultStorageCacheBytes} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import {docxBidiText} from "./docx-bidi.js";
@@ -77,7 +76,7 @@ for (const failure of ["none", "output limit", "storage failure", "cancel storag
 test(`footnote anchors preserve bounded storage and atomic output: ${failure}`, async () => {
   const source = await fixture("bidi-object-footnote-arabic-ltr");
   // Force input storage past its cache without changing document layout.
-  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(defaultStorageCacheBytes + 64 * 1024)});
+  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(9 * 1024 * 1024)});
   const fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF");
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", saved);
   const controller = new AbortController(), stopped = new Error(failure);

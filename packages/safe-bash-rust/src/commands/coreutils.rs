@@ -6102,7 +6102,7 @@ fn cmd_envsubst(
             list_vars = true;
             continue;
         }
-        if !end_opts && a.starts_with('-') {
+        if !end_opts && a != "-" && a.starts_with('-') {
             return Ok(err_out(&format!("envsubst: invalid option '{a}'\n"), 1));
         }
         operands.push(a.clone());
@@ -25176,6 +25176,44 @@ mod tests {
                 (result.exit_code, result.stderr),
                 (1, format!("tac: EINVAL: {error}\n"))
             );
+        }
+    }
+
+    #[test]
+    fn unit_envsubst_lone_dash_format() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let vfs = MemoryVfs::new();
+        let session = vfs.fuse();
+        let env = BTreeMap::from([("A".into(), "blue".into())]);
+        for (argv, expected) in [
+            (vec!["-"], "$A ${A}\n"),
+            (vec!["--", "-"], "$A ${A}\n"),
+            (vec!["-v", "-"], ""),
+            (vec!["--variables", "-"], ""),
+            (vec!["-v", "--", "-"], ""),
+            (vec!["--variables", "--", "-"], ""),
+        ] {
+            let result = try_run_coreutil(
+                "envsubst", &args(&argv), "$A ${A}\n", "/", &env, &session, &budget,
+            ).unwrap();
+            assert_eq!(result.exit_code, 0, "{argv:?}: {}", result.stderr);
+            assert_eq!(result.stdout, expected, "{argv:?}");
+            assert_eq!(result.stderr, "", "{argv:?}");
+        }
+    }
+
+    #[test]
+    fn unit_envsubst_rejects_invalid_options() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let vfs = MemoryVfs::new();
+        let session = vfs.fuse();
+        for option in ["-x", "--invalid"] {
+            let result = try_run_coreutil(
+                "envsubst", &args(&[option]), "$A", "/", &BTreeMap::new(), &session, &budget,
+            ).unwrap();
+            assert_eq!(result.exit_code, 1, "{option}");
+            assert_eq!(result.stdout, "", "{option}");
+            assert_eq!(result.stderr, format!("envsubst: invalid option '{option}'\n"));
         }
     }
 

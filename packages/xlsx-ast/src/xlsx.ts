@@ -15,7 +15,7 @@ import { createXlsxCellStorage } from "./cell-storage.js";
 import { createWorksheetIndexes, type XlsxSharedFormula } from "./worksheet-indexes.js";
 import { createWorksheetStorage } from "./worksheet-storage.js";
 import { createSharedStringStorage } from "./shared-string-storage.js";
-import { readXlsxCellMetadata, readXlsxRichErrors, writeXlsxCellMetadata, writeMetadataXml, xlsxRichValueParts } from "./xlsx-cell-metadata.js";
+import { readXlsxDynamicArrays, readXlsxCellMetadata, readXlsxRichErrors, writeXlsxCellMetadata, writeMetadataXml, xlsxRichValueParts } from "./xlsx-cell-metadata.js";
 import { writeXlsxTheme } from "./xlsx-theme.js";
 import { writeXlsxWorkbookProtection } from "./xlsx-workbook-protection.js";
 import type { Codec, WorkbookSource } from "@poe-code/spreadsheet-engine/codecs/types";
@@ -84,7 +84,7 @@ function isoDateSerial(source: string, date1904: boolean): number {
 // Only these names use unprefixed identities in the shared spreadsheet model.
 const unprefixedNames = new Set(["Print_Area", "Sheet_Title", "_FilterDatabase"]);
 
-const standardErrors = new Set(["#NAME?", "#REF!", "#VALUE!", "#NUM!", "#DIV/0!", "#N/A", "#NULL!", "#CALC!"]);
+const standardErrors = new Set(["#NAME?", "#REF!", "#VALUE!", "#NUM!", "#DIV/0!", "#N/A", "#NULL!", "#CALC!", "#SPILL!"]);
 
 const spreadsheetNamespaces = new Set(xlsxNamespaces["XL_NS_SS"]);
 const relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -553,6 +553,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
           data: readXlsxCellMetadata(await opc.document(relation.target)) });
       }
     }
+    const dynamicArrays = readXlsxDynamicArrays(cellMetadata, amount => opc.charge(amount));
     const richErrors = readXlsxRichErrors(workbookRecords, amount => opc.charge(amount ?? 1));
     const differentialStyles = child(styleRoot, "dxfs");
     if (differentialStyles) workbookRecords.push(record(differentialStyles, workbookRelations.find(relation => relation.type === relationships + "/styles")!.target));
@@ -859,7 +860,8 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
                       formulaGroup: ignoredGroup, arrayStringLiterals: ignoredSemantics, ...retained } = cell;
                     await cells.set(index, { ...retained, formulaGroup: groupId! });
                   }
-                  arrayGroups.set(groupId!, { id: groupId!, kind: "array", expression, range: target, ...semantics });
+                  arrayGroups.set(groupId!, { id: groupId!, kind: "array", expression, range: target, ...semantics,
+                    ...(f && attr(f, "t") === "array" && dynamicArrays.has(String(integer(attr(node, "cm")))) ? { dynamic: true } : {}) });
                 }
               } else {
                 const array = arrays.find(group => group.range.startRow <= position.row && group.range.endRow >= position.row &&
@@ -919,6 +921,13 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
         const bounds = group.range;
         const anchorIndex = await cellIndexes.get(bounds.startRow * 16384 + bounds.startColumn);
         const anchor = anchorIndex === undefined ? undefined : await cells.get(anchorIndex);
+        if (group.dynamic) {
+          for (let row = bounds.startRow; row <= bounds.endRow; row++) for (let column = bounds.startColumn; column <= bounds.endColumn; column++) {
+            opc.charge(1);
+            const index = await cellIndexes.get(row * 16384 + column);
+            if (index !== undefined) await cells.set(index, { ...(await cells.get(index))!, formulaGroup: group.id });
+          }
+        }
         if (!anchor || anchor.formulaDirty || anchor.formulaGroup !== group.id) continue;
         let complete = true;
         for (let row = bounds.startRow; complete && row <= bounds.endRow; row++) {

@@ -35,6 +35,8 @@ warn that the VBA project is not exported; macros are never executed or preserve
 Macro-enabled filenames or content types alone do not trigger a VBA warning.
 Ordinary saves retain complete cached array results, including FILTER payment lists,
 and preserve Excel FILTER/SORT formula names for recalculation in Excel or Calc.
+Cell-linked Excel dynamic-array metadata distinguishes resizing spills from fixed
+legacy arrays; recalculation saves the new range and clears obsolete spill values.
 Rich error metadata survives saves and unrelated cell edits, keeping Excel's CALC
 and SPILL errors distinct from their legacy VALUE fallback. Recalculation resolves
 these identities too: `ERROR.TYPE` returns 14 for CALC and 9 for SPILL. Unknown value

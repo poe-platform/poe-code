@@ -14,6 +14,35 @@ export function readXlsxCellMetadata(node: XmlElement): ImportedValue {
     text: node.text, children: node.children.map(readXlsxCellMetadata) };
 }
 
+/** Resolve cell cm -> cellMetadata rc -> XLDAPR future block. Unattached metadata is inert. */
+export function readXlsxDynamicArrays(root: XmlElement | undefined, charge: (amount: number) => void): ReadonlySet<string> {
+  const result = new Set<string>();
+  if (!root) return result;
+  const children = (node: XmlElement, name: string) => node.children.filter(child => {
+    charge(1); return child.localName === name && child.namespace === root.namespace;
+  });
+  const attribute = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.name === name)?.value;
+  const types = children(root, "metadataTypes").flatMap(node => children(node, "metadataType"));
+  const future = children(root, "futureMetadata").find(node => attribute(node, "name") === "XLDAPR");
+  const blocks = future ? children(future, "bk") : [];
+  const dynamic = blocks.map(block => children(block, "extLst").some(list => children(list, "ext").some(extension =>
+    extension.children.some(properties => {
+      charge(1);
+      return properties.localName === "dynamicArrayProperties" &&
+        properties.namespace === "http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray" &&
+        ["1", "true"].includes(attribute(properties, "fDynamic") ?? "");
+    }))));
+  for (const [index, block] of children(root, "cellMetadata").flatMap(node => children(node, "bk")).entries()) {
+    for (const record of children(block, "rc")) {
+      const type = attribute(record, "t"), value = attribute(record, "v");
+      if (type === undefined || value === undefined || !type.trim() || !value.trim()) continue;
+      const definition = types[Number(type) - 1];
+      if (definition && attribute(definition, "name") === "XLDAPR" && dynamic[Number(value)]) result.add(String(index + 1));
+    }
+  }
+  return result;
+}
+
 /** Resolve the one-based cell vm through metadata records to zero-based rich values. */
 export function readXlsxRichErrors(records: readonly UnsupportedRecord[], charge: (amount?: number) => void): ReadonlyMap<string, string> {
   const parts = new Map<string, MetadataNode>();

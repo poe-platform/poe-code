@@ -1,10 +1,10 @@
 import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { PdfPathSegment, PdfPixelStorage } from "../ast.js";
 import { PdfFileSource } from "../source.js";
 import { parseContentRangeEvents } from "./range-events.js";
-import { StoredPathWriter, readStoredPath, readStoredPathBlocks } from "./stored-path.js";
+import { StoredPathWriter, readStoredPath, readStoredPathBlocks, readStoredPathBlockSteps } from "./stored-path.js";
 import { transformPathSegment } from "./path-transform.js";
 
 function backing() {
@@ -281,4 +281,55 @@ it("captures coordinates once while preserving curve and negative rectangle boun
   ]);
   expect(path.bounds).toEqual([-17, -26, 12, 9]);
   expect(reads).toBe(6);
+});
+
+
+it("reads bounded path blocks without scheduling async generator resumes", async () => {
+  const f = backing(), writer = new StoredPathWriter(f.storage);
+  const expected: PdfPathSegment[] = Array.from({ length: 300 }, (_, i) => ({ kind: "line", x: i, y: -i }));
+  for (const segment of expected) await writer.append(segment);
+  const path = await writer.finish();
+  const prototype = Object.getPrototypeOf(Object.getPrototypeOf((async function* () {})()));
+  const next = vi.spyOn(prototype, "next");
+  const actual: PdfPathSegment[] = [];
+  let resumes: number;
+  try {
+    for (const request of readStoredPathBlockSteps(path)) for (const segment of await request()) actual.push(segment);
+    resumes = next.mock.calls.length;
+  } finally { next.mockRestore(); }
+  expect(actual).toEqual(expected);
+  expect(f.peak()).toBeLessThanOrEqual(4096);
+  expect(resumes).toBe(0);
+});
+
+
+it("defers path I/O until requested and rejects cancellation before reading", async () => {
+  const f = backing(), read = vi.spyOn(f.storage, "read"), writer = new StoredPathWriter(f.storage);
+  writer.append({ kind: "close" });
+  const path = await writer.finish(), controller = new AbortController(), reason = new Error("cancel deferred path read");
+  const steps = readStoredPathBlockSteps(path, controller.signal), step = steps.next();
+  if (step.done) throw new Error("Expected path read");
+  expect(read).not.toHaveBeenCalled();
+  controller.abort(reason);
+  await expect(step.value()).rejects.toBe(reason);
+  expect(read).not.toHaveBeenCalled();
+  steps.return();
+});
+
+it.each([false, true])("preserves cancellation over a truncated block read (direct=%s)", async direct => {
+  const f = backing(), controller = new AbortController(), reason = new Error("cancel truncated path read");
+  const storage: PdfPixelStorage = { ...f.storage, async read(at, length) {
+    const bytes = await f.storage.read(at, length);
+    controller.abort(reason);
+    return bytes.subarray(0, length - 1);
+  } };
+  const writer = new StoredPathWriter(storage);
+  writer.append({ kind: "line", x: 1, y: 2 });
+  const path = await writer.finish();
+  if (direct) {
+    const steps = readStoredPathBlockSteps(path, controller.signal), step = steps.next();
+    if (step.done) throw new Error("Expected path read");
+    await expect(step.value()).rejects.toBe(reason);
+    steps.return();
+  } else await expect(readStoredPathBlocks(path, controller.signal).next()).rejects.toBe(reason);
 });

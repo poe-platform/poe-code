@@ -14,7 +14,7 @@ import { operationEffects, readStoredOperations } from "../content/stored-operat
 import { readStoredClips } from "../content/stored-clips.js";
 import { storedStrokeDash } from "./stored-dash.js";
 import { StoredStrokePoints } from "./stored-stroke-points.js";
-import { readStoredPathBlocks } from "../content/stored-path.js";
+import { readStoredPathBlockSteps } from "../content/stored-path.js";
 import { prepareRetainedImageSampler } from "./retained-image-sampling.js";
 import { createTiffHeader, encodePackBitsRowSteps } from "./tiff-stream.js";
 import { jpegEncodingProgram } from "./jpeg-stream.js";
@@ -595,13 +595,11 @@ interface Edge {
 function* pathSegments(segments: readonly PdfPathSegment[], stored: PdfStoredPath | undefined, input: RasterImageInput | undefined): Generator<PdfPathSegment | undefined> {
   if (!stored) { yield* segments; return; }
   if (!input) throw new Error("Stored PDF paths require the asynchronous raster driver");
-  const source = readStoredPathBlocks(stored, input.signal);
-  for (;;) {
-    let next: IteratorResult<Iterable<PdfPathSegment>> | undefined;
-    input.pathRequest = async () => { next = await source.next(); };
+  for (const request of readStoredPathBlockSteps(stored, input.signal)) {
+    let block: Iterable<PdfPathSegment> | undefined;
+    input.pathRequest = async () => { block = await request(); };
     yield;
-    if (next!.done) return;
-    yield* next!.value;
+    yield* block!;
   }
 }
 

@@ -1,9 +1,10 @@
 import { expect, it, vi } from "vitest";
-import type { PdfPixelStorage } from "../ast.js";
+import type { PdfPixelStorage, PdfStoredPath } from "../ast.js";
+import { StoredPathWriter } from "../content/stored-path.js";
 import { StoredOperationsWriter } from "../content/stored-operations.js";
 import { renderOperationStreamWindow } from "./raster.js";
 
-it("advances stored paints directly without relaying each through another async generator", async () => {
+it.each([false, true])("advances stored paints and paths directly without async relays (stored path=%s)", async stored => {
   const bytes = new Uint8Array(65536);
   let end = 0;
   const storage: PdfPixelStorage = {
@@ -11,9 +12,15 @@ it("advances stored paints directly without relaying each through another async 
     async write(at, value) { bytes.set(value, at); },
     async read(at, length) { return bytes.subarray(at, at + length); }
   };
+  let storedSegments: PdfStoredPath | undefined;
+  if (stored) {
+    const path = new StoredPathWriter(storage);
+    path.append({ kind: "rect", x: 0, y: 0, width: 2, height: 2 });
+    storedSegments = await path.finish();
+  }
   const writer = new StoredOperationsWriter(storage);
   for (let i = 0; i < 64; i++) await writer.append({ kind: "path", value: {
-    segments: [{ kind: "rect", x: 0, y: 0, width: 2, height: 2 }],
+    segments: stored ? [] : [{ kind: "rect", x: 0, y: 0, width: 2, height: 2 }], storedSegments,
     strokeWidth: 0, fillColor: { r: 1, g: 0, b: 0 }
   } });
   const prototype = Object.getPrototypeOf(Object.getPrototypeOf((async function* () {})()));

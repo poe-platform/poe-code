@@ -73,50 +73,58 @@ export async function* readStoredPath(path: PdfStoredPath, signal?: AbortSignal)
   for await (const block of readStoredPathBlocks(path, signal)) yield* block;
 }
 
-/** Decode one owned block synchronously; suspend only for backing reads. */
+/** Preserve the async iterator API for sequential content consumers. */
 export async function* readStoredPathBlocks(path: PdfStoredPath, signal?: AbortSignal): AsyncGenerator<Iterable<PdfPathSegment>> {
+  for (const read of readStoredPathBlockSteps(path, signal)) yield await read();
+}
+
+/** Let the raster driver await backing reads directly, without an async generator
+ * resume for each block. Each fulfilled read owns its bounded decode buffer. */
+export function* readStoredPathBlockSteps(path: PdfStoredPath, signal?: AbortSignal): Generator<() => Promise<Iterable<PdfPathSegment>>, void, void> {
   let position = path.position, remaining = path.count;
   while (remaining > 0) {
-    signal?.throwIfAborted();
-    if (!Number.isSafeInteger(position) || position < 0) throw new Error("Invalid PDF path block");
     const count = Math.min(RECORDS, remaining), length = 8 + count * RECORD_BYTES;
-    // The capability may reuse its read buffer while a consumer is suspended.
-    const bytes = (await path.storage.read(position, length, signal ? {signal} : undefined)).slice();
-    signal?.throwIfAborted();
-    if (bytes.length !== length) throw new Error("Incomplete PDF path block");
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    position = view.getFloat64(0, true);
-    yield { *[Symbol.iterator](): Generator<PdfPathSegment> {
-    for (let i = 0; i < count; i++) {
+    yield async () => {
       signal?.throwIfAborted();
-      const at = 8 + i * RECORD_BYTES, kind = kinds[view.getFloat64(at, true)];
-      let segment: PdfPathSegment;
-      if (kind === "close") segment = {kind};
-      else if (kind === "move" || kind === "line" || kind === "cubic") {
-        const x = view.getFloat64(at + 8, true), y = view.getFloat64(at + 16, true), m = path.matrix;
-        // Decode straight into the placed segment, without intermediate points
-        // or an unplaced segment. Preserve the shared transform's arithmetic.
-        const placedX = m ? x * m[0] + y * m[2] + m[4] : x;
-        const placedY = m ? x * m[1] + y * m[3] + m[5] : y;
-        if (kind === "cubic") {
-          const x1 = view.getFloat64(at + 24, true), y1 = view.getFloat64(at + 32, true);
-          const x2 = view.getFloat64(at + 40, true), y2 = view.getFloat64(at + 48, true);
-          segment = { kind, x: placedX, y: placedY,
-            x1: m ? x1 * m[0] + y1 * m[2] + m[4] : x1,
-            y1: m ? x1 * m[1] + y1 * m[3] + m[5] : y1,
-            x2: m ? x2 * m[0] + y2 * m[2] + m[4] : x2,
-            y2: m ? x2 * m[1] + y2 * m[3] + m[5] : y2 };
-        } else segment = { kind, x: placedX, y: placedY };
+      if (!Number.isSafeInteger(position) || position < 0) throw new Error("Invalid PDF path block");
+      // The capability may reuse its read buffer while a consumer is suspended.
+      const bytes = (await path.storage.read(position, length, signal ? {signal} : undefined)).slice();
+      signal?.throwIfAborted();
+      if (bytes.length !== length) throw new Error("Incomplete PDF path block");
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      position = view.getFloat64(0, true);
+      return { *[Symbol.iterator](): Generator<PdfPathSegment> {
+      for (let i = 0; i < count; i++) {
+        signal?.throwIfAborted();
+        const at = 8 + i * RECORD_BYTES, kind = kinds[view.getFloat64(at, true)];
+        let segment: PdfPathSegment;
+        if (kind === "close") segment = {kind};
+        else if (kind === "move" || kind === "line" || kind === "cubic") {
+          const x = view.getFloat64(at + 8, true), y = view.getFloat64(at + 16, true), m = path.matrix;
+          // Decode straight into the placed segment, without intermediate points
+          // or an unplaced segment. Preserve the shared transform's arithmetic.
+          const placedX = m ? x * m[0] + y * m[2] + m[4] : x;
+          const placedY = m ? x * m[1] + y * m[3] + m[5] : y;
+          if (kind === "cubic") {
+            const x1 = view.getFloat64(at + 24, true), y1 = view.getFloat64(at + 32, true);
+            const x2 = view.getFloat64(at + 40, true), y2 = view.getFloat64(at + 48, true);
+            segment = { kind, x: placedX, y: placedY,
+              x1: m ? x1 * m[0] + y1 * m[2] + m[4] : x1,
+              y1: m ? x1 * m[1] + y1 * m[3] + m[5] : y1,
+              x2: m ? x2 * m[0] + y2 * m[2] + m[4] : x2,
+              y2: m ? x2 * m[1] + y2 * m[3] + m[5] : y2 };
+          } else segment = { kind, x: placedX, y: placedY };
+        }
+        else if (kind === "rect") {
+          segment = { kind, x: view.getFloat64(at + 8, true), y: view.getFloat64(at + 16, true),
+            width: view.getFloat64(at + 24, true), height: view.getFloat64(at + 32, true) };
+          if (path.matrix) { yield* transformPathSegment(segment, path.matrix); continue; }
+        }
+        else throw new Error("Invalid PDF path record");
+        yield segment;
       }
-      else if (kind === "rect") {
-        segment = { kind, x: view.getFloat64(at + 8, true), y: view.getFloat64(at + 16, true),
-          width: view.getFloat64(at + 24, true), height: view.getFloat64(at + 32, true) };
-        if (path.matrix) { yield* transformPathSegment(segment, path.matrix); continue; }
-      }
-      else throw new Error("Invalid PDF path record");
-      yield segment;
-    }
-    }};
+      }};
+    };
     remaining -= count;
   }
 }

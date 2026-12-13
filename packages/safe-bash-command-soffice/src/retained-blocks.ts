@@ -1,3 +1,4 @@
+import type {docxBidiParagraph} from "./docx-bidi.js";
 import type { DocxRunBorder } from "./docx-run-border.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import type { DocxPageSize } from "./docx-page-size.js";
@@ -97,7 +98,7 @@ export interface RetainedTable {
   readonly alignment?: "left" | "center" | "right";
   images?(row: number, column: number): AsyncIterable<RetainedImage & {readonly textOffset: number}>;
   sourceParagraphs?(row: number, column: number): AsyncIterable<{size?: number | undefined; sourceFontFamily?: string | undefined; before: number | undefined; after: number | undefined; lineSpacing?: DocxLineSpacing | undefined; alignment: "left" | "center" | "right" | "both"; text: AsyncIterable<Uint8Array>; styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>}>;
-  paragraphs?(row: number, column: number, width: number): AsyncIterable<{left: number; top: number; height?: number; continuation?: boolean; inset?: number; text: AsyncIterable<Uint8Array>; styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>}>;
+  paragraphs?(row: number, column: number, width: number): AsyncIterable<{shaped?: ReturnType<NonNullable<Awaited<ReturnType<typeof docxBidiParagraph>>>["line"]> | undefined; left: number; top: number; height?: number; continuation?: boolean; inset?: number; text: AsyncIterable<Uint8Array>; styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>}>;
   cells(row: number): Promise<number>;
   colSpan?(row: number, column: number): Promise<number>;
   /** Zero reserves a cell covered by a vertical merge. */

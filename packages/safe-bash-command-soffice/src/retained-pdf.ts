@@ -638,13 +638,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           async function* contents() {
             let nested = false;
             if (table!.paragraphs) for await (const paragraph of table!.paragraphs(row, cell, cellWidth)) { nested = true; yield paragraph; }
-            if (!nested) yield {left: 0, top: undefined, continuation: false, inset: undefined, text: table!.streamCell(row, cell), styles: table!.styles?.(row, cell)};
+            if (!nested) yield {shaped: undefined, left: 0, top: undefined, continuation: false, inset: undefined, text: table!.streamCell(row, cell), styles: table!.styles?.(row, cell)};
           }
-          const cellLines = !direction ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal, table.cellLineMetrics ?? (table.cellBorderModel ? "writer" : !!frame)) : undefined;
-          if (cellLines) textY -= Number(await cellLines.baselines.get(0n)) / 1000 - 10;
           for await (const paragraph of contents()) {
+          const cellLines = paragraph.top === undefined && !direction ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal, table.cellLineMetrics ?? (table.cellBorderModel ? "writer" : !!frame)) : undefined;
+          if (cellLines) textY -= Number(await cellLines.baselines.get(0n)) / 1000 - 10;
           if (pdf.tags && !paragraph.continuation) await pdf.append(pdf.tags.end());
           if (pdf.tags) await pdf.append(await pdf.tags.begin(0, undefined, cellTag));
+          if (paragraph.shaped) {
+            await pdf.append("q\n");
+            if (exactHeight !== undefined) await pdf.append(`${x} ${bottom + (vertical?.bottom ?? 0)} ${cellWidth} ${Math.max(0, height - (vertical?.top ?? 0) - (vertical?.bottom ?? 0))} re W n\n`);
+            await pdf.shapedLine(paragraph.shaped, x + (paragraph.inset ?? 6), top - 16 - paragraph.top! - offsetY);
+            await pdf.append("Q\n");
+            continue;
+          }
           let line = 0, characterPosition = 0;
           let baseline = cellLines ? Number(await cellLines.baselines.get(0n)) / 1000 : 10;
           let nextLine = paragraph.top === undefined && cellLines?.count ? Number(await cellLines.starts.get(0n)) : Infinity;
@@ -930,7 +937,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
     }
     const heading = await text.isHeading(snapshot, block), columns = stories?.columnGap !== undefined;
-    const bidi = await docxBidiParagraph(text, snapshot, block, heading, signal);
+    const bidi = await docxBidiParagraph(() => text.streamBlock(snapshot, block), text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, await text.direction?.(snapshot, block));
     const outline = await text.outline?.(snapshot, block);
     const bodyFit = !frame && endnoteSeparator === undefined;
     const measureFit = bodyFit ? docxFitWidth : docxRunWidth;

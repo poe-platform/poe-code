@@ -5,6 +5,7 @@ import type { RetainedEllipse, RetainedLine } from "./retained-blocks.js";
 import { docxPageNumberFormats, docxMarginNames, type DocxPageSize } from "./docx-page-size.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import {docxMathSize} from "./docx-math.js";
+import {docxBidiParagraph} from "./docx-bidi.js";
 import {DocxCellLines} from "./docx-cell-lines.js";
 import {docxRunWidth, docxCharacterSpacing} from "./docx-run-size.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
@@ -747,9 +748,9 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       async *sourceParagraphs(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const position = Number(await cellParagraphs.get(BigInt(cell * 2))), size = Number(await cellParagraphs.get(BigInt(cell * 2 + 1)) ?? 0n);
-        for (let offset = 0; offset < size; offset += 104) {
+        for (let offset = 0; offset < size; offset += 112) {
           signal.throwIfAborted();
-          const bytes = await storage.read(position + offset, 104), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+          const bytes = await storage.read(position + offset, 112), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
           const before = view.getFloat64(56), after = view.getFloat64(64);
           const alignment = view.getFloat64(32), line = view.getFloat64(40), rule = view.getFloat64(48);
           const lineSpacing: DocxLineSpacing | undefined = line ? {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"} : undefined;
@@ -773,16 +774,17 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
             continue;
           }
           const left = view.getFloat64(72), right = view.getFloat64(80), available = Math.max(1, width - left - right);
-          const properties = await storage.read(paragraphPosition + offset / 88 * 104, 104);
+          const properties = await storage.read(paragraphPosition + offset / 88 * 112, 112);
           const spacing = new DataView(properties.buffer, properties.byteOffset, properties.length);
           const rule = spacing.getFloat64(48), before = spacing.getFloat64(56), after = spacing.getFloat64(64);
           paragraphTop += Math.max(previousAfter, before ? (before - 1) / 20 : 0);
+          const bidi = await docxBidiParagraph(() => read(position, length), () => readStyles(stylePosition, styleSize, -trim), false, signal, spacing.getFloat64(104) ? "rtl" : "ltr");
           const lines = new DocxCellLines(available, {line: spacing.getFloat64(40) || 240, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"}, spacing.getFloat64(96)), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
           const styles = readStyles(stylePosition, styleSize, -trim)[Symbol.asyncIterator]();
           let style = await styles.next(), cursor = 0, lineNumber = 0;
           const line = (span: ReturnType<DocxCellLines["finish"]>) => {
-            const alignment = view.getFloat64(64);
-            return {left: 0, continuation: lineNumber++ > 0, inset: left + (alignment === 1 || alignment === 2 ? (available - span.width) / (alignment === 1 ? 2 : 1) : 0),
+            const alignment = view.getFloat64(64), shaped = bidi?.line(span.start, span.end, available);
+            return {shaped, left: 0, continuation: lineNumber++ > 0, inset: left + (alignment === 1 || alignment === 2 ? (available - (shaped?.width ?? span.width)) / (alignment === 1 ? 2 : 1) : 0),
               top: paragraphTop + span.top, height: span.height,
               text: read(position + span.start, span.end - span.start), styles: readStyles(stylePosition, styleSize, -trim - span.start)};
           };
@@ -795,9 +797,11 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
               const math = active?.math;
               const display = active?.smallCaps && !active.pageField ? docxDisplayUppercase(character, active.turkishCase) : character;
               const paintSize = (active?.size ?? 10) * (display !== character ? 0.8 : 1);
-              const advance = math ? math.width * docxMathSize : docxRunWidth(display, paintSize, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
+              // Neutral fallback spaces affect width, not the occupied script line band.
+              const shapedFont = character.trim() ? bidi?.fontAt(cursor) : undefined;
+              const advance = bidi ? bidi.widthAt(cursor) : math ? math.width * docxMathSize : docxRunWidth(display, paintSize, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
               if (math && advance > available) throw new Error("Unsupported DOCX equation: wider than the table cell");
-              for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : active?.escapementSize ?? active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily, undefined, math ? undefined : active?.position, math ? 0 : docxCharacterSpacing(active?.characterSpacing, paintSize), math ? 0 : active?.emphasis, math ? undefined : active?.border)) yield line(span);
+              for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : shapedFont?.size ?? active?.escapementSize ?? active?.size ?? 10, !!active?.bold, !!active?.italic, active?.fontFamily, undefined, math ? undefined : active?.position, math || bidi ? 0 : docxCharacterSpacing(active?.characterSpacing, paintSize), math ? 0 : active?.emphasis, math || bidi ? undefined : active?.border, shapedFont?.font)) yield line(span);
               cursor += count;
             }
           }

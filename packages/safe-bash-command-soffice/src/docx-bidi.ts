@@ -9,7 +9,7 @@ import fontkit, {type Font, type GlyphRun} from "@pdf-lib/fontkit";
 import {PdfError, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {yieldTurn} from "safe-bash-contracts/yield";
 import {docxEmbeddedFont, docxPdfFont} from "./docx-pdf-font.js";
-import type {RetainedImage, RetainedTextBlocks, RetainedTextSnapshot} from "./retained-blocks.js";
+import type {RetainedImage, RetainedTextBlocks} from "./retained-blocks.js";
 
 const bidi = (createBidi as unknown as () => Bidi)();
 type Style = ReturnType<NonNullable<RetainedTextBlocks["styles"]>> extends AsyncIterable<infer T> ? T : never;
@@ -30,12 +30,11 @@ export interface DocxShapedBorder {
 /** Resolve a paragraph once, then reorder and reshape only its wrapped lines.
  * The synchronous Unicode resolver and fontkit have a fixed working-set ceiling;
  * document text and output continue to live in caller-owned paged storage. */
-export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: RetainedTextSnapshot, block: number, heading: boolean, signal: AbortSignal) {
-  const direction = await blocks.direction?.(snapshot, block) ?? "ltr";
+export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>, runs: (() => AsyncIterable<Style>) | undefined, heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
   let needed = direction === "rtl";
   if (!needed) {
     const decoder = new TextDecoder();
-    for await (const bytes of blocks.streamBlock(snapshot, block)) {
+    for await (const bytes of stream()) {
       signal.throwIfAborted();
       if ([...decoder.decode(bytes, {stream: true})].some(char => char.codePointAt(0)! > 0x3000 && docxCircleFont(char.codePointAt(0)!) || isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!))) { needed = true; break; }
       await yieldTurn(signal);
@@ -44,7 +43,7 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
   if (!needed) return undefined;
   let text = "";
   const decoder = new TextDecoder();
-  for await (const bytes of blocks.streamBlock(snapshot, block)) {
+  for await (const bytes of stream()) {
     signal.throwIfAborted();
     const value = decoder.decode(bytes, {stream: true});
     if (text.length + value.length > 65536) throw new RangeError("Word PDF bidi paragraph working limit exceeded");
@@ -53,7 +52,7 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
   }
   text += decoder.decode();
   const styles: Style[] = [];
-  if (blocks.styles) for await (const style of blocks.styles(snapshot, block)) {
+  if (runs) for await (const style of runs()) {
     signal.throwIfAborted();
     if (styles.length >= 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
     styles.push(style);

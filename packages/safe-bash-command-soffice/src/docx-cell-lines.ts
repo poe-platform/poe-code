@@ -1,3 +1,4 @@
+import type {ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {docxEmphasisMetrics, docxFontHeight, docxParagraphAscent, docxPosition} from "./docx-font-height.js";
 import {docxLineAdvance, type DocxLineSpacing} from "./docx-line-spacing.js";
 import {sameRunBorder} from "./docx-run-border.js";
@@ -46,15 +47,15 @@ export class DocxCellLines {
     this.height += advance - (this.height ? 0 : leadingAdjustment);
     return {start, end, width, top, height: this.spacing ? advance - ascent + 10 - leadingAdjustment : 10 + Math.max(0, (size - 10) * 0.5)};
   }
-  *add(character: string, length: number, advance: number, size = 10, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxRunBorder) {
+  *add(character: string, length: number, advance: number, size = 10, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxRunBorder, font?: ParsedTrueTypeFont) {
     const leadingTracking = tracking < 0 && tracking === this.previousTracking ? tracking : 0;
     advance += Math.max(0, tracking) + leadingTracking;
     this.previousTracking = tracking;
     const offset = this.spacing && imageHeight === undefined
       ? position !== undefined ? docxPosition(position, size, bold, italic, family) : emphasis ? docxEmphasisMetrics(emphasis, size, bold, italic, family) : undefined
       : undefined;
-    let ascent = imageHeight ?? offset?.ascent ?? (this.spacing ? docxParagraphAscent(size, bold, italic, family) : size);
-    let descent = offset?.descent ?? (imageHeight === undefined && this.spacing ? Math.round(docxFontHeight(size, bold, italic, family) * 20) / 20 - ascent : 0);
+    let ascent = imageHeight ?? offset?.ascent ?? (this.spacing ? docxParagraphAscent(size, bold, italic, family, font) : size);
+    let descent = offset?.descent ?? (imageHeight === undefined && this.spacing ? Math.round(docxFontHeight(size, bold, italic, family, font) * 20) / 20 - ascent : 0);
     const clearance = border ? border.width + border.space : 0;
     if (!sameRunBorder(this.border, border)) advance += 2 * clearance;
     this.border = border;

@@ -514,9 +514,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const horizontalScale = !reference && !math && !image ? Number((inherited >> 52n) & 1023n) : 0;
         const emboss = Boolean(inherited & (1n << 63n)) && !reference && !math && !image;
         const outline = !reference && !math && !image && Boolean(inherited & (1n << 62n));
-        const boldCs = !table && (!reference || name === "footnoteReference") && !math && !image && !pageField && Boolean(await runProperties?.boldsCs.get(BigInt(run.name.start)));
-        const italicCs = !table && (!reference || name === "footnoteReference") && !math && !image && Boolean(await runProperties?.italicsCs.get(BigInt(run.name.start)));
-        const sizeCs = !table && (!reference || name === "footnoteReference") && !math && !image && !pageField ? Number(await runProperties?.sizesCs.get(BigInt(run.name.start)) ?? 0n) / 2 : 0;
+        const boldCs = (!reference || name === "footnoteReference") && !math && !image && !pageField && Boolean(await runProperties?.boldsCs.get(BigInt(run.name.start)));
+        const italicCs = (!reference || name === "footnoteReference") && !math && !image && Boolean(await runProperties?.italicsCs.get(BigInt(run.name.start)));
+        const sizeCs = (!reference || name === "footnoteReference") && !math && !image && !pageField ? Number(await runProperties?.sizesCs.get(BigInt(run.name.start)) ?? 0n) / 2 : 0;
         if (fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || imprint || shadow || shading || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
@@ -1602,7 +1602,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
               const paragraphs = new RetainedSpans(storage, signal);
               const retainParagraph = async (paragraph: OfficeElement) => {
-                const span = await text(paragraph, true, paragraph, false, true), bytes = new Uint8Array(104), view = new DataView(bytes.buffer);
+                const span = await text(paragraph, true, paragraph, false, true), bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
                 const spacingIndex = BigInt(paragraph.first) * 4n;
                 [span.position, span.size, span.styles?.position ?? 0, span.styles?.size ?? 0,
                   Number(await paragraphProperties?.alignments.get(BigInt(paragraph.first)) ?? 0n),
@@ -1616,6 +1616,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const paragraphRun = await runProperties?.paragraphStyles.get(BigInt(paragraph.name.start)) ?? 0n;
                 const paragraphFamily = docxFontFamilies[Number(await fonts?.paragraphStyles.get(BigInt(paragraph.first * 3)) ?? 0n) - 1];
                 view.setFloat64(96, docxFontHeight(Number((paragraphRun >> 5n) & 2047n) / 2 || 11, Boolean(paragraphRun & 2n), Boolean(paragraphRun & 4n), paragraphFamily));
+                view.setFloat64(104, Number(await paragraphProperties?.directions.get(BigInt(paragraph.first)) ?? 0n));
                 await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 return span;
               };

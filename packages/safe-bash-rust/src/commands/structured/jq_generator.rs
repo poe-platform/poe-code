@@ -661,6 +661,20 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                 )?)
             });
         }
+        if let ("truncate_stream", Some(filter)) = (name, args) {
+            // jq evaluates the event filter on null, retaining the input as the depth.
+            return visit_jq(filter, &JVal::Null, vars, &mut |mut event| {
+                let index = JVal::Number(0.0, None);
+                let path = index_value(&event, &index)?;
+                let length = JVal::Number(super::jq_length(path)?, None);
+                if !super::compare_jval(&length, input).is_gt() {
+                    return Ok(Continue(()));
+                }
+                let path = super::jq_index::slice_value(path, input, &JVal::Null)?;
+                super::set_jq_jval_path(&mut event, &[index], path)?;
+                emit(event)
+            });
+        }
         if let ("fromstream", Some(filter)) = (name, args) {
             let mut result = JVal::Null;
             return visit_jq(filter, input, vars, &mut |event| {

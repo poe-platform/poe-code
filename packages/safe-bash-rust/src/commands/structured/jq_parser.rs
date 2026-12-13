@@ -1001,7 +1001,7 @@ fn builtin(name: &str, arity: usize) -> bool {
         | "has" | "in" | "index" | "indices" | "inside" | "isempty" | "join" | "ltrimstr"
         | "map" | "map_values" | "max_by" | "min_by" | "path" | "pick" | "rindex" | "rtrimstr"
         | "select" | "sort_by" | "startswith" | "strflocaltime" | "strftime" | "strptime"
-        | "unique_by" | "walk" | "with_entries" => arity == 1,
+        | "truncate_stream" | "unique_by" | "walk" | "with_entries" => arity == 1,
         "IN" | "INDEX" | "capture" | "match" | "nth" | "scan" | "split" | "splits" | "test" => {
             (1..=2).contains(&arity)
         }

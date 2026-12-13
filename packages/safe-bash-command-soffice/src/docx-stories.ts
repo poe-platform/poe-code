@@ -51,6 +51,7 @@ export interface DocxStories<Image = Uint8Array> {
   columnRtl?: boolean;
   gutter?: number;
   rtlGutter?: boolean;
+  gutterAtTop?: boolean;
   titlePage?: boolean;
   first?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean; footerPresent?: boolean };
   even?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean; footerPresent?: boolean };
@@ -698,8 +699,9 @@ export class DocxStoryLines<Image = never> {
 export function docxStoryLayout<Image>(width: number, height: number, stories?: DocxStories<Image>, page = 1, total = 1, pageNumber = page, margins = stories?.margins, sectionPage = page, pageNumberFormat = "decimal", signal?: AbortSignal) {
   if (!stories || !margins) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, baselineInset: 0, bottom: 54, headerY: 0, footerY: 0, header: [], footer: []};
   const selected = sectionPage === 1 && stories.titlePage !== false && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
-  const left = margins.left + (stories.rtlGutter ? 0 : stories.gutter ?? 0);
-  const storyWidth = width - margins.left - margins.right - (stories.gutter ?? 0);
+  const sideGutter = stories.gutterAtTop ? 0 : stories.gutter ?? 0;
+  const left = margins.left + (stories.rtlGutter ? 0 : sideGutter);
+  const storyWidth = width - margins.left - margins.right - sideGutter;
   const contentWidth = stories.columns?.[0]?.width ?? (stories.columnGap === undefined ? storyWidth : (storyWidth - stories.columnGap * ((stories.columnCount ?? 2) - 1)) / (stories.columnCount ?? 2));
   if (stories.columns && (stories.columns.length !== stories.columnCount ||
       Math.abs(stories.columns.reduce((sum, column, index) => sum + column.width + (index + 1 < stories.columns!.length ? column.gap : 0), 0) - storyWidth) > 0.05))
@@ -804,7 +806,7 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     // larger runs that wrapped away; the body adds its own resolved ascent.
     headerBottom = height - margins.header - headerHeight + last.height - last.ascent! - descent - leading - (last.spaceAfter ?? 0);
   }
-  const top = Math.min(height - margins.top, headerBottom) - baselineInset;
+  const top = Math.min(height - margins.top - (stories.gutterAtTop ? stories.gutter ?? 0 : 0), headerBottom) - baselineInset;
   // RTF footers consume the authored bottom-margin spacing as they grow.
   // Their occupied line boxes plus the edge distance bound the body; adding
   // the DOCX story gap reserves that spacing twice and breaks pages early.
@@ -861,7 +863,9 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
   }
   if (!sections.some(section => section.children.some(child => child.localName === "headerReference" || child.localName === "footerReference")) && columnGap === undefined && !sections.some(section => section.children.some(child => child.localName === "pgMar"))) return undefined;
   const settings = entries.get("word/settings.xml");
-  const even = settings && [...elements(parseXml(new TextDecoder().decode(settings)))].some(element => element.localName === "evenAndOddHeaders" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""));
+  const settingsElements = settings ? [...elements(parseXml(new TextDecoder().decode(settings)))] : [];
+  const even = settingsElements.some(element => element.localName === "evenAndOddHeaders" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""));
+  const gutterAtTop = settingsElements.some(element => element.localName === "gutterAtTop" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""));
   const relBytes = entries.get("word/_rels/document.xml.rels");
   const relationships = relBytes ? [...elements(parseXml(new TextDecoder().decode(relBytes)))].filter(element => element.localName === "Relationship") : [];
   const styleBytes = entries.get("word/styles.xml"), themeBytes = entries.get("word/theme/theme1.xml");
@@ -875,6 +879,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       ...(columnGap === undefined ? {} : {columnGap, columnCount, columnSeparator, columnRtl}),
       ...(explicitColumns ? {columns: explicitColumns} : {}),
       headerFontMetrics: true,
+      gutterAtTop,
       header: previous?.header ?? [], footer: previous?.footer ?? [],
       first: {...previous?.first ?? {header: [], footer: []}},
       ...(even ? {even: {...previous?.even ?? {header: [], footer: []}}} : {}),

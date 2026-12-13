@@ -833,11 +833,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (hasStories || hasMargins || columnGap !== undefined) {
         const stories: DocxStories<SofficeSnapshot> = {...(columnGap === undefined ? {} : {columnGap, columnCount, columnSeparator, columnRtl}), ...(explicitColumns ? {columns: explicitColumns} : {}), headerFontMetrics: true, header: [], footer: [], first: {header: [], footer: []}, margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
         const settings = await names.get(await literal("word/settings.xml"));
-        if (hasStories && settings) {
+        if (settings) {
           const owner = await open(settings);
           try {
-            for await (const setting of owner.elements(0, owner.count, ["evenAndOddHeaders"], true)) {
-              if (!["0", "false", "off"].includes(await value(owner, setting, "val") ?? "")) stories.even = {header: [], footer: []};
+            for await (const setting of owner.elements(0, owner.count, ["gutterAtTop", ...(hasStories ? ["evenAndOddHeaders"] : [])], true)) {
+              if (["0", "false", "off"].includes(await value(owner, setting, "val") ?? "")) continue;
+              if (await owner.name(setting.name) === "gutterAtTop") stories.gutterAtTop = true;
+              else stories.even = {header: [], footer: []};
             }
           } finally { await owner.xml.close(); }
         }

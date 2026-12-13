@@ -2,9 +2,9 @@ use mcp_protocol_rust::json::{self, Value};
 use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
-fn col_pass_width_is_bounded() {
+fn col_overlap_match_native() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-col/src/pass-width-cases.json"),
+        include_bytes!("../../../safe-bash-command-col/src/overlap-cases.json"),
         Default::default(),
     )
     .unwrap() else {

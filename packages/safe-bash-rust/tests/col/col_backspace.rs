@@ -2,9 +2,9 @@ use mcp_protocol_rust::json::{self, Value};
 use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
-fn col_overlap_match_native() {
+fn col_backspace_match_native() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-col/src/overlap-cases.json"),
+        include_bytes!("../../../safe-bash-command-col/src/backspace-cases.json"),
         Default::default(),
     )
     .unwrap() else {

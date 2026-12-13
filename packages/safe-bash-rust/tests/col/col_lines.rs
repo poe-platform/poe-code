@@ -5,7 +5,7 @@ use safe_bash_rust::{Shell, ShellLimits};
 #[test]
 fn col_line_buffers_match_native_fixtures() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-col/src/lines-cases.json"),
+        include_bytes!("../../../safe-bash-command-col/src/lines-cases.json"),
         Default::default(),
     )
     .unwrap() else {

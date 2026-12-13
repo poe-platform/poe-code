@@ -4,7 +4,7 @@ use safe_bash_rust::{ExecOptions, Shell};
 #[test]
 fn col_line_count_whitespace_matches_native() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-col/src/line-whitespace-cases.json"),
+        include_bytes!("../../../safe-bash-command-col/src/line-whitespace-cases.json"),
         Default::default(),
     )
     .unwrap() else {

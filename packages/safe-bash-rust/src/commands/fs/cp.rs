@@ -1047,7 +1047,12 @@ fn copy_entry<'a>(
                     && e.stat.metadata.mode & 0o200 == 0
                     && e.stat.metadata.mode & 0o170000 != 0o020000
             });
-        let replace = settings.remove_destination || force_replace;
+        // Preserving source links must not overwrite unrelated destination aliases.
+        let replace = settings.remove_destination
+            || force_replace
+            || (!settings.attributes_only
+                && settings.links.is_some()
+                && existing.is_some_and(|e| e.stat.metadata.nlink.is_some_and(|n| n > 1)));
         let actual = if replace
             || backup.is_some()
             || symbolic.is_some()

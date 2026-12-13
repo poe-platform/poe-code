@@ -91,7 +91,7 @@ it.each(["2006", "2008"] as const)("%s separates formula caches from literal sha
 });
 
 it.each(["2006", "2008"] as const)("%s roundtrips formula control characters and literal escape tokens", async edition => {
-  const formula = '=IF(TRUE,"a\0\x01_x0000_","b")';
+  const formula = '=EXCEL.IF(TRUE,"a\0\x01_x0000_","b")';
   const input: Workbook = { sheets: [{ id: "s", name: "S", cells: [
     { row: 0, column: 0, formula, value: { kind: "string", value: "a\0\x01_x0000_" } }
   ] }] };

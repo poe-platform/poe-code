@@ -2044,7 +2044,36 @@ fn cmd_hexdump(
             i += 1;
             continue;
         }
-        let chars: Vec<char> = a[1..].chars().collect();
+        let (flags, inline_value) = if let Some(long) = a.strip_prefix("--") {
+            let (option, value) = match long.split_once('=') {
+                Some((option, value)) => (option, Some(value)),
+                None => (long, None),
+            };
+            let flag = match option {
+                "one-byte-octal" => "b",
+                "one-byte-char" => "c",
+                "canonical" => "C",
+                "two-bytes-decimal" => "d",
+                "two-bytes-octal" => "o",
+                "two-bytes-hex" => "x",
+                "no-squeezing" => "v",
+                "length" => "n",
+                "skip" => "s",
+                "format" => "e",
+                "format-file" => "f",
+                _ => return err_out(&format!("{name}: unrecognized option '{a}'\n"), 1),
+            };
+            if value.is_some() && !matches!(flag, "n" | "s" | "e" | "f") {
+                return err_out(
+                    &format!("{name}: option '--{option}' does not take an argument\n"),
+                    1,
+                );
+            }
+            (flag, value)
+        } else {
+            (&a[1..], None)
+        };
+        let chars: Vec<char> = flags.chars().collect();
         let mut c_idx = 0usize;
         while c_idx < chars.len() {
             let flag = chars[c_idx];
@@ -2062,7 +2091,9 @@ fn cmd_hexdump(
                 }
                 'n' | 's' | 'e' => {
                     let rest: String = chars[c_idx + 1..].iter().collect();
-                    let param = if !rest.is_empty() {
+                    let param = if let Some(value) = inline_value {
+                        value.to_string()
+                    } else if !rest.is_empty() {
                         rest
                     } else if i + 1 < args.len() {
                         i += 1;
@@ -2078,6 +2109,12 @@ fn cmd_hexdump(
                             1,
                         );
                     };
+                    if matches!(flag, 'n' | 's') && param.is_empty() {
+                        return err_out(
+                            &format!("{name}: option '-{flag}' requires a nonempty argument\n"),
+                            1,
+                        );
+                    }
                     if flag == 'n' {
                         match parse_hexdump_num(&param, false) {
                             Ok(v) => max_len = Some(v),

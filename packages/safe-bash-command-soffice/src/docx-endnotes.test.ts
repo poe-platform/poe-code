@@ -23,7 +23,7 @@ function fixture(problem = "", pageBreak = false) {
   if (problem === "no-marker") entries["word/notes/endnotes1.xml"] = entries["word/notes/endnotes1.xml"]!.replace("<w:endnoteRef/>", "");
   if (problem === "duplicate") entries["word/notes/endnotes1.xml"] = entries["word/notes/endnotes1.xml"]!.replace('w:id="12"', 'w:id="7"');
   if (problem === "external") entries["word/_rels/document.xml.rels"] = entries["word/_rels/document.xml.rels"]!.replace('Target="notes/endnotes1.xml"', 'Target="https://example.com/notes.xml" TargetMode="External"');
-  if (problem === "custom") entries["word/document.xml"] = entries["word/document.xml"]!.replace('<w:sectPr/>', '<w:sectPr><w:endnotePr><w:numFmt w:val="chicago"/></w:endnotePr></w:sectPr>');
+  if (problem === "custom") entries["word/document.xml"] = entries["word/document.xml"]!.replace('<w:sectPr/>', '<w:sectPr><w:endnotePr><w:numFmt w:val="unknown"/></w:endnotePr></w:sectPr>');
   if (problem === "settings") entries["word/settings.xml"] = `<w:settings xmlns:w="${w}"><w:endnotePr><w:pos w:val="sectEnd"/></w:endnotePr></w:settings>`;
   if (problem === "columns") entries["word/document.xml"] = entries["word/document.xml"]!.replace('<w:sectPr/>', '<w:sectPr><w:cols w:num="2"/></w:sectPr>');
   if (problem === "sections") entries["word/document.xml"] = entries["word/document.xml"]!.replace('<w:sectPr/>', '<w:p><w:pPr><w:sectPr/></w:pPr></w:p><w:sectPr/>');

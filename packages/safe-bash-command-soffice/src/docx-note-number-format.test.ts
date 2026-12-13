@@ -39,6 +39,10 @@ async function convert(input: Uint8Array, route: Route, success = true) {
 const formats = {decimal: ["1", "2"], upperRoman: ["I", "II"], lowerRoman: ["i", "ii"], upperLetter: ["A", "B"], lowerLetter: ["a", "b"]};
 const cases = [
   ...Object.entries(formats).map(([format, labels]) => ({format, labels, start: 1})),
+  {format: "chicago", start: 1, labels: ["*", "†"]},
+  {format: "chicago", start: 3, labels: ["‡", "§"]},
+  {format: "chicago", start: 4, labels: ["§", "**"]},
+  {format: "chicago", start: 9, labels: ["***", "†††"]},
   // Recorded WASM labels use repeated letters, not spreadsheet column names.
   {format: "upperLetter", start: 26, labels: ["Z", "AA"]},
   {format: "upperLetter", start: 27, labels: ["AA", "BB"]},
@@ -71,8 +75,8 @@ for (const kind of ["footnote", "endnote"] as const) {
       assert.ok(glyphs[noteStart + label.length]!.matrix[4] > note.at(-1)!.matrix[4]);
     }
   });
-  it(`bounds expanded ${kind} letter labels atomically (${route})`, async () => {
-    await convert(fixture(kind, "upperLetter", undefined, 2147483647), route, false);
+  for (const format of ["upperLetter", "chicago"]) it(`bounds expanded ${kind} ${format} labels atomically (${route})`, async () => {
+    await convert(fixture(kind, format, undefined, 2147483647), route, false);
   });
   it(`keeps explicit and omitted default ${kind} formats identical (${route})`, async () => {
     const implicit = (await convert(fixture(kind), route))!, explicit = (await convert(fixture(kind, kind === "footnote" ? "decimal" : "lowerRoman"), route))!;
@@ -80,14 +84,15 @@ for (const kind of ["footnote", "endnote"] as const) {
     assert.deepEqual(explicit.getPage(0).evaluateDisplayList(), implicit.getPage(0).evaluateDisplayList());
   });
   it(`rejects unsupported ${kind} numbering atomically (${route})`, async () => {
-    await convert(fixture(kind, "chicago"), route, false);
+    await convert(fixture(kind, "unknown"), route, false);
   });
 }
-for (const kind of ["footnote", "endnote"] as const) it(`inherits global ${kind} format and lets section format override it`, async () => {
-  const global = (await convert(fixture(kind, undefined, "upperLetter"), "command"))!;
-  const section = (await convert(fixture(kind, "upperLetter"), "command"))!;
+for (const kind of ["footnote", "endnote"] as const)
+for (const format of ["upperLetter", "chicago"]) it(`inherits global ${kind} ${format} format and lets section format override it`, async () => {
+  const global = (await convert(fixture(kind, undefined, format), "command"))!;
+  const section = (await convert(fixture(kind, format), "command"))!;
   assert.deepEqual(global.getPage(0).evaluateDisplayList(), section.getPage(0).evaluateDisplayList());
-  const override = (await convert(fixture(kind, "upperLetter", "lowerRoman"), "command"))!;
+  const override = (await convert(fixture(kind, format, "lowerRoman"), "command"))!;
   assert.deepEqual(override.getPage(0).evaluateDisplayList(), section.getPage(0).evaluateDisplayList());
 });
 
@@ -103,7 +108,7 @@ it("uses each endnote section format without restarting the document counter", a
 
 for (const route of ["file", "command"] as const)
 for (const kind of ["footnote", "endnote"] as const)
-for (const [format, start, last] of [["upperLetter", 52, "AAA"], ["upperRoman", 3999, "MMMM"]] as const)
+for (const [format, start, last] of [["upperLetter", 52, "AAA"], ["upperRoman", 3999, "MMMM"], ["chicago", 9, "†††"]] as const)
 for (const failure of ["none", "storage limit", "cancel publication", "output limit"] as const)
 it(`${kind} ${format} formats preserve bounded storage and atomic output: ${failure} (${route})`, async () => {
   const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(fixture(kind, format, undefined, start))), "padding.bin": new Uint8Array(9 * 1024 * 1024)});
@@ -155,4 +160,21 @@ it(`combines ${kind} number formats with authored starting numbers (${route})`, 
   const text = pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join("");
   assert.ok(text.includes("Before Vafter.") && text.includes("Before VIafter."), text);
   assert.ok(text.includes("VBefore Abc xyz After") && text.includes("VIBefore Note two After"), text);
+});
+
+// Recorded from LibreOffice WASM 24.8.8, converter 2.7.2; no runtime oracle.
+const chicagoReference = JSON.parse(readFileSync(new URL("./fixtures/docx-note-chicago/reference.json", import.meta.url), "utf8")) as {
+  name: string; pages: number; text: string; markers: {index: number; x: number; y: number}[];
+}[];
+for (const route of ["sync", "async", "file", "command"] as const)
+for (const reference of chicagoReference) it(`matches supplied ${reference.name} (${route})`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-note-chicago/${reference.name}.docx`, import.meta.url)));
+  const pdf = (await convert(input, route))!;
+  assert.equal(pdf.pageCount, reference.pages);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(glyphs.map(g => g.unicode).join(""), reference.text);
+  for (const marker of reference.markers) {
+    assert.ok(Math.abs(glyphs[marker.index]!.matrix[4] - marker.x) < 0.15, "reference/label horizontal position");
+    assert.ok(Math.abs(glyphs[marker.index]!.baselineY - marker.y) < 0.15, "reference/label baseline");
+  }
 });

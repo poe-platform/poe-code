@@ -1,0 +1,218 @@
+[
+  {
+    "name": "note-format-next-footnote-chicago-1",
+    "pages": 1,
+    "text": "Before *after.Before †after.Second body paragraph.*Before Abc xyz AfterSecond paragraph†Before Note two AfterSecond paragraph",
+    "markers": [
+      {
+        "index": 7,
+        "x": 128.8000030517578,
+        "y": 713.5
+      },
+      {
+        "index": 50,
+        "x": 90.0999984741211,
+        "y": 152.0999755859375
+      },
+      {
+        "index": 21,
+        "x": 128.8000030517578,
+        "y": 687.6500244140625
+      },
+      {
+        "index": 87,
+        "x": 90.0999984741211,
+        "y": 100.4000244140625
+      }
+    ]
+  },
+  {
+    "name": "note-format-next-footnote-chicago-4",
+    "pages": 1,
+    "text": "Before §after.Before **after.Second body paragraph.§Before Abc xyz AfterSecond paragraph**Before Note two AfterSecond paragraph",
+    "markers": [
+      {
+        "index": 7,
+        "x": 128.8000030517578,
+        "y": 713.5
+      },
+      {
+        "index": 51,
+        "x": 90.0999984741211,
+        "y": 152.0999755859375
+      },
+      {
+        "index": 21,
+        "x": 128.8000030517578,
+        "y": 687.6500244140625
+      },
+      {
+        "index": 88,
+        "x": 90.0999984741211,
+        "y": 100.4000244140625
+      }
+    ]
+  },
+  {
+    "name": "note-format-next-footnote-chicago-9",
+    "pages": 1,
+    "text": "Before ***after.Before †††after.Second body paragraph.***Before Abc xyz AfterSecond paragraph†††Before Note two AfterSecond paragraph",
+    "markers": [
+      {
+        "index": 7,
+        "x": 128.8000030517578,
+        "y": 713.5
+      },
+      {
+        "index": 54,
+        "x": 90.0999984741211,
+        "y": 152.0999755859375
+      },
+      {
+        "index": 23,
+        "x": 128.8000030517578,
+        "y": 687.6500244140625
+      },
+      {
+        "index": 93,
+        "x": 90.0999984741211,
+        "y": 100.4000244140625
+      }
+    ]
+  },
+  {
+    "name": "note-format-next-endnote-chicago-1",
+    "pages": 1,
+    "text": "Before *after.Before †after.Second body paragraph.*Before Abc xyz AfterSecond paragraph†Before Note two AfterSecond paragraph",
+    "markers": [
+      {
+        "index": 7,
+        "x": 128.8000030517578,
+        "y": 713.5
+      },
+      {
+        "index": 50,
+        "x": 90.0999984741211,
+        "y": 629.4500122070312
+      },
+      {
+        "index": 21,
+        "x": 128.8000030517578,
+        "y": 687.6500244140625
+      },
+      {
+        "index": 87,
+        "x": 90.0999984741211,
+        "y": 577.75
+      }
+    ]
+  },
+  {
+    "name": "note-format-next-endnote-chicago-4",
+    "pages": 1,
+    "text": "Before §after.Before **after.Second body paragraph.§Before Abc xyz AfterSecond paragraph**Before Note two AfterSecond paragraph",
+    "markers": [
+      {
+        "index": 7,
+        "x": 128.8000030517578,
+        "y": 713.5
+      },
+      {
+        "index": 51,
+        "x": 90.0999984741211,
+        "y": 629.4500122070312
+      },
+      {
+        "index": 21,
+        "x": 128.8000030517578,
+        "y": 687.6500244140625
+      },
+      {
+        "index": 88,
+        "x": 90.0999984741211,
+        "y": 577.75
+      }
+    ]
+  },
+  {
+    "name": "note-format-next-endnote-chicago-9",
+    "pages": 1,
+    "text": "Before ***after.Before †††after.Second body paragraph.***Before Abc xyz AfterSecond paragraph†††Before Note two AfterSecond paragraph",
+    "markers": [
+      {
+        "index": 7,
+        "x": 128.8000030517578,
+        "y": 713.5
+      },
+      {
+        "index": 54,
+        "x": 90.0999984741211,
+        "y": 629.4500122070312
+      },
+      {
+        "index": 23,
+        "x": 128.8000030517578,
+        "y": 687.6500244140625
+      },
+      {
+        "index": 93,
+        "x": 90.0999984741211,
+        "y": 577.75
+      }
+    ]
+  },
+  {
+    "name": "note-numbering-footnote-format-decimal-section",
+    "pages": 1,
+    "text": "Before 1after.Before 2after.Second body paragraph.1Before Abc xyz AfterSecond paragraph2Before Note two AfterSecond paragraph",
+    "markers": [
+      {
+        "index": 7,
+        "x": 128.8,
+        "y": 713.5
+      },
+      {
+        "index": 50,
+        "x": 90.1,
+        "y": 152.1
+      },
+      {
+        "index": 21,
+        "x": 128.8,
+        "y": 687.65
+      },
+      {
+        "index": 87,
+        "x": 90.1,
+        "y": 100.4
+      }
+    ]
+  },
+  {
+    "name": "note-numbering-endnote-format-decimal-section",
+    "pages": 1,
+    "text": "Before 1after.Before 2after.Second body paragraph.1Before Abc xyz AfterSecond paragraph2Before Note two AfterSecond paragraph",
+    "markers": [
+      {
+        "index": 7,
+        "x": 128.8,
+        "y": 713.5
+      },
+      {
+        "index": 50,
+        "x": 90.1,
+        "y": 629.45
+      },
+      {
+        "index": 21,
+        "x": 128.8,
+        "y": 687.65
+      },
+      {
+        "index": 87,
+        "x": 90.1,
+        "y": 577.75
+      }
+    ]
+  }
+]

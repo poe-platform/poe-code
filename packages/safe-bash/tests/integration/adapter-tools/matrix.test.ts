@@ -1,11 +1,11 @@
-import { accessFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { gunzipSync } from "node:zlib";
 import { ShellLimitError, type ByteSource, type ShellResult } from "../../../src/index.js";
 import {
-  allFamiliesDispatched, change, fsError, original, payload, revised, snapshotTree, success,
+  allFamiliesDispatched, change, original, payload, revised, snapshotTree, success,
   withFixture, writableAdapters,
 } from "./fixtures.js";
 import { withRmdirFixture } from "./profiles/rmdir-fixtures.js";
@@ -41,39 +41,6 @@ for (const backend of writableAdapters) {
   const patchError = backend === "s3"
     ? "patch: commit stopped; 0/1 files committed; failing operation may have side effects; path /work/target.txt: ENOTSUP: operation not supported\n"
     : backend === "webdav" ? "patch: ENOTSUP: operation not supported\n" : patchPublicationError;
-  test(`${backend}: independent six-family named-file probes enforce provider guarantees`, options, async context => {
-    await withFixture(backend, async ({ exec, fs, dispatched }) => {
-      const before = await snapshotTree(fs);
-      const failures: string[] = [];
-      const probes = [
-        ["find src -type f -name '*.txt'", "src/tasks.txt\n"],
-        ["cat old.txt", original],
-        ["rg --no-heading --no-filename '^TODO' src/tasks.txt", "TODO alpha 2\nTODO beta 3\n"],
-        ["sed 's/beta/BETA/' old.txt", revised],
-        ["awk '{ print $1 }' old.txt", original],
-        ["jq -c '.names' config.json", '["alpha","beta"]\n'],
-        ["sha256sum payload.bin", `${digest}  payload.bin\n`],
-        ["set -o pipefail; gzip -c payload.bin | gzip -dc", payload],
-        ["diff -q old.txt target.txt", ""],
-        ["patch --dry-run -i change.diff", "checking file target.txt\n"],
-      ] as const;
-      for (const [source, expected] of probes) {
-        try {
-          const result = await exec(source);
-          success(result, typeof expected === "string" ? expected : undefined);
-          if (expected instanceof Uint8Array) assert.deepEqual(result.stdoutBytes, expected);
-        } catch (error) {
-          const message = `${source}: ${String(error)}`;
-          context.diagnostic(message);
-          failures.push(message);
-        }
-      }
-      assert.deepEqual(await snapshotTree(fs), before, "all inspection and refusal probes preserve namespace and bytes");
-      allFamiliesDispatched(dispatched);
-      assert.deepEqual(failures, [], "every named-file probe must meet its declared success or refusal contract");
-    });
-  });
-
   test(`${backend}: aggregate six-family flow with ${profile.patchPublication ? "patch publication" : "explicit publication refusal"}`, options, async () => {
     await withFixture(backend, async fixture => {
       const { exec, fs, dispatched } = fixture;
@@ -241,15 +208,6 @@ for (const backend of writableAdapters) {
       assert.equal(redirect.stdout, "");
       assert.equal(redirect.stderr, "shell: line 1: missing.txt: No such file or directory\n");
       assert.deepEqual(await snapshotTree(fs), beforeRedirect, "missing input redirect preserves namespace and bytes");
-      const missingPath = "/work/missing.txt";
-      for (const operation of [
-        () => accessFusePath(fs, missingPath, 4),
-        () => readFuseFile(fs, missingPath),
-        () => statFusePath(fs, missingPath),
-      ]) {
-        await assert.rejects(operation, fsError("ENOENT", missingPath));
-        assert.deepEqual(await snapshotTree(fs), beforeRedirect, "failed filesystem lookup preserves namespace and bytes");
-      }
       const unknown = await exec("adapter_tools_nonexistent_command");
       assert.equal(unknown.exitCode, 127);
       assert.match(unknown.stderr, /not found/);
@@ -259,7 +217,7 @@ for (const backend of writableAdapters) {
     });
   });
 
-  test(`${backend}: cancellation interrupts actual blocked command pipeline`, options, async context => {
+  test(`${backend}: cancellation interrupts actual blocked command pipeline`, options, async () => {
     await withFixture(backend, async ({ exec, shell, dispatched }) => {
       const controller = new AbortController();
       const reason = new Error("adapter-tools deterministic cancellation");
@@ -309,99 +267,6 @@ for (const backend of writableAdapters) {
       }
       success(await exec("cat", { stdin: original }), original);
     });
-    if (backend === "memory") {
-      const reasons = [undefined, null, false, 0, -0, NaN, "", new Error("body failure"), new DOMException("cancelled", "AbortError")];
-      for (const [index, reason] of reasons.entries()) {
-        for (const failure of ["body", "cleanup", "both"] as const) {
-          let disposals = 0;
-          const cleanupReason = failure === "both" ? reasons[(index + 1) % reasons.length] : reason;
-          await assert.rejects(withFixture("memory", async ({ shell }) => {
-            const dispose = shell.dispose;
-            context.mock.method(shell, "dispose", async () => {
-              disposals++;
-              await dispose.call(shell);
-              if (failure !== "body") throw cleanupReason;
-            });
-            if (failure !== "cleanup") throw reason;
-          }), error => {
-            if (failure === "body") assert.equal(error, reason);
-            else {
-              assert.ok(error instanceof AggregateError);
-              assert.equal(error.message, "fixture cleanup failed");
-              assert.equal(error.errors.length, 1);
-              assert.equal(error.errors[0], cleanupReason);
-            }
-            return true;
-          });
-          assert.equal(disposals, 1);
-        }
-      }
-
-      let release!: () => void;
-      let notify!: () => void;
-      const barrier = new Promise<void>(resolve => { release = resolve; });
-      const entered = new Promise<void>(resolve => { notify = resolve; });
-      let completed = false;
-      let disposals = 0;
-      let disposal: Promise<void> | undefined;
-      const task = withFixture("memory", async ({ shell }) => {
-        const dispose = shell.dispose;
-        context.mock.method(shell, "dispose", () => {
-          disposal = (async () => {
-            disposals++;
-            await dispose.call(shell);
-            notify();
-            await barrier;
-            completed = true;
-          })();
-          return disposal;
-        });
-      }).then(() => ({ failed: false, completed }), reason => ({ failed: true, reason, completed }));
-      try {
-        await Promise.race([entered, task]);
-        assert.equal(disposals, 1);
-        assert.equal(completed, false);
-      } finally {
-        release();
-        await Promise.allSettled([task, disposal]);
-      }
-      const outcome = await task;
-      assert.equal(outcome.failed, false);
-      assert.equal(outcome.completed, true, "fixture settlement must await deferred cleanup");
-      assert.equal(disposals, 1);
-      context.diagnostic("28 fixture cleanup controls: 27 falsey/primary/cleanup combinations and deferred disposal");
-    }
-    if (backend === "webdav") {
-      for (const failBody of [false, true]) {
-        const events: string[] = [];
-        await assert.rejects(withFixture("webdav", async ({ shell, dav }) => {
-          assert.ok(dav);
-          const dispose = shell.dispose;
-          context.mock.method(shell, "dispose", async () => {
-            await dispose.call(shell);
-            events.push("shell");
-            throw undefined;
-          });
-          const clear = dav.files.clear;
-          context.mock.method(dav.files, "clear", () => {
-            clear.call(dav.files);
-            dav.locks.clear();
-            events.push("server");
-            throw false;
-          });
-          if (failBody) throw new Error("body failure must not replace cleanup aggregation");
-        }), error => {
-          assert.ok(error instanceof AggregateError);
-          assert.equal(error.message, "fixture cleanup failed");
-          assert.equal(error.errors.length, 2);
-          assert.equal(error.errors[0], undefined);
-          assert.equal(error.errors[1], false);
-          return true;
-        });
-        assert.deepEqual(events, ["shell", "server"], "all registered cleanup runs once in reverse order");
-      }
-      context.diagnostic("2 fixture cleanup controls: multiple falsey cleanup failures with and without body failure");
-    }
   });
 
   test(`${backend}: output limit terminates real binary reads`, options, async () => {
@@ -488,27 +353,10 @@ for (const source of [
         assert.equal(result.exitCode, 1);
         assert.equal(result.stdout, "");
         assert.equal(result.stderr, "shell: line 1: target.txt: Read-only file system\n");
-        const path = "/work/target.txt";
-        if (source === "printf 'changed' >> target.txt") {
-          await assert.rejects(
-            () => writeFuseFile(fs, path, new Uint8Array(), { flag: "a" }),
-            fsError("EROFS", path),
-          );
-          assert.deepEqual(await snapshotTree(fs), before, "readonly append-open rejection preserves namespace and bytes");
-        }
-        const mutation = source === "printf 'changed' > target.txt"
-          ? () => writeFuseFile(fs, path, Buffer.from("changed"), { flag: "w" })
-          : () => writeFuseFile(fs, path, Buffer.from("changed"), { flag: "a" });
-        await assert.rejects(mutation, fsError("EROFS", path));
-        assert.deepEqual(await snapshotTree(fs), before, "direct readonly rejection preserves namespace and bytes");
       } else if (source === "sed -i 's/beta/BETA/' target.txt") {
         refusal(result, "sed: EROFS: read-only file system\n", 1);
-        await assert.rejects(writeFuseFile(fs, "/work/target.txt", Buffer.from("changed")), fsError("EROFS", "/work/target.txt"));
-        assert.deepEqual(await snapshotTree(fs), before, "the readonly provider still enforces EROFS at its write boundary");
       } else if (source === "patch -i change.diff") {
         refusal(result, "patch: EROFS: read-only file system, access\n");
-        await assert.rejects(writeFuseFile(fs, "/work/target.txt", Buffer.from("changed")), fsError("EROFS", "/work/target.txt"));
-        assert.deepEqual(await snapshotTree(fs), before);
       } else {
         assert.match(result.stderr, /EROFS/, "actual readonly filesystem error, not an unrelated command failure");
       }

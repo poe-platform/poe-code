@@ -1,4 +1,5 @@
 import "./cp-backup-hardlinks.wasm.test.mjs";
+import "./cp-backup-source-alias.wasm.test.mjs";
 import "./mv-hardlink-revisions.wasm.test.mjs";
 import "./mv-backup-hardlinks.wasm.test.mjs";
 import "./qpdf-json-primary.wasm.test.mjs";

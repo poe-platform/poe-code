@@ -1014,8 +1014,13 @@ fn copy_entry<'a>(
                 }
                 let followed = observed(fs, budget, &path, true)?;
                 for candidate in std::iter::once(b).chain(followed.entry.iter()) {
-                    if !different(fs, candidate.ino, input.ino, controls)?
-                        || !different(fs, candidate.ino, link_entry.ino, controls)?
+                    // Replacing a distinct hard-link name leaves the retained
+                    // source binding intact. Publication still guards its revision.
+                    if (!different(fs, candidate.ino, input.ino, controls)?
+                        || !different(fs, candidate.ino, link_entry.ino, controls)?)
+                        && (b.stat.metadata.kind != VfsEntryKind::File
+                            || same_binding(fs, &backup, &source, controls)?
+                            || same_binding(fs, &backup, &link, controls)?)
                     {
                         return Err(format!("EINVAL: backup would destroy source '{path}'"));
                     }

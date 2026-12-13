@@ -1040,7 +1040,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (owner !== xml) {
                   if (name === "pos") defaultEndnotePosition = setting!;
                   if (name === "numStart") defaultNoteStart = Number(setting);
-                  if (name === "numFmt") defaultNoteFormat = setting!;
+                  // Unnumbered endnotes apply only through section properties.
+                  if (name === "numFmt" && setting !== "none") defaultNoteFormat = setting!;
                   if (name === "numRestart") defaultNoteRestart = setting!;
                 }
                 index = child.end; break;
@@ -1113,6 +1114,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const setting = await value(noteXml, element, name === "br" ? "type" : "val");
                 validateNoteElement(name, kind, setting);
                 if (name === "tabs") { index = element.end; break; }
+                if (name === "p" && (await noteXml.token(element.open)).empty) { await content.add(await literal("\x1e")); length++; }
                 if (kind === "footnote" && name === "spacing") for (let attribute = element.first + 1; attribute < element.open; attribute++) {
                   const token = await noteXml.token(attribute);
                   if (token.kind === "attribute-name" && !(index < runPropertiesEnd ? ["val"] : ["before", "after", "line", "lineRule"]).includes(await noteXml.name(token.range)))

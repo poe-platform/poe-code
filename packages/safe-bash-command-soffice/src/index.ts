@@ -296,7 +296,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const previous = usedNotes.get(id);
       if (kind === "footnote" && previous) throw new Error(`Unsupported DOCX ${kind} reference`);
       remainingNotes--;
-      if (previous) return previous;
+      if (previous !== undefined) return previous;
       // The buffered parser uses the same style toggles and direct overrides as
       // the retained visibility filter. Prune hidden runs before validation.
       const visible = (element: XmlElement, paragraph?: XmlElement): boolean => {
@@ -336,7 +336,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       let format = kind === "endnote" ? "lowerRoman" : "decimal";
       for (const owner of [settingsRoot, sections[sectionIndex]]) {
         const numbering = owner?.children.find(child => child.localName === `${kind}Pr`)?.children.find(child => child.localName === "numFmt");
-        if (numbering) format = attribute(numbering, "val")!;
+        if (numbering && (owner !== settingsRoot || attribute(numbering, "val") !== "none")) format = attribute(numbering, "val")!;
       }
       const restart = (owner: XmlElement | undefined) => owner?.children.find(child => child.localName === `${kind}Pr`)?.children.find(child => child.localName === "numRestart");
       const restartSetting = restart(sections[sectionIndex]) ?? restart(settingsRoot);

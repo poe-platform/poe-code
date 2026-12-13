@@ -14,6 +14,7 @@ export function formatNoteCounter(number: number, format: string): string {
     if (number < 1 || number > 50) return String(number);
     return String.fromCharCode(number + (number <= 20 ? 0x245f : number <= 35 ? 0x323c : 0x328d));
   }
+  if (format === "none") return "";
   if (format === "decimalZero") return String(number).padStart(2, "0");
   if (number <= 0 || format !== "chicago") return formatDocxCounter(number, format);
   const length = Math.ceil(number / 4);
@@ -82,6 +83,7 @@ export function validateNoteElement(name: string, kind: "footnote" | "endnote", 
 
 export function validateNoteSetting(name: string, value: string | undefined, kind: "footnote" | "endnote"): void {
   if (name === "numFmt" && ["decimal", "decimalZero", "decimalEnclosedCircle", "upperRoman", "lowerRoman", "upperLetter", "lowerLetter", "chicago"].includes(value ?? "")) return;
+  if (kind === "endnote" && name === "numFmt" && value === "none") return;
   if (name === "numStart") {
     if (!value || !Array.from(value).every(char => char >= "0" && char <= "9") || !Number.isSafeInteger(Number(value)) || Number(value) > 2147483647)
       throw new Error(`Invalid DOCX ${kind} starting number`);

@@ -1644,7 +1644,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (await xml.name(block.name) === "tbl") {
         await closeLists();
         const table = new RetainedSpans(storage, signal); let rows = 0;
-        let geometry: DocxTableWidths | undefined, columnWidths: number[] | undefined;
+        const geometry = documentBlocks ? new DocxTableWidths() : undefined;
+        let fixed = false, columnWidths: number[] | undefined;
         const tableAttribute = async (element: OfficeElement, name: string) => {
           const range = await xml.attribute(element, name);
           if (!range) return undefined;
@@ -1653,10 +1654,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
           return value;
         };
-        if (documentBlocks) {
+        if (geometry) {
           for await (const grid of xml.elements(block.open + 1, block.end, ["tblGrid", "tr"])) {
             if (await xml.name(grid.name) === "tr") break;
-            geometry ??= new DocxTableWidths();
             for await (const width of xml.elements(grid.open + 1, grid.end, ["gridCol"], true)) {
               geometry.add("gridCol", await tableAttribute(width, "w"));
             }
@@ -1664,8 +1664,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           for await (const properties of xml.elements(block.open + 1, block.end, ["tblPr", "tr"])) {
             if (await xml.name(properties.name) === "tr") break;
             for await (const layout of xml.elements(properties.open + 1, properties.end, ["tblLayout"], true))
-              if (await tableAttribute(layout, "type") === "fixed") geometry ??= new DocxTableWidths();
-            if (geometry) for await (const width of xml.elements(properties.open + 1, properties.end, ["tblW"], true))
+              if (await tableAttribute(layout, "type") === "fixed") fixed = true;
+            for await (const width of xml.elements(properties.open + 1, properties.end, ["tblW"], true))
               geometry.add("tblW", await tableAttribute(width, "w"), await tableAttribute(width, "type"));
           }
         }
@@ -1729,7 +1729,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           let cells = 0, bottomMargin = 0, hideEmptyRowMarks = true;
           for await (const cell of xml.elements(row.open + 1, row.end, ["tc"])) {
-            if (geometry && !columnWidths) for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
+            if (geometry && !previousRow) for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
               if (await xml.name(properties.name) !== "tcPr") break;
               for await (const width of xml.elements(properties.open + 1, properties.end, ["tcW"], true)) geometry.add("tcW", await tableAttribute(width, "w"), await tableAttribute(width, "type"));
             }
@@ -1842,7 +1842,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (!layout) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"], true)) await retainParagraph(paragraph);
               await documentBlocks.setCellParagraphs(await paragraphs.finish());
               const cellText = await text(cell, true, cell, false, true);
-              hideEmptyRowMarks &&= hideMark && !verticallyMerged && cellText.size === 0;
+              hideEmptyRowMarks &&= hideMark && !verticallyMerged && paragraphs.count <= 1 && cellText.size === 0;
               await addImages(cell, true);
               bottomMargin = Math.max(bottomMargin, vertical.bottom);
               await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical, colSpan, cellBorders); cells += colSpan;
@@ -1861,8 +1861,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           if (documentBlocks) {
             if (geometry) {
-              columnWidths ??= geometry.finish(cells);
-              if (cells !== columnWidths.length) throw new Error("Unsupported DOCX fixed table grid");
+              if (!previousRow) columnWidths = geometry.finish(cells, fixed ? undefined :
+                docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins).contentWidth);
+              if (columnWidths && cells !== columnWidths.length) throw new Error("Unsupported DOCX fixed table grid");
             }
             let repeatHeader = false, exactHeight: number | undefined, minimumHeight: number | undefined;
             for await (const properties of xml.elements(row.open + 1, row.end, ["trPr"])) {

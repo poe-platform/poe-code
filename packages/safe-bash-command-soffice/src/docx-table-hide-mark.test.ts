@@ -40,8 +40,8 @@ const cases = [
   {name: "off", left: '<w:hideMark w:val="off"/>', right: mark, exact: false},
   {name: "continue", left: mark, right: mark + '<w:vMerge/>', exact: false}
 ];
-const fixture = (height: number, entry: typeof cases[number]) => createStoredZipArchive({
-  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblCellMar>${["top", "bottom", "left", "right"].map(side => `<w:${side} w:w="0"/>`).join("")}</w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="${height * 20}" w:hRule="${entry.name === "exact" ? "exact" : "atLeast"}"/></w:trPr>${[entry.left, entry.right].map((property, index) => `<w:tc><w:tcPr>${property}<w:shd w:fill="00FFFF"/></w:tcPr><w:p>${index === 0 && entry.text ? `<w:r><w:t>${entry.text}</w:t></w:r>` : ""}</w:p></w:tc>`).join("")}</w:tr>${["Next", "Last"].map(text => `<w:tr>${[text, "Right"].map(value => `<w:tc><w:p><w:r><w:t>${value}</w:t></w:r></w:p></w:tc>`).join("")}</w:tr>`).join("")}</w:tbl></w:body></w:document>`)
+const fixture = (height: number, entry: typeof cases[number], paragraphs?: string) => createStoredZipArchive({
+  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblCellMar>${["top", "bottom", "left", "right"].map(side => `<w:${side} w:w="0"/>`).join("")}</w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="${height * 20}" w:hRule="${entry.name === "exact" ? "exact" : "atLeast"}"/></w:trPr>${[entry.left, entry.right].map((property, index) => `<w:tc><w:tcPr>${property}<w:shd w:fill="00FFFF"/></w:tcPr>${paragraphs ?? `<w:p>${index === 0 && entry.text ? `<w:r><w:t>${entry.text}</w:t></w:r>` : ""}</w:p>`}</w:tc>`).join("")}</w:tr>${["Next", "Last"].map(text => `<w:tr>${[text, "Right"].map(value => `<w:tc><w:p><w:r><w:t>${value}</w:t></w:r></w:p></w:tc>`).join("")}</w:tr>`).join("")}</w:tbl></w:body></w:document>`)
 });
 for (const route of routes) for (const height of [2, 8]) for (const entry of cases)
 it(`applies hideMark only to wholly empty unmerged rows (${route}, ${height}pt, ${entry.name})`, async () => {
@@ -52,9 +52,32 @@ it(`applies hideMark only to wholly empty unmerged rows (${route}, ${height}pt, 
   assert.equal(frames.length, 2);
   for (const frame of frames) {
     assert.equal(frame.width, 120);
-    assert.equal(frame.height, entry.exact ? height : 11.5);
+    assert.ok(Math.abs(frame.height - (entry.exact ? height : 12.65)) < 0.002);
   }
   const next = display.glyphs[text.indexOf("Next")]!, last = display.glyphs[text.indexOf("Last")]!;
-  assert.ok(Math.abs(next.baselineY - (710.6 - (entry.exact ? height : 11.5))) < 0.002);
+  assert.ok(Math.abs(next.baselineY - (710.6 - (entry.exact ? height : 12.65))) < 0.002);
   assert.ok(Math.abs(next.baselineY - last.baselineY - 11.5) < 0.002);
+});
+
+// Actual LibreOffice WASM 2.7.2 keeps paragraph boundaries, spaces and breaks
+// occupied; an empty run or bookmark within a single paragraph is still empty.
+for (const route of routes) for (const height of [2, 8]) for (const [name, paragraphs, empty] of [
+  ["empty run", "<w:p><w:r><w:t/></w:r></w:p>", true],
+  ["two empty paragraphs", "<w:p/><w:p/>", false],
+  ["bookmark", '<w:p><w:bookmarkStart w:id="1" w:name="Empty"/><w:bookmarkEnd w:id="1"/></w:p>', true],
+  ["space", '<w:p><w:r><w:t xml:space="preserve"> </w:t></w:r></w:p>', false],
+  ["line break", "<w:p><w:r><w:br/></w:r></w:p>", false]
+] as const) it(`preserves hideMark content boundaries (${route}, ${height}pt, ${name})`, async () => {
+  const displays = [];
+  for (const mode of ["on", "off", "exact"]) displays.push((await convert(fixture(height, {
+    name: mode, left: mode === "on" ? mark : '<w:hideMark w:val="0"/>',
+    right: mode === "on" ? mark : '<w:hideMark w:val="0"/>', exact: mode === "exact"
+  }, paragraphs), route))!);
+  const [on, off, exact] = displays;
+  for (const display of displays) assert.equal(display.glyphs.map(g => g.unicode).join(""), "NextRightLastRight");
+  assert.deepEqual(on!.glyphs, (empty ? exact : off)!.glyphs);
+  assert.deepEqual(on!.paths, (empty ? exact : off)!.paths);
+  assert.ok(off!.glyphs[0]!.baselineY < exact!.glyphs[0]!.baselineY);
+  for (const frame of exact!.paths.flatMap(path => path.segments).filter(segment => segment.kind === "rect"))
+    assert.equal(frame.height, height);
 });

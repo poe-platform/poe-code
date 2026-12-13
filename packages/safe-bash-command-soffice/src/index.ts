@@ -518,13 +518,14 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         const value = property ? attribute(property, "val") : resolvedTable?.cellDirections[rowIndex]?.[column];
         return docxCellDirection(value);
       }));
+      const emptyRows = tableRows.map(() => true);
       const rows = tableRows.map((row, rowIndex) => {
         const layouts: NonNullable<DocBlock["cellParagraphs"]>[number] = [];
         cellParagraphs.push(layouts);
         const styles: NonNullable<DocBlock["styles"]>[] = [];
         cellStyles.push(styles);
         return row.children.filter(child => child.localName === "tc").map((cell, column) => {
-          let text = "";
+          let text = "", paragraphCount = 0;
           const spans: NonNullable<DocBlock["styles"]> = [];
           const layout: NonNullable<DocBlock["cellParagraphs"]>[number][number] = [];
           layouts.push(layout);
@@ -538,6 +539,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             if (index !== undefined) margins[index] = docxCellMargin(attribute(edge, "w"), margins[index]);
           }
           for (const {paragraph, left, top} of nested || horizontal ? docxCellParagraphs(cell) : [...pptxElements(cell, "p")].map(paragraph => ({paragraph, left: 0, top: 0}))) {
+            paragraphCount++;
             const first = text.length, firstStyle = spans.length;
             const fields = new DocxBodyFields();
             let fontFamilyCs: string | undefined, boldCs: boolean | undefined, italicCs: boolean | undefined, sizeCs: number | undefined;
@@ -585,6 +587,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
                 styles: spans.slice(firstStyle).map(span => ({...span, start: span.start - first - trim, end: span.end - first - trim}))});
             }
           }
+          emptyRows[rowIndex] &&= paragraphCount <= 1 && text.length === 0;
           const trim = text.length - text.trimStart().length;
           styles.push(spans.map(span => ({...span, start: span.start - trim, end: span.end - trim})));
           return text.trim();
@@ -630,8 +633,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       }
       let columnWidths: number[] | undefined;
       const properties = element.children.find(child => child.localName === "tblPr");
-      const grid = element.children.find(child => child.localName === "tblGrid")?.children.filter(child => child.localName === "gridCol");
-      if (pdf && (properties?.children.some(child => child.localName === "tblLayout" && attribute(child, "type") === "fixed") || grid?.length && cellColSpans.every(row => row.reduce((sum, span) => sum + span, 0) === grid.length))) {
+      if (pdf) {
+        const fixed = properties?.children.some(child => child.localName === "tblLayout" && attribute(child, "type") === "fixed");
         const geometry = new DocxTableWidths();
         for (const width of properties?.children.filter(child => child.localName === "tblW") ?? []) geometry.add("tblW", attribute(width, "w"), attribute(width, "type"));
         for (const width of element.children.find(child => child.localName === "tblGrid")?.children ?? [])
@@ -640,15 +643,15 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           const width = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "tcW");
           if (width) geometry.add("tcW", attribute(width, "w"), attribute(width, "type"));
         }
-        columnWidths = geometry.finish(cellColSpans[0]?.reduce((sum, span) => sum + span, 0) ?? 0);
-        if (cellColSpans.some(row => row.reduce((sum, span) => sum + span, 0) !== columnWidths!.length)) throw new Error("Unsupported DOCX fixed table grid");
+        columnWidths = geometry.finish(cellColSpans[0]?.reduce((sum, span) => sum + span, 0) ?? 0, fixed ? undefined : contentWidth);
+        if (columnWidths && cellColSpans.some(row => row.reduce((sum, span) => sum + span, 0) !== columnWidths!.length)) throw new Error("Unsupported DOCX fixed table grid");
       }
       const borders = resolvedTable?.borders;
       const exactRowHeights: (number | undefined)[] = [], minimumRowHeights: (number | undefined)[] = [];
       for (const [rowIndex, row] of tableRows.entries()) {
         const height = row.children.find(child => child.localName === "trPr")?.children.find(child => child.localName === "trHeight");
         const cells = row.children.filter(child => child.localName === "tc");
-        const hideEmptyRowMarks = cells.length > 0 && rows[rowIndex]!.every(text => text.length === 0) && cells.every(cell => {
+        const hideEmptyRowMarks = cells.length > 0 && emptyRows[rowIndex] && cells.every(cell => {
           const properties = cell.children.find(child => child.localName === "tcPr");
           const hideMark = properties?.children.find(child => child.localName === "hideMark");
           return hideMark && [undefined, "1", "true", "on"].includes(attribute(hideMark, "val"))

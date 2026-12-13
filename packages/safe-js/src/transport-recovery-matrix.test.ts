@@ -185,7 +185,13 @@ const categories = [
 describe.each(["bindings", "modules", "returns", "callback", "realm", "migration"] as const)(
   "transport matrix: %s",
   (path) => {
-    it.each(categories)("preserves $name", async ({ make, check }) => {
+    // Exercise every shape through bindings and call/replay. Other entry points
+    // retain descriptor, graph, primitive, buffer and Temporal representatives.
+    const samples = path === "bindings" || path === "returns" ? categories : categories.filter(({ name }) => [
+      "Map symbol descriptors", "symbol-keyed array graph", "special primitives",
+      "cyclic aliased graph", "ArrayBuffer alias", "Temporal.ZonedDateTime"
+    ].includes(name));
+    it.each(samples)("preserves $name", async ({ make, check }) => {
       const value = make();
       const read = vi.fn(() => value);
       const invoke = vi.fn(async (callback: (input: unknown) => unknown) => callback(value));

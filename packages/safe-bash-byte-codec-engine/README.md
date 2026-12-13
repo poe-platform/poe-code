@@ -62,6 +62,15 @@ ignores no-op bytes and reports truncated literal/repeat packets. LZW callers ch
 Decoder state stays bounded independently of output size. Always call `close()`
 when finished.
 
+`RustByteCodec` accepts an optional fourth argument with
+`reserve(bytes): () => void`; `RustInflater` accepts it as the second argument.
+Reservation happens before native state construction, and `close()` releases it
+once. Byte-codec charges include the session and its boxed dictionary. Inflate
+reserves the session plus a conservative 64 KiB for the pinned zlib implementation's
+history, tables and alignment. Input/output buffers, the shared Wasm runtime and
+its fixed transfer buffers remain caller/runtime overhead. Omit this argument to
+retain the existing behavior; share one budget across concurrent instances.
+
 `encodeBase64(input, wrap = 0)` returns standard padded Base64 text, using the
 same Rust encoder with bounded transfers. A positive width wraps lines without
 adding a trailing newline; the default leaves the text unwrapped.

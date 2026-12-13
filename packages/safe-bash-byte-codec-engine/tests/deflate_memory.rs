@@ -40,7 +40,7 @@ unsafe impl GlobalAlloc for Allocator {
 static ALLOCATOR: Allocator = Allocator;
 
 #[test]
-fn emitted_compressed_blocks_do_not_remain_allocated() {
+fn codec_working_storage_stays_bounded() {
     let mut input = vec![0; 4 * 1024 * 1024];
     let mut seed = 12345u32;
     for byte in &mut input {
@@ -61,4 +61,21 @@ fn emitted_compressed_blocks_do_not_remain_allocated() {
     assert_eq!(finals, 1);
     assert!(written > input.len());
     assert!(peak < 2 * 1024 * 1024, "compression working memory: {peak}");
+
+    // Check the pinned inflater's allocation against its cooperative reservation.
+    for bits in [-15i32, 15, 31, 47] {
+        let baseline = LIVE.load(Relaxed);
+        PEAK.store(baseline, Relaxed);
+        let mut decoder = zlib_rs::Inflate::new(bits > 0, bits.unsigned_abs() as u8);
+        if bits == -15 {
+            let mut output = [0; 1];
+            decoder.decompress(&[1, 1, 0, 254, 255, 65], &mut output, zlib_rs::InflateFlush::Finish).unwrap();
+            assert_eq!(output, [65]);
+        }
+        decoder.reset(bits > 0);
+        drop(decoder);
+        let peak = PEAK.load(Relaxed) - baseline;
+        assert!(peak <= 2 * 32768, "inflate arena uses {peak} bytes");
+        assert_eq!(LIVE.load(Relaxed), baseline);
+    }
 }

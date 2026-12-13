@@ -353,6 +353,14 @@ pub struct InflateSession {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn codec_inflate_memory_bytes() -> usize {
+    // zlib-rs 0.6.8 uses one allocation for its 32 KiB window and state.
+    // Reserve a second window's worth for its tables, scratch and alignment.
+    // This is conservative codec storage admission, not a caller limit.
+    std::mem::size_of::<InflateSession>() + 2 * 32768
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn codec_inflate_create(bits: i32) -> *mut InflateSession {
     assert!(matches!(bits, -15 | 15 | 31 | 47));
     Box::into_raw(Box::new(InflateSession {
@@ -449,6 +457,16 @@ enum DecodeState {
     Base(Box<base::Decoder>),
     BaseEncoder(base::Encoder),
     Z85(crate::z85::Codec),
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn codec_decode_memory_bytes(format: u32, encode: bool) -> usize {
+    std::mem::size_of::<DecodeSession>() + match format {
+        0 | 4 => std::mem::size_of::<Decoder>(),
+        6..=12 if !encode => std::mem::size_of::<base::Decoder>(),
+        14 => std::mem::size_of::<base::Decoder>(),
+        _ => 0,
+    }
 }
 
 #[unsafe(no_mangle)]

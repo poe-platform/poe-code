@@ -50,12 +50,14 @@ export interface Exports {
   lzw_output(pointer: number): number;
   lzw_destroy(pointer: number): void;
   codec_decode_create(format: number, parameter: number | boolean, encode: boolean): number;
+  codec_decode_memory_bytes(format: number, encode: boolean): number;
   codec_decode_push(pointer: number, length: number, capacity: number, final: boolean): number;
   codec_decode_output(): number;
   codec_decode_read(pointer: number): number;
   codec_decode_written(pointer: number): number;
   codec_decode_destroy(pointer: number): void;
   codec_inflate_create(bits: number): number;
+  codec_inflate_memory_bytes(): number;
   codec_inflate_push(pointer: number, length: number, capacity: number): number;
   codec_inflate_read(pointer: number): number;
   codec_inflate_written(pointer: number): number;

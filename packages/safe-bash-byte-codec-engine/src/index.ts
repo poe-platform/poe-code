@@ -6,7 +6,10 @@ export {unfilterTiffRows} from "./tiff-predictor.js";
 export {RustQoiDecoder, RustQoiEncoder} from "./qoi.js";
 
 const cleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => byteCodecRuntime().lzw_destroy(pointer));
-const decodeCleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => byteCodecRuntime().codec_decode_destroy(pointer));
+const decodeCleanup = /* @__PURE__ */ new FinalizationRegistry<{pointer: number; release: (() => void) | undefined}>(state => {
+  byteCodecRuntime().codec_decode_destroy(state.pointer);
+  state.release?.();
+});
 
 export enum CodecStatus { Input, Output, End, Invalid, InvalidHex, InvalidAscii85, MisplacedZero, SingleDigit, Finalize, TruncatedLiteral, TruncatedRepeat }
 export enum CodecFormat { Lzw, Hex, Ascii85, RunLength, Gif, PackBits, Base64, Base64Url, Base32, Base32Hex, Base16, Base2Msbf, Base2Lsbf, Z85, Base64Permissive }
@@ -29,14 +32,17 @@ export function* encodePackBits(input: Uint8Array, repeatPairs = false): Generat
 export class RustByteCodec {
   #wasm: Exports;
   #pointer: number;
+  readonly #release: (() => void) | undefined;
 
-  constructor(format = CodecFormat.Lzw, parameter: number | boolean = format === CodecFormat.Gif ? 8 : format >= CodecFormat.Base64 ? false : 1, encode = false) {
+  constructor(format = CodecFormat.Lzw, parameter: number | boolean = format === CodecFormat.Gif ? 8 : format >= CodecFormat.Base64 ? false : 1, encode = false, memoryBudget?: {reserve(bytes: number): () => void}) {
     if (!Number.isInteger(format) || format < 0 || format > CodecFormat.Base64Permissive) throw new RangeError("Invalid byte codec");
     if (format === CodecFormat.Gif && (typeof parameter !== "number" || !Number.isInteger(parameter) || parameter < 0 || parameter > 8)) throw new RangeError("Invalid GIF LZW dictionary");
     if (encode && (format < CodecFormat.Base64 || format === CodecFormat.Base64Permissive || typeof parameter !== "number" || !Number.isInteger(parameter) || parameter < 0)) throw new RangeError("Invalid base encoding parameters");
     this.#wasm = byteCodecRuntime();
-    this.#pointer = this.#wasm.codec_decode_create(format, parameter, encode);
-    decodeCleanup.register(this, this.#pointer, this);
+    this.#release = memoryBudget?.reserve(this.#wasm.codec_decode_memory_bytes(format, encode));
+    try { this.#pointer = this.#wasm.codec_decode_create(format, parameter, encode); }
+    catch (error) { this.#release?.(); throw error; }
+    decodeCleanup.register(this, {pointer: this.#pointer, release: this.#release}, this);
   }
 
   push(input: Uint8Array, output: Uint8Array, final = false): {read: number; written: number; status: CodecStatus} {
@@ -57,6 +63,7 @@ export class RustByteCodec {
       decodeCleanup.unregister(this);
       this.#wasm.codec_decode_destroy(this.#pointer);
       this.#pointer = 0;
+      this.#release?.();
     }
   }
 }

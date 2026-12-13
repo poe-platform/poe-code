@@ -1,20 +1,26 @@
 import {byteCodecRuntime, type Exports} from "./runtime.js";
 
-const cleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => byteCodecRuntime().codec_inflate_destroy(pointer));
+const cleanup = /* @__PURE__ */ new FinalizationRegistry<{pointer: number; release: (() => void) | undefined}>(state => {
+  byteCodecRuntime().codec_inflate_destroy(state.pointer);
+  state.release?.();
+});
 const text = /* @__PURE__ */ new TextDecoder();
 
 /** Bounded zlib-compatible steps; window bits select raw (-15), zlib (15), gzip (31), or automatic (47) framing. */
 export class RustInflater {
   readonly #wasm: Exports;
   #pointer: number;
+  readonly #release: (() => void) | undefined;
   #started = false;
   #gzip = false;
 
-  constructor(bits: number) {
+  constructor(bits: number, memoryBudget?: {reserve(bytes: number): () => void}) {
     if (![-15, 15, 31, 47].includes(bits)) throw new RangeError("Invalid inflate window bits");
     this.#wasm = byteCodecRuntime();
-    this.#pointer = this.#wasm.codec_inflate_create(bits);
-    cleanup.register(this, this.#pointer, this);
+    this.#release = memoryBudget?.reserve(this.#wasm.codec_inflate_memory_bytes());
+    try { this.#pointer = this.#wasm.codec_inflate_create(bits); }
+    catch (error) { this.#release?.(); throw error; }
+    cleanup.register(this, {pointer: this.#pointer, release: this.#release}, this);
   }
 
   get gzip(): boolean { return this.#gzip; }
@@ -46,6 +52,7 @@ export class RustInflater {
       cleanup.unregister(this);
       this.#wasm.codec_inflate_destroy(this.#pointer);
       this.#pointer = 0;
+      this.#release?.();
     }
   }
 }

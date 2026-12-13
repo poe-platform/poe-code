@@ -13,6 +13,7 @@ struct Writer<'a> {
     budget: &'a ExecutionBudget,
     images: BTreeMap<String, (String, Vec<u8>, RasterHeader)>,
     image_bytes: usize,
+    list_styles: BTreeMap<(&'static str, &'static str, &'static str), String>,
 }
 
 const NAMESPACES: &str = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.2""#;
@@ -152,8 +153,23 @@ impl Writer<'_> {
                     out.push_str(&self.blocks(caption, paragraph_style)?);
                 }
                 PandocBlock::List(numbering, items) => {
-                    let style = if numbering.is_some() {
-                        "Numbered"
+                    let style = if let Some(numbering) = numbering {
+                        let format = match numbering.style.as_str() {
+                            "LowerAlpha" => "a",
+                            "UpperAlpha" => "A",
+                            "LowerRoman" => "i",
+                            "UpperRoman" => "I",
+                            _ => "1",
+                        };
+                        let (prefix, suffix) = match numbering.delimiter.as_str() {
+                            "OneParen" => ("", ")"),
+                            "TwoParens" => ("(", ")"),
+                            _ => ("", "."),
+                        };
+                        let next = self.list_styles.len() + 1;
+                        self.list_styles.entry((format, prefix, suffix))
+                            .or_insert_with(|| format!("Numbered{next}"))
+                            .as_str()
                     } else {
                         "Bullet"
                     };
@@ -216,7 +232,9 @@ pub(super) fn write(
         budget,
         images: BTreeMap::new(),
         image_bytes: 0,
+        list_styles: BTreeMap::new(),
     };
+    let body = writer.blocks(nodes, "")?;
     let mut styles = String::new();
     styles.push_str("<style:style style:name=\"Preformatted_20_Text\" style:display-name=\"Preformatted Text\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style>");
     styles.push_str("<style:style style:name=\"Source_20_Text\" style:display-name=\"Source Text\" style:family=\"text\"><style:text-properties fo:font-family=\"monospace\"/></style:style>");
@@ -231,14 +249,18 @@ pub(super) fn write(
     ] {
         styles.push_str(&format!("<style:style style:name=\"{name}\" style:family=\"text\"><style:text-properties {properties}/></style:style>"));
     }
-    for (name, tag, attr) in [
-        ("Numbered", "number", "style:num-format=\"1\""),
-        ("Bullet", "bullet", "text:bullet-char=\"•\""),
-    ] {
+    styles.push_str("<text:list-style style:name=\"Bullet\">");
+    for level in 1..=10 {
+        styles.push_str(&format!(
+            "<text:list-level-style-bullet text:level=\"{level}\" text:bullet-char=\"•\"/>"
+        ));
+    }
+    styles.push_str("</text:list-style>");
+    for ((format, prefix, suffix), name) in &writer.list_styles {
         styles.push_str(&format!("<text:list-style style:name=\"{name}\">"));
         for level in 1..=10 {
             styles.push_str(&format!(
-                "<text:list-level-style-{tag} text:level=\"{level}\" {attr}/>"
+                "<text:list-level-style-number text:level=\"{level}\" style:num-format=\"{format}\" style:num-prefix=\"{prefix}\" style:num-suffix=\"{suffix}\"/>"
             ));
         }
         styles.push_str("</text:list-style>");
@@ -248,7 +270,7 @@ pub(super) fn write(
     );
     let content = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content {NAMESPACES}><office:body><office:text>{}</office:text></office:body></office:document-content>",
-        writer.blocks(nodes, "")?
+        body
     );
     // Keep the existing source part for the native reader's lossless round trip.
     let source = render_pandoc_markdown(nodes, false, true, true, true);

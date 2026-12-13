@@ -298,7 +298,7 @@ jobs:
             writeFileSync('package.json', JSON.stringify(consumer, null, 2) + '\n');
           }
           const packed = JSON.parse(readFileSync('../pack.json','utf8'))[0];
-          execFileSync('npm', ['install', '--package-lock-only', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund', '../' + packed.filename, ...peers], {stdio:'inherit'});
+          execFileSync('npm', ['install', '--package-lock-only', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund', packed.name + '@file:../' + packed.filename, ...peers], {stdio:'inherit'});
           NODE
           mkdir -p "$runtime/bun-consumer"
           cp package.json .npmrc safe-packages-* "$runtime/bun-consumer/"

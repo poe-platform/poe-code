@@ -634,6 +634,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       let styles: NonNullable<DocBlock["styles"]> = marker ? [{start: 0, end: text.length, ...styleFonts(element, element), fontFamily: fonts?.numbering(element, list!.definition)}] : [];
       if (pdf && marker) {
         styles[0]!.italic = labelCase!.italic;
+        styles[0]!.strike = labelCase!.strike;
         styles[0]!.smallCaps = labelCase!.smallCaps;
         styles[0]!.turkishCase = labelCase!.turkishCase;
       }
@@ -656,8 +657,6 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         styles[0]!.underline = value === "words" ? 3 : value === "double" ? 2 : value === "wave" ? 4 : labelUnderline && [undefined, "single"].includes(value) ? 1 : 0;
         styles[0]!.underlineTab = value === "double" || value === "wave";
       }
-      const labelStrike = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "strike");
-      if (pdf && marker && labelStrike) styles[0]!.strike = docxRunStrike("strike", attribute(labelStrike, "val"));
       const labelBold = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "b");
       if (marker && labelBold) styles[0]!.bold = !["0", "false", "off"].includes(attribute(labelBold, "val") ?? "");
       if (pdf && marker && list!.suffix !== "\t") {
@@ -1796,6 +1795,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 for (const offset of metrics.offsets) {
                   const bottom = y + rise + offset;
                   page.drawLine({x1: x, x2: next, y1: bottom, y2: bottom, strokeWidth: metrics.width,
+                    stroke: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color});
+                }
+              }
+              if (active?.strike === "double") {
+                const metrics = docxDoubleStrike(paintSize, active.bold, !!active.italic, active.fontFamily);
+                for (const offset of metrics.offsets) {
+                  const center = y + rise + offset;
+                  page.drawLine({x1: x, x2: next, y1: center, y2: center, strokeWidth: metrics.width,
                     stroke: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color});
                 }
               }

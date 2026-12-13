@@ -138,7 +138,7 @@ export class DocxNumbering {
     if (!definition) return;
     return {key, instance, level, definitions, starts, definition, xml: this.xml};
   }
-  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; caps: boolean | undefined; smallCaps: boolean | undefined; turkishCase: boolean | undefined; strike: boolean | undefined; underline: number; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
+  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; caps: boolean | undefined; smallCaps: boolean | undefined; turkishCase: boolean | undefined; strike: boolean | undefined; doubleStrike: boolean | undefined; underline: number; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
     const resolved = await this.resolve(owner, paragraph);
     if (!resolved) return;
     const {key, instance, level, definitions, starts, definition} = resolved;
@@ -174,6 +174,8 @@ export class DocxNumbering {
     const underlineValue = underline && await this.value(this.xml, await this.xml.attribute(underline, "val"));
     const strike = properties && await this.child(this.xml, properties, "strike");
     const strikeValue = strike && await this.xml.attribute(strike, "val");
+    const doubleStrike = properties && await this.child(this.xml, properties, "dstrike");
+    const doubleStrikeValue = doubleStrike && await this.xml.attribute(doubleStrike, "val");
     const italic = properties && await this.child(this.xml, properties, "i");
     const size = properties && await this.property(this.xml, properties, "sz");
     const paint = properties && await this.child(this.xml, properties, "color");
@@ -183,6 +185,7 @@ export class DocxNumbering {
     const suffix = await this.value(this.xml, await this.property(this.xml, definition, "suff"));
     const alignment = await this.value(this.xml, await this.property(this.xml, definition, "lvlJc"));
     return { id: instance.position, level, ordered, number: counts[level]!, marker, alignment, strike: strike ? docxRunStrike("strike", strikeValue ? await this.value(this.xml, strikeValue) : undefined) === true : undefined, italic: italic ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(italic, "val"))) : undefined, color, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t",
+      doubleStrike: doubleStrike ? docxRunStrike("dstrike", doubleStrikeValue ? await this.value(this.xml, doubleStrikeValue) : undefined) === "double" : undefined,
       underline: underlineValue === "words" ? 3 : underlineValue === "double" ? 2 : underlineValue === "wave" ? 4 : underlineValue === "" || underlineValue === "single" ? 1 : 0,
       smallCaps: smallCaps ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(smallCaps, "val"))) : undefined,
       caps: caps ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(caps, "val"))) : undefined,

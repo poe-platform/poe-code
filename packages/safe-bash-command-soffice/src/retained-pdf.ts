@@ -610,7 +610,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (y - needed < bodyBottom()) await finishPage();
       }
       const cellBorderLines = table.cellBorders ? new OdpTableBorderLines(table, signal) : undefined;
-      let taggedPage = 0, tableTag = 0;
+      let taggedPage = 0, tableTag = 0, borderPageTop = 0;
       const drawRow = async (row: number, first: boolean, last: boolean) => {
         if (pdf.tags && taggedPage !== page) { tableTag = await pdf.tags.structure("Table"); taggedPage = page; }
         const rowTag = await pdf.tags?.structure("TR", tableTag);
@@ -618,6 +618,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const exactHeight = await table.exactRowHeight?.(row), height = await rowHeight(row);
         // Flow uses a paragraph baseline; cell layout measures from the row top.
         const top = y + layout.baselineInset, bottom = top - height;
+        if (first) borderPageTop = top;
         const cells = await table.cells(row);
         const tableLeft = left + (table.alignment === "center" ? (contentWidth - tableWidth) / 2 :
           table.alignment === "right" ? contentWidth - tableWidth : table.indent ?? 0);
@@ -635,9 +636,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           fillX += cellWidth;
         }
         if (table.borders) {
-          for (const line of docxTableBorderLines(table.borders, tableLeft, top, tableWidth, height, table.columns, first, last, table.columnWidths)) {
+          for (const line of docxTableBorderLines(table.borders, tableLeft, top, tableWidth, height, table.columns, first, last, table.columnWidths, borderPageTop)) {
             signal.throwIfAborted();
-            await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
+            await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n${line.style === "dashed" ? `[8 2.5] ${line.dashPhase} d\n` : ""}${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
           }
         } else if (!cellBorderLines) await pdf.append(row === 0 ? `q\n0.5 0.55 0.62 RG\n0.75 w\n${tableLeft} ${bottom} ${tableWidth} ${height} re\nS\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${tableLeft} ${bottom} ${tableWidth} ${height} re\nS\nQ\n`);
         let x = tableLeft;

@@ -2295,7 +2295,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (layout.top - needed < layout.bottom) throw new Error("Unsupported table headers: do not fit on page with a data row");
         ensureSpace(needed);
       }
-      let tablePage: typeof page | undefined, tableStart = 0;
+      let tablePage: typeof page | undefined, tableStart = 0, borderPageTop = 0;
       const drawRow = (rIdx: number, first: boolean, last: boolean) => {
         if (tablePage !== page) {
           if (tablePage) tags?.wrap(tablePage, "Table", tableStart);
@@ -2306,6 +2306,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const height = rowHeight(rIdx);
         const exact = block.exactRowHeights?.[rIdx] !== undefined;
         const rowTop = y + tableTopInset;
+        if (first) borderPageTop = rowTop;
         const rowBottom = rowTop - height;
         const tableLeft = layout.left + (block.tableIndent ?? 0);
         let fillX = tableLeft;
@@ -2318,7 +2319,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (block.htmlBorder) {
           for (const line of htmlTableBorderLines(block.htmlBorder, tableLeft, rowTop, tableWidth, height, colCount, first, last, columnWidths)) page.drawLine(line);
         } else if (block.borders) {
-          for (const line of docxTableBorderLines(block.borders, tableLeft, rowTop, tableWidth, height, colCount, first, last, columnWidths)) page.drawLine(line);
+          for (const line of docxTableBorderLines(block.borders, tableLeft, rowTop, tableWidth, height, colCount, first, last, columnWidths, borderPageTop)) {
+            if (line.style !== "dashed") { page.drawLine(line); continue; }
+            const content = page.getContentAst();
+            content.push({kind: "graphics-group", ops: [
+              {kind: "state-op", operator: "RG", operands: [line.stroke.r, line.stroke.g, line.stroke.b].map(value => cosNumber(value))},
+              {kind: "state-op", operator: "w", operands: [cosNumber(line.strokeWidth)]},
+              {kind: "state-op", operator: "d", operands: [{kind: "array", items: [8, 2.5].map(value => cosNumber(value))}, cosNumber(line.dashPhase)]},
+              {kind: "path-op", paint: "S", segments: [{kind: "move", x: line.x1, y: line.y1}, {kind: "line", x: line.x2, y: line.y2}]}
+            ]});
+            page.setContentAst(content);
+          }
         } else if (rIdx === 0) {
           page.drawRect({
             x: tableLeft,

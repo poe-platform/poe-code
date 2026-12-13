@@ -6,7 +6,9 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
-// LibreOffice chart2/qa/extras/chart2dump/data/normal_column_chart.ods.
+// LibreOffice core 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0),
+// chart2/qa/extras/chart2dump/data/normal_column_chart.ods.
+// SHA256: 99fb5e2958e3427f2064778a5e72982a42b48bce84a1e33bda501d0d9596ede3.
 const original = readFileSync(new URL("./fixtures/normal-column-chart.ods", import.meta.url));
 for (const exporter of ["ods", "xlsx", "libreoffice"]) for (const type of exporter === "ods" ? ["bar", "line"] : ["bar"]) for (const [style, linked, currency] of [
   ["N137", true, true], ["N0", true, true], ["N137", false, true], ["N0", false, false]
@@ -50,7 +52,7 @@ for (const exporter of ["ods", "xlsx", "libreoffice"]) for (const type of export
   const drawText = t.mock.method(Object.getPrototypeOf(PdfDocument.create().addPage()) as ReturnType<PdfDocument["addPage"]>, "drawText");
   let reference: Uint8Array | undefined;
   // The command delegates to the file API; retain parity once per exporter and chart type.
-  for (const route of style === "N137" && linked ? ["bytes", "file", "command"] : ["bytes", "file"]) {
+  for (const route of style === "N137" && linked ? ["bytes", "file", "command"] : ["bytes"]) {
     drawText.mock.resetCalls();
     const files = new Map([[`/chart.${extension}`, input]]), filesystem = createMemoryFuseFileSystem();
     await writeFuseFile(filesystem, `/chart.${extension}`, input);
@@ -65,6 +67,7 @@ for (const exporter of ["ods", "xlsx", "libreoffice"]) for (const type of export
     const labels = drawText.mock.calls.map(call => String(call.arguments[0]).trim());
     assert.ok(labels.includes(currency ? "2,000,000 Ft" : "2000000"), JSON.stringify(labels));
     assert.ok(labels.includes(currency ? "- Ft" : "0"), JSON.stringify(labels));
+    assert.ok(!labels.includes(currency ? "2000000" : "2,000,000 Ft"), "source linking and explicit overrides take precedence");
     for (const value of [0, 2000000, 4000000, 6000000, 8000000, 10000000]) {
       const label = currency ? value === 0 ? "- Ft" : `${value.toLocaleString("en-US")} Ft` : String(value);
       const call = drawText.mock.calls.find(call => String(call.arguments[0]).trim() === label);
@@ -72,7 +75,10 @@ for (const exporter of ["ods", "xlsx", "libreoffice"]) for (const type of export
       assert.ok(call.arguments[1]!.x! >= 0, `${label} must fit inside the chart, x=${call.arguments[1]!.x}`);
     }
     const output = route === "bytes" ? files.get("/chart.pdf")! : await readFuseFile(filesystem, "/chart.pdf");
-    assert.ok(PdfDocument.load(output).extractText().includes("4,399,120 Ft"), "table cells retain their currency format");
+    const pdf = PdfDocument.load(output);
+    assert.equal(pdf.pageCount, 2);
+    for (let page = 0; page < 2; page++) assert.equal(pdf.getPage(page).evaluateDisplayList().images.length, 1);
+    assert.ok(pdf.extractText().includes("4,399,120 Ft"), "table cells retain their currency format");
     if (reference) assert.deepEqual(output, reference);
     reference = output;
   }

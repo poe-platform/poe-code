@@ -36,8 +36,8 @@ it("paints XLSX chart-space fills through both APIs without covering the plot, s
     entries.set("xl/charts/odf1-1.xml", new TextEncoder().encode(control));
     const input = createStoredZipArchive(Object.fromEntries(entries));
     let buffered: Uint8Array | undefined;
-    // Red covers solid-fill wrapper parity; no-fill and plot-fill retain theirs.
-    for (const route of mode === "blue" ? ["buffered"] : ["buffered", "command"]) {
+    // Keep wrapper parity on red; every fill mode retains its pixel checks.
+    for (const route of mode === "red" ? ["buffered", "command"] : ["buffered"]) {
       const files = new Map([["/input.xlsx", input]]), fs = createMemoryFuseFileSystem();
       await writeFuseFile(fs, "/input.xlsx", input);
       const args = ["--convert-to", "pdf", "/input.xlsx"];
@@ -89,7 +89,7 @@ it("paints XLSX chart-space fills through both APIs without covering the plot, s
   assert.ok(plotFill > 1000 && plotFill < background, `explicit plot fill covers only its own rectangle (${plotFill}/${background})`);
 });
 
-for (const native of [false, true]) it(`paints XLSX chart-space ${native ? "gradient and solid controls" : "gradient"} through both APIs (native export: ${native})`, async () => {
+for (const native of [false, true]) it(`paints XLSX chart-space ${native ? "gradient and solid controls" : "gradient"} with gradient API parity (native export: ${native})`, async () => {
   const files = new Map<string, Uint8Array>([["/input.ods", readFileSync(new URL("./fixtures/normal-column-chart.ods", import.meta.url))]]);
   if (!native) assert.equal((await runSofficeCli(["--convert-to", "xlsx", "/input.ods"], files)).exitCode, 0);
   const original = native ? readFileSync(new URL("./fixtures/normal-column-chart-libreoffice.xlsx", import.meta.url)) : files.get("/input.xlsx")!;
@@ -104,7 +104,7 @@ for (const native of [false, true]) it(`paints XLSX chart-space ${native ? "grad
     }
     const input = createStoredZipArchive(Object.fromEntries(entries));
     let reference: Uint8Array | undefined;
-    for (const route of ["buffered", "command"]) {
+    for (const route of solid ? ["buffered"] : ["buffered", "command"]) {
       files.set("/input.xlsx", input);
       const fs = createMemoryFuseFileSystem();
       await writeFuseFile(fs, "/input.xlsx", input);

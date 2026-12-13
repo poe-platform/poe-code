@@ -13914,38 +13914,48 @@ test("whole-line searches honor anchors and preserve them as text in fixed-strin
 
 
 test("C locale regex character classes select punctuation, controls, and complements inside unions", async () => {
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const {sedCommands} = await import("@poe-platform/safe-bash/commands/sed");
-  const env = {LC_ALL: "C"};
-  const fs = createMemoryFuseFileSystem(), js = new Shell({cwd: "/", fs, env}).use(agentCommands()).use(sedCommands({replace: true}));
-  const rs = new RustWasmBash({cwd: "/", env});
+  // Recorded with GNU sed 4.9, GNU grep 3.11, ripgrep 15.2.0 (e89fff89ac), LC_ALL=C.
+  // Input bytes: "A1_z !\t\v=~\n". Native tools are not run by this test.
+  const rs = new RustWasmBash({cwd: "/", env: {LC_ALL: "C"}});
   try {
-    for (const f of [fs, rs.fs]) await writeFuseFile(f, "/in", Buffer.from("A1_z !\t\v=~\n"));
-    for (const c of ["blank", "cntrl", "graph", "print", "punct", "space"]) {
-      for (const cmd of ["sed 's/[[:CLASS:]]/X/g' in", "grep -Eo '[[:CLASS:]]' in", "rg -o '[[:CLASS:]]' in"]) {
-        const script = cmd.replace("CLASS", c);
-        const a = await js.exec(script), b = await rs.exec(script);
-        assert.equal(a.exitCode, 0, script + ": " + a.stderr);
-        assert.deepEqual([b.exitCode,b.stdout,b.stderr], [a.exitCode,a.stdout,a.stderr], script);
+    await writeFuseFile(rs.fs, "/in", Buffer.from("A1_z !\t\v=~\n"));
+    for (const [c, replaced, matches] of [
+      ["blank", "A1_zX!X\v=~\n", " \n\t\n"],
+      ["cntrl", "A1_z !XX=~\n", "\t\n\v\n"],
+      ["graph", "XXXX X\t\vXX\n", "A\n1\n_\nz\n!\n=\n~\n"],
+      ["print", "XXXXXX\t\vXX\n", "A\n1\n_\nz\n \n!\n=\n~\n"],
+      ["punct", "A1Xz X\t\vXX\n", "_\n!\n=\n~\n"],
+      ["space", "A1_zX!XX=~\n", " \n\t\n\v\n"],
+    ]) {
+      for (const [cmd, expected] of [["sed 's/[[:CLASS:]]/X/g' in", replaced], ["grep -Eo '[[:CLASS:]]' in", matches], ["rg -o '[[:CLASS:]]' in", matches]]) {
+        const script = cmd.replace("CLASS", c), result = await rs.exec(script);
+        assert.deepEqual([result.exitCode,result.stdout,result.stderr], [0,expected,""], script);
       }
     }
-    for (const pat of [String.raw`[\D]`, String.raw`[^\D]`, String.raw`[\S]`, String.raw`[\W_]`, "[!a]", "[A-z]"]) {
-      // Both engines support bracket shorthands in extended sed.
-      const cmd = "sed -E 's/" + pat + "/X/gi' in";
-      const a = await js.exec(cmd), b = await rs.exec(cmd);
-      assert.equal(a.exitCode, 0, a.stderr);
-      assert.deepEqual([b.exitCode,b.stdout,b.stderr], [a.exitCode,a.stdout,a.stderr], cmd);
+    // Repository ERE shorthand extensions, recorded from published JS 1.0.43 and Rust.
+    // GNU sed is not an oracle for these first four extension patterns.
+    for (const [pat, expected] of [
+      [String.raw`[\D]`, "X1XXXXXXXX\n"],
+      [String.raw`[^\D]`, "AX_z !\t\v=~\n"],
+      [String.raw`[\S]`, "XXXX X\t\vXX\n"],
+      [String.raw`[\W_]`, "A1XzXXXXXX\n"],
+      // Recorded GNU sed 4.9 ERE results, including folded letter ranges.
+      ["[!a]", "X1_z X\t\v=~\n"],
+      ["[A-z]", "X1_X !\t\v=~\n"],
+    ]) {
+      const cmd = "sed -E 's/" + pat + "/X/gi' in", result = await rs.exec(cmd);
+      assert.deepEqual([result.exitCode,result.stdout,result.stderr], [0,expected,""], cmd);
     }
-    // Recorded GNU sed 4.9 BRE results: Rust deliberately treats these as
-    // literal bracket members. GNU ERE is not an oracle for our extensions.
+    // Recorded GNU sed 4.9 BRE results: backslash-letter bracket members are literal.
     for (const [pat, expected] of [
       [String.raw`[\D]`, "A1_z !\t\v=~\n"],
       [String.raw`[^\D]`, "XXXXXXXXXX\n"],
       [String.raw`[\S]`, "A1_z !\t\v=~\n"],
       [String.raw`[\W_]`, "A1Xz !\t\v=~\n"],
+      ["[!a]", "X1_z X\t\v=~\n"],
+      ["[A-z]", "X1_X !\t\v=~\n"],
     ]) {
-      const cmd = "sed 's/" + pat + "/X/gi' in";
-      const result = await rs.exec(cmd);
+      const cmd = "sed 's/" + pat + "/X/gi' in", result = await rs.exec(cmd);
       assert.deepEqual([result.exitCode,result.stdout,result.stderr], [0,expected,""], cmd);
     }
     await writeFuseFile(rs.fs, "/literal", Buffer.from("DdSsWw_\n"));

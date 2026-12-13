@@ -32,19 +32,26 @@ fn envsubst_lists_variables_with_grouped_and_canonical_flags() {
 }
 
 #[test]
-fn envsubst_grouped_help_and_version_follow_shared_precedence() {
+fn envsubst_help_and_version_follow_shared_precedence() {
     for (options, canonical) in [
+        ("-h", "--help"),
+        ("-V", "--version"),
         ("-vh", "--help"),
         ("-hh", "--help"),
         ("-hV", "--version"),
         ("-Vh", "--version"),
         ("-vVh", "--version"),
         ("-h -V", "--version"),
+        ("-V -h", "--version"),
         ("--help --version", "--version"),
     ] {
         let expected = shell().exec(&format!("envsubst {canonical}")).unwrap();
         assert_eq!(expected.exit_code, 0);
-        assert!(!expected.stdout.is_empty());
+        assert!(expected.stdout.starts_with(if canonical == "--help" {
+            "Usage: envsubst"
+        } else {
+            "envsubst ("
+        }));
         let result = shell().exec(&format!("envsubst {options}")).unwrap();
         assert_eq!(result.exit_code, 0, "{options}: {}", result.stderr);
         assert_eq!(result.stdout, expected.stdout, "{options}");
@@ -54,7 +61,7 @@ fn envsubst_grouped_help_and_version_follow_shared_precedence() {
 }
 
 #[test]
-fn envsubst_rejects_unknown_letters_even_with_help_or_version() {
+fn envsubst_rejects_invalid_options_even_with_help_or_version() {
     for options in [
         "-vx",
         "-xv",
@@ -66,11 +73,18 @@ fn envsubst_rejects_unknown_letters_even_with_help_or_version() {
         "-V -x",
         "-x",
         "--invalid",
+        "-h --bad",
+        "-V --bad",
+        "--bad -h",
+        "--bad -V",
+        "--help --bad",
+        "--version --bad",
     ] {
-        let result = shell().exec(&format!("envsubst {options} '$A'")).unwrap();
+        let result = shell().exec(&format!("envsubst {options}")).unwrap();
         assert_eq!(result.exit_code, 1, "{options}");
         assert_eq!(result.stdout, "", "{options}");
         assert!(result.stderr.contains("invalid option"), "{options}");
+        assert!(!result.used_typescript_bridge, "{options}");
     }
 }
 

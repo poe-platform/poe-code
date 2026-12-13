@@ -30,13 +30,16 @@ export class StoredOperationsWriter {
   private count = 0;
   private effects = 0;
   private readonly scratch = new Uint8Array(4096);
+  private readonly header = this.scratch.subarray(0, ENTRY_BYTES);
+  private readonly view = new DataView(this.scratch.buffer);
   constructor(
     private readonly storage: PdfPixelStorage,
     private readonly signal?: AbortSignal
   ) {}
   async append(operation: PdfPaintOperation): Promise<void> {
     const record = await writeStoredRecord(this.storage, operation, -1, this.signal, this.scratch);
-    const header = new Uint8Array(ENTRY_BYTES), view = new DataView(header.buffer);
+    // Record writes have settled, so their scratch can hold the index entry.
+    const header = this.header, view = this.view;
     const entry = this.count % ENTRIES;
     if (entry === 0) {
       const position = this.storage.allocate(BLOCK_BYTES);

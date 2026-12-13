@@ -5,6 +5,35 @@ import { createOverlayFuseFileSystem } from "../../safe-fs/src/fs/overlay/index.
 import { writeFuseFile, readFuseFile } from "../../safe-fs/src/fs/fuse-runtime.js";
 const bytes = (value: string) => new TextEncoder().encode(value);
 
+for (const layer of ["upper", "lower"] as const) {
+  for (const name of [new Uint8Array(), bytes("."), bytes(".."), bytes("../escape"), bytes("nul\0name"), new Uint8Array(256).fill(97)]) {
+    test(`overlay rejects invalid ${layer} directory name ${JSON.stringify(new TextDecoder().decode(name))} without issuing cookies`, async () => {
+      const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+      const backing = layer === "upper" ? upper : lower;
+      await writeFuseFile(backing, "/first", bytes("one"));
+      await writeFuseFile(backing, "/second", bytes("two"));
+      const fs = createOverlayFuseFileSystem({ upper, lower });
+      const dh = await fs.opendir(fs.root), read = backing.readdir;
+      backing.readdir = async (...args) => {
+        const page = await read(...args);
+        return { ...page, entries: page.entries.map((entry, index) => index === page.entries.length - 1 ? { ...entry, name } : entry) };
+      };
+      try {
+        await assert.rejects(fs.readdir(fs.root, dh, 0n, 10), { code: "EIO" });
+        backing.readdir = read;
+        await assert.rejects(fs.readdir(fs.root, dh, 1n, 10), { code: "EINVAL" });
+        const page = await fs.readdir(fs.root, dh, 0n, 10);
+        assert.equal(page.eof, true);
+        assert.deepEqual(page.entries.map(entry => [entry.name, entry.nextOffset]), [[bytes("first"), 1n], [bytes("second"), 2n]]);
+      } finally {
+        backing.readdir = read;
+        await fs.releasedir(fs.root, dh);
+        await fs.destroy(); await upper.destroy(); await lower.destroy();
+      }
+    });
+  }
+}
+
 for (const stage of ["probe", "empty", "entries", "shadow"] as const) {
   for (const revokedLayer of ["upper", "lower"] as const) {
     if (stage === "shadow" && revokedLayer === "lower") continue;

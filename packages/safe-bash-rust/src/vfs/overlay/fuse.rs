@@ -564,7 +564,7 @@ impl OverlayFuse {
             }
             for mut entry in page.entries {
                 options.check()?;
-                validate_name(&entry.name)?;
+                validate_name(&entry.name).map_err(|_| "EIO: invalid overlay backing directory name")?;
                 cursor.advance(entry.cookie)?;
                 if cursor.phase == 1 {
                     if !self.lower_visible(dir.node, &entry.name) { continue; }

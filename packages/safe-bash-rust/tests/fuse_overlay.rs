@@ -636,6 +636,7 @@ struct CallbackFs {
     releases: std::sync::atomic::AtomicUsize,
     discarded_releases: std::sync::atomic::AtomicUsize,
     directory_releases: std::sync::atomic::AtomicUsize,
+    directory_name: std::sync::Mutex<Option<Vec<u8>>>,
     cycle: bool,
     delegate_unlink: bool,
     special: Option<(safe_bash_rust::vfs::VfsEntryKind, u32)>,
@@ -650,6 +651,7 @@ impl CallbackFs {
             releases: Default::default(),
             discarded_releases: Default::default(),
             directory_releases: Default::default(),
+            directory_name: Default::default(),
             cycle: false,
             delegate_unlink: false,
             special: None,
@@ -783,7 +785,11 @@ impl FuseFileSystem for CallbackFs {
                 eof: false,
             });
         }
-        let page = self.inner.readdir(ino, dh, offset, maximum, options)?;
+        let mut page = self.inner.readdir(ino, dh, offset, maximum, options)?;
+        if let Some(name) = self.directory_name.lock().unwrap().as_ref()
+            && let Some(entry) = page.entries.last_mut() {
+            entry.name = name.clone();
+        }
         self.call("directory_read");
         Ok(page)
     }
@@ -1066,6 +1072,39 @@ fn overlay_directory_callbacks_can_retire_the_active_handle_and_forget_its_inode
     );
     assert!(lower.hooks.lock().unwrap().is_empty());
     block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_reports_invalid_backing_directory_names_as_io_errors_without_issuing_cookies() {
+    use std::sync::atomic::Ordering;
+    for in_upper in [false, true] {
+        for name in [vec![], b".".to_vec(), b"..".to_vec(), b"../escape".to_vec(), b"nul\0name".to_vec(), vec![b'a'; 256]] {
+            let backing = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+            let dir = block_on(backing.inner.mkdir(backing.root(), b"dir", None, &Default::default())).unwrap();
+            backing.forget(dir.entry.ino, 1).unwrap();
+            seed(&backing.inner, b"/dir/first", b"one");
+            seed(&backing.inner, b"/dir/second", b"two");
+            let other = Arc::new(MemoryVfs::new().fuse());
+            let fs = if in_upper { OverlayFuse::new(other.clone(), backing.clone()) }
+                else { OverlayFuse::new(backing.clone(), other.clone()) }.unwrap();
+            let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+            let dh = fs.opendir(dir.ino, &Default::default()).unwrap();
+            *backing.directory_name.lock().unwrap() = Some(name.clone());
+            let error = fs.readdir(dir.ino, dh, 0, 10, &Default::default()).unwrap_err();
+            assert!(error.starts_with("EIO:"), "upper={in_upper}, name={name:?}: {error}");
+            *backing.directory_name.lock().unwrap() = None;
+            assert!(fs.readdir(dir.ino, dh, 1, 10, &Default::default()).unwrap_err().starts_with("EINVAL:"));
+            let page = fs.readdir(dir.ino, dh, 0, 10, &Default::default()).unwrap();
+            assert!(page.eof);
+            assert_eq!(page.entries.iter().map(|entry| (entry.name.as_slice(), entry.cookie)).collect::<Vec<_>>(),
+                [(b"first".as_slice(), 1), (b"second".as_slice(), 2)]);
+            fs.releasedir(dir.ino, dh).unwrap();
+            fs.forget(dir.ino, 1).unwrap();
+            block_on(fs.destroy()).unwrap();
+            assert_eq!(backing.directory_releases.load(Ordering::Relaxed), 1);
+            block_on(backing.destroy()).unwrap(); block_on(other.destroy()).unwrap();
+        }
+    }
 }
 
 #[test]

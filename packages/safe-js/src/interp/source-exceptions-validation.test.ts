@@ -10,19 +10,150 @@ import { Budget } from "./budget.js";
 import { declareHostOperation } from "./host-bridge.js";
 import { createSandboxClosure, createSandboxPromise } from "./values.js";
 
-const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-
+// Expected values recorded with Node.js v26.15.0 across all execution/capture paths.
 const values = [
-  ["domain record", '{ name: "DomainFailure", message: "retry" }'],
-  ["Error-shaped record", '{ name: "Error", message: "retry" }'],
-  ["TypeError-shaped record", '{ name: "TypeError", message: "retry" }'],
-  ["plain record", "{}"],
-  ["genuine TypeError", 'new TypeError("retry")'],
-  ["string", '"retry"'],
-  ["number", "42"],
-  ["false", "false"],
-  ["null", "null"],
-  ["undefined", "undefined"]
+  ["domain record", '{ name: "DomainFailure", message: "retry" }', {
+  same: true,
+  readers: [ true, true, true, true ],
+  aliases: [ true, true, true ],
+  metadata: {
+    name: 'DomainFailure',
+    message: 'retry',
+    stack: 'provided-stack',
+    code: 'RETRY',
+    retryable: true,
+    optional: undefined,
+    zero: 0,
+    disabled: false,
+    annotation: 'recovered'
+  },
+  keys: [
+    'annotation', 'cause',
+    'code',       'context',
+    'disabled',   'labels',
+    'message',    'name',
+    'optional',   'retryable',
+    'stack',      'zero'
+  ],
+  context: { job: 'alpha', attempts: [ 'caught' ], nested: { count: 3 } },
+  cause: { job: 'alpha', attempts: [ 'caught' ], nested: { count: 3 } },
+  labels: [ 'original', 'catch' ],
+  errorInstance: false,
+  typeErrorInstance: false
+}],
+  ["Error-shaped record", '{ name: "Error", message: "retry" }', {
+  same: true,
+  readers: [ true, true, true, true ],
+  aliases: [ true, true, true ],
+  metadata: {
+    name: 'Error',
+    message: 'retry',
+    stack: 'provided-stack',
+    code: 'RETRY',
+    retryable: true,
+    optional: undefined,
+    zero: 0,
+    disabled: false,
+    annotation: 'recovered'
+  },
+  keys: [
+    'annotation', 'cause',
+    'code',       'context',
+    'disabled',   'labels',
+    'message',    'name',
+    'optional',   'retryable',
+    'stack',      'zero'
+  ],
+  context: { job: 'alpha', attempts: [ 'caught' ], nested: { count: 3 } },
+  cause: { job: 'alpha', attempts: [ 'caught' ], nested: { count: 3 } },
+  labels: [ 'original', 'catch' ],
+  errorInstance: false,
+  typeErrorInstance: false
+}],
+  ["TypeError-shaped record", '{ name: "TypeError", message: "retry" }', {
+  same: true,
+  readers: [ true, true, true, true ],
+  aliases: [ true, true, true ],
+  metadata: {
+    name: 'TypeError',
+    message: 'retry',
+    stack: 'provided-stack',
+    code: 'RETRY',
+    retryable: true,
+    optional: undefined,
+    zero: 0,
+    disabled: false,
+    annotation: 'recovered'
+  },
+  keys: [
+    'annotation', 'cause',
+    'code',       'context',
+    'disabled',   'labels',
+    'message',    'name',
+    'optional',   'retryable',
+    'stack',      'zero'
+  ],
+  context: { job: 'alpha', attempts: [ 'caught' ], nested: { count: 3 } },
+  cause: { job: 'alpha', attempts: [ 'caught' ], nested: { count: 3 } },
+  labels: [ 'original', 'catch' ],
+  errorInstance: false,
+  typeErrorInstance: false
+}],
+  ["plain record", "{}", {
+  same: true,
+  readers: [ true, true, true, true ],
+  aliases: [ true, true, true ],
+  metadata: {
+    name: undefined,
+    message: undefined,
+    stack: 'provided-stack',
+    code: 'RETRY',
+    retryable: true,
+    optional: undefined,
+    zero: 0,
+    disabled: false,
+    annotation: 'recovered'
+  },
+  keys: [
+    'annotation', 'cause',
+    'code',       'context',
+    'disabled',   'labels',
+    'optional',   'retryable',
+    'stack',      'zero'
+  ],
+  context: { job: 'alpha', attempts: [ 'caught' ], nested: { count: 3 } },
+  cause: { job: 'alpha', attempts: [ 'caught' ], nested: { count: 3 } },
+  labels: [ 'original', 'catch' ],
+  errorInstance: false,
+  typeErrorInstance: false
+}],
+  ["genuine TypeError", 'new TypeError("retry")', {
+  same: true,
+  readers: [ true, true, true, true ],
+  aliases: [ true, true, true ],
+  metadata: {
+    name: 'TypeError',
+    message: 'retry',
+    stack: 'provided-stack',
+    code: 'RETRY',
+    retryable: true,
+    optional: undefined,
+    zero: 0,
+    disabled: false,
+    annotation: 'recovered'
+  },
+  keys: undefined,
+  context: { job: 'alpha', attempts: [ 'caught' ], nested: { count: 3 } },
+  cause: { job: 'alpha', attempts: [ 'caught' ], nested: { count: 3 } },
+  labels: [ 'original', 'catch' ],
+  errorInstance: true,
+  typeErrorInstance: true
+}],
+  ["string", '"retry"', { same: true, caught: 'retry', readers: [ true, true ] }],
+  ["number", "42", { same: true, caught: 42, readers: [ true, true ] }],
+  ["false", "false", { same: true, caught: false, readers: [ true, true ] }],
+  ["null", "null", { same: true, caught: null, readers: [ true, true ] }],
+  ["undefined", "undefined", { same: true, caught: undefined, readers: [ true, true ] }]
 ] as const;
 
 function exceptionSource(initializer: string, operation: string, checkpoint = "none") {
@@ -84,7 +215,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-describe.each(values)("independent source value: %s", (_name, initializer) => {
+describe.each(values)("independent source value: %s", (_name, initializer, expected) => {
   it.each([
     [
       "cross-function",
@@ -102,9 +233,6 @@ describe.each(values)("independent source value: %s", (_name, initializer) => {
     "retains metadata, aliases and bidirectional mutations across %s",
     async (_path, operation) => {
       const source = exceptionSource(initializer, operation);
-      const expected = await new AsyncFunction(source)();
-      expect(expected.same).toBe(true);
-      expect(expected.readers.every((same: boolean) => same)).toBe(true);
       const result = await run(source, { budget: new Budget({ maxSteps: 10_000 }) });
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error(result.error.message);
@@ -115,20 +243,19 @@ describe.each(values)("independent source value: %s", (_name, initializer) => {
 
 describe("finite before/after catch checkpoints and current capture restoration", () => {
   it.each(
-    values.flatMap(([name, initializer]) =>
+    values.flatMap(([name, initializer, expected]) =>
       ["before", "after"].flatMap((position) =>
-        ["next", "current"].map((capture) => ({ name, initializer, position, capture }))
+        ["next", "current"].map((capture) => ({ name, initializer, expected, position, capture }))
       )
     )
   )(
     "restores $name at $position using $capture capture",
-    async ({ initializer, position, capture }) => {
+    async ({ initializer, expected, position, capture }) => {
       const source = exceptionSource(
         initializer,
         "function leaf() { throw reason; } leaf();",
         position
       );
-      const expected = await new AsyncFunction("wait", source)(async () => undefined);
       const pending = deferred();
       const entered = deferred();
       const result = run(source, {

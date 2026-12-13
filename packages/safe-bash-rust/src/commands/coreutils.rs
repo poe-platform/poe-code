@@ -6081,6 +6081,8 @@ fn cmd_envsubst(
     env: &BTreeMap<String, String>,
 ) -> Result<BuiltinOutcome, String> {
     let mut list_vars = false;
+    let mut help = false;
+    let mut version = false;
     let mut operands = Vec::new();
     let mut end_opts = false;
     for a in args {
@@ -6088,24 +6090,43 @@ fn cmd_envsubst(
             end_opts = true;
             continue;
         }
-        if !end_opts && (a == "-h" || (a.starts_with("--h") && "--help".starts_with(a.as_str()))) {
-            return Ok(ok_out(
-                "Usage: envsubst [OPTION] [SHELL-FORMAT]\n\nSubstitutes the values of environment variables.\n\nOperation mode:\n  -v, --variables             output the variables occurring in SHELL-FORMAT\n\nInformative output:\n  -h, --help                  display this help and exit\n  -V, --version               output version information and exit\n\nIn normal operation mode, standard input is copied to standard output,\nwith references to environment variables of the form $VARIABLE or ${VARIABLE}\nbeing replaced with the corresponding values.  If a SHELL-FORMAT is given,\nonly those environment variables that are referenced in SHELL-FORMAT are\nsubstituted; otherwise all environment variables references occurring in\nstandard input are substituted.\n",
-            ));
+        if !end_opts && a.starts_with("--h") && "--help".starts_with(a.as_str()) {
+            help = true;
+            continue;
         }
-        if !end_opts && (a == "-V" || (a.starts_with("--ve") && "--version".starts_with(a.as_str()))) {
-            return Ok(ok_out(
-                "envsubst (Sandbox VFS-ish/GNU gettext-runtime) 0.22.5\n",
-            ));
+        if !end_opts && a.starts_with("--ve") && "--version".starts_with(a.as_str()) {
+            version = true;
+            continue;
         }
-        if !end_opts && (a == "-v" || (a.starts_with("--va") && "--variables".starts_with(a.as_str()))) {
+        if !end_opts && a.starts_with("--va") && "--variables".starts_with(a.as_str()) {
             list_vars = true;
+            continue;
+        }
+        if !end_opts && a.starts_with('-') && !a.starts_with("--") && a.len() > 1 {
+            for option in a[1..].chars() {
+                match option {
+                    'v' => list_vars = true,
+                    'h' => help = true,
+                    'V' => version = true,
+                    _ => return Ok(err_out(&format!("envsubst: invalid option '{a}'\n"), 1)),
+                }
+            }
             continue;
         }
         if !end_opts && a != "-" && a.starts_with('-') {
             return Ok(err_out(&format!("envsubst: invalid option '{a}'\n"), 1));
         }
         operands.push(a.clone());
+    }
+    if version {
+        return Ok(ok_out(
+            "envsubst (Sandbox VFS-ish/GNU gettext-runtime) 0.22.5\n",
+        ));
+    }
+    if help {
+        return Ok(ok_out(
+            "Usage: envsubst [OPTION] [SHELL-FORMAT]\n\nSubstitutes the values of environment variables.\n\nOperation mode:\n  -v, --variables             output the variables occurring in SHELL-FORMAT\n\nInformative output:\n  -h, --help                  display this help and exit\n  -V, --version               output version information and exit\n\nIn normal operation mode, standard input is copied to standard output,\nwith references to environment variables of the form $VARIABLE or ${VARIABLE}\nbeing replaced with the corresponding values.  If a SHELL-FORMAT is given,\nonly those environment variables that are referenced in SHELL-FORMAT are\nsubstituted; otherwise all environment variables references occurring in\nstandard input are substituted.\n",
+        ));
     }
     if operands.len() > 1 {
         return Ok(err_out("envsubst: too many arguments\n", 1));

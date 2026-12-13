@@ -826,9 +826,9 @@ function* elements(root: XmlElement): Generator<XmlElement> {
 
 export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Array>, width: number, height: number): DocxStories[] | undefined {
   const sections = [...elements(root)].filter(element => element.localName === "sectPr");
-  let columnGap: number | undefined, columnCount = 1, columnSeparator = false;
-  let explicitColumns: DocxStories["columns"];
-  for (const section of sections) {
+  const sectionColumns = sections.map(section => {
+    let columnGap: number | undefined, columnCount = 1, columnSeparator = false;
+    let explicitColumns: DocxStories["columns"];
     const columns = section.children.filter(child => child.localName === "cols");
     if (columns.length > 1) throw new Error("Unsupported DOCX duplicate columns");
     for (const cols of columns) {
@@ -839,12 +839,15 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       }
       if (gap !== undefined) { columnGap = gap; columnCount = Number(attribute(cols, "num")); columnSeparator = ["1", "true", "on"].includes(attribute(cols, "sep") ?? ""); }
     }
-  }
-  const sectionBidi = sections[0]?.children.find(child => child.localName === "bidi");
-  const columnRtl = !!sectionBidi && !["0", "false", "off"].includes(attribute(sectionBidi, "val") ?? "");
-  if (columnGap !== undefined) {
-    if (sections.length !== 1 || [...elements(root)].some(element => element.localName === "pPr" && element.children.some(child => child.localName === "sectPr")))
-      throw new Error("Unsupported DOCX columns in multiple or paragraph sections");
+    const sectionBidi = section.children.find(child => child.localName === "bidi");
+    const columnRtl = !!sectionBidi && !["0", "false", "off"].includes(attribute(sectionBidi, "val") ?? "");
+    if (sections.length > 1 && (explicitColumns || columnGap !== undefined && columnRtl)) throw new Error("Unsupported DOCX section columns: explicit widths or RTL");
+    return {...(columnGap === undefined ? {} : {columnGap, columnCount, columnSeparator, columnRtl}), ...(explicitColumns ? {columns: explicitColumns} : {})};
+  });
+  const hasColumns = sectionColumns.some(columns => columns.columnGap !== undefined);
+  const explicitColumns = sectionColumns.some(columns => columns.columns);
+  const sectionBidi = sections.length === 1 ? sections[0]?.children.find(child => child.localName === "bidi") : undefined;
+  if (hasColumns) {
     for (const element of elements(root)) {
       if (element === sectionBidi && !explicitColumns) continue;
       if (explicitColumns && ["tbl", "drawing", "footnoteReference", "endnoteReference"].includes(element.localName))
@@ -862,7 +865,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       validateDocxColumnElement(element.localName, attribute(element, element.localName === "br" ? "type" : "val"));
     }
   }
-  if (!sections.some(section => section.children.some(child => child.localName === "headerReference" || child.localName === "footerReference")) && columnGap === undefined && !sections.some(section => section.children.some(child => child.localName === "pgMar"))) return undefined;
+  if (!sections.some(section => section.children.some(child => child.localName === "headerReference" || child.localName === "footerReference")) && !hasColumns && !sections.some(section => section.children.some(child => child.localName === "pgMar"))) return undefined;
   const settings = entries.get("word/settings.xml");
   const settingsElements = settings ? [...elements(parseXml(new TextDecoder().decode(settings)))] : [];
   const even = settingsElements.some(element => element.localName === "evenAndOddHeaders" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""));
@@ -875,11 +878,10 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
   const styleFonts = docxStyleFonts(styleBytes, true);
   const fonts = new DocxRunFonts(styleRoot, themeBytes ? parseXml(new TextDecoder().decode(themeBytes)) : undefined);
   const result: DocxStories[] = [];
-  for (const section of sections) {
+  for (const [index, section] of sections.entries()) {
     const previous = result.at(-1);
     const stories: DocxStories = {
-      ...(columnGap === undefined ? {} : {columnGap, columnCount, columnSeparator, columnRtl}),
-      ...(explicitColumns ? {columns: explicitColumns} : {}),
+      ...sectionColumns[index],
       headerFontMetrics: true,
       gutterAtTop,
       mirrorMargins,

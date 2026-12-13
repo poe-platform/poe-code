@@ -757,7 +757,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         documentBlocks.pageBackground = docxPageBackground(await value(xml, background, "color"));
         break;
       }
-      let sectionCount = 0, hasStories = false, hasMargins = false;
+      let sectionCount = 0, hasStories = false, hasMargins = false, hasColumns = false;
       for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
         sectionCount++;
         let margins = 0;
@@ -766,6 +766,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           hasMargins = true;
         }
         for await (const ignoredReference of xml.elements(section.open + 1, section.end, ["headerReference", "footerReference"], true)) { hasStories = true; break; }
+        let columns = 0;
+        for await (const cols of xml.elements(section.open + 1, section.end, ["cols"], true)) {
+          if (++columns > 1) throw new Error("Unsupported DOCX duplicate columns");
+          let explicit = false;
+          for await (const ignoredColumn of xml.elements(cols.open + 1, cols.end, ["col"], true)) { explicit = true; break; }
+          const gap = docxColumnGap(await value(xml, cols, "num"), await value(xml, cols, "equalWidth"), await value(xml, cols, "sep"), await value(xml, cols, "space"), explicit);
+          hasColumns ||= gap !== undefined;
+        }
       }
       for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
         for await (const border of xml.elements(section.open + 1, section.end, ["pgBorders"], true)) {
@@ -783,55 +791,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
         }
       }
-      let columnGap: number | undefined, columnCount = 1, columnSeparator = false, columnRtl = false;
-      let sectionBidi = -1;
-      let explicitColumns: DocxStories["columns"];
-      for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
-        for await (const bidi of xml.elements(section.open + 1, section.end, ["bidi"], true)) {
-          sectionBidi = bidi.open;
-          columnRtl = !["0", "false", "off"].includes(await value(xml, bidi, "val") ?? "");
-        }
-        let count = 0;
-        for await (const cols of xml.elements(section.open + 1, section.end, ["cols"], true)) {
-          if (++count > 1) throw new Error("Unsupported DOCX duplicate columns");
-          let explicit = false;
-          for await (const child of xml.elements(cols.open + 1, cols.end, ["col"], true)) {
-            explicit = true;
-            explicitColumns ??= [];
-            if (explicitColumns.length === 3) throw new Error("Invalid DOCX explicit columns");
-            explicitColumns.push(docxExplicitColumn(await value(xml, child, "w"), await value(xml, child, "space")));
-          }
-          const gap = docxColumnGap(await value(xml, cols, "num"), await value(xml, cols, "equalWidth"), await value(xml, cols, "sep"), await value(xml, cols, "space"), explicit);
-          if (gap !== undefined) { columnGap = gap; columnCount = Number(await value(xml, cols, "num")); columnSeparator = ["1", "true", "on"].includes(await value(xml, cols, "sep") ?? ""); }
-        }
-      }
-      if (columnGap !== undefined) {
-        if (sectionCount !== 1) throw new Error("Unsupported DOCX columns in multiple sections");
-        for await (const properties of xml.elements(0, xml.count, ["pPr"], true))
-          for await (const ignored of xml.elements(properties.open + 1, properties.end, ["sectPr"], true)) throw new Error("Unsupported DOCX columns in paragraph sections");
-        for await (const element of xml.elements(0, xml.count, [...(explicitColumns ? ["tbl"] : []), "tblpPr", "drawing", "pict", "object", "footnoteReference", "endnoteReference", "framePr", "bidi", "textDirection", "vAlign", "type", "br"], true)) {
-          const name = await xml.name(element.name);
-          if (explicitColumns && ["tbl", "drawing", "footnoteReference", "endnoteReference"].includes(name))
-            throw new Error(`Unsupported DOCX explicit columns: ${name}`);
-          if (name === "drawing") {
-            let inline = 0, blips = 0;
-            for (let index = element.open + 1; index < element.end; index++) {
-              const token = await xml.token(index);
-              if (token.kind === "start-name") validateDocxColumnImageElement(await xml.name(token.range));
-            }
-            for await (const child of xml.elements(element.open + 1, element.end, ["inline", "blip"], true, true)) {
-              const childName = await xml.name(child.name);
-              if (childName === "inline") inline++;
-              if (childName === "blip" && await value(xml, child, "embed")) blips++;
-            }
-            if (inline === 1 && blips === 1) continue;
-          }
-          if (element.open === sectionBidi && !explicitColumns) continue;
-          validateDocxColumnElement(name, await value(xml, element, name === "br" ? "type" : "val"));
-        }
-      }
-      if (hasStories || hasMargins || columnGap !== undefined) {
-        const stories: DocxStories<SofficeSnapshot> = {...(columnGap === undefined ? {} : {columnGap, columnCount, columnSeparator, columnRtl}), ...(explicitColumns ? {columns: explicitColumns} : {}), headerFontMetrics: true, header: [], footer: [], first: {header: [], footer: []}, margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
+      let hasExplicitColumns = false, sectionBidi = -1;
+      if (hasStories || hasMargins || hasColumns) {
+        const stories: DocxStories<SofficeSnapshot> = {headerFontMetrics: true, header: [], footer: [], first: {header: [], footer: []}, margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
         const settings = await names.get(await literal("word/settings.xml"));
         if (settings) {
           const owner = await open(settings);
@@ -846,6 +808,29 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         let storyIndex = 0;
         for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
+          let columnGap: number | undefined, columnCount = 1, columnSeparator = false, columnRtl = false;
+          let explicitColumns: DocxStories["columns"];
+          for await (const bidi of xml.elements(section.open + 1, section.end, ["bidi"], true)) {
+            sectionBidi = bidi.open;
+            columnRtl = !["0", "false", "off"].includes(await value(xml, bidi, "val") ?? "");
+          }
+          for await (const cols of xml.elements(section.open + 1, section.end, ["cols"], true)) {
+            let explicit = false;
+            for await (const child of xml.elements(cols.open + 1, cols.end, ["col"], true)) {
+              explicit = true;
+              explicitColumns ??= [];
+              if (explicitColumns.length === 3) throw new Error("Invalid DOCX explicit columns");
+              explicitColumns.push(docxExplicitColumn(await value(xml, child, "w"), await value(xml, child, "space")));
+            }
+            const gap = docxColumnGap(await value(xml, cols, "num"), await value(xml, cols, "equalWidth"), await value(xml, cols, "sep"), await value(xml, cols, "space"), explicit);
+            if (gap !== undefined) { columnGap = gap; columnCount = Number(await value(xml, cols, "num")); columnSeparator = ["1", "true", "on"].includes(await value(xml, cols, "sep") ?? ""); }
+          }
+          if (sectionCount > 1 && (explicitColumns || columnGap !== undefined && columnRtl)) throw new Error("Unsupported DOCX section columns: explicit widths or RTL");
+          hasExplicitColumns ||= !!explicitColumns;
+          delete stories.columnGap; delete stories.columns;
+          if (columnGap !== undefined) stories.columnGap = columnGap;
+          if (explicitColumns) stories.columns = explicitColumns;
+          stories.columnCount = columnCount; stories.columnSeparator = columnSeparator; stories.columnRtl = columnRtl;
           stories.titlePage = false;
           for await (const setting of xml.elements(section.open + 1, section.end, ["titlePg"], true)) {
             if (!["0", "false", "off"].includes(await value(xml, setting, "val") ?? "")) stories.titlePage = true;
@@ -1098,6 +1083,28 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           await documentBlocks.setSectionStories(storyIndex++, stories);
         }
         documentBlocks.stories = await documentBlocks.sectionStories(0);
+      }
+      if (hasColumns) {
+        for await (const element of xml.elements(0, xml.count, [...(hasExplicitColumns ? ["tbl"] : []), "tblpPr", "drawing", "pict", "object", "footnoteReference", "endnoteReference", "framePr", "bidi", "textDirection", "vAlign", "type", "br"], true)) {
+          const name = await xml.name(element.name);
+          if (hasExplicitColumns && ["tbl", "drawing", "footnoteReference", "endnoteReference"].includes(name))
+            throw new Error(`Unsupported DOCX explicit columns: ${name}`);
+          if (name === "drawing") {
+            let inline = 0, blips = 0;
+            for (let index = element.open + 1; index < element.end; index++) {
+              const token = await xml.token(index);
+              if (token.kind === "start-name") validateDocxColumnImageElement(await xml.name(token.range));
+            }
+            for await (const child of xml.elements(element.open + 1, element.end, ["inline", "blip"], true, true)) {
+              const childName = await xml.name(child.name);
+              if (childName === "inline") inline++;
+              if (childName === "blip" && await value(xml, child, "embed")) blips++;
+            }
+            if (inline === 1 && blips === 1) continue;
+          }
+          if (sectionCount === 1 && element.open === sectionBidi && !hasExplicitColumns) continue;
+          validateDocxColumnElement(name, await value(xml, element, name === "br" ? "type" : "val"));
+        }
       }
       for (const kind of ["footnote", "endnote"] as const) {
         let referenceCount = 0, resolvedNotes = 0, defaultNoteStart = 1;

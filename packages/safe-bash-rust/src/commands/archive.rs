@@ -1901,7 +1901,7 @@ fn format_hexdump_block(block: &[u8], used: usize, address: usize, format: &str)
         return result;
     }
     if format != "default" {
-        let byte_format = format == "b" || format == "c";
+        let byte_format = matches!(format, "b" | "c" | "X");
         let stride = if byte_format { 1 } else { 2 };
         let width = if byte_format { 3 } else { 7 };
         let mut idx = 0usize;
@@ -1923,6 +1923,8 @@ fn format_hexdump_block(block: &[u8], used: usize, address: usize, format: &str)
                     }
                 } else if format == "b" {
                     format!("{byte:03o}")
+                } else if format == "X" {
+                    format!("{byte:02x}")
                 } else {
                     let hi = if idx + 1 < used {
                         block[idx + 1] as u16
@@ -2079,10 +2081,10 @@ fn cmd_hexdump(
             let flag = chars[c_idx];
             match flag {
                 'v' => no_squeeze = true,
-                'C' | 'b' | 'c' | 'd' | 'o' | 'x' => {
+                'C' | 'b' | 'c' | 'd' | 'o' | 'x' | 'X' => {
                     if default_canonical && flag == 'C' {
                         return err_out(
-                            "usage: hexdump [-bcCdovx] [-e fmt] [-f fmt_file] [-n length]\n               [-s skip] [file ...]\n       hd      [-bcdovx]  [-e fmt] [-f fmt_file] [-n length]\n               [-s skip] [file ...]\n",
+                            "usage: hexdump [-bcCdovxX] [-e fmt] [-f fmt_file] [-n length]\n               [-s skip] [file ...]\n       hd      [-bcdovxX]  [-e fmt] [-f fmt_file] [-n length]\n               [-s skip] [file ...]\n",
                             1,
                         );
                     }
@@ -2104,7 +2106,7 @@ fn cmd_hexdump(
                         }
                         return err_out(
                             &format!(
-                                "{name}: option requires an argument -- '{flag}'\nusage: hexdump [-bcCdovx] [-e fmt] [-f fmt_file] [-n length]\n               [-s skip] [file ...]\n       hd      [-bcdovx]  [-e fmt] [-f fmt_file] [-n length]\n               [-s skip] [file ...]\n"
+                                "{name}: option requires an argument -- '{flag}'\nusage: hexdump [-bcCdovxX] [-e fmt] [-f fmt_file] [-n length]\n               [-s skip] [file ...]\n       hd      [-bcdovxX]  [-e fmt] [-f fmt_file] [-n length]\n               [-s skip] [file ...]\n"
                             ),
                             1,
                         );

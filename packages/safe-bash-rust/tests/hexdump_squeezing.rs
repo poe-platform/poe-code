@@ -10,7 +10,47 @@ fn hexdump_squeezes_only_complete_identical_rows() {
     let full = "  61 61 61 61 61 61 61 61  61 61 61 61 61 61 61 61  |aaaaaaaaaaaaaaaa|\n";
     let partial = "  61                                                |a|\n";
     let custom = "hexdump -e '4/1 \"%02x \" \"\\n\"'";
+    let byte_hex_full = "  61".repeat(16);
+    let byte_hex_partial = format!("  61{}", " ".repeat(60));
+    let byte_hex_sample = format!(
+        "0000000  61  62  63  64  65  66  67  68{}\n0000008\n",
+        " ".repeat(32)
+    );
     let cases = [
+        ("hexdump -X", "abcdefgh".into(), byte_hex_sample.clone()),
+        ("hexdump -vX", "abcdefgh".into(), byte_hex_sample.clone()),
+        (
+            "hexdump -e '\"%07_ax\" 16/1 \" %3.2x\" \"\\n\"' -e '\"%07_Ax\\n\"'",
+            "abcdefgh".into(),
+            byte_hex_sample,
+        ),
+        (
+            "hexdump -X",
+            "a".repeat(33),
+            format!("0000000{byte_hex_full}\n*\n0000020{byte_hex_partial}\n0000021\n"),
+        ),
+        (
+            "hexdump -vX",
+            "a".repeat(33),
+            format!("0000000{byte_hex_full}\n0000010{byte_hex_full}\n0000020{byte_hex_partial}\n0000021\n"),
+        ),
+        (
+            "hexdump -Xv",
+            "a".repeat(32),
+            format!("0000000{byte_hex_full}\n0000010{byte_hex_full}\n0000020\n"),
+        ),
+        (
+            "hexdump -X -s1 -n2",
+            "abcdefgh".into(),
+            format!("0000001  62  63{}\n0000003\n", " ".repeat(56)),
+        ),
+        (
+            "hexdump -X",
+            "\\000\\177\\200\\377a".into(),
+            format!("0000000  00  7f  80  ff  61{}\n0000005\n", " ".repeat(44)),
+        ),
+        ("hexdump -X", String::new(), String::new()),
+        ("hexdump -X -n0", "abcdefgh".into(), String::new()),
         (
             "hexdump -C",
             "a".repeat(17),

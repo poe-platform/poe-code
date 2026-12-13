@@ -1,4 +1,3 @@
-import { runInNewContext } from "node:vm";
 import { assert, expect, it } from "vitest";
 import { run } from "../run.js";
 import { dump } from "../dump.js";
@@ -27,21 +26,30 @@ it("charges captures retained by iterator accessors without invoking them", () =
   Object.defineProperty(iterator,'retained',{get:accessorAdapter(getter,'get')});
   expect(measureSandboxData([iterator])).toBeGreaterThanOrEqual(before+100);
 });
+// Recorded with Node.js v26.15.0; Set then Map for each unchanged guest program.
 const checks=[
-  "return [it.next===it.next,typeof it[Symbol.iterator],Object.prototype.toString.call(it)]",
-  "return it[Symbol.iterator]()===it",
-  "return Object.getPrototypeOf(Object.getPrototypeOf(it))===Object.getPrototypeOf(Object.getPrototypeOf([].values()))",
-  "const proto=Object.getPrototypeOf(it);const next=Object.getOwnPropertyDescriptor(proto,'next');const tag=Object.getOwnPropertyDescriptor(proto,Symbol.toStringTag);return [Reflect.ownKeys(it),next.writable,next.enumerable,next.configurable,next.value.name,next.value.length,tag]",
-  "const proto=Object.getPrototypeOf(it);const original=proto.next;proto.next=function(){return {value:9,done:true}};return [it.next(),original.call(it)]",
-  "delete Object.getPrototypeOf(Object.getPrototypeOf(it))[Symbol.iterator];try{return [...it]}catch(error){return error.name}",
-  "delete Object.getPrototypeOf(it).next;return ['next' in it,typeof it.next]",
-  "delete Object.getPrototypeOf(it)[Symbol.toStringTag];return Object.prototype.toString.call(it)",
-  "const next=Object.getPrototypeOf(it).next;return [{},[].values(),'x'[Symbol.iterator]()].map(value=>{try{next.call(value);return 'accepted'}catch(error){return error.name}})"
+  {check:"return [it.next===it.next,typeof it[Symbol.iterator],Object.prototype.toString.call(it)]",
+    expected:[ [ true, 'function', '[object Set Iterator]' ], [ true, 'function', '[object Map Iterator]' ] ]},
+  {check:"return it[Symbol.iterator]()===it",
+    expected:[ true, true ]},
+  {check:"return Object.getPrototypeOf(Object.getPrototypeOf(it))===Object.getPrototypeOf(Object.getPrototypeOf([].values()))",
+    expected:[ true, true ]},
+  {check:"const proto=Object.getPrototypeOf(it);const next=Object.getOwnPropertyDescriptor(proto,'next');const tag=Object.getOwnPropertyDescriptor(proto,Symbol.toStringTag);return [Reflect.ownKeys(it),next.writable,next.enumerable,next.configurable,next.value.name,next.value.length,tag]",
+    expected:[ [ [], true, false, true, 'next', 0, { value: 'Set Iterator', writable: false, enumerable: false, configurable: true } ], [ [], true, false, true, 'next', 0, { value: 'Map Iterator', writable: false, enumerable: false, configurable: true } ] ]},
+  {check:"const proto=Object.getPrototypeOf(it);const original=proto.next;proto.next=function(){return {value:9,done:true}};return [it.next(),original.call(it)]",
+    expected:[ [ { value: 9, done: true }, { value: 2, done: false } ], [ { value: 9, done: true }, { value: [ 2, 4 ], done: false } ] ]},
+  {check:"delete Object.getPrototypeOf(Object.getPrototypeOf(it))[Symbol.iterator];try{return [...it]}catch(error){return error.name}",
+    expected:[ 'TypeError', 'TypeError' ]},
+  {check:"delete Object.getPrototypeOf(it).next;return ['next' in it,typeof it.next]",
+    expected:[ [ false, 'undefined' ], [ false, 'undefined' ] ]},
+  {check:"delete Object.getPrototypeOf(it)[Symbol.toStringTag];return Object.prototype.toString.call(it)",
+    expected:[ '[object Iterator]', '[object Iterator]' ]},
+  {check:"const next=Object.getPrototypeOf(it).next;return [{},[].values(),'x'[Symbol.iterator]()].map(value=>{try{next.call(value);return 'accepted'}catch(error){return error.name}})",
+    expected:[ [ 'TypeError', 'TypeError', 'TypeError' ], [ 'TypeError', 'TypeError', 'TypeError' ] ]}
 ];
 
-it.each(inputs.flatMap(input=>checks.map(check=>({input,check}))))("exposes the native iterator prototype for $input: $check",async ({input,check})=>{
+it.each(inputs.flatMap((input,index)=>checks.map(({check,expected})=>({input,check,expected:expected[index]}))))("exposes the native iterator prototype for $input: $check",async ({input,check,expected})=>{
   const source="const it="+input+";"+check;
-  const expected=runInNewContext("(()=>{"+source+"})()");
   const result=await run(source);
   assert(result.ok);
   expect(result.returnValue).toEqual(expected);
@@ -55,9 +63,11 @@ it.each([
   expect(()=>validateGuestHeapNode(node,{},100)).toThrow(TypeError);
 });
 
-it.each(inputs)("preserves prototype methods and custom descriptors through public replay: %s",async input=>{
+it.each([
+  ["new Set([2,4]).values()",[ { value: 2, done: false }, { value: 4, done: false }, true, true, true, [] ]],
+  ["new Map([[2,4]]).entries()",[ { value: [ 2, 4 ], done: false }, { value: undefined, done: true }, true, true, true, [] ]]
+] as const)("preserves prototype methods and custom descriptors through public replay: %s",async (input,expected)=>{
   const source="const it="+input+";Object.defineProperty(it,'self',{get(){return it},configurable:true});it[Symbol.for('note')]=it;const first=it.next();await 0;return [first,it.next(),it.self===it,it[Symbol.for('note')]===it,it.next===Object.getPrototypeOf(it).next,Array.from(it)]";
-  const expected=await runInNewContext("(async()=>{"+source+"})()");
   const first=await run(source);
   assert(first.ok);
   expect(first.returnValue).toEqual(expected);

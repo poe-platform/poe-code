@@ -569,7 +569,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           layouts.push(layout);
           const nested = pdf && cell.children.some(child => child.localName === "tbl");
           const horizontal = pdf && !cellDirections[rowIndex]![column] && ![...pptxElements(cell, "drawing")].length &&
-            ![...pptxElements(cell, "textDirection")].some(direction => attribute(direction, "val") !== "lrTb");
+            ![...pptxElements(cell, "textDirection")].some(direction => {
+              const value = attribute(direction, "val");
+              return value !== "lrTb" && value !== "lrTbV";
+            });
           const margins: [number, number] = [resolvedTable?.cellLeftMargins[rowIndex]?.[column] ?? resolvedTable?.left ?? 5.4, resolvedTable?.cellRightMargins[rowIndex]?.[column] ?? resolvedTable?.right ?? 5.4];
           const cellMargins = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "tcMar");
           for (const edge of cellMargins?.children ?? []) {

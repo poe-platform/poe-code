@@ -14,7 +14,7 @@ export async function retainDocxCell(xml: OfficeXml, cell: OfficeElement, storag
       const value = await xml.attribute(special, "val");
       let direction = "";
       if (value && value.length <= 64) for await (const bytes of xml.xml.value(value, true)) direction += new TextDecoder().decode(bytes);
-      if (direction === "lrTb") continue;
+      if (direction === "lrTb" || direction === "lrTbV") continue;
     }
     return undefined;
   }

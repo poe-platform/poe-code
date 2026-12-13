@@ -72,8 +72,8 @@ it(`inherits base style direction and honors conditional resets and look flags (
 });
 for (const route of ["command", "file"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
-it(`keeps table cell direction bounded and atomic on ${failure} (${route})`, async t => {
-  const input = authored();
+it(`keeps horizontal cell resets bounded and atomic on ${failure} (${route})`, async t => {
+  const input = authored({direct: "lrTbV"});
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = new TextEncoder().encode("existing PDF");
   let painted = false, written = 0, largestRead = 0, largestWrite = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;

@@ -97,7 +97,10 @@ export async function* parseContentRangeOperators(source: PdfFileSource, storage
         case "pop": result = await operands.pop(); break;
         case "operator": {
           const value = request.value;
-          if (options.pathStorage && !["Tj", "TJ", "'", '"', "d"].includes(value.operator)) {
+          // Scalars already have their final representation. Only containers,
+          // stored strings and inline-image dictionaries need materialization.
+          if (options.pathStorage && !["Tj", "TJ", "'", '"', "d"].includes(value.operator)
+            && (value.inlineImage || value.operands.some(node => node.kind === "array" || node.kind === "dict" || (node.kind === "string" && node.storedBytes)))) {
             const operands: PdfCosNode[] = [];
             for (const [index, node] of value.operands.entries()) operands.push(await materialize(node, !!options.retainActualText && value.operator === "BDC" && index === 1));
             const inlineImage = value.inlineImage ? { ...value.inlineImage, dict: await materialize(value.inlineImage.dict) as typeof value.inlineImage.dict } : undefined;

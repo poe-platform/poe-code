@@ -16,17 +16,24 @@ export function pngResolutionChunk(dpi: number, dpiY = dpi): Uint8Array {
   return chunk;
 }
 
+/** Pack one bounded run outside the resumable input/output traversal. */
+function packRgb(bytes: Uint8Array, at: number, buffer: Uint8Array, used: number, pixels: number): void {
+  for (const end = at + pixels * 4; at < end; at += 4) {
+    buffer[used++] = bytes[at]!; buffer[used++] = bytes[at + 1]!; buffer[used++] = bytes[at + 2]!;
+  }
+}
+
 /** Filesystem-independent scanline conversion and DEFLATE; at most one raw
  * chunk and the shared codec's bounded state are retained. */
 export async function* deflatePngPixels(width: number, height: number, input: AsyncIterable<Uint8Array>, opaque: boolean,
   chunkBytes: number, signal?: AbortSignal, colorMode: "rgb" | "gray" | "mono" = "rgb"): AsyncGenerator<Uint8Array, void, void> {
   const expected = width * height * 4;
   async function* scanlines(): AsyncGenerator<Uint8Array> {
-    let position = 0; let used = 0; let buffer = new Uint8Array(chunkBytes); let work = 0;
+    let position = 0; let used = 0; const buffer = new Uint8Array(chunkBytes); let work = 0;
     const append = (value: number): Uint8Array | undefined => {
       buffer[used++] = value;
       if (used !== buffer.length) return undefined;
-      const result = buffer; buffer = new Uint8Array(chunkBytes); used = 0; return result;
+      used = 0; return buffer;
     };
     let packed = 0;
     const sample = (value: number): Uint8Array | undefined => {
@@ -47,11 +54,9 @@ export async function* deflatePngPixels(width: number, height: number, input: As
           ? Math.min(Math.floor((bytes.length - at) / 4), Math.floor((buffer.length - used) / 3), width - position / 4 % width)
           : 0;
         if (pixels) {
-          for (let end = at + pixels * 4; at < end; at += 4) {
-            buffer[used++] = bytes[at]!; buffer[used++] = bytes[at + 1]!; buffer[used++] = bytes[at + 2]!;
-          }
-          position += pixels * 4;
-          if (used === buffer.length) { yield buffer; buffer = new Uint8Array(chunkBytes); used = 0; }
+          packRgb(bytes, at, buffer, used, pixels);
+          at += pixels * 4; used += pixels * 3; position += pixels * 4;
+          if (used === buffer.length) { yield buffer; used = 0; }
         } else {
           const chunk = sample(bytes[at++]!); position++; if (chunk) yield chunk;
         }
@@ -64,10 +69,11 @@ export async function* deflatePngPixels(width: number, height: number, input: As
       position++;
       if (position % (chunkBytes * 64) === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
     }
-    if (used) yield buffer.slice(0, used);
+    if (used) yield buffer.subarray(0, used);
   }
   const codec = createByteCodec({ direction: "encode", format: "zlib", chunkSize: chunkBytes });
   try {
+    // Drain each push before resuming scanlines and reusing its borrowed scratch.
     for await (const bytes of scanlines()) {
       signal?.throwIfAborted();
       for (const chunk of codec.push(bytes)) { signal?.throwIfAborted(); yield chunk; }

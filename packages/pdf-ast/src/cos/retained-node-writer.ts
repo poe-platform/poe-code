@@ -2,7 +2,7 @@ import { cosName, cosNumber, type PdfCosDict, type PdfCosNode } from "../ast.js"
 import { readRawPdfDictionaryEntries } from "../content/stored-dictionary.js";
 import { readStoredItems } from "../content/stored-record.js";
 import { PdfError } from "../errors.js";
-import { serializeCosNodeBytes, serializeCosNodeChunks, type SerializeCosNodeOptions } from "./writer.js";
+import { cosNodeParts, serializeCosNodeBytes, type SerializeCosNodeOptions } from "./writer.js";
 
 /** Serialize borrowed caller-backed values without expanding containers or
  * strings. The caller retains backing until iteration finishes. Traversal depth
@@ -52,7 +52,7 @@ export async function* serializeRetainedCosNodeChunks(node: PdfCosNode, options:
     else if (value.kind === "stream") {
       if (depth + 1 > maxDepth) throw new PdfError("E_LIMIT", "PDF object graph nesting depth exceeded");
       yield* dictionary(value.dict, depth + 1, value.rawBytes.length); yield "\nstream\n"; yield value.rawBytes; yield "\nendstream";
-    } else yield* serializeCosNodeChunks(value, { chunkBytes: Math.min(capacity, 4096), maxOutputBytes: maximum - total, maxRecursionDepth: maxDepth, ...(signal ? { signal } : {}) }, depth);
+    } else yield* cosNodeParts(value, depth, maxDepth, Math.min(capacity, 4096));
   }
   signal?.throwIfAborted(); let output: Uint8Array | undefined, used = 0;
   for await (const part of parts(node, 0)) {

@@ -52,7 +52,8 @@ export interface SerializeCosNodeOptions {
   readonly signal?: AbortSignal;
 }
 
-function* cosNodeParts(node: PdfCosNode, depth: number, maxDepth: number, textChunk: number): Generator<string | Uint8Array, void, void> {
+/** Token parts shared by the synchronous and retained chunk writers. */
+export function* cosNodeParts(node: PdfCosNode, depth: number, maxDepth: number, textChunk: number): Generator<string | Uint8Array, void, void> {
   if (depth > maxDepth) throw new PdfError("E_LIMIT", "PDF object graph nesting depth exceeded");
   switch (node.kind) {
     case "null": yield "null"; return;

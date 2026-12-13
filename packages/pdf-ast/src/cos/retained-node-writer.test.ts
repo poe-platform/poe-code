@@ -1,12 +1,65 @@
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
-import { cosArray, cosDict, cosName, cosNumber, cosString, type PdfCosNode } from "../ast.js";
+import { cosArray, cosDict, cosName, cosNumber, cosRef, cosString, type PdfCosNode } from "../ast.js";
 import { appendStoredRecord } from "../content/stored-record.js";
 import { serializeCosNodeBytes } from "./writer.js";
 import { serializeRetainedCosNodeChunks } from "./retained-node-writer.js";
 import { PdfMutableObjectStore } from "./mutable-object-store.js";
+
+it.each(["numbers", "structure dictionaries"])("avoids per-token staging buffers for %s", async kind => {
+  const node = cosArray(Array.from({ length: 256 }, (_, index) => kind === "numbers" ? cosNumber(index) : cosDict({
+    S: cosName("P"), P: cosRef(index + 1), K: cosNumber(index),
+    Alt: cosString("a(b)\\c\n"), ActualText: { kind: "string", format: "hex", bytes: Uint8Array.of(0, 128, 255) },
+    Missing: { kind: "null" }, Marked: { kind: "boolean", value: true },
+  })));
+  const expected = serializeCosNodeBytes(node), chunks: Uint8Array[] = [];
+  let allocatedBytes = 0;
+  vi.stubGlobal("Uint8Array", new Proxy(Uint8Array, { construct(target, args) {
+    if (typeof args[0] === "number") allocatedBytes += args[0];
+    return Reflect.construct(target, args);
+  } }));
+  try {
+    for await (const chunk of serializeRetainedCosNodeChunks(node)) chunks.push(chunk);
+  } finally { vi.unstubAllGlobals(); }
+  expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected));
+  expect(chunks.every(chunk => chunk.buffer.byteLength <= 16384)).toBe(true);
+  // Count cumulative explicit backing allocations, not live memory or UTF-8 encoding.
+  expect(allocatedBytes).toBeLessThanOrEqual(Math.ceil(expected.length / 16384) * 16384 + expected.length * 2);
+});
+
+it.each([1, 7, 4096])("preserves scalar bytes and output limits with %i-byte chunks", async chunkBytes => {
+  const bytes = Uint8Array.from({ length: 256 }, (_, index) => index);
+  const node = cosArray([
+    cosName("name /#é😀"), cosNumber(1e-7), cosRef(19, 2), { kind: "boolean", value: false },
+    { kind: "string", bytes }, { kind: "string", format: "hex", bytes },
+    { ...cosNumber(1), raw: "1😀" },
+  ]);
+  const expected = serializeCosNodeBytes(node);
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of serializeRetainedCosNodeChunks(node, { chunkBytes, maxOutputBytes: expected.length })) {
+    expect(chunk.buffer.byteLength).toBeLessThanOrEqual(chunkBytes);
+    expect(chunk.buffer).not.toBe(bytes.buffer);
+    chunks.push(chunk);
+  }
+  expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected));
+  await expect((async () => {
+    for await (const chunk of serializeRetainedCosNodeChunks(node, { chunkBytes, maxOutputBytes: expected.length - 1 })) void chunk;
+  })()).rejects.toMatchObject({ code: "E_LIMIT" });
+});
+
+it("observes cancellation inside an ordinary string without visiting later values", async () => {
+  const controller = new AbortController(), reason = new Error("cancel string");
+  let visited = false;
+  const later = { ...cosNumber(2), get value() { visited = true; return 2; } };
+  const iterator = serializeRetainedCosNodeChunks(cosArray([cosString("x".repeat(8192)), later]), { chunkBytes: 128, signal: controller.signal });
+  expect((await iterator.next()).done).toBe(false);
+  expect(visited).toBe(false);
+  controller.abort(reason);
+  await expect(iterator.next()).rejects.toBe(reason);
+  expect(visited).toBe(false);
+});
 
 it.each(["literal", "hex"] as const)("serializes backed containers and %s strings with byte parity", async format => {
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");

@@ -384,6 +384,19 @@ impl Raster {
         };
         let left = axis(w as f64 - self.width as f64, g.x, gravity.0);
         let top = axis(h as f64 - self.height as f64, g.y, gravity.1);
+        // Extent clones the canvas at its new size. CloneImage scales page
+        // dimensions independently, but uses the smaller scale for offsets
+        // when the two ratios differ by less than two.
+        let mut sx = w as f64 / self.width as f64;
+        let mut sy = h as f64 / self.height as f64;
+        self.page.width = (sx * f64::from(self.page.width) + 0.5).floor() as u32;
+        self.page.height = (sy * f64::from(self.page.height) + 0.5).floor() as u32;
+        if (sx - sy).abs() < 2. {
+            sx = sx.min(sy);
+            sy = sx;
+        }
+        self.page.x = (sx * self.page.x as f64 - 0.5).ceil() as i64;
+        self.page.y = (sy * self.page.y as f64 - 0.5).ceil() as i64;
         self.remap(w, h, |im, x, y| {
             let (sx, sy) = (x as f64 - left, y as f64 - top);
             if sx < 0. || sy < 0. || sx >= im.width as f64 || sy >= im.height as f64 {

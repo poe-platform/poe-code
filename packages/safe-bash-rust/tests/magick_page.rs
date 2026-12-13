@@ -622,3 +622,121 @@ fn borders_grow_saved_canvas_without_moving_offsets() {
         }
     }
 }
+
+#[test]
+fn extent_saves_scaled_page_without_changing_source_pixels() {
+    use safe_bash_rust::vfs::fuse::FuseFileSystem;
+    use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
+    use safe_bash_rust::vfs::overlay::OverlayFuse;
+    use safe_bash_rust::{BackendMode, MemoryVfs, ShellOptions};
+    use std::sync::Arc;
+
+    let colors: Vec<_> = (0..12)
+        .map(|i| [(i % 4) * 60, (i / 4) * 90, (i % 4 + i / 4) * 30, 255])
+        .collect();
+    let plain = png::encode(4, 3, colors.as_flattened()).unwrap();
+    // Recorded ImageMagick 7.1.2-32 Q16-HDRI saved PNG geometry.
+    for (w, h, scaled) in [
+        (7, 6, [16, 16, 3, 2]),
+        (4, 3, [9, 8, 2, 1]),
+        (2, 2, [5, 5, 1, 0]),
+        (20, 3, [45, 8, 10, 1]),
+    ] {
+        for offset in [false, true] {
+            let input = if offset {
+                tagged(&plain, [9, 8, 2, 1])
+            } else {
+                plain.clone()
+            };
+            let expected = if offset {
+                scaled
+            } else {
+                [w as i64, h as i64, 0, 0]
+            };
+            for profile in ["memory", "mount", "overlay"] {
+                let lower = Arc::new(MemoryVfs::new().fuse());
+                run_fuse_future(write_fuse_file(
+                    lower.as_ref(),
+                    b"/input.png",
+                    &input,
+                    &Default::default(),
+                ))
+                .unwrap();
+                let fs: Arc<dyn FuseFileSystem> = match profile {
+                    "mount" => Arc::new(
+                        MountFuse::new(vec![FuseMount {
+                            path: "/".into(),
+                            core: lower,
+                            read_only: false,
+                        }])
+                        .unwrap(),
+                    ),
+                    "overlay" => Arc::new(
+                        OverlayFuse::new(lower, Arc::new(MemoryVfs::new().fuse())).unwrap(),
+                    ),
+                    _ => lower,
+                };
+                let mut shell = Shell::new(
+                    fs.clone(),
+                    ShellOptions {
+                        mode: BackendMode::NativeOnly,
+                        ..Default::default()
+                    },
+                );
+                for mask in ["022", "077"] {
+                    let result = shell.exec(&format!("umask {mask}; magick /input.png -background white -extent {w}x{h} /output.png")).unwrap();
+                    assert_eq!(result.exit_code, 0, "{result:?}");
+                    assert!(result.stdout.is_empty() && result.stderr.is_empty());
+                    assert!(!result.used_typescript_bridge);
+                    let output = run_fuse_future(read_fuse_file(
+                        fs.as_ref(),
+                        b"/output.png",
+                        &Default::default(),
+                    ))
+                    .unwrap();
+                    assert_eq!(
+                        page(&output),
+                        expected,
+                        "{profile} {mask} {w}x{h} offset={offset}"
+                    );
+                    let raster = png::decode(&output, 16384).unwrap();
+                    assert_eq!((raster.width, raster.height), (w, h));
+                    let pixels: Vec<_> = (0..h)
+                        .flat_map(|y| (0..w).map(move |x| (x, y)))
+                        .map(|(x, y)| {
+                            if x < 4 && y < 3 {
+                                colors[y * 4 + x]
+                            } else {
+                                [255; 4]
+                            }
+                        })
+                        .collect();
+                    assert_eq!(raster.pixels, pixels);
+                    assert_eq!(
+                        run_fuse_future(read_fuse_file(
+                            fs.as_ref(),
+                            b"/input.png",
+                            &Default::default()
+                        ))
+                        .unwrap(),
+                        input
+                    );
+                    let check = shell
+                        .exec("stat -c %a /output.png; rm /output.png; ls -A /")
+                        .unwrap();
+                    assert_eq!(check.exit_code, 0);
+                    assert!(check.stderr.is_empty());
+                    assert_eq!(
+                        check.stdout,
+                        format!(
+                            "{}\ndev\ninput.png\n",
+                            if mask == "022" { "644" } else { "600" }
+                        )
+                    );
+                }
+                drop(shell);
+                run_fuse_future(fs.destroy()).unwrap();
+            }
+        }
+    }
+}

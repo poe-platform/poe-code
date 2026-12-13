@@ -1,6 +1,6 @@
 use super::{CommandInput, collect_operand, operand_stat};
 use crate::budget::ExecutionBudget;
-use crate::vfs::fuse::{FuseAttributes, FuseCreateFlag, FuseCreation, FuseDirectoryEntry, FuseEntry, FuseEntryBinding, FuseExpected, FuseFileSystem, FuseLinkOptions, FuseOptions, FusePublicationOptions, FuseRenameOptions, FuseRevision, FuseSetattrOptions, FuseMutationOptions, FuseRemoveOptions, FuseMkdirOptions};
+use crate::vfs::fuse::{FuseAttributes, FuseCreateFlag, FuseCreation, FuseDirectoryEntry, FuseEntry, FuseEntryBinding, FuseExpected, FuseFileSystem, FuseLinkOptions, FuseOptions, FusePublicationOptions, FuseRenameOptions, FuseRevision, FuseSetattrOptions, FuseMutationOptions, FuseRemoveOptions, FuseMkdirOptions, milliseconds_to_nanoseconds};
 use crate::vfs::fuse_runtime::{
     FuseMkdirPathOptions, FuseReadDirectoryOptions, OpenFuseOutputOptions, FusePublicationTarget, ResolvedFusePath, resolve_fuse_publication_target, open_fuse_output, open_fuse_output_checked, mkdir_fuse_path, combine_cleanup, read_fuse_directory,
     resolve_fuse_parent, resolve_fuse_path, run_fuse_future,
@@ -1481,8 +1481,8 @@ fn cmd_touch(
     let mut has_d = false;
     let mut has_t = false;
     let mut ref_file: Option<String> = None;
-    let mut ref_mtime: Option<f64> = None;
-    let mut ref_atime: Option<f64> = None;
+    let mut ref_mtime: Option<i128> = None;
+    let mut ref_atime: Option<i128> = None;
     let mut operands: Vec<String> = Vec::new();
     let mut ended = false;
     let umask_val = env
@@ -1545,8 +1545,8 @@ fn cmd_touch(
                     1,
                 );
             };
-            ref_mtime = Some(ts as f64);
-            ref_atime = Some(ts as f64);
+            ref_mtime = Some(i128::from(ts) * 1_000_000);
+            ref_atime = ref_mtime;
             i += 2;
             continue;
         }
@@ -1644,8 +1644,8 @@ fn cmd_touch(
                         let Some(ts) = parse_touch_stamp_checked(&val) else {
                             return err_out(&format!("touch: invalid date format '{val}'\n"), 1);
                         };
-                        ref_mtime = Some(ts as f64);
-                        ref_atime = Some(ts as f64);
+                        ref_mtime = Some(i128::from(ts) * 1_000_000);
+                        ref_atime = ref_mtime;
                         break;
                     }
                     ch => return err_out(&format!("touch: invalid option -- '{ch}'\n"), 2),
@@ -1664,7 +1664,6 @@ fn cmd_touch(
     if has_t && (has_d || has_r) {
         return err_out("touch: cannot specify times from more than one source\n", 1);
     }
-    let mut reference_ns = (None, None);
     if let Some(ref rf) = ref_file {
         let rp = match command_operand(cwd, rf) {
             Ok(p) => p,
@@ -1674,9 +1673,8 @@ fn cmd_touch(
         match operand_stat(fs, budget, &rp, follow) {
             Ok(st) => {
                 if !has_d && !has_t {
-                    ref_mtime = Some(st.metadata.mtime_ms);
-                    ref_atime = Some(st.metadata.atime_ms);
-                    reference_ns = (st.atime_ns, st.mtime_ns);
+                    ref_mtime = st.mtime_ns.or_else(|| milliseconds_to_nanoseconds(st.metadata.mtime_ms));
+                    ref_atime = st.atime_ns.or_else(|| milliseconds_to_nanoseconds(st.metadata.atime_ms));
                 }
             }
             Err(e) => {
@@ -1703,15 +1701,15 @@ fn cmd_touch(
             }
         }
     }
-    let now = crate::vfs::now_ms();
+    let now = milliseconds_to_nanoseconds(crate::vfs::now_ms());
     let syscall = if follow { "stat" } else { "lstat" };
     let touch = |operand: &str| -> Result<(), String> {
         let path = command_operand(cwd, operand)?;
         let mut options = budget.fuse_path_options(&path)?;
         options.follow_final = follow;
         let changes = FuseAttributes {
-            atime_ns: touch_a.then(|| reference_ns.0.unwrap_or_else(|| (ref_atime.unwrap_or(now) * 1_000_000.0).round() as i128)),
-            mtime_ns: touch_m.then(|| reference_ns.1.unwrap_or_else(|| (ref_mtime.unwrap_or(now) * 1_000_000.0).round() as i128)),
+            atime_ns: if touch_a { ref_atime.or(now) } else { None },
+            mtime_ns: if touch_m { ref_mtime.or(now) } else { None },
             ..Default::default()
         };
         let apply = |ino, fh| {
@@ -1812,16 +1810,14 @@ fn parse_touch_stamp_checked(s: &str) -> Option<u64> {
     Some(secs.max(0) as u64 * 1000)
 }
 
-fn parse_touch_date_checked(s: &str) -> Option<f64> {
+fn parse_touch_date_checked(s: &str) -> Option<i128> {
     let trimmed = s.trim();
     if trimmed.starts_with('@') {
         let (seconds, nanos) = super::coreutils::parse_epoch_ns(trimmed)?;
-        return Some(
-            (i128::from(seconds) * 1_000_000_000 + i128::from(nanos)) as f64 / 1_000_000.0,
-        );
+        return Some(i128::from(seconds) * 1_000_000_000 + i128::from(nanos));
     }
     if let Some(st) = parse_touch_stamp_checked(trimmed) {
-        return Some(st as f64);
+        return Some(i128::from(st) * 1_000_000);
     }
     let digits: Vec<u64> = trimmed
         .split(|c: char| !c.is_ascii_digit())
@@ -1837,7 +1833,7 @@ fn parse_touch_date_checked(s: &str) -> Option<f64> {
         let ss = digits.get(5).copied().unwrap_or(0).clamp(0, 59) as i64;
         let days = civil_to_epoch_days(y, m, d);
         let secs = days * 86400 + hh * 3600 + mm * 60 + ss;
-        return Some(secs.max(0) as f64 * 1000.0);
+        return Some(i128::from(secs.max(0)) * 1_000_000_000);
     }
     None
 }

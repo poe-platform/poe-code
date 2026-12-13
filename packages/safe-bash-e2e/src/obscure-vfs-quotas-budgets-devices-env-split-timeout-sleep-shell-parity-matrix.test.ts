@@ -6,13 +6,36 @@ import { withE2EHarness } from "./harness.js";
 async function expectLimitExceeded(
   fn: () => Promise<{ exitCode: number; stderr: string }>,
 ): Promise<void> {
+  let res;
   try {
-    const res = await fn();
-    assert.notEqual(res.exitCode, 0);
+    res = await fn();
   } catch (err) {
     assert.ok(err instanceof ShellLimitError || err instanceof Error);
+    return;
   }
+  assert.notEqual(res.exitCode, 0);
 }
+
+it("expectLimitExceeded rejects a successful command result", async () => {
+  await assert.rejects(
+    () => expectLimitExceeded(async () => ({ exitCode: 0, stderr: "" })),
+    { name: "AssertionError", code: "ERR_ASSERTION" },
+  );
+});
+
+it("expectLimitExceeded accepts nonzero results and command errors", async () => {
+  await expectLimitExceeded(async () => ({ exitCode: 1, stderr: "limit exceeded" }));
+  for (const error of [new ShellLimitError("maxCommands"), new Error("command failed")]) {
+    await expectLimitExceeded(async () => { throw error; });
+  }
+});
+
+it("expectLimitExceeded rejects non-Error thrown values", async () => {
+  await assert.rejects(
+    () => expectLimitExceeded(async () => { throw "unexpected failure"; }),
+    { name: "AssertionError", code: "ERR_ASSERTION" },
+  );
+});
 
 describe("obscure vfs quotas, execution budgets, /dev devices, env -S split-string, timeout/sleep, and shell parity matrix", () => {
   it("1. memoryFsOptions maxFileBytes and maxBytes quota enforcement and recovery after rm", async () => {

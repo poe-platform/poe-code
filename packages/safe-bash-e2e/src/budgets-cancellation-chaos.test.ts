@@ -6,16 +6,39 @@ import { withE2EHarness } from "./harness.js";
 async function expectLimitExceeded(
   fn: () => Promise<{ exitCode: number; stderr: string }>,
 ): Promise<void> {
+  let res;
   try {
-    const res = await fn();
-    assert.notEqual(res.exitCode, 0, "Expected non-zero exit code or thrown ShellLimitError");
+    res = await fn();
   } catch (err) {
     assert.ok(
       err instanceof ShellLimitError || err instanceof Error,
       `Unexpected error: ${String(err)}`,
     );
+    return;
   }
+  assert.notEqual(res.exitCode, 0, "Expected non-zero exit code or thrown ShellLimitError");
 }
+
+test("expectLimitExceeded rejects a successful command result", async () => {
+  await assert.rejects(
+    () => expectLimitExceeded(async () => ({ exitCode: 0, stderr: "" })),
+    { name: "AssertionError", code: "ERR_ASSERTION" },
+  );
+});
+
+test("expectLimitExceeded accepts nonzero results and command errors", async () => {
+  await expectLimitExceeded(async () => ({ exitCode: 1, stderr: "limit exceeded" }));
+  for (const error of [new ShellLimitError("maxCommands"), new Error("command failed")]) {
+    await expectLimitExceeded(async () => { throw error; });
+  }
+});
+
+test("expectLimitExceeded rejects non-Error thrown values", async () => {
+  await assert.rejects(
+    () => expectLimitExceeded(async () => { throw "unexpected failure"; }),
+    { name: "AssertionError", code: "ERR_ASSERTION" },
+  );
+});
 
 test("maxLoopIterations terminates infinite while loops deterministically", async () => {
   await withE2EHarness({ limits: { maxLoopIterations: 25 } }, async (h) => {

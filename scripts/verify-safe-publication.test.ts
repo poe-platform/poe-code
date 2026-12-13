@@ -30,6 +30,8 @@ const toolcraftNames = ["toolcraft", "toolcraft-schema", "toolcraft-openapi"];
 const terminalPilotVersion = "1.0.9";
 const terminalPilotSource = "4fcf5d2c94142083cf1a4c9454a921bf10471076";
 const terminalPilotNames = ["terminal-pilot", "terminal-pilot-mcp"];
+const rootVersion = "20.0.3";
+const rootSource = "ad97b69d4d9da521d51aa5a34bef61b6beb67590";
 
   async function artifacts(files = createFsFromVolume(new Volume()).promises, root = "/consumer/node_modules/@poe-platform/safe-bash") {
     const adapter = "dist/node_modules/@poe-code/safe-playwright-cloudflare";
@@ -91,22 +93,25 @@ describe("published Cloudflare artifacts", () => {
   });
 });
 
-function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs = false, withToolcraft = false, withTerminalPilot = false) {
+function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs = false, withToolcraft = false, withTerminalPilot = false, withPoeCode = false) {
   const names = selectedPackage === "safe-js" ? ["@poe-platform/safe-js"] : ["@poe-platform/safe-fs", "@poe-platform/safe-bash"];
   if (withSafeJs) names.push("@poe-platform/safe-js");
   if (withToolcraft) names.push(...toolcraftNames);
   if (withTerminalPilot) names.push(...terminalPilotNames);
+  if (withPoeCode) names.push("poe-code");
   const fixturePath = fileURLToPath(new URL("./fixtures/safe-fuse-consumer.mjs", import.meta.url));
   const terminalFixture = fileURLToPath(new URL("../packages/terminal-pilot/scripts/fuse-consumer.mts", import.meta.url));
+  const rootFixture = fileURLToPath(new URL("./fixtures/root-fuse-consumer.mts", import.meta.url));
   const files = createFsFromVolume(Volume.fromJSON({
     [fixturePath]: readFileSync(fixturePath, "utf8"),
-    [terminalFixture]: readFileSync(terminalFixture, "utf8")
+    [terminalFixture]: readFileSync(terminalFixture, "utf8"),
+    [rootFixture]: readFileSync(rootFixture, "utf8")
   })).promises;
   const metadata = names.map(name => {
-    const releaseVersion = terminalPilotNames.includes(name) ? terminalPilotVersion : toolcraftNames.includes(name) ? toolcraftVersion : withSafeJs && name === "@poe-platform/safe-js" ? safeJsVersion : version;
+    const releaseVersion = name === "poe-code" ? rootVersion : terminalPilotNames.includes(name) ? terminalPilotVersion : toolcraftNames.includes(name) ? toolcraftVersion : withSafeJs && name === "@poe-platform/safe-js" ? safeJsVersion : version;
     return {
       name, version: releaseVersion,
-      repository: { type: "git", url: `git+${repository}.git`, directory: `packages/${name.split("/").at(-1)}` },
+      repository: { type: "git", url: `git+${repository}.git`, ...(name === "poe-code" ? {} : { directory: `packages/${name.split("/").at(-1)}` }) },
       dist: {
         tarball: `${registry}/${name}/-/${name.split("/").at(-1)}-${releaseVersion}.tgz`,
         integrity,
@@ -120,8 +125,8 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
     subject: [{ name: `pkg:npm/${name.replace("@", "%40")}@${version}`, digest: { sha512: digest.toString("hex") } }],
     predicateType: "https://slsa.dev/provenance/v1",
     predicate: { buildDefinition: {
-      externalParameters: { workflow: { repository, path: terminalPilotNames.includes(name) ? ".github/workflows/release-terminal-pilot.yml" : toolcraftNames.includes(name) ? ".github/workflows/release-toolcraft.yml" : ".github/workflows/release-safe.yml", ref: "refs/heads/main" } },
-      resolvedDependencies: [{ uri: `git+${repository}@refs/heads/main`, digest: { gitCommit: terminalPilotNames.includes(name) ? terminalPilotSource : toolcraftNames.includes(name) ? toolcraftSource : withSafeJs && name === "@poe-platform/safe-js" ? safeJsSource : source } }]
+      externalParameters: { workflow: { repository, path: name === "poe-code" ? ".github/workflows/release.yml" : terminalPilotNames.includes(name) ? ".github/workflows/release-terminal-pilot.yml" : toolcraftNames.includes(name) ? ".github/workflows/release-toolcraft.yml" : ".github/workflows/release-safe.yml", ref: "refs/heads/main" } },
+      resolvedDependencies: [{ uri: `git+${repository}@refs/heads/main`, digest: { gitCommit: name === "poe-code" ? rootSource : terminalPilotNames.includes(name) ? terminalPilotSource : toolcraftNames.includes(name) ? toolcraftSource : withSafeJs && name === "@poe-platform/safe-js" ? safeJsSource : source } }]
     } }
   }));
   const fetch = vi.fn(async (url: string, _options?: RequestInit) => {
@@ -173,13 +178,86 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
   const sleep = vi.fn(async () => {});
   const log = vi.fn();
   return { metadata, statements, files, fetch, run, sleep, log,
-    verify: (overrides = {}) => verifyPublication({ package: selectedPackage, version, source, withSafeJs: withSafeJs ? `${safeJsVersion}@${safeJsSource}` : undefined, withToolcraft: withToolcraft ? `${toolcraftVersion}@${toolcraftSource}` : undefined, withTerminalPilot: withTerminalPilot ? `${terminalPilotVersion}@${terminalPilotSource}` : undefined, workDir: "/out", maxAttempts: 2, retryDelayMs: 1, ...overrides }, {
+    verify: (overrides = {}) => verifyPublication({ package: selectedPackage, version, source, withSafeJs: withSafeJs ? `${safeJsVersion}@${safeJsSource}` : undefined, withToolcraft: withToolcraft ? `${toolcraftVersion}@${toolcraftSource}` : undefined, withTerminalPilot: withTerminalPilot ? `${terminalPilotVersion}@${terminalPilotSource}` : undefined, withPoeCode: withPoeCode ? `${rootVersion}@${rootSource}` : undefined, workDir: "/out", maxAttempts: 2, retryDelayMs: 1, ...overrides }, {
       files: files as unknown as typeof import("node:fs/promises"), fetch, run,
       sleep: sleep as unknown as typeof import("node:timers/promises").setTimeout, log
     }) };
 }
 
 describe("public safe-package verification", () => {
+  it("verifies the root SDK alongside all published cohorts", async () => {
+    const context = fixture(false, "safe-bash", true, true, true, true);
+    const execute = context.run.getMockImplementation()!;
+    const checked: string[] = [];
+    context.run.mockImplementation(async (command, args, options) => {
+      await execute(command, args, options);
+      if (args.includes("--package-lock-only")) expect(args).toContain(`poe-code@${rootVersion}`);
+      if (args.at(-1) === "producer.mts") {
+        expect(await context.files.readFile(join(options.cwd, "producer.mts"), "utf8"))
+          .toContain('export { fs as rootFs, Shell as RootShell, makeFsModule as rootFsModule } from "./root-fuse-consumer.mjs"');
+      }
+      if (args.at(-1) === "consumer.mts") {
+        const text = await context.files.readFile(join(options.cwd, "consumer.mts"), "utf8");
+        expect(text).toContain('const rootCanonical: FuseFileSystem = rootFs');
+        expect(text).toContain('new RootShell({ fs: canonical })');
+        expect(text).toContain('rootFsModule({ adapter: canonical })');
+      }
+      if (args.at(-1) === join(options.cwd, "root-fuse-consumer.mts")) {
+        expect(await context.files.readFile(join(options.cwd, "root-fuse-consumer.mts"), "utf8"))
+          .toBe(readFileSync(new URL("./fixtures/root-fuse-consumer.mts", import.meta.url), "utf8"));
+        expect(args).toEqual(command === "bun"
+          ? ["--no-install", "--no-env-file", join(options.cwd, "root-fuse-consumer.mts")]
+          : ["--permission", "--allow-fs-read=" + options.cwd, join(options.cwd, "root-fuse-consumer.mts")]);
+        checked.push(command === "bun" ? "bun" : "node");
+      }
+    });
+    await context.verify({ maxAttempts: 1 });
+    expect(checked).toEqual(["node", "bun", "node", "bun"]);
+    expect(context.fetch).toHaveBeenCalledWith(`${registry}/poe-code/${rootVersion}`, expect.anything());
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it.each(["workflow", "source", "directory"])("rejects root SDK metadata with the wrong %s", async field => {
+    const context = fixture(false, "safe-bash", false, false, false, true);
+    const index = context.metadata.findIndex(item => item.name === "poe-code");
+    if (field === "directory") context.metadata[index].repository.directory = "packages/poe-code";
+    else if (field === "workflow") context.statements[index].predicate.buildDefinition.externalParameters.workflow.path = ".github/workflows/release-safe.yml";
+    else context.statements[index].predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit = source;
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow(field === "directory" ? "metadata identity" : "provenance");
+    expect(context.run).not.toHaveBeenCalled();
+  });
+
+  it.each(["npm", "bun"].flatMap(installer => ["runtime", "producer.mts", "consumer.mts"].map(stage => ({ installer, stage }))))(
+    "rejects root SDK $stage failures in the $installer installation and cleans up", async ({ installer, stage }) => {
+      const context = fixture(false, "safe-bash", false, false, false, true);
+      const execute = context.run.getMockImplementation()!;
+      let currentInstaller = "npm";
+      context.run.mockImplementation(async (command, args, options) => {
+        await execute(command, args, options);
+        if (args.includes("--frozen-lockfile")) currentInstaller = "bun";
+        const target = stage === "runtime" ? join(options.cwd, "root-fuse-consumer.mts") : stage;
+        if (currentInstaller === installer && args.at(-1) === target) throw new Error("Root SDK consumer failed");
+      });
+      await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Root SDK consumer failed");
+      expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
+      expect(await context.files.readdir("/out")).toEqual([]);
+    }
+  );
+
+  it.each(["", rootVersion, `${rootVersion}@main`, `latest@${rootSource}`, `${rootVersion}@${rootSource}@extra`])(
+    "rejects a non-exact root SDK selection %s before registry access", async withPoeCode => {
+      const context = fixture();
+      await expect(context.verify({ withPoeCode })).rejects.toThrow();
+      expect(context.fetch).not.toHaveBeenCalled();
+    }
+  );
+
+  it("requires the SafeFS/Bash pair for the root SDK consumer", async () => {
+    const context = fixture(false, "safe-js");
+    await expect(context.verify({ withPoeCode: `${rootVersion}@${rootSource}` })).rejects.toThrow("requires the SafeFS/Safe Bash release");
+    expect(context.fetch).not.toHaveBeenCalled();
+  });
+
   it.each(["npm", "bun"])("builds TerminalPilot native dependencies during the frozen %s install only", async installer => {
     const context = fixture(false, "safe-bash", false, false, true);
     await context.verify({ maxAttempts: 1 });

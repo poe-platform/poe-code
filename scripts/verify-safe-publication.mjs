@@ -55,7 +55,7 @@ export function runCommand(command, args, options) {
 }
 
 function metadataIdentity(metadata, name, version) {
-  if (metadata.name !== name || metadata.version !== version || metadata.repository?.url !== `git+${repository}.git` || metadata.repository?.directory !== `packages/${name.split("/").at(-1)}`) {
+  if (metadata.name !== name || metadata.version !== version || metadata.repository?.url !== `git+${repository}.git` || metadata.repository?.directory !== (name === "poe-code" ? undefined : `packages/${name.split("/").at(-1)}`)) {
     throw new Error(`${name}@${version}: incorrect metadata identity`);
   }
   const integrity = metadata.dist?.integrity;
@@ -318,7 +318,7 @@ try {
 }
 `;
 
-export async function verifyPublication({ package: selectedPackage = "safe-bash", version, source, sourceRef = "refs/heads/main", withSafeJs, withToolcraft, withTerminalPilot, workDir, cloudflare = false, maxAttempts = 180, retryDelayMs = 10_000, timeoutMs = 2_400_000 }, {
+export async function verifyPublication({ package: selectedPackage = "safe-bash", version, source, sourceRef = "refs/heads/main", withSafeJs, withToolcraft, withTerminalPilot, withPoeCode, workDir, cloudflare = false, maxAttempts = 180, retryDelayMs = 10_000, timeoutMs = 2_400_000 }, {
   files = fs, fetch = globalThis.fetch, run = runCommand, sleep = delay, log = console.log
 } = {}) {
   if (selectedPackage !== "safe-bash" && selectedPackage !== "safe-js") throw new Error("Package must be safe-bash or safe-js");
@@ -328,7 +328,8 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
   for (const [option, selection, names, workflow] of [
     ["withSafeJs", withSafeJs, ["@poe-platform/safe-js"], ".github/workflows/release-safe.yml"],
     ["withToolcraft", withToolcraft, ["toolcraft", "toolcraft-schema", "toolcraft-openapi"], ".github/workflows/release-toolcraft.yml"],
-    ["withTerminalPilot", withTerminalPilot, ["terminal-pilot", "terminal-pilot-mcp"], ".github/workflows/release-terminal-pilot.yml"]
+    ["withTerminalPilot", withTerminalPilot, ["terminal-pilot", "terminal-pilot-mcp"], ".github/workflows/release-terminal-pilot.yml"],
+    ["withPoeCode", withPoeCode, ["poe-code"], ".github/workflows/release.yml"]
   ]) {
     if (selection === undefined) continue;
     if (selectedPackage !== "safe-bash" || typeof selection !== "string" || selection.split("@").length !== 2) {
@@ -437,6 +438,10 @@ assert.equal(typeof restoreBrowserProfile, "function");
 assert.equal(typeof checkpointBrowserProfile, "function");
 `], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
         await run("bun", ["--no-install", "--no-env-file", "--eval", smoke], { cwd: consumer, env, signal, timeout: 30_000 });
+        if (withPoeCode) {
+          await files.writeFile(path.join(consumer, "root-fuse-consumer.mts"),
+            await files.readFile(new URL("./fixtures/root-fuse-consumer.mts", import.meta.url)));
+        }
         if (withTerminalPilot) {
           await files.writeFile(path.join(consumer, "terminal-pilot-consumer.mts"),
             await files.readFile(new URL("../packages/terminal-pilot/scripts/fuse-consumer.mts", import.meta.url), "utf8") + `
@@ -468,6 +473,7 @@ new Shell({ fs: toolcraftFs }).use(toolcraftPlugin);` : ""}
 ${withTerminalPilot ? `import { services } from "./terminal-pilot-consumer.mjs";
 export { services, terminalPilotGroup } from "./terminal-pilot-consumer.mjs";
 if (services.terminalPilotInstaller?.fs) new Shell({ fs: services.terminalPilotInstaller.fs });` : ""}
+${withPoeCode ? 'export { fs as rootFs, Shell as RootShell, makeFsModule as rootFsModule } from "./root-fuse-consumer.mjs";' : ""}
 `);
         await files.writeFile(path.join(consumer, "consumer.mts"), `
 import { fs, consumer } from "./types/producer.mjs";
@@ -485,6 +491,11 @@ const installerFs: FuseFileSystem = services.terminalPilotInstaller.fs;
 const installer: typeof services = { terminalPilotInstaller: { fs: canonical } };
 new Shell({ fs: installerFs });
 defineGroup({ name: "consumer", children: [terminalPilotGroup] });` : ""}
+${withPoeCode ? `import { rootFs, RootShell, rootFsModule } from "./types/producer.mjs";
+const rootCanonical: FuseFileSystem = rootFs;
+new Shell({ fs: rootCanonical });
+new RootShell({ fs: canonical });
+rootFsModule({ adapter: canonical });` : ""}
 `);
         await files.rm(path.join(consumer, "types"), { recursive: true, force: true });
         const compile = ["--permission", "--allow-fs-read=" + consumer, "--allow-fs-write=" + consumer,
@@ -495,6 +506,12 @@ defineGroup({ name: "consumer", children: [terminalPilotGroup] });` : ""}
           { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
         await run(process.execPath, [...compile, "--noEmit", "consumer.mts"],
           { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
+        if (withPoeCode) {
+          const fixture = path.join(consumer, "root-fuse-consumer.mts");
+          await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, fixture],
+            { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
+          await run("bun", ["--no-install", "--no-env-file", fixture], { cwd: consumer, env, signal, timeout: 30_000 });
+        }
         if (withTerminalPilot) {
           const fixture = path.join(consumer, "terminal-pilot-consumer.mts");
           await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--allow-addons", fixture],
@@ -527,9 +544,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       "with-safe-js": { type: "string" },
       "with-toolcraft": { type: "string" },
       "with-terminal-pilot": { type: "string" },
+      "with-poe-code": { type: "string" },
       attempts: { type: "string", default: "180" }, "timeout-ms": { type: "string", default: "2400000" }
     } });
-    await verifyPublication({ package: values.package, version: values.version, source: values.source, sourceRef: values["source-ref"], withSafeJs: values["with-safe-js"], withToolcraft: values["with-toolcraft"], withTerminalPilot: values["with-terminal-pilot"], cloudflare: values.cloudflare, workDir: values["work-dir"] ?? "out/safe-publication",
+    await verifyPublication({ package: values.package, version: values.version, source: values.source, sourceRef: values["source-ref"], withSafeJs: values["with-safe-js"], withToolcraft: values["with-toolcraft"], withTerminalPilot: values["with-terminal-pilot"], withPoeCode: values["with-poe-code"], cloudflare: values.cloudflare, workDir: values["work-dir"] ?? "out/safe-publication",
       maxAttempts: Number(values.attempts), timeoutMs: Number(values["timeout-ms"]) });
   } catch (error) {
     console.error(String(error.message ?? error).slice(0, 4_096));

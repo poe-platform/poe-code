@@ -181,6 +181,18 @@ permits native addons for TerminalPilot; its JavaScript and compiler filesystem
 access remains confined to the consumer. This option can be combined with
 `--with-safe-js` and `--with-toolcraft` to check all these packages together.
 
+Add `--with-poe-code <exact-version>@<40-character-commit>` to include the root
+SDK, with provenance from `release.yml`. Its published peer requirements must
+agree with the selected SafeFS and Safe Bash versions. The verifier reuses the
+root installed FUSE fixture for configuration, shell and SafeJS access, retained
+handles, directory cookies, streaming/cancellation, snapshots, conditional
+publication/history, ordinary removal and separate trash. Strict source and
+emitted-declaration consumers exchange the root filesystem with standalone Safe
+Bash and pass the canonical filesystem to the root shell and SafeJS module.
+Node and Bun run the fixture in both installed layouts, with Node filesystem
+access confined to the consumer. Combine all four `--with-*` selections to check
+the nine packages together; no dependency pins are overridden.
+
 This repeats the archive, provenance, fresh-install, import and Cloudflare
 artifact gates without publishing anything. npm first resolves a lockfile with
 `--package-lock-only`, then installs it with `npm ci` using a separate empty

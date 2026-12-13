@@ -226,12 +226,13 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       lists.push({id: list.id, number: list.number, item});
     }
   };
+  let breakBefore = false, bodyStarted = false;
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
     if (await document.endnoteSeparator(snapshot, block) !== undefined) continue;
     const page = await document.pageSizeAt(snapshot, block);
-    const changed = block === 0;
-    if (changed) {
+    const changed = !bodyStarted;
+    if (block === 0) {
       const stories = document.stories, margins = stories?.margins ?? {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36};
       await append(styles, `<style:page-layout style:name="Layout"><style:page-layout-properties fo:page-width="${page.width}pt" fo:page-height="${page.height}pt" fo:margin-top="${stories?.header.length ? margins.header : margins.top}pt" fo:margin-bottom="${stories?.footer.length ? margins.footer : margins.bottom}pt" fo:margin-left="${margins.left}pt" fo:margin-right="${margins.right}pt"/>`);
       if (stories?.header.length) await append(styles, `<style:header-style><style:header-footer-properties fo:min-height="${Math.max(0, margins.top - margins.header)}pt"/></style:header-style>`);
@@ -252,6 +253,20 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       }
       await append(masters, "</style:master-page>");
     }
+    const pageBreak = await document.pageBreak(snapshot, block);
+    if (pageBreak) {
+      // A retained marker has no line of its own. Only leading or consecutive
+      // hard breaks need an empty paragraph to keep the otherwise empty page.
+      if (pageBreak !== "before" && (breakBefore || !bodyStarted)) {
+        await closeLists(0);
+        const name = await style("paragraph", `<style:paragraph-properties${breakBefore ? ' fo:break-before="page"' : ""}/>`, changed ? "Page" : "");
+        await append(body, `<text:p text:style-name="${name}"/>`);
+        bodyStarted = true;
+      }
+      breakBefore = true;
+      await yieldTurn(signal);
+      continue;
+    }
     const image = await document.image(snapshot, block), table = await document.table(snapshot, block);
     const list = await document.docxList(snapshot, block);
     if (list && !image && !table) await openList(block, list);
@@ -259,7 +274,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     if (table) {
       const width = table.columnWidths?.reduce((total, width) => total + width, 0);
       const leftBorder = resolveDocxTableBorder(table.borders?.left, table.rows ? (await table.cellBorders?.(0, 0))?.left : undefined);
-      const tableStyle = await style("table", `<style:table-properties table:align="${table.alignment ?? "left"}"${leftBorder ? ` fo:margin-left="${leftBorder.width / 2}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, changed ? "Page" : "");
+      const tableStyle = await style("table", `<style:table-properties table:align="${table.alignment ?? "left"}"${breakBefore ? ' fo:break-before="page"' : ""}${leftBorder ? ` fo:margin-left="${leftBorder.width / 2}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, changed ? "Page" : "");
       await append(body, `<table:table table:name="Table${block}" table:style-name="${tableStyle}">`);
       for (let column = 0; column < table.columns; column++) {
         const width = table.columnWidths?.[column];
@@ -320,24 +335,28 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       if (table.headerRows === table.rows && table.rows) await append(body, "</table:table-header-rows>");
       await append(body, "</table:table>");
     } else {
-      const pageBreak = await document.pageBreak(snapshot, block);
       const alignment = await document.alignment(snapshot, block), indent = list?.indent ?? await document.indent(snapshot, block), spacing = await document.paragraphSpacing(snapshot, block);
       const fill = await document.paragraphFill(snapshot, block), line = await document.lineSpacing(snapshot, block);
       const properties = `fo:text-align="${alignment ?? "left"}"` + (indent ? ` fo:margin-left="${indent.left}pt" fo:text-indent="${indent.firstLine}pt"` : "") +
         (spacing.before !== undefined ? ` fo:margin-top="${spacing.before}pt"` : "") + (spacing.after !== undefined ? ` fo:margin-bottom="${spacing.after}pt"` : "") +
         (fill ? ` fo:background-color="#${fill}"` : "") + (line ? line.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${line.rule === "exact" ? `${line.line / 20}pt` : `${line.line / 240 * 100}%`}"` : "") +
         (await document.keepNext(snapshot, block) ? ' fo:keep-with-next="always"' : "") + (await document.keepLines(snapshot, block) ? ' fo:keep-together="always"' : "") +
-        (pageBreak ? ' fo:break-before="page"' : "");
+        (breakBefore ? ' fo:break-before="page"' : "");
       const paragraphStyle = await style("paragraph", `<style:paragraph-properties ${properties}/>`, changed ? "Page" : "");
       const outline = await document.outline(snapshot, block), tag = outline ? "text:h" : "text:p";
       await append(body, `<${tag} text:style-name="${paragraphStyle}"${outline ? ` text:outline-level="${outline.level}"` : ""}>`);
       if (image) await picture(body, image);
-      else if (!pageBreak) await styledText(body, document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block), list?.prefixBytes);
+      else await styledText(body, document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block), list?.prefixBytes);
       await append(body, `</${tag}>`);
     }
+    breakBefore = false; bodyStarted = true;
     await yieldTurn(signal);
   }
   await closeLists(0);
+  if (breakBefore) {
+    const name = await style("paragraph", '<style:paragraph-properties fo:break-before="page"/>');
+    await append(body, `<text:p text:style-name="${name}"/>`);
+  }
   const bodySpan = await body.finish(), masterSpan = await masters.finish(), styleSpan = await styles.finish();
   const codec = createZipCodec(undefined, {utcDates: true});
   const limits = {maxArchiveBytes: Infinity, maxEntryBytes: Infinity, maxTotalBytes: Infinity, maxMembers: Infinity, maxPathBytes: Infinity, maxDepth: Infinity, maxPaxBytes: Infinity, maxTextBytes: Infinity, chunkSize: 16384};

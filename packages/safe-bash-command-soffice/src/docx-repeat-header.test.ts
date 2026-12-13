@@ -40,9 +40,9 @@ for (const scenario of route === "sync" || route === "file" ? scenarios : scenar
   const expectedPages: {rows: string[][]; top: number}[] = [];
   const remaining = firstRows.slice();
   // Authored body: 265 - 61 - 54 = 150pt. Six 22pt rows + 6pt clearance
-  // fit after the 11pt body-baseline inset. Retained painting adds that inset
-  // back; buffered painting keeps it. Arial 10pt ascent is 9.4pt.
-  const firstBaseline = route === "sync" ? 183.6 : 194.6, capacity = 6;
+  // fit after the 11pt body-baseline inset. Both painters restore that inset
+  // to place the table at the top margin. Arial 10pt ascent is 9.4pt.
+  const firstBaseline = 194.6, capacity = 6;
   expectedPages.push({rows: remaining.splice(0, capacity), top: firstBaseline});
   while (remaining.length) expectedPages.push({rows: [...firstRows.slice(0, scenario.repeats), ...remaining.splice(0, capacity - scenario.repeats)], top: firstBaseline});
   if (following) expectedPages.push({rows: secondRows.slice(0, 5), top: firstBaseline - 17.65}, {rows: secondRows.slice(5), top: firstBaseline});
@@ -98,7 +98,7 @@ for (const kind of ["near bottom", "headers only", "oversized"] as const) it(`ke
     if (kind === "near bottom") assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join(""), "Before".repeat(5));
     const glyphs = pdf.getPage(pdf.pageCount - 1).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "Header 1ValueHeader 2Value" + (body ? "DataOne" : ""));
-    assert.equal(glyphs[0]!.baselineY, route === "sync" ? 183.6 : 194.6);
+    assert.equal(glyphs[0]!.baselineY, 194.6);
   }
   assert.deepEqual(files.get("/input.docx"), input);
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);

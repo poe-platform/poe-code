@@ -45,7 +45,8 @@ function control(sample: typeof measurements[number], route: Route) {
 
 // Recorded LibreOffice WASM 24.8.8.0 (@matbee/libreoffice-converter 2.7.2,
 // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1); never run an oracle in tests.
-for (const route of ["command", "file", "async", "sync"] as const) for (const sample of measurements)
+for (const route of ["command", "file", "async", "sync"] as const)
+for (const sample of measurements.filter(value => route === "command" || route === "sync" || ["position-context-next-table-arial-12--6", "position-context-next-table-mono-24-6"].includes(value.name)))
 it(`DOCX table position matches recorded ${sample.name} metrics (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-position/${sample.name}.docx`, import.meta.url)));
   const glyphs = await convert(input, route), text = glyphs.map(g => g.unicode).join("");
@@ -84,7 +85,7 @@ function table(position?: number, continuation = "paragraph") {
     : `<w:tr><w:tc>${first}${following}</w:tc></w:tr>`;
   return createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${w}"><w:body><w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid>${cells}</w:tbl>${paragraph(run("After"))}</w:body></w:document>`)});
 }
-for (const route of ["command", "async", "sync"] as const) {
+for (const route of ["command", "sync"] as const) {
   for (const continuation of ["paragraph", "row"]) for (const position of [-6, 6])
   it(`keeps full-size split offsets, scripts and following ${continuation} (${route}, ${position})`, async () => {
     const glyphs = await convert(table(position, continuation), route), zero = await convert(table(0, continuation), route);

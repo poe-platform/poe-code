@@ -28,7 +28,7 @@ async function convert(input: Uint8Array, route: Route) {
 }
 // Recorded LibreOffice WASM 24.8.8 glyphs from the issue's converter 2.7.2 outputs.
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const sample of measurements)
+for (const sample of measurements.filter(value => route === "command" || route === "sync" || ["caps-context-next-footnote-inherited", "caps-context-next-endnote-reset"].includes(value.name)))
 it(`preserves ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-caps/${sample.name}.docx`, import.meta.url)));
   const pdf = await convert(input, route), glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;

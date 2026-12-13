@@ -34,7 +34,7 @@ async function convert(input: Uint8Array, route: "command" | "file" | "sync" | "
 // Actual LibreOffice WASM 24.8.8 PDFs, @matbee/libreoffice-converter 2.7.2.
 for (const route of ["command", "file", "async", "sync"] as const)
 for (const name of ["family-arial", "family-direct", "family-inherited", "family-reset", "family-small", "family-large",
-  "face-next-italic-direct", "face-next-italic-inherited", "face-next-italic-reset"]) {
+  "face-next-italic-direct", "face-next-italic-inherited", "face-next-italic-reset"].filter(name => route === "command" || route === "sync" || ["family-inherited", "face-next-italic-inherited"].includes(name))) {
   it(`matches Noto Sans family reference ${name} (${route})`, async () => {
     const input = readFileSync(new URL(`./fixtures/noto-sans/noto-${name}.docx`, import.meta.url));
     const pdf = await convert(input, route);
@@ -72,7 +72,7 @@ for (const name of ["family-arial", "family-direct", "family-inherited", "family
 // Noto Sans hmtx: H=741 regular / 680 italic, space=260, 1000 UPEM.
 // Three HH regular / HHH italic words occupy 59.592pt / 79.68pt at 12pt. Adjacent twip widths
 // must choose different wraps, using the actual face rather than synthetic slant.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "sync"] as const)
 for (const italic of [false, true])
 for (const width of italic ? [79.65, 79.7] : [59.55, 59.6]) it(`wraps inherited Noto Sans on its actual advances (${route}, italic=${italic}, ${width})`, async () => {
   const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";

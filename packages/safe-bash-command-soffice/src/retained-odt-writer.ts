@@ -132,6 +132,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
                 (active.horizontalScale ? ` style:text-scale="${active.horizontalScale}%"` : "") +
                 (active.outline ? ' style:text-outline="true"' : "") +
                 (active.shadow ? ' fo:text-shadow="1pt 1pt"' : "") +
+                (active.emboss ? ' style:font-relief="embossed"' : "") +
                 (active.highlight ? ' fo:background-color="#FFFF00"' : "") + (active.underline ? ` style:text-underline-style="${active.underline === 4 ? "wave" : active.underline === 5 ? "dotted" : active.underline === 6 ? "dash" : "solid"}" style:text-underline-type="${active.underline === 2 ? "double" : "single"}"` : "") +
                 (active.underline === 3 ? ' style:text-underline-mode="skip-white-space"' : "") +
                 (active.underline && active.underlineColor ? ` style:text-underline-color="#${active.underlineColor}"` : "") +

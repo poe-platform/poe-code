@@ -3546,12 +3546,11 @@ test("plugin stdin reports the source of the current descriptor", {skip: typeof 
 
 
 test("plugin reads and writes reject closed or incompatible descriptors on use", {skip: typeof WebAssembly.Suspending !== "function"}, async () => {
-  const {Shell} = await import("@poe-platform/safe-bash");
   const {PublicDiagnostic} = await import("safe-bash-contracts/diagnostics");
-  const js = new Shell({fs:createMemoryFuseFileSystem(),cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
-  const run = async (sh, redirect) => {
+  const rust = new RustWasmBash({cwd:"/"});
+  const run = async redirect => {
     const events = [];
-    sh.register({name:"probe", async execute(ctx) {
+    rust.register({name:"probe", async execute(ctx) {
       const iterator = ctx.stdin[Symbol.asyncIterator]();
       for (const op of [() => iterator.next(), () => iterator.next(), () => ctx.stdout.write(Uint8Array.of(65)), () => ctx.stderr.write(new Uint8Array())]) {
         try { events.push((await op())?.done ?? "wrote"); }
@@ -3559,20 +3558,40 @@ test("plugin reads and writes reject closed or incompatible descriptors on use",
       }
       return {exitCode:0};
     }}, {replace:true});
-    const result = await sh.exec("probe " + redirect);
+    const result = await rust.exec("probe " + redirect);
     return [events,result.stdout,result.stderr,result.exitCode];
   };
   try {
-    for (const redirect of ["", "<&-", ">&-", "2>&-", "0>&1", "1<&0", "1</dev/null", "2<&0", "0>/out", "<>/out", "7<&0 1<&7", "2>&1"]) {
-      assert.deepEqual(await run(rust, redirect), await run(js, redirect), redirect);
-    }
+    // Matched JS 1.0.43 using its own diagnostic constructor.
+    const badFd = [true,"EBADF","Bad file descriptor"];
+    for (const [redirect, expected] of [
+      ["",[[true,true,"wrote","wrote"],"A","",0]],
+      ["<&-",[[badFd,true,"wrote","wrote"],"A","",0]],
+      [">&-",[[true,true,badFd,"wrote"],"","",0]],
+      ["2>&-",[[true,true,"wrote",badFd],"A","",0]],
+      ["0>&1",[[badFd,true,"wrote","wrote"],"A","",0]],
+      ["1<&0",[[true,true,badFd,"wrote"],"","",0]],
+      ["1</dev/null",[[true,true,badFd,"wrote"],"","",0]],
+      ["2<&0",[[true,true,"wrote",badFd],"A","",0]],
+      ["0>/out",[[badFd,true,"wrote","wrote"],"A","",0]],
+      ["<>/out",[[true,true,"wrote","wrote"],"A","",0]],
+      ["7<&0 1<&7",[[true,true,badFd,"wrote"],"","",0]],
+      ["2>&1",[[true,true,"wrote","wrote"],"A","",0]],
+    ]) assert.deepEqual(await run(redirect), expected, redirect);
     const write = {name:"emit", async execute(ctx) { await ctx.stdout.write(Uint8Array.of(65)); return {exitCode:0}; }};
-    for (const sh of [js,rust]) sh.register(write);
-    for (const redirect of [">&-", ">&- 2>&-", "2<&0 >&-"]) for (const maxOutputBytes of [0,200]) {
-      const result = sh => sh.exec("emit " + redirect, {limits:{maxOutputBytes}}).then(r => [r.exitCode,r.stderr], e => e.limit ?? e.message);
-      assert.deepEqual(await result(rust), await result(js), redirect);
+    rust.register(write);
+    for (const [redirect, maxOutputBytes, expected] of [
+      [">&-",0,"maxOutputBytes"],
+      [">&-",200,[1,"shell: line 1: Bad file descriptor\n"]],
+      [">&- 2>&-",0,[1,""]],
+      [">&- 2>&-",200,[1,""]],
+      ["2<&0 >&-",0,[1,""]],
+      ["2<&0 >&-",200,[1,""]],
+    ]) {
+      const result = await rust.exec("emit " + redirect, {limits:{maxOutputBytes}}).then(r => [r.exitCode,r.stderr], e => e.limit ?? e.message);
+      assert.deepEqual(result, expected, redirect);
     }
-  } finally { await js.dispose(); await rust.dispose(); }
+  } finally { await rust.dispose(); }
 });
 
 

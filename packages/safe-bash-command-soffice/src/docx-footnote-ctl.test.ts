@@ -44,7 +44,10 @@ for (const name of Object.keys(reference) as (keyof typeof reference)[]) test(`s
     const bodyBaseline = body.find(g => g.unicode === "A")!.baselineY;
     const targetBaseline = expected.find(g => g.char === "A")!.origin[1]!;
     assert.ok(Math.abs((marker.baselineY - bodyBaseline) - (targetBaseline - target.origin[1]!)) < 0.2, "superscript rise");
-    assert.ok(Math.abs(marker.advanceWidth - (target.bbox[2]! - target.bbox[0]!)) < 0.1, "marker advance");
+    // The pinned PDF inspector includes Ts rise in the advance vector length.
+    // Compare its horizontal component with the reference's horizontal bounds.
+    const advance = Math.sqrt(marker.advanceWidth ** 2 - (marker.baselineY - marker.matrix[5]) ** 2);
+    assert.ok(Math.abs(advance - (target.bbox[2]! - target.bbox[0]!)) < 0.1, "marker advance");
     assert.ok(Math.abs(marker.matrix[4] - target.origin[0]!) < 1.5, "marker anchor");
   }
   assert.equal(body.map(g => g.unicode).join(""), name.includes("latin") ? "Before 1 After" : name.includes("twomarkers") ? "سلام 1 After2" : name.includes("reduced") && !name.includes("literal") ? "سلام1After" : "سلام 1 After");

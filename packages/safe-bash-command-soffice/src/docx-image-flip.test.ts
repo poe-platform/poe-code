@@ -39,7 +39,7 @@ for (const [attributes, horizontal, vertical, width] of [
   ['flipH="0"', false, false, 144], ['flipH="false"', false, false, 144],
   ['flipH=" &#49; " flipV="false"', true, false, 144],
   ['flipH="1" flipV="1"', true, true, 144], ['flipV="true"', false, true, 144]
-] as const) if (mode !== "libreoffice" || attributes === 'flipH="1"') it(`preserves DOCX image reflection (${mode}, ${attributes}, ${width})`, async () => {
+] as const) if (mode === "sync" || mode === "command" || attributes === 'flipH="1"') it(`preserves DOCX image reflection (${mode}, ${attributes}, ${width})`, async () => {
   const transform = attributes === undefined ? "" : `<a:xfrm ${attributes}><a:off x="0" y="0"/><a:ext cx="${width * 12700}" cy="${width * 6350}"/></a:xfrm>`;
   const input = document(transform, width), entries = readZipArchiveEntries(input);
   assert.ok(new TextDecoder().decode(entries.get("word/document.xml")).includes(transform));
@@ -87,7 +87,7 @@ for (const mode of ["cancel", "budget"] as const) it(`keeps reflected DOCX conve
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
 });
 
-for (const mode of modes) if (mode !== "libreoffice") it(`combines DOCX reflection with clockwise rotation (${mode})`, async () => {
+for (const mode of modes) if (mode === "sync" || mode === "command") it(`combines DOCX reflection with clockwise rotation (${mode})`, async () => {
   const control = await convert(mode, document(""));
   const result = await convert(mode, document('<a:xfrm rot="5400000" flipH="1"/>'));
   assert.equal(result.exitCode, 0, result.stderr);

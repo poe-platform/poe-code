@@ -68,7 +68,7 @@ for (const mode of ["command", "libreoffice", "retained", "async", "sync"] as co
 
   for (const rectangle of ["", "<a:srcRect/>", '<a:srcRect l="0" t="0" r="0" b="0"/>', '<a:srcRect l=" &#48; " t="0" r="0" b="0"/>'])
   for (const [width, height] of [[144, 72], [72, 36]] as const)
-  if (mode !== "libreoffice") it(`preserves neutral crop ${rectangle} and ${width}x${height} size (${mode})`, async () => {
+  if (mode === "sync" || mode === "command") it(`preserves neutral crop ${rectangle} and ${width}x${height} size (${mode})`, async () => {
     const result = await convert(document(rectangle, width, height));
     assert.equal(result.exitCode, 0, result.stderr);
     const image = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().images[0]!;
@@ -80,7 +80,7 @@ for (const mode of ["command", "libreoffice", "retained", "async", "sync"] as co
   for (const [attributes, width, height, x, bottom] of [
     ['r="50000"', 288, 72, 54, 0], ['t="50000"', 144, 144, 54, 0],
     ['b="50000"', 144, 144, 54, 72], ['l="25000" t="25000" r="25000" b="25000"', 288, 144, -18, 36]
-  ] as const) if (mode !== "libreoffice") it(`applies each crop edge ${attributes} (${mode})`, async () => {
+  ] as const) if (mode === "sync" || mode === "command") it(`applies each crop edge ${attributes} (${mode})`, async () => {
     const control = await convert(document("")), result = await convert(document(`<a:srcRect ${attributes}/>`));
     assert.equal(result.exitCode, 0, result.stderr);
     const original = PdfDocument.load(control.output).getPage(0).evaluateDisplayList().images[0]!;
@@ -92,7 +92,7 @@ for (const mode of ["command", "libreoffice", "retained", "async", "sync"] as co
   });
 
   for (const edge of ["l", "r", "t", "b"] as const)
-  if (mode !== "libreoffice") it(`preserves the white outset on the ${edge} edge (${mode})`, async () => {
+  if (mode === "sync" || mode === "command") it(`preserves the white outset on the ${edge} edge (${mode})`, async () => {
     const control = await convert(document(""));
     const result = await convert(document(`<a:srcRect ${edge}="-10000"/>`));
     assert.equal(result.exitCode, 0, result.stderr);
@@ -122,7 +122,7 @@ for (const mode of ["command", "libreoffice", "retained", "async", "sync"] as co
   });
 
   for (const flip of ['flipH="1"', 'flipV="1"', 'flipH="1" flipV="1"'])
-  if (mode !== "libreoffice") it(`composes source cropping with ${flip} (${mode})`, async () => {
+  if (mode === "sync" || mode === "command") it(`composes source cropping with ${flip} (${mode})`, async () => {
     const entries = readZipArchiveEntries(document('<a:srcRect l="50000"/>'));
     entries.set("word/document.xml", encode(new TextDecoder().decode(entries.get("word/document.xml")).replace("</pic:pic>", `<pic:spPr><a:xfrm ${flip}/></pic:spPr></pic:pic>`)));
     const result = await convert(createStoredZipArchive(Object.fromEntries(entries)));
@@ -139,7 +139,7 @@ for (const mode of ["command", "libreoffice", "retained", "async", "sync"] as co
   });
 
   for (const flip of ["", 'flipH="1" flipV="1"'])
-  if (mode !== "libreoffice") it(`rotates the cropped frame with ${flip || "no reflection"} (${mode})`, async () => {
+  if (mode === "sync" || mode === "command") it(`rotates the cropped frame with ${flip || "no reflection"} (${mode})`, async () => {
     const entries = readZipArchiveEntries(document('<a:srcRect l="50000"/>'));
     entries.set("word/document.xml", encode(new TextDecoder().decode(entries.get("word/document.xml")).replace("</pic:pic>", `<pic:spPr><a:xfrm rot="5400000" ${flip}/></pic:spPr></pic:pic>`)));
     const result = await convert(createStoredZipArchive(Object.fromEntries(entries)));

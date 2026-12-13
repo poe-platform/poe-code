@@ -154,7 +154,7 @@ jobs:
       - name: Build schema release artifact
         run: npm --prefix packages/toolcraft-schema run build
       - name: Build Toolcraft consumers
-        run: npx turbo build --filter=toolcraft --filter=toolcraft-openapi --filter=@poe-code/package-lint
+        run: npm run build:workspaces -- --workspace=toolcraft-openapi
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.2

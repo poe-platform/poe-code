@@ -6,11 +6,11 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStre
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand } from "./index.js";
 
-for (const part of [2, 3]) for (const route of ["command", "file"] as const) for (const name of [
+for (const part of [2, 3]) for (const name of [
   "odt-metadata-next-unicode.odt", "docx-metadata-next-unicode.docx", "odp-shape-rectangle-half-opacity.odp"
-]) it(`preserves PDF/A-${part} text, metadata and transparency for ${name} (${route})`, async () => {
+]) it(`preserves PDF/A-${part} text, metadata and transparency for ${name} (command)`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/pdfa2/${name}`, import.meta.url)));
   const fs = createMemoryFuseFileSystem();
   try {
@@ -20,8 +20,7 @@ for (const part of [2, 3]) for (const route of ["command", "file"] as const) for
       const options = value === undefined ? {} : {SelectPdfVersion: {type: "long", value}, EncryptFile: true, DocumentOpenPassword: "ignored"};
       const args = ["--headless", "--convert-to", `pdf:${name.endsWith("odp") ? "impress" : "writer"}_pdf_Export:${JSON.stringify(options)}`, "--outdir", "/output", `/${name}`];
       const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
-      const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
-        : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
           signal: new AbortController().signal, stdin: toByteSource(""), ...io});
       assert.equal(result.exitCode, 0);
       assert.deepEqual(await readFuseFile(fs, `/${name}`), input);

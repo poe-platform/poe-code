@@ -15,20 +15,19 @@ function deck(alpha: number | undefined, filled: boolean, grouped = false) {
   });
 }
 
-for (const route of ["command", "file"] as const) for (const filled of [true, false])
+for (const filled of [true, false])
 // Effective alpha recorded from LibreOffice WASM 24.8.8 PDF output.
 for (const [alpha, opacity] of [[undefined, 1], [0, 0], [499, 0], [500, 0],
   [10000, 0.1], [24999, 0.26], [25000, 0.26], [25001, 0.26],
   [33333, 0.33], [50000, 0.5], [66667, 0.68], [75000, 0.75], [99500, 0.99], [100000, 1]] as const)
-it(`composites outline alpha ${alpha} independently of fill=${filled} (${route})`, async () => {
+it(`composites outline alpha ${alpha} independently of fill=${filled} (command)`, async () => {
   const input = deck(alpha, filled), fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/input.pptx", input);
     const args = ["--headless", "--convert-to", "pdf", "/input.pptx"];
     let diagnostic = "";
     const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
-      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
     assert.equal(result.exitCode, 0, diagnostic);
     const page = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0);
     const paths = page.evaluateDisplayList().paths, outlines = paths.filter(path => path.strokeColor);

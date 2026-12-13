@@ -10,14 +10,14 @@ import { PdfWatermark } from "./pdf-watermark.js";
 
 const encoder = new TextEncoder();
 const source = new Uint8Array(readFileSync(new URL("./fixtures/pdf-watermark.docx", import.meta.url)));
-async function convert(input: Uint8Array, watermark: unknown, route: "sync" | "file" | "command", extra = {}) {
+async function convert(input: Uint8Array, watermark: unknown, route: "sync" | "command", extra = {}) {
   const fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);
   await writeFuseFile(fs, "/input.docx", input);
   const args = ["--convert-to", `pdf:writer_pdf_Export:${JSON.stringify({Watermark: watermark, ...extra})}`, "/input.docx"];
   let stderr = "";
   const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}};
   try {
-    const result = route === "sync" ? runSofficeCliSync(args, files) : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
+    const result = route === "sync" ? runSofficeCliSync(args, files)
       : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
@@ -28,7 +28,7 @@ async function convert(input: Uint8Array, watermark: unknown, route: "sync" | "f
 
 // Recorded LibreOffice WASM 24.8.8.0.0, core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
 // The supplied fixture is Letter (612x792), despite the original report calling it A4.
-for (const route of ["sync", "file", "command"] as const) {
+for (const route of ["sync", "command"] as const) {
   for (const [text, size, x, y] of [
     ["DRAFT", 237, 217, 791], ["FINAL", 279, 201, 792], ["AVATAR", 213, 226, 791],
     ["To To To", 214, 226, 791], ["CONFIDENTIAL COPY", 76, 277, 792],

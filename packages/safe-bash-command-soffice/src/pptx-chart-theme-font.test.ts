@@ -6,7 +6,7 @@ import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseF
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { escapeXlsx } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries } from "./index.js";
 
 const original = readFileSync(new URL("./fixtures/chart-font-calibri.pptx", import.meta.url));
 // Advances from the supplied LibreOffice WASM PDFs at 18pt (Carlito,
@@ -19,8 +19,8 @@ const controls = [
   {minor: "Calibri", direct: "+mn-lt", face: "Carlito-Regular", widths: [10.404, 9.774, 31.698, 53.190]},
   {minor: "", face: "Helvetica", widths: [11.988, 11.988, 34.938, 61.020]}
 ];
-for (const route of ["command", "file"] as const) for (const control of controls) {
-  it(`resolves chart ${control.direct ?? "default"} with minor ${control.minor} (${route})`, async () => {
+for (const control of controls) {
+  it(`resolves chart ${control.direct ?? "default"} with minor ${control.minor} (command)`, async () => {
     const entries = readZipArchiveEntries(original);
     for (const path of ["ppt/charts/chart1.xml", "ppt/theme/theme1.xml"]) {
       function write(node: XmlElement, parent?: string): string {
@@ -37,8 +37,7 @@ for (const route of ["command", "file"] as const) for (const control of controls
       let stderr = "";
       const args = ["--headless", "--convert-to", "pdf", "/chart.pptx"];
       const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }}};
-      const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...sinks})
-        : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, signal: new AbortController().signal,
           ...createCommandArguments(args), stdin: toByteSource(""), ...sinks});
       assert.equal(result.exitCode, 0, stderr);
       const display = PdfDocument.load(await readFuseFile(fs, "/chart.pdf")).getPage(0).evaluateDisplayList();

@@ -899,6 +899,9 @@ fn copy_entry<'a>(
         } else {
             None
         };
+        if dirs.is_some() && let CopyPass::Publish(report) = &mut pass {
+            report.copied(display, None);
+        }
         let output = dirs.as_ref().or(existing).map(|e| e.ino);
         if ancestors.is_empty() {
             settings.root_identity = st.identity.clone();
@@ -1107,8 +1110,8 @@ fn copy_entry<'a>(
         }
         links.targets.insert(dst.to_owned(), source.clone());
     }
-    if let CopyPass::Publish(report) = pass {
-        if !directory && ancestors.is_empty() {
+    if !directory && let CopyPass::Publish(report) = pass {
+        if ancestors.is_empty() {
             report.destinations.insert(dst.to_owned(), source);
         }
         report.copied(display, backup_display.as_deref());

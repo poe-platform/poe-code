@@ -7955,7 +7955,7 @@ mod tests {
             FuseMount { path: "/".into(), core: std::sync::Arc::new(root), read_only: false },
             FuseMount { path: "/src/volume".into(), core: std::sync::Arc::new(other), read_only: false },
         ]).unwrap();
-        for flag in ["-Rx", "--one-file-system"] {
+        for (flag, created) in [("-Rx", true), ("--one-file-system", false)] {
             let r = try_run_fs_command(
                 "cp",
                 &args(&[flag, "-av", "/src", "/src/volume", "/dst"]),
@@ -7969,7 +7969,7 @@ mod tests {
             assert_eq!(contents(&fs, "/dst/src/plain").unwrap(), b"root");
             assert_eq!(contents(&fs, "/dst/volume/nested/data").unwrap(), b"mounted");
             assert!(directory_entries(&fs, &ExecutionBudget::default(), "/dst/src/volume").unwrap().is_empty());
-            assert!(r.stdout.contains("'/src/volume' -> '/dst/src/volume'"));
+            assert_eq!(r.stdout.contains("'/src/volume' -> '/dst/src/volume'"), created);
         }
     }
 
@@ -8184,7 +8184,7 @@ mod tests {
         );
         assert_eq!(
             r.stdout,
-            "'src/sub/b' -> 'dst/sub/b'\n'src/sub' -> 'dst/sub'\n'src' -> 'dst'\n"
+            "'src/sub/b' -> 'dst/sub/b' (backup: 'dst/sub/b~')\n"
         );
         assert_eq!(contents(&fs, "/dst/a").unwrap(), b"KEEP");
         assert!(metadata(&fs, "/dst/a~", false).is_err());

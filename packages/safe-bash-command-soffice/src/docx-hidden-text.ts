@@ -4,6 +4,9 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { SpanMap } from "./retained-office-xml.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
+import { docxTableLook } from "./docx-table-bands.js";
+import { docxTableParagraphProperty, docxTableParagraphRegions } from "./docx-table-paragraph-property.js";
+
 async function shortText(source: AsyncIterable<Uint8Array>): Promise<string> {
   const decoder = new TextDecoder(); let value = "";
   for await (const bytes of source) {
@@ -80,18 +83,19 @@ export async function* docxVisibleTokens(xml: RetainedXml, tokens: AsyncIterable
       for await (const bytes of source) { context.signal.throwIfAborted(); await storage.append(bytes); size += bytes.length; }
       return {position, size};
     };
-    let defaultHidden = false, defaultParagraph: RetainedXmlNode | undefined;
+    let defaultHidden: boolean | undefined, defaultParagraph: RetainedXmlNode | undefined, defaultTable: RetainedXmlNode | undefined;
     if (styles) {
       styleDocument = await openRetainedXmlDocument(read(styles), options);
       const defaults = await child(styleDocument, styleDocument.root, "docDefaults");
       const runDefaults = await child(styleDocument, defaults, "rPrDefault");
-      defaultHidden = await onOff(styleDocument, await child(styleDocument, await child(styleDocument, runDefaults, "rPr"), "vanish")) ?? false;
+      defaultHidden = await onOff(styleDocument, await child(styleDocument, await child(styleDocument, runDefaults, "rPr"), "vanish"));
       for await (const style of styleDocument.children(styleDocument.root)) {
         if (style.kind !== "element" || !await wordName(styleDocument, style, "style")) continue;
         const id = await attribute(styleDocument, style, "styleId");
         if (id) await styleIndex.set(await retain(styleDocument.text(id)), {position: styleDocument.reference(style), size: 0});
         const type = await attribute(styleDocument, style, "type"), isDefault = await attribute(styleDocument, style, "default");
         if (type && isDefault && await shortText(styleDocument.text(type)) === "paragraph" && ["1", "true", "on"].includes(await shortText(styleDocument.text(isDefault)))) defaultParagraph = style;
+        if (type && isDefault && await shortText(styleDocument.text(type)) === "table" && ["1", "true", "on"].includes(await shortText(styleDocument.text(isDefault)))) defaultTable = style;
       }
     }
     const lookup = async (owner: RetainedXmlDocument, reference: RetainedXmlNode | undefined) => {
@@ -100,29 +104,80 @@ export async function* docxVisibleTokens(xml: RetainedXml, tokens: AsyncIterable
       const stored = id && await styleIndex.get(await retain(owner.text(id)));
       return stored ? styleDocument.node(stored.position) : undefined;
     };
+    const value = async (owner: RetainedXmlDocument, node: RetainedXmlNode | undefined, name: string) => {
+      const field = node && await attribute(owner, node, name);
+      return field ? shortText(owner.text(field)) : undefined;
+    };
+    async function* children(node: RetainedXmlNode, name: string) {
+      for await (const entry of document.children(node))
+        if (entry.kind === "element" && await wordName(document, entry, name)) yield entry;
+    }
+    const tableHidden = new IntegerTable(storage);
+    for await (const table of document.elements(document.root)) {
+      if (!styleDocument || !await wordName(document, table, "tbl")) continue;
+      const properties = await child(document, table, "tblPr");
+      let style = await lookup(document, await child(document, properties, "tblStyle")) ?? defaultTable;
+      let look = await child(document, properties, "tblLook"), lookOwner = document;
+      let whole: boolean | undefined, count = 0;
+      const regions: (boolean | undefined)[] = [];
+      while (style) {
+        if (++count > styleDocument.nodeCount) throw new Error("Invalid DOCX hidden-text style cycle");
+        await yieldTurn(context.signal);
+        whole ??= await onOff(styleDocument, await child(styleDocument, await child(styleDocument, style, "rPr"), "vanish")) ?? defaultHidden;
+        for await (const conditional of styleDocument.children(style)) {
+          if (conditional.kind !== "element" || !await wordName(styleDocument, conditional, "tblStylePr")) continue;
+          const region = docxTableParagraphRegions.indexOf(await value(styleDocument, conditional, "type") ?? "");
+          if (region >= 0) regions[region] ??= await onOff(styleDocument, await child(styleDocument, await child(styleDocument, conditional, "rPr"), "vanish"));
+        }
+        if (!look) { look = await child(styleDocument, await child(styleDocument, style, "tblPr"), "tblLook"); lookOwner = styleDocument; }
+        style = await lookup(styleDocument, await child(styleDocument, style, "basedOn"));
+      }
+      regions[0] ??= whole;
+      const mask = docxTableLook(await value(lookOwner, look, "val"), await value(lookOwner, look, "firstRow"), await value(lookOwner, look, "lastRow"), await value(lookOwner, look, "noHBand"), await value(lookOwner, look, "firstColumn"), await value(lookOwner, look, "lastColumn"), await value(lookOwner, look, "noVBand"));
+      const rows = children(table, "tr"); let rowIndex = 0;
+      for (let current = await rows.next(); !current.done; rowIndex++) {
+        const row = current.value, next = await rows.next();
+        const header = await onOff(document, await child(document, await child(document, row, "trPr"), "tblHeader")) ?? false;
+        const cells = children(row, "tc"); let column = 0;
+        for (let cell = await cells.next(); !cell.done; column++) {
+          const nextCell = await cells.next();
+          const hidden = docxTableParagraphProperty(regions, mask, rowIndex, !!next.done, header, column, !!nextCell.done);
+          for await (const paragraph of document.elements(cell.value)) {
+            if (await wordName(document, paragraph, "p")) await tableHidden.set(BigInt(paragraph.name.start), hidden === undefined ? 0n : hidden ? 2n : 1n);
+          }
+          cell = nextCell;
+        }
+        current = next;
+      }
+    }
     const toggle = async (style: RetainedXmlNode | undefined) => {
-      let hidden = false, count = 0;
+      let hidden = false, specified = false, count = 0;
       while (style && styleDocument) {
         if (++count > styleDocument.nodeCount) throw new Error("Invalid DOCX hidden-text style cycle");
         await yieldTurn(context.signal);
         // In a style, true toggles the inherited property; false leaves it unchanged.
-        if (await onOff(styleDocument, await child(styleDocument, await child(styleDocument, style, "rPr"), "vanish"))) hidden = !hidden;
+        const property = await onOff(styleDocument, await child(styleDocument, await child(styleDocument, style, "rPr"), "vanish"));
+        specified ||= property !== undefined;
+        if (property) hidden = !hidden;
         style = await lookup(styleDocument, await child(styleDocument, style, "basedOn"));
       }
-      return hidden;
+      return {hidden, specified};
     };
     for await (const paragraph of document.elements(document.root)) {
       if (!await wordName(document, paragraph, "p")) continue;
       const properties = await child(document, paragraph, "pPr"), reference = await child(document, properties, "pStyle");
       const paragraphStyle = reference ? await lookup(document, reference) : defaultParagraph;
-      const paragraphHidden = defaultHidden !== await toggle(paragraphStyle);
+      const paragraphToggle = await toggle(paragraphStyle);
+      const paragraphHidden = (defaultHidden ?? false) !== paragraphToggle.hidden;
+      const table = await tableHidden.get(BigInt(paragraph.name.start));
       let hiddenRuns = false, visibleRuns = false;
       for await (const run of document.elements(paragraph)) {
         if (!await wordName(document, run, "r")) continue;
         const properties = await child(document, run, "rPr");
         const direct = await onOff(document, await child(document, properties, "vanish"));
         const style = await lookup(document, await child(document, properties, "rStyle"));
-        const hidden = direct ?? (paragraphHidden !== await toggle(style));
+        const characterToggle = await toggle(style);
+        const hidden = direct ?? (table && !paragraphToggle.specified && !characterToggle.specified ? table === 2n : paragraphHidden !== characterToggle.hidden);
         if (hidden) { hiddenRuns = true; await discarded.set(BigInt(run.name.start), 1n); }
         else for await (const content of document.children(run)) {
           if (content.kind !== "element" || await wordName(document, content, "rPr") || await wordName(document, content, "delText")) continue;

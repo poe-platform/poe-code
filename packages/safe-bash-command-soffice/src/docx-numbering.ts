@@ -1,4 +1,5 @@
 import type { XmlElement } from "@poe-code/safe-fs/xml";
+import { docxRunSpacing } from "./docx-run-size.js";
 import { formatDocxCounter } from "./retained-docx-numbering.js";
 
 /** Buffered counterpart of retained DOCX list numbering for synchronous PDF export. */
@@ -22,7 +23,7 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
     styles.set(id, style);
     if (["1", "true", "on"].includes(attribute(style, "default") ?? "")) defaultStyle = style;
   }
-  return (paragraph: XmlElement): {marker: string; suffix: string; definition: XmlElement} | undefined => {
+  return (paragraph: XmlElement): {marker: string; suffix: string; definition: XmlElement; characterSpacing: number | undefined} | undefined => {
     let id: string | undefined, levelValue: string | undefined;
     const inherit = (element: XmlElement) => {
       const properties = child(child(element, "pPr"), "numPr");
@@ -47,9 +48,11 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
       starts[index] = property(override, "startOverride");
       definitions[index] = child(override, "lvl");
     }
+    let abstractDefinition: XmlElement | undefined;
     for (const definition of abstracts.get(property(instance, "abstractNumId") ?? "")?.children ?? []) {
       if (definition.localName !== "lvl") continue;
       const index = Number(attribute(definition, "ilvl"));
+      if (index === level) abstractDefinition = definition;
       if (Number.isInteger(index) && index >= 0 && index <= 8) definitions[index] ??= definition;
     }
     const definition = definitions[level];
@@ -71,6 +74,8 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
       marker = marker.replaceAll(placeholder, formatDocxCounter(value, isLegal ? "decimal" : property(referenced, "numFmt") ?? ""));
     }
     const suffix = property(definition, "suff");
-    return {marker: format === "none" ? "" : marker, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t", definition};
+    // Writer retains the abstract level's character spacing across instance overrides.
+    const spacing = property(child(abstractDefinition ?? definition, "rPr"), "spacing");
+    return {characterSpacing: spacing === undefined ? undefined : docxRunSpacing(spacing), marker: format === "none" ? "" : marker, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t", definition};
   };
 }

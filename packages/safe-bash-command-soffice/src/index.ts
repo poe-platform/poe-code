@@ -635,14 +635,20 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       if (pdf && marker) {
         styles[0]!.italic = labelCase!.italic;
         styles[0]!.strike = labelCase!.strike;
+        styles[0]!.characterSpacing = list!.characterSpacing ?? styles[0]!.characterSpacing;
         styles[0]!.smallCaps = labelCase!.smallCaps;
         styles[0]!.turkishCase = labelCase!.turkishCase;
       }
       const markerWidth = (text: string, small: boolean | undefined, turkish: boolean | undefined) => {
         const label = styles[0]!, size = label.size ?? (kind === "heading" ? 18 : 11);
-        let width = 0;
+        let width = 0, previous = false;
         for (const part of small ? docxSmallCaps(text, size, turkish) : [{text, size}])
-          for (const character of part.text) width += docxRunWidth(character, part.size, kind === "heading" || label.bold, !!label.italic, label.fontFamily);
+          for (const character of part.text) {
+            const tracking = docxCharacterSpacing(label.characterSpacing, part.size);
+            width += docxRunWidth(character, part.size, kind === "heading" || label.bold, !!label.italic, label.fontFamily)
+              + (previous ? tracking : Math.max(0, tracking));
+            previous = true;
+          }
         return width;
       };
       const labelSize = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "sz")
@@ -669,7 +675,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const labelAdjust = labelAlignment && attribute(labelAlignment, "val");
       if (pdf && marker && (labelAdjust === "center" || labelAdjust === "right" || labelAdjust === "end")) {
         const label = styles[0]!, prefix = marker + (list!.suffix === " " ? " " : "");
-        const width = markerWidth(prefix, label.smallCaps, label.turkishCase);
+        const size = label.size ?? (kind === "heading" ? 18 : 11);
+        let lastSize = size;
+        if (label.smallCaps) for (const part of docxSmallCaps(prefix, size, label.turkishCase)) lastSize = part.size;
+        // Alignment uses the label's ink extent; body advance includes positive terminal spacing.
+        const width = markerWidth(prefix, label.smallCaps, label.turkishCase) - Math.max(0, docxCharacterSpacing(label.characterSpacing, lastSize));
         indent = {...indent, left: indent?.left ?? 0, firstLine: (indent?.firstLine ?? 0) - width / (labelAdjust === "center" ? 2 : 1)};
       }
       const flush = () => {

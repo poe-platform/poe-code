@@ -21,7 +21,7 @@ import { retainDocxFonts } from "./retained-docx-fonts.js";
 import { docxFontFamilies, docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import type { DocxIndent } from "./docx-indent.js";
 import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
-import { docxRunSize, docxRunPosition, docxRunWidth } from "./docx-run-size.js";
+import { docxCharacterSpacing, docxRunSize, docxRunPosition, docxRunWidth } from "./docx-run-size.js";
 import { docxFontHeight, docxPosition, docxScript } from "./docx-font-height.js";
 import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
 import { docxRunHighlight, docxNoteHighlightColors } from "./docx-highlight.js";
@@ -1894,13 +1894,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   view.setFloat64(8, prefix.length);
                   view.setFloat64(24, Number(list.italic ?? Boolean(inherited & 4n)));
                   view.setFloat64(16, Number(list.bold ?? Boolean(inherited & 2n)));
+                  view.setInt32(112, list.characterSpacing ?? (Number(await runProperties?.spacing.get(BigInt(block.name.start)) ?? 2147483648n) - 2147483648));
                   view.setFloat64(72, list.size ?? (Number((inherited >> 5n) & 2047n) / 2 || (paragraphHeading ? 18 : 11)));
                   const rgb = (inherited >> 17n) & 33554431n;
                   const color = list.color ?? (rgb ? (Number(rgb) - 1).toString(16).padStart(6, "0") : undefined);
                   if (color) label.set(encoder.encode(color), 80);
                   // Numbering underline comes from the level, never the paragraph.
                   label[87] = list.underline;
-                  if (list.underline === 2 || list.underline === 4) label[88]! |= 8;
+                  if (list.underline === 1 || list.underline === 2 || list.underline === 4) label[88]! |= 8;
                   label[86] = (list.doubleStrike ?? Boolean(await runProperties?.doubleStrikes.get(BigInt(block.name.start))))
                     ? 2 : Number(list.strike ?? Boolean(inherited & (1n << 42n)));
                   label[89] = Number(await fonts?.markers.get(BigInt(block.first)) ?? 0n);
@@ -1909,16 +1910,25 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   label[90] = Number(smallCaps);
                   if (smallCaps && turkishCase) label[88]! |= 128;
                   const markerWidth = (text: string, small: boolean, turkish: boolean) => {
-                    let width = 0;
+                    let width = 0, previous = false;
                     for (const part of small ? docxSmallCaps(text, view.getFloat64(72), turkish) : [{text, size: view.getFloat64(72)}])
-                      for (const character of part.text) width += docxRunWidth(character, part.size, !!view.getFloat64(16), !!view.getFloat64(24), docxFontFamilies[label[89]! - 1]);
+                      for (const character of part.text) {
+                        const tracking = docxCharacterSpacing(view.getInt32(112), part.size);
+                        width += docxRunWidth(character, part.size, !!view.getFloat64(16), !!view.getFloat64(24), docxFontFamilies[label[89]! - 1])
+                          + (previous ? tracking : Math.max(0, tracking));
+                        previous = true;
+                      }
                     return width;
                   };
                   if (list.alignment === "center" || list.alignment === "right" || list.alignment === "end") {
                     // Align the label and its space suffix, then resume the original
                     // paragraph indent on wrapped lines. Tabs retain their own stops.
                     const text = marker! + (list.suffix === " " ? " " : "");
-                    const width = markerWidth(text, smallCaps, turkishCase);
+                    const size = view.getFloat64(72);
+                    let lastSize = size;
+                    if (smallCaps) for (const part of docxSmallCaps(text, size, turkishCase)) lastSize = part.size;
+                    // Alignment excludes the positive terminal advance retained for body placement.
+                    const width = markerWidth(text, smallCaps, turkishCase) - Math.max(0, docxCharacterSpacing(view.getInt32(112), lastSize));
                     indent = {...indent, left: indent?.left ?? 0, firstLine: (indent?.firstLine ?? 0) - width / (list.alignment === "center" ? 2 : 1)};
                   }
                   // Writer measures the label advance with the first body run's casing,

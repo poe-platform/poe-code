@@ -3,7 +3,7 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { SofficeSnapshot } from "./retained-input.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import type { XmlRange } from "@poe-code/office-xml";
-import { docxRunSize } from "./docx-run-size.js";
+import { docxRunSize, docxRunSpacing } from "./docx-run-size.js";
 import { docxRunColor } from "./docx-color.js";
 import { docxRunStrike } from "./docx-strike.js";
 
@@ -129,16 +129,18 @@ export class DocxNumbering {
         for await (const definition of this.xml.elements(child.open + 1, child.end, ["lvl"])) definitions[index] = definition;
       }
     }
+    let abstractDefinition: OfficeElement | undefined;
     const abstract = abstractId && await this.abstracts.get(await this.key(this.xml, abstractId));
     if (abstract) for await (const candidate of this.xml.elements(abstract.position, abstract.position + abstract.size, ["lvl"])) {
       const index = Number(await this.value(this.xml, await this.xml.attribute(candidate, "ilvl")));
+      if (index === level) abstractDefinition = candidate;
       if (Number.isInteger(index) && index >= 0 && index <= 8) definitions[index] ??= candidate;
     }
     const definition = definitions[level];
     if (!definition) return;
-    return {key, instance, level, definitions, starts, definition, xml: this.xml};
+    return {key, instance, level, definitions, starts, definition, abstractDefinition, xml: this.xml};
   }
-  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; caps: boolean | undefined; smallCaps: boolean | undefined; turkishCase: boolean | undefined; strike: boolean | undefined; doubleStrike: boolean | undefined; underline: number; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
+  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; characterSpacing: number | undefined; caps: boolean | undefined; smallCaps: boolean | undefined; turkishCase: boolean | undefined; strike: boolean | undefined; doubleStrike: boolean | undefined; underline: number; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
     const resolved = await this.resolve(owner, paragraph);
     if (!resolved) return;
     const {key, instance, level, definitions, starts, definition} = resolved;
@@ -178,6 +180,9 @@ export class DocxNumbering {
     const doubleStrikeValue = doubleStrike && await this.xml.attribute(doubleStrike, "val");
     const italic = properties && await this.child(this.xml, properties, "i");
     const size = properties && await this.property(this.xml, properties, "sz");
+    // Writer's label character style comes from the abstract level, even with a level override.
+    const spacingProperties = await this.child(this.xml, resolved.abstractDefinition ?? definition, "rPr");
+    const spacing = spacingProperties && await this.property(this.xml, spacingProperties, "spacing");
     const paint = properties && await this.child(this.xml, properties, "color");
     const color = paint ? docxRunColor(await this.value(this.xml, await this.xml.attribute(paint, "val")),
       !!(await this.xml.attribute(paint, "themeColor") || await this.xml.attribute(paint, "themeTint") || await this.xml.attribute(paint, "themeShade"))) : undefined;
@@ -190,6 +195,7 @@ export class DocxNumbering {
       smallCaps: smallCaps ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(smallCaps, "val"))) : undefined,
       caps: caps ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(caps, "val"))) : undefined,
       turkishCase: language ? (await this.value(this.xml, await this.xml.attribute(language, "val"))).toLowerCase().split("-")[0] === "tr" : undefined,
+      characterSpacing: spacing ? docxRunSpacing(await this.value(this.xml, spacing)) : undefined,
       size: size ? docxRunSize(await this.value(this.xml, size)) : undefined,
       bold: bold ? !["0", "false", "off"].includes(await this.value(this.xml, await this.xml.attribute(bold, "val"))) : undefined };
   }

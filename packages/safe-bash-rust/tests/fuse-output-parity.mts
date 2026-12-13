@@ -175,6 +175,34 @@ test("ordinary streaming output applies backpressure and cancels pending input",
   await fs.destroy();
 });
 
+for (const streaming of [false, true]) test(`cancellation during output flush skips synchronization (streaming=${streaming})`, async () => {
+  const raw = createMemoryFuseFileSystem();
+  const controller = new AbortController();
+  const reason = new Error("cancelled during flush");
+  const events: string[] = [];
+  const fs = { ...raw,
+    async flush(...args: Parameters<NonNullable<typeof raw.flush>>) {
+      events.push("flush");
+      await raw.flush!(...args);
+      controller.abort(reason);
+    },
+    async fsync(...args: Parameters<NonNullable<typeof raw.fsync>>) { events.push("sync"); return raw.fsync!(...args); },
+    async release(...args: Parameters<typeof raw.release>) {
+      events.push("release");
+      assert.equal(args[2]?.discard, true);
+      return raw.release(...args);
+    },
+  };
+  async function* source() { yield bytes("data"); }
+  try {
+    await assert.rejects(writeFuseFile(fs, "/file", streaming ? source() : bytes("data"), {
+      flush: true, signal: controller.signal,
+    }), error => error === reason);
+    assert.deepEqual(events, ["flush", "release"]);
+    assert.deepEqual(await readFuseFile(raw, "/file"), bytes("data"));
+  } finally { await raw.destroy(); }
+});
+
 test("explicit output synchronization runs before release", async () => {
   const raw = createMemoryFuseFileSystem();
   const events: string[] = [];

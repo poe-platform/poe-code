@@ -1095,6 +1095,47 @@ fn stream_output_consumes_incrementally_and_cancels_a_pending_source() {
 }
 
 #[test]
+fn cancellation_during_output_flush_skips_synchronization() {
+    struct Source(Option<Vec<u8>>);
+    impl FuseByteSource for Source {
+        fn poll_next(&mut self, _: &mut std::task::Context<'_>) -> std::task::Poll<Option<Result<Vec<u8>, String>>> {
+            std::task::Poll::Ready(self.0.take().map(Ok))
+        }
+        fn poll_close(&mut self, _: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), String>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+    }
+    for streaming in [false, true] {
+        let storage = MemoryVfs::new();
+        let cancel = safe_bash_rust::CancellationToken::new();
+        let mut fs = PartialFs::new(&storage);
+        fs.cancel_after_flush = Some(cancel.clone());
+        let options = OpenFuseOutputOptions {
+            sync: true,
+            resolution: ResolveFusePathOptions {
+                operation: FuseOptions { cancel: Some(&cancel), ..Default::default() },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let result = if streaming {
+            fuse_async::block_on(write_fuse_file_stream(
+                &fs, b"/file", Box::new(Source(Some(b"data".to_vec()))), &options,
+            ))
+        } else {
+            fuse_async::block_on(write_fuse_file(&fs, b"/file", b"data", &options))
+        };
+        assert!(result.unwrap_err().starts_with("ECANCELED:"));
+        assert_eq!(fs.flushes.load(std::sync::atomic::Ordering::Relaxed), 1);
+        assert_eq!(fs.syncs.load(std::sync::atomic::Ordering::Relaxed), 0);
+        assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
+        assert_eq!(run_fuse_future(read_fuse_file(
+            &storage.fuse(), b"/file", &Default::default(),
+        )).unwrap(), b"data");
+    }
+}
+
+#[test]
 fn explicit_synchronization_precedes_release() {
     let storage = MemoryVfs::new();
     let fs = PartialFs::new(&storage);

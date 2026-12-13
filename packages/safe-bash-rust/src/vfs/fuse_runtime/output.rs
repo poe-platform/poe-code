@@ -398,6 +398,7 @@ async fn finish_output(
         controls.check()?;
         fs.flush(file.path.entry.ino, file.fh, controls)?;
         if options.sync {
+            controls.check()?;
             fs.fsync(file.path.entry.ino, file.fh, false, controls)?;
         }
         Ok(())

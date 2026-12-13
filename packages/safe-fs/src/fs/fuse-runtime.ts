@@ -703,7 +703,10 @@ export async function writeFuseFile(fs: FuseFileSystem, path: FusePath, input: U
     const flush = fs.flush;
     controls.signal?.throwIfAborted();
     if (flush) await flush.call(fs, file.ino, file.fh, controls);
-    if (controls.flush) await fs.fsync!(file.ino, file.fh, false, controls);
+    if (controls.flush) {
+      controls.signal?.throwIfAborted();
+      await fs.fsync!(file.ino, file.fh, false, controls);
+    }
   } catch (error) {
     failed = true;
     const binding = file.ancestors.at(-1);

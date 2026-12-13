@@ -69,6 +69,17 @@ function find(value: Value, seek: CellValue, vertical: boolean, mode: number, se
   }
   return best?.index ?? -1;
 }
+const excelSortErrors = ["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#GETTING_DATA"];
+function excelSortComparison(a: CellValue, b: CellValue, order: number): number {
+  // Empty cells stay last in both directions, distinct from zero and empty text.
+  if (a.kind === "blank") return b.kind === "blank" ? 0 : 1;
+  if (b.kind === "blank") return -1;
+  if (a.kind === "error" && b.kind === "error") {
+    const left = excelSortErrors.indexOf(a.value), right = excelSortErrors.indexOf(b.value);
+    if (left >= 0 && right >= 0) return order * (left - right);
+  }
+  return order * comparison(a, b);
+}
 function validSeek(value: CellValue) { return value.kind === "number" || value.kind === "string" || value.kind === "boolean"; }
 function quoteSheet(name: string): string {
   if (!name) return "";
@@ -289,8 +300,12 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
     const byColumn = asBoolean(scalarArg(args, 3, host));
     if (index < 0 || index >= (byColumn ? rows.length : rows[0]?.length ?? 0) || order !== 1 && order !== -1) return error("#VALUE!");
     const groups = byColumn ? Array.from({ length: rows[0]?.length ?? 0 }, (_, column) => rows.map(row => { host.tick(); return row[column]!; })) : [...rows];
-    groups.sort((a, b) => { host.tick(); return order * comparison(a[index]!, b[index]!); });
-    return admitMatrix(byColumn ? rows.map((_, row) => groups.map(column => { host.tick(); return column[row]!; })) : groups, host);
+    groups.sort((a, b) => { host.tick(); return excelSortComparison(a[index]!, b[index]!, order); });
+    return admitMatrix(rows.map((values, row) => values.map((_, column) => {
+      host.tick();
+      const value = groups[byColumn ? column : row]![byColumn ? row : column]!;
+      return value.kind === "blank" ? numericResult(0) : value;
+    })), host);
   },
   SORT: (args, host) => {
     const values = collect(args[0]!, host), failure = values.find(value => value.kind === "error"); if (failure) return failure;
@@ -454,7 +469,7 @@ export const lookupSpecialForms: Readonly<Record<string, SpecialForm>> = {
     indices.sort((a, b) => {
       for (const key of keys) {
         host.tick();
-        const order = key.order * comparison(key.values[a]!, key.values[b]!);
+        const order = excelSortComparison(key.values[a]!, key.values[b]!, key.order);
         if (order) return order;
       }
       return a - b;

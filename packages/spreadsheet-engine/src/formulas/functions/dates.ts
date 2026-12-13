@@ -60,11 +60,14 @@ export function yearFraction(from: Date, to: Date, basis: number): number {
   if (from > to) return yearFraction(to, from, basis);
   const days = dayCount(from, to, basis);
   if (basis !== 1) return days / (basis === 3 ? 365 : [0, 2, 4].includes(basis) ? 360 : -1);
+  return days / actualYearLength(from, to);
+}
+function actualYearLength(from: Date, to: Date): number {
   const y1 = from.getUTCFullYear(), y2 = to.getUTCFullYear();
   let denominator: number;
   if (to > shiftMonths(from, 12)) denominator = (gregorian(y2 + 1, 1, 1).getTime() - gregorian(y1, 1, 1).getTime()) / DAY / (y2 + 1 - y1);
   else denominator = 365 + Number(leapYear(y1) && from.getUTCMonth() < 2 || leapYear(y2) && (to.getUTCMonth() > 1 || to.getUTCMonth() === 1 && to.getUTCDate() >= 29));
-  return days / denominator;
+  return denominator;
 }
 interface LocalDate {
   readonly year: number;
@@ -298,7 +301,13 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
   ...Object.fromEntries(["YEARFRAC", "EXCEL.YEARFRAC"].map(name => [name, ((a, h) => {
     if (name === "EXCEL.YEARFRAC" && a.some(value => value?.kind === "boolean")) return error("#VALUE!");
     const from = serialDate(numberArg(a, 0, h), h), to = serialDate(numberArg(a, 1, h), h), rawBasis = numberArg(a, 2, h), basis = Math.trunc(rawBasis);
-    return !from || !to || rawBasis < 0 || basis > 4 ? error("#NUM!") : numericResult(yearFraction(from, to, basis));
+    if (!from || !to || rawBasis < 0 || basis > 4) return error("#NUM!");
+    if (name === "EXCEL.YEARFRAC" && basis === 1) {
+      // Excel counts serial 60 inside an interval, but uses Gregorian year lengths.
+      const days = Math.abs(dateSerial(to, h) - dateSerial(from, h));
+      return numericResult(days / (from > to ? actualYearLength(to, from) : actualYearLength(from, to)));
+    }
+    return numericResult(yearFraction(from, to, basis));
   }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["DATEDIF", "EXCEL.DATEDIF"].map(name => [name, ((a, h) => {
     const n1 = Math.floor(numberArg(a, 0, h)), n2 = Math.floor(numberArg(a, 1, h));

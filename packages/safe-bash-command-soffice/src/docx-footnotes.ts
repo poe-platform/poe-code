@@ -91,7 +91,7 @@ export function validateNoteElement(name: string, kind: "footnote" | "endnote", 
   if (name === "vertAlign" && ["superscript", "subscript", "baseline"].includes(value ?? "")) return;
   if (name === "bidi" && [undefined, "0", "1", "false", "true", "off", "on"].includes(value)) return;
   if (name === "jc" && ["left", "center", "right", "both"].includes(value ?? "")) return;
-  if (name === "u" && [undefined, "single", "double", "words", "wave", "dotted", "dash", "none"].includes(value)) return;
+  if (name === "u" && [undefined, "single", "double", "words", "wave", "dotted", "dash", "dotDash", "none"].includes(value)) return;
   if (name === "cr" || name === "br" && [undefined, "textWrapping"].includes(value)) return;
   if (kind === "endnote" && (name === "br" && value === "page" ||
       name === "pageBreakBefore" && [undefined, "0", "1", "false", "true", "off", "on"].includes(value))) return;

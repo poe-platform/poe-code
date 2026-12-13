@@ -42,14 +42,18 @@ const dots = (display: Awaited<ReturnType<typeof convert>>) => display.paths.fil
 const layout = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color, matrix: g.matrix.map(n => Math.round(n * 1e6) / 1e6)}));
 const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>`;
 
+for (const pattern of ["dotted", "dotDash"] as const) {
+
 // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2, core
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1: top-down PDF points,
-// 0.6pt square dots with butt caps, phase zero, single-underline metrics.
+// 0.6pt stroke with butt caps, phase zero, single-underline metrics.
 for (const route of ["command", "sync", "file", "async"] as const)
 for (const [kind, left, right, top] of [["body", 128.8, 163.4, 84.55], ["footnote", 135.45, 173.45, 718.75], ["endnote", 131.45, 169.45, 138]] as const)
-it(`renders supplied dotted ${kind} underlines (${route})`, async () => {
-  const input = (style: string) => readFile(new URL(`./fixtures/docx-dotted-underline/underline-pattern-next-${kind}-${style}.docx`, import.meta.url));
-  const actual = await convert(await input("dotted"), route), single = await convert(await input("single"), route);
+it(`renders supplied ${pattern} ${kind} underlines (${route})`, async () => {
+  const input = (style: string) => readFile(new URL(style === "dotDash"
+    ? `./fixtures/docx-dotdash-underline/underline-more-next-${kind}-${style}.docx`
+    : `./fixtures/docx-dotted-underline/underline-pattern-next-${kind}-${style}.docx`, import.meta.url));
+  const actual = await convert(await input(pattern), route), single = await convert(await input("single"), route);
   assert.deepEqual(layout(actual), layout(single));
   assert.equal(dots(actual).length, 1);
   const path = dots(actual)[0]!, [start, end] = path.segments;
@@ -59,7 +63,7 @@ it(`renders supplied dotted ${kind} underlines (${route})`, async () => {
   assert.ok(Math.abs(792 - start.y - top) < 0.1);
   assert.equal(start.y, end.y);
   assert.equal(path.strokeWidth, 0.6);
-  assert.deepEqual(path.dashArray, [0.6]);
+  assert.deepEqual(path.dashArray, pattern === "dotDash" ? [2.4, 1.2, 0.6, 1.2] : [0.6]);
   assert.equal(path.dashPhase ?? 0, 0);
   assert.equal(path.lineCap ?? 0, 0);
   assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
@@ -69,9 +73,9 @@ it(`renders supplied dotted ${kind} underlines (${route})`, async () => {
 for (const route of ["command", "sync"] as const)
 for (const kind of ["body", "footnote", "endnote"] as const) {
   for (const [family, size, offset, width] of [["Arial", 12, 1.3, 0.6], ["Arial", 24, 2.6, 1.3], ["Times New Roman", 12, 1.4, 0.7], ["Courier New", 24, 3.7, 1.7], ["Calibri", 24, 2.4, 2.3]] as const)
-  it(`paints ${family} ${size}pt dotted portions in ${kind} (${route})`, async () => {
+  it(`paints ${family} ${size}pt ${pattern} portions in ${kind} (${route})`, async () => {
     const content = (underline: string) => run("Before ", font(family, size)) + run("HH\u00a0HH HH", font(family, size) + `<w:b/><w:i/><w:color w:val="0000FF"/><w:u w:val="${underline}" w:color="12ABCD"/>`) + run(" after", font(family, size));
-    const actual = await convert(fixture(kind, content("dotted")), route), single = await convert(fixture(kind, content("single")), route);
+    const actual = await convert(fixture(kind, content(pattern)), route), single = await convert(fixture(kind, content("single")), route);
     assert.deepEqual(layout(actual), layout(single));
     assert.equal(dots(actual).length, 3, "NBSP restarts the pattern; ordinary spaces are continuous");
     const glyphs = actual.glyphs.filter(g => g.color.b === 1);
@@ -81,15 +85,15 @@ for (const kind of ["body", "footnote", "endnote"] as const) {
       assert.ok(Math.abs(start.x - glyphs[[0, 2, 3][index]!]!.matrix[4]) < 0.05);
       assert.ok(Math.abs(start.y - glyphs[0]!.baselineY + offset) < 0.001);
       assert.equal(path.strokeWidth, width);
-      assert.deepEqual(path.dashArray, [width]);
+      assert.deepEqual(path.dashArray, pattern === "dotDash" ? [4 * width, 2 * width, width, 2 * width].map(n => Math.round(n * 1e6) / 1e6) : [width]);
       assert.equal(path.dashPhase ?? 0, 0);
       assert.deepEqual(Object.values(path.strokeColor!).map(value => Math.round(value * 255)), [18, 171, 205]);
       assert.ok(end.x <= glyphs.at(-1)!.matrix[4] + glyphs.at(-1)!.advanceWidth + 0.05);
     }
   });
   for (const inheritance of ["character", "paragraph", "defaults", "reset"])
-  it(`resolves ${inheritance} dotted inheritance in ${kind} (${route})`, async () => {
-    const properties = '<w:u w:val="dotted"/>';
+  it(`resolves ${inheritance} ${pattern} inheritance in ${kind} (${route})`, async () => {
+    const properties = `<w:u w:val="${pattern}"/>`;
     const definitions = inheritance === "defaults" ? `<w:docDefaults><w:rPrDefault><w:rPr>${properties}</w:rPr></w:rPrDefault></w:docDefaults>`
       : `<w:style w:type="${inheritance === "paragraph" ? "paragraph" : "character"}" w:styleId="Base"><w:rPr>${properties}</w:rPr></w:style><w:style w:type="${inheritance === "paragraph" ? "paragraph" : "character"}" w:styleId="Target"><w:basedOn w:val="Base"/></w:style>`;
     const paragraph = inheritance === "paragraph" ? '<w:pStyle w:val="Target"/>' : "";
@@ -97,9 +101,9 @@ for (const kind of ["body", "footnote", "endnote"] as const) {
     const actual = await convert(fixture(kind, run("HH HH", font("Arial", 12) + selected + (inheritance === "reset" ? '<w:u w:val="none"/>' : "")) + run("plain", '<w:u w:val="none"/>'), definitions, paragraph), route);
     assert.equal(dots(actual).length, inheritance === "reset" ? 0 : 1);
   });
-  it(`restarts dotted ${kind} underlines at wrapped lines (${route})`, async () => {
+  it(`restarts ${pattern} ${kind} underlines at wrapped lines (${route})`, async () => {
     const content = (underline: string) => run("HH HH HH HH HH HH HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/>`);
-    const actual = await convert(fixture(kind, content("dotted"), "", "", 4320), route), single = await convert(fixture(kind, content("single"), "", "", 4320), route);
+    const actual = await convert(fixture(kind, content(pattern), "", "", 4320), route), single = await convert(fixture(kind, content("single"), "", "", 4320), route);
     assert.deepEqual(layout(actual), layout(single));
     const lines = new Set(actual.glyphs.filter(g => g.unicode === "H").map(g => g.baselineY));
     assert.ok(lines.size > 1);
@@ -108,13 +112,16 @@ for (const kind of ["body", "footnote", "endnote"] as const) {
   });
 }
 
+for (const kind of ["body", "footnote", "endnote"] as const)
 for (const failure of ["input limit", "output limit", "cancellation", "unsupported"] as const)
-it(`keeps dotted input and sentinel output intact on ${failure}`, async t => {
-  const fs = createMemoryFuseFileSystem(), input = fixture("footnote", run("HH HH", `<w:u w:val="${failure === "unsupported" ? "longDash" : "dotted"}"/>`)), original = input.slice(), previous = Uint8Array.of(1, 2, 3);
+it(`keeps ${pattern} ${kind} input and sentinel output intact on ${failure}`, async t => {
+  const fs = createMemoryFuseFileSystem(), input = fixture(kind, run("HH HH", `<w:u w:val="${failure === "unsupported" ? "longDash" : pattern}"/>`)), original = input.slice(), previous = Uint8Array.of(1, 2, 3);
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
-  const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
-  t.mock.method(PagedStorage.prototype, "read", async function(this: PagedStorage, position: number, size: number) { assert.ok(size <= 16384); return read.call(this, position, size); });
-  t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) { assert.ok(bytes.length <= 16384); return write.call(this, position, bytes); });
+  const used = new Set<PagedStorage>(), closed = new Set<PagedStorage>();
+  const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write, close = PagedStorage.prototype.close;
+  t.mock.method(PagedStorage.prototype, "close", async function(this: PagedStorage) { await close.call(this); closed.add(this); });
+  t.mock.method(PagedStorage.prototype, "read", async function(this: PagedStorage, position: number, size: number) { used.add(this); assert.ok(size <= 16384); return read.call(this, position, size); });
+  t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) { used.add(this); assert.ok(bytes.length <= 16384); return write.call(this, position, bytes); });
   const controller = new AbortController(), append = RetainedPdf.prototype.append;
   let painted = false;
   if (failure === "cancellation") t.mock.method(RetainedPdf.prototype, "append", async function(this: RetainedPdf, value: string | Uint8Array) {
@@ -128,6 +135,7 @@ it(`keeps dotted input and sentinel output intact on ${failure}`, async t => {
   if (failure === "unsupported") { assert.equal((await execute()).exitCode, 1); assert.ok(stderr.includes("Unsupported DOCX run underline")); }
   else await assert.rejects(execute, failure === "cancellation" ? {name: "AbortError"} : {message: failure === "input limit" ? "Input byte limit exceeded" : "Output byte limit exceeded"});
   if (failure === "cancellation") assert.ok(painted);
+  for (const storage of used) assert.ok(closed.has(storage), "temporary backing closes on failure");
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
   assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
@@ -135,11 +143,11 @@ it(`keeps dotted input and sentinel output intact on ${failure}`, async t => {
 
 for (const route of ["command", "sync"] as const)
 for (const kind of ["body", "footnote", "endnote"] as const)
-it(`keeps dotted ${kind} scripts independent of underline and color (${route})`, async () => {
+it(`keeps ${pattern} ${kind} scripts independent of underline and color (${route})`, async () => {
   const content = (underline: string) => ["baseline", "superscript", "subscript"].map(script =>
     run("HH HH", font("Arial", 12) + `<w:vertAlign w:val="${script}"/><w:u w:val="${underline}" w:color="FFFFFF"/>`)
     + run("plain", font("Arial", 12) + '<w:u w:val="none"/>')).join("");
-  const actual = await convert(fixture(kind, content("dotted")), route), single = await convert(fixture(kind, content("single")), route);
+  const actual = await convert(fixture(kind, content(pattern)), route), single = await convert(fixture(kind, content("single")), route);
   assert.deepEqual(layout(actual), layout(single));
   assert.equal(dots(actual).length, 3);
   assert.ok(dots(actual).every(path => path.strokeColor?.r === 1 && path.strokeColor.g === 1 && path.strokeColor.b === 1));
@@ -148,10 +156,10 @@ it(`keeps dotted ${kind} scripts independent of underline and color (${route})`,
 });
 
 for (const route of ["command", "sync"] as const)
-it(`scopes the dotted pattern independently of other decorations (${route})`, async () => {
+it(`scopes the ${pattern} pattern independently of other decorations (${route})`, async () => {
   const content = (underline: string) => ["single", "double", "words", "wave", underline, "none"].map(style =>
     run("HHHH", font("Arial", 12) + `<w:u w:val="${style}"/><w:strike/>`) + run("plain", font("Arial", 12))).join("");
-  const actual = await convert(fixture("body", content("dotted")), route), single = await convert(fixture("body", content("single")), route);
+  const actual = await convert(fixture("body", content(pattern)), route), single = await convert(fixture("body", content("single")), route);
   assert.deepEqual(layout(actual), layout(single));
   assert.equal(dots(actual).length, 1);
   const dotted = dots(actual)[0]!;
@@ -159,3 +167,5 @@ it(`scopes the dotted pattern independently of other decorations (${route})`, as
   assert.deepEqual(geometry(actual), geometry(single), "only the selected underline pattern changes");
   assert.ok(dotted.segments.every(segment => segment.kind === "move" || segment.kind === "line"));
 });
+
+}

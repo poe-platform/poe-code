@@ -164,6 +164,6 @@ it(`keeps dash, ${script}, scale and outline independent in ${kind}`, async () =
 });
 
 it("continues rejecting unsupported DOCX underline kinds", () => {
-  for (const value of ["dotDash", "thick", "longDash", "dashHeavy"])
+  for (const value of ["invalid", "thick", "longDash", "dashHeavy"])
     assert.equal(runSofficeCliSync(["--convert-to", "pdf", "/input.docx"], new Map([["/input.docx", fixture("body", run("HH", `<w:u w:val="${value}"/>`))]])).exitCode, 1);
 });

@@ -535,6 +535,35 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         index++; current = next;
       }
     }
+    let firstExceptionRow = true;
+    // Row exceptions seed each cell, after style borders and before direct tcBorders.
+    for await (const row of xml.elements(table.open + 1, table.end, ["tr"], true)) {
+      for await (const properties of xml.elements(row.open + 1, row.end, ["tblPrEx", "tc"], true)) {
+        if (await xml.name(properties.name) === "tc") break;
+        for await (const group of xml.elements(properties.open + 1, properties.end, ["tblBorders"], true)) {
+          tableBorders.rowExceptions ??= {left: tableBorders.left?.width ?? 0, right: tableBorders.right?.width ?? 0};
+          const position = await rowCellBorders.get(BigInt(row.first * 2));
+          const size = await rowCellBorders.get(BigInt(row.first * 2 + 1));
+          const edges: import("./odp-cell-borders.js").OdpCellBorders = size ? JSON.parse(new TextDecoder().decode(await storage.read(Number(position), Number(size)))) : {};
+          for (const side of ["top", "right", "bottom", "left"] as const) {
+            const logical = side === "left" ? "start" : side === "right" ? "end" : side;
+            for await (const edge of xml.elements(group.open + 1, group.end, [side, logical], true)) {
+              const style = await value(xml, edge, "val");
+              if (style !== "single" && style !== "dotted" && style !== "dashed" && style !== "double" && style !== "nil" && style !== "none") throw new Error("Unsupported DOCX cell border style");
+              edges[side] = docxTableBorder(style, await value(xml, edge, "sz"), await value(xml, edge, "color")) ?? null;
+              if (await xml.name(edge.name) === logical) break;
+            }
+          }
+          if (firstExceptionRow) for (const side of ["left", "right"] as const)
+            tableBorders.rowExceptions[side] = (edges[side] === undefined ? tableBorders[side] : edges[side])?.width ?? 0;
+          const paint = new TextEncoder().encode(JSON.stringify(edges));
+          await rowCellBorders.set(BigInt(row.first * 2), BigInt(await storage.append(paint)));
+          await rowCellBorders.set(BigInt(row.first * 2 + 1), BigInt(paint.length));
+        }
+      }
+      firstExceptionRow = false;
+    }
+
     if (top !== undefined || bottom !== undefined || margin !== undefined || right !== undefined) {
       const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
       view.setFloat64(0, top ?? 0); view.setFloat64(8, bottom ?? 0);
@@ -547,6 +576,11 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     await borders.set(BigInt(table.first * 2 + 1), BigInt(paint.length));
     // Only the first cell can override the table's left border for its origin.
     for await (const row of xml.elements(table.open + 1, table.end, ["tr"])) {
+      for await (const properties of xml.elements(row.open + 1, row.end, ["tblPrEx", "tc"], true)) {
+        if (await xml.name(properties.name) === "tc") break;
+        for await (const group of xml.elements(properties.open + 1, properties.end, ["tblBorders"], true))
+          border = await leftBorder(xml, group) ?? border;
+      }
       for await (const cell of xml.elements(row.open + 1, row.end, ["tc"])) {
         for await (const group of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
           if (await xml.name(group.name) !== "tcPr") break;

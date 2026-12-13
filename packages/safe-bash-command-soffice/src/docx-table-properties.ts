@@ -232,7 +232,17 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       const header = child(child(row, "trPr"), "tblHeader");
       const isHeader = !!header && [undefined, "1", "true", "on"].includes(attribute(header, "val"));
       const selected = index === 0 ? firstRow : index < rows.length - 1 && isHeader;
-      rowCellBorders.push(selected ? firstRowBorders : {});
+      const rowBorders: OdpCellBorders = {...(selected ? firstRowBorders : {})};
+      const exceptions = child(child(row, "tblPrEx"), "tblBorders");
+      if (exceptions) borders.rowExceptions = {left: 0, right: 0};
+      for (const side of ["top", "right", "bottom", "left"] as const) {
+        const edge = child(exceptions, side === "left" ? "start" : side === "right" ? "end" : side) ?? child(exceptions, side);
+        if (!edge) continue;
+        const style = attribute(edge, "val");
+        if (style !== "single" && style !== "dotted" && style !== "dashed" && style !== "double" && style !== "nil" && style !== "none") throw new Error("Unsupported DOCX cell border style");
+        rowBorders[side] = docxTableBorder(style, attribute(edge, "sz"), attribute(edge, "color")) ?? null;
+      }
+      rowCellBorders.push(rowBorders);
       const band = docxHorizontalBand(mask, index, index === rows.length - 1, isHeader);
       const rowShading = index > 0 && index === rows.length - 1 && lastRow && lastRowShading ? lastRowShading : selected ? firstRowShading : undefined;
       const cells = row.children.filter(child => child.localName === "tc");
@@ -276,8 +286,12 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
           ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "cell") : fill;
       });
     });
+    if (borders.rowExceptions) for (const side of ["left", "right"] as const)
+      borders.rowExceptions[side] = (rowCellBorders[0]?.[side] === undefined ? borders[side] : rowCellBorders[0]?.[side])?.width ?? 0;
     const cell = child(child(table, "tr"), "tc");
     const cellBorders = child(child(cell, "tcPr"), "tcBorders");
+    const exceptions = child(child(child(table, "tr"), "tblPrEx"), "tblBorders");
+    border = child(exceptions, "start") ?? child(exceptions, "left") ?? border;
     border = child(cellBorders, "start") ?? child(cellBorders, "left") ?? border;
     // Writer defaults the table border distance to 0.19 cm when no margin is authored.
     const halfBorder = border ? (docxTableBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"))?.width ?? 0) / 2 : 0;

@@ -663,7 +663,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             return result;
           };
           const cellBorders = await bordersForRow(row), above = first ? undefined : await bordersForRow(row - 1);
-          for (const line of docxTableBorderLines(table.borders, tableLeft, top, tableWidth, height, table.columns, first, last, table.columnWidths, borderOrigins, cellBorders, above, table.bidiVisual)) {
+          for (const line of docxTableBorderLines(table.borders, tableLeft, top, tableWidth, height, table.columns, first, last, table.columnWidths, borderOrigins, cellBorders, above, table.bidiVisual, table.borders.rowExceptions && !last ? await bordersForRow(row + 1) : undefined)) {
             signal.throwIfAborted();
             await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n0 J\n[${line.dashArray.join(" ")}] ${line.dashPhase} d\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
           }

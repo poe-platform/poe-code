@@ -1,7 +1,8 @@
 import type { OdpCellBorders } from "./odp-cell-borders.js";
 
 export const docxTableEdges = ["top", "left", "bottom", "right", "insideH", "insideV"] as const;
-export type DocxTableBorders = Partial<Record<typeof docxTableEdges[number], ReturnType<typeof docxTableBorder>>>;
+// Row exceptions retain the initial outer widths used by Writer's interior joins.
+export type DocxTableBorders = Partial<Record<typeof docxTableEdges[number], ReturnType<typeof docxTableBorder>>> & {rowExceptions?: {left: number; right: number}};
 
 export function docxTableBorder(style: string | undefined, size: string | undefined, color: string | undefined): {style: "single" | "dotted" | "dashed" | "dotDotDash" | "dotDash" | "dashSmallGap" | "double"; width: number; color: string} | undefined {
   if (style === "nil" || style === "none") return undefined;
@@ -35,11 +36,12 @@ export function resolveDocxTableBorder(fallback: DocxTableBorders["top"], a: Odp
 }
 
 /** Draw shared horizontal borders after the lower row fill, once per boundary. */
-export function* docxTableBorderLines(borders: DocxTableBorders, left: number, top: number, width: number, height: number, columns: number, first: boolean, last: boolean, columnWidths?: readonly number[], origins: number[] = [], cells?: readonly OdpCellBorders[], above?: readonly OdpCellBorders[], bidiVisual = false) {
+export function* docxTableBorderLines(borders: DocxTableBorders, left: number, top: number, width: number, height: number, columns: number, first: boolean, last: boolean, columnWidths?: readonly number[], origins: number[] = [], cells?: readonly OdpCellBorders[], above?: readonly OdpCellBorders[], bidiVisual = false, below?: readonly OdpCellBorders[]) {
   if (bidiVisual) {
     columnWidths = columnWidths?.slice().reverse();
     cells = cells?.slice().reverse();
     above = above?.slice().reverse();
+    below = below?.slice().reverse();
   }
   if (first) origins.length = 0;
   const bottom = top - height;
@@ -56,7 +58,7 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
   for (let column = 0; column < columns; column++) xs.push(xs[column]! + (columnWidths?.[column] ?? width / columns));
   const sides = Array.from({length: columns + 1}, (_, column) => resolveDocxTableBorder(borders[column === 0 ? "left" : column === columns ? "right" : "insideV"], cells?.[column]?.left, cells?.[column - 1]?.right, column > 0 && column < columns));
   const upper = Array.from({length: columns}, (_, column) => resolveDocxTableBorder(borders[first ? "top" : "insideH"], cells?.[column]?.top, first ? undefined : above?.[column]?.bottom, !first));
-  const lower = Array.from({length: columns}, (_, column) => resolveDocxTableBorder(borders[last ? "bottom" : "insideH"], cells?.[column]?.bottom));
+  const lower = Array.from({length: columns}, (_, column) => resolveDocxTableBorder(borders[last ? "bottom" : "insideH"], cells?.[column]?.bottom, borders.rowExceptions && !last ? below?.[column]?.top : undefined, !!borders.rowExceptions && !last));
   for (const bottomEdge of last ? [false, true] : [false]) {
     const edge = bottomEdge ? "bottom" : first ? "top" : "insideH";
     const resolved = bottomEdge ? lower : upper;
@@ -68,8 +70,17 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
       const y = bottomEdge ? bottom : top;
       if (border.style !== "double") {
         const ordinate = y - border.width / 2;
-        const direction = overrides || edge !== "insideH" ? 1 : -1;
-        yield line(edge, xs[column]! - direction * (sides[column]?.width ?? 0) / 2, ordinate, xs[end]! + direction * (sides[end]?.width ?? 0) / 2, ordinate, 0, border)!;
+        const joint = (column: number) => {
+          if (!borders.rowExceptions || edge !== "insideH") return (sides[column]?.width ?? 0) / 2 * (overrides || edge !== "insideH" ? 1 : -1);
+          // Interior horizontal strokes meet the narrower adjoining vertical edge,
+          // measured from the table's initial outer border allocation.
+          const previous = resolveDocxTableBorder(borders[column === 0 ? "left" : column === columns ? "right" : "insideV"], above?.[column]?.left, above?.[column - 1]?.right, column > 0 && column < columns);
+          const widths = [previous?.width, sides[column]?.width].filter((width): width is number => !!width);
+          const half = widths.length ? Math.min(...widths) / 2 : 0;
+          if (column === 0 || column === columns) return -Math.abs(borders.rowExceptions[column === 0 ? "left" : "right"] - half);
+          return half;
+        };
+        yield line(edge, xs[column]! - joint(column), ordinate, xs[end]! + joint(end), ordinate, 0, border)!;
       } else {
         const component = border.width / 3;
         const inset = (side: OdpCellBorders["left"], outside: boolean) => side?.style === "double"
@@ -116,8 +127,8 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
     }
     // Pass null explicitly so a cleared edge cannot regain its table default.
     const outer = column === 0 || column === columns;
-    const start = top - (outer || !overrides && !first ? 0 : Math.max(upper[column - 1]?.width ?? 0, upper[column]?.width ?? 0));
-    const end = bottom - (outer && last ? Math.max(lower[column - 1]?.width ?? 0, lower[column]?.width ?? 0) : 0);
+    const start = top - (outer || (!overrides || borders.rowExceptions) && !first ? 0 : Math.max(upper[column - 1]?.width ?? 0, upper[column]?.width ?? 0));
+    const end = bottom - ((outer && last || borders.rowExceptions && !last) ? Math.max(lower[column - 1]?.width ?? 0, lower[column]?.width ?? 0) : 0);
     // Each vertical stroke starts after its first junction trim. Row splits
     // keep that origin so later segments continue the same dash pattern.
     if (!border) delete origins[column];

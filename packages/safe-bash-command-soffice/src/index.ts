@@ -2391,7 +2391,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (block.htmlBorder) {
           for (const line of htmlTableBorderLines(block.htmlBorder, tableLeft, rowTop, tableWidth, height, colCount, first, last, columnWidths)) page.drawLine(line);
         } else if (block.borders) {
-          for (const line of docxTableBorderLines(block.borders, tableLeft, rowTop, tableWidth, height, colCount, first, last, columnWidths, borderOrigins, block.cellBorders?.[rIdx], first ? undefined : block.cellBorders?.[rIdx - 1], block.bidiVisual)) {
+          for (const line of docxTableBorderLines(block.borders, tableLeft, rowTop, tableWidth, height, colCount, first, last, columnWidths, borderOrigins, block.cellBorders?.[rIdx], first ? undefined : block.cellBorders?.[rIdx - 1], block.bidiVisual, last ? undefined : block.cellBorders?.[rIdx + 1])) {
             const content = page.getContentAst();
             content.push({kind: "graphics-group", ops: [
               {kind: "state-op", operator: "RG", operands: [line.stroke.r, line.stroke.g, line.stroke.b].map(value => cosNumber(value))},

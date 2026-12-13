@@ -282,14 +282,20 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           const margins = await table.vertical?.(row, column);
           const padding = margins ? `fo:padding-top="${margins.paddingTop ?? margins.top}pt" fo:padding-right="${margins.right ?? 0}pt" fo:padding-bottom="${margins.bottom}pt" fo:padding-left="${margins.left ?? 0}pt"` : 'fo:padding="0pt"';
           const fill = await table.fill?.(row, column), name = await style("table-cell", `<style:table-cell-properties ${padding}${borders}${fill ? ` fo:background-color="#${fill}"` : ""}/>`);
-          await append(body, `<table:table-cell table:style-name="${name}" office:value-type="string"${colSpan > 1 ? ` table:number-columns-spanned="${colSpan}"` : ""}><text:p>`);
+          await append(body, `<table:table-cell table:style-name="${name}" office:value-type="string"${colSpan > 1 ? ` table:number-columns-spanned="${colSpan}"` : ""}>`);
           let firstParagraph = true;
           for await (const paragraph of table.sourceParagraphs!(row, column)) {
-            if (!firstParagraph) await append(body, "</text:p><text:p>");
+            if (!firstParagraph) await append(body, "</text:p>");
+            const alignment = paragraph.alignment === "both" ? "justify" : paragraph.alignment === "right" ? "end" : paragraph.alignment === "left" ? "start" : paragraph.alignment;
+            const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${alignment}"/>`);
+            await append(body, `<text:p text:style-name="${name}">`);
             firstParagraph = false;
             await styledText(body, paragraph.text, paragraph.styles);
           }
-          if (firstParagraph) await styledText(body, table.streamCell(row, column), table.styles!(row, column));
+          if (firstParagraph) {
+            await append(body, "<text:p>");
+            await styledText(body, table.streamCell(row, column), table.styles!(row, column));
+          }
           if (table.images) for await (const image of table.images(row, column)) await picture(body, image);
           await append(body, "</text:p></table:table-cell>");
           for (let covered = 1; covered < colSpan; covered++) await append(body, "<table:covered-table-cell/>");

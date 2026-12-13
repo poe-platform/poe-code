@@ -336,3 +336,49 @@ for (const [mode, name, alignment] of [
     assert.equal(attr(properties, "font-size"), "12pt");
   }
 });
+
+// Recorded LibreOffice WASM 2.7.2 exports fo:text-align="center"/"end"
+// for these supplied cell fixtures while keeping the table left aligned.
+for (const [mode, name, alignment] of [
+  ["async", "cell-center", "center"], ["async", "cell-right", "end"],
+  ["file", "cell-right", "end"], ["command", "cell-center", "center"]
+] as const) it(`preserves table-cell paragraph ${alignment} alignment in ODT (${mode})`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-cell-alignment/${name}.docx`, import.meta.url)));
+  const result = await convert(mode, input);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {content} = inspect(result.output);
+  const cells = content.filter(node => node.localName === "table-cell");
+  assert.equal(cells.length, 8);
+  for (const [index, cell] of cells.entries()) {
+    assert.deepEqual(cell.children.map(node => node.localName), ["p"]);
+    const paragraph = cell.children[0]!;
+    assert.equal(paragraphText(paragraph), `R${Math.floor(index / 2) + 1}C${index % 2 + 1}`);
+    const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(paragraph, "style-name"));
+    assert.ok(style, "cell paragraph has its own style");
+    assert.equal(attr(style.children.find(node => node.localName === "paragraph-properties")!, "text-align"), alignment);
+  }
+  assert.ok(content.some(node => node.localName === "table-properties" && attr(node, "align") === "left" && attr(node, "width") === "240pt"));
+  assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["120pt", "120pt"]);
+  for (const properties of content.filter(node => node.localName === "table-cell-properties")) {
+    for (const side of ["top", "right", "bottom", "left"]) assert.equal(attr(properties, `padding-${side}`), "0pt");
+  }
+  for (const properties of content.filter(node => node.localName === "text-properties")) {
+    assert.equal(attr(properties, "font-family"), "Times New Roman");
+    assert.equal(attr(properties, "font-size"), "12pt");
+  }
+});
+
+it("keeps independent cell paragraph alignment, including empty paragraphs and the left baseline", async () => {
+  const alignments = ["center", "right", "both", "left", undefined] as const;
+  const input = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc>${alignments.map((alignment, index) => `<w:p>${alignment ? `<w:pPr><w:jc w:val="${alignment}"/></w:pPr>` : ""}${index === 1 ? "" : `<w:r><w:t>Paragraph ${index}</w:t></w:r>`}</w:p>`).join("")}</w:tc></w:tr></w:tbl></w:body></w:document>`)});
+  const result = await convert("async", input);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {content} = inspect(result.output);
+  const paragraphs = content.find(node => node.localName === "table-cell")!.children;
+  assert.deepEqual(paragraphs.map(paragraphText), ["Paragraph 0", "", "Paragraph 2", "Paragraph 3", "Paragraph 4"]);
+  assert.deepEqual(paragraphs.map(paragraph => {
+    const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(paragraph, "style-name"));
+    assert.ok(style, "cell paragraph has its own style");
+    return attr(style.children.find(node => node.localName === "paragraph-properties")!, "text-align");
+  }), ["center", "end", "justify", "start", "start"]);
+});

@@ -13,7 +13,7 @@ async function captureRun(
   stopAt: number | string,
   snapshot?: SafeJSSnapshot,
   bindings: RunOptions["bindings"] = {},
-  options: Pick<RunOptions, "sink" | "modules" | "entryPointArgs" | "importMeta" | "signal"> = {}
+  options: Pick<RunOptions, "sink" | "modules" | "entryPointArgs" | "importMeta" | "signal" | "randomSeed"> = {}
 ) {
   const clock = vi.spyOn(Date, "now").mockReturnValue(0);
   let release!: () => void;
@@ -1000,29 +1000,23 @@ describe("checkpoint interaction stress", () => {
     expect(fast).toHaveBeenCalledTimes(1);
   });
 
+  // Native promise and random ordering recorded with Node.js 26.15.0, seed 123.
   it.each([
-    ["host race", "result = await Promise.race([slow(), fast()]);"],
-    ["pure promise race", "result = await Promise.race([slow(), Promise.resolve('pure')]);"],
-    ["first fulfillment", "result = await Promise.any([slow(), fast()]);"],
-    ["settled aggregation", "result = await Promise.allSettled([slow(), fast()]);"],
+    ["host race", "result = await Promise.race([slow(), fast()]);", "fast"],
+    ["pure promise race", "result = await Promise.race([slow(), Promise.resolve('pure')]);", "pure"],
+    ["first fulfillment", "result = await Promise.any([slow(), fast()]);", "fast"],
+    ["settled aggregation", "result = await Promise.allSettled([slow(), fast()]);",
+      [{ status: "fulfilled", value: "slow" }, { status: "fulfilled", value: "fast" }]],
     [
       "random draws in reactions",
-      "result = []; await Promise.all([slow().then(value => result.push([value, Math.random()])), fast().then(value => result.push([value, Math.random()]))]);"
+      "result = []; await Promise.all([slow().then(value => result.push([value, Math.random()])), fast().then(value => result.push([value, Math.random()]))]);",
+      [["fast", 0.2837369213812053], ["slow", 0.4351300236303359]]
     ]
-  ])("matches native JavaScript and replay for %s", async (_name, body) => {
+  ] as const)("matches native JavaScript and replay for %s", async (_name, body, expected) => {
     const source = `let result; { ${body} } await wait('after'); return result;`;
     const slow = async () => new Promise<string>((resolve) => setImmediate(() => resolve("slow")));
     const fast = async () => "fast";
-    const first = await captureRun(source, "after", undefined, { slow, fast });
-    const nativeMath = Object.create(Math);
-    nativeMath.random = createSeededRandom(first.saved.random!.seed).next;
-    const NativeAsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-    const expected = await new NativeAsyncFunction("slow", "fast", "wait", "Math", source)(
-      slow,
-      fast,
-      async () => undefined,
-      nativeMath
-    );
+    const first = await captureRun(source, "after", undefined, { slow, fast }, { randomSeed: 123 });
     expect(first.finished).toMatchObject({ ok: true, returnValue: expected });
     const resumed = await run(source, {
       snapshot: restore(first.saved, { source }),
@@ -1031,21 +1025,48 @@ describe("checkpoint interaction stress", () => {
     expect(resumed).toMatchObject({ ok: true, returnValue: expected });
   });
 
+  const randomReactionRounds = [
+    [ [ 'fast-0', 0.2837369213812053 ], [ 'slow-0', 0.4351300236303359 ] ],
+    [ [ 'fast-1', 0.03865125775337219 ], [ 'slow-1', 0.22087990469299257 ] ],
+    [ [ 'fast-2', 0.3594270762987435 ], [ 'slow-2', 0.5902441388461739 ] ],
+    [ [ 'fast-3', 0.361280900426209 ], [ 'slow-3', 0.3268499083351344 ] ],
+    [ [ 'fast-4', 0.07973951241001487 ], [ 'slow-4', 0.6479622528422624 ] ],
+    [ [ 'fast-5', 0.6049802396446466 ], [ 'slow-5', 0.9694624783005565 ] ],
+    [ [ 'fast-6', 0.7677612067200243 ], [ 'slow-6', 0.9586836213711649 ] ],
+    [ [ 'fast-7', 0.0909308111295104 ], [ 'slow-7', 0.8444633211474866 ] ],
+    [ [ 'fast-8', 0.5457009929232299 ], [ 'slow-8', 0.18131351214833558 ] ],
+    [ [ 'fast-9', 0.10987668111920357 ], [ 'slow-9', 0.7187079151626676 ] ],
+    [ [ 'fast-10', 0.5285541121847928 ], [ 'slow-10', 0.7696523650083691 ] ],
+    [ [ 'fast-11', 0.8389335284009576 ], [ 'slow-11', 0.06742957676760852 ] ],
+    [ [ 'fast-12', 0.4523370764218271 ], [ 'slow-12', 0.6081990145612508 ] ],
+    [ [ 'fast-13', 0.700780538842082 ], [ 'slow-13', 0.9624840894248337 ] ],
+    [ [ 'fast-14', 0.06501784408465028 ], [ 'slow-14', 0.0629929753486067 ] ],
+    [ [ 'fast-15', 0.6183601124212146 ], [ 'slow-15', 0.10219589504413307 ] ],
+    [ [ 'fast-16', 0.8582663084380329 ], [ 'slow-16', 0.9631207894999534 ] ],
+    [ [ 'fast-17', 0.8682103827595711 ], [ 'slow-17', 0.12343084788881242 ] ],
+    [ [ 'fast-18', 0.9681500983424485 ], [ 'slow-18', 0.2785114368889481 ] ],
+    [ [ 'fast-19', 0.48555554915219545 ], [ 'slow-19', 0.586520530981943 ] ],
+    [ [ 'fast-20', 0.32290069153532386 ], [ 'slow-20', 0.5096458077896386 ] ],
+    [ [ 'fast-21', 0.4242790210992098 ], [ 'slow-21', 0.27366313501261175 ] ],
+    [ [ 'fast-22', 0.3658748404122889 ], [ 'slow-22', 0.05480523803271353 ] ],
+    [ [ 'fast-23', 0.9249043753370643 ], [ 'slow-23', 0.6914258997421712 ] ],
+    [ [ 'fast-24', 0.9318363103084266 ], [ 'slow-24', 0.07048410666175187 ] ],
+    [ [ 'fast-25', 0.7937091253697872 ], [ 'slow-25', 0.9179741179104894 ] ],
+    [ [ 'fast-26', 0.10468293027952313 ], [ 'slow-26', 0.5905914960894734 ] ],
+    [ [ 'fast-27', 0.5460963035002351 ], [ 'slow-27', 0.18565170164220035 ] ],
+    [ [ 'fast-28', 0.1347439563833177 ], [ 'slow-28', 0.9200669147539884 ] ],
+    [ [ 'fast-29', 0.6173488553613424 ], [ 'slow-29', 0.8395383113529533 ] ],
+    [ [ 'fast-30', 0.7437727474607527 ], [ 'slow-30', 0.5685350822750479 ] ],
+    [ [ 'fast-31', 0.09389184694737196 ], [ 'slow-31', 0.5626080471556634 ] ]
+  ];
+
   it.each([1, 8, 32])("matches native random reaction ordering across %i rounds", async (width) => {
     const source = `const rounds = []; for (let round = 0; round < ${width}; round += 1) { const values = []; await Promise.all([slow(round).then(value => values.push([value, Math.random()])), fast(round).then(value => values.push([value, Math.random()]))]); rounds.push(values); } await wait('after'); return rounds;`;
     const slow = async (round: number) =>
       new Promise<string>((resolve) => setImmediate(() => resolve(`slow-${round}`)));
     const fast = async (round: number) => `fast-${round}`;
-    const first = await captureRun(source, "after", undefined, { slow, fast });
-    const nativeMath = Object.create(Math);
-    nativeMath.random = createSeededRandom(first.saved.random!.seed).next;
-    const NativeAsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-    const expected = await new NativeAsyncFunction("slow", "fast", "wait", "Math", source)(
-      slow,
-      fast,
-      async () => undefined,
-      nativeMath
-    );
+    const first = await captureRun(source, "after", undefined, { slow, fast }, { randomSeed: 123 });
+    const expected = randomReactionRounds.slice(0, width);
     expect(first.finished).toMatchObject({ ok: true, returnValue: expected });
     const resumed = await run(source, {
       snapshot: restore(first.saved, { source }),

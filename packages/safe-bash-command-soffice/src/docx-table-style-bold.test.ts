@@ -131,7 +131,7 @@ for (const [label, options, selected] of [
   ["corner requires both edges", {base: regionBold("seCell"), look: 'w:val="0640"'}, []],
   ["corner before row and column", {base: regionBold("lastRow") + regionBold("lastCol") + regionBold("seCell", "0"), look: 'w:val="0740"'}, [1,3,4]],
   ["row before column", {base: regionBold("lastRow", "0") + regionBold("lastCol"), look: 'w:val="0740"'}, [1,3]],
-  ["horizontal before vertical band", {base: regionBold("band1Vert") + regionBold("band1Horz", "0"), look: 'w:val="0000"'}, [2]],
+  ["vertical before horizontal band", {base: regionBold("band1Vert") + regionBold("band1Horz", "0"), look: 'w:val="0000"'}, [0,2,4]],
   ["regional direct reset", {base: regionBold("lastCol"), look: 'w:val="0700"', run: '<w:b w:val="0"/>'}, []],
   ["regional paragraph reset", {base: regionBold("lastCol"), look: 'w:val="0700"', paragraph: '<w:pStyle w:val="P"/>', definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:b w:val="0"/></w:rPr></w:style>'}, []],
   ["regional character reset", {base: regionBold("lastCol"), look: 'w:val="0700"', run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:b w:val="0"/></w:rPr></w:style>'}, []],

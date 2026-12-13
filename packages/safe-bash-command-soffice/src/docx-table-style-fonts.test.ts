@@ -155,7 +155,7 @@ for (const [label, options, selected] of [
   ["corner requires both edges", {base: regionFont("seCell"), look: 'w:val="0640"'}, []],
   ["corner before row and column", {base: regionFont("lastRow") + regionFont("lastCol") + regionFont("seCell", "Arial"), look: 'w:val="0740"'}, [1,3,4]],
   ["row before column", {base: regionFont("lastRow", "Arial") + regionFont("lastCol"), look: 'w:val="0740"'}, [1,3]],
-  ["horizontal before vertical band", {base: regionFont("band1Vert") + regionFont("band1Horz", "Arial"), look: 'w:val="0000"'}, [2]],
+  ["vertical before horizontal band", {base: regionFont("band1Vert") + regionFont("band1Horz", "Arial"), look: 'w:val="0000"'}, [0,2,4]],
   ["regional direct reset", {base: regionFont("lastCol"), look: 'w:val="0700"', run: font("Arial")}, []],
   ["regional paragraph reset", {base: regionFont("lastCol"), look: 'w:val="0700"', paragraph: '<w:pStyle w:val="P"/>', definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style>'}, []],
   ["regional character reset", {base: regionFont("lastCol"), look: 'w:val="0700"', run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style>'}, []],

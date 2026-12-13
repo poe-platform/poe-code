@@ -1,6 +1,6 @@
 import { docxHorizontalBand, docxVerticalBand } from "./docx-table-bands.js";
 
-export const docxTableParagraphRegions: readonly string[] = ["wholeTable", "band1Vert", "band2Vert", "band1Horz", "band2Horz", "firstCol", "lastCol", "firstRow", "lastRow", "nwCell", "neCell", "swCell", "seCell"];
+export const docxTableParagraphRegions: readonly string[] = ["wholeTable", "band1Horz", "band2Horz", "band1Vert", "band2Vert", "firstCol", "lastCol", "firstRow", "lastRow", "nwCell", "neCell", "swCell", "seCell"];
 
 /** Select cell paragraph formatting in table-style precedence order. */
 export function docxTableParagraphProperty<T>(values: readonly (T | undefined)[], look: number, row: number, lastRow: boolean, header: boolean, column: number, lastColumn: boolean): T | undefined {
@@ -12,5 +12,5 @@ export function docxTableParagraphProperty<T>(values: readonly (T | undefined)[]
     ?? (first && right ? values[10] : undefined) ?? (first && left ? values[9] : undefined)
     ?? (last ? values[8] : undefined) ?? (first ? values[7] : undefined)
     ?? (right ? values[6] : undefined) ?? (left ? values[5] : undefined)
-    ?? (horizontal >= 0 ? values[3 + horizontal] : undefined) ?? (vertical >= 0 ? values[1 + vertical] : undefined) ?? values[0];
+    ?? (vertical >= 0 ? values[3 + vertical] : undefined) ?? (horizontal >= 0 ? values[1 + horizontal] : undefined) ?? values[0];
 }

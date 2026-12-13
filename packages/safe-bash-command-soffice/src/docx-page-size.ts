@@ -58,7 +58,8 @@ export function docxLineNumbering(attributes: Readonly<Record<string, string | u
   if (!authoredStart || [...authoredStart].some(character => character < "0" || character > "9") || !Number.isSafeInteger(start) || start < 0) return undefined;
   const countBy = attributes.countBy?.trim(), interval = Number(countBy);
   if (!countBy || [...countBy].some(character => character < "0" || character > "9") || !Number.isSafeInteger(interval) || interval <= 0) return undefined;
-  const distance = attributes.distance?.trim();
+  // Writer imports an omitted distance as 0.5cm, rounded to 283 twips.
+  const distance = attributes.distance?.trim() ?? "283";
   if (!distance || [...distance].some(character => character < "0" || character > "9")) return undefined;
   const twips = Number(distance);
   return Number.isSafeInteger(twips) && twips <= 288000 ? {distance: twips / 20, interval, start, restart} : undefined;

@@ -5,11 +5,12 @@ import { PdfDocument, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { docxLineNumbering } from "./docx-page-size.js";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const fixtures = new URL("./fixtures/docx-line-numbers/", import.meta.url);
 type Glyph = [string, number, number, string, number, number[]];
-const reference: {cases: {input: string; pages: {wasmBody: Glyph[]; numbers: Glyph[]}[]}[]} = JSON.parse(readFileSync(new URL("reference.json", fixtures), "utf8"));
+const reference: {cases: {input: string; distance?: number; pages: {wasmBody: Glyph[]; numbers: Glyph[]}[]}[]} = JSON.parse(readFileSync(new URL("reference.json", fixtures), "utf8"));
 const geometry = (glyph: PdfPlacedGlyph) => [glyph.unicode, glyph.matrix, glyph.bbox, glyph.advanceWidth, glyph.fontName, glyph.fontSize, glyph.color];
 type Route = "command" | "file" | "async" | "sync";
 async function convert(input: Uint8Array, route: Route) {
@@ -60,7 +61,7 @@ it(`preserves body geometry and matches recorded WASM line numbers (${route}, ${
     checkGlyphs(numbers, expected.numbers, page.height, 0.11);
     assert.deepEqual(body.map(geometry), plain.getPage(index).evaluateDisplayList().glyphs.filter(glyph => glyph.unicode.trim()).map(geometry), "numbering preserves exact body geometry");
     checkGlyphs(body, expected.wasmBody, page.height, 0.11);
-    for (const number of numbers.filter((glyph, index) => numbers[index + 1]?.baselineY !== glyph.baselineY)) assert.ok(Math.abs(90 - number.matrix[4] - number.advanceWidth - 9) < 0.05);
+    for (const number of numbers.filter((glyph, index) => numbers[index + 1]?.baselineY !== glyph.baselineY)) assert.ok(Math.abs(90 - number.matrix[4] - number.advanceWidth - (fixture.distance ?? 9)) < 0.05);
   }
 });
 
@@ -95,7 +96,7 @@ it(`right-aligns labels across natural overflow (${route}, ${count} lines, inter
   }
   assert.equal(total, count);
 });
-for (const route of ["file", "async"] as const) for (const input of ["line-number-options-next-count2-start0-newPage.docx", "line-number-options-next-count1-start9-continuous.docx"]) it(`paints authored line numbers through ${route}: ${input}`, async () => {
+for (const route of ["file", "async"] as const) for (const input of ["line-number-options-next-count2-start0-newPage.docx", "line-number-options-next-count1-start9-continuous.docx", "line-number-returned-twelve-distanceNone.docx"]) it(`paints authored line numbers through ${route}: ${input}`, async () => {
   const pdf = await convert(readFileSync(new URL(input, fixtures)), route);
   const expected = reference.cases.find(fixture => fixture.input === input)!;
   assert.equal(pdf.pageCount, expected.pages.length);
@@ -104,7 +105,7 @@ for (const route of ["file", "async"] as const) for (const input of ["line-numbe
 
 for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
 it(`retains bounded I/O and atomic line-number publication (${route}, ${failure})`, async () => {
-  const source = readFileSync(new URL("line-number-options-next-count1-start9-continuous.docx", fixtures));
+  const source = readFileSync(new URL("line-number-returned-twelve-distanceNone.docx", fixtures));
   // Spill enough pages to reach the injected eighth-write failure; reject small inputs before spilling.
   const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(failure === "input limit" ? 0 : defaultStorageCacheBytes + 256 * 1024)});
   const fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
@@ -146,10 +147,19 @@ it(`retains bounded I/O and atomic line-number publication (${route}, ${failure}
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/output/input.pdf"), saved);
     else {
       const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf")), page = pdf.getPage(0);
-      checkGlyphs(page.evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-options-next-count1-start9-continuous.docx")!.pages[0]!.numbers, page.height, 0.11);
+      checkGlyphs(page.evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-returned-twelve-distanceNone.docx")!.pages[0]!.numbers, page.height, 0.11);
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "output"]);
     assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => new TextDecoder().decode(entry.name)), ["input.pdf"]);
   } finally { await fs.destroy(); }
+});
+
+it("defaults only absent line-number distances and preserves invalid-value handling", () => {
+  const attributes = {countBy: "1", start: "0", restart: "newPage"};
+  assert.deepEqual(docxLineNumbering(attributes), {distance: 14.15, interval: 1, start: 0, restart: "newPage"});
+  for (const distance of ["", " ", "-1", "1.5", "1e2", "invalid", "288001", "9007199254740992"])
+    assert.equal(docxLineNumbering({...attributes, distance}), undefined, JSON.stringify(distance));
+  assert.equal(docxLineNumbering({...attributes, distance: " 0 "})?.distance, 0);
+  assert.equal(docxLineNumbering({...attributes, distance: "288000"})?.distance, 14400);
 });

@@ -634,6 +634,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       let styles: NonNullable<DocBlock["styles"]> = marker ? [{start: 0, end: text.length, ...styleFonts(element, element), fontFamily: fonts?.numbering(element, list!.definition)}] : [];
       if (pdf && marker) {
         styles[0]!.autoKerning = labelCase!.autoKerning;
+        styles[0]!.outline = labelCase!.outline;
         styles[0]!.italic = labelCase!.italic;
         styles[0]!.verticalAlign = labelCase!.verticalAlign;
         styles[0]!.strike = labelCase!.strike;

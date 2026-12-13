@@ -16,25 +16,20 @@ function entry(value: Value, row: number, column: number, host: FunctionHost): C
   return value.kind === "range" ? host.read(value.sheets[0]!, value.firstRow + row, value.firstColumn + column)
     : value.kind === "matrix" ? value.rows[row]?.[column] ?? error("#N/A") : host.scalar(value);
 }
-function lookupData(value: Value, vertical: boolean, seek: CellValue, host: FunctionHost) {
-  if (value.kind === "range" && value.sheets.length !== 1) return undefined;
+function find(value: Value, seek: CellValue, vertical: boolean, mode: number, searchMode: number, host: FunctionHost, legacy = false): number {
+  if (value.kind === "range" && value.sheets.length !== 1) return -2;
   const { height, width } = dimensions(value), length = vertical ? height : width;
   if (length > host.context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert lookup limit exceeded");
-  const values: { value: CellValue; index: number }[] = [];
-  for (let index = 0; index < length; index++) {
-    const item = entry(value, vertical ? index : 0, vertical ? 0 : index, host);
-    if (item.kind === seek.kind) values.push({ value: item, index });
-  }
-  return values;
-}
-function find(value: Value, seek: CellValue, vertical: boolean, mode: number, searchMode: number, host: FunctionHost, legacy = false): number {
-  const data = lookupData(value, vertical, seek, host);
-  if (!data) return -2;
-  if (seek.kind !== "number" && seek.kind !== "string" && seek.kind !== "boolean") return -1;
+  if (!validSeek(seek) && seek.kind !== "blank") return -1;
   if (!legacy && mode === 3 && (searchMode === 2 || searchMode === -2)) return -2;
   if (!legacy && mode === 3 && seek.kind !== "string") return -1;
   const regex = !legacy && mode === 3 && seek.kind === "string" ? regexSearch(seek.value, host) : undefined;
   if (searchMode === 2 || searchMode === -2 || legacy && mode !== 0) {
+    const data: { value: CellValue; index: number }[] = [];
+    for (let index = 0; index < length; index++) {
+      const item = entry(value, vertical ? index : 0, vertical ? 0 : index, host);
+      if (item.kind === seek.kind) data.push({ value: item, index });
+    }
     let low = 0, high = data.length - 1, last = -1;
     const direction = legacy ? mode < 0 ? -1 : 1 : searchMode === -2 ? -1 : 1;
     while (low <= high) {
@@ -54,18 +49,19 @@ function find(value: Value, seek: CellValue, vertical: boolean, mode: number, se
     const selected = mode === -direction ? high : mode === direction ? low : -1;
     return selected < 0 || selected >= data.length ? -1 : data[selected]!.index;
   }
-  const ordered = searchMode === -1 ? [...data].reverse() : data;
-  for (const item of ordered) {
+  let best: { value: CellValue; index: number } | undefined;
+  for (let offset = 0; offset < length; offset++) {
+    const index = searchMode === -1 ? length - offset - 1 : offset;
+    const item = entry(value, vertical ? index : 0, vertical ? 0 : index, host);
+    // Lookup equality preserves types, including genuinely empty keys.
+    if (item.kind !== seek.kind) continue;
     host.tick();
-    if (regex ? item.value.kind === "string" && regex(item.value.value)
-      : mode === 2 && seek.kind === "string" ? item.value.kind === "string" && wildcard(seek.value, item.value.value, host)
-      : comparison(seek, item.value) === 0) return item.index;
-  }
-  if (mode !== -1 && mode !== 1) return -1;
-  let best: typeof data[number] | undefined;
-  for (const item of ordered) {
-    host.tick(); const order = comparison(seek, item.value);
-    if ((mode === -1 ? order > 0 : order < 0) && (!best || (mode === -1 ? comparison(item.value, best.value) > 0 : comparison(item.value, best.value) < 0))) best = item;
+    if (regex ? item.kind === "string" && regex(item.value)
+      : mode === 2 && seek.kind === "string" ? item.kind === "string" && wildcard(seek.value, item.value, host)
+      : comparison(seek, item) === 0) return index;
+    if (mode !== -1 && mode !== 1) continue;
+    const order = comparison(seek, item);
+    if ((mode === -1 ? order > 0 : order < 0) && (!best || (mode === -1 ? comparison(item, best.value) > 0 : comparison(item, best.value) < 0))) best = { value: item, index };
   }
   return best?.index ?? -1;
 }
@@ -286,13 +282,16 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
     const searchMode = Math.trunc(numberArg(args, lookup ? 5 : 3, host, 1));
     if (lookup && mode === 2 && (searchMode === 2 || searchMode === -2)) return error("#VALUE!");
     if (seek.kind === "error") return seek;
-    if (!validSeek(seek)) return lookup ? args[3] ?? error("#N/A") : error("#N/A");
+    if (!validSeek(seek) && !(lookup && seek.kind === "blank")) return lookup ? args[3] ?? error("#N/A") : error("#N/A");
     const index = find(area, seek, vertical, mode, searchMode, host);
     if (index === -2) return error("#VALUE!");
     if (index < 0) return lookup ? args[3] ?? error("#N/A") : error("#N/A");
     if (!lookup) return numericResult(index + 1);
     const result = args[2]!, resultDims = dimensions(result);
-    if ((vertical ? resultDims.width : resultDims.height) === 1) return entry(result, vertical ? index : 0, vertical ? 0 : index, host);
+    if ((vertical ? resultDims.width : resultDims.height) === 1) {
+      const selected = entry(result, vertical ? index : 0, vertical ? 0 : index, host);
+      return selected.kind === "blank" ? numericResult(0) : selected;
+    }
     return admitMatrix(vertical ? [Array.from({ length: resultDims.width }, (_, column) => entry(result, index, column, host))] : Array.from({ length: resultDims.height }, (_, row) => [entry(result, row, index, host)]), host);
   }) satisfies FunctionImplementation])),
   TRANSPOSE: (args, host) => { const rows = host.matrix(args[0]!).rows; return admitMatrix(Array.from({ length: rows[0]?.length ?? 0 }, (_, column) => rows.map(row => { host.tick(); return row[column]!; })), host); },

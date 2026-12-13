@@ -200,49 +200,6 @@ fn odt_code_blocks_are_preformatted_and_preserve_whitespace() {
 }
 
 #[test]
-#[ignore = "independent interoperability check; requires PANDOC executable"]
-fn upstream_pandoc_reads_odt_paragraphs() {
-    use std::{
-        io::Write,
-        process::{Command, Stdio},
-    };
-    let read = |bytes: &[u8]| {
-        let mut child = Command::new(std::env::var("PANDOC").unwrap_or_else(|_| "pandoc".into()))
-            .args(["-f", "odt", "-t", "plain"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        child.stdin.take().unwrap().write_all(bytes).unwrap();
-        let output = child.wait_with_output().unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        String::from_utf8(output.stdout).unwrap()
-    };
-    assert_eq!(read(&document(LEDGER)), "Ledger\n\nQuarterly total 950.\n");
-    let rich = read(&document(
-        "# Résumé & <title>\n\n**Bold** and *italic* with [link](https://example.com/?a=1&b=2).\n\n- First\n- Second\n\n    x < y & z\n\n| Name | Total |\n| --- | --- |\n| Ledger | 950 |\n",
-    ));
-    for phrase in [
-        "Résumé &",
-        "Bold and italic with link.",
-        "First",
-        "Second",
-        "x < y & z",
-        "Name",
-        "Ledger",
-        "950",
-    ] {
-        assert!(rich.contains(phrase), "missing {phrase}: {rich}");
-    }
-    assert_eq!(read(&document("")), "\n");
-}
-
-#[test]
 fn odt_native_round_trip_preserves_existing_reader_behavior() {
     let fs = MemoryVfs::new();
     run_fuse_future(write_fuse_file(

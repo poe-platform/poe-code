@@ -8097,7 +8097,6 @@ fn write_patch_file(
         let atomic = parent.atomic_publication
             && target.entry.as_ref().is_none_or(|entry| {
                 entry.stat.metadata.kind == crate::vfs::VfsEntryKind::File
-                    && entry.stat.preserve_identity_publication
             });
         if atomic {
             let max_bytes =
@@ -8113,9 +8112,14 @@ fn write_patch_file(
                         ..Default::default()
                     },
                     expected: target.expected_revision()?,
-                    preserve_identity: target.entry.is_some(),
                     max_bytes: Some(max_bytes),
-                    mode,
+                    mode: mode.or_else(|| {
+                        target
+                            .entry
+                            .as_ref()
+                            .filter(|entry| entry.stat.permissions)
+                            .map(|entry| entry.stat.metadata.mode & 0o7777)
+                    }),
                     ..Default::default()
                 },
             ))?;

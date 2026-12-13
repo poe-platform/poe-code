@@ -107,7 +107,7 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
         const bounds = [Math.min(...points.map(p => p[0]!)), Math.min(...points.map(p => p[1]!)), Math.max(...points.map(p => p[0]!)), Math.max(...points.map(p => p[1]!))];
         bounds.forEach((value, coordinate) => assert.ok(Math.abs(value - want.bounds[coordinate]!) <= 0.051, `${name} path ${index}: ${bounds}`));
         assert.equal(path.strokeWidth, want.width);
-        if (style === "dotted") assert.equal(path.dashPhase ?? 0, 0, `${name} path ${index}: recorded dash phase`);
+        assert.equal(path.dashPhase ?? 0, 0, `${name} path ${index}: recorded dash phase`);
         assert.deepEqual([path.strokeColor!.r, path.strokeColor!.g, path.strokeColor!.b].map(c => Math.round(c * 255)), want.color);
         assert.deepEqual(path.dashArray ?? [], ("dotted" in want ? want.dotted : "dashed" in want ? want.dashed : false) ? style === "dotted" ? [0.5, 1] : [8, 2.5] : []);
       });

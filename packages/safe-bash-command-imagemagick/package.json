@@ -39,8 +39,8 @@
     "yaml": "2.9.0"
   },
   "devDependencies": {
-    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.21",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
+    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.24",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
     "acorn": "8.17.0",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",

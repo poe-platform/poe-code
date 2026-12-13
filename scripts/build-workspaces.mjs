@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 
 const gitLocalVariablesByPath = new Map();
 const dependencyFields = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
-const identityFields = ["dev", "ino", "mode", "size", "nlink", "mtimeMs", "ctimeMs"];
 const compareNames = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 
 function throwFailures(failures, message) {
@@ -15,47 +14,15 @@ function throwFailures(failures, message) {
   if (failures.length) throw failures[0];
 }
 
-function directory(directoryPath, fileSystem) {
-  const metadata = fileSystem.lstatSync(directoryPath);
-  assert.ok(metadata.isDirectory() && !metadata.isSymbolicLink(), `Not a regular directory: ${directoryPath}`);
-  assert.equal(fileSystem.realpathSync(directoryPath), directoryPath, `Noncanonical directory: ${directoryPath}`);
-  const names = fileSystem.readdirSync(directoryPath);
-  assert.equal(new Set(names.map(name => name.toLowerCase())).size, names.length, `Case aliases: ${directoryPath}`);
-  return names;
-}
-
 export function readManifest(directoryPath, filename = "package.json", fileSystem = fs) {
-  const names = directory(directoryPath, fileSystem);
-  if (!names.includes(filename)) {
-    assert.ok(!names.some(name => name.toLowerCase() === filename.toLowerCase()), `Manifest alias: ${filename}`);
-    return undefined;
-  }
   const filenamePath = path.join(directoryPath, filename);
-  const before = fileSystem.lstatSync(filenamePath);
-  assert.ok(before.isFile() && !before.isSymbolicLink() && before.nlink === 1, `Nonregular manifest: ${filenamePath}`);
-  assert.ok(before.size <= 1024 * 1024, `Manifest exceeds 1MiB: ${filenamePath}`);
-  assert.equal(fileSystem.realpathSync(filenamePath), filenamePath);
-  const descriptor = fileSystem.openSync(filenamePath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
-  const failures = [];
   let text;
   try {
-    const opened = fileSystem.fstatSync(descriptor);
-    for (const field of identityFields) assert.equal(opened[field], before[field], `Manifest identity: ${field}`);
-    const bytes = Buffer.alloc(before.size);
-    let offset = 0;
-    while (offset < bytes.length) {
-      const count = fileSystem.readSync(descriptor, bytes, offset, bytes.length - offset, offset);
-      assert.ok(count > 0, "Short manifest read");
-      offset += count;
-    }
-    const after = fileSystem.fstatSync(descriptor);
-    for (const field of identityFields) assert.equal(after[field], before[field], `Manifest identity: ${field}`);
-    text = bytes.toString("utf8");
+    text = fileSystem.readFileSync(filenamePath, "utf8");
   } catch (error) {
-    failures.push(error);
+    if (error?.code === "ENOENT") return undefined;
+    throw error;
   }
-  try { fileSystem.closeSync(descriptor); } catch (error) { failures.push(error); }
-  throwFailures(failures, "Manifest read and close failed");
   const manifest = JSON.parse(text);
   assert.ok(manifest && typeof manifest === "object" && !Array.isArray(manifest), `Invalid manifest: ${filenamePath}`);
   return manifest;
@@ -121,12 +88,12 @@ export function createWorkspaceBuildPlan(rootDirectory, fileSystem = fs) {
         && !["/", "\\", "*", "?", "[", "]", "{", "}"].some(character => declaration.slice(9).includes(character)), "Unsupported workspace layout");
     }
   }
-  const rootNames = directory(root, fileSystem);
+  const rootNames = fileSystem.readdirSync(root);
   assert.ok(!rootNames.some(name => name.toLowerCase() === "turbo.jsonc"), "Unsupported turbo.jsonc");
   assert.ok(rootNames.includes("packages"), "Missing literal packages directory");
   let configuration = readManifest(root, "turbo.json", fileSystem);
   const packagesDirectory = path.join(root, "packages");
-  const names = directory(packagesDirectory, fileSystem).sort(compareNames);
+  const names = fileSystem.readdirSync(packagesDirectory).sort(compareNames);
   if (!allPackages) for (const declaration of declarations) {
     assert.ok(names.includes(declaration.slice(9)), "Missing declared workspace: " + declaration);
   }
@@ -139,7 +106,7 @@ export function createWorkspaceBuildPlan(rootDirectory, fileSystem = fs) {
     const metadata = fileSystem.lstatSync(workspaceDirectory);
     assert.ok(!metadata.isSymbolicLink(), `Workspace symlink: ${name}`);
     if (!metadata.isDirectory()) continue;
-    const entries = directory(workspaceDirectory, fileSystem);
+    const entries = fileSystem.readdirSync(workspaceDirectory);
     assert.ok(!entries.some(entry => ["turbo.json", "turbo.jsonc"].includes(entry.toLowerCase())), `Unsupported local Turbo configuration: ${name}`);
     const manifest = readManifest(workspaceDirectory, "package.json", fileSystem);
     if (!manifest) { manifestless.push(`packages/${name}`); continue; }

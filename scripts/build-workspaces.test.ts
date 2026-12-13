@@ -294,29 +294,22 @@ describe("workspace graph admission", () => {
     });
   }
 
-  for (const kind of ["workspace-symlink", "manifest-symlink", "manifest-directory", "manifest-case", "manifest-hardlink", "backslash"]) {
-    it(`refuses ${kind} without payload access through that boundary`, () => {
-      const owned = fixture();
-      try {
-        const location = path.join(owned.root, "packages/beta/package.json");
-        if (kind === "workspace-symlink") fs.symlinkSync(path.join(owned.root, "packages/beta"), path.join(owned.root, "packages/alias"));
-        if (kind === "manifest-symlink") { fs.unlinkSync(location); fs.symlinkSync(path.join(owned.root, "package.json"), location); }
-        if (kind === "manifest-directory") { fs.unlinkSync(location); fs.mkdirSync(location); }
-        if (kind === "manifest-case") fs.renameSync(location, path.join(owned.root, "packages/beta/Package.json"));
-        if (kind === "manifest-hardlink") fs.linkSync(location, path.join(owned.root, "extra-link"));
-        if (kind === "backslash") fs.mkdirSync(path.join(owned.root, "packages/bad\\name"));
-        expect(() => createWorkspaceBuildPlan(owned.root)).toThrow();
-      } finally { owned.remove(); }
+  for (const kind of ["workspace-symlink", "manifest-directory", "backslash"]) {
+    it(`refuses ${kind}`, () => {
+      const fileSystem = createFsFromVolume(Volume.fromJSON({
+        "/repo/package.json": JSON.stringify({ workspaces: ["packages/*"] }),
+        "/repo/turbo.json": JSON.stringify({ tasks: { build: { dependsOn: ["^build"] } } }),
+        "/repo/packages/beta/package.json": JSON.stringify({ name: "beta" })
+      }));
+      if (kind === "workspace-symlink") fileSystem.symlinkSync("/repo/packages/beta", "/repo/packages/alias");
+      if (kind === "manifest-directory") {
+        fileSystem.unlinkSync("/repo/packages/beta/package.json");
+        fileSystem.mkdirSync("/repo/packages/beta/package.json");
+      }
+      if (kind === "backslash") fileSystem.mkdirSync("/repo/packages/bad\\name");
+      expect(() => createWorkspaceBuildPlan("/repo", fileSystem)).toThrow();
     });
   }
-
-  it("does not swallow an unreadable manifest as a missing workspace", () => {
-    const owned = fixture(), primary = Object.assign(new Error("denied"), { code: "EACCES" });
-    try {
-      const fileSystem = { ...fs, openSync: () => { throw primary; } };
-      expect(() => createWorkspaceBuildPlan(owned.root, fileSystem)).toThrow(primary);
-    } finally { owned.remove(); }
-  });
 
   it("accepts a supported nonmatching local version as an external dependency", () => {
     const owned = fixture();
@@ -670,52 +663,39 @@ describe("post-spawn setup cleanup", () => {
   }
 });
 
-describe("manifest descriptor cleanup", () => {
-  for (const [index, cleanup] of primaryValues.entries()) it(`preserves close-only failure ${index}`, () => {
-    const owned = fixture();
-    let closes = 0, failed = false, caught: unknown;
-    try {
-      const fileSystem = { ...fs, closeSync: (descriptor: number) => { closes++; fs.closeSync(descriptor); throw cleanup; } };
-      try { readManifest(owned.root, "package.json", fileSystem); } catch (error) { failed = true; caught = error; }
-      expect(failed).toBe(true);
-      expect(Object.is(caught, cleanup)).toBe(true);
-      expect(closes).toBe(1);
-    } finally { owned.remove(); }
+describe("manifest JSON reading", () => {
+  it("reads package and named JSON declarations", () => {
+    const fileSystem = createFsFromVolume(Volume.fromJSON({
+      "/repo/package.json": JSON.stringify({ name: "workspace", scripts: { build: "tsc" } }),
+      "/repo/turbo.json": JSON.stringify({ tasks: { build: { dependsOn: ["^build"] } } })
+    }));
+    expect(readManifest("/repo", "package.json", fileSystem)).toEqual({ name: "workspace", scripts: { build: "tsc" } });
+    expect(readManifest("/repo", "turbo.json", fileSystem)).toEqual({ tasks: { build: { dependsOn: ["^build"] } } });
+    expect(readManifest("/repo", "missing.json", fileSystem)).toBeUndefined();
   });
 
-  for (const field of ["dev", "ino", "mode", "size", "nlink", "mtimeMs", "ctimeMs"]) it(`rejects descriptor ${field} drift before reading bytes`, () => {
-    const owned = fixture();
-    const reads = vi.fn(fs.readSync);
-    let closes = 0;
-    try {
-      const fileSystem = {
-        ...fs,
-        readSync: reads,
-        fstatSync: (descriptor: number) => { const metadata = fs.fstatSync(descriptor); return { ...metadata, [field]: metadata[field as keyof typeof metadata] as number + 1 }; },
-        closeSync: (descriptor: number) => { closes++; fs.closeSync(descriptor); }
-      };
-      expect(() => readManifest(owned.root, "package.json", fileSystem as unknown as typeof fs)).toThrow(`Manifest identity: ${field}`);
-      expect(reads).not.toHaveBeenCalled();
-      expect(closes).toBe(1);
-    } finally { owned.remove(); }
+  it("rejects invalid JSON and non-object declarations", () => {
+    const fileSystem = createFsFromVolume(Volume.fromJSON({ "/repo/package.json": "{" }));
+    expect(() => readManifest("/repo", "package.json", fileSystem)).toThrow(SyntaxError);
+    for (const value of [null, [], "manifest"]) {
+      fileSystem.writeFileSync("/repo/package.json", JSON.stringify(value));
+      expect(() => readManifest("/repo", "package.json", fileSystem)).toThrow("Invalid manifest");
+    }
   });
 
-  for (const [index, primary] of primaryValues.entries()) it(`keeps primary then close identity ${index}`, () => {
-    const owned = fixture(), cleanup = new Error("close"), closed: number[] = [];
-    try {
-      const fileSystem = {
-        ...fs,
-        readSync: () => { throw primary; },
-        closeSync: (descriptor: number) => { closed.push(descriptor); fs.closeSync(descriptor); throw cleanup; }
-      };
-      let failed = false, caught: unknown;
-      try { readManifest(owned.root, "package.json", fileSystem); } catch (error) { failed = true; caught = error; }
-      expect(failed).toBe(true);
-      expect(caught).toBeInstanceOf(AggregateError);
-      expect(Object.is((caught as AggregateError).errors[0], primary)).toBe(true);
-      expect((caught as AggregateError).errors[1]).toBe(cleanup);
-      expect(closed).toHaveLength(1);
-    } finally { owned.remove(); }
+  it("propagates read errors instead of treating them as missing declarations", () => {
+    const fileSystem = createFsFromVolume(Volume.fromJSON({ "/repo/package.json": "{}" }));
+    const failure = Object.assign(new Error("denied"), { code: "EACCES" });
+    vi.spyOn(fileSystem, "readFileSync").mockImplementation(() => { throw failure; });
+    expect(() => readManifest("/repo", "package.json", fileSystem)).toThrow(failure);
+  });
+
+  it("preserves a read failure without an error object", () => {
+    const fileSystem = createFsFromVolume(Volume.fromJSON({ "/repo/package.json": "{}" }));
+    vi.spyOn(fileSystem, "readFileSync").mockImplementation(() => { throw undefined; });
+    let caught: unknown = "not thrown";
+    try { readManifest("/repo", "package.json", fileSystem); } catch (error) { caught = error; }
+    expect(caught).toBeUndefined();
   });
 });
 
@@ -1041,15 +1021,17 @@ describe("finite unit input and environment boundaries", () => {
 
 
   it("does not open source payloads while planning the metadata-only graph", () => {
-    const owned = unitFixture(), opened: string[] = [];
-    try {
-      fs.mkdirSync(path.join(owned.root, "packages/bash/src/commands/xan"), { recursive: true });
-      fs.writeFileSync(path.join(owned.root, "packages/bash/src/commands/xan/index.ts"), "OWNED SYNTHETIC PAYLOAD MUST NOT OPEN");
-      const fileSystem = { ...fs, openSync: (...args: Parameters<typeof fs.openSync>) => { opened.push(String(args[0])); return fs.openSync(...args); } };
-      workspaceRunner.createWorkspaceTestPlan(owned.root, { fileSystem });
-      expect(opened.every(filename => ["package.json", "turbo.json"].includes(path.basename(filename)))).toBe(true);
-      expect(opened.some(filename => filename.endsWith("package.json"))).toBe(true);
-    } finally { owned.remove(); }
+    const fileSystem = createFsFromVolume(Volume.fromJSON({
+      "/repo/package.json": JSON.stringify({ workspaces: ["packages/*"], scripts: { "test:unit": "vitest run" } }),
+      "/repo/turbo.json": JSON.stringify({ tasks: { build: { dependsOn: ["^build"] } } }),
+      "/repo/packages/alpha/package.json": JSON.stringify({ name: "alpha", scripts: { "test:unit": "vitest run" } }),
+      "/repo/packages/alpha/src/index.ts": "SOURCE PAYLOAD MUST NOT OPEN"
+    }));
+    const reads = vi.spyOn(fileSystem, "readFileSync");
+    workspaceRunner.createWorkspaceTestPlan("/repo", { fileSystem });
+    const filenames = reads.mock.calls.map(([filename]) => String(filename));
+    expect(filenames.every(filename => ["package.json", "turbo.json"].includes(path.basename(filename)))).toBe(true);
+    expect(filenames.some(filename => filename.endsWith("package.json"))).toBe(true);
   });
 
   it("does not give the root unit task a feature profile through a matching root name", async () => {

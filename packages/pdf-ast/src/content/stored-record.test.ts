@@ -24,6 +24,27 @@ function backing(capacity: number) {
   return storage;
 }
 
+it.each([false, true])("packs byte-sized positive metadata into one tag (streamed: %s)", async streamed => {
+  const storage = backing(4096);
+  const input = Array.from({ length: 128 }, (_, i) => i);
+  const position = await writeStoredRecord(storage, input, -1, undefined,
+    streamed ? new Uint8Array(32) : undefined);
+  expect(await readStoredRecord(storage, position)).toEqual({ value: input, next: -1 });
+  const header = await storage.read(position, 16);
+  expect(new DataView(header.buffer, header.byteOffset, header.byteLength).getFloat64(8, true)).toBe(9 + 128);
+});
+
+it.each([0, 40, 5000])("reads and matches compact integers across resident, deep and large records (%i)", async size => {
+  const storage = backing(65536);
+  let nested: unknown = [2, 127, 128, 255, -0, -1, 2.5];
+  if (size === 40) for (let i = 0; i < size; i++) nested = [nested];
+  const input = { skipped: Array(size === 5000 ? size : 0).fill(127), nested, kind: "glyph" };
+  const position = await writeStoredRecord(storage, input);
+  expect((await readStoredRecord(storage, position)).value).toEqual(input);
+  expect((await storedRecordMatches(storage, position, ["kind"], "glyph")).matched).toBe(true);
+  expect((await storedRecordMatches(storage, position, ["nested"], "127")).matched).toBe(false);
+});
+
 it("decodes small borrowed records without copying the encoded page", async () => {
   const data = new Uint8Array(4096);
   const copies = vi.fn();
@@ -248,7 +269,7 @@ it.each(["tag", "key", "size", "trailing"])("validates record %s corruption whil
   const view = new DataView(data.buffer);
   view.setFloat64(0, -1, true);
   let payload: number[];
-  if (kind === "tag") payload = [255];
+  if (kind === "tag") payload = [13];
   else if (kind === "key") payload = [8, 3];
   else if (kind === "trailing") payload = [0, 0];
   else {payload = [5, ...new Uint8Array(new Float64Array([Infinity]).buffer)];}

@@ -15,7 +15,9 @@ const enum Tag {
   Zero,
   One,
   Integer,
-  KnownString = 32
+  KnownString = 32,
+  // The upper half of the tag byte holds nonnegative integers directly.
+  SmallInteger = 128
 }
 
 // Frequent capture strings have single-byte tags. The table is fixed and bounded;
@@ -52,6 +54,7 @@ function encodeSmall(value: unknown, storage: PdfPixelStorage, bytes: Uint8Array
     else if (typeof value === "number") {
       if (Object.is(value, 0)) bytes[used++] = Tag.Zero;
       else if (value === 1) bytes[used++] = Tag.One;
+      else if (Number.isInteger(value) && value >= 2 && value < 128) bytes[used++] = Tag.SmallInteger + value;
       else if (Number.isInteger(value) && value >= -2147483648 && value <= 2147483647 && !Object.is(value, -0)) {
         bytes[used++] = Tag.Integer; view.setInt32(used, value, true); used += 4;
       } else {
@@ -120,6 +123,7 @@ function* encode(value: unknown, storage: PdfPixelStorage, bytes = new Uint8Arra
       else if (typeof value === "number") {
         if (Object.is(value, 0)) bytes[used++] = Tag.Zero;
         else if (value === 1) bytes[used++] = Tag.One;
+        else if (Number.isInteger(value) && value >= 2 && value < 128) bytes[used++] = Tag.SmallInteger + value;
         else if (Number.isInteger(value) && value >= -2147483648 && value <= 2147483647 && !Object.is(value, -0)) {
           bytes[used++] = Tag.Integer;
           view.setInt32(used, value, true); used += 4;
@@ -264,7 +268,8 @@ function decodeSmall(bytes: Uint8Array, view: DataView, storage: PdfPixelStorage
   function visit(depth: number): boolean {
     if (depth > 32) return false;
     const tag = bytes[take(1)]!;
-    if (tag >= Tag.KnownString && tag < Tag.KnownString + strings.length) value = strings[tag - Tag.KnownString];
+    if (tag >= Tag.SmallInteger) value = tag - Tag.SmallInteger;
+    else if (tag >= Tag.KnownString && tag < Tag.KnownString + strings.length) value = strings[tag - Tag.KnownString];
     else if (tag === Tag.Null) value = null;
     else if (tag === Tag.False) value = false;
     else if (tag === Tag.True) value = true;
@@ -345,6 +350,7 @@ function matchSmall(bytes: Uint8Array, view: DataView, path: readonly string[], 
   function visit(depth: number, selected: number): boolean | undefined {
     if (depth > 32) return undefined;
     const tag = bytes[take(1)]!;
+    if (tag >= Tag.SmallInteger) return false;
     if (tag === Tag.String || strings[tag - Tag.KnownString] !== undefined)
       return stringEquals(tag, selected === path.length ? expected : undefined);
     if (tag === Tag.Object) {
@@ -501,7 +507,7 @@ class RecordReader {
       } else if (current === Tag.String || current === Tag.Bytes) {
         await this.discard((await this.size(current)) * (current === Tag.String ? 2 : 1));
       } else if (current === Tag.Number || current === Tag.Integer) await this.take(current === Tag.Number ? 8 : 4);
-      else if (current !== Tag.Null && current !== Tag.False && current !== Tag.True && current !== Tag.Storage && current !== Tag.Zero && current !== Tag.One && strings[current! - Tag.KnownString] === undefined) {
+      else if (!(current! >= Tag.SmallInteger) && current !== Tag.Null && current !== Tag.False && current !== Tag.True && current !== Tag.Storage && current !== Tag.Zero && current !== Tag.One && strings[current! - Tag.KnownString] === undefined) {
         throw new Error("Invalid capture tag");
       }
     }
@@ -561,7 +567,8 @@ class RecordReader {
       } else {
         if (parent?.remaining === -1 && parent.key === undefined && tag !== Tag.String && strings[tag - Tag.KnownString] === undefined)
           throw new Error("Invalid capture key");
-        if (tag >= Tag.KnownString && tag < Tag.KnownString + strings.length) value = strings[tag - Tag.KnownString];
+        if (tag >= Tag.SmallInteger) value = tag - Tag.SmallInteger;
+        else if (tag >= Tag.KnownString && tag < Tag.KnownString + strings.length) value = strings[tag - Tag.KnownString];
         else if (tag === Tag.Null) value = null;
         else if (tag === Tag.False) value = false;
         else if (tag === Tag.True) value = true;

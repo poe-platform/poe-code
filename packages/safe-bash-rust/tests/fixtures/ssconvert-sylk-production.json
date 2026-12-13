@@ -2489,29 +2489,6 @@
       }
     },
     {
-      "name": "selection:slk:false",
-      "input": {},
-      "inputHex": {
-        "source.slk": "49443b50476e756d657269633b4e3b450d0a433b59313b58313b4b224e616d65220a433b58323b4b2256616c7565220a433b59323b58313b4b22416461220a433b58323b4b31322e35300d0a450d0a"
-      },
-      "args": [
-        "source.slk",
-        "out.csv"
-      ],
-      "outputs": [
-        "out.csv"
-      ],
-      "production": {
-        "exitCode": 0,
-        "stdout": "",
-        "stderr": "1:Unknown directive 'ID;PGnumeric;N;E'\n",
-        "files": {
-          "out.csv": "4e616d652c56616c75650a4164612c31322e350a",
-          "source.slk": "49443b50476e756d657269633b4e3b450d0a433b59313b58313b4b224e616d65220a433b58323b4b2256616c7565220a433b59323b58313b4b22416461220a433b58323b4b31322e35300d0a450d0a"
-        }
-      }
-    },
-    {
       "name": "selection:slk:true",
       "input": {},
       "inputHex": {

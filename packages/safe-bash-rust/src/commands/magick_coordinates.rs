@@ -345,6 +345,12 @@ impl Raster {
         let w = self.width.saturating_add(x.saturating_mul(2));
         let h = self.height.saturating_add(y.saturating_mul(2));
         bounded(w, h, limit)?;
+        if self.page.width != 0 {
+            self.page.width = self.page.width.saturating_add((2 * x) as u32);
+        }
+        if self.page.height != 0 {
+            self.page.height = self.page.height.saturating_add((2 * y) as u32);
+        }
         let compose = if compose == "srcover" { "over" } else { compose };
         self.remap(w, h, |im, i, j| {
             if i >= x && i < w - x && j >= y && j < h - y {

@@ -530,3 +530,95 @@ fn resize_rounds_signed_page_offsets_and_preserves_identity_geometry() {
         }
     }
 }
+
+#[test]
+fn borders_grow_saved_canvas_without_moving_offsets() {
+    use safe_bash_rust::vfs::{
+        fuse::FuseFileSystem,
+        mount::{FuseMount, MountFuse},
+        overlay::OverlayFuse,
+    };
+    use safe_bash_rust::{BackendMode, MemoryVfs, ShellOptions};
+    use std::sync::Arc;
+
+    let colors: Vec<[u8; 4]> = (0..12).map(|i| [i * 20, 100, 200, 255]).collect();
+    let plain = png::encode(4, 3, colors.as_flattened()).unwrap();
+    for profile in ["memory", "mount", "overlay"] {
+        for canvas in [None, Some([9, 8, 2, 1])] {
+            for (x, y) in [(1, 2), (0, 0), (0, 2), (1, 0)] {
+                let memory: Arc<dyn FuseFileSystem> = Arc::new(MemoryVfs::new().fuse());
+                let fs: Arc<dyn FuseFileSystem> = match profile {
+                    "mount" => Arc::new(
+                        MountFuse::new(vec![FuseMount {
+                            path: "/".into(),
+                            core: memory,
+                            read_only: false,
+                        }])
+                        .unwrap(),
+                    ),
+                    "overlay" => Arc::new(
+                        OverlayFuse::new(memory, Arc::new(MemoryVfs::new().fuse())).unwrap(),
+                    ),
+                    _ => memory,
+                };
+                let input = canvas.map_or_else(|| plain.clone(), |page| tagged(&plain, page));
+                run_fuse_future(write_fuse_file(
+                    fs.as_ref(),
+                    b"/input.png",
+                    &input,
+                    &Default::default(),
+                ))
+                .unwrap();
+                let mut shell = Shell::new(
+                    fs.clone(),
+                    ShellOptions {
+                        mode: BackendMode::NativeOnly,
+                        ..Default::default()
+                    },
+                );
+                let result = shell
+                    .exec(&format!(
+                        "magick /input.png -bordercolor white -border {x}x{y} /output.png"
+                    ))
+                    .unwrap();
+                assert_eq!(result.exit_code, 0, "{result:?}");
+                assert!(result.stdout.is_empty() && result.stderr.is_empty());
+                assert!(!result.used_typescript_bridge);
+                let output = run_fuse_future(read_fuse_file(
+                    fs.as_ref(),
+                    b"/output.png",
+                    &Default::default(),
+                ))
+                .unwrap();
+                let [w, h, ox, oy] = canvas.unwrap_or([4, 3, 0, 0]).map(i64::from);
+                assert_eq!(
+                    page(&output),
+                    [w + 2 * x, h + 2 * y, ox, oy],
+                    "{profile} {canvas:?} {x}x{y}"
+                );
+                let raster = png::decode(&output, 4096).unwrap();
+                let (width, height) = ((4 + 2 * x) as usize, (3 + 2 * y) as usize);
+                assert_eq!((raster.width, raster.height), (width, height));
+                let mut expected = vec![[255; 4]; width * height];
+                for row in 0..3 {
+                    let start = (row + y as usize) * width + x as usize;
+                    expected[start..start + 4].copy_from_slice(&colors[row * 4..row * 4 + 4]);
+                }
+                assert_eq!(raster.pixels, expected);
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        fs.as_ref(),
+                        b"/input.png",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    input
+                );
+                assert_eq!(
+                    shell.exec("rm /output.png; ls -A /").unwrap().stdout,
+                    "dev\ninput.png\n"
+                );
+            }
+        }
+    }
+}

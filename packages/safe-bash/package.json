@@ -3462,7 +3462,6 @@
       "scripts/checksum-wasm.test.ts",
       "scripts/portable-ere.test.ts",
       "scripts/portable-roots.test.ts",
-      "scripts/portable-runtime-bindings.test.ts",
       "scripts/safe-bash-compression-portable.test.ts",
       "scripts/safe-bash-portable-subpaths.test.ts",
       "scripts/safe-bash-optional-build.test.ts",

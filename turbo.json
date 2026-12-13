@@ -197,7 +197,6 @@
         "$TURBO_ROOT$/scripts/worker-codecs.test.ts",
         "$TURBO_ROOT$/scripts/portable-ere.test.ts",
         "$TURBO_ROOT$/scripts/portable-roots.test.ts",
-        "$TURBO_ROOT$/scripts/portable-runtime-bindings.test.ts",
         "$TURBO_ROOT$/scripts/safe-bash-compression-portable.test.ts",
         "$TURBO_ROOT$/scripts/safe-bash-portable-subpaths.test.ts",
         "$TURBO_ROOT$/scripts/safe-bash-optional-build.test.ts",

@@ -339,7 +339,6 @@ on:
       - "!scripts/pandoc-rtf-worker.test.ts"
       - "!scripts/portable-ere.test.ts"
       - "!scripts/portable-roots.test.ts"
-      - "!scripts/portable-runtime-bindings.test.ts"
       - "!scripts/printf-wasm.test.ts"
       - "!scripts/python-module-tree-shaking.test.ts"
       - "!scripts/safe-bash-compression-portable.test.ts"

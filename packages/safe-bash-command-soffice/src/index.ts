@@ -1971,7 +1971,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
               const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
               font = runFont(active?.fontFamily, active?.bold ?? heading, active?.italic);
-              const leader = docxTabLeader(tabStops, x - left(), next - left(), character => font.widthOfTextAtSize(character, paintSize));
+              const leader = docxTabLeader(tabStops, x - left(), next - left(), character => character === "·"
+                ? docxFitWidth(character, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) : font.widthOfTextAtSize(character, paintSize));
               if (active?.tabShading) {
                 const {ascent, descent} = docxHighlightMetrics(paintSize, active.bold, !!active.italic, active.fontFamily);
                 background = undefined;
@@ -2005,7 +2006,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     stroke: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color});
                 }
               }
-              if (leader) page.drawText(leader, {x, y: y + rise, size: paintSize, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
+              if (leader) {
+                page.drawText(leader, {x, y: y + rise, size: paintSize, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
+                if (leader[0] === "·") {
+                  const content = page.getContentAst(), drawing = content.pop()!;
+                  content.push({kind: "graphics-group", ops: [
+                    {kind: "text-object", commands: [{kind: "char-spacing", charSpace: (next - x) / leader.length - font.widthOfTextAtSize("·", paintSize)}]}, drawing
+                  ]});
+                  page.setContentAst(content);
+                }
+              }
               x = next;
               continue;
             }

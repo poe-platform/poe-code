@@ -1,5 +1,5 @@
 export const docxTabAlignments = ["left", "right", "center", "decimal"] as const;
-export interface DocxTabStop { position: number; alignment: typeof docxTabAlignments[number]; leader?: "dot" | "underscore" | "hyphen" | undefined }
+export interface DocxTabStop { position: number; alignment: typeof docxTabAlignments[number]; leader?: "dot" | "underscore" | "hyphen" | "middleDot" | undefined }
 
 /** Explicit stops are measured in points from the text area's left margin. */
 export function addDocxTabStop(stops: DocxTabStop[], alignment: string | undefined, position: string | undefined, leader?: string): void {
@@ -8,7 +8,7 @@ export function addDocxTabStop(stops: DocxTabStop[], alignment: string | undefin
   const value = position?.trim(), digits = value?.startsWith("-") ? value.slice(1) : value;
   if (!digits || digits.length > 64 || [...digits].some(char => char < "0" || char > "9") || !Number.isSafeInteger(Number(value)))
     throw new Error("Invalid DOCX tab stops");
-  stops.push({position: Number(value) / 20, alignment, leader: leader === "dot" || leader === "hyphen" ? leader : undefined});
+  stops.push({position: Number(value) / 20, alignment, leader: leader === "dot" || leader === "hyphen" || leader === "middleDot" ? leader : undefined});
 }
 
 export function nextDocxTab(stops: readonly DocxTabStop[], position: number, right: number, width = 0, decimal = width, interval = 36): number {
@@ -27,11 +27,11 @@ export function nextDocxTab(stops: readonly DocxTabStop[], position: number, rig
 export function docxTabLeader(stops: readonly DocxTabStop[], position: number, end: number, glyphWidth: (character: string) => number): string {
   let next: DocxTabStop | undefined;
   for (const stop of stops) if (stop.position > position + 0.001 && (!next || stop.position < next.position)) next = stop;
-  const character = next?.leader === "dot" ? "." : next?.leader === "hyphen" ? "-" : "";
+  const character = next?.leader === "dot" ? "." : next?.leader === "hyphen" ? "-" : next?.leader === "middleDot" ? "·" : "";
   if (!character) return "";
   const width = glyphWidth(character);
-  // Writer counts hyphens in whole twips; floating-point division can lose
+  // Writer counts hyphens and middle dots in whole twips; floating-point division can lose
   // the last glyph when a monospace gap is exactly a multiple of its width.
-  const count = character === "-" ? Math.round((end - position) * 20) / Math.max(1, Math.round(width * 20)) : (end - position) / width;
+  const count = character !== "." ? Math.round((end - position) * 20) / Math.max(1, Math.round(width * 20)) : (end - position) / width;
   return character.repeat(Math.max(0, Math.floor(count)));
 }

@@ -35,7 +35,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
       if (stops.size >= 64) throw new Error("Unsupported DOCX tab stops: more than 64 stops");
       const valueAlignment = attribute(tab, "val"), alignment = valueAlignment === "num" ? "left" : valueAlignment, leader = attribute(tab, "leader");
       stops.set(position, alignment === "left" || alignment === "right" || alignment === "center" || alignment === "decimal"
-        ? {position, alignment, leader: leader === "dot" || leader === "hyphen" ? leader : leader === "underscore" || leader === "heavy" ? "underscore" : undefined} : undefined);
+        ? {position, alignment, leader: leader === "dot" || leader === "hyphen" || leader === "middleDot" ? leader : leader === "underscore" || leader === "heavy" ? "underscore" : undefined} : undefined);
     }
   };
   const definitions = new Map<string, XmlElement>();

@@ -1810,7 +1810,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           hasRevision ||= !!active?.revision;
           const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
           const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
-          const leader = docxTabLeader(tabStops, x - columnLeft(), next - columnLeft(), character => docxRunWidth(character, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
+          const leader = docxTabLeader(tabStops, x - columnLeft(), next - columnLeft(), character => (character === "·" ? docxFitWidth : docxRunWidth)(character, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
           if (active?.tabShading) await highlight(next - x, {...active, highlight: active.tabShading}, paintSize, rise);
           if (active?.underlineTab && (typeof active.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline))) {
             await finishPatternUnderline();
@@ -1834,7 +1834,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const nextPaint = color ? [0, 2, 4].map(start => Number.parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
             if (paint !== nextPaint) { await pdf.append(`${nextPaint} rg\n`); paint = nextPaint; }
             if (rise) await pdf.append(`${rise} Ts\n`);
+            if (leader[0] === "·") await pdf.append(`${(next - x) / leader.length - docxRunWidth("·", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)} Tc\n`);
             await pdf.text(leader, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
+            if (leader[0] === "·") await pdf.append("0 Tc\n");
             if (rise) await pdf.append("0 Ts\n");
           }
           await emitBookmarks(offset);
@@ -2303,7 +2305,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         for (const border of docxStoryBorderLines(line, finalLayout.left, baseline)) {
           signal.throwIfAborted();
-          await pdf.append(`q\n${border.style === "dashed" ? "0 J\n[8 2.5] 0 d\n" : border.style === "dotted" ? "0 J\n[0.5 1] 0 d\n" : ""}${border.stroke.r} ${border.stroke.g} ${border.stroke.b} RG\n${border.strokeWidth} w\n${border.x1} ${border.y1} m ${border.x2} ${border.y2} l S\nQ\n`);
+          await pdf.append(`q\n${border.stroke.r} ${border.stroke.g} ${border.stroke.b} RG\n${border.strokeWidth} w\n${border.style === "dashed" ? "[8 2.5] 0 d\n0 J\n" : border.style === "dotted" ? "[0.5 1] 0 d\n0 J\n" : ""}${border.x1} ${border.y1} m ${border.x2} ${border.y2} l S\nQ\n`);
         }
         for (const run of line.runs) {
           signal.throwIfAborted();

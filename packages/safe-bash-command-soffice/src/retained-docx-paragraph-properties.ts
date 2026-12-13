@@ -78,7 +78,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
           if (stops.has(twips)) continue;
           if (stops.size >= 64) throw new Error("Unsupported DOCX tab stops: more than 64 stops");
           const leader = await value(owner, tab, "leader");
-          stops.set(twips, alignment === "left" || alignment === "right" || alignment === "center" || alignment === "decimal" ? {alignment, leader: leader === "dot" || leader === "hyphen" ? leader : leader === "underscore" || leader === "heavy" ? "underscore" : undefined} : undefined);
+          stops.set(twips, alignment === "left" || alignment === "right" || alignment === "center" || alignment === "decimal" ? {alignment, leader: leader === "dot" || leader === "hyphen" || leader === "middleDot" ? leader : leader === "underscore" || leader === "heavy" ? "underscore" : undefined} : undefined);
         }
       }
   };
@@ -161,7 +161,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       for (const [index, [position, alignment]] of resolvedStops.entries()) {
         view.setFloat64(1 + index * 10, position);
         bytes[1 + index * 10 + 8] = alignment?.alignment === "decimal" ? 1 : alignment?.alignment === "right" ? 2 : alignment?.alignment === "center" ? 3 : 0;
-        bytes[1 + index * 10 + 9] = alignment?.leader === "dot" ? 1 : alignment?.leader === "underscore" ? 2 : alignment?.leader === "hyphen" ? 3 : 0;
+        bytes[1 + index * 10 + 9] = alignment?.leader === "dot" ? 1 : alignment?.leader === "underscore" ? 2 : alignment?.leader === "hyphen" ? 3 : alignment?.leader === "middleDot" ? 4 : 0;
       }
       await tabStops.set(BigInt(paragraph.first), BigInt(await storage.append(bytes)));
     }
@@ -248,5 +248,5 @@ export async function readDocxTabStops(storage: PagedStorage, position: number):
   const bytes = await storage.read(position + 1, count * 10), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   return Array.from({length: count}, (_, index) => ({position: view.getFloat64(index * 10) / 20,
     alignment: bytes[index * 10 + 8] === 1 ? "decimal" : bytes[index * 10 + 8] === 2 ? "right" : bytes[index * 10 + 8] === 3 ? "center" : "left",
-    leader: bytes[index * 10 + 9] === 1 ? "dot" : bytes[index * 10 + 9] === 2 ? "underscore" : bytes[index * 10 + 9] === 3 ? "hyphen" : undefined}));
+    leader: bytes[index * 10 + 9] === 1 ? "dot" : bytes[index * 10 + 9] === 2 ? "underscore" : bytes[index * 10 + 9] === 3 ? "hyphen" : bytes[index * 10 + 9] === 4 ? "middleDot" : undefined}));
 }

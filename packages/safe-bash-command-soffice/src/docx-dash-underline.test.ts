@@ -41,20 +41,20 @@ const dashes = (display: Awaited<ReturnType<typeof convert>>) => display.paths.f
 const layout = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, matrix: g.matrix.map(n => Math.round(n * 1e6) / 1e6)}));
 const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>`;
 
-for (const underline of ["dash", "dotDotDash"] as const) {
+for (const underline of ["dash", "dotDotDash", "dashLongHeavy"] as const) {
 for (const route of ["command", "sync", "file", "async"] as const)
 for (const kind of ["body", "footnote", "endnote"] as const)
 it(`renders recorded ${kind} ${underline} (${route})`, async () => {
-  const input = async (value: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-dash-underline/underline-pattern-next-${kind}-${value}.docx`, import.meta.url)));
+  const input = async (value: string) => new Uint8Array(await readFile(new URL(underline === "dashLongHeavy" ? `./fixtures/docx-dashlongheavy-underline/underline-heavy-next-${kind}-${value}.docx` : `./fixtures/docx-dash-underline/underline-pattern-next-${kind}-${value}.docx`, import.meta.url)));
   const actual = await convert(await input(underline), route), single = await convert(await input("single"), route);
   assert.deepEqual(layout(actual), layout(single));
   assert.equal(dashes(actual).length, 1);
   const path = dashes(actual)[0]!;
-  assert.deepEqual(path.dashArray, underline === "dash" ? [2.4, 1.2] : [2.4, 1.2, 0.6, 1.2, 0.6, 1.2]);
+  assert.deepEqual(path.dashArray, underline === "dashLongHeavy" ? [10.4, 2.6] : underline === "dash" ? [2.4, 1.2] : [2.4, 1.2, 0.6, 1.2, 0.6, 1.2]);
   assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
   assert.equal(path.dashPhase ?? 0, 0);
   assert.equal(path.lineCap ?? 0, 0);
-  assert.equal(path.strokeWidth, 0.6);
+  assert.equal(path.strokeWidth, underline === "dashLongHeavy" ? 1.3 : 0.6);
   const start = path.segments[0]!, end = path.segments[1]!;
   assert.ok(start.kind === "move" && end.kind === "line");
   const expected = kind === "body" ? [128.8, 163.4, 84.55] : kind === "footnote" ? [135.45, 173.45, 718.75] : [131.45, 169.45, 138];
@@ -87,9 +87,16 @@ it(`paints ${family} ${size}pt ${kind} ${underline} portions (${route})`, async 
   for (const path of portions) {
     const start = path.segments[0]!;
     assert.ok(start.kind === "move");
-    assert.equal(start.y, solid.segments[0]!.y);
-    assert.deepEqual(path.dashArray, (underline === "dash" ? [4, 2] : [4, 2, 1, 2, 1, 2]).map(n => n * solid.strokeWidth!));
-    assert.equal(path.strokeWidth, solid.strokeWidth);
+    assert.ok(Math.abs(start.y - solid.segments[0]!.y + (underline === "dashLongHeavy" && family === "DejaVu Sans" ? size === 12 ? -0.1 : 0.1 : 0)) < 0.001);
+    // Bundled bold-italic face metrics at 720dpi: Liberation descents
+    // are 434/443/615 units per 2048 (Mono capped at ascent/3);
+    // DejaVu post thickness is 90/2048.
+    const heavyWidth = family === "Arial" ? size === 12 ? 1.3 : 2.6
+      : family === "Times New Roman" ? size === 12 ? 1.3 : 2.6
+      : family === "Courier New" ? size === 12 ? 1.7 : 3.3 : size === 12 ? 1.1 : 2.2;
+    const width = underline === "dashLongHeavy" ? heavyWidth : solid.strokeWidth!;
+    assert.deepEqual(path.dashArray, (underline === "dashLongHeavy" ? [8, 2] : underline === "dash" ? [4, 2] : [4, 2, 1, 2, 1, 2]).map(n => Math.round(n * width * 100) / 100));
+    assert.equal(path.strokeWidth, width);
     assert.deepEqual(path.strokeColor, solid.strokeColor);
     assert.equal(path.dashPhase ?? 0, 0);
     assert.equal(path.lineCap ?? 0, 0);

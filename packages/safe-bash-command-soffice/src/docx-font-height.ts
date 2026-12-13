@@ -123,8 +123,9 @@ export function docxDoubleStrike(size: number, bold = false, italic = false, fam
 /** Writer's PDF1 reference device uses 720dpi (one tenth of a point).
  * LibreOffice ignores the Liberation faces' post underline metrics (Common.xcs,
  * FontsDontUseUnderlineMetrics), deriving their line from ascent/descent instead.
- * Other faces use post's top edge plus half the rounded stroke width. */
-export function docxSingleUnderline(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont) {
+ * Other faces use post's top edge plus half the rounded stroke width. Heavy
+ * strokes use the unrounded descent or post thickness before device rounding. */
+export function docxSingleUnderline(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont, heavy = false) {
   const {font} = metrics(bold, italic, family, resolved);
   const scale = size * 10 / font.unitsPerEm;
   let width: number, offset: number;
@@ -133,10 +134,16 @@ export function docxSingleUnderline(size: number, bold = false, italic = false, 
     let depth = descent > 0 ? descent : Math.max(1, Math.floor(ascent / 10));
     if (3 * depth > ascent) depth = Math.floor(ascent / 3);
     width = Math.max(1, Math.round(depth / 4));
+    if (heavy) {
+      const heavyWidth = Math.round(depth / 2);
+      width = heavyWidth === width ? heavyWidth + 1 : heavyWidth;
+    }
     offset = Math.floor(descent / 2) + 1;
+    if (heavy) offset += Math.floor(width / 2) - Math.max(1, Math.floor(width / 2));
   } else {
-    width = Math.ceil(font.underlineThickness * scale);
-    offset = Math.ceil(-font.underlinePosition * scale) + Math.floor(width / 2);
+    const thickness = font.underlineThickness * scale;
+    width = Math.ceil(thickness * (heavy ? 2 : 1));
+    offset = Math.ceil(-font.underlinePosition * scale - (heavy ? thickness / 2 : 0)) + Math.floor(width / 2);
   }
   return {width: width / 10, offset: offset / 10};
 }

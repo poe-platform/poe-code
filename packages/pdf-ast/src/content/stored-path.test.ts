@@ -262,3 +262,23 @@ it.each([
   for await (const segment of readStoredPath({ ...await writer.finish(), matrix })) actual.push(segment);
   expect(actual).toEqual(segments.flatMap(segment => transformPathSegment(segment, matrix)));
 });
+
+it("captures coordinates once while preserving curve and negative rectangle bounds", async () => {
+  const f = backing(), writer = new StoredPathWriter(f.storage);
+  let reads = 0;
+  const segment: PdfPathSegment = {
+    kind: "cubic", get x() { reads++; return -0; }, get y() { reads++; return 2; },
+    get x1() { reads++; return -5; }, get y1() { reads++; return 9; },
+    get x2() { reads++; return 12; }, get y2() { reads++; return -8; }
+  };
+  writer.append(segment);
+  writer.append({ kind: "rect", x: 3, y: 4, width: -20, height: -30 });
+  const path = await writer.finish(), actual = [];
+  for await (const item of readStoredPath(path)) actual.push(item);
+  expect(actual).toEqual([
+    { kind: "cubic", x: -0, y: 2, x1: -5, y1: 9, x2: 12, y2: -8 },
+    { kind: "rect", x: 3, y: 4, width: -20, height: -30 }
+  ]);
+  expect(path.bounds).toEqual([-17, -26, 12, 9]);
+  expect(reads).toBe(6);
+});

@@ -39,18 +39,26 @@ export class StoredPathWriter {
     if (this.used === RECORDS) return this.flush().then(() => this.append(segment));
     const at = 8 + this.used++ * RECORD_BYTES;
     this.view.setFloat64(at, kinds.indexOf(segment.kind), true);
-    const values = segment.kind === "close" ? [] : segment.kind === "cubic"
-      ? [segment.x, segment.y, segment.x1, segment.y1, segment.x2, segment.y2]
-      : segment.kind === "rect" ? [segment.x, segment.y, segment.width, segment.height] : [segment.x, segment.y];
-    for (let i = 0; i < values.length; i++) this.view.setFloat64(at + 8 + i * 8, values[i]!, true);
-    const include = (x: number, y: number) => {
-      this.bounds[0] = Math.min(this.bounds[0], x); this.bounds[1] = Math.min(this.bounds[1], y);
-      this.bounds[2] = Math.max(this.bounds[2], x); this.bounds[3] = Math.max(this.bounds[3], y);
-    };
-    if (segment.kind !== "close") include(segment.x, segment.y);
-    if (segment.kind === "cubic") { include(segment.x1, segment.y1); include(segment.x2, segment.y2); }
-    if (segment.kind === "rect") include(segment.x + segment.width, segment.y + segment.height);
+    if (segment.kind !== "close") {
+      const x = segment.x, y = segment.y;
+      this.view.setFloat64(at + 8, x, true); this.view.setFloat64(at + 16, y, true);
+      this.include(x, y);
+      if (segment.kind === "cubic") {
+        const x1 = segment.x1, y1 = segment.y1, x2 = segment.x2, y2 = segment.y2;
+        this.view.setFloat64(at + 24, x1, true); this.view.setFloat64(at + 32, y1, true);
+        this.view.setFloat64(at + 40, x2, true); this.view.setFloat64(at + 48, y2, true);
+        this.include(x1, y1); this.include(x2, y2);
+      } else if (segment.kind === "rect") {
+        const width = segment.width, height = segment.height;
+        this.view.setFloat64(at + 24, width, true); this.view.setFloat64(at + 32, height, true);
+        this.include(x + width, y + height);
+      }
+    }
     this.count++;
+  }
+  private include(x: number, y: number): void {
+    this.bounds[0] = Math.min(this.bounds[0], x); this.bounds[1] = Math.min(this.bounds[1], y);
+    this.bounds[2] = Math.max(this.bounds[2], x); this.bounds[3] = Math.max(this.bounds[3], y);
   }
   async finish(): Promise<PdfStoredPath> {
     this.signal?.throwIfAborted();

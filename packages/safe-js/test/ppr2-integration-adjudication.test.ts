@@ -27,8 +27,7 @@ import {
   receiptsProvider
 } from "./fixtures/ppr2-integration-workflows.js";
 
-const expectedFresh =
-  process.env.SAFEJS_PPR2_ADJUDICATION_PHASE === "ordered" ? "jobs-v6" : "jobs-v9";
+const expectedFresh = "jobs-v9";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -36,28 +35,8 @@ afterEach(() => {
 
 describe("independent ordered PPR2 fresh writer continuations", () => {
   describe.each(originalScenarios)("$id", (scenario) => {
-    let prepared: { captures: string[]; native: unknown; receipts: HostCallRecord[] };
+    let prepared: { captures: string[]; receipts: HostCallRecord[] };
     beforeAll(async () => {
-      const nativeHost = makeFixture(scenario.id, true, scenario.policy);
-      const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-      const nativeExecution = new AsyncFunction(
-        ...Object.keys(nativeHost.bindings),
-        scenario.source
-      )(...Object.values(nativeHost.bindings));
-      try {
-        await Promise.race([
-          nativeHost.entered,
-          nativeExecution.then(() => {
-            throw Error("Native execution missed pending boundary");
-          })
-        ]);
-        await new Promise<void>((resolve) => setImmediate(resolve));
-      } finally {
-        nativeHost.release();
-      }
-      const native = await nativeExecution;
-      expect(native).toEqual(scenario.expected);
-      expect(nativeHost.calls).toEqual(scenario.calls);
       const host = makeFixture(scenario.id, true, scenario.policy);
       const execution = run(scenario.source, {
         bindings: host.bindings,
@@ -100,10 +79,10 @@ describe("independent ordered PPR2 fresh writer continuations", () => {
       const original = await execution;
       expect(original.ok).toBe(true);
       if (!original.ok) throw Error(original.error.message);
-      expect(original.returnValue).toEqual(native);
-      expect(host.calls).toEqual(nativeHost.calls);
+      expect(original.returnValue).toEqual(scenario.expected);
+      expect(host.calls).toEqual(scenario.calls);
       captures.push(await dump(execution));
-      prepared = { captures, native, receipts: original.snapshot.hostCalls ?? [] };
+      prepared = { captures, receipts: original.snapshot.hostCalls ?? [] };
     });
     describe.each([0, 1, 2] as const)("checkpoint %i", (index) => {
       let recapturedBytes: string;
@@ -136,7 +115,7 @@ describe("independent ordered PPR2 fresh writer continuations", () => {
         const resumed = await resumedExecution;
         expect(resumed.ok).toBe(true);
         if (!resumed.ok) throw Error(resumed.error.message);
-        expect(resumed.returnValue).toEqual(prepared.native);
+        expect(resumed.returnValue).toEqual(scenario.expected);
         expect(rebound.calls).toEqual(index === 2 ? [] : scenario.resumeCalls);
         expect(requests).toHaveLength(index < 2 && scenario.policy === "read-side-effect" ? 1 : 0);
         expect(JSON.stringify(snapshot)).toBe(before);
@@ -154,7 +133,7 @@ describe("independent ordered PPR2 fresh writer continuations", () => {
         });
         expect(final.ok).toBe(true);
         if (!final.ok) throw Error(final.error.message);
-        expect(final.returnValue).toEqual(prepared.native);
+        expect(final.returnValue).toEqual(scenario.expected);
         expect(finalHost.calls).toEqual([]);
         expect(finalProvider).not.toHaveBeenCalled();
       });
@@ -373,17 +352,6 @@ describe("independent fresh OBJ2 graph checks", () => {
 });
 
 describe("independent native ALS receiver and lifetime checks", () => {
-  it("native exit hides its store and then restores it", () => {
-    const context = new AsyncLocalStorage<object>();
-    const store = {};
-    context.run(store, () => {
-      context.exit(() => expect(context.getStore()).toBeUndefined());
-      expect(context.getStore()).toBe(store);
-    });
-    expect(context.getStore()).toBeUndefined();
-    context.disable();
-  });
-
   it.each([false, true])(
     "host context is live across await, then disposed exactly once (throw=%s)",
     async (shouldThrow) => {
@@ -415,28 +383,12 @@ describe("independent native ALS receiver and lifetime checks", () => {
           [hostContext]
         );
         expect(disable.mock.contexts.filter((context) => context === hostContext)).toHaveLength(1);
-        expect(exitReplay.mock.calls.length > 0).toBe(
-          expectedFresh !== "jobs-v6"
-        );
+        expect(exitReplay).toHaveBeenCalled();
         // Node 24 retains captured AsyncResource stores after disable. A retained
         // callback must still observe completion rather than a reentry error.
         const retainedDump = retained!.runInAsyncScope(() => dump(execution));
         if (shouldThrow) await expect(retainedDump).rejects.toThrow("bounded callback failure");
         else expect(await retainedDump).toBe(await dump(execution));
-        console.info(
-          "PPR2_ALS_RECEIVERS",
-          JSON.stringify({
-            shouldThrow,
-            phase: expectedFresh,
-            total: disable.mock.contexts.length,
-            sharedTemporaryDisables: disable.mock.contexts.filter(
-              (context) => context === promiseReplayContext
-            ).length,
-            hostDisposals: disable.mock.contexts.filter((context) => context === hostContext)
-              .length,
-            retainedDumpAfterDisposal: shouldThrow ? "original failure" : "completed snapshot"
-          })
-        );
       } finally {
         retained?.emitDestroy();
       }

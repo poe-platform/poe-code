@@ -8,7 +8,6 @@ import {
 export const originalScenarios: Array<{
   id: string;
   source: string;
-  sourcePath: string;
   policy: "re-issue" | "read-side-effect";
   expected: unknown;
   calls: unknown[][];
@@ -19,7 +18,6 @@ export const originalScenarios: Array<{
     id: "reduction",
     source:
       'const first = await lookup(2);\nconst final = await checkpoint("hold");\nreturn { first, final };\n',
-    sourcePath: "async-replay/reductions/10-external-dump.js",
     policy: "re-issue",
     expected: {
       first: 20,
@@ -39,7 +37,6 @@ export const originalScenarios: Array<{
     id: "callback",
     source:
       'const trace = [];\nconst result = [];\nconst counters = { callbacks: 0, total: 0 };\nconst batches = [[2, 3], [5, 7], [11, 13]];\nfor (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {\n  const original = batches[batchIndex];\n  const batch = await visit(original, async (item, index) => {\n    counters.callbacks++;\n    const value = await lookup(item);\n    counters.total += value;\n    trace.push([batchIndex, index, item, value]);\n    const captured = value + batchIndex;\n    return { item, compute: (extra) => captured + extra };\n  });\n  result.push(batch.map((item) => [item.item, item.compute(1)]));\n  await checkpoint("batch:" + batchIndex);\n}\nreturn { result, counters, trace };\n',
-    sourcePath: "async-replay/examples/05-callback-checkpoint.js",
     policy: "re-issue",
     expected: {
       result: [
@@ -106,7 +103,6 @@ export const originalScenarios: Array<{
     id: "retry-reissue",
     source:
       'const trace = [];\nconst values = [];\nconst errors = [];\nconst jobs = payload.jobs;\nlet cursor = 0;\nconst worker = async (workerId) => {\n  while (cursor < jobs.length) {\n    const index = cursor++;\n    const job = jobs[index];\n    payload.started++;\n    for (let attempt = 1; attempt <= 3; attempt++) {\n      try {\n        trace.push(["start", job.id, attempt, workerId]);\n        const value = await operation(job.id, attempt, job.value);\n        values[index] = { id: job.id, value, attempt };\n        payload.completed++;\n        break;\n      } catch (error) {\n        trace.push(["error", job.id, attempt, error.message]);\n        if (attempt === 3) errors.push({ id: job.id, message: error.message });\n        else await checkpoint("retry:" + job.id + ":" + attempt);\n      } finally {\n        trace.push(["finally", job.id, attempt, workerId]);\n      }\n    }\n  }\n};\nawait Promise.all([worker(0), worker(1)]);\nawait checkpoint("finished");\nreturn { values, errors, trace, started: payload.started, completed: payload.completed };\n',
-    sourcePath: "async-replay/examples/06-pending-retry-map.js",
     policy: "re-issue",
     expected: {
       values: [
@@ -165,7 +161,6 @@ export const originalScenarios: Array<{
     id: "retry-external",
     source:
       'const trace = [];\nconst values = [];\nconst errors = [];\nconst jobs = payload.jobs;\nlet cursor = 0;\nconst worker = async (workerId) => {\n  while (cursor < jobs.length) {\n    const index = cursor++;\n    const job = jobs[index];\n    payload.started++;\n    for (let attempt = 1; attempt <= 3; attempt++) {\n      try {\n        trace.push(["start", job.id, attempt, workerId]);\n        const value = await operation(job.id, attempt, job.value);\n        values[index] = { id: job.id, value, attempt };\n        payload.completed++;\n        break;\n      } catch (error) {\n        trace.push(["error", job.id, attempt, error.message]);\n        if (attempt === 3) errors.push({ id: job.id, message: error.message });\n        else await checkpoint("retry:" + job.id + ":" + attempt);\n      } finally {\n        trace.push(["finally", job.id, attempt, workerId]);\n      }\n    }\n  }\n};\nawait Promise.all([worker(0), worker(1)]);\nawait checkpoint("finished");\nreturn { values, errors, trace, started: payload.started, completed: payload.completed };\n',
-    sourcePath: "async-replay/examples/06-pending-retry-map.js",
     policy: "read-side-effect",
     expected: {
       values: [
@@ -221,7 +216,6 @@ export const originalScenarios: Array<{
     id: "co",
     source:
       'const trace = [];\nconst resolveYieldable = async (value) => {\n  if (value !== null && typeof value === "object" && typeof value.next === "function") return drive(value);\n  if (Array.isArray(value)) return Promise.all(value.map(resolveYieldable));\n  if (value !== null && typeof value === "object" && typeof value.then !== "function") {\n    const result = {};\n    const keys = Object.keys(value);\n    await Promise.all(keys.map(async (key) => {\n      result[key] = await resolveYieldable(value[key]);\n    }));\n    return result;\n  }\n  return await value;\n};\nconst drive = async (generator) => {\n  let method = "next";\n  let input;\n  for (let step = 0; step < 20; step++) {\n    const next = generator[method](input);\n    if (next.done) return next.value;\n    try {\n      input = await resolveYieldable(next.value);\n      method = "next";\n    } catch (error) {\n      input = error;\n      method = "throw";\n    }\n  }\n  throw Error("generator step cap");\n};\nfunction* nested(seed) {\n  const values = yield [Promise.resolve(seed), { extra: Promise.resolve(seed + 1) }];\n  return values[0] + values[1].extra;\n}\nfunction* workflow() {\n  try {\n    const first = yield { left: nested(2), right: [Promise.resolve(7), Promise.resolve(11)] };\n    trace.push(["first", first.left, first.right[0], first.right[1]]);\n    try {\n      yield Promise.reject(Error("transient"));\n    } catch (error) {\n      trace.push(["caught", error.message]);\n      const recovered = yield checkpoint("co-recover");\n      return first.left + first.right[0] + first.right[1] + recovered;\n    }\n  } finally {\n    trace.push(["finally"]);\n  }\n}\nconst value = await drive(workflow());\nreturn { value, trace };\n',
-    sourcePath: "async-replay/examples/07-co-live-checkpoint.js",
     policy: "re-issue",
     expected: {
       value: 36,

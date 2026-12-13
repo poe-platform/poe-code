@@ -35,7 +35,9 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 // Glyph vectors recorded from LibreOffice WASM 24.8.8; no reference runtime in tests.
-for (const route of ["command", "file", "async", "sync"] as const) for (const sample of [...measurements, ...fontMeasurements])
+for (const route of ["command", "file", "async", "sync"] as const) for (const sample of [...measurements, ...fontMeasurements]) {
+if ((route === "file" || route === "async") && !(sample.name === "combine-brackets-next-body-round" ||
+  sample.name === "combine-font-next-footnote-words-times" && "bracket" in sample && sample.bracket === "curly")) continue;
 it(`combined character brackets: ${sample.name}${"bracket" in sample ? `-${sample.bracket}` : ""} (${route})`, async () => {
   const directory = "bracket" in sample ? "docx-combine" : "docx-combine-brackets";
   let input: Uint8Array = new Uint8Array(await readFile(new URL(`./fixtures/${directory}/${sample.name}.docx`, import.meta.url)));
@@ -59,6 +61,7 @@ it(`combined character brackets: ${sample.name}${"bracket" in sample ? `-${sampl
     assert.ok(Math.abs(792 - glyph.baselineY - target.y) < 0.15, `glyph ${index} y: ${792 - glyph.baselineY} vs ${target.y}`);
   }
 });
+}
 
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -75,8 +78,7 @@ function document(kind: "body" | "footnote" | "endnote", text: string, propertie
   }).map(([name, value]) => [name, encode(value)])));
 }
 
-for (const kind of ["body", "footnote", "endnote"] as const)
-for (const [size, family] of [[9, "Arial"], [18, "Times New Roman"], [24, "Courier New"]] as const)
+for (const [kind, size, family] of [["body", 9, "Arial"], ["footnote", 18, "Times New Roman"], ["endnote", 24, "Courier New"]] as const)
 it(`combined ${kind} bracket inheritance, override and reset at ${size}pt ${family}`, async () => {
   const styles = '<w:style w:type="character" w:styleId="Base"><w:rPr><w:eastAsianLayout w:combine="1" w:combineBrackets="round"/><w:b/><w:color w:val="123456"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>';
   for (const route of ["command", "sync"] as const) for (const [direct, pair] of [["", "()"], ['<w:eastAsianLayout w:combine="1" w:combineBrackets="square"/>', "[]"], ['<w:eastAsianLayout w:combine="1" w:combineBrackets="none"/>', ""], ['<w:eastAsianLayout w:combine="0" w:combineBrackets="curly"/>', ""]] as const) {

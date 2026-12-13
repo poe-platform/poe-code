@@ -669,68 +669,76 @@ function screenFillEdges(segments: readonly PdfPathSegment[], toScreen: (x: numb
     let current: StrokePoint = [0, 0], first: StrokePoint | undefined;
     let points = 0;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, work = 0;
-    function* edge(a: StrokePoint, b: StrokePoint): Generator<Edge | undefined> {
+    function edge(a: StrokePoint, b: StrokePoint): Edge | undefined {
       if (degenerateOnly || collapsed) {
-        if (++work % 16384 === 0) yield;
         // Once a subpath spans both axes it cannot become collapsed later.
         if (!(minX < maxX && minY < maxY)) {
           minX = Math.min(minX, a[0], b[0]); maxX = Math.max(maxX, a[0], b[0]);
           minY = Math.min(minY, a[1], b[1]); maxY = Math.max(maxY, a[1], b[1]);
         }
       }
-      if (!degenerateOnly) yield { x0: a[0], y0: a[1], x1: b[0], y1: b[1] };
+      if (!degenerateOnly) return { x0: a[0], y0: a[1], x1: b[0], y1: b[1] };
     }
-    function* finish(): Generator<Edge> {
+    function finish(): Edge | undefined {
+      let result: Edge | undefined;
       // Only axis-aligned collapsed subpaths need minimum coverage here.
       // Sloping edges already participate in the scanline crossing algorithm.
       if ((minX === maxX && minY < maxY) || (minY === maxY && minX < maxX)) {
         const edge = { x0: minX, y0: minY, x1: maxX, y1: maxY };
-        if (degenerateOnly) yield edge;
+        if (degenerateOnly) result = edge;
         // Match the existing small-edge cache limit. The extra entry marks
         // overflow; complex paths retain the bounded replay route.
         else if (collapsed && collapsed.length <= 128) collapsed.push(edge);
       }
       minX = minY = Infinity; maxX = maxY = -Infinity;
+      return result;
     }
     for (const segment of pathSegments(segments, stored, input)) {
       if (!segment) { yield; continue; }
+      if (++work % 16384 === 0) yield;
       if (segment.kind === "move" || segment.kind === "rect") {
-        if (first && points > 1) yield* edge(current, first);
-        yield* finish();
+        if (first && points > 1) { const closing = edge(current, first); if (closing) yield closing; }
+        { const collapsed = finish(); if (collapsed) yield collapsed; }
         current = toScreen(segment.x, segment.y); first = current; points = 1;
         if (segment.kind === "rect") {
           const second = toScreen(segment.x + segment.width, segment.y), third = toScreen(segment.x + segment.width, segment.y + segment.height), fourth = toScreen(segment.x, segment.y + segment.height);
-          yield* edge(current, second); yield* edge(second, third); yield* edge(third, fourth); yield* edge(fourth, current);
-          yield* finish();
+          for (const [a, b] of [[current, second], [second, third], [third, fourth], [fourth, current]] as const) {
+            const side = edge(a, b); if (side) yield side;
+          }
+          { const collapsed = finish(); if (collapsed) yield collapsed; }
           first = undefined; points = 0;
         }
       } else if (segment.kind === "line") {
         if (!first) {first = current; points = 1;}
-        const next = toScreen(segment.x, segment.y); yield* edge(current, next); current = next; points++;
+        const next = toScreen(segment.x, segment.y), side = edge(current, next);
+        if (side) yield side;
+        current = next; points++;
       } else if (segment.kind === "cubic") {
         if (!first) {first = current; points = 1;}
         const a = toScreen(segment.x1, segment.y1), b = toScreen(segment.x2, segment.y2), end = toScreen(segment.x, segment.y);
         // Once flattened points span both axes, later curves cannot make this
         // subpath collapsed. The ordinary fill still subdivides every curve.
         if (degenerateOnly && minX < maxX && minY < maxY) {
-          if (++work % 16384 === 0) yield;
           current = end; points++; continue;
         }
         let initial = true;
         for (const next of flattenCubicPoints(current[0], current[1], a[0], a[1], b[0], b[1], end[0], end[1])) {
           if (initial) {initial = false; continue;}
-          yield* edge(current, next); current = next; points++;
+          if (++work % 16384 === 0) yield;
+          const side = edge(current, next);
+          if (side) yield side;
+          current = next; points++;
           if (degenerateOnly && minX < maxX && minY < maxY) { current = end; break; }
         }
       } else {
-        if (first && points > 1) yield* edge(current, first);
-        yield* finish();
+        if (first && points > 1) { const closing = edge(current, first); if (closing) yield closing; }
+        { const collapsed = finish(); if (collapsed) yield collapsed; }
         if (first) current = first;
         first = undefined; points = 0;
       }
     }
-    if (first && points > 1) yield* edge(current, first);
-    yield* finish();
+    if (first && points > 1) { const closing = edge(current, first); if (closing) yield closing; }
+    { const collapsed = finish(); if (collapsed) yield collapsed; }
   }};
 }
 

@@ -81,3 +81,20 @@ it("subdivides curves once for both ordinary and collapsed fill coverage", () =>
     expect(flatten).toHaveBeenCalledTimes(2);
   } finally { flatten.mockRestore(); }
 });
+
+it("streams fill edges without resuming a nested generator for every edge", () => {
+  const page = PdfDocument.create().addPage([32, 32]);
+  page.setRawContentStream(`0 g 8 8 m ${Array.from({ length: 100 }, (_, i) => `${8 + i / 10} 8 l`).join(" ")} h f`);
+  const display = page.evaluateDisplayList();
+  const prototype = Object.getPrototypeOf(Object.getPrototypeOf((function* () {})())) as Generator;
+  const next = prototype.next; let resumes = 0;
+  prototype.next = function (...args) { resumes++; return next.apply(this, args); };
+  let step;
+  try {
+    const steps = renderDisplayListWindowSteps(display, { x: 0, y: 0, width: 32, height: 32 }, { scale: 1 });
+    step = steps.next();
+    while (!step.done) step = steps.next();
+  } finally { prototype.next = next; }
+  expect(step.value.data[(24 * 32 + 12) * 4]).toBe(223);
+  expect(resumes).toBeLessThan(350);
+});

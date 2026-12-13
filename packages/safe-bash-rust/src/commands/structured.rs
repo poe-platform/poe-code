@@ -18,6 +18,7 @@ mod sqlite_cte;
 mod sqlite_dot;
 mod sqlite_dump;
 mod sqlite_parameters;
+mod sqlite_lock;
 mod sqlite_printf;
 mod sqlite_implicit_indexes;
 mod sqlite_json;
@@ -23769,6 +23770,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
         stdin.to_string()
     };
 
+    let Some(_database_guard) = sqlite_lock::acquire(fs.root().scope) else {
+        return err_out("Error: database is locked (5)\n", 1);
+    };
     let mut db_filename = db_path.clone();
     let fsdir = std::rc::Rc::new(sqlite_fsdir::Context::new(fs, budget, cwd));
     let mut tables = SqlDatabase { budget: Some(budget), fsdir: Some(fsdir.clone()), ..SqlDatabase::default() };

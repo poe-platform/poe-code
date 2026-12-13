@@ -1,0 +1,17 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 (LibreOffice WASM)",
+  "sha256": {
+    "table-run-effects-next-spacing-plain.docx": "d88a616e4982a0e9e424a2651ec2e99c6a0cf55821d72232c40d186fc8330758",
+    "table-run-effects-next-spacing-whole.docx": "e2662305bc0bebd0cdd2854df8ce5a2dc54262307df7a41fee06857042ca0c57",
+    "table-run-effects-next-spacing-firstRow.docx": "c75b24ddd00a97aa42e22e646acdc559ea249aedae39f78bc9df1087d84bd916",
+    "table-run-effects-next-spacing-disabled.docx": "97adbc96abb00adea13c27094b947c81a5d021f172e513efaeb30b4813ab3538",
+    "table-run-effects-next-spacing-reset.docx": "a039162ddceb526183019915084c187213291f2f162114354c8efa213aa13351",
+    "table-run-effects-next-spacing-direct-all.docx": "a6afbd94e9fc0cb285c5ae67ebd527ec4e0c7c8ca52033d8d9b178fd54c17a57",
+    "table-run-effects-next-condensed-plain.docx": "f9f08c29ca3551ccd13c102fc6864a2c9097e89eb91b8f424bc04924cd97054e",
+    "table-run-effects-next-condensed-whole.docx": "b3dde963902a6d19a4d0d7725ea881a4b68538ad9f618bceba56b34b6a224888",
+    "table-run-effects-next-condensed-firstRow.docx": "36d676ed0bd1cdfef57a46af9022838a66157133ac1f727977d2d9fa3a138f31",
+    "table-run-effects-next-condensed-disabled.docx": "3ac7e7f892893e2eef491ed85247321b85cc781e656b9142e1a9aa5dfa827993",
+    "table-run-effects-next-condensed-reset.docx": "d1dfe8efd80159b18dbd58925b547003636dab0df8fb676124eb0d4908d7ed4a",
+    "table-run-effects-next-condensed-direct-all.docx": "72c118c9df7ea90338f6fde7d6084a43c1656a674af4798471aa749af91df2f9"
+  }
+}

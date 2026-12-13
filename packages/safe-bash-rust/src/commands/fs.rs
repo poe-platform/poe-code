@@ -6360,6 +6360,13 @@ fn classify_file_bytes(bytes: &[u8]) -> (String, &'static str, &'static str) {
     if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
         return ("WebP image data".to_string(), "image/webp", "binary");
     }
+    if bytes.len() >= 12
+        && bytes.starts_with(b"RIFF")
+        && &bytes[8..12] == b"WAVE"
+        && u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) >= 4
+    {
+        return ("RIFF WAVE audio".to_string(), "audio/x-wav", "binary");
+    }
     if bytes.starts_with(b"II*\x00") || bytes.starts_with(b"MM\x00*") {
         return ("TIFF image data".to_string(), "image/tiff", "binary");
     }

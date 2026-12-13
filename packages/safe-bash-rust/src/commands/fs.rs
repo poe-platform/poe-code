@@ -8158,7 +8158,7 @@ mod tests {
         .unwrap();
         assert_eq!(r.exit_code, 0);
         assert_eq!(r.stderr, r"cp: overwrite ''$'\303\251\n''a'? ");
-        assert_eq!(r.stdout, "'src' -> '\\303\\251\\na'\n");
+        assert_eq!(r.stdout, "'src' -> ''$'\\303\\251\\n''a'\n");
     }
 
     #[test]

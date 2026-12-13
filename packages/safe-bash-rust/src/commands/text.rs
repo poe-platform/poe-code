@@ -8718,10 +8718,10 @@ fn apply_unified_diff(
                     break;
                 }
                 if hl.starts_with("\\ No newline at end of file") {
-                    if let Some(previous) = raw_hunk_lines.last_mut()
-                        && previous.ends_with('\n')
-                    {
-                        previous.pop();
+                    if let Some(previous) = raw_hunk_lines.last_mut() {
+                        // Keep the marker with its edit when reverse rejects reorder edits.
+                        previous.push_str(hl);
+                        previous.push('\n');
                     }
                     match last_sign {
                         '-' => old_no_nl = true,

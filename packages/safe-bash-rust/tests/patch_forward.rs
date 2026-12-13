@@ -76,9 +76,9 @@ fn forward_reapplication_saves_exact_rejects_and_preserves_sources() {
     ] {
         let input = format!("alpha\n{old}\n{tail}");
         let output = format!("alpha\n{new}\n{tail}");
-        let reject =
-            format!("--- document\n+++ document\n@@ -1,3 +1,3 @@\n alpha\n-{old}\n+{new}\n {tail}");
-        let patch = format!("{reject}{marker}");
+        let patch = format!(
+            "--- document\n+++ document\n@@ -1,3 +1,3 @@\n alpha\n-{old}\n+{new}\n {tail}{marker}"
+        );
         for (options, destination, quiet) in [
             ("", Some("document.rej"), false),
             ("-s", Some("document.rej"), true),
@@ -123,7 +123,7 @@ fn forward_reapplication_saves_exact_rejects_and_preserves_sources() {
                             &Default::default()
                         ))
                         .unwrap(),
-                        reject.as_bytes(),
+                        patch.as_bytes(),
                         "{context}"
                     );
                     // Compare the complete namespace after excluding only the chosen reject.
@@ -141,6 +141,72 @@ fn forward_reapplication_saves_exact_rejects_and_preserves_sources() {
                 assert_eq!(
                     run_fuse_future(read_fuse_file(
                         &fs.fuse(),
+                        b"/document",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    output.as_bytes()
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn skipped_rejects_preserve_final_line_markers_and_can_be_reapplied() {
+    for (old, new) in [("beta", "GAMMA"), ("βήτα", "🦀")] {
+        for (old_ending, new_ending) in [("", ""), ("", "\n"), ("\n", ""), ("\n", "\n")] {
+            let marker = "\n\\ No newline at end of file\n";
+            let old_record = format!("{old}{}", if old_ending.is_empty() { marker } else { "\n" });
+            let new_record = format!("{new}{}", if new_ending.is_empty() { marker } else { "\n" });
+            let patch = format!(
+                "--- document\n+++ document\n@@ -1,2 +1,2 @@\n alpha\n-{old_record}+{new_record}"
+            );
+            let input = format!("alpha\n{old}{old_ending}");
+            let output = format!("alpha\n{new}{new_ending}");
+            for reverse in [false, true] {
+                let (input, output, old_record, new_record, options) = if reverse {
+                    (&output, &input, &new_record, &old_record, "-R")
+                } else {
+                    (&input, &output, &old_record, &new_record, "")
+                };
+                let (mut sh, fs) = shell(&[("/document", input), ("/change", &patch)]);
+                let first = sh
+                    .exec(&format!("patch -s {options} document < change"))
+                    .unwrap();
+                assert_eq!(first.exit_code, 0, "{first:?}");
+                let result = sh
+                    .exec(&format!("patch -N {options} document < change"))
+                    .unwrap();
+                assert_eq!(result.exit_code, 1, "{result:?}");
+                let reject = run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/document.rej",
+                    &Default::default(),
+                ))
+                .unwrap();
+                let expected = format!(
+                    "--- document\n+++ document\n@@ -1,2 +1,2 @@\n alpha\n-{old_record}+{new_record}"
+                );
+                assert_eq!(reject, expected.as_bytes(), "{options}, {patch}");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/document",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    output.as_bytes()
+                );
+                let (mut replay, replay_fs) = shell(&[
+                    ("/document", input),
+                    ("/reject", std::str::from_utf8(&reject).unwrap()),
+                ]);
+                let applied = replay.exec("patch -s document < reject").unwrap();
+                assert_eq!(applied.exit_code, 0, "{applied:?}");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &replay_fs.fuse(),
                         b"/document",
                         &Default::default()
                     ))

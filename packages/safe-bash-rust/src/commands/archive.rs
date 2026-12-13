@@ -2168,9 +2168,7 @@ fn cmd_hexdump(
         let used = chunk.len();
         let mut block = vec![0u8; block_size];
         block[..used].copy_from_slice(chunk);
-        let same = prev_block
-            .as_ref()
-            .is_some_and(|prev| prev[..used] == block[..used]);
+        let same = used == block_size && prev_block.as_ref().is_some_and(|prev| prev == &block);
         if !no_squeeze && same {
             if !squeezing {
                 out.push_str("*\n");

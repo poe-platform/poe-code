@@ -99,7 +99,7 @@ for (const route of ["sync", "bytes"] as const) {
     assert.deepEqual(pages.map(page => page.glyphs.map(g => g.matrix[4])), [[90, 324], [90, 324], [90, 246, 402]]);
   });
 
-  for (const type of ["continuous", "oddPage", "evenPage"]) it(`rejects unsupported ${type} transitions atomically (${route})`, async () => {
+  for (const type of ["oddPage", "evenPage"]) it(`rejects unsupported ${type} transitions atomically (${route})`, async () => {
     await convert(document([{count: 2, lines: ["A"]}, {count: 3, lines: ["B"], type}]), route, false);
   });
 }
@@ -113,7 +113,7 @@ for (const route of ["file", "soffice", "libreoffice"] as const) it(`converts ne
     let offset = 0;
     for (const line of lines) { near(pages[index]!.glyphs[offset]!.matrix[4], line.x); near(pages[index]!.glyphs[offset]!.baselineY, line.y); offset += line.text.length; }
   }
-  await convert(document([{count: 2, lines: ["A"]}, {count: 3, lines: ["B"], type: "continuous"}]), route, false);
+  await convert(document([{count: 2, lines: ["A"]}, {count: 3, lines: ["B"], type: "oddPage"}]), route, false);
 });
 
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)

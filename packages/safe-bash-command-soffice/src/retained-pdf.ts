@@ -240,12 +240,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     pageNotes = [];
   };
-  // Retain the lowest cursor across columns before each column resets it.
-  let columnBottom = layout.top;
+  // Each section owns a column region; retain its lowest cursor when columns advance.
+  let columnTop = layout.top, columnBottom = layout.top;
   const finishColumnSeparators = async () => {
     if (stories?.columnSeparator) {
       const bottom = Math.max(layout.bottom, Math.min(columnBottom, y) + layout.baselineInset);
-      const top = layout.top + layout.baselineInset;
+      const top = columnTop + layout.baselineInset;
       for (let boundary = 1; boundary < (stories.columnCount ?? 1) && bottom < top; boundary++) {
         signal.throwIfAborted();
         const x = columnLeft(stories.columnRtl ? boundary - 1 : boundary) - (stories.columns?.[boundary - 1]?.gap ?? stories.columnGap ?? 0) / 2;
@@ -268,11 +268,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     await pdf.finishPage(await text.notesPageSizeAt?.(snapshot, pageBlock) ?? {width, height});
     layout = docxStoryLayout(width, height, stories, ++page, storyPageCount, ++pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat, signal);
     ({contentWidth, left} = layout);
-    y = layout.top; columnBottom = layout.top; column = 0; previousAfter = 0; previousLeading = 0; pageFootnoteCount = 0;
+    y = layout.top; columnTop = layout.top; columnBottom = layout.top; column = 0; previousAfter = 0; previousLeading = 0; pageFootnoteCount = 0;
   };
   const nextColumn = async () => {
     columnBottom = Math.min(columnBottom, y);
-    if (column + 1 < (stories?.columnCount ?? 1)) { await finishColumnNotes(); column++; contentWidth = stories?.columns?.[column]?.width ?? layout.contentWidth; y = layout.top; previousAfter = 0; previousLeading = 0; }
+    if (column + 1 < (stories?.columnCount ?? 1)) { await finishColumnNotes(); column++; contentWidth = stories?.columns?.[column]?.width ?? layout.contentWidth; y = columnTop; previousAfter = 0; previousLeading = 0; }
     else await finishPage();
   };
   // Reverse measurement accumulates each chain once in caller storage. Oversized
@@ -288,7 +288,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   pageNumberFormat = initialPageNumberFormat;
   layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat, signal);
   ({contentWidth, left} = layout);
-  y = layout.top;
+  y = layout.top; columnTop = layout.top; columnBottom = layout.top;
   for (let block = measuring ? snapshot.count - 1 : 0; measuring ? block >= 0 : block < snapshot.count; block += measuring ? -1 : 1) {
     const frame = await text.textFrame?.(snapshot, block);
     const alignedFrame = frame?.verticalAlign === "middle" || frame?.verticalAlign === "bottom";
@@ -303,7 +303,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       ({width, height} = dimensions);
       layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat, signal);
       ({contentWidth, left} = layout);
-      y = layout.top; column = 0; previousAfter = 0; previousLeading = 0;
+      y = layout.top; columnTop = layout.top; columnBottom = layout.top; column = 0; previousAfter = 0; previousLeading = 0;
     }
     const pageBreak = await text.pageBreak?.(snapshot, block);
     if (pageBreak && !measuring) {
@@ -311,12 +311,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       else if (pageBreak === "always" || y !== layout.top || column) await finishPage();
     }
     if (dimensions && (dimensions.sectionIndex ?? 0) !== sectionIndex) {
-      const atTop = y === layout.top;
+      const atTop = y === layout.top && column === 0;
+      const bottom = Math.min(columnBottom, y);
+      const previousColumns = stories?.columnGap;
+      if (!measuring && !atTop) { await finishColumnNotes(); await finishColumnSeparators(); }
       sectionIndex = dimensions.sectionIndex ?? 0; sectionStart = page;
       stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
       layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, 1, pageNumberFormat, signal);
       ({contentWidth, left} = layout);
-      if (atTop || measuring) y = layout.top;
+      y = atTop || measuring ? layout.top : bottom;
+      columnTop = y; columnBottom = y; column = 0;
+      if (previousColumns !== undefined || stories?.columnGap !== undefined) { previousAfter = 0; previousLeading = 0; }
     }
     if (!measuring) pageBlock = block;
     const numberStart = await text.pageNumberStartAt?.(snapshot, block);

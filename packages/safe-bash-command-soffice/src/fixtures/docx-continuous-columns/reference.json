@@ -1,0 +1,270 @@
+{
+  "column-sections-next-continuous-1to1-g720-720": [
+    [
+      {
+        "text": "A1 Section A",
+        "x": 90.1,
+        "y": 705.6
+      },
+      {
+        "text": "B1 Section B",
+        "x": 90.1,
+        "y": 687.6
+      }
+    ]
+  ],
+  "column-sections-next-continuous-1to1-g360-900": [
+    [
+      {
+        "text": "A1 Section A",
+        "x": 90.1,
+        "y": 705.6
+      },
+      {
+        "text": "B1 Section B",
+        "x": 90.1,
+        "y": 687.6
+      }
+    ]
+  ],
+  "column-sections-next-continuous-1to2-g720-720": [
+    [
+      {
+        "text": "A1 Section A",
+        "x": 90.1,
+        "y": 705.6
+      },
+      {
+        "text": "B1 Section B",
+        "x": 90.1,
+        "y": 687.6
+      },
+      {
+        "text": "B2 Section B",
+        "x": 324.1,
+        "y": 687.6
+      }
+    ]
+  ],
+  "column-sections-next-continuous-1to2-g360-900": [
+    [
+      {
+        "text": "A1 Section A",
+        "x": 90.1,
+        "y": 705.6
+      },
+      {
+        "text": "B1 Section B",
+        "x": 90.1,
+        "y": 687.6
+      },
+      {
+        "text": "B2 Section B",
+        "x": 328.6,
+        "y": 687.6
+      }
+    ]
+  ],
+  "column-sections-next-continuous-2to1-g720-720": [
+    [
+      {
+        "text": "A1 Section A",
+        "x": 90.1,
+        "y": 705.6
+      },
+      {
+        "text": "A2 Section A",
+        "x": 324.1,
+        "y": 705.6
+      },
+      {
+        "text": "B1 Section B",
+        "x": 90.1,
+        "y": 687.6
+      }
+    ]
+  ],
+  "column-sections-next-continuous-2to1-g360-900": [
+    [
+      {
+        "text": "A1 Section A",
+        "x": 90.1,
+        "y": 705.6
+      },
+      {
+        "text": "A2 Section A",
+        "x": 315.1,
+        "y": 705.6
+      },
+      {
+        "text": "B1 Section B",
+        "x": 90.1,
+        "y": 687.6
+      }
+    ]
+  ],
+  "column-sections-next-continuous-2to2-g720-720": [
+    [
+      {
+        "text": "A1 Section A",
+        "x": 90.1,
+        "y": 705.6
+      },
+      {
+        "text": "A2 Section A",
+        "x": 324.1,
+        "y": 705.6
+      },
+      {
+        "text": "B1 Section B",
+        "x": 90.1,
+        "y": 687.6
+      },
+      {
+        "text": "B2 Section B",
+        "x": 324.1,
+        "y": 687.6
+      }
+    ]
+  ],
+  "column-sections-next-continuous-2to2-g360-900": [
+    [
+      {
+        "text": "A1 Section A",
+        "x": 90.1,
+        "y": 705.6
+      },
+      {
+        "text": "A2 Section A",
+        "x": 315.1,
+        "y": 705.6
+      },
+      {
+        "text": "B1 Section B",
+        "x": 90.1,
+        "y": 687.6
+      },
+      {
+        "text": "B2 Section B",
+        "x": 328.6,
+        "y": 687.6
+      }
+    ]
+  ],
+  "column-sections-next-continuous-2to3-g720-720": [
+    [
+      {
+        "text": "A1 Section A",
+        "x": 90.1,
+        "y": 705.6
+      },
+      {
+        "text": "A2 Section A",
+        "x": 324.1,
+        "y": 705.6
+      },
+      {
+        "text": "B1 Section B",
+        "x": 90.1,
+        "y": 687.6
+      },
+      {
+        "text": "B2 Section B",
+        "x": 246.1,
+        "y": 687.6
+      },
+      {
+        "text": "B3 Section B",
+        "x": 402.1,
+        "y": 687.6
+      }
+    ]
+  ],
+  "column-sections-next-continuous-2to3-g360-900": [
+    [
+      {
+        "text": "A1 Section A",
+        "x": 90.1,
+        "y": 705.6
+      },
+      {
+        "text": "A2 Section A",
+        "x": 315.1,
+        "y": 705.6
+      },
+      {
+        "text": "B1 Section B",
+        "x": 90.1,
+        "y": 687.6
+      },
+      {
+        "text": "B2 Section B",
+        "x": 249.1,
+        "y": 687.6
+      },
+      {
+        "text": "B3 Section B",
+        "x": 408.1,
+        "y": 687.6
+      }
+    ]
+  ],
+  "column-sections-next-continuous-3to2-g720-720": [
+    [
+      {
+        "text": "A1 Section A",
+        "x": 90.1,
+        "y": 705.6
+      },
+      {
+        "text": "A2 Section A",
+        "x": 246.1,
+        "y": 705.6
+      },
+      {
+        "text": "A3 Section A",
+        "x": 402.1,
+        "y": 705.6
+      },
+      {
+        "text": "B1 Section B",
+        "x": 90.1,
+        "y": 687.6
+      },
+      {
+        "text": "B2 Section B",
+        "x": 324.1,
+        "y": 687.6
+      }
+    ]
+  ],
+  "column-sections-next-continuous-3to2-g360-900": [
+    [
+      {
+        "text": "A1 Section A",
+        "x": 90.1,
+        "y": 705.6
+      },
+      {
+        "text": "A2 Section A",
+        "x": 240.1,
+        "y": 705.6
+      },
+      {
+        "text": "A3 Section A",
+        "x": 390.1,
+        "y": 705.6
+      },
+      {
+        "text": "B1 Section B",
+        "x": 90.1,
+        "y": 687.6
+      },
+      {
+        "text": "B2 Section B",
+        "x": 328.6,
+        "y": 687.6
+      }
+    ]
+  ]
+}

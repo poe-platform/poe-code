@@ -205,7 +205,7 @@ for (const route of routes) {
     ["zero columns", p("Body"), '<w:cols w:num="0"/>'],
     ["invalid separator", p("Body"), '<w:cols w:num="2" w:sep="invalid"/>'],
     ["invalid gap", p("Body"), '<w:cols w:num="2" w:space="99999"/>'],
-    ["continuous section", p("Body"), `${columns}<w:type w:val="continuous"/>`],
+    ["odd-page section", p("Body"), `${columns}<w:type w:val="oddPage"/>`],
     ["explicit column widths", p("Body"), '<w:cols w:num="2"><w:col w:w="4000"/><w:col w:w="4000"/></w:cols>'],
     ["negative gap", p("Body"), '<w:cols w:num="2" w:space="-20"/>'],
     ["duplicate columns", p("Body"), columns + columns],

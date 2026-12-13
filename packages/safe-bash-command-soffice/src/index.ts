@@ -1315,6 +1315,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   let layout = docxStoryLayout(width, height, stories, 1, storyPageCount, 1 + pageNumberOffset, currentSize.margins, 1, pageNumberFormat);
   let imageAdvance = 0, imageLineHeight = 0, imageLineOffset = 0;
   const storyImages = new Map<Uint8Array, ReturnType<typeof doc.embedPng>>();
+  let columnTop = layout.top, columnBottom = layout.top;
   const addPage = () => {
     const number = doc.pageCount + 1 + pageNumberOffset;
     pageNumbers[doc.pageCount] = number;
@@ -1323,6 +1324,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     pageSections[doc.pageCount] = sectionIndex;
     sectionPages[doc.pageCount] = doc.pageCount + 2 - sectionStart;
     layout = docxStoryLayout(width, height, stories, doc.pageCount + 1, storyPageCount, number, currentSize.margins, doc.pageCount + 2 - sectionStart, pageNumberFormat);
+    columnTop = layout.top; columnBottom = layout.top;
     const page = doc.addPage([width, height]);
     if (pageBackground) page.drawRect({x: 0, y: 0, width, height,
       fill: rgb(Number.parseInt(pageBackground.slice(0, 2), 16) / 255, Number.parseInt(pageBackground.slice(2, 4), 16) / 255, Number.parseInt(pageBackground.slice(4, 6), 16) / 255)});
@@ -1337,18 +1339,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   const left = (index = column) => layout.left + (stories?.columns
     ? stories.columns.slice(0, index).reduce((sum, column) => sum + column.width + column.gap, 0)
     : (stories?.columnRtl ? (stories.columnCount ?? 1) - 1 - index : index) * (contentWidth() + (stories?.columnGap ?? 0)));
-  // Retain the lowest cursor across columns before each column resets it.
-  let columnBottom = layout.top;
+  // Each section owns a column region; retain its lowest cursor when columns advance.
   const finishColumnSeparators = () => {
     if (stories?.columnSeparator) {
       const bottom = Math.max(layout.bottom, Math.min(columnBottom, y) + layout.baselineInset);
-      const top = layout.top + layout.baselineInset;
+      const top = columnTop + layout.baselineInset;
       for (let boundary = 1; boundary < (stories.columnCount ?? 1) && bottom < top; boundary++) {
         const x = left(stories.columnRtl ? boundary - 1 : boundary) - (stories.columns?.[boundary - 1]?.gap ?? stories.columnGap ?? 0) / 2;
         page.drawRect({x, y: bottom, width: 0.1, height: top - bottom, fill: rgb(0, 0, 0), stroke: rgb(0, 0, 0), strokeWidth: 0.1});
       }
     }
-    columnBottom = layout.top;
   };
   const finishNotes = () => {
     const first = pageNotes[0], last = pageNotes.at(-1);
@@ -1474,7 +1474,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       columnBottom = Math.min(columnBottom, y);
       if (column + 1 < (stories?.columnCount ?? 1)) { finishNotes(); column++; }
       else { finishNotes(); finishColumnSeparators(); pageFootnoteCount = 0; page = addPage(); column = 0; }
-      y = layout.top; previousAfter = 0; previousLeading = 0;
+      y = columnTop; previousAfter = 0; previousLeading = 0;
     }
   };
 
@@ -1487,7 +1487,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   currentSize = blocks[0]?.pageSize ?? {width, height};
   ({width, height} = currentSize);
   layout = docxStoryLayout(width, height, stories, 1, storyPageCount, 1 + pageNumberOffset, currentSize.margins, 1, pageNumberFormat);
-  y = layout.top;
+  y = layout.top; columnTop = layout.top; columnBottom = layout.top;
   for (let blockIndex = measuring ? blocks.length - 1 : 0; measuring ? blockIndex >= 0 : blockIndex < blocks.length; blockIndex += measuring ? -1 : 1) {
     const block = blocks[blockIndex]!;
     if (measuring && (!(block.keepLines || block.keepNext || blocks[blockIndex - 1]?.keepNext) || (block.kind !== "heading" && block.kind !== "paragraph"))) continue;
@@ -1509,7 +1509,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         columnBottom = Math.min(columnBottom, y);
         if (column + 1 < (stories?.columnCount ?? 1)) { finishNotes(); column++; }
         else { finishNotes(); finishColumnSeparators(); pageFootnoteCount = 0; page = addPage(); column = 0; }
-        y = layout.top; previousAfter = 0; previousLeading = 0;
+        y = columnTop; previousAfter = 0; previousLeading = 0;
       }
       continue;
     }
@@ -1517,11 +1517,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (!measuring && (block.kind === "pageBreak" || y !== layout.top || column)) { finishNotes(); finishColumnSeparators(); pageFootnoteCount = 0; page = addPage(); y = layout.top; column = 0; previousAfter = 0; previousLeading = 0; }
     }
     if (size && (size.sectionIndex ?? 0) !== sectionIndex) {
-      const atTop = y === layout.top;
+      const atTop = y === layout.top && column === 0;
+      const bottom = Math.min(columnBottom, y);
+      const previousColumns = stories?.columnGap;
+      if (!measuring && !atTop) { finishNotes(); finishColumnSeparators(); }
       sectionIndex = size.sectionIndex ?? 0; sectionStart = doc.pageCount;
       stories = storySections?.[sectionIndex];
       layout = docxStoryLayout(width, height, stories, doc.pageCount, storyPageCount, doc.pageCount + pageNumberOffset, currentSize.margins, 1, pageNumberFormat);
-      if (atTop || measuring) y = layout.top;
+      y = atTop || measuring ? layout.top : bottom;
+      columnTop = y; columnBottom = y; column = 0;
+      if (previousColumns !== undefined || stories?.columnGap !== undefined) { previousAfter = 0; previousLeading = 0; }
       if (!measuring) {
         pageSections[doc.pageCount - 1] = sectionIndex;
         sectionPages[doc.pageCount - 1] = 1;

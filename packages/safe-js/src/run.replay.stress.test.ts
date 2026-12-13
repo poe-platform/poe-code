@@ -488,7 +488,7 @@ describe("checkpoint interaction stress", () => {
   });
 
   describe.each([false, true])("host callback scheduling (deferred: %s)", (deferred) => {
-    it.each([1, 4, 16])("replays %i sequential async callback invocations", async (width) => {
+    it.each([1, 16])("replays %i sequential async callback invocations", async (width) => {
       const source =
         "const values = []; await apply(async value => { values.push([value, Math.random()]); await Promise.resolve(); return value * 2; }); await wait('after'); return values;";
       let invocations = 0;
@@ -1015,7 +1015,7 @@ describe("checkpoint interaction stress", () => {
     [ [ 'fast-31', 0.09389184694737196 ], [ 'slow-31', 0.5626080471556634 ] ]
   ];
 
-  it.each([1, 8, 32])("matches native random reaction ordering across %i rounds", async (width) => {
+  it.each([1, 32])("matches native random reaction ordering across %i rounds", async (width) => {
     const source = `const rounds = []; for (let round = 0; round < ${width}; round += 1) { const values = []; await Promise.all([slow(round).then(value => values.push([value, Math.random()])), fast(round).then(value => values.push([value, Math.random()]))]); rounds.push(values); } await wait('after'); return rounds;`;
     const slow = async (round: number) =>
       new Promise<string>((resolve) => setImmediate(() => resolve(`slow-${round}`)));

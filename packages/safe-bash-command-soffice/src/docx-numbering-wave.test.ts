@@ -311,3 +311,33 @@ it(`keeps numbered ${underline} bounded and atomic on ${failure} (${route})`, as
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
   } finally { await fs.destroy(); }
 });
+
+for (const route of ["command", "sync"] as const)
+for (const suffix of ["tab", "nothing"])
+it(`uses device widths for double-wave numbered labels (${suffix}, ${route})`, async () => {
+  const namespace = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const input = (underline: string) => createStoredZipArchive({
+    "word/document.xml": encode(`<w:document ${namespace}><w:body>${[0, 1].map(() => '<w:p><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Body</w:t></w:r></w:p>').join("")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
+    "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="10"/><w:numFmt w:val="decimal"/><w:lvlText w:val="A %1."/><w:suff w:val="${suffix}"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="1440"/></w:tabs><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/><w:u w:val="${underline}"/></w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`)
+  });
+  const actual = (await convert(input("wavyDouble"), route)).getPage(0).evaluateDisplayList();
+  const single = (await convert(input("single"), route)).getPage(0).evaluateDisplayList();
+  assert.deepEqual(actual.glyphs, single.glyphs, "numbering and suffix layout stay unchanged");
+  const labels = actual.glyphs.filter(g => g.unicode === "A");
+  assert.equal(labels.length, 2);
+  for (const label of labels) {
+    const strokes = actual.paths.filter(path => {
+      const start = path.segments[0]!;
+      return start.kind === "move" && path.segments[1]?.kind === "cubic"
+        && Math.abs(start.x - label.matrix[4]) < 0.001
+        && Math.abs(start.y - label.baselineY) < 2;
+    });
+    assert.equal(strokes.length, 2, "both waves start at the label, separately from the suffix");
+    for (const path of strokes) {
+      assert.equal(path.segments.length - 1, 16);
+      const end = path.segments.at(-1)!;
+      assert.ok(end.kind === "cubic");
+      assert.ok(Math.abs(end.x - label.matrix[4] - 25.6) < 0.001);
+    }
+  }
+});

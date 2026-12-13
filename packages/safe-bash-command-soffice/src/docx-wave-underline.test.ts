@@ -283,12 +283,25 @@ for (const [family, size, halfWave] of [
   ["Courier", 24, 7.2], ["Courier", 12, 3.6],
   ["Times-Roman", 24, 5.2], ["Helvetica", 12, 2.6]
 ] as const) it(`quantizes ${family} ${size}pt wave spans independently of the origin`, () => {
-  // Writer passes integer twips to appendWaveLine. One twip beyond a
-  // completed half-wave is a real partial wave; arithmetic noise is not.
+  // Writer truncates layout widths to whole 720dpi device pixels before
+  // converting to twips. A fractional device pixel cannot add a half-wave.
   for (const left of [0, 128.688, 131.352, 135.36, -128.688]) {
-    for (const [extra, count] of [[-0.05, 10], [-1e-12, 10], [0, 10], [1e-12, 10], [0.05, 11], [halfWave / 2, 11]] as const) {
+    for (const [extra, count] of [[-0.05, 10], [-1e-12, 10], [0, 10], [1e-12, 10], [0.05, 10], [0.099, 10], [0.101, 11], [halfWave / 2, 11]] as const) {
       const segments = [...docxWaveUnderline(left, left + 10 * halfWave + extra, 100, size, false, false, family)];
       assert.equal(segments.length - 1, count, `origin=${left}, extra=${extra}`);
+      assert.ok(Math.abs(segments.at(-1)!.x - left - count * halfWave) < 1e-10);
+    }
+  }
+});
+
+for (const [family, size, halfWave] of [
+  ["Helvetica", 10, 1.4], ["Helvetica", 11, 1.6], ["Helvetica", 12, 1.6],
+  ["Times-Roman", 24, 3.4], ["Courier", 12, 2.4], ["Courier", 24, 4.8]
+] as const) it(`truncates ${family} ${size}pt double-wave widths on the PDF device`, () => {
+  for (const left of [0, 128.688, 131.352, 135.36, -128.688]) {
+    for (const [extra, count] of [[-0.001, 16], [0, 16], [0.05, 16], [0.085, 16], [0.099, 16], [0.101, 17]] as const) {
+      const segments = [...docxWaveUnderline(left, left + 16 * halfWave + extra, 100, size, false, false, family, undefined, true)];
+      assert.equal(segments.length, 2 * (count + 1), `origin=${left}, extra=${extra}`);
       assert.ok(Math.abs(segments.at(-1)!.x - left - count * halfWave) < 1e-10);
     }
   }

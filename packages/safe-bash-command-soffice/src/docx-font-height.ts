@@ -320,9 +320,10 @@ export function* docxWaveUnderline(left: number, right: number, baseline: number
     delta = height;
   }
   delta = Math.max(0.05, delta / 10);
-  // Quantize the span, not its endpoints, so translation and accumulated
-  // glyph arithmetic cannot turn an exact boundary into another half-wave.
-  const count = Math.ceil(Math.round((right - left) * 20) / Math.round(2 * delta * 20));
+  // PDFWriter truncates the layout width to whole 720dpi device pixels
+  // before converting to logical twips. Quantize the span, not its endpoints,
+  // so translation cannot add a half-wave at an exact boundary.
+  const count = Math.ceil(Math.trunc((right - left) * 10) * 2 / Math.round(2 * delta * 20));
   for (let line = 0; line < (double ? 2 : 1); line++) {
     const y = baseline - offset / 10 - line * separation;
     yield {kind: "move", x: left, y};

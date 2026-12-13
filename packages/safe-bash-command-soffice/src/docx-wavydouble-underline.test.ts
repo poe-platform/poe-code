@@ -260,3 +260,39 @@ it(`preserves ${underline} source and existing output when sync PDF storage fail
   assert.ok(painted);
   assert.deepEqual(files, new Map([["/input.docx", original], ["/input.pdf", previous]]));
 });
+
+// Recorded LibreOffice WASM 24.8.8 / converter 2.7.2: Arial 11pt A 10.
+// has a 25.6pt device width, sixteen double-wave curves, or eleven ordinary
+// curves. The fractional layout width must not add a seventeenth curve.
+for (const route of ["command", "sync", "file", "async"] as const)
+for (const kind of ["body", "footnote", "endnote"] as const)
+for (const [text, doubleCount, waveCount] of [["A 9.", 13, 9], ["A 10.", 16, 11]] as const)
+it(`uses the device width for ${kind} ${text} decorations (${route})`, async () => {
+  const content = (underline: string) => run("Before ", font("Arial", 12))
+    + run(text, font("Arial", 11) + `<w:u w:val="${underline}"/>`) + run(" after", font("Arial", 12));
+  const single = await convert(fixture(kind, content("single")), route);
+  for (const [underline, count, delta, offset, gap] of [["wave", waveCount, 1.2, 1.2, 0], ["wavyDouble", doubleCount, 0.8, 1.35, 0.45]] as const) {
+    const actual = await convert(fixture(kind, content(underline)), route);
+    assert.deepEqual(layout(actual), layout(single), "decoration leaves glyph positions unchanged");
+    assert.equal(waves(actual).length, underline === "wave" ? 1 : 2);
+    const first = actual.glyphs.find(g => g.unicode === "A")!;
+    for (const [line, path] of waves(actual).entries()) {
+      const start = path.segments[0]!;
+      assert.ok(start.kind === "move");
+      assert.equal(path.segments.length - 1, count);
+      assert.equal(path.strokeWidth, 0.05);
+      assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+      assert.ok(Math.abs(start.x - first.matrix[4]) < 0.001);
+      assert.ok(Math.abs(start.y - first.baselineY + offset + line * gap) < 0.001);
+      for (const [index, curve] of path.segments.slice(1).entries()) {
+        assert.ok(curve.kind === "cubic");
+        assert.ok(Math.abs(curve.x1 - start.x - index * 2 * delta) < 0.001);
+        assert.ok(Math.abs(curve.y1 - start.y) < 0.001);
+        assert.ok(Math.abs(curve.x2 - start.x - (index * 2 + 1) * delta) < 0.001);
+        assert.ok(Math.abs(curve.y2 - start.y - (index % 2 ? -delta : delta)) < 0.001);
+        assert.ok(Math.abs(curve.x - start.x - (index + 1) * 2 * delta) < 0.001);
+        assert.ok(Math.abs(curve.y - start.y) < 0.001);
+      }
+    }
+  }
+});

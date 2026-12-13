@@ -1076,6 +1076,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const noteParagraphs = new SpanMap(storage, signal);
         const notes = new SpanMap(storage, signal), noteStyles = new SpanMap(storage, signal), used = new SpanMap(storage, signal), noteXml = await open(part, true);
         let noteFonts: Awaited<ReturnType<typeof retainDocxFonts>>, noteRuns: Awaited<ReturnType<typeof retainDocxRunProperties>>;
+        const labelComplexStyles = new SpanMap(storage, signal);
         const labelRuns = new IntegerTable(storage), labelFamilies = new IntegerTable(storage), labelDoubleStrikes = new IntegerTable(storage);
         let noteProperties: Awaited<ReturnType<typeof retainDocxParagraphProperties>> | undefined;
         try {
@@ -1098,6 +1099,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (!id || await notes.get(key)) throw new Error(`Invalid duplicate DOCX ${kind} id`);
             const content = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), paragraphs = new RetainedSpans(storage, signal);
             let markers = 0, length = 0, family = 0, labelRun = 0n, labelFamily = 0, labelDoubleStrike = false;
+            let labelComplex: Pick<DocxStoryStyle, "fontFamilyCs" | "sizeCs" | "boldCs" | "italicCs"> = {};
             let runPropertiesEnd = -1;
             let generatedMarker = -1, runPosition: number | undefined, fontFamilyCs: string | undefined;
             if ((await noteXml.elements(note.open + 1, note.end, [`${kind}Ref`], true).next()).done) {
@@ -1105,6 +1107,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (!paragraph) throw new Error(`Invalid DOCX ${kind} marker`);
               labelRun = await noteRuns?.paragraphStyles.get(BigInt(paragraph.name.start)) ?? 0n;
               labelDoubleStrike = Boolean(await noteRuns?.doubleStrikes.get(BigInt(paragraph.name.start)));
+              const csPosition = Number(await noteFonts?.runsCs.get(BigInt(paragraph.first * 2)) ?? 0n);
+              const csLength = Number(await noteFonts?.runsCs.get(BigInt(paragraph.first * 2 + 1)) ?? 0n);
+              labelComplex = {fontFamilyCs: csLength ? new TextDecoder().decode(await storage.read(csPosition, csLength)) : undefined,
+                sizeCs: Number(await noteRuns?.sizesCs.get(BigInt(paragraph.name.start)) ?? 0n) / 2 || undefined,
+                boldCs: Boolean(await noteRuns?.boldsCs.get(BigInt(paragraph.name.start))),
+                italicCs: Boolean(await noteRuns?.italicsCs.get(BigInt(paragraph.name.start)))};
               const fontPosition = Number(await noteFonts?.paragraphStyles.get(BigInt(paragraph.first * 3 + 1)) ?? 0n);
               const fontLength = Number(await noteFonts?.paragraphStyles.get(BigInt(paragraph.first * 3 + 2)) ?? 0n);
               if (fontLength) labelFamily = docxFontFamilies.indexOf(docxRunFont(new TextDecoder().decode(await storage.read(fontPosition, fontLength)))!) + 1;
@@ -1160,7 +1168,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const highlight = Object.values(docxNoteHighlightColors)[Number((properties >> 43n) & 31n) - 1]
                   ?? (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);
                 const halfPoints = Number((properties >> 5n) & 2047n);
-                if (name === `${kind}Ref`) { markers++; labelRun = properties; labelFamily = family; labelDoubleStrike = Boolean(await noteRuns?.doubleStrikes.get(BigInt(element.name.start))); }
+                if (name === `${kind}Ref`) {
+                  markers++; labelRun = properties; labelFamily = family; labelDoubleStrike = Boolean(await noteRuns?.doubleStrikes.get(BigInt(element.name.start)));
+                  labelComplex = {fontFamilyCs, sizeCs: Number(await noteRuns?.sizesCs.get(BigInt(element.name.start)) ?? 0n) / 2 || undefined,
+                    boldCs: Boolean(await noteRuns?.boldsCs.get(BigInt(element.name.start))),
+                    italicCs: Boolean(await noteRuns?.italicsCs.get(BigInt(element.name.start)))};
+                }
                 if (name === "t" || name === "tab" || name === "cr" || name === "br" && setting !== "page") {
                   const turkishCase = Boolean(await noteRuns?.turkishCase.get(BigInt(element.name.start)));
                   let span = name === "t" ? await runText(noteXml, element) : name === "tab" ? tab : newline;
@@ -1232,6 +1245,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (markers > 1) throw new Error(`Invalid DOCX ${kind} marker`);
             const span = await content.finish();
             await notes.set(key, span); await labelRuns.set(BigInt(span.position), labelRun);
+            await labelComplexStyles.set(key, await literal(JSON.stringify(labelComplex)));
             if (labelDoubleStrike) await labelDoubleStrikes.set(BigInt(span.position), 1n);
             await labelFamilies.set(BigInt(span.position), BigInt(labelFamily));
             await noteStyles.set(key, await styles.finish());
@@ -1263,6 +1277,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           };
           await used.set(key, markerSpan);
           const labelRun = (await labelRuns.get(BigInt(note.position)))!;
+          const labelComplexSpan = (await labelComplexStyles.get(key))!;
+          const labelComplex = JSON.parse(new TextDecoder().decode(await storage.read(labelComplexSpan.position, labelComplexSpan.size)));
           const labelStrike = await labelDoubleStrikes.get(BigInt(note.position)) ? "double" : Boolean(labelRun & (1n << 42n));
           const labelSize = Number((labelRun >> 5n) & 2047n) / 2, labelBold = Boolean(labelRun & 2n), labelItalic = Boolean(labelRun & 4n);
           const labelFamily = customMark?.fontFamily ? docxFontFamilies.indexOf(customMark.fontFamily) + 1 : Number(await labelFamilies.get(BigInt(note.position)));
@@ -1287,7 +1303,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const key = await literal(`${sectionEnd ? sectionIndex : "document"}:${sectionEnd ? sectionEndnoteCount++ : endnoteCount++}`), source = (await noteStyles.get(await literal(id)))!;
             const shifted = new RetainedSpans(storage, signal), label = new Uint8Array(120), labelView = new DataView(label.buffer);
             labelView.setFloat64(0, markerOffset); labelView.setFloat64(8, markerSpan.size); labelView.setFloat64(16, Number(labelBold)); labelView.setFloat64(24, Number(labelItalic)); labelView.setFloat64(72, labelSize); label[89] = labelFamily; label[86] = (labelStrike === "double" ? 2 : Number(labelStrike)) | Number(Boolean(labelRun & 65536n)) << 7;
-            if (labelHighlight) { label[88] = 2; labelView.setUint32(48, parseInt(labelHighlight, 16)); }
+            label[119] = 8; label[118] = 2;
+            const payload = await literal(JSON.stringify({...labelComplex, shading: labelHighlight}));
+            labelView.setFloat64(48, payload.position); labelView.setFloat64(56, payload.size);
             if (labelColor) label.set(encoder.encode(labelColor), 80);
             await shifted.add({position: await storage.append(label), size: label.length});
             for (let offset = 0; offset < source.size; offset += 120) {
@@ -1311,7 +1329,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             lines.setIndent({left: indentView.getFloat64(8), firstLine: indentView.getFloat64(16), right: indentView.getFloat64(24)});
             const alignment = indentView.getFloat64(0);
             lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : "left";
-            lines.addParagraphText(marker, {autoKerning: Boolean(labelRun & 65536n), color: labelColor, highlight: labelHighlight, bold: labelBold, italic: labelItalic, strike: labelStrike, fontFamily: docxFontFamilies[labelFamily - 1], ...(labelSize ? {size: labelSize} : {})});
+            lines.addParagraphText(marker, {...labelComplex, noteLabel: true, autoKerning: Boolean(labelRun & 65536n), color: labelColor, highlight: labelHighlight, bold: labelBold, italic: labelItalic, strike: labelStrike, fontFamily: docxFontFamilies[labelFamily - 1], ...(labelSize ? {size: labelSize} : {})});
             const styles = (await noteStyles.get(key))!;
             let cursor = 0, paragraph = 0, firstLine = 0;
             const finishParagraph = async () => {

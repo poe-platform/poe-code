@@ -23,12 +23,12 @@ import { docxEmphasisMetrics, docxFontDescent, docxFontHeight, docxParagraphAsce
 import { docxTabLeader, nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
 import { PdfError } from "@poe-code/pdf-ast";
 
-export interface DocxStoryStyle { fontFamilyCs?: string | undefined; sizeCs?: number | undefined; boldCs?: boolean | undefined; italicCs?: boolean | undefined; turkishCase?: boolean; caps?: boolean; smallCaps?: boolean; border?: DocxRunBorder | undefined; emphasis?: number | undefined; imprint?: boolean; emboss?: boolean; shadow?: boolean; outline?: boolean; horizontalScale?: number | undefined; characterSpacing?: number | undefined; position?: number | undefined; escapementSize?: number | undefined; spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; layoutSize?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; underlineColor?: string | undefined; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
+export interface DocxStoryStyle { noteLabel?: boolean; fontFamilyCs?: string | undefined; sizeCs?: number | undefined; boldCs?: boolean | undefined; italicCs?: boolean | undefined; turkishCase?: boolean; caps?: boolean; smallCaps?: boolean; border?: DocxRunBorder | undefined; emphasis?: number | undefined; imprint?: boolean; emboss?: boolean; shadow?: boolean; outline?: boolean; horizontalScale?: number | undefined; characterSpacing?: number | undefined; position?: number | undefined; escapementSize?: number | undefined; spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; layoutSize?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; underlineColor?: string | undefined; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
 
 export type StoryBidiStyle = Omit<DocxStoryStyle, "underline" | "bold" | "italic"> & {image?: never; math?: never; start: number; length: number; end: number; bold: boolean; italic: boolean; underline: number};
 export interface DocxStoryLine<Image> {
   /** Retain paragraph context once, then reshape its wrapped spans when painting. */
-  bidi?: {text: string; styles: StoryBidiStyle[]};
+  bidi?: {text: string; styles: StoryBidiStyle[]; direction: "ltr" | "rtl"};
   bidiSpan?: {start: number; end: number; width: number; x: number};
   fontAscent?: number;
   fontDescent?: number;
@@ -363,7 +363,7 @@ export class DocxStoryLines<Image = never> {
       const height = ascent + descent || 15;
       if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
       this.lines.push({height, runs: [], fontAscent: ascent, fontDescent: descent, fontHeight: natural,
-        ...(this.lines.length === firstLine ? {bidi: {text, styles}} : {}),
+        ...(this.lines.length === firstLine ? {bidi: {text, styles, direction: this.direction}} : {}),
         bidiSpan: {...span, width, x: x + (width - shaped.width) * (this.alignment === "center" ? 0.5 : this.alignment === "right" ? 1 : 0)}});
       this.usedHeight += height;
       x = this.left; breaker.maximum = this.maximum - this.right - x;

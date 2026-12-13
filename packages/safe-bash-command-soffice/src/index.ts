@@ -353,10 +353,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       let noteLineSpacing: DocBlock["lineSpacing"];
       let paragraphFont: DocBlock["paragraphFont"];
       let noteAlignment: DocBlock["alignment"];
+      let noteDirection: DocBlock["direction"];
       let noteIndent: DocBlock["indent"];
       let noteTabStops: DocxTabStop[] = [];
       const flush = (empty = false) => {
-        if (text.trim() || empty) destination.push({kind: "paragraph", text, styles, endnoteSeparator: 0, ...(paragraphFont ? {paragraphFont} : {}), lineSpacing: noteLineSpacing, alignment: noteAlignment, doNotExpandShiftReturn, indent: noteIndent,
+        if (text.trim() || empty) destination.push({kind: "paragraph", text, styles, endnoteSeparator: 0, ...(paragraphFont ? {paragraphFont} : {}), lineSpacing: noteLineSpacing, alignment: noteAlignment, direction: noteDirection, doNotExpandShiftReturn, indent: noteIndent,
           ...(text.includes("\t") ? {tabStops: noteTabStops.length ? noteTabStops : [{position: 36, alignment: "left"}]} : {})});
         if (text.length && noteIndent) noteIndent = {...noteIndent, firstLine: 0};
         text = ""; styles = [];
@@ -365,7 +366,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       try {
         for (const paragraph of pptxElements(note, "p")) {
           const firstLine = lines?.lines.length ?? 0;
-          const {spacing, alignment, indent: indentation, tabStops} = paragraphProperties(paragraph);
+          const {spacing, alignment, direction, indent: indentation, tabStops} = paragraphProperties(paragraph);
+          noteDirection = direction;
           const mark = paragraph.children.find(child => child.localName === "pPr") ?? paragraph;
           const inheritedMark = styleFonts(paragraph, mark);
           const directMark = mark.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
@@ -376,7 +378,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           noteIndent = indentation ? docxIndent(indentation[0], indentation[1], indentation[2], indentation[3]) : undefined;
           lines?.setIndent(noteIndent);
           noteAlignment = alignment === "center" || alignment === "right" || alignment === "both" ? alignment : undefined;
-          if (lines) { lines.alignment = noteAlignment ?? "left"; lines.doNotExpandShiftReturn = doNotExpandShiftReturn; }
+          if (lines) { lines.direction = direction; lines.alignment = noteAlignment ?? "left"; lines.doNotExpandShiftReturn = doNotExpandShiftReturn; }
           if (lines && firstLine === 0) {
             text = marker;
             for (const run of pptxElements(paragraph, "r")) {
@@ -384,7 +386,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
               const inherited = styleFonts(paragraph, run);
               const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
-              lines.addParagraphText(text, {autoKerning: inherited.autoKerning, color: inherited.color, highlight: inherited.highlight, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily: customMark?.fontFamily ?? fonts?.resolve(paragraph, run), ...(size === undefined ? {} : {size})});
+              lines.addParagraphText(text, {noteLabel: true, fontFamilyCs: inherited.fontFamilyCs, sizeCs: inherited.sizeCs, boldCs: inherited.boldCs, italicCs: inherited.italicCs, autoKerning: inherited.autoKerning, color: inherited.color, highlight: inherited.highlight, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily: customMark?.fontFamily ?? fonts?.resolve(paragraph, run), ...(size === undefined ? {} : {size})});
             }
           }
           noteLineSpacing = docxLineSpacing(spacing?.[2], spacing?.[3]);
@@ -406,7 +408,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             const highlight = inherited.highlight || inherited.shading;
             for (const node of run.children) {
               if (kind === "endnote" && node.localName === "endnoteRef") {
-                styles.push({start: text.length, end: text.length + marker.length, highlight, color: inherited.color, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily: customMark?.fontFamily ?? fontFamily, size, ...runMetrics});
+                styles.push({noteLabel: true, start: text.length, end: text.length + marker.length, highlight, color: inherited.color, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily: customMark?.fontFamily ?? fontFamily, size, ...runMetrics});
                 text += marker; continue;
               }
               if (kind === "endnote" && node.localName === "br" && attribute(node, "type") === "page") { flush(); destination.push({kind: "pageBreak"}); continue; }
@@ -1186,7 +1188,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const baselines = footnoteBaselines(pageNotes, layout.bottom);
     let noteBidi: ReturnType<typeof docxBidiText<StoryBidiStyle>>;
     for (const [index, line] of pageNotes.entries()) {
-      if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, new AbortController().signal);
+      if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, new AbortController().signal, line.bidi.direction);
       if (typeof line !== "string" && line.bidiSpan && noteBidi) {
         const span = line.bidiSpan;
         drawDocxBidiLine(doc, page, noteBidi.line(span.start, span.end, span.width), layout.left + span.x, baselines[index]!, 11);

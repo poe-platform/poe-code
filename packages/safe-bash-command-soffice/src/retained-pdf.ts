@@ -125,7 +125,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
     let noteBidi: ReturnType<typeof docxBidiText<StoryBidiStyle>>;
     for (const [index, line] of pageNotes.entries()) {
-      if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, signal);
+      if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, signal, line.bidi.direction);
       if (typeof line !== "string" && line.bidiSpan && noteBidi) {
         const span = line.bidiSpan;
         await pdf.shapedLine(noteBidi.line(span.start, span.end, span.width), left + span.x, baselines[index]!);

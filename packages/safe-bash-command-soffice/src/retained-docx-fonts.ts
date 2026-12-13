@@ -89,6 +89,11 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
       await paragraphStyles.set(BigInt(paragraph.first * 3 + 1), BigInt(paragraphFont.source.position));
       await paragraphStyles.set(BigInt(paragraph.first * 3 + 2), BigInt(paragraphFont.source.size));
     }
+    const paragraphCs = paragraphProperties.complex ?? (paragraphProperties.language?.toLowerCase() === "ar-sa" ? fallbackCs ??= await key("Noto Sans") : undefined);
+    if (paragraphCs) {
+      await runsCs.set(BigInt(paragraph.first * 2), BigInt(paragraphCs.position));
+      await runsCs.set(BigInt(paragraph.first * 2 + 1), BigInt(paragraphCs.size));
+    }
     let markFont = paragraphFont;
     for await (const propertiesElement of xml.elements(paragraph.open + 1, paragraph.end, ["pPr"]))
       markFont = (await properties(xml, propertiesElement)).western ?? paragraphFont;

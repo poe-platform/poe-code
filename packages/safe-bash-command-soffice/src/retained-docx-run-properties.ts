@@ -308,6 +308,9 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const selector = await child(document, await child(document, node, "pPr"), "pStyle");
         ({activeUnderlineColor, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs} = await inherit(await lookup(document, selector) ?? defaultStyle, defaults, true));
         await paragraphStyles.set(BigInt(node.name.start), active);
+        if (activeBoldCs) await boldsCs.set(BigInt(node.name.start), 1n);
+        if (activeItalicCs) await italicsCs.set(BigInt(node.name.start), 1n);
+        if (activeSizeCs) await sizesCs.set(BigInt(node.name.start), activeSizeCs);
         if (activeTurkish) await turkishCase.set(BigInt(node.name.start), 1n);
         if (activeDoubleStrike) await doubleStrikes.set(BigInt(node.name.start), 1n);
         // Paragraph-mark formatting does not become the default for child runs.

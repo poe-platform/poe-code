@@ -64,7 +64,7 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
+export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
   // Buffered body output also uses this shaper for authored pair kerning.
   let needed = direction === "rtl" || styles.some(style => style.autoKerning);
   for (const char of text) if (char.codePointAt(0)! > 0x3000 && docxCircleFont(char.codePointAt(0)!) || isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
@@ -130,7 +130,9 @@ export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "ma
   text = rendered;
   // Resolve references as neutral field anchors, while retaining their label
   // text and byte offsets for shaping, wrapping and PDF extraction.
-  const bidiText = text.split("").map((char, index) => selected[index]?.style?.footnoteReference ? "\ufffc" : char).join("");
+  // A note label uses a strong RTL anchor at the paragraph edge, but its
+  // original characters still own shaping and PDF text.
+  const bidiText = text.split("").map((char, index) => selected[index]?.style?.noteLabel && direction === "rtl" ? "\u05d0" : selected[index]?.style?.footnoteReference ? "\ufffc" : char).join("");
   const embedding = bidi.getEmbeddingLevels(bidiText, direction);
   // Writer assigns embedded numeric runs (and their RTL punctuation) the
   // surrounding complex script. Resolve this before measuring or wrapping.
@@ -149,9 +151,21 @@ export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "ma
     for (let i = start; i < end; i++) {
       const item = selected[i]!, char = text[i]!;
       const style = item.style;
-      // A numeric footnote field inherits its paragraph direction even when
-      // Latin neighbors resolve its neutral anchor into an LTR embedding run.
-      // Keep the anchor neutral and the label LTR; only its font script changes.
+      if (style?.noteLabel) {
+        // The note label starts at the paragraph edge, independently of its
+        // neighboring text. Latin labels keep their Western face; RTL digits
+        // use the label's resolved complex-script font and size.
+        if (direction === "rtl" && char >= "0" && char <= "9") {
+          item.font = style.fontFamilyCs === "Noto Sans" ? docxEmbeddedFont("Regular", "Noto Sans")
+            : docxEmbeddedFont(style.boldCs ? "UnicodeBold" : "Unicode", style.fontFamily);
+          item.size = style.sizeCs ?? style.size ?? (heading ? 18 : 11);
+          item.skew = style.italicCs ? 0.3462535606 : 0;
+          item.complexScript = true;
+        }
+        continue;
+      }
+      // A body reference keeps a neutral anchor and an LTR label; its font
+      // script follows the paragraph even beside Latin text.
       if (style?.footnoteReference) {
         if (direction === "rtl") {
           item.font = docxEmbeddedFont(style.boldCs ? "UnicodeBold" : "Unicode", style.fontFamily);
@@ -206,9 +220,9 @@ export function docxBidiText<T extends Pick<Style, "color" | "autoKerning" | "ma
         continue;
       }
       if (!font) throw new Error("Missing bidi text font");
-      const level = style?.footnoteReference ? 0 : embedding.levels[start]!;
+      const level = style?.footnoteReference || style?.noteLabel ? 0 : embedding.levels[start]!;
       let stop = start + 1;
-      while (stop < end && !tabs?.has(byteOffsets[stop]!) && (style?.footnoteReference || embedding.levels[stop] === level) && selected[stop]!.font === font && (selected[stop]!.style === style || selected[stop]!.attached) && selected[stop]!.size === size && selected[stop]!.skew === skew) stop++;
+      while (stop < end && !tabs?.has(byteOffsets[stop]!) && (style?.footnoteReference || style?.noteLabel || embedding.levels[stop] === level) && selected[stop]!.font === font && (selected[stop]!.style === style || selected[stop]!.attached) && selected[stop]!.size === size && selected[stop]!.skew === skew) stop++;
       let value = "";
       for (const char of text.slice(start, stop)) if (!control(char.codePointAt(0)!))
         value += level % 2 ? bidi.getMirroredCharacter(char) ?? char : char;

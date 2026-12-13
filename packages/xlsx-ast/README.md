@@ -22,6 +22,8 @@ including alternate namespace prefixes, through cell edits.
 XLSX imports and saves use the Normal font for explicit and default column
 widths and retain column default fonts for new cells. ODS exports retain the
 effective default font and physical column widths alongside explicit cell formatting.
+Imported whole-column and whole-row formats stay on their axes during XLSX export,
+so blank styled areas remain compact and formatting applies to later cell edits.
 Workbooks with embedded Power Pivot data models are rejected on import to prevent
 conversions from silently deleting model tables that are absent from worksheet cells.
 Workbooks with XML maps or single-cell XML bindings are rejected on import before

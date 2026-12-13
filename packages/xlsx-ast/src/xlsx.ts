@@ -1,3 +1,4 @@
+import { axisStyleRegions } from "./axis-style-regions.js";
 import { readXlsb } from "./xlsb.js";
 import { normalizeVml } from "./vml.js";
 import { odfDatabaseTables } from "./odf-database-tables.js";
@@ -1219,11 +1220,11 @@ export function createXlsxWriter(edition: "2006" | "2008"): NonNullable<import("
 export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Codec["writeStream"]> & NonNullable<Codec["writeWorkbookSource"]> {
   return async function* (input: Workbook | WorkbookSource, _options, context) {
     let storage: import("@poe-code/spreadsheet-engine/contracts").WorkingStorage | undefined;
-    let axes: ReturnType<typeof createAxisStorage> | undefined;
+    let axes: ReturnType<typeof createAxisStorage> | undefined, formattedAxes: ReturnType<typeof createAxisStorage> | undefined;
     let closed = false, closing: Promise<void> | undefined, failure: { error: unknown } | undefined;
     const close = () => {
       closed = true;
-      return closing ??= Promise.resolve().then(async () => { await axes?.close(); await storage?.close(); });
+      return closing ??= Promise.resolve().then(async () => { await axes?.close(); await formattedAxes?.close(); await storage?.close(); });
     };
     context.own(close);
     try {
@@ -1431,7 +1432,26 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       };
       for (const r of sheet.merges ?? []) validateRange(r);
       for (const group of sheet.formulaGroups ?? []) validateRange(group.range);
-      const rowInfo = axes.axis(), columnInfo = axes.axis();
+      let rowInfo = axes.axis(), columnInfo = axes.axis();
+      const rowRegions: AxisMetadata[] = [], columnRegions: AxisMetadata[] = [];
+      for (const record of sheet.unsupportedRecords ?? []) {
+        charge();
+        if (record.kind !== "Styles") continue;
+        for (const region of metadataNode(record.data, charge)?.children ?? []) {
+          const a = region.attributes, node = region.children.find(n => n.name === "Style");
+          if (!node) continue;
+          const r = { startRow: Number(a.startRow), endRow: Number(a.endRow), startColumn: Number(a.startCol), endColumn: Number(a.endCol) };
+          validateRange(r);
+          if (a.Format === undefined && Object.keys(node.attributes).length === 0 && node.children.length > 0 &&
+            node.children.every(child => child.name === "Condition" || child.name === "Conditions")) continue;
+          const fullRows = r.startRow === 0 && r.endRow === rows - 1;
+          const fullColumns = r.startColumn === 0 && r.endColumn === columns - 1;
+          if (fullRows === fullColumns) continue;
+          const start = fullRows ? r.startColumn : r.startRow, end = fullRows ? r.endColumn : r.endRow;
+          (fullRows ? columnRegions : rowRegions).push({ index: start, repetitions: end - start + 1,
+            style: { gnumeric: { ...node, attributes: { ...node.attributes, ...(a.Format === undefined ? {} : { Format: a.Format }) } } as unknown as ImportedValue } });
+        }
+      }
       // A bounded coordinate lookup keeps inherited cell styles inside column
       // runs addressable without creating a storage record for every column.
       const columnStarts = new Int32Array(columns).fill(-1);
@@ -1447,15 +1467,24 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         for await (const run of source?.axes ? source.axes(sheet.id, kind) : sheet[kind] ?? []) {
           if (run.index < 0 || run.index + (run.repetitions ?? 1) > maximum)
             throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: XLSX axis outside writer sheet limits");
-          if (kind === "rows" && run.sizePoints !== undefined) {
+          if (++axisWork % 64 === 0) { await yieldEventLoop(); context.signal.throwIfAborted(); }
+          charge(2); await target.add(run);
+        }
+      }
+      for (const [kind, regions, original] of [["rows", rowRegions, rowInfo], ["columns", columnRegions, columnInfo]] as const) {
+        const target = regions.length ? (formattedAxes ??= createAxisStorage(storage, context.signal)).axis() : original;
+        for await (const run of regions.length ? axisStyleRegions(original.values(), regions, charge) : original.values()) {
+          if (++axisWork % 64 === 0) { await yieldEventLoop(); context.signal.throwIfAborted(); }
+          charge();
+          if (regions.length) await target.add(run);
+          if (kind === "columns") columnStarts.fill(run.index, run.index, run.index + (run.repetitions ?? 1));
+          else if (run.sizePoints !== undefined) {
             sizedRows += run.repetitions ?? 1;
             if (run.sizePoints > 0 && !run.hidden && !run.outlineLevel && !run.collapsed && !hasRowStyle(run) &&
               (!baseline || (run.repetitions ?? 1) > (baseline.repetitions ?? 1))) baseline = run;
           }
-          if (kind === "columns") columnStarts.fill(run.index, run.index, run.index + (run.repetitions ?? 1));
-          if (++axisWork % 64 === 0) { await yieldEventLoop(); context.signal.throwIfAborted(); }
-          charge(2); await target.add(run);
         }
+        if (kind === "rows") rowInfo = target; else columnInfo = target;
       }
       let implicitRowHeight = 12.75;
       for (const record of sheet.unsupportedRecords ?? []) {
@@ -1493,11 +1522,13 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       const addresses = storage ? new IntegerTable(storage) : new Map<bigint, bigint>();
       const coordinate = (row: number, column: number) => BigInt(row) << 14n | BigInt(column);
       const borderExtent = odfBorderExtent(sheet, charge);
+      let coordinateWork = 0;
       let inputCellCount = 0, usedRow = borderExtent?.endRow ?? 0, usedColumn = borderExtent?.endColumn ?? 0;
       for (const merge of sheet.merges ?? []) {
         usedRow = Math.max(usedRow, merge.endRow); usedColumn = Math.max(usedColumn, merge.endColumn);
       }
       for await (const cell of suppliedCells(sheet)) {
+        if (++coordinateWork % 256 === 0) await yieldEventLoop();
         context.signal.throwIfAborted();
         if (!Number.isSafeInteger(cell.row) || !Number.isSafeInteger(cell.column) || cell.row >= rows || cell.column >= columns || cell.row < 0 || cell.column < 0)
           throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: XLSX cell outside writer sheet limits");
@@ -1543,12 +1574,14 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
           if (r.startRow === 0 && r.startColumn === 0 && r.endRow === rows - 1 && r.endColumn === columns - 1) {
             columnDefaultStyle = styles.register({ style: { gnumeric: node as unknown as ImportedValue } }); continue;
           }
+          if (record.kind === "Styles" && (r.startRow === 0 && r.endRow === rows - 1 || r.startColumn === 0 && r.endColumn === columns - 1)) continue;
           const count = (r.endRow - r.startRow + 1) * (r.endColumn - r.startColumn + 1);
           if (count > context.limits.cells) limit("styled cells");
           charge(count);
           const template = BigInt(inputCellCount + styled.length);
           styled.push({ value: { kind: "blank" }, format: a.Format ?? node.attributes.Format ?? "General", style: { gnumeric: node as unknown as ImportedValue } });
           for (let row = r.startRow; row <= r.endRow; row++) for (let column = r.startColumn; column <= r.endColumn; column++) {
+            if (++coordinateWork % 256 === 0) await yieldEventLoop();
             context.signal.throwIfAborted();
             const key = coordinate(row, column);
             if (await addresses.get(key) === undefined) {
@@ -1563,6 +1596,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         const cursor = source?.cells(sheet.id)[Symbol.asyncIterator](); let read = 0;
         try {
           for await (const [key, value] of entries) {
+            if (++coordinateWork % 256 === 0) await yieldEventLoop();
             context.signal.throwIfAborted(); const index = Number(value);
             if (index >= inputCellCount) {
               yield { ...styled[index - inputCellCount]!, row: Number(key >> 14n), column: Number(key & 0x3fffn) };

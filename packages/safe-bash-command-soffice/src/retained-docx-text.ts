@@ -1816,6 +1816,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (value.size || value.comments?.size || list || plainText) {
               const marked = list?.marker ? await retain((async function* () { yield encoder.encode(list.marker + " "); yield* read(value); })()) : value;
               if (documentBlocks) {
+                if (list?.marker) {
+                  const prefixLength = encoder.encode(list.marker + " ").length;
+                  const label = new Uint8Array(120), view = new DataView(label.buffer);
+                  // Body styles keep their existing prefix shift; the label starts before it.
+                  view.setFloat64(0, -prefixLength);
+                  view.setFloat64(8, prefixLength);
+                  const inherited = await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n;
+                  view.setFloat64(72, list.size ?? (Number((inherited >> 5n) & 2047n) / 2 || (paragraphHeading ? 18 : 11)));
+                  const bodyStyles = value.styles;
+                  value.styles = await retain((async function* () { yield label; if (bodyStyles) yield* read(bodyStyles); })());
+                }
                 await documentBlocks.addFootnotes(segmentNotes);
                 if (value.comments?.size) await comments.attach(documentBlocks.snapshot().count, value.comments, (list?.marker ? encoder.encode(list.marker + " ").length : 0), marked.size);
                 await documentBlocks.paragraph(marked, paragraphHeading, value.styles, (list?.marker ? encoder.encode(list.marker + " ").length : 0), alignment, indent, tabStops);

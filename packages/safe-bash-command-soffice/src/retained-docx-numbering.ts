@@ -3,6 +3,7 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { SofficeSnapshot } from "./retained-input.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import type { XmlRange } from "@poe-code/office-xml";
+import { docxRunSize } from "./docx-run-size.js";
 
 export function formatCounter(number: number, format: string): string {
   if (!Number.isSafeInteger(number) || number <= 0) return String(number);
@@ -135,7 +136,7 @@ export class DocxNumbering {
     if (!definition) return;
     return {key, instance, level, definitions, starts, definition, xml: this.xml};
   }
-  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string } | undefined> {
+  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; size: number | undefined } | undefined> {
     const resolved = await this.resolve(owner, paragraph);
     if (!resolved) return;
     const {key, instance, level, definitions, starts, definition} = resolved;
@@ -163,6 +164,9 @@ export class DocxNumbering {
     // Symbol-font bullets use private-use glyphs that have no portable text equivalent.
     if (format === "bullet" && [...marker].some(char => char.codePointAt(0)! >= 0xe000 && char.codePointAt(0)! <= 0xf8ff)) marker = "•";
     if (format === "none") marker = "";
-    return { id: instance.position, level, ordered, number: counts[level]!, marker };
+    const properties = await this.child(this.xml, definition, "rPr");
+    const size = properties && await this.property(this.xml, properties, "sz");
+    return { id: instance.position, level, ordered, number: counts[level]!, marker,
+      size: size ? docxRunSize(await this.value(this.xml, size)) : undefined };
   }
 }

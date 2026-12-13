@@ -621,6 +621,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const marker = list?.marker;
       let text = marker ? marker + " " : ""; pendingFootnotes = [];
       let styles: NonNullable<DocBlock["styles"]> = marker ? [{start: 0, end: text.length, ...styleFonts(element, element), fontFamily: fonts?.resolve(element, element)}] : [];
+      const labelSize = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "sz");
+      if (marker && labelSize) styles[0]!.size = docxRunSize(attribute(labelSize, "val") ?? "");
       const flush = () => {
         const value = text.split("\n").map(line => line.trim()).join("\n");
         if (value) {

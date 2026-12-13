@@ -209,7 +209,8 @@ including bundled packages absent from npm's lockfile. Development dependencies
 do not affect installed consumers. Both release checks require Node and Bun and
 run the same imports and installed FUSE consumer in both runtimes for each
 installation: inode lookup
-and retained handles, directory cookies and rewind,
+and retained handles, rejection of foreign inode/file/directory tokens without
+damaging either filesystem, directory cookies and rewind,
 conditional atomic publication, independent snapshots/history, failed-stream
 rollback, read/publication cancellation with error identity and stream cleanup,
 and handle/path cleanup. Canceled reads must stop pulling bytes; canceled

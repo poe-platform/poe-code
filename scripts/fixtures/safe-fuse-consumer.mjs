@@ -54,6 +54,39 @@ try {
     assert.ok(fs.publish && fs.openSnapshot && fs.write, "Missing published FUSE capabilities");
     const handle = await fs.open(original.ino, { access: "readwrite" });
     try {
+      const foreign = createMemoryFuseFileSystem();
+      try {
+        await writeFuseFile(foreign, "/file", encoder.encode("other filesystem"));
+        const entry = await foreign.lookup(foreign.root, encoder.encode("file"));
+        try {
+          const ownHandle = await foreign.open(entry.ino, { access: "read" });
+          try {
+            const directory = await fs.opendir(fs.root);
+            try {
+              await assert.rejects(foreign.getattr(original.ino),
+                error => error instanceof FsError && error.code === "EBADF", "Foreign FUSE inode must reject");
+              await assert.rejects(foreign.read(entry.ino, handle, 0n, 64),
+                error => error instanceof FsError && error.code === "EBADF", "Foreign FUSE file handle must reject");
+              await assert.rejects(foreign.readdir(foreign.root, directory, 0n, 1),
+                error => error instanceof FsError && error.code === "EBADF", "Foreign FUSE directory handle must reject");
+              assert.equal(decoder.decode(await foreign.read(entry.ino, ownHandle, 0n, 64)), "other filesystem",
+                "Foreign FUSE token rejection damaged the receiving filesystem");
+              assert.equal(decoder.decode(await fs.read(original.ino, handle, 0n, 64)), "original",
+                "Foreign FUSE token rejection damaged the owning filesystem");
+              assert.equal(decoder.decode((await fs.readdir(fs.root, directory, 0n, 1)).entries[0].name), "file",
+                "Foreign FUSE token rejection damaged the owning directory handle");
+            } finally {
+              await fs.releasedir(fs.root, directory);
+            }
+          } finally {
+            await foreign.release(entry.ino, ownHandle);
+          }
+        } finally {
+          await foreign.forget(entry.ino, 1);
+        }
+      } finally {
+        await foreign.destroy();
+      }
       const snapshot = await fs.openSnapshot(original.ino);
       try {
         const published = await fs.publish(fs.root, encoder.encode("file"), (async function* () {

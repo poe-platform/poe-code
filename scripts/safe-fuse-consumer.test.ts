@@ -6,6 +6,59 @@ afterEach(() => {
 });
 
 it.each([
+  ["getattr", "Foreign FUSE inode must reject"],
+  ["read", "Foreign FUSE file handle must reject"],
+  ["readdir", "Foreign FUSE directory handle must reject"]
+] as const)("rejects an installed runtime accepting foreign %s tokens", async (operation, message) => {
+  const destroyed: ReturnType<typeof vi.fn>[] = [];
+  vi.doMock("@poe-platform/safe-fs/core", async importOriginal => {
+    const original = await importOriginal<typeof import("@poe-platform/safe-fs/core")>();
+    return {
+      ...original,
+      createMemoryFuseFileSystem() {
+        const fs = original.createMemoryFuseFileSystem();
+        const destroy = vi.fn(fs.destroy.bind(fs));
+        destroyed.push(destroy);
+        fs.destroy = destroy;
+        if (destroyed.length === 1) return fs;
+        if (operation === "getattr") {
+          const getattr = fs.getattr.bind(fs);
+          fs.getattr = async (...args) => {
+            try { return await getattr(...args); }
+            catch (error) {
+              if (!(error instanceof original.FsError) || error.code !== "EBADF") throw error;
+              return getattr(fs.root);
+            }
+          };
+        } else if (operation === "read") {
+          const read = fs.read.bind(fs);
+          fs.read = async (...args) => {
+            try { return await read(...args); }
+            catch (error) {
+              if (!(error instanceof original.FsError) || error.code !== "EBADF") throw error;
+              return new Uint8Array();
+            }
+          };
+        } else {
+          const readdir = fs.readdir.bind(fs);
+          fs.readdir = async (...args) => {
+            try { return await readdir(...args); }
+            catch (error) {
+              if (!(error instanceof original.FsError) || error.code !== "EBADF") throw error;
+              return { entries: [], eof: true };
+            }
+          };
+        }
+        return fs;
+      }
+    };
+  });
+  await expect(import("./fixtures/safe-fuse-consumer.mjs")).rejects.toThrow(message);
+  expect(destroyed).toHaveLength(2);
+  for (const destroy of destroyed) expect(destroy).toHaveBeenCalledOnce();
+});
+
+it.each([
   ["ignored signal", "FUSE stream must preserve cancellation identity"],
   ["extra read", "Canceled FUSE stream must not read again"],
   ["leaked handle", "Canceled FUSE stream must release its handle"]
@@ -84,14 +137,14 @@ it("exercises the public FUSE contract and destroys its filesystem", async () =>
       ...original,
       createMemoryFuseFileSystem() {
         const fs = original.createMemoryFuseFileSystem();
-        destroy.mockImplementation(fs.destroy.bind(fs));
-        fs.destroy = destroy;
+        const dispose = fs.destroy.bind(fs);
+        fs.destroy = () => { destroy(); return dispose(); };
         return fs;
       }
     };
   });
   await expect(import("./fixtures/safe-fuse-consumer.mjs")).resolves.toBeDefined();
-  expect(destroy).toHaveBeenCalledOnce();
+  expect(destroy).toHaveBeenCalledTimes(2);
 });
 
 it.each([
@@ -109,8 +162,8 @@ it.each([
       ...original,
       createMemoryFuseFileSystem() {
         const fs = original.createMemoryFuseFileSystem();
-        destroy.mockImplementation(fs.destroy.bind(fs));
-        fs.destroy = destroy;
+        const dispose = fs.destroy.bind(fs);
+        fs.destroy = () => { destroy(); return dispose(); };
         if (failure === "directory continuation") {
           const readdir = fs.readdir.bind(fs);
           fs.readdir = (ino, handle, _offset, count) => readdir(ino, handle, 0n, count);
@@ -154,5 +207,5 @@ it.each([
     };
   });
   await expect(import("./fixtures/safe-fuse-consumer.mjs")).rejects.toThrow(message);
-  expect(destroy).toHaveBeenCalledOnce();
+  expect(destroy).toHaveBeenCalledTimes(2);
 });

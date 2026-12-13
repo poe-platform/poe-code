@@ -694,12 +694,14 @@ The text extractor uses `bidi-js` 1.1.0 Unicode character classification data
 
 # Adobe Unicode character maps
 
-`src/fonts/unigb-data.ts`, `src/fonts/unijis-data.ts`, and the
+`src/fonts/uni{gb,jis,ks,cns}-data.ts` and the
 `src/fonts/uni{gb,jis,ks}-ucs2-data.ts` tables contain compact character-code-to-CID ranges from
 Adobe's `cmap-resources`, revision `f5cf3bca7fdfeaceb77aa82847e974f2306c20b4`,
 `Adobe-GB1-6/CMap/UniGB-UTF16-H` (1.018), `UniGB-UTF16-V` (1.008),
 `Adobe-Japan1-7/CMap/UniJIS-UTF16-H` and `UniJIS-UTF16-V`, and
 `UniGB-UCS2-H/V`, `UniJIS-UCS2-H/V`, and `Adobe-Korea1-2/CMap/UniKS-UCS2-H/V`.
+`Adobe-Korea1-2/CMap/UniKS-UTF16-H/V` and
+`Adobe-CNS1-7/CMap/UniCNS-UTF16-H/V` provide Korean and Traditional Chinese UTF16 mappings.
 UCS2 tables preserve their own mappings rather than aliasing UTF16.
 Copyright 1990–2023 Adobe. BSD-3-Clause; see `licenses/ADOBE-BSD.txt`.
 `scripts/generate-unigb.mjs` regenerates the tables and records source checksums.

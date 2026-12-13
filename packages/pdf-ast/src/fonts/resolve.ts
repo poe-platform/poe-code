@@ -1,5 +1,7 @@
 import { UnicodeCMap } from "./unicode-cmap.js";
 import { UNIGB_H, UNIGB_V } from "./unigb-data.js";
+import { UNIKS_H, UNIKS_V } from "./uniks-data.js";
+import { UNICNS_H, UNICNS_V } from "./unicns-data.js";
 import { UNIJIS_H, UNIJIS_V } from "./unijis-data.js";
 import { UNIGB_UCS2_H, UNIGB_UCS2_V } from "./unigb-ucs2-data.js";
 import { UNIJIS_UCS2_H, UNIJIS_UCS2_V } from "./unijis-ucs2-data.js";
@@ -27,6 +29,8 @@ import { buildFontEncodingDifferencesMap, buildFontEncodingGlyphNamesMap, resolv
 const UNICODE_CMAP_RANGES = new Map<string, readonly [Uint32Array, Uint32Array]>([
   ["UniGB-UTF16", [UNIGB_H, UNIGB_V]],
   ["UniJIS-UTF16", [UNIJIS_H, UNIJIS_V]],
+  ["UniKS-UTF16", [UNIKS_H, UNIKS_V]],
+  ["UniCNS-UTF16", [UNICNS_H, UNICNS_V]],
   ["UniGB-UCS2", [UNIGB_UCS2_H, UNIGB_UCS2_V]],
   ["UniJIS-UCS2", [UNIJIS_UCS2_H, UNIJIS_UCS2_V]],
   ["UniKS-UCS2", [UNIKS_UCS2_H, UNIKS_UCS2_V]],

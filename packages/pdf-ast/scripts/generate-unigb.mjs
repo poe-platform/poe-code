@@ -4,8 +4,8 @@ import { writeFile } from "node:fs/promises";
 import { parseCharacterCMap } from "../src/fonts/cmap.ts";
 
 const revision = "f5cf3bca7fdfeaceb77aa82847e974f2306c20b4";
-for (const [family, collection] of [["UniGB", "Adobe-GB1-6"], ["UniJIS", "Adobe-Japan1-7"], ["UniKS", "Adobe-Korea1-2"]]) {
-  for (const encoding of family === "UniKS" ? ["UCS2"] : ["UTF16", "UCS2"]) {
+for (const [family, collection] of [["UniGB", "Adobe-GB1-6"], ["UniJIS", "Adobe-Japan1-7"], ["UniKS", "Adobe-Korea1-2"], ["UniCNS", "Adobe-CNS1-7"]]) {
+  for (const encoding of family === "UniCNS" ? ["UTF16"] : ["UTF16", "UCS2"]) {
     const rows = [];
     for (const mode of ["H", "V"]) {
       const response = await fetch(`https://raw.githubusercontent.com/adobe-type-tools/cmap-resources/${revision}/${collection}/CMap/${family}-${encoding}-${mode}`);

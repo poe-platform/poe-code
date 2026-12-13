@@ -5,7 +5,7 @@ Unified first-party PDF AST, parser, lossless editor, extractor, and 2D PNG rast
 `@poe-code/pdf-ast` provides a three-layer PDF Abstract Syntax Tree (`COS Object Graph` → `Content Stream & 2D Display List` → `Semantic & Layout Extraction AST`) so applications can parse, inspect, edit, redact, merge, extract tables/text, and render PDFs to PNG with zero native dependencies. Unembedded Japanese, Chinese, and Korean text uses bundled
 CJK fallback outlines, including kana and full-width punctuation, in both in-memory
 and retained rendering. Fallback typefaces may differ from the original font. Predefined UniJIS, UniGB,
-and UniKS UCS2 encodings preserve text and CID widths, including vertical metrics;
+and UniKS UCS2 encodings and UniJIS, UniGB, UniKS, and UniCNS UTF16 encodings preserve text and CID widths, including vertical metrics;
 Hangul syllables and jamo use bundled Korean fallback outlines.
 
 `renderDisplayListToBitmapSteps`, encoding `...Steps` functions, and

@@ -8,7 +8,7 @@ import { quote } from "./invocation-closure-native.js";
 import { diagnosticFiles } from "./source-dot-eval-diagnostics-cases.js";
 
 export interface DiagnosticRow { name: string; mode: "root" | "bash" | "sh"; cwd: string; source: string; expected: { stdout: string; stderr: string; status: number; files: Record<string, string> } }
-export interface DiagnosticReference { profiles: { name: string; executable: string; sha256: string; version: string; rows: DiagnosticRow[] }[] }
+export interface DiagnosticReference { profiles: { name: string; version: string; rows: DiagnosticRow[] }[] }
 export async function virtualDiagnostic(row: DiagnosticRow) {
   assert.match(import.meta.resolve("../../src/shell/runtime.js"), /runtime\.ts$/u);
   const fs = createMemoryFuseFileSystem();

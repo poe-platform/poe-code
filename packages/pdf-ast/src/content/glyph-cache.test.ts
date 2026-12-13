@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { cosDict, cosName, cosStream, dictSet } from "../ast.js";
+import { cosDict, cosName, cosNumber, cosStream, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { STANDARD_FONT_CFF_BASE64 } from "../fonts/standard-font-data.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -10,6 +10,9 @@ import { PdfFileSource } from "../source.js";
 import { Type2Compiled } from "../vendor/pdfjs-fonts.mjs";
 import { StoredFontWidths } from "../fonts/stored-widths.js";
 import { readStoredPath } from "./stored-path.js";
+import { evaluateContentSteps } from "./evaluator.js";
+import { parseContentEvents } from "./parser.js";
+import type { ResolvedPageFont } from "../fonts/resolve.js";
 
 it.each([
   { name: "reuses outlines across font switches", text: "/F1 12 Tf (AB) Tj /F2 12 Tf (AB) Tj ".repeat(4), glyphs: 16, compiles: 4 },
@@ -57,9 +60,36 @@ it.each([
     expect(index).toBe(glyphs);
     expect(compile).toHaveBeenCalledTimes(compiles);
     expect(positions.size).toBe(placements ?? compiles);
-    expect(widths).toHaveBeenCalledTimes(glyphs);
+    expect(widths).toHaveBeenCalledTimes(compiles);
   } finally {
     compile.mockRestore(); widths.mockRestore();
     await backing.close(); await retained.close(); await source.close(); await fs.destroy();
   }
+});
+
+
+it.each([NaN, Infinity, -Infinity])("preserves rejection of a cached non-finite width: %s", async width => {
+  const widths = new StoredFontWidths({
+    allocate() { throw Error("unexpected allocation"); },
+    async read() { throw Error("unexpected read"); },
+    async write() { throw Error("unexpected write"); }
+  });
+  widths.setDefaults({ 65: width });
+  await widths.get(65);
+  const font: ResolvedPageFont = { name: "F1", baseFont: "Helvetica", subtype: "Type1", isTwoByteCid: false,
+    differences: new Map(), glyphNames: new Map(), widths, defaultWidth: 600, ascent: .8, descent: -.2 };
+  const nodes = parseContentEvents(new TextEncoder().encode("BT /F1 12 Tf (A) Tj ET"));
+  const work = evaluateContentSteps({ pageIndex: 0, width: 100, height: 100 });
+  const evaluate = async () => {
+    let step = work.next();
+    while (!step.done) {
+      const request = step.value;
+      if (request.kind === "node") { const next = nodes.next(); step = work.next(next.done ? undefined : next.value); }
+      else if (request.kind === "font") step = work.next(font);
+      else if (request.kind === "font-width") step = work.next({ kind: "resolved", node: cosNumber((await request.widths.get(request.code))!) });
+      else throw Error("Unexpected " + request.kind);
+    }
+  };
+  try { await expect(evaluate()).rejects.toThrow("Invalid non-finite PDF number"); }
+  finally { work.return(); nodes.return(); }
 });

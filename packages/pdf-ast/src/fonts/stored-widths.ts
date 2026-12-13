@@ -55,6 +55,11 @@ export class StoredFontWidths {
       }
     );
   }
+  /** Resident results need no backing request, including cached missing widths. */
+  get cached(): ReadonlyMap<number, number | undefined> {
+    this.options.signal?.throwIfAborted();
+    return this.cache;
+  }
   /** Immutable bundled metrics remain shared; document declarations override them. */
   setDefaults(widths: Readonly<Record<number, number>>): void {
     this.options.signal?.throwIfAborted();

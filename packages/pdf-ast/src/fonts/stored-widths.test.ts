@@ -158,3 +158,45 @@ it("detaches borrowed index reads before mutating a radix node", async () => {
   for (let i = 0; i < 128; i++) await widths.set(i, i + 200);
   expect(await widths.get(0)).toBe(200);
 });
+
+it("exposes only the existing bounded resident results and invalidates them on changes", async () => {
+  const data = new Uint8Array(65536);
+  let end = 0, reads = 0;
+  const widths = new StoredFontWidths({
+    allocate(length) { const at = end; end += length; return at; },
+    async read(at, length) { reads++; return data.subarray(at, at + length); },
+    async write(at, bytes) { data.set(bytes, at); }
+  });
+  for (const [code, value] of [[0, 0], [1, -0], [2, NaN], [3, Infinity]]) await widths.set(code!, value!);
+  for (let code = 0; code < 65; code++) await widths.get(code);
+  expect(widths.cached.size).toBe(64);
+  expect(widths.cached.has(0)).toBe(false);
+  const before = reads;
+  expect(widths.cached.get(1)).toBe(-0);
+  expect(widths.cached.get(2)).toBeNaN();
+  expect(widths.cached.get(3)).toBe(Infinity);
+  expect(widths.cached.has(64)).toBe(true);
+  expect(widths.cached.get(64)).toBeUndefined();
+  expect(reads).toBe(before);
+  widths.setDefaults({ 64: 700 });
+  expect(widths.cached.size).toBe(0);
+  expect(await widths.get(64)).toBe(700);
+  await widths.set(64, 0);
+  expect(widths.cached.size).toBe(0);
+  expect(await widths.get(64)).toBe(0);
+});
+
+it("checks the width owner's cancellation before exposing resident results", async () => {
+  const controller = new AbortController(), reason = { cancelled: "width owner" };
+  const widths = new StoredFontWidths({
+    allocate() { throw Error("unexpected allocation"); },
+    async read() { throw Error("unexpected read"); },
+    async write() { throw Error("unexpected write"); }
+  }, { signal: controller.signal });
+  expect(await widths.get(65)).toBeUndefined();
+  expect(widths.cached.has(65)).toBe(true);
+  controller.abort(reason);
+  let failure: unknown;
+  try { void widths.cached; } catch (error) { failure = error; }
+  expect(failure).toBe(reason);
+});

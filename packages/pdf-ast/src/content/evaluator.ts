@@ -1237,6 +1237,11 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
 
   function* fontWidth(font:ResolvedPageFont,code:number,widths=font.widths):EvaluationWork<number|undefined>{
     if("storedWidths" in widths){
+      const cached = widths.cached;
+      if (cached.has(code)) {
+        const value = cached.get(code);
+        if (value === undefined || Number.isFinite(value)) return value;
+      }
       const reply=yield {kind:"font-width",widths,code};
       if(!reply||!("kind" in reply)||reply.kind!=="resolved")throw new TypeError("Expected font width");
       return reply.node?.kind==="number"?reply.node.value:undefined;

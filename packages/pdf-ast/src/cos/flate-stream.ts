@@ -33,7 +33,7 @@ class Input {
   }
   *bits(count: number): Step<number> {
     while (this.count < count) {
-      const byte = yield* this.byte();
+      const byte = this.position < this.bytes.length ? this.bytes[this.position++]! : yield* this.byte();
       if (byte < 0) throw new Truncated();
       this.buffer |= byte << this.count;
       this.count += 8;
@@ -43,11 +43,13 @@ class Input {
     this.count -= count;
     return result;
   }
-  *code([codes, maximum]: Huffman): Step<number> {
+  code([codes, maximum]: Huffman): number | undefined {
     while (this.count < maximum) {
-      const byte = yield* this.byte();
-      if (byte < 0) break;
-      this.buffer |= byte << this.count;
+      if (this.position === this.bytes.length) {
+        if (this.eof) break;
+        return undefined;
+      }
+      this.buffer |= this.bytes[this.position++]! << this.count;
       this.count += 8;
     }
     const code = codes[this.buffer & ((1 << maximum) - 1)] ?? 0;
@@ -57,6 +59,14 @@ class Input {
     this.buffer >>>= length;
     this.count -= length;
     return code & 65535;
+  }
+  *readCode(table: Huffman): Step<number> {
+    let code: number | undefined;
+    do {
+      yield "input";
+      code = this.code(table);
+    } while (code === undefined);
+    return code;
   }
 }
 
@@ -165,7 +175,7 @@ function* zlibBody(input: Input, output?: Output, rejectInvalidDistances = false
         const codes = new Uint8Array(literalCount + distanceCount);
         let previous = 0;
         for (let i = 0; i < codes.length;) {
-          const code = yield* input.code(table);
+          const code = input.code(table) ?? (yield* input.readCode(table));
           if (code < 16) { codes[i++] = previous = code; continue; }
           let repeat: number;
           if (code === 16) repeat = (yield* input.bits(2)) + 3;
@@ -178,7 +188,7 @@ function* zlibBody(input: Input, output?: Output, rejectInvalidDistances = false
         distances = huffman(codes.subarray(literalCount));
       } else if (type !== 1) throw invalid();
       while (true) {
-        const code = yield* input.code(literals);
+        const code = input.code(literals) ?? (yield* input.readCode(literals));
         if (code < 256) {
           const ready = output?.byte(code);
           if (ready) yield ready;
@@ -187,7 +197,7 @@ function* zlibBody(input: Input, output?: Output, rejectInvalidDistances = false
         if (code === 256) break;
         const lengthCode = code - 257;
         const length = (lengthBase[lengthCode] ?? 0) + (yield* input.bits(lengthExtra[lengthCode] ?? 0));
-        const distanceCode = yield* input.code(distances);
+        const distanceCode = input.code(distances) ?? (yield* input.readCode(distances));
         if (distanceCode > 29) throw invalid();
         const extra = distanceCode < 4 ? 0 : (distanceCode >>> 1) - 1;
         const distance = (distanceCode < 4 ? distanceCode + 1 : ((2 + (distanceCode & 1)) << extra) + 1) + (yield* input.bits(extra));

@@ -24,6 +24,25 @@ async function collect(input: AsyncIterable<Uint8Array>) {
 }
 
 describe("bounded PDF Flate inflation", () => {
+  it("reads resident Huffman input without a generator resume per compressed byte", async () => {
+    const plain = new Uint8Array(8192);
+    let state = 12345;
+    for (let i = 0; i < plain.length; i++) {
+      state = (Math.imul(state, 1664525) + 1013904223) | 0;
+      plain[i] = (state >>> 24) & 31;
+    }
+    const encoded = deflate(plain);
+    const prototype = Object.getPrototypeOf(Object.getPrototypeOf((function* () {})()));
+    const next = vi.spyOn(prototype, "next");
+    let actual: Uint8Array, resumes: number;
+    try {
+      actual = await collect(inflatePdfChunks(chunks(encoded, encoded.length)));
+      resumes = next.mock.calls.length;
+    } finally { next.mockRestore(); }
+    expect(actual).toEqual(plain);
+    expect(resumes).toBeLessThan(encoded.length / 2);
+  });
+
   it("expands repeated bytes without resuming a generator for each output byte", async () => {
     const plain = new Uint8Array(32768).fill(65);
     const encoded = deflate(plain);

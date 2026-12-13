@@ -4,7 +4,7 @@ import test from "node:test";
 import { createHash } from "node:crypto";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { type ByteSource, type CommandContext, toByteSource } from "safe-bash-contracts";
+import { FsError, type ByteSource, type CommandContext, toByteSource } from "safe-bash-contracts";
 import { createSortCommand } from "./index.js";
 import { SortRecord, SortStorage, defaultSortLimits } from "./records.js";
 import { SortWork } from "./work.js";
@@ -490,4 +490,274 @@ test("random and numeric ordering are incompatible", async () => {
   const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource("1\n2\n") });
   assert.equal(result.exitCode, 2);
   assert.match(Buffer.concat(ctx.errors).toString(), /incompatible/);
+});
+
+const cases: { name: string; args: string[]; input: string; expected: string }[] = [
+  { name: "exact integers beyond binary precision", args: ["-k2,2n"], input: "z 9007199254740993\na 9007199254740992\nm -9007199254740993\n", expected: "m -9007199254740993\na 9007199254740992\nz 9007199254740993\n" },
+  { name: "decimal precision and negative fractions", args: ["-s", "-k2,2n"], input: "a .0000000000000000002\nb -.0000000000000000002\nc .0000000000000000001\nd -.0000000000000000001\n", expected: "b -.0000000000000000002\nd -.0000000000000000001\nc .0000000000000000001\na .0000000000000000002\n" },
+  { name: "grammar excludes plus exponent and hexadecimal", args: ["-s", "-k2,2n"], input: "a 1e9\nb +9\nc 0x10\nd -0.000\ne .5tail\nf 1.00\n", expected: "b +9\nc 0x10\nd -0.000\ne .5tail\na 1e9\nf 1.00\n" },
+  { name: "default byte tie fallback", args: ["-k2,2n"], input: "z 01\na 1\nm 1.00\n", expected: "a 1\nm 1.00\nz 01\n" },
+  { name: "stable equivalent records", args: ["-s", "-k2,2n"], input: "z 01\na 1\nm 1.00\n", expected: "z 01\na 1\nm 1.00\n" },
+  { name: "unique keeps first equivalent record", args: ["-u", "-k2,2n"], input: "z 01\na 1\nm 1.00\nb 2\n", expected: "z 01\nb 2\n" },
+  { name: "local numeric replaces global reverse", args: ["-r", "-k2,2n"], input: "a 1\nz 1\nb 2\n", expected: "z 1\na 1\nb 2\n" },
+  { name: "local reverse leaves global byte tie forward", args: ["-k2,2nr"], input: "z 1\na 1\nb 2\n", expected: "b 2\na 1\nz 1\n" },
+  { name: "inherited numeric reverse", args: ["-nr", "-k2,2"], input: "a 1\nz 1\nb 2\n", expected: "b 2\nz 1\na 1\n" },
+  { name: "inclusive character offsets and separator", args: ["-t:", "-k2.2,2.3n"], input: "a:x20z\nb:x03z\nc:x11z\n", expected: "b:x03z\nc:x11z\na:x20z\n" },
+  { name: "missing empty reversed and open-ended fields", args: ["-s", "-t:", "-k2n"], input: "a:2:9\nb:\nc\nd:-1:8\ne:1:7\n", expected: "d:-1:8\nb:\nc\ne:1:7\na:2:9\n" },
+  { name: "reversed key boundary yields empty numeric keys", args: ["-s", "-t:", "-k2.3,1.1n"], input: "a:99\nb:11\n", expected: "a:99\nb:11\n" },
+  { name: "effective blank and fold modes bypass", args: ["-bnf", "-k2.2,2"], input: "a  12\nb  21\n", expected: "b  21\na  12\n" },
+  { name: "local flags replace global numeric", args: ["-n", "-k2,2r"], input: "a 2\nb 10\nc 1\n", expected: "a 2\nb 10\nc 1\n" },
+  { name: "multiple numeric keys preserve secondary comparison", args: ["-k2,2n", "-k3,3nr"], input: "a 1 2\nb 1 10\nc 0 3\n", expected: "c 0 3\nb 1 10\na 1 2\n" },
+];
+
+for (const specimen of cases) test(`single numeric key: ${specimen.name}`, async () => {
+  const ctx = await context(specimen.args);
+  const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource(specimen.input) });
+  assert.equal(result.exitCode, 0); assert.equal(Buffer.concat(ctx.errors).toString(), ""); assert.equal(Buffer.concat(ctx.output).toString(), specimen.expected);
+});
+
+test("single numeric key spilled empty records preserve stable and unique results", async () => {
+  const stdin = "\n".repeat(2_054) + "x:1\nx:-1\nx:0\n";
+  for (const mode of ["-s", "-u"]) {
+    const ctx = await context([mode, "-S1M", "-t:", "-k2,2n"]);
+    const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource(stdin) });
+    assert.equal(result.exitCode, 0); assert.equal(Buffer.concat(ctx.errors).toString(), "");
+    assert.equal(Buffer.concat(ctx.output).toString(), mode === "-s" ? "x:-1\n" + "\n".repeat(2_054) + "x:0\nx:1\n" : "x:-1\n\nx:1\n");
+  }
+});
+
+test("single numeric key paged decimals and suffixes preserve exact ordering", async () => {
+  const decimals = Array.from({ length: 3 }, (_, index) => `tag:0.${"1".repeat(17_000)}${index + 1}`);
+  const ordered = ["tag:0", ...decimals, `tag:${"0".repeat(18_000)}2`, `tag:3${"x".repeat(18_000)}`, `tag:${"9".repeat(18_000)}`];
+  const ctx = await context(["-s", "-t:", "-k2,2n"]);
+  const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource([...ordered].reverse().join("\n")) });
+  assert.equal(result.exitCode, 0); assert.equal(Buffer.concat(ctx.errors).toString(), ""); assert.equal(Buffer.concat(ctx.output).toString(), ordered.join("\n") + "\n");
+});
+
+test("single numeric key does not confuse large record backing with selected numeric field", async () => {
+  const prefix = "p".repeat(18_000);
+  const ctx = await context(["-t:", "-k2,2n"]);
+  const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource(`${prefix}:2\n${prefix}:1\n`) });
+  assert.equal(result.exitCode, 0); assert.equal(Buffer.concat(ctx.errors).toString(), ""); assert.equal(Buffer.concat(ctx.output).toString(), `${prefix}:1\n${prefix}:2\n`);
+});
+
+test("single numeric key check mode preserves duplicate diagnostic", async () => {
+  const ctx = await context(["-cu", "-k2,2n"]);
+  const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource("z 01\na 1\n") });
+  assert.equal(result.exitCode, 1); assert.equal(Buffer.concat(ctx.output).toString(), ""); assert.equal(Buffer.concat(ctx.errors).toString(), "sort: disorder at record 2\n");
+});
+
+test("single numeric key source errors preserve destination and status", async () => {
+  const missingContext = await context(["-k2,2n", "-o", "kept", "missing"]);
+  const fs = missingContext.fs;
+  await writeFuseFile(fs, "/work/kept", Buffer.from("unchanged"));
+  const missing = await createSortCommand().execute(missingContext);
+  assert.equal(missing.exitCode, 2); assert.equal(Buffer.concat(missingContext.output).toString(), "");
+  assert.equal(Buffer.concat(missingContext.errors).toString(), "sort: ENOENT: no such file or directory, lookup '/work/missing'\n");
+  const failedContext = await context(["-k2,2n", "-o", "kept"]);
+  const failed = await createSortCommand().execute({ ...failedContext, fs, stdin: (async function* () {
+    yield Buffer.from("a 2\nb 1\n"); throw new FsError("EIO", { message: "key source failed" });
+  })() });
+  assert.equal(failed.exitCode, 2); assert.equal(Buffer.concat(failedContext.output).toString(), ""); assert.equal(Buffer.concat(failedContext.errors).toString(), "sort: EIO: key source failed\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/kept")).toString(), "unchanged");
+});
+
+test("single numeric key respects cancellation during backpressured output", async () => {
+  const controller = new AbortController();
+  let writes = 0;
+  let first!: () => void;
+  const started = new Promise<void>(resolve => { first = resolve; });
+  const ctx = await context(["-k2,2n"]);
+  const pending = Promise.resolve(createSortCommand().execute({
+    ...ctx, signal: controller.signal,
+    stdin: toByteSource("a 2\nb 1\n"), stderr: { async write() {} },
+    stdout: { async write() { writes++; first(); await new Promise<void>(() => {}); } },
+  }));
+  const rejection = assert.rejects(pending, /stop keyed output/);
+  await started; controller.abort(new Error("stop keyed output")); await rejection;
+  assert.equal(writes, 1);
+});
+
+test("unkeyed numeric sort preserves exact decimals, prefix grammar and stable zeros", async () => {
+  const ordered = [
+    "-9007199254740993", "-9007199254740992", "-0.00000000000000000002", "-0.00000000000000000001",
+    "+7", "-0", "000.000", "", "word", ".00000000000000000001", ".00000000000000000002",
+    "1e3", "0001.000", "1 suffix", "9007199254740992", "9007199254740993",
+  ];
+  const stdin = [...ordered.slice(14), ...ordered.slice(9, 11), ...ordered.slice(4, 9), ...ordered.slice(11, 14), ...ordered.slice(0, 4)].join("\n") + "\n";
+  for (const width of [1, 1024]) {
+    const ctx = await context(["-ns"]);
+    const bytes = new TextEncoder().encode(stdin);
+    const result = await createSortCommand().execute({ ...ctx, stdin: (async function* () {
+      for (let offset = 0; offset < bytes.length; offset += width) yield bytes.slice(offset, offset + width);
+    })() });
+    assert.equal(result.exitCode, 0); assert.equal(Buffer.concat(ctx.errors).toString(), ""); assert.equal(Buffer.concat(ctx.output).toString(), ordered.join("\n") + "\n");
+  }
+});
+
+for (const args of [["-nb"], ["-nf"], ["-n", "-k1,1"], ["-n", "-k1,1n"], ["-n", "-k1,1n", "-k2,2r"]]) {
+  test(`numeric cache guard preserves ${args.join(" ")}`, async () => {
+    const ctx = await context(args);
+    const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource(" 2 z\n\t1 a\n1 Z\n") });
+    assert.equal(result.exitCode, 0); assert.equal(Buffer.concat(ctx.errors).toString(), ""); assert.equal(Buffer.concat(ctx.output).toString(), "\t1 a\n1 Z\n 2 z\n");
+  });
+}
+
+test("explicit key-local flags still replace global numeric mode", async () => {
+  const ctx = await context(["-n", "-k1,1r"]);
+  const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource("2\n10\n1\n") });
+  assert.equal(result.exitCode, 0); assert.equal(Buffer.concat(ctx.errors).toString(), ""); assert.equal(Buffer.concat(ctx.output).toString(), "2\n10\n1\n");
+});
+
+test("numeric check mode keeps exact duplicate diagnostic", async () => {
+  const ctx = await context(["-cnu"]);
+  const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource("01\n1\n") });
+  assert.equal(result.exitCode, 1); assert.equal(Buffer.concat(ctx.output).toString(), ""); assert.equal(Buffer.concat(ctx.errors).toString(), "sort: disorder at record 2\n");
+});
+
+test("spilled empty records preserve unique and stable numeric ties", async () => {
+  const stdin = "\n".repeat(2_054) + "1\n-1\n0\n";
+  for (const args of [["-ns", "-S1M"], ["-nu", "-S1M"]]) {
+    const ctx = await context(args);
+    const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource(stdin) });
+    assert.equal(result.exitCode, 0); assert.equal(Buffer.concat(ctx.errors).toString(), "");
+    assert.equal(Buffer.concat(ctx.output).toString(), args[0] === "-nu" ? "-1\n\n1\n" : "-1\n" + "\n".repeat(2_054) + "0\n1\n");
+  }
+});
+
+test("paged numeric records preserve exact ordering", async () => {
+  const large = "9".repeat(18_000);
+  const zeroPrefix = "0".repeat(18_000) + "2";
+  const fractions = Array.from({ length: 3 }, (_, index) => `0.${"1".repeat(17_000)}${index + 1}`);
+  const ordered = ["0", ...fractions, zeroPrefix, large, large + "0"];
+  const ctx = await context(["-ns"]);
+  const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource([...ordered].reverse().join("\n")) });
+  assert.equal(result.exitCode, 0); assert.equal(Buffer.concat(ctx.errors).toString(), ""); assert.equal(Buffer.concat(ctx.output).toString(), ordered.join("\n") + "\n");
+});
+
+test("numeric sort input failures preserve destination and exact status", async () => {
+  const ctx = await context(["-n", "-o", "kept", "missing"]);
+  const fs = ctx.fs;
+  await writeFuseFile(fs, "/work/kept", Buffer.from("unchanged"));
+  const result = await createSortCommand().execute(ctx);
+  assert.equal(result.exitCode, 2); assert.equal(Buffer.concat(ctx.output).toString(), "");
+  assert.equal(Buffer.concat(ctx.errors).toString(), "sort: ENOENT: no such file or directory, lookup '/work/missing'\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/kept")).toString(), "unchanged");
+  const failedContext = await context(["-n", "-o", "kept"]);
+  const failed = await createSortCommand().execute({ ...failedContext, fs, stdin: (async function* () {
+    yield Buffer.from("2\n1\n"); throw new FsError("EIO", { message: "source failed" });
+  })() });
+  assert.equal(failed.exitCode, 2); assert.equal(Buffer.concat(failedContext.output).toString(), ""); assert.equal(Buffer.concat(failedContext.errors).toString(), "sort: EIO: source failed\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/kept")).toString(), "unchanged");
+});
+
+test("numeric sort respects cancellation during backpressured output", async () => {
+  const controller = new AbortController();
+  let writes = 0;
+  let first!: () => void;
+  const started = new Promise<void>(resolve => { first = resolve; });
+  const ctx = await context(["-n"]);
+  const pending = Promise.resolve(createSortCommand().execute({
+    ...ctx, signal: controller.signal,
+    stdin: toByteSource("2\n1\n"), stderr: { async write() {} },
+    stdout: { async write() { writes++; first(); await new Promise<void>(() => {}); } },
+  }));
+  const rejection = assert.rejects(pending, /stop numeric output/);
+  await started; controller.abort(new Error("stop numeric output")); await rejection;
+  assert.equal(writes, 1);
+});
+
+function borrowedInput(bytes: Uint8Array, width: number, synchronous = false): ByteSource {
+  const window = Buffer.alloc(width);
+  let offset = 0;
+  const next = (): IteratorResult<Uint8Array> => {
+    if (offset === bytes.length) {
+      window.fill(0);
+      return { done: true, value: undefined };
+    }
+    const length = Math.min(width, bytes.length - offset);
+    window.set(bytes.subarray(offset, offset + length));
+    offset += length;
+    return { done: false, value: window.subarray(0, length) };
+  };
+  return { [Symbol.asyncIterator]() {
+    return { next: async () => next(), ...(synchronous ? { tryNextSync: next } : {}) };
+  } };
+}
+
+for (const args of [[], ["-r"], ["-k1,1n"]]) {
+  for (const width of [2, 8]) {
+    for (const synchronous of [false, true]) {
+      test(`sort owns stdin before advancing or finalizing it: ${args.join(" ")}, width=${width}, synchronous=${synchronous}`, async () => {
+        const ctx = await context(args);
+        const result = await createSortCommand().execute({ ...ctx, stdin: borrowedInput(Buffer.from("2 b\n1 a\n"), width, synchronous) });
+        assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
+        assert.equal(Buffer.concat(ctx.output).toString(), args.includes("-r") ? "2 b\n1 a\n" : "1 a\n2 b\n");
+      });
+    }
+  }
+}
+
+test("sort owns a repeated large first chunk before a scratch producer overwrites it", async () => {
+  const sort = createSortCommand();
+  const first = "z\n".repeat(128);
+  const warmupContext = await context();
+  const warmup = await sort.execute({ ...warmupContext, stdin: borrowedInput(Buffer.from(first), 256, true) });
+  assert.equal(warmup.exitCode, 0, Buffer.concat(warmupContext.errors).toString());
+  assert.equal(Buffer.concat(warmupContext.output).toString(), first);
+  const ctx = await context();
+  const result = await sort.execute({ ...ctx, stdin: borrowedInput(Buffer.from(first + "a\n".repeat(128)), 256, true) });
+  assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
+  assert.equal(Buffer.concat(ctx.output).toString(), "a\n".repeat(128) + first);
+});
+
+test("sort owns borrowed stdin when input exceeds the indexed fast-path size", async () => {
+  const longRecord = "2 " + "b".repeat(65536) + "\n";
+  const ctx = await context();
+  const result = await createSortCommand().execute({ ...ctx, stdin: borrowedInput(Buffer.from(longRecord + "1 a\n"), 16384) });
+  assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
+  assert.equal(Buffer.compare(Buffer.concat(ctx.output), Buffer.from("1 a\n" + longRecord)), 0);
+});
+
+for (const args of [[], ["-f"]]) test(`sort ${args.join(" ")} batches completed output without mutating chunks or exceeding 64KiB`, async () => {
+  const records = Array.from({ length: 5000 }, (_, index) => `record-${5000 - index}-${"x".repeat(40)}`);
+  const expected = Buffer.from(records.sort().join("\n") + "\n");
+  const writes: Uint8Array[] = [];
+  const snapshots: Uint8Array[] = [];
+  let activeWrites = 0;
+  const ctx = await context(args);
+  const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource(records.reverse().join("\n") + "\n"), stdout: { async write(bytes) {
+    assert.equal(++activeWrites, 1);
+    writes.push(bytes);
+    snapshots.push(Uint8Array.from(bytes));
+    await Promise.resolve();
+    activeWrites--;
+  } } });
+  assert.equal(result.exitCode, 0); assert.deepEqual(Buffer.concat(writes), expected);
+  assert.deepEqual(writes, snapshots);
+  // Batching must combine records, but downstream buffering may split a batch.
+  assert.ok(writes.length > 0 && writes.length < records.length);
+  assert.ok(writes.some(bytes => bytes.length > Math.max(...records.map(record => Buffer.byteLength(record) + 1))));
+  for (const bytes of writes) assert.ok(bytes.length > 0 && bytes.length <= 65536);
+});
+
+test("sort awaits backpressure and aborts a blocked output without later writes", async () => {
+  const controller = new AbortController(); let writes = 0;
+  let first!: () => void;
+  const started = new Promise<void>(resolve => { first = resolve; });
+  const ctx = await context();
+  const pending = createSortCommand().execute({ ...ctx, stdin: toByteSource("row\n".repeat(40000)), signal: controller.signal,
+    stdout: { async write() { writes++; first(); await new Promise<void>(() => {}); } },
+  });
+  const rejection = assert.rejects(Promise.resolve(pending), /stop sorting/);
+  await started; assert.equal(writes, 1); controller.abort(new Error("stop sorting")); await rejection;
+  assert.equal(writes, 1);
+});
+
+test("sort -o reads before replacement and preserves binary output", async () => {
+  const ctx = await context(["-z", "-o", "input", "input"]);
+  const fs = ctx.fs;
+  await writeFuseFile(fs, "/work/input", Buffer.from([255, 0, 128, 0, 65, 0]));
+  const result = await createSortCommand().execute(ctx);
+  assert.equal(result.exitCode, 0); assert.deepEqual(Buffer.from(await readFuseFile(fs, "/work/input")), Buffer.from([65, 0, 128, 0, 255, 0]));
 });

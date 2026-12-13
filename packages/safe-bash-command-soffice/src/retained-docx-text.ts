@@ -1912,6 +1912,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     ? 2 : Number(list.strike ?? Boolean(inherited & (1n << 42n)));
                   if (list.autoKerning ?? Boolean(inherited & 65536n)) label[86]! |= 128;
                   label[118] = Number(list.outline ?? Boolean(inherited & (1n << 62n)));
+                  label[118] |= (list.emphasis ?? Number(await runProperties?.emphasis.get(BigInt(block.name.start)) ?? 0n)) << 4;
                   label[119] = Number(list.emboss ?? Boolean(inherited & (1n << 63n)));
                   if (list.shadow ?? Boolean(await runProperties?.shadows.get(BigInt(block.name.start)))) label[118] |= 4;
                   if (list.imprint ?? Boolean(await runProperties?.imprints.get(BigInt(block.name.start)))) label[118]! |= 8;

@@ -304,6 +304,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const selector = await child(document, await child(document, node, "pPr"), "pStyle");
         ({activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs} = await inherit(await lookup(document, selector) ?? defaultStyle, defaults, true));
         await paragraphStyles.set(BigInt(node.name.start), active);
+        if (activeEmphasis) await emphasis.set(BigInt(node.name.start), BigInt(activeEmphasis));
         if (activeShadow) await shadows.set(BigInt(node.name.start), 1n);
         if (activeImprint) await imprints.set(BigInt(node.name.start), 1n);
         if (activeShading) await shading.set(BigInt(node.name.start), activeShading);

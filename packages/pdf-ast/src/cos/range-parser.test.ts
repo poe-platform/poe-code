@@ -95,6 +95,25 @@ describe("range-backed COS objects", () => {
     } finally { await source.close(); }
   });
 
+  it("stops QPDF recovery at the first marker across windows without reading the rest of the file", async () => {
+    const head = new TextEncoder().encode("1 0 obj << /Length 1 >> stream\n");
+    const marker = new TextEncoder().encode("endstream ignored");
+    const file = generatedSource(512 * 1024 * 1024, offset => offset < head.length ? head[offset]! : offset < 60 ? 120 : marker[offset - 60] ?? 120);
+    const original = file.read.getMockImplementation()!;
+    file.read.mockImplementation(async (offset, length) => {
+      if (offset >= 96) throw new Error("read past recovered stream");
+      return original(offset, length);
+    });
+    const source = await file.open();
+    try {
+      const object = await parseCosRangeObject(source, 0, { streamRecovery: "qpdf" });
+      expect(object.stream).toEqual({ start: head.length, end: 60 });
+      expect(file.read.mock.calls.every(([, length]) => length <= 32)).toBe(true);
+      expect(file.close).not.toHaveBeenCalled();
+    } finally { await source.close(); }
+    expect(file.close).toHaveBeenCalledOnce();
+  });
+
   it("resolves indirect lengths without scanning stream contents", async () => {
     const raw = "has endstream endobj inside the payload";
     const { bytes, file } = fromText(`1 0 obj\n<< /Length 2 0 R >>\nstream\n${raw}\nendstream\nendobj`);
@@ -119,7 +138,7 @@ describe("range-backed COS objects", () => {
     expect(file.close).not.toHaveBeenCalled();
     await source.close();
   });
-  it("scans damaged lengths without allocating a payload-wide buffer", async () => {
+  it.each([{}, { streamRecovery: "qpdf" }] as const)("scans damaged lengths without allocating a payload-wide buffer (%j)", async options => {
     const head = new TextEncoder().encode("1 0 obj << /Length 1 >> stream\n");
     const length = 32 * 1024;
     const tail = new TextEncoder().encode("\nendstream endobj");
@@ -133,13 +152,13 @@ describe("range-backed COS objects", () => {
       },
     }));
     try {
-      const object = await parseCosRangeObject(source, 0);
+      const object = await parseCosRangeObject(source, 0, options);
       expect(object.stream).toEqual({ start: head.length, end: head.length + length });
       expect(file.read.mock.calls.every(([, length]) => length <= 32)).toBe(true);
     } finally { vi.unstubAllGlobals(); await source.close(); }
   });
 
-  it("preserves primary read errors and cancellation during stream recovery", async () => {
+  it.each([{}, { streamRecovery: "qpdf" }] as const)("preserves primary read errors and cancellation during stream recovery (%j)", async options => {
     const { file } = fromText("1 0 obj << /Length 1 >> stream\n" + "x".repeat(1024) + "\nendstream endobj");
     const source = await file.open();
     const original = file.read.getMockImplementation()!;
@@ -148,13 +167,13 @@ describe("range-backed COS objects", () => {
       if (offset >= 64) throw failure;
       return original(offset, length);
     });
-    await expect(parseCosRangeObject(source, 0)).rejects.toBe(failure);
+    await expect(parseCosRangeObject(source, 0, options)).rejects.toBe(failure);
     const controller = new AbortController();
     file.read.mockImplementation(async (offset, length) => {
       if (offset >= 64) controller.abort(failure);
       return original(offset, length);
     });
-    await expect(parseCosRangeObject(source, 0, { signal: controller.signal })).rejects.toBe(failure);
+    await expect(parseCosRangeObject(source, 0, { ...options, signal: controller.signal })).rejects.toBe(failure);
     expect(file.close).not.toHaveBeenCalled();
     await source.close();
   });

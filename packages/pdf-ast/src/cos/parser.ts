@@ -22,6 +22,8 @@ import { CosByteLexer, type CosToken } from "./lexer.js";
 import { authenticateStandardEncryption, decryptCosDocumentSteps } from "./security.js";
 
 export interface ParseCosOptions {
+  /** Recover damaged stream lengths at the first endstream, as QPDF does. */
+  readonly streamRecovery?: "qpdf";
   /** Match qpdf: unknown xref entries are null; recovery replaces dangling roots with discovered catalogs. */
   readonly xrefMode?: "qpdf";
   /** Report tolerated syntax damage without changing recovery behavior. */
@@ -167,7 +169,7 @@ export class ParsedCosDocument {
   }
 }
 
-function* parseNodeFromLexerSteps(lexer: CosByteLexer, bytes: Uint8Array, maxDepth: number, repair = false, onWarning?: ParseCosOptions["onWarning"], xref?: ReadonlyMap<number, PdfXRefEntry>): Generator<void, PdfCosNode | undefined, void> {
+function* parseNodeFromLexerSteps(lexer: CosByteLexer, bytes: Uint8Array, maxDepth: number, repair = false, onWarning?: ParseCosOptions["onWarning"], xref?: ReadonlyMap<number, PdfXRefEntry>, streamRecovery?: ParseCosOptions["streamRecovery"]): Generator<void, PdfCosNode | undefined, void> {
   const work = parseValueSteps(lexer, maxDepth, repair, Infinity, { onWarning });
   try {
     let step = work.next();
@@ -177,7 +179,7 @@ function* parseNodeFromLexerSteps(lexer: CosByteLexer, bytes: Uint8Array, maxDep
         step = work.next();
       } else {
         if (step.value !== "token" && step.value.kind !== "dict") throw new TypeError("Stored values require asynchronous parsing");
-        step = work.next(step.value === "token" ? lexer.nextToken() : parseDictionaryStream(step.value, lexer, bytes, onWarning, xref));
+        step = work.next(step.value === "token" ? lexer.nextToken() : parseDictionaryStream(step.value, lexer, bytes, onWarning, xref, streamRecovery));
       }
     }
     return step.value;
@@ -226,7 +228,7 @@ function findEndstreamBeforeEndobj(bytes: Uint8Array, fromIndex: number): number
 }
 
 
-function parseDictionaryStream(dictNode: PdfCosDict, lexer: CosByteLexer, bytes: Uint8Array, onWarning?: ParseCosOptions["onWarning"], xref?: ReadonlyMap<number, PdfXRefEntry>): PdfCosNode {
+function parseDictionaryStream(dictNode: PdfCosDict, lexer: CosByteLexer, bytes: Uint8Array, onWarning?: ParseCosOptions["onWarning"], xref?: ReadonlyMap<number, PdfXRefEntry>, streamRecovery?: ParseCosOptions["streamRecovery"]): PdfCosNode {
   const savedAfterDict = lexer.offset;
   const maybeStreamTok = lexer.nextToken();
   if (maybeStreamTok?.kind === "keyword" && maybeStreamTok.value === "stream") {
@@ -266,7 +268,9 @@ function parseDictionaryStream(dictNode: PdfCosDict, lexer: CosByteLexer, bytes:
     }
     if (!rawStreamBytes) {
       onWarning?.(`Recovered stream length at byte offset ${streamStart}`);
-      const marker = findEndstreamBeforeEndobj(bytes, streamStart);
+      const marker = streamRecovery === "qpdf"
+        ? findSubsequence(bytes, ENDSTREAM_BYTES, streamStart)
+        : findEndstreamBeforeEndobj(bytes, streamStart);
       if (marker < 0) {
         throw new PdfError("E_PARSE", "Missing endstream keyword in PDF stream object");
       }
@@ -323,7 +327,7 @@ function parseHeader(bytes: Uint8Array): { version: string; offset: number } {
   return { version: head.slice(idx + 5, idx + 8), offset: idx };
 }
 
-function* parseObjectAtOffsetSteps(bytes: Uint8Array, offset: number, maxRecursionDepth: number, repair = false, onWarning?: ParseCosOptions["onWarning"], xref?: ReadonlyMap<number, PdfXRefEntry>): Generator<void, PdfIndirectObject, void> {
+function* parseObjectAtOffsetSteps(bytes: Uint8Array, offset: number, maxRecursionDepth: number, repair = false, onWarning?: ParseCosOptions["onWarning"], xref?: ReadonlyMap<number, PdfXRefEntry>, streamRecovery?: ParseCosOptions["streamRecovery"]): Generator<void, PdfIndirectObject, void> {
   yield;
 
   const lexer = new CosByteLexer(bytes, offset);
@@ -338,7 +342,7 @@ function* parseObjectAtOffsetSteps(bytes: Uint8Array, offset: number, maxRecursi
   ) {
     throw new PdfError("E_PARSE", `Malformed indirect object header at byte offset ${offset}`);
   }
-  const value = (yield* parseNodeFromLexerSteps(lexer, bytes, maxRecursionDepth, repair, onWarning, xref));
+  const value = (yield* parseNodeFromLexerSteps(lexer, bytes, maxRecursionDepth, repair, onWarning, xref, streamRecovery));
   if (!value) {
     throw new PdfError("E_PARSE", `Empty indirect object ${objNumTok.value} at offset ${offset}`);
   }
@@ -350,7 +354,7 @@ function* parseObjectAtOffsetSteps(bytes: Uint8Array, offset: number, maxRecursi
   };
 }
 
-function* parseXrefRevisionAtSteps(bytes: Uint8Array, xrefOffset: number, maxDecompressedBytes: number, maxRecursionDepth: number, maxObjects: number, onWarning?: ParseCosOptions["onWarning"], xrefMode?: ParseCosOptions["xrefMode"], headerOffset = 0, previousRevision = false): Generator<void, PdfRevision, void> {
+function* parseXrefRevisionAtSteps(bytes: Uint8Array, xrefOffset: number, maxDecompressedBytes: number, maxRecursionDepth: number, maxObjects: number, onWarning?: ParseCosOptions["onWarning"], xrefMode?: ParseCosOptions["xrefMode"], headerOffset = 0, previousRevision = false, streamRecovery?: ParseCosOptions["streamRecovery"]): Generator<void, PdfRevision, void> {
   yield;
   let work = 0;
 
@@ -436,7 +440,7 @@ function* parseXrefRevisionAtSteps(bytes: Uint8Array, xrefOffset: number, maxDec
   }
 
   // Cross-reference stream (PDF 1.5+)
-  const xrefObj = (yield* parseObjectAtOffsetSteps(bytes, xrefOffset, maxRecursionDepth, false, onWarning));
+  const xrefObj = (yield* parseObjectAtOffsetSteps(bytes, xrefOffset, maxRecursionDepth, false, onWarning, undefined, streamRecovery));
   if (xrefObj.value.kind !== "stream") {
     throw new PdfError("E_PARSE", `Expected xref table or XRef stream at offset ${xrefOffset}`);
   }
@@ -542,7 +546,7 @@ function* parseXrefRevisionAtSteps(bytes: Uint8Array, xrefOffset: number, maxDec
   };
 }
 
-function* repairScanCosDocumentSteps(bytes: Uint8Array, maxObjects: number, maxRecursionDepth: number): Generator<void, {
+function* repairScanCosDocumentSteps(bytes: Uint8Array, maxObjects: number, maxRecursionDepth: number, streamRecovery?: ParseCosOptions["streamRecovery"]): Generator<void, {
   objects: Map<number, PdfIndirectObject>;
   trailers: PdfCosDict[];
 }, void> {
@@ -566,7 +570,7 @@ function* repairScanCosDocumentSteps(bytes: Uint8Array, maxObjects: number, maxR
             if (value?.kind === "dict") trailers.push(value);
             result = lexer.offset;
           } else {
-            const parsed = yield* parseObjectAtOffsetSteps(bytes, request.offset, maxRecursionDepth, true);
+            const parsed = yield* parseObjectAtOffsetSteps(bytes, request.offset, maxRecursionDepth, true, undefined, undefined, streamRecovery);
             objects.set(parsed.objectNumber, parsed);
             if (parsed.value.kind === "stream") {
               const type = dictGet(parsed.value.dict, "Type");
@@ -730,7 +734,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
       if (++work % 16 === 0) yield;
 
           visitedOffsets.add(currentXrefOffset);
-          const rev: PdfRevision = (yield* parseXrefRevisionAtSteps(bytes, currentXrefOffset, maxDecompressedBytes, maxRecursionDepth, maxObjects, options.onWarning, options.xrefMode, headerOffset, revisions.length > 0));
+          const rev: PdfRevision = (yield* parseXrefRevisionAtSteps(bytes, currentXrefOffset, maxDecompressedBytes, maxRecursionDepth, maxObjects, options.onWarning, options.xrefMode, headerOffset, revisions.length > 0, options.streamRecovery));
           revisions.push(rev);
           for (const [num, entry] of rev.entries.entries()) {
       if (++work % 16 === 0) yield;
@@ -782,7 +786,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
       if (++work % 16 === 0) yield;
 
         if (entry.type !== "uncompressed") continue;
-        const parsed = (yield* parseObjectAtOffsetSteps(bytes, entry.offset ?? 0, maxRecursionDepth, recovery === "repair", options.onWarning, mergedXref));
+        const parsed = (yield* parseObjectAtOffsetSteps(bytes, entry.offset ?? 0, maxRecursionDepth, recovery === "repair", options.onWarning, mergedXref, options.streamRecovery));
         // PDF.js fetchUncompressed validates both identifiers before using the
         // object. Bad offsets can otherwise silently substitute another object.
         if (parsed.objectNumber !== objNum || parsed.generationNumber !== (entry.generationNumber ?? 0)) {
@@ -803,7 +807,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
     }
     useRepair = true;
     options.onWarning?.("Damaged cross-reference data; reconstructing cross-reference table");
-    const scanned = (yield* repairScanCosDocumentSteps(bytes, maxObjects, maxRecursionDepth));
+    const scanned = (yield* repairScanCosDocumentSteps(bytes, maxObjects, maxRecursionDepth, options.streamRecovery));
     objects = scanned.objects;
     revisions.length = 0;
     mergedXref.clear();

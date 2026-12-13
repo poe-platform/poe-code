@@ -1247,7 +1247,7 @@ function* executeQpdfCli(
       return { exitCode: 2, stdout: "", stderr: `qpdf: cannot open ${inputFile}\n` };
     }
     try {
-      const document = yield* parseCosDocumentSteps(raw, { password: password ?? "", recovery: "repair", xrefMode: "qpdf" });
+      const document = yield* parseCosDocumentSteps(raw, { password: password ?? "", recovery: "repair", streamRecovery: "qpdf", xrefMode: "qpdf" });
       return { exitCode: document.encryption ? (isEncrypted ? 0 : 3) : 2, stdout: "", stderr: "" };
     } catch (error) {
       if (error instanceof PdfPasswordError) return { exitCode: 0, stdout: "", stderr: "" };
@@ -1289,7 +1289,7 @@ function* executeQpdfCli(
       }
     } else {
       try {
-        baseDoc = (yield* PdfDocument.loadSteps(raw, { xrefMode: "qpdf", onWarning, ...(password !== undefined ? { password } : {}) }));
+        baseDoc = (yield* PdfDocument.loadSteps(raw, { xrefMode: "qpdf", streamRecovery: "qpdf", onWarning, ...(password !== undefined ? { password } : {}) }));
       } catch (error) {
         if (showEncryption && !check && !showNpages && error instanceof PdfPasswordError) {
           return { exitCode: 0, stdout: encryptionReport(error), stderr: "" };
@@ -1297,7 +1297,7 @@ function* executeQpdfCli(
         try {
           baseDoc = (yield* PdfDocument.loadSteps(raw, {
             ...(password !== undefined ? { password } : {}),
-            onWarning, recovery: "repair", xrefMode: "qpdf"
+            onWarning, recovery: "repair", streamRecovery: "qpdf", xrefMode: "qpdf"
           }));
           onWarning("Recovered damaged PDF");
         } catch (err) {
@@ -1883,7 +1883,7 @@ function* executeQpdfCli(
       // JSON imports and updates replace the primary graph without changing
       // the original input bytes. Select from that graph, including its catalog.
       const primary = spec.file === "." || spec.file === inputFile;
-      try { srcDoc = primary && (srcPw === password || jsonInput || updateFromJsonFiles.length > 0) ? baseDoc : (yield* PdfDocument.loadSteps(srcBytes, { onWarning: message => onWarning(message, spec.file === "." ? inputFile : spec.file), recovery: "repair", xrefMode: "qpdf", ...(srcPw !== undefined ? { password: srcPw } : {}) })); }
+      try { srcDoc = primary && (srcPw === password || jsonInput || updateFromJsonFiles.length > 0) ? baseDoc : (yield* PdfDocument.loadSteps(srcBytes, { onWarning: message => onWarning(message, spec.file === "." ? inputFile : spec.file), recovery: "repair", streamRecovery: "qpdf", xrefMode: "qpdf", ...(srcPw !== undefined ? { password: srcPw } : {}) })); }
       catch (error) {
         if (!(error instanceof PdfPasswordError) && !(error instanceof PdfError && error.code === "E_PARSE")) throw error;
         return { exitCode: 2, stdout: "", stderr: `qpdf: ${spec.file === "." ? inputFile : spec.file}: ${error instanceof PdfPasswordError ? "invalid password" : error.message}\n` };
@@ -1947,7 +1947,7 @@ function* executeQpdfCli(
     }
     const stampPw = stamp.password ?? password;
     let stampDoc: PdfDocument;
-    try { stampDoc = (yield* PdfDocument.loadSteps(stampBytes, stampPw !== undefined ? { password: stampPw } : {})); }
+    try { stampDoc = (yield* PdfDocument.loadSteps(stampBytes, { streamRecovery: "qpdf", ...(stampPw !== undefined ? { password: stampPw } : {}) })); }
     catch (error) {
       if (!(error instanceof PdfPasswordError)) throw error;
       return { exitCode: 2, stdout: "", stderr: `qpdf: ${stamp.file}: invalid password\n` };
@@ -2610,7 +2610,7 @@ function* executeQpdfCli(
       return { exitCode: 2, stdout: "", stderr: `qpdf: cannot open ${copySpec.file}\n` };
     }
     let srcDoc: PdfDocument;
-    try { srcDoc = (yield* PdfDocument.loadSteps(srcBytes, copySpec.password ? { password: copySpec.password } : {})); }
+    try { srcDoc = (yield* PdfDocument.loadSteps(srcBytes, { streamRecovery: "qpdf", ...(copySpec.password ? { password: copySpec.password } : {}) })); }
     catch (error) {
       if (!(error instanceof PdfPasswordError)) throw error;
       return { exitCode: 2, stdout: "", stderr: `qpdf: ${copySpec.file}: invalid password\n` };

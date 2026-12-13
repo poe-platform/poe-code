@@ -8,6 +8,8 @@ import { StoredMetadataStack, appendStoredRecord } from "../content/stored-recor
 import { parseValueSteps, type ValueArrayStorage, type ValueContainer } from "./value-parser.js";
 
 export interface ParseCosRangeOptions extends ValueArrayStorage {
+  /** Recover damaged stream lengths at the first endstream, as QPDF does. */
+  readonly streamRecovery?: "qpdf";
   /** Report tolerated syntax damage without changing recovery behavior. */
   readonly onWarning?: ((message: string) => void) | undefined;
   /** Bound unknown keyword spellings without changing recognition or source spans. */
@@ -62,7 +64,7 @@ async function keywordAt(source: PdfFileSource, offset: number, word: string, si
   return after === undefined || isPdfWhitespace(after) || isPdfDelimiter(after) ? position : undefined;
 }
 
-async function findEndstream(source: PdfFileSource, start: number, signal?: AbortSignal): Promise<number> {
+async function findEndstream(source: PdfFileSource, start: number, signal?: AbortSignal, streamRecovery?: ParseCosRangeOptions["streamRecovery"]): Promise<number> {
   const marker = "endstream";
   let matched = 0;
   let position = start;
@@ -74,6 +76,7 @@ async function findEndstream(source: PdfFileSource, start: number, signal?: Abor
       position++;
       if (matched === marker.length) {
         const offset = position - marker.length;
+        if (streamRecovery === "qpdf") return offset;
         if (first < 0) first = offset;
         if (await keywordAt(source, position, "endobj", signal) !== undefined) return offset;
         matched = 0;
@@ -199,7 +202,7 @@ export async function parseCosRangeObject(source: PdfFileSource, offset: number,
       }
       if (!stream) {
         options.onWarning?.(`Recovered stream length at byte offset ${start}`);
-        const marker = await findEndstream(source, start, signal);
+        const marker = await findEndstream(source, start, signal, options.streamRecovery);
         if (marker < 0) throw new PdfError("E_PARSE", "Missing endstream keyword in PDF stream object");
         let dataEnd = marker;
         const last = await byteAt(source, marker - 1, signal);

@@ -393,13 +393,7 @@
         "--show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "QQD/IA==",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n",
-          "buffered": {
-            "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ="
-          },
-          "retained": {
-            "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ="
-          }
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
         },
         "--check": {
           "status": 3,
@@ -453,11 +447,7 @@
       },
       "rewritten": {
         "stream": "QQD/IA==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n",
-        "javascript": {
-          "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ=",
-          "dictionary": "Object is stream.  Dictionary:\n<< /Length 35 >>\n"
-        }
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n"
       }
     },
     "declared": {
@@ -560,13 +550,7 @@
         "--show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "QQD/IA==",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n",
-          "buffered": {
-            "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ="
-          },
-          "retained": {
-            "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ="
-          }
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
         },
         "--stream-data=uncompress out.pdf": {
           "status": 3,
@@ -603,11 +587,7 @@
       },
       "rewritten": {
         "stream": "QQD/IA==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 /Pad 0 >>\n",
-        "javascript": {
-          "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ=",
-          "dictionary": "Object is stream.  Dictionary:\n<< /Length 35 /Pad 0 >>\n"
-        }
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 /Pad 0 >>\n"
       }
     },
     "original-missing": {
@@ -647,13 +627,7 @@
         "--show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "QQD/IA==",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n",
-          "buffered": {
-            "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ="
-          },
-          "retained": {
-            "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ="
-          }
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
         },
         "--stream-data=uncompress out.pdf": {
           "status": 3,
@@ -690,11 +664,7 @@
       },
       "rewritten": {
         "stream": "QQD/IA==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Ignore 35 /Length 4 /Pad 0 >>\n",
-        "javascript": {
-          "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ=",
-          "dictionary": "Object is stream.  Dictionary:\n<< /Ignore 35 /Length 35 /Pad 0 >>\n"
-        }
+        "dictionary": "Object is stream.  Dictionary:\n<< /Ignore 35 /Length 4 /Pad 0 >>\n"
       }
     },
     "original-indirect": {
@@ -793,13 +763,7 @@
         "--show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "QQD/IA==",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n",
-          "buffered": {
-            "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ="
-          },
-          "retained": {
-            "stdout": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ="
-          }
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
         },
         "--stream-data=uncompress out.pdf": {
           "status": 3,
@@ -836,11 +800,7 @@
       },
       "rewritten": {
         "stream": "QQD/IA==",
-        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n",
-        "javascript": {
-          "stream": "QQD/IGVuZHN0cmVhbSBpZ25vcmVkDQpyZWFsIHBheWxvYWQ=",
-          "dictionary": "Object is stream.  Dictionary:\n<< /Length 35 >>\n"
-        }
+        "dictionary": "Object is stream.  Dictionary:\n<< /Length 4 >>\n"
       }
     },
     "original-declared": {

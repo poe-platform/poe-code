@@ -10956,47 +10956,7 @@ test("qpdf selects repeated and collated pages with their streams, resources, an
 
 
 
-test("qpdf recovers a wrong stream length and writes the recovered bytes with a correct length", async () => {
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {qpdfCommands}=await import("@poe-platform/safe-bash/commands/qpdf");
-  const {cosDict,cosRef,cosName,cosArray,cosNumber,cosStream,serializeCosDocument}=await import("@poe-code/pdf-ast");
-  const payload=Buffer.from("A\x00\xff endstream ignored\r\nreal payload","latin1");
-  const nodes=[cosDict({Type:cosName("Catalog"),Pages:cosRef(2)}),
-    cosDict({Type:cosName("Pages"),Kids:cosArray([cosRef(3)]),Count:cosNumber(1),Resources:cosDict({}),MediaBox:cosArray([0,0,20,30].map(n=>cosNumber(n)))}),
-    cosDict({Type:cosName("Page"),Parent:cosRef(2),Contents:cosRef(4)}),cosStream(payload,{dict:cosDict({Pad:cosNumber(0)}),compress:false}),cosNumber(payload.length)];
-  const pdf=Buffer.from(serializeCosDocument({objects:nodes.map((value,i)=>({objectNumber:i+1,generationNumber:0,value})),rootRef:cosRef(1)})).toString("latin1");
-  const header="/Pad 0\n/Length "+payload.length;
-  const streamOffset=pdf.indexOf("\nstream\n")+8;
-  const replaceHeader=value=>Buffer.from(pdf.replace(header,value.padStart(header.length)),"latin1");
-  const embeddedEnd=payload.toString("latin1").replace("endstream ignored","endstream endobj ");
-  const files={
-    "/wrong.pdf":replaceHeader("/Pad 0\n/Length 02"),
-    "/missing.pdf":replaceHeader("/Pad 0\n/Ignore "+payload.length),
-    "/indirect.pdf":replaceHeader("/Length 5 0 R"),
-    "/repeated.pdf":Buffer.from(pdf.replace(header+"\n", "/Length 1/Length 2"), "latin1"),
-    "/declared.pdf":Buffer.from(pdf.replace(payload.toString("latin1"),embeddedEnd),"latin1")
-  };
-  const fs=createMemoryFuseFileSystem(),wasm=new RustWasmBash({cwd:"/",files});
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
-  try {
-    for(const [path,bytes] of Object.entries(files)) {
-      await writeFuseFile(fs, path,bytes);
-      for(const flags of ["--check","--show-object=4","--show-object=4 --raw-stream-data","-","--pages . 1 -- -"]) {
-        const script="qpdf "+path+" "+flags,want=await js.exec(script),got=await wasm.exec(script);
-        const recovered=["/wrong.pdf","/missing.pdf","/repeated.pdf"].includes(path);
-        assert.equal(want.exitCode,recovered?3:0,want.stderr);
-        assert.equal(want.stderr,recovered?"WARNING: "+path+": Recovered stream length at byte offset "+streamOffset+"\nqpdf: operation succeeded with warnings\n":"");
-        if(flags.includes("--raw-stream-data"))assert.deepEqual(Buffer.from(want.stdoutBytes),path==="/declared.pdf"?Buffer.from(embeddedEnd,"latin1"):payload);
-        assert.deepEqual([got.exitCode,got.stderr],[want.exitCode,want.stderr],script);
-      if(Buffer.from(got.stdoutBytes.subarray(0,5)).toString()==="%PDF-")
-        assert.deepEqual(await qpdfDocumentGraph(got.stdoutBytes),await qpdfDocumentGraph(want.stdoutBytes),script);
-      else if(path==="/repeated.pdf"&&flags==="--show-object=4")
-        assert.equal(got.stdout,"Object is stream.  Dictionary:\n<< /Length 2 >>\n",script); // Native qpdf retains the last duplicate key.
-      else assert.deepEqual(got.stdoutBytes,want.stdoutBytes,script);
-      }
-    }
-  } finally{await wasm.dispose();}
-});
+import "./qpdf-stream-boundaries.wasm.test.mjs";
 
 
 test("qpdf reads the last row of overlapping xref subsections and stops at a visited revision", async () => {

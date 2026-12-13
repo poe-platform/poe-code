@@ -157,7 +157,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
     }
     if (options.isEncrypted || options.requiresPassword) {
       try {
-        document = await PdfRetainedDocument.open(source, storage, { signal, recovery: "repair", xref: { xrefMode: "qpdf" }, password: options.password ?? "" });
+        document = await PdfRetainedDocument.open(source, storage, { signal, recovery: "repair", streamRecovery: "qpdf", xref: { xrefMode: "qpdf" }, password: options.password ?? "" });
         return { exitCode: document.encryption ? (options.isEncrypted ? 0 : 3) : 2 };
       } catch (error) {
         signal.throwIfAborted();
@@ -178,7 +178,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
     }
     try {
-      document ??= await PdfRetainedDocument.open(source, storage, { signal, recovery: "repair", xref: { xrefMode: "qpdf" }, onWarning, ...(options.password === undefined ? {} : { password: options.password }) });
+      document ??= await PdfRetainedDocument.open(source, storage, { signal, recovery: "repair", streamRecovery: "qpdf", xref: { xrefMode: "qpdf" }, onWarning, ...(options.password === undefined ? {} : { password: options.password }) });
     } catch (error) {
       signal.throwIfAborted();
       if (options.showEncryption && !options.check && !options.showNpages && error instanceof PdfPasswordError) {
@@ -404,7 +404,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       for (const spec of options.copyAttachmentsSpecs) {
         const input = inputs.get(spec.file); if (!input) throw new QpdfMissingInput(spec.file);
         let copied: PdfRetainedDocument;
-        try { copied = await PdfRetainedDocument.open(input, storage, { ...(spec.password ? { password: spec.password } : {}), signal }); }
+        try { copied = await PdfRetainedDocument.open(input, storage, { ...(spec.password ? { password: spec.password } : {}), signal, streamRecovery: "qpdf" }); }
         catch (error) {
           if (error instanceof PdfPasswordError) throw new QpdfPasswordError(spec.file);
           throw error;
@@ -427,7 +427,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         const input = inputs.get(spec.file); if (!input) throw new QpdfMissingInput(spec.file);
         const password = spec.password ?? options.password;
         let source: PdfRetainedDocument;
-        try { source = await PdfRetainedDocument.open(input, storage, { signal, recovery: "repair", ...(password === undefined ? {} : { password }) }); }
+        try { source = await PdfRetainedDocument.open(input, storage, { signal, recovery: "repair", streamRecovery: "qpdf", ...(password === undefined ? {} : { password }) }); }
         catch (error) {
           if (error instanceof PdfPasswordError) throw new QpdfPasswordError(spec.file);
           throw error;

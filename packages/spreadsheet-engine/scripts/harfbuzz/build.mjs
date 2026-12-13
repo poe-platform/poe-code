@@ -87,7 +87,7 @@ const bytes = readFileSync(join(output, "harfbuzz.wasm"));
 assert.equal(bytes.length, manifest.artifact.bytes, "rebuilt artifact size differs; requalification required");
 assert.equal(hash(bytes), manifest.artifact.sha256, "rebuilt artifact digest differs; requalification required");
 const text = "// Generated from the pinned HarfBuzz build. See NOTICE.md and scripts/harfbuzz/sources.json.\n" +
-  `export const harfbuzzBase64 = ${JSON.stringify(bytes.toString("base64"))};\n`;
+  `export const harfbuzzBase64: string = ${JSON.stringify(bytes.toString("base64"))};\n`;
 const generatedPath = resolve(repository, manifest.artifact.path);
 if (readFileSync(generatedPath, "utf8") !== text) writeFileSync(generatedPath, text);
 run(process.execPath, [join(directory, "verify.mjs")], "verify");

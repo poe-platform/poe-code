@@ -3,8 +3,7 @@ import { describe, expect, it } from "vitest";
 import { run } from "../run.js";
 import { Budget } from "./budget.js";
 
-const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-
+// Expected outputs and tick logs recorded with Node.js v26.15.0.
 const workflows = [
   [
     "01-waterfall-identity",
@@ -63,7 +62,23 @@ try {
   trace.push(["closed", shared.total]);
 }
 return { success, caughtIdentity, shared, trace };
-`
+`,
+    {
+      success: [ true, true, true ],
+      caughtIdentity: true,
+      shared: { name: 'ledger', entries: [ 2, 5, 11 ], total: 10 },
+      trace: [
+        [ 'stage', 0 ],
+        [ 'stage', 1 ],
+        [ 'identity', true, true, true, true ],
+        [ 'stage', 2 ],
+        [ 'stage', 3 ],
+        [ 'stage', 0 ],
+        [ 'stage', 1 ],
+        [ 'closed', 10 ]
+      ]
+    },
+    ["waterfall:load","waterfall:commit","waterfall:fail"]
   ],
   [
     "02-auto-dependency-closures",
@@ -123,7 +138,32 @@ const auto = async (definitions, concurrency) => {
   return { summary: results.summary, finished: Object.keys(results).length, peak };
 };
 return { result: await auto(tasks, 2), origin, trace };
-`
+`,
+    {
+      result: {
+        summary: { identity: true, values: [ 13, 13 ], labels: [ 2, 4, 7 ], owner: true },
+        finished: 7,
+        peak: 2
+      },
+      origin: { name: 'catalog', revision: 3 },
+      trace: [
+        [ 'start', 'seed' ],
+        [ 'start', 'weights' ],
+        [ 'done', 'seed' ],
+        [ 'start', 'left' ],
+        [ 'done', 'weights' ],
+        [ 'start', 'right' ],
+        [ 'done', 'left' ],
+        [ 'start', 'labels' ],
+        [ 'done', 'right' ],
+        [ 'start', 'combine' ],
+        [ 'done', 'labels' ],
+        [ 'done', 'combine' ],
+        [ 'start', 'summary' ],
+        [ 'done', 'summary' ]
+      ]
+    },
+    ["seed","weights:a","weights:b","left","right","labels","summary"]
   ],
   [
     "03-maplimit-lexical-state",
@@ -174,7 +214,57 @@ const checks = await Promise.all(mapped.map(async (entry, index) => {
   };
 }));
 return { checks, completed: session.completed, trace };
-`
+`,
+    {
+      checks: [
+        {
+          sameLocal: true,
+          sameFunction: true,
+          sameSession: true,
+          readers: [ [ 0, 0, 105, 0 ], [ 0, 1, 105, 0 ], [ 0, 2, 105, 0 ] ]
+        },
+        {
+          sameLocal: true,
+          sameFunction: true,
+          sameSession: true,
+          readers: [ [ 1, 0, 110, 1 ], [ 1, 1, 110, 1 ], [ 1, 2, 110, 1 ] ]
+        },
+        {
+          sameLocal: true,
+          sameFunction: true,
+          sameSession: true,
+          readers: [ [ 2, 0, 116, 2 ], [ 2, 1, 116, 2 ], [ 2, 2, 116, 2 ] ]
+        },
+        {
+          sameLocal: true,
+          sameFunction: true,
+          sameSession: true,
+          readers: [ [ 3, 0, 122, 0 ], [ 3, 1, 122, 0 ], [ 3, 2, 122, 0 ] ]
+        },
+        {
+          sameLocal: true,
+          sameFunction: true,
+          sameSession: true,
+          readers: [ [ 4, 0, 130, 1 ], [ 4, 1, 130, 1 ], [ 4, 2, 130, 1 ] ]
+        },
+        {
+          sameLocal: true,
+          sameFunction: true,
+          sameSession: true,
+          readers: [ [ 5, 0, 136, 2 ], [ 5, 1, 136, 2 ], [ 5, 2, 136, 2 ] ]
+        }
+      ],
+      completed: 6,
+      trace: [
+        [ 'finish', 0, 0 ],
+        [ 'finish', 1, 1 ],
+        [ 'finish', 2, 2 ],
+        [ 'finish', 3, 0 ],
+        [ 'finish', 4, 1 ],
+        [ 'finish', 5, 2 ]
+      ]
+    },
+    ["map:0:0","map:1:0","map:2:0","map:0:1","map:1:1","map:2:1","map:0:2","map:1:2","map:2:2","map:3:0","map:4:0","map:5:0","map:3:1","map:4:1","map:5:1","map:3:2","map:4:2","map:5:2","verify:0","verify:1","verify:2","verify:3","verify:4","verify:5"]
   ],
   [
     "04-nested-finally-precedence",
@@ -231,7 +321,68 @@ const results = await Promise.all(policies.map(async (policy) => {
   }
 }));
 return { results, trace };
-`
+`,
+    {
+      results: [
+        { name: 'success', value: 'body-value', original: true, overridden: false },
+        { name: 'body', error: 'body', body: true, inner: false, outer: false, chain: false },
+        {
+          name: 'inner',
+          error: 'inner-cleanup',
+          body: false,
+          inner: true,
+          outer: false,
+          chain: false
+        },
+        {
+          name: 'outer',
+          error: 'outer-cleanup',
+          body: false,
+          inner: false,
+          outer: true,
+          chain: false
+        },
+        { name: 'override', value: 'outer-value', original: false, overridden: true },
+        {
+          name: 'chain',
+          error: 'promise-finally',
+          body: false,
+          inner: false,
+          outer: false,
+          chain: true
+        }
+      ],
+      trace: [
+        [ 'success', 'inner-enter' ],
+        [ 'body', 'inner-enter' ],
+        [ 'inner', 'inner-enter' ],
+        [ 'outer', 'inner-enter' ],
+        [ 'override', 'inner-enter' ],
+        [ 'chain', 'inner-enter' ],
+        [ 'success', 'inner-exit' ],
+        [ 'success', 'outer-enter' ],
+        [ 'body', 'inner-exit' ],
+        [ 'body', 'outer-enter' ],
+        [ 'inner', 'outer-enter' ],
+        [ 'outer', 'outer-enter' ],
+        [ 'override', 'outer-enter' ],
+        [ 'chain', 'inner-exit' ],
+        [ 'chain', 'outer-enter' ],
+        [ 'success', 'outer-exit' ],
+        [ 'body', 'outer-exit' ],
+        [ 'inner', 'outer-exit' ],
+        [ 'outer', 'outer-exit' ],
+        [ 'override', 'outer-exit' ],
+        [ 'chain', 'outer-exit' ],
+        [ 'success', 'promise-finally' ],
+        [ 'body', 'promise-finally' ],
+        [ 'inner', 'promise-finally' ],
+        [ 'outer', 'promise-finally' ],
+        [ 'override', 'promise-finally' ],
+        [ 'chain', 'promise-finally' ]
+      ]
+    },
+    ["success:body","body:body","inner:body","outer:body","override:body","chain:body","success:inner","body:inner","inner:inner","outer:inner","override:inner","chain:inner","success:outer","body:outer","inner:outer","outer:outer","override:outer","chain:outer","success:promise-finally","body:promise-finally","inner:promise-finally","outer:promise-finally","override:promise-finally","chain:promise-finally"]
   ],
   [
     "05-saga-delegation-cleanup",
@@ -299,7 +450,33 @@ results.push(await drive("normal", false, -1));
 results.push(await drive("recover", true, -1));
 results.push(await drive("cancel", false, 1));
 return { results, trace };
-`
+`,
+    {
+      results: [
+        { result: { label: 'normal', value: 12 }, effects: 4 },
+        { result: { label: 'recover', value: 17 }, effects: 4 },
+        { result: { label: 'cancel', value: 'cancelled' }, effects: 3 }
+      ],
+      trace: [
+        [ 'normal', 'leaf-enter' ],
+        [ 'normal', 'leaf-exit' ],
+        [ 'normal', 'branch-result', 12 ],
+        [ 'normal', 'branch-enter' ],
+        [ 'normal', 'branch-exit' ],
+        [ 'recover', 'caught', true ],
+        [ 'recover', 'leaf-enter' ],
+        [ 'recover', 'leaf-exit' ],
+        [ 'recover', 'branch-result', 17 ],
+        [ 'recover', 'branch-enter' ],
+        [ 'recover', 'branch-exit' ],
+        [ 'cancel', 'leaf-enter' ],
+        [ 'cancel', 'leaf-exit' ],
+        [ 'cancel', 'branch-result', 'cancelled' ],
+        [ 'cancel', 'branch-enter' ],
+        [ 'cancel', 'branch-exit' ]
+      ]
+    },
+    ["normal:initial","normal:left","normal:right","normal:leaf-close","normal:branch-close","recover:initial","recover:left","recover:right","recover:recover","recover:leaf-close","recover:branch-close","cancel:initial","cancel:leaf-close","cancel:branch-close"]
   ],
   [
     "06-scan-reduce-state",
@@ -363,7 +540,25 @@ return {
   caughtIdentity,
   trace
 };
-`
+`,
+    {
+      balance: 13,
+      names: [ 'open:0', 'credit:1', 'replace:2', 'settle:3' ],
+      initialBalance: 8,
+      aliases: [ true, false, true, true ],
+      numeric: [ 16 ],
+      numericIndexes: [ 1, 2 ],
+      empty: [ [ 19 ], [], false ],
+      caughtIdentity: true,
+      trace: [
+        [ 'closed', 4, true ],
+        [ 'closed', 3, false ],
+        [ 'closed', 0, false ],
+        [ 'closed', 0, false ],
+        [ 'closed', 3, false ]
+      ]
+    },
+    ["scan:0","scan:1","scan:2","scan:3","scan:0","scan:1","scan:2","scan:0","scan:1"]
   ],
   [
     "07-forkjoin-last-values",
@@ -416,7 +611,39 @@ return {
   rejectedIdentity,
   trace
 };
-`
+`,
+    {
+      success: {
+        emitted: true,
+        values: [ { id: 'shared-last', value: 23 }, { id: 'shared-last', value: 23 }, 7 ],
+        alias: true,
+        original: true
+      },
+      empty: { emitted: false, values: [] },
+      noStreams: { emitted: false, values: [] },
+      rejectedIdentity: true,
+      trace: [
+        [ 'first', 'next' ],
+        [ 'second', 'next' ],
+        [ 'third', 'next' ],
+        [ 'second', 'complete' ],
+        [ 'first', 'next' ],
+        [ 'third', 'next' ],
+        [ 'first', 'complete' ],
+        [ 'third', 'next' ],
+        [ 'third', 'complete' ],
+        [ 'empty', 'complete' ],
+        [ 'drained', 'next' ],
+        [ 'drained', 'next' ],
+        [ 'drained', 'complete' ],
+        [ 'failing', 'next' ],
+        [ 'joined', 'next' ],
+        [ 'failing', 'complete' ],
+        [ 'joined', 'next' ],
+        [ 'joined', 'complete' ]
+      ]
+    },
+    ["first","second","third","first","third","third","drained","drained","failing","joined","joined"]
   ],
   [
     "08-plain-thenable-combinators",
@@ -472,7 +699,30 @@ return {
   empty: [await Promise.all([]), await Promise.allSettled([])],
   trace
 };
-`
+`,
+    {
+      winnerIdentity: [ true, true, true ],
+      settled: [ [ 'fulfilled', true ], [ 'fulfilled', true ], [ 'rejected', true ] ],
+      rejectionIdentity: true,
+      aggregate: { name: 'AggregateError', count: 2, first: true, second: true },
+      empty: [ [], [] ],
+      trace: [
+        [ 'caller' ],
+        [ 'assimilate', 'slow' ],
+        [ 'assimilate', 'fast' ],
+        [ 'settle', 'fast' ],
+        [ 'assimilate', 'rejected' ],
+        [ 'settle', 'rejected' ],
+        [ 'settle', 'slow' ],
+        [ 'assimilate', 'all-error' ],
+        [ 'settle', 'all-error' ],
+        [ 'assimilate', 'any-first' ],
+        [ 'assimilate', 'any-second' ],
+        [ 'settle', 'any-second' ],
+        [ 'settle', 'any-first' ]
+      ]
+    },
+    []
   ],
   [
     "09-rejection-identity-matrix",
@@ -495,7 +745,21 @@ try { await Promise.reject(arrayReason); } catch (error) { rows.push(["array-rej
 const typedError = Error("typed-marker");
 try { await Promise.reject(typedError); } catch (error) { rows.push(["error-rejection", error === typedError]); }
 return rows;
-`
+`,
+    [
+      [ 'direct-throw', true ],
+      [ 'function-throw', true ],
+      [ 'await-reject', true ],
+      [ 'async-immediate', true ],
+      [ 'async-delayed', true ],
+      [ 'await-thenable', true ],
+      [ 'promise-catch', true ],
+      [ 'allSettled-reason', true ],
+      [ 'catch-return-value', true ],
+      [ 'array-rejection', true ],
+      [ 'error-rejection', true ]
+    ],
+    []
   ],
   [
     "10-recovery-annotation",
@@ -515,7 +779,15 @@ return {
   caught,
   nextAttempt: reason.attempt + 1
 };
-`
+`,
+    {
+      sameReason: true,
+      sameAnnotations: true,
+      original: { attempt: 1, annotations: [ 'recovered' ] },
+      caught: { attempt: 1, annotations: [ 'recovered' ] },
+      nextAttempt: 2
+    },
+    []
   ],
   [
     "11-waterfall-error-instance",
@@ -574,7 +846,23 @@ try {
   trace.push(["closed", shared.total]);
 }
 return { success, caughtIdentity, shared, trace };
-`
+`,
+    {
+      success: [ true, true, true ],
+      caughtIdentity: true,
+      shared: { name: 'ledger', entries: [ 2, 5, 11 ], total: 10 },
+      trace: [
+        [ 'stage', 0 ],
+        [ 'stage', 1 ],
+        [ 'identity', true, true, true, true ],
+        [ 'stage', 2 ],
+        [ 'stage', 3 ],
+        [ 'stage', 0 ],
+        [ 'stage', 1 ],
+        [ 'closed', 10 ]
+      ]
+    },
+    ["waterfall:load","waterfall:commit","waterfall:fail"]
   ],
   [
     "12-finally-domain-records",
@@ -631,7 +919,68 @@ const results = await Promise.all(policies.map(async (policy) => {
   }
 }));
 return { results, trace };
-`
+`,
+    {
+      results: [
+        { name: 'success', value: 'body-value', original: true, overridden: false },
+        { name: 'body', error: 'body', body: true, inner: false, outer: false, chain: false },
+        {
+          name: 'inner',
+          error: 'inner-cleanup',
+          body: false,
+          inner: true,
+          outer: false,
+          chain: false
+        },
+        {
+          name: 'outer',
+          error: 'outer-cleanup',
+          body: false,
+          inner: false,
+          outer: true,
+          chain: false
+        },
+        { name: 'override', value: 'outer-value', original: false, overridden: true },
+        {
+          name: 'chain',
+          error: 'promise-finally',
+          body: false,
+          inner: false,
+          outer: false,
+          chain: true
+        }
+      ],
+      trace: [
+        [ 'success', 'inner-enter' ],
+        [ 'body', 'inner-enter' ],
+        [ 'inner', 'inner-enter' ],
+        [ 'outer', 'inner-enter' ],
+        [ 'override', 'inner-enter' ],
+        [ 'chain', 'inner-enter' ],
+        [ 'success', 'inner-exit' ],
+        [ 'success', 'outer-enter' ],
+        [ 'body', 'inner-exit' ],
+        [ 'body', 'outer-enter' ],
+        [ 'inner', 'outer-enter' ],
+        [ 'outer', 'outer-enter' ],
+        [ 'override', 'outer-enter' ],
+        [ 'chain', 'inner-exit' ],
+        [ 'chain', 'outer-enter' ],
+        [ 'success', 'outer-exit' ],
+        [ 'body', 'outer-exit' ],
+        [ 'inner', 'outer-exit' ],
+        [ 'outer', 'outer-exit' ],
+        [ 'override', 'outer-exit' ],
+        [ 'chain', 'outer-exit' ],
+        [ 'success', 'promise-finally' ],
+        [ 'body', 'promise-finally' ],
+        [ 'inner', 'promise-finally' ],
+        [ 'outer', 'promise-finally' ],
+        [ 'override', 'promise-finally' ],
+        [ 'chain', 'promise-finally' ]
+      ]
+    },
+    ["success:body","body:body","inner:body","outer:body","override:body","chain:body","success:inner","body:inner","inner:inner","outer:inner","override:inner","chain:inner","success:outer","body:outer","inner:outer","outer:outer","override:outer","chain:outer","success:promise-finally","body:promise-finally","inner:promise-finally","outer:promise-finally","override:promise-finally","chain:promise-finally"]
   ],
   [
     "13-domain-error-metadata",
@@ -657,17 +1006,34 @@ const inspect = async (value) => {
 };
 const returned = await Promise.reject(record).catch((error) => error);
 return { plain: await inspect(record), allocated: await inspect(allocated), catchContinuationSame: returned === record };
-`
+`,
+    {
+      plain: {
+        same: true,
+        name: 'DomainFailure',
+        message: 'try again',
+        code: 'RETRY',
+        retryable: true,
+        context: { job: 'alpha' },
+        contextSame: true
+      },
+      allocated: {
+        same: true,
+        name: 'Error',
+        message: 'try again',
+        code: 'RETRY',
+        retryable: true,
+        context: { job: 'alpha' },
+        contextSame: true
+      },
+      catchContinuationSame: true
+    },
+    []
   ]
 ] as const;
 
 describe("source exception propagation", () => {
-  it.each(workflows)("preserves the complete %s workflow", async (_name, source) => {
-    const expectedCalls: string[] = [];
-    const expected = await new AsyncFunction("tick", source)(async (label: string) => {
-      expectedCalls.push(label);
-      await Promise.resolve();
-    });
+  it.each(workflows)("preserves the complete %s workflow", async (_name, source, expected, expectedCalls) => {
     const actualCalls: string[] = [];
     const actual = await run(source, {
       bindings: {

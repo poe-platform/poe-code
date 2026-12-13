@@ -63,7 +63,7 @@
     ]
   },
   "devDependencies": {
-    "@poe-code/compression": "npm:@poe-platform/compression@0.0.1",
+    "@poe-code/compression": "npm:@poe-platform/compression@0.0.16",
     "pako": "3.0.1",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
     "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.16",

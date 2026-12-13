@@ -738,8 +738,8 @@ LZW, ASCII and run-length stages reserve their native codec state and output
 buffers. The final stream-output copy is charged while yielded. Reservations survive
 suspension and are released on completion, early return, failure, or cancellation.
 Consumers retaining chunks after advancing the iterator must account for them.
-Raw/gzip compatibility decoding is not yet covered by this admission, nor are
-buffered decoding and parser/edit state.
+Raw/gzip compatibility decoding reserves native inflater storage and output buffers.
+Buffered decoding and parser/edit state are not yet covered by this admission.
 
 `PdfObjectIndex.build(entries, { fs, directory }, options)` sorts streamed
 cross-reference entries into caller-backed retained storage. Supply revisions

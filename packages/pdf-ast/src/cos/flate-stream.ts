@@ -312,7 +312,7 @@ export async function* inflatePdfChunks(input: AsyncIterable<Uint8Array>, option
       } finally { releaseOutput?.(); }
     } else {
       const wrapped = zlib || (count === 2 && prefix[0] === 31 && prefix[1] === 139);
-      const codec = createByteCodec({ direction: "decode", format: wrapped ? "zlib-or-gzip" : "raw", chunkSize: Math.max(1, Math.min(chunkBytes, maximum + 1)) });
+      const codec = createByteCodec({ ...(options.memoryBudget ? { memoryBudget: options.memoryBudget } : {}), direction: "decode", format: wrapped ? "zlib-or-gzip" : "raw", chunkSize: Math.max(1, Math.min(chunkBytes, maximum + 1)) });
       let total = 0;
       async function* encoded() {
         yield prefix.subarray(0, count);

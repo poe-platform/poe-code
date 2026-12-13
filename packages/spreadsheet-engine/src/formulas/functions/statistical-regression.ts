@@ -46,7 +46,8 @@ function fit(ys:readonly number[], predictors:readonly (readonly number[])[], af
   const inverseR = Array.from({length:rank},() => Array.from({length:rank},() => 0));
   for (let column = 0; column < rank; column++) for (let i = rank - 1; i >= 0; i--) { host.tick(); inverseR[i]![column] = ((i === column ? 1 : 0) - sum(inverseR.slice(i + 1).map((row,j) => r[i]![i + j + 1]! * row[column]!),host.tick)) / r[i]![i]!; }
   const errors = Array.from({length:p},() => 0);
-  for (let i = 0; i < rank; i++) errors[columns[i]!] = Math.sqrt(sum(inverseR[i]!.map(x => x * x),host.tick) * residual / df);
+  // With no residual degrees of freedom, Excel reports zero standard errors.
+  for (let i = 0; i < rank && df > 0; i++) errors[columns[i]!] = Math.sqrt(sum(inverseR[i]!.map(x => x * x),host.tick) * residual / df);
   return {coefficients:affine ? coefficients : [0,...coefficients],errors:affine ? errors : [NaN,...errors],residual,regression,total,df,dimensions:dim,rank};
 }
 function regression(name:string,args:readonly (Value | undefined)[],host:FunctionHost):Value {
@@ -80,7 +81,7 @@ function regression(name:string,args:readonly (Value | undefined)[],host:Functio
   const row = (x:number,y:number) => Array.from({length:p + 1},(_,i) => i === 0 ? numericResult(x) : i === 1 ? numericResult(y) : error('#N/A'));
   // LINEST reports a perfect fit for a constant response with an intercept.
   const rSquared = name === "LINEST" && affine && model.total === 0 ? 1 : model.regression / model.total;
-  return admitMatrix([coefficients,[...model.errors.slice(1)].reverse().concat(model.errors[0]!).map((x,i) => !affine && i === p ? error('#N/A') : numericResult(x)),row(rSquared,Math.sqrt(model.residual / model.df)),row(model.regression / (model.rank - Number(affine)) / (model.residual / model.df),model.df),row(model.regression,model.residual)],host);
+  return admitMatrix([coefficients,[...model.errors.slice(1)].reverse().concat(model.errors[0]!).map((x,i) => !affine && i === p ? error('#N/A') : numericResult(x)),row(rSquared,model.df === 0 ? 0 : Math.sqrt(model.residual / model.df)),row(model.df === 0 ? NaN : model.regression / (model.rank - Number(affine)) / (model.residual / model.df),model.df),row(model.regression,model.residual)],host);
 }
 function logarithmicFit(args:readonly (Value | undefined)[],host:FunctionHost):Value {
   if (args[0]?.kind !== 'range' || args[1]?.kind !== 'range') return error('#VALUE!');

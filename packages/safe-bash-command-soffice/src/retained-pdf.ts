@@ -2481,7 +2481,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
             }
             const underlineAdvance = advance + (run.breakSpace ?? 0)
-              + ((run.underline === 1 || run.underline === true) && !run.outline && !run.text.includes("\u00a0") ? Math.min(0, docxPortionTracking(run.text.at(-1) ?? "", "", docxCharacterSpacing(run.characterSpacing, size))) : 0);
+              + ((run.underline === 2 || (run.underline === 1 || run.underline === true) && !run.outline) && !run.text.includes("\u00a0") ? Math.min(0, docxPortionTracking(run.text.at(-1) ?? "", "", docxCharacterSpacing(run.characterSpacing, size))) : 0);
             if (run.shadow) {
               await pdf.append(serializeContentAst(docxUnderlineShadow(run, finalLayout.left + run.x, finalLayout.left + run.x + underlineAdvance, baseline, size)));
               await pdf.append("\n");

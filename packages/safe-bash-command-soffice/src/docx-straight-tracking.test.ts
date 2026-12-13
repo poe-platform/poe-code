@@ -48,6 +48,7 @@ const layout = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.
 const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>`;
 import measurements from "./fixtures/docx-straight-tracking/metrics.json" with {type: "json"};
 import regions from "./fixtures/docx-straight-tracking/regions.json" with {type: "json"};
+import storyDouble from "./fixtures/docx-straight-tracking/story-double.json" with {type: "json"};
 import cellDouble from "./fixtures/docx-straight-tracking/cell-double.json" with {type: "json"};
 import cellWords from "./fixtures/docx-straight-tracking/cell-words.json" with {type: "json"};
 import compositions from "./fixtures/docx-straight-tracking/compositions.json" with {type: "json"};
@@ -119,6 +120,44 @@ it(`paints table double underline ${sample.size}pt ${sample.text} tracking ${sam
     assert.ok(Math.abs(end.x - sample.end) < 0.15, `endpoint ${end.x}, expected ${sample.end}`);
     assert.equal(path.lineCap ?? 0, 0);
     assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+  }
+});
+
+// Recorded Matbee LibreOffice WASM 2.7.2 header/footer double-underline strokes.
+for (const route of ["command", "sync", "file", "async"] as const)
+for (const sample of storyDouble.filter(sample => route === "command" || route === "sync" || sample.size === 12 && sample.text === "HHHH" && sample.spacing === -40))
+it(`paints ${sample.story} double underline ${sample.size}pt ${sample.text} tracking ${sample.spacing} (${route})`, async () => {
+  const entries = readZipArchiveEntries(await referenceInput(sample.story, "double", sample.spacing));
+  const xml = new TextDecoder().decode(entries.get(`word/${sample.story}-script.xml`)).replace(`<w:spacing w:val="${sample.spacing}"/><w:sz w:val="24"/>`, `<w:spacing w:val="${sample.spacing}"/><w:sz w:val="${sample.size * 2}"/>`).replace("HHHH", sample.text);
+  entries.set(`word/${sample.story}-script.xml`, new TextEncoder().encode(xml));
+  const actual = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+  entries.set(`word/${sample.story}-script.xml`, new TextEncoder().encode(xml.replace('<w:u w:val="double"/>', '<w:u w:val="none"/>')));
+  const plain = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+  assert.deepEqual(layout(actual), layout(plain), "decoration preserves glyph positions, faces, sizes and colors");
+  const strokes = actual.paths.filter(path => path.strokeWidth === sample.width);
+  assert.deepEqual(actual.paths.filter(path => !strokes.includes(path)), plain.paths);
+  assert.deepEqual([...new Set(strokes.map(path => {
+    const start = path.segments[0];
+    assert.ok(start?.kind === "move");
+    return Math.round((792 - start.y) * 1000) / 1000;
+  }))].sort((a, b) => a - b), sample.ys);
+  for (const y of sample.ys) {
+    const spans = strokes.flatMap(path => {
+      const start = path.segments[0], end = path.segments.at(-1);
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      assert.equal(start.y, end.y);
+      assert.equal(path.lineCap ?? 0, 0);
+      assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+      return Math.abs(792 - start.y - y) < 0.001 ? [[start.x, end.x] as const] : [];
+    }).sort((a, b) => a[0] - b[0]);
+    assert.ok(spans.length);
+    assert.ok(Math.abs(spans[0]![0] - sample.start) < 0.15);
+    let right = spans[0]![1];
+    for (const [left, end] of spans.slice(1)) {
+      assert.ok(left <= right + 0.001, `underline gap ${right}..${left}`);
+      right = Math.max(right, end);
+    }
+    assert.ok(Math.abs(right - sample.end) < 0.15, `endpoint ${right}, expected ${sample.end}`);
   }
 });
 
@@ -194,21 +233,25 @@ it(`matches regional ${sample.story} ${sample.size}pt ${sample.text} tracking ${
 
 for (const route of ["command", "sync"] as const)
 for (const story of ["table", "header", "footer"] as const)
-it(`joins negative tracking across regional run boundaries in ${story} (${route})`, async () => {
+for (const style of ["single", "double"])
+it(`joins ${style} negative tracking across regional run boundaries in ${story} (${route})`, async () => {
   const properties = font("Arial", 12) + '<w:spacing w:val="-40"/>';
   const content = (underline: string) => run("Before ", font("Arial", 12))
     + run("HH", properties + `<w:u w:val="${underline}"/>`)
     + run(" HH", properties + `<w:u w:val="${underline}"/><w:highlight w:val="yellow"/>`)
     + run(" After", font("Arial", 12));
-  const actual = await convert(fixture(story, content("single")), route);
+  const actual = await convert(fixture(story, content(style)), route);
   const plain = await convert(fixture(story, content("none")), route);
   assert.deepEqual(layout(actual), layout(plain));
-  const strokes = actual.paths.filter(path => path.strokeWidth === 0.6);
-  assert.equal(strokes.length, 2);
+  const strokes = actual.paths.filter(path => path.strokeWidth === (style === "single" ? 0.6 : 0.4));
+  assert.equal(strokes.length, style === "single" ? 2 : 4);
   assert.deepEqual(actual.paths.filter(path => !strokes.includes(path)), plain.paths);
-  const end = strokes[0]!.segments.at(-1), start = strokes[1]!.segments[0];
-  assert.ok(end?.kind === "line" && start?.kind === "move");
-  assert.ok(Math.abs(end.x - start.x) < 0.001, `underline gap ${end.x}..${start.x}`);
+  for (const index of style === "single" ? [0] : [0, 1]) {
+    const end = strokes[index]!.segments.at(-1), start = strokes[index + (style === "single" ? 1 : 2)]!.segments[0];
+    assert.ok(end?.kind === "line" && start?.kind === "move");
+    assert.equal(end.y, start.y);
+    assert.ok(Math.abs(end.x - start.x) < 0.001, `underline gap ${end.x}..${start.x}`);
+  }
 });
 
 // Recorded visible intervals from the same WASM reference as the terminal cases.
@@ -305,7 +348,7 @@ it(`preserves ${family} ${size}pt layout, spaces and resets in ${story} (${route
     + run(" after", font(family, size));
   const definitions = '<w:style w:type="character" w:styleId="Underlined"><w:rPr><w:u w:val="double"/></w:rPr></w:style>';
   const plain = await convert(fixture(story, content("none"), definitions, "", 5400), route);
-  for (const style of regional && story !== "table" ? ["single"] : ["single", "double"]) {
+  for (const style of ["single", "double"]) {
     const actual = await convert(fixture(story, content(style), definitions, "", 5400), route);
     assert.deepEqual(layout(actual), layout(plain), "glyphs and adjacent unstyled text do not move");
     const strokes = actual.paths.filter(p => p.strokeColor && Math.abs(p.strokeColor.g * 255 - 171) < 0.001);
@@ -347,7 +390,7 @@ for (const story of ["body", "footnote", "endnote", "table", "header", "footer"]
 for (const failure of ["input limit", "output limit", "cancellation"] as const)
 it(`keeps tracked ${story} source and sentinel output intact on ${failure}`, async t => {
   const regional = story === "table" || story === "header" || story === "footer";
-  const fs = createMemoryFuseFileSystem(), input = fixture(story, run(regional ? "HH HH" : "HH\u00a0HH", `<w:u w:val="${regional && story !== "table" ? "single" : "double"}"/><w:spacing w:val="-40"/>`)), original = input.slice(), previous = Uint8Array.of(1, 2, 3);
+  const fs = createMemoryFuseFileSystem(), input = fixture(story, run(regional ? "HH HH" : "HH\u00a0HH", `<w:u w:val="double"/><w:spacing w:val="-40"/>`)), original = input.slice(), previous = Uint8Array.of(1, 2, 3);
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
   const used = new Set<PagedStorage>(), closed = new Set<PagedStorage>();
   const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write, close = PagedStorage.prototype.close;

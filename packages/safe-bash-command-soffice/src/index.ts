@@ -3052,7 +3052,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
             }
             const underlineAdvance = advance + (run.breakSpace ?? 0)
-              + ((run.underline === 1 || run.underline === true) && !run.outline && !run.text.includes("\u00a0") ? Math.min(0, docxPortionTracking(run.text.at(-1) ?? "", "", docxCharacterSpacing(run.characterSpacing, size))) : 0);
+              + ((run.underline === 2 || (run.underline === 1 || run.underline === true) && !run.outline) && !run.text.includes("\u00a0") ? Math.min(0, docxPortionTracking(run.text.at(-1) ?? "", "", docxCharacterSpacing(run.characterSpacing, size))) : 0);
             if (run.shadow) page.setContentAst([...page.getContentAst(), ...docxUnderlineShadow(run, x, x + underlineAdvance, baseline, size)]);
             if (typeof run.underline === "number" && run.underline >= 4 || (run.underline === true || run.underline === 1) && run.outline) {
               for (const [left, right] of patternUnderlineRanges(run.text, value => docxRunWidth(value, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale, docxCharacterSpacing(run.characterSpacing, size))) {

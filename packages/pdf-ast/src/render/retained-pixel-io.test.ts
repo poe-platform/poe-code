@@ -5,6 +5,7 @@ import { trackAnonymousFiles } from "../../testing/fuse.js";
 import { cosNumber, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import type { PdfRetainedPage } from "../retained-document.js";
+import { encodeRetainedPng } from "./retained-png.js";
 import { renderDisplayListToBitmap } from "./raster.js";
 import * as raster from "./raster.js";
 import { renderRetainedPagePixels, type PdfRetainedPixelOptions } from "./retained-page-pixels.js";
@@ -29,7 +30,7 @@ it.each([
   [129, 513, 16, 90, 65536], [129, 1025, 16, 90, 65536], [129, 2049, 16, 270, 65536],
   [129, 513, 512, 0, 65536],
   [1025, 9, 16, 180, 1024], [9, 1025, 16, 270, 1024]
-])("coalesces pixel writes and reads backing once at %ix%i with tile size %i, rotation %i and chunks %i", async (width, height, tileSize, rotation, chunkBytes) => {
+])("streams pixels without backing I/O at %ix%i with tile size %i, rotation %i and chunks %i", async (width, height, tileSize, rotation, chunkBytes) => {
   const { display, retained } = pagePixels(width, height, rotation);
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const live = trackAnonymousFiles(fs), read = vi.spyOn(fs, "read"), write = vi.spyOn(fs, "write");
@@ -42,12 +43,9 @@ it.each([
   expect([image.width, image.height]).toEqual([expected.width, expected.height]);
   expect(Buffer.compare(Buffer.concat(chunks), expected.data)).toBe(0);
   expect(live.size).toBe(0);
-  expect(read.mock.calls.length).toBeLessThanOrEqual(Math.ceil(expected.data.length / chunkBytes));
-  expect(read.mock.calls.reduce((sum, call) => sum + call[3], 0)).toBe(expected.data.length);
-  expect((await Promise.all(read.mock.results.map(result => result.value))).reduce((sum, bytes) => sum + bytes.length, 0)).toBe(expected.data.length);
-  expect(write.mock.calls.reduce((sum, call) => sum + call[3].length, 0)).toBe(expected.data.length);
-  expect(write.mock.calls.length).toBeLessThanOrEqual(2 * Math.ceil(expected.data.length / chunkBytes));
-  expect(write.mock.calls.every(call => call[3].buffer.byteLength <= chunkBytes)).toBe(true);
+  expect(read).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+  expect(chunks.every(chunk => chunk.buffer.byteLength <= chunkBytes)).toBe(true);
   expect(window.mock.calls.every(([, , window]) => window.width * window.height <= tileSize * tileSize)).toBe(true);
   // Unscaled output renders each source pixel once, even for very thin bands.
   expect(window.mock.calls.reduce((sum, [, , window]) => sum + window.width * window.height, 0)).toBe(width * height);
@@ -91,7 +89,7 @@ it.each([0, 90, 180, 270])("preserves cropped/resampled pixels with short borrow
   }
 });
 
-it("enforces staging quota and cleans up write/read failures", async () => {
+it("enforces PNG staging quota and cleans up write/read failures", async () => {
   const { retained } = pagePixels(33, 29, 90);
   for (const failure of ["quota", "write", "read"] as const) {
     const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
@@ -100,14 +98,14 @@ it("enforces staging quota and cleans up write/read failures", async () => {
     const image = await renderRetainedPagePixels(retained, { fs, directory: "/scratch" }, {
       scale: 1, tileSize: 8, chunkBytes: 31, maxStagingBytes: failure === "quota" ? 33 * 29 * 4 - 1 : Infinity
     });
-    const first = image.pixels[Symbol.asyncIterator]().next();
+    const first = encodeRetainedPng(image.width, image.height, image.pixels, { fs, directory: "/scratch" }, { chunkBytes: 31, maxStagingBytes: failure === "quota" ? 33 * 29 * 4 - 1 : Infinity }).next();
     if (failure === "quota") await expect(first).rejects.toMatchObject({ code: "E_LIMIT" });
     else await expect(first).rejects.toBe(reason);
     expect(live.size).toBe(0);
   }
 });
 
-it.each(["empty read", "oversized read", "zero write", "oversized write"])("rejects %s and retires the pixel spool", async failure => {
+it.each(["empty read", "oversized read", "zero write", "oversized write"])("rejects %s and retires PNG staging", async failure => {
   const { retained } = pagePixels(9, 7, 0);
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const live = trackAnonymousFiles(fs);
@@ -116,18 +114,18 @@ it.each(["empty read", "oversized read", "zero write", "oversized write"])("reje
   if (failure === "zero write") vi.spyOn(fs, "write").mockResolvedValue(0);
   if (failure === "oversized write") vi.spyOn(fs, "write").mockImplementation(async (_ino, _fh, _at, bytes) => bytes.length + 1);
   const image = await renderRetainedPagePixels(retained, { fs, directory: "/scratch" }, { scale: 1, tileSize: 8, chunkBytes: 31 });
-  await expect(image.pixels[Symbol.asyncIterator]().next()).rejects.toMatchObject({ code: failure === "empty read" ? "E_PARSE" : "E_CAPABILITY" });
+  await expect(encodeRetainedPng(image.width, image.height, image.pixels, { fs, directory: "/scratch" }, { chunkBytes: 31 }).next()).rejects.toMatchObject({ code: failure === "empty read" ? "E_PARSE" : "E_CAPABILITY" });
   expect(live.size).toBe(0);
 });
 
-it.each(["read", "write"] as const)("preserves cancellation during pixel %s and releases storage", async operation => {
+it.each(["read", "write"] as const)("preserves cancellation during PNG staging %s and releases storage", async operation => {
   const { retained } = pagePixels(9, 7, 270);
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const live = trackAnonymousFiles(fs), controller = new AbortController(), reason = { reason: operation };
   vi.spyOn(fs, operation).mockImplementation(async () => { controller.abort(reason); throw reason; });
   const image = await renderRetainedPagePixels(retained, { fs, directory: "/scratch" }, { scale: 1, tileSize: 8, chunkBytes: 31, signal: controller.signal });
   expect(live.size).toBe(0);
-  await expect(image.pixels[Symbol.asyncIterator]().next()).rejects.toBe(reason);
+  await expect(encodeRetainedPng(image.width, image.height, image.pixels, { fs, directory: "/scratch" }, { signal: controller.signal }).next()).rejects.toBe(reason);
   expect(live.size).toBe(0);
 });
 
@@ -145,7 +143,7 @@ it("awaits each bulk write and stops before replaying more paints after cancella
     return count;
   });
   const image = await renderRetainedPagePixels(retained, { fs, directory: "/scratch" }, { scale: 1, signal: controller.signal });
-  await expect(image.pixels[Symbol.asyncIterator]().next()).rejects.toBe(reason);
+  await expect(encodeRetainedPng(image.width, image.height, image.pixels, { fs, directory: "/scratch" }, { signal: controller.signal }).next()).rejects.toBe(reason);
   expect(writes).toHaveBeenCalledTimes(1);
   expect(writes.mock.calls[0]![3].length).toBeGreaterThan(32768);
   expect(live.size).toBe(0);

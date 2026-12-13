@@ -656,9 +656,11 @@ test("tail and negative head retain the requested suffix across chunks until EOF
   const bash = new RustWasmBash({ files: { "/f": first + second + "last" }, deviceView: "provided" });
   bash.mountDevices();
   try {
-    for (const cmd of ["tail -c4", "tail -n0", "head -c-4", "head -n-1"]) {
+    for (const cmd of ["tail -c4", "head -c-4", "head -n-1"]) {
       await assert.rejects(bash.exec(cmd + " /dev/zero", { limits: { maxInputBytes: 65536 } }), /maxInputBytes/);
     }
+    const zero = await bash.exec("tail -n0 /dev/zero", { limits: { maxInputBytes: 0 } });
+    assert.deepEqual([zero.exitCode, zero.stdout, zero.stderr], [0, "", ""]);
     for (const [cmd, expected] of [
       ["tail -n2", second + "last"], ["head -n-1", first + second],
       ["tail -zn1", "\nlast"], ["tail -c6", "\0\nlast"], ["head -c-4", first + second],
@@ -7700,7 +7702,7 @@ test("overlay removal resolves every ancestor before changing either layer", asy
 });
 
 
-test("native timestamp updates preserve representable values and reject unsupported precision", async () => {
+test("native timestamp updates preserve exact values and reject invalid mutations", async () => {
   const bash = new RustWasmBash({files:{"/file":"keep"}});
   try {
     await linkFusePath(bash.fs, "/file", "/alias");
@@ -7710,14 +7712,19 @@ test("native timestamp updates preserve representable values and reject unsuppor
     const {atimeNs, mtimeNs} = await statFusePath(bash.fs, "/alias");
     assert.deepEqual([atimeNs, mtimeNs], [-1250250000n, 1700000000123456055n]);
     assert.equal(bash.execSync("stat -c '%.9X %.9Y' /file").stdout, "-1.250250000 1700000000.123456000\n");
-    await assert.rejects(setattrFusePath(bash.fs, "/file", {size:0n, atimeNs:0n, mtimeNs:1700000000123456000n}), {code:"ENOTSUP"});
-    const unchanged = await statFusePath(bash.fs, "/file");
-    assert.deepEqual([unchanged.size, unchanged.atimeNs, unchanged.mtimeNs], [4n, atimeNs, mtimeNs]);
-    assert.equal(Buffer.from(await readFuseFile(bash.fs, "/file")).toString(), "keep");
+    await setattrFusePath(bash.fs, "/file", {size:0n, atimeNs:0n, mtimeNs:1700000000123456000n});
+    const updated = await statFusePath(bash.fs, "/file");
+    for (const path of ["/file", "/alias", "/sym"]) {
+      const stat = await statFusePath(bash.fs, path);
+      assert.deepEqual([stat.size, stat.atimeNs, stat.mtimeNs], [0n, 0n, 1700000000123456000n]);
+    }
     await assert.rejects(setattrFusePath(bash.fs, "/file", {atimeNs:NaN, mtimeNs:0n}), {code:"EINVAL", syscall:"setattr"});
+    assert.deepEqual(await statFusePath(bash.fs, "/file"), updated);
     await assert.rejects(setattrFusePath(bash.fs, "/missing", {atimeNs:1000000n, mtimeNs:2000000n}), {code:"ENOENT", path:"/missing"});
+    assert.deepEqual(await statFusePath(bash.fs, "/file"), updated);
     await assert.rejects(setattrFusePath(bash.fs, "/file", {atimeNs:1000000n, mtimeNs:2000000n}, {signal:AbortSignal.abort()}), {name:"AbortError"});
-    assert.equal((await statFusePath(bash.fs, "/file")).mtimeNs, mtimeNs);
+    assert.deepEqual(await statFusePath(bash.fs, "/file"), updated);
+    assert.equal(Buffer.from(await readFuseFile(bash.fs, "/file")).toString(), "");
   } finally { await bash.dispose(); }
 });
 

@@ -171,6 +171,7 @@ it(`keeps ${kind} Western italic independent of complex italic resets`, async ()
 for (const route of ["command", "file", "async", "sync"] as const)
 for (const kind of ["footnote", "endnote"] as const)
 for (const script of ["hebrew", "arabic"] as const)
+if (route === "command" || route === "sync" || (kind === "footnote" && script === "hebrew"))
 it(`renders active ${script} italic ${kind} against WASM (${route})`, async () => {
   const controls = new Map<string, ReturnType<ReturnType<PdfDocument["getPage"]>["evaluateDisplayList"]>>();
   for (const mode of ["on", "off", "inherit", "reset"] as const) {

@@ -20312,8 +20312,9 @@ test(`ssconvert text import ${feature} matches production through public Wasm`, 
       const result = await bash.exec("ssconvert " + fixture.args.map(quote).join(" "), {env: fixture.env});
       for (const key of ["exitCode", "stdout", "stderr"]) assert.equal(result[key], fixture.production[key], fixture.name + ": " + key);
       const names = (await readFuseDirectory(bash.fs, "/work")).map(entry => Buffer.from(entry.name).toString()).sort();
-      assert.deepEqual(names, Object.keys(fixture.production.files).sort(), fixture.name + ": files");
-      for (const [name, hex] of Object.entries(fixture.production.files)) {
+      const files = {...fixture.inputHex, ...fixture.production.files};
+      assert.deepEqual(names, Object.keys(files).sort(), fixture.name + ": files");
+      for (const [name, hex] of Object.entries(files)) {
         const actual = Buffer.from(await readFuseFile(bash.fs, "/work/" + name)), expected = Buffer.from(hex, "hex");
         let archive;
         if (expected.subarray(0, 4).equals(Buffer.from([80, 75, 3, 4]))) {

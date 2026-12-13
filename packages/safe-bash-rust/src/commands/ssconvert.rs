@@ -1820,7 +1820,11 @@ mod tests {
             let JVal::Number(code, _) = field(expected, "exitCode") else {
                 panic!("code")
             };
-            let files = object(field(expected, "files"));
+            // Binary inputs remain unchanged unless explicit expected files override them.
+            let inputs = object(case).iter().find(|(key, _)| key == "inputHex")
+                .map(|(_, input)| object(input)).unwrap_or(&[]);
+            let files: BTreeMap<_, _> = inputs.iter().chain(object(field(expected, "files")))
+                .map(|(path, value)| (path, value)).collect();
             let actual: BTreeMap<_, _> =
                 read_fuse_directory(&fs.fuse(), b"/work", &Default::default())
                     .unwrap()
@@ -1840,7 +1844,7 @@ mod tests {
             let same = actual.len() == files.len()
                 && files.iter().all(|(path, value)| {
                     let expected = bytes(value);
-                    actual.get(path).is_some_and(|actual| {
+                    actual.get(*path).is_some_and(|actual| {
                         if expected.starts_with(b"PK\x03\x04")
                             && crate::commands::codecs::zip_directory(expected.len(), |r| {
                                 Ok(std::borrow::Cow::Borrowed(&expected[r]))

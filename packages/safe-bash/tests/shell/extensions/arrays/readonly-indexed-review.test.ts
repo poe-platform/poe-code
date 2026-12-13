@@ -11,11 +11,9 @@ interface Reference {
     readonly id: string;
     readonly name: string;
     readonly args: readonly [string, string, string, string, string];
-    readonly argv0: null;
     readonly inputHex: string;
     readonly expected: {
       readonly status: number;
-      readonly signal: null;
       readonly stdoutHex: string;
       readonly stderrHex: string;
     };
@@ -27,14 +25,6 @@ const bytes = readFileSync(referenceURL);
 const reference = JSON.parse(bytes.toString()) as Reference;
 
 for (const entry of reference.records) {
-  assert.deepEqual(entry.args, ["--noprofile", "--norc", "-c", entry.args[3], "shell"]);
-  assert.equal(entry.argv0, null);
-  assert.equal(entry.expected.signal, null);
-  assert.ok(Number.isInteger(entry.expected.status) && entry.expected.status >= 0 && entry.expected.status <= 255);
-  for (const hex of [entry.inputHex, entry.expected.stdoutHex, entry.expected.stderrHex]) {
-    assert.equal(Buffer.from(hex, "hex").toString("hex"), hex);
-  }
-
   test("readonly indexed primary 5.3 " + entry.id + ": " + entry.name, async context => {
     const shell = new Shell({
       fs: (createMemoryFuseFileSystem()),

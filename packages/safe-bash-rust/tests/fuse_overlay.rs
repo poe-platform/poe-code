@@ -637,6 +637,7 @@ struct CallbackFs {
     discarded_releases: std::sync::atomic::AtomicUsize,
     directory_releases: std::sync::atomic::AtomicUsize,
     directory_name: std::sync::Mutex<Option<Vec<u8>>>,
+    directory_cookie: std::sync::Mutex<Option<u64>>,
     directory_probe: std::sync::Mutex<Option<FuseDirectoryPage>>,
     cycle: bool,
     delegate_unlink: bool,
@@ -653,6 +654,7 @@ impl CallbackFs {
             discarded_releases: Default::default(),
             directory_releases: Default::default(),
             directory_name: Default::default(),
+            directory_cookie: Default::default(),
             directory_probe: Default::default(),
             cycle: false,
             delegate_unlink: false,
@@ -794,6 +796,10 @@ impl FuseFileSystem for CallbackFs {
         if let Some(name) = self.directory_name.lock().unwrap().as_ref()
             && let Some(entry) = page.entries.last_mut() {
             entry.name = name.clone();
+        }
+        if let Some(cookie) = *self.directory_cookie.lock().unwrap()
+            && let Some(entry) = page.entries.last_mut() {
+            entry.cookie = cookie;
         }
         self.call("directory_read");
         Ok(page)
@@ -1077,6 +1083,47 @@ fn overlay_directory_callbacks_can_retire_the_active_handle_and_forget_its_inode
     );
     assert!(lower.hooks.lock().unwrap().is_empty());
     block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_rejects_zero_backing_continuation_cookies_without_advancing() {
+    use std::sync::atomic::Ordering;
+    for in_upper in [false, true] {
+        for maximum in [1, 10] {
+            let backing = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+            let dir = block_on(backing.inner.mkdir(backing.root(), b"dir", None, &Default::default())).unwrap();
+            backing.forget(dir.entry.ino, 1).unwrap();
+            seed(&backing.inner, b"/dir/first", b"one");
+            seed(&backing.inner, b"/dir/second", b"two");
+            let other = Arc::new(MemoryVfs::new().fuse());
+            let fs = if in_upper { OverlayFuse::new(other.clone(), backing.clone()) }
+                else { OverlayFuse::new(backing.clone(), other.clone()) }.unwrap();
+            let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+            let dh = fs.opendir(dir.ino, &Default::default()).unwrap();
+            let offset = if maximum == 1 {
+                let first = fs.readdir(dir.ino, dh, 0, 1, &Default::default()).unwrap();
+                assert_eq!(first.entries.len(), 1);
+                assert_eq!(first.entries[0].name, b"first");
+                assert_eq!(first.entries[0].cookie, 1);
+                first.entries[0].cookie
+            } else { 0 };
+            *backing.directory_cookie.lock().unwrap() = Some(0);
+            let error = fs.readdir(dir.ino, dh, offset, maximum, &Default::default()).unwrap_err();
+            assert!(error.starts_with("EIO:"), "upper={in_upper}, maximum={maximum}: {error}");
+            *backing.directory_cookie.lock().unwrap() = None;
+            assert!(fs.readdir(dir.ino, dh, offset + 1, 10, &Default::default()).unwrap_err().starts_with("EINVAL:"));
+            let page = fs.readdir(dir.ino, dh, offset, 10, &Default::default()).unwrap();
+            assert!(page.eof);
+            let expected = [(b"first".as_slice(), 1), (b"second".as_slice(), 2)];
+            assert_eq!(page.entries.iter().map(|entry| (entry.name.as_slice(), entry.cookie)).collect::<Vec<_>>(),
+                expected[offset as usize..]);
+            fs.releasedir(dir.ino, dh).unwrap();
+            fs.forget(dir.ino, 1).unwrap();
+            block_on(fs.destroy()).unwrap();
+            assert_eq!(backing.directory_releases.load(Ordering::Relaxed), 1);
+            block_on(backing.destroy()).unwrap(); block_on(other.destroy()).unwrap();
+        }
+    }
 }
 
 #[test]

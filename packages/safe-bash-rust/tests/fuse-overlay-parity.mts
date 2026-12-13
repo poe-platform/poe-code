@@ -6,6 +6,48 @@ import { writeFuseFile, readFuseFile } from "../../safe-fs/src/fs/fuse-runtime.j
 const bytes = (value: string) => new TextEncoder().encode(value);
 
 for (const layer of ["upper", "lower"] as const) {
+  for (const maximum of [1, 10]) {
+    test(`overlay rejects a zero ${layer} continuation cookie with ${maximum}-entry pages`, async () => {
+      const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+      const backing = layer === "upper" ? upper : lower;
+      await writeFuseFile(backing, "/first", bytes("one"));
+      await writeFuseFile(backing, "/second", bytes("two"));
+      const fs = createOverlayFuseFileSystem({ upper, lower });
+      const dh = await fs.opendir(fs.root), read = backing.readdir;
+      let releases = 0;
+      const release = backing.releasedir;
+      backing.releasedir = async (...args) => { releases++; await release(...args); };
+      try {
+        let offset = 0n;
+        if (maximum === 1) {
+          const first = await fs.readdir(fs.root, dh, offset, 1);
+          assert.deepEqual(first.entries, [{ name: bytes("first"), type: "file", nextOffset: 1n }]);
+          offset = first.entries[0]!.nextOffset;
+        }
+        backing.readdir = async (...args) => {
+          const page = await read(...args);
+          return { ...page, entries: page.entries.map((entry, index) => index === page.entries.length - 1 ? { ...entry, nextOffset: 0n } : entry) };
+        };
+        await assert.rejects(fs.readdir(fs.root, dh, offset, maximum), { code: "EIO" });
+        backing.readdir = read;
+        await assert.rejects(fs.readdir(fs.root, dh, offset + 1n, 10), { code: "EINVAL" });
+        const page = await fs.readdir(fs.root, dh, offset, 10);
+        assert.equal(page.eof, true);
+        assert.deepEqual(page.entries, [
+          ...(offset === 0n ? [{ name: bytes("first"), type: "file", nextOffset: 1n }] : []),
+          { name: bytes("second"), type: "file", nextOffset: 2n },
+        ]);
+      } finally {
+        backing.readdir = read;
+        await fs.releasedir(fs.root, dh);
+        await fs.destroy(); await upper.destroy(); await lower.destroy();
+        assert.equal(releases, 1);
+      }
+    });
+  }
+}
+
+for (const layer of ["upper", "lower"] as const) {
   for (const malformed of ["entries", "eof"] as const) {
     for (const maximum of [0, 10]) {
       test(`overlay refuses ${layer} probe ${malformed} before reading a ${maximum}-entry page`, async () => {

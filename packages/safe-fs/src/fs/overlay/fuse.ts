@@ -608,7 +608,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       const page = await layer.side.core.readdir(layer.side.ino, layer.dh, cursor.offset, remaining, options);
       if (page.entries.length > remaining || !page.entries.length && !page.eof) fail("EIO");
       for (const entry of page.entries) {
-        if (typeof entry.nextOffset !== "bigint" || entry.nextOffset < 0n || entry.nextOffset >= 2n ** 64n
+        if (typeof entry.nextOffset !== "bigint" || entry.nextOffset <= 0n || entry.nextOffset >= 2n ** 64n
           || entry.nextOffset === cursor.offset || entry.nextOffset === cursor.anchor) fail("EIO");
         cursor.offset = entry.nextOffset;
         // Brent's cycle detector retains constant space across returned pages,

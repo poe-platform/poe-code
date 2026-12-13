@@ -146,6 +146,7 @@ it("overlay fills only the remaining page capacity after duplicates and whiteout
 it.each([
   { reason: "empty non-EOF page", cookies: [] },
   { reason: "repeated cookie", cookies: [5n, 5n] },
+  { reason: "zero continuation cookie", cookies: [5n, 0n] },
   { reason: "negative cookie", cookies: [5n, -1n] },
   { reason: "oversized cookie", cookies: [5n, 2n ** 64n] },
   { reason: "oversized page", cookies: [5n, 9n, 12n] },

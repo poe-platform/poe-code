@@ -44,7 +44,7 @@ async function enabled(document: RetainedXmlDocument, node: RetainedXmlNode): Pr
 }
 
 /** Index run flags, half-point size and color by source text position, using bounded backing storage. */
-export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false, tableBolds?: IntegerTable, tableColors?: IntegerTable, tableSizes?: IntegerTable, overrideTableStyleFontSize = false): Promise<{combineBrackets: IntegerTable; underlines: IntegerTable; runs: IntegerTable; paragraphStyles: IntegerTable; spacing: IntegerTable; shadows: IntegerTable; imprints: IntegerTable; emphasis: IntegerTable; shading: IntegerTable; borders: IntegerTable; doubleStrikes: IntegerTable; turkishCase: IntegerTable; sizesCs: IntegerTable; italicsCs: IntegerTable; boldsCs: IntegerTable} | undefined> {
+export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false, tableBolds?: IntegerTable, tableColors?: IntegerTable, tableSizes?: IntegerTable, overrideTableStyleFontSize = false, tableItalics?: IntegerTable): Promise<{combineBrackets: IntegerTable; underlines: IntegerTable; runs: IntegerTable; paragraphStyles: IntegerTable; spacing: IntegerTable; shadows: IntegerTable; imprints: IntegerTable; emphasis: IntegerTable; shading: IntegerTable; borders: IntegerTable; doubleStrikes: IntegerTable; turkishCase: IntegerTable; sizesCs: IntegerTable; italicsCs: IntegerTable; boldsCs: IntegerTable} | undefined> {
   let found = false;
   for (const source of [xml, styles]) {
     if (source) for await (const ignored of source.elements(0, source.count, ["caps", "smallCaps", "b", "i", "strike", "sz", ...(pdf ? ["eastAsianLayout", "lang", "iCs", "bCs", "szCs", "dstrike", "bdr", "outline", "em", "color", "kern", "highlight", "shd", "u", "vertAlign", "spacing", "w", "emboss", "shadow", "imprint"] : [])], true, true)) { found = true; break; }
@@ -78,6 +78,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       return (await small(owner.text(value))).toLowerCase().split("-")[0] === "tr";
     };
     const tableBoldScopes = new IntegerTable(storage);
+    const tableItalicScopes = new IntegerTable(storage);
     const doubleStrikes = new IntegerTable(storage), doubleStrikeScopes = new IntegerTable(storage);
     const doubleStrike = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
       const property = pdf && await child(owner, properties, "dstrike");
@@ -251,7 +252,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       return entry && definitions ? definitions.node(entry.position) : undefined;
     };
     const inherit = async (style: RetainedXmlNode | undefined, active: bigint, paragraph = false, activeSpacing = defaultSpacing, activeShadow = defaultShadow, activeImprint = defaultImprint, activeEmphasis = defaultEmphasis, activeShading = defaultShading, activeBorder = defaultBorder, activeDoubleStrike = defaultDoubleStrike, activeTurkish = defaultTurkish, activeSizeCs = defaultSizeCs, activeItalicCs = defaultItalicCs, activeBoldCs = defaultBoldCs, activeUnderline = defaultUnderline, activeBrackets = defaultBrackets) => {
-      let boldDefined = false;
+      let boldDefined = false, italicDefined = false;
       let inheritedBrackets: bigint | undefined;
       let inheritedCombine: boolean | undefined;
       let inheritedRotation: boolean | undefined;
@@ -297,6 +298,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n], ["strike", 1n << 42n], ["outline", pdf ? 1n << 62n : 0n], ["emboss", pdf ? 1n << 63n : 0n]] as const) {
           const property = await child(definitions, properties, name);
           if (name === "b" && property) boldDefined = true;
+          if (name === "i" && property) italicDefined = true;
           if (property && await enabled(definitions, property)) active ^= bit;
         }
         const color = pdf && !colored && await child(definitions, properties, "color");
@@ -313,7 +315,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (inheritedAlignment !== undefined) active = (active & ~(3n << 48n)) | (inheritedAlignment << 48n);
       if (inheritedUnderline !== undefined) activeUnderline = inheritedUnderline;
       if (inheritedKerning !== undefined) active = inheritedKerning ? active | 65536n : active & ~65536n;
-      return {inheritedSize, boldDefined, activeBrackets: inheritedBrackets ?? activeBrackets, activeUnderline, activeBoldCs, activeItalicCs, activeSizeCs: inheritedSizeCs ?? activeSizeCs, activeTurkish: inheritedTurkish ?? activeTurkish, active: inheritedSize === undefined ? active : (active & ~(2047n << 5n)) | (inheritedSize << 5n), activeSpacing: inheritedSpacing ?? activeSpacing, activeShadow, activeImprint, activeEmphasis: inheritedEmphasis ?? activeEmphasis, activeShading: inheritedShading ?? activeShading, activeBorder: inheritedBorder ?? activeBorder, activeDoubleStrike: inheritedDoubleStrike ?? activeDoubleStrike};
+      return {inheritedSize, boldDefined, italicDefined, activeBrackets: inheritedBrackets ?? activeBrackets, activeUnderline, activeBoldCs, activeItalicCs, activeSizeCs: inheritedSizeCs ?? activeSizeCs, activeTurkish: inheritedTurkish ?? activeTurkish, active: inheritedSize === undefined ? active : (active & ~(2047n << 5n)) | (inheritedSize << 5n), activeSpacing: inheritedSpacing ?? activeSpacing, activeShadow, activeImprint, activeEmphasis: inheritedEmphasis ?? activeEmphasis, activeShading: inheritedShading ?? activeShading, activeBorder: inheritedBorder ?? activeBorder, activeDoubleStrike: inheritedDoubleStrike ?? activeDoubleStrike};
     };
     // Source element names start after byte zero; reserve zero for the default paragraph font.
     await runProperties.set(0n, (await inherit(defaultStyle, defaults, true)).active);
@@ -337,20 +339,22 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       let activeShading = depth > 1 ? await shadingScopes.get(BigInt(depth - 1)) ?? defaultShading : defaultShading;
       let activeEmphasis = depth > 1 ? Number(await emphasisScopes.get(BigInt(depth - 1)) ?? BigInt(defaultEmphasis)) : defaultEmphasis;
       let tableBold = depth > 1 ? await tableBoldScopes.get(BigInt(depth - 1)) ?? 0n : 0n;
-      let boldDefined = false;
+      let tableItalic = depth > 1 ? await tableItalicScopes.get(BigInt(depth - 1)) ?? 0n : 0n;
+      let boldDefined = false, italicDefined = false;
       if (await word(document, node, "p")) {
         const tableColor = await tableColors?.get(BigInt(node.name.start));
         const paragraphDefaults = tableColor === undefined ? defaults : (defaults & ~(33554431n << 17n)) | (tableColor << 17n);
         const selector = await child(document, await child(document, node, "pPr"), "pStyle");
         const paragraphStyle = await lookup(document, selector) ?? defaultStyle;
         const inherited = await inherit(paragraphStyle, paragraphDefaults, true);
-        ({boldDefined, activeBrackets, activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs} = inherited);
+        ({boldDefined, italicDefined, activeBrackets, activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs} = inherited);
         const tableSize = pdf ? await tableSizes?.get(BigInt(node.name.start)) : undefined;
         // Match Writer's compatibility exception only for the default paragraph style.
         const isDefault = paragraphStyle && defaultStyle && definitions!.reference(paragraphStyle) === definitions!.reference(defaultStyle);
         if (tableSize !== undefined && (inherited.inheritedSize === undefined || isDefault && !overrideTableStyleFontSize && (inherited.inheritedSize === 22n || inherited.inheritedSize === 24n)))
           active = (active & ~(2047n << 5n)) | (tableSize << 5n);
         tableBold = boldDefined ? 0n : await tableBolds?.get(BigInt(node.name.start)) ?? 0n;
+        tableItalic = italicDefined ? 0n : await tableItalics?.get(BigInt(node.name.start)) ?? 0n;
         await paragraphStyles.set(BigInt(node.name.start), active);
         if (activeEmphasis) await emphasis.set(BigInt(node.name.start), BigInt(activeEmphasis));
         if (activeBorder) await borders.set(BigInt(node.name.start), activeBorder);
@@ -365,12 +369,14 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (activeSpacing) await spacing.set(BigInt(node.name.start), BigInt(activeSpacing + 2147483648));
         // Paragraph-mark formatting does not become the default for child runs.
         const markSize = await size(document, await child(document, await child(document, node, "pPr"), "rPr"));
-        const paragraphFont = tableBold ? tableBold === 2n ? active | 2n : active & ~2n : active;
+        let paragraphFont = tableBold ? tableBold === 2n ? active | 2n : active & ~2n : active;
+        if (tableItalic) paragraphFont = tableItalic === 2n ? paragraphFont | 4n : paragraphFont & ~4n;
         await runProperties.set(BigInt(node.name.start), markSize === undefined ? paragraphFont : (paragraphFont & ~(2047n << 5n)) | (markSize << 5n));
       } else if (await word(document, node, "r")) {
         const properties = await child(document, node, "rPr");
-        ({boldDefined, activeBrackets, activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs} = await inherit(await lookup(document, await child(document, properties, "rStyle")), active, false, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs, activeUnderline, activeBrackets));
+        ({boldDefined, italicDefined, activeBrackets, activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs} = await inherit(await lookup(document, await child(document, properties, "rStyle")), active, false, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs, activeUnderline, activeBrackets));
         if (!boldDefined && tableBold) active = tableBold === 2n ? active | 2n : active & ~2n;
+        if (!italicDefined && tableItalic) active = tableItalic === 2n ? active | 4n : active & ~4n;
         const boldCs = pdf && await child(document, properties, "bCs");
         if (boldCs) activeBoldCs = await enabled(document, boldCs);
         const italicCs = pdf && await child(document, properties, "iCs");
@@ -430,6 +436,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       await combineBracketScopes.set(BigInt(depth), activeBrackets);
       await underlineScopes.set(BigInt(depth), activeUnderline);
       await tableBoldScopes.set(BigInt(depth), tableBold);
+      await tableItalicScopes.set(BigInt(depth), tableItalic);
       await boldCsScopes.set(BigInt(depth), BigInt(activeBoldCs));
       await italicCsScopes.set(BigInt(depth), BigInt(activeItalicCs));
       await sizeCsScopes.set(BigInt(depth), activeSizeCs);

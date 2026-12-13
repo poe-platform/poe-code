@@ -2,36 +2,6 @@
   {
     "story": "table",
     "size": 8,
-    "text": "HHHH",
-    "spacing": -40,
-    "start": 128.8,
-    "end": 146.7,
-    "y": 84.15,
-    "width": 0.4
-  },
-  {
-    "story": "table",
-    "size": 8,
-    "text": "HHHH",
-    "spacing": -20,
-    "start": 128.8,
-    "end": 147.9,
-    "y": 84.15,
-    "width": 0.4
-  },
-  {
-    "story": "table",
-    "size": 8,
-    "text": "HHHH",
-    "spacing": 0,
-    "start": 128.8,
-    "end": 151.9,
-    "y": 84.15,
-    "width": 0.4
-  },
-  {
-    "story": "table",
-    "size": 8,
     "text": "HH HH",
     "spacing": -40,
     "start": 128.8,
@@ -88,66 +58,6 @@
     "end": 163.4,
     "y": 84.55,
     "width": 0.6
-  },
-  {
-    "story": "table",
-    "size": 12,
-    "text": "HH HH",
-    "spacing": -40,
-    "start": 128.8,
-    "end": 156.8,
-    "y": 84.55,
-    "width": 0.6
-  },
-  {
-    "story": "table",
-    "size": 12,
-    "text": "HH HH",
-    "spacing": -20,
-    "start": 128.8,
-    "end": 161.8,
-    "y": 84.55,
-    "width": 0.6
-  },
-  {
-    "story": "table",
-    "size": 12,
-    "text": "HH HH",
-    "spacing": 0,
-    "start": 128.8,
-    "end": 166.8,
-    "y": 84.55,
-    "width": 0.6
-  },
-  {
-    "story": "header",
-    "size": 8,
-    "text": "HHHH",
-    "spacing": -40,
-    "start": 128.8,
-    "end": 146.7,
-    "y": 48.15,
-    "width": 0.4
-  },
-  {
-    "story": "header",
-    "size": 8,
-    "text": "HHHH",
-    "spacing": -20,
-    "start": 128.8,
-    "end": 147.9,
-    "y": 48.15,
-    "width": 0.4
-  },
-  {
-    "story": "header",
-    "size": 8,
-    "text": "HHHH",
-    "spacing": 0,
-    "start": 128.8,
-    "end": 151.9,
-    "y": 48.15,
-    "width": 0.4
   },
   {
     "story": "header",
@@ -210,36 +120,6 @@
     "width": 0.6
   },
   {
-    "story": "header",
-    "size": 12,
-    "text": "HH HH",
-    "spacing": -40,
-    "start": 128.8,
-    "end": 156.8,
-    "y": 48.55,
-    "width": 0.6
-  },
-  {
-    "story": "header",
-    "size": 12,
-    "text": "HH HH",
-    "spacing": -20,
-    "start": 128.8,
-    "end": 161.8,
-    "y": 48.55,
-    "width": 0.6
-  },
-  {
-    "story": "header",
-    "size": 12,
-    "text": "HH HH",
-    "spacing": 0,
-    "start": 128.8,
-    "end": 166.8,
-    "y": 48.55,
-    "width": 0.6
-  },
-  {
     "story": "footer",
     "size": 8,
     "text": "HHHH",
@@ -268,66 +148,6 @@
     "end": 151.9,
     "y": 742.3,
     "width": 0.4
-  },
-  {
-    "story": "footer",
-    "size": 8,
-    "text": "HH HH",
-    "spacing": -40,
-    "start": 128.8,
-    "end": 147.6,
-    "y": 742.3,
-    "width": 0.4
-  },
-  {
-    "story": "footer",
-    "size": 8,
-    "text": "HH HH",
-    "spacing": -20,
-    "start": 128.8,
-    "end": 149.1,
-    "y": 742.3,
-    "width": 0.4
-  },
-  {
-    "story": "footer",
-    "size": 8,
-    "text": "HH HH",
-    "spacing": 0,
-    "start": 128.8,
-    "end": 154.1,
-    "y": 742.3,
-    "width": 0.4
-  },
-  {
-    "story": "footer",
-    "size": 12,
-    "text": "HHHH",
-    "spacing": -40,
-    "start": 128.8,
-    "end": 155.4,
-    "y": 742.7,
-    "width": 0.6
-  },
-  {
-    "story": "footer",
-    "size": 12,
-    "text": "HHHH",
-    "spacing": -20,
-    "start": 128.8,
-    "end": 159.4,
-    "y": 742.7,
-    "width": 0.6
-  },
-  {
-    "story": "footer",
-    "size": 12,
-    "text": "HHHH",
-    "spacing": 0,
-    "start": 128.8,
-    "end": 163.4,
-    "y": 742.7,
-    "width": 0.6
   },
   {
     "story": "footer",

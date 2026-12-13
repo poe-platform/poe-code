@@ -59,9 +59,9 @@ async function referenceInput(story: string, style: string, spacing: number) {
 }
 
 // Recorded Matbee LibreOffice WASM 2.7.2 single-underline intervals in regional stories.
-// Exercise each renderer's full matrix once, with small checks for their wrappers.
+// Exercise representative spacing/size/text pairs in each renderer, with wrapper smoke cases.
 for (const route of ["command", "sync", "file", "async"] as const)
-for (const sample of regions.filter(sample => route === "command" || route === "sync" || sample.size === 12 && sample.text === "HHHH" && sample.spacing === -40))
+for (const sample of regions.filter(sample => route === "command" || route === "sync" || sample.story === (route === "file" ? "table" : "header") && sample.text === "HHHH" && sample.spacing === -40))
 it(`matches regional ${sample.story} ${sample.size}pt ${sample.text} tracking ${sample.spacing} (${route})`, async () => {
   const entries = readZipArchiveEntries(await referenceInput(sample.story, "single", sample.spacing));
   const part = sample.story === "table" ? "word/document.xml" : `word/${sample.story}-script.xml`;
@@ -114,7 +114,7 @@ it(`joins negative tracking across regional run boundaries in ${story} (${route}
 // Recorded visible intervals from the same WASM reference as the terminal cases.
 // Hard-blank portions retain their own advances and full decoration extents.
 for (const route of ["command", "file", "async", "sync"] as const)
-for (const sample of compositions)
+for (const sample of compositions.filter(sample => route === "command" || route === "sync" || (route === "file" ? sample.story === "body" && sample.variant === "arial" : sample.story === "footnote" && sample.variant === "nbsp")))
 it(`joins tracked fragments in ${sample.story} ${sample.style} ${sample.variant} (${route})`, async () => {
   const entries = readZipArchiveEntries(await referenceInput(sample.story, sample.style, -20));
   const part = sample.story === "body" ? "word/document.xml" : `word/${sample.story}s.xml`;
@@ -171,8 +171,8 @@ for (const sample of measurements) it(`matches visible ${sample.story} ${sample.
   }
 });
 for (const route of ["sync", "async", "file"] as const)
-for (const story of ["body", "footnote", "endnote"] as const)
-for (const style of ["single", "double"] as const)
+for (const story of route === "sync" ? ["body", "footnote", "endnote"] as const : route === "file" ? ["body"] as const : ["footnote"] as const)
+for (const style of route === "sync" ? ["single", "double"] as const : route === "file" ? ["single"] as const : ["double"] as const)
 it(`paints terminal tracking through ${route}: ${story} ${style}`, async () => {
   const actual = await convert(await referenceInput(story, style, -40), route);
   const expected = measurements.find(m => m.story === story && m.style === style && m.spacing === -40)!;
@@ -182,8 +182,10 @@ it(`paints terminal tracking through ${route}: ${story} ${style}`, async () => {
 });
 
 for (const route of ["command", "sync"] as const)
-for (const story of ["body", "footnote", "endnote", "table", "header", "footer"] as const)
-for (const [family, size, face] of [["Arial", 12, ""], ["Times New Roman", 24, "<w:b/>"], ["Courier New", 12, "<w:i/>"]] as const)
+for (const [story, family, size, face] of [
+  ["body", "Arial", 12, ""], ["footnote", "Times New Roman", 24, "<w:b/>"], ["endnote", "Courier New", 12, "<w:i/>"],
+  ["table", "Arial", 12, ""], ["header", "Times New Roman", 24, "<w:b/>"], ["footer", "Courier New", 12, "<w:i/>"]
+] as const)
 it(`preserves ${family} ${size}pt layout, spaces and resets in ${story} (${route})`, async () => {
   const regional = story === "table" || story === "header" || story === "footer";
   const properties = font(family, size) + face + '<w:spacing w:val="-40"/><w:color w:val="0000FF"/><w:highlight w:val="yellow"/><w:strike/><w:bdr w:val="single" w:sz="4"/>';

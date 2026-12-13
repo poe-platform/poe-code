@@ -43,7 +43,7 @@ impl Pin {
                     Some(path) => fs
                         .resolved_metadata(storage, path)
                         .ok_or_else(|| "ENOENT: detached directory".into()),
-                    None => Ok(held.stat.clone()),
+                    None => Ok(held.stat.metadata.clone()),
                 }
             }
             Pin::Device { stat, .. } => Ok(stat.clone()),
@@ -54,8 +54,9 @@ impl Pin {
                     stat.mode = status.mode.load(Ordering::Relaxed);
                     stat.revision = Some(status.revision.load(Ordering::Relaxed));
                     stat.ctime_ms = Some(f64::from_bits(status.ctime_bits.load(Ordering::Relaxed)));
-                    stat.atime_ms = f64::from_bits(status.atime_bits.load(Ordering::Relaxed));
-                    stat.mtime_ms = f64::from_bits(status.mtime_bits.load(Ordering::Relaxed));
+                    let times = status.times.lock().unwrap();
+                    stat.atime_ms = timestamp_ms(times.0);
+                    stat.mtime_ms = timestamp_ms(times.1);
                 }
                 Ok(stat)
             }
@@ -75,7 +76,7 @@ struct FileHandle {
     ino: u64,
     access: FuseAccess,
     ownership: Option<Arc<OutputOwnership>>,
-    snapshot: Option<(Arc<Allocation>, FileStat)>,
+    snapshot: Option<(Arc<Allocation>, FuseStat)>,
 }
 struct DirectoryHandle {
     _charge: Reservation,
@@ -151,12 +152,38 @@ impl Session {
 }
 
 impl MemoryFuse {
-    fn fuse_stat(&self, mut metadata: FileStat, device: bool) -> FuseStat {
+    fn fuse_stat(&self, mut metadata: FileStat, pin: &Pin, storage: &MemoryState) -> FuseStat {
+        let device = matches!(pin, Pin::Device { .. });
         if device && metadata.kind == VfsEntryKind::File {
             metadata.kind = VfsEntryKind::Character;
         }
         let directory = !device && metadata.kind == VfsEntryKind::Directory;
         let mut stat = FuseStat::new(self.scope, metadata);
+        match pin {
+            Pin::File(file) => {
+                let file = &storage.files[&file.ino];
+                stat.atime_ns = Some(file.atime_ns);
+                stat.mtime_ns = Some(file.mtime_ns);
+            }
+            Pin::Directory(dir) => {
+                let held = dir.location.lock().unwrap();
+                if let Some(path) = &held.path {
+                    let MemoryNode::Directory { atime_ns, mtime_ns, .. } = &storage.nodes[path] else { unreachable!() };
+                    stat.atime_ns = Some(*atime_ns);
+                    stat.mtime_ns = Some(*mtime_ns);
+                } else {
+                    stat.atime_ns = held.stat.atime_ns;
+                    stat.mtime_ns = held.stat.mtime_ns;
+                }
+            }
+            Pin::Symlink { node, .. } => {
+                let MemoryNode::Symlink { status, .. } = node else { unreachable!() };
+                let times = status.times.lock().unwrap();
+                stat.atime_ns = Some(times.0);
+                stat.mtime_ns = Some(times.1);
+            }
+            Pin::Device { .. } => {}
+        }
         stat.conditional_removal = directory;
         stat.tree_removal = directory;
         stat.tree_cleanup = directory;
@@ -252,7 +279,7 @@ impl MemoryFuse {
                     scope: self.scope,
                     id,
                 },
-                stat: self.fuse_stat(stat, storage.devices.entry(path).is_some()),
+                stat: self.fuse_stat(stat, &session.inodes[&id].pin, storage),
                 boundary: None,
             });
         }
@@ -280,6 +307,8 @@ impl MemoryFuse {
                     retained,
                     inode_charge,
                     generation,
+                    atime_ns,
+                    mtime_ns,
                     ..
                 } => {
                     let location = retained.upgrade().unwrap_or_else(|| {
@@ -287,7 +316,12 @@ impl MemoryFuse {
                             _inode_charge: inode_charge.clone(),
                             generation: *generation,
                             path: Some(path.to_owned()),
-                            stat: stat.clone(),
+                            stat: {
+                                let mut stat = FuseStat::new(self.scope, stat.clone());
+                                stat.atime_ns = Some(*atime_ns);
+                                stat.mtime_ns = Some(*mtime_ns);
+                                stat
+                            },
                         }));
                         *retained = Arc::downgrade(&location);
                         location
@@ -318,7 +352,7 @@ impl MemoryFuse {
                 scope: self.scope,
                 id,
             },
-            stat: self.fuse_stat(stat, storage.devices.entry(path).is_some()),
+            stat: self.fuse_stat(stat, &session.inodes[&id].pin, storage),
             boundary: None,
         })
     }
@@ -526,10 +560,10 @@ impl MemoryFuse {
             (|| {
                 Ok(Some(FuseRemovalReceipt {
                     entry: self.fuse_stat(
-                        self.inode(&session, entry.ino)?.pin.stat(&self.storage, &storage)?, false,
+                        self.inode(&session, entry.ino)?.pin.stat(&self.storage, &storage)?, &self.inode(&session, entry.ino)?.pin, &storage,
                     ),
                     parent: self.fuse_stat(
-                        self.inode(&session, parent)?.pin.stat(&self.storage, &storage)?, false,
+                        self.inode(&session, parent)?.pin.stat(&self.storage, &storage)?, &self.inode(&session, parent)?.pin, &storage,
                     ),
                 }))
             })()
@@ -793,9 +827,10 @@ impl FuseFileSystem for MemoryFuse {
         };
         options.operation.check()?;
         let stat = if let Some((_, stat)) = fh.and_then(|fh| session.files[&fh.id].snapshot.as_ref()) {
-            self.fuse_stat(stat.clone(), false)
+            stat.clone()
         } else {
-            self.fuse_stat(self.stat(inode)?, matches!(inode.pin, Pin::Device { .. }))
+            let storage = self.storage.state.read().map_err(|_| "EIO: storage lock poisoned")?;
+            self.fuse_stat(inode.pin.stat(&self.storage, &storage)?, &inode.pin, &storage)
         };
         if let Some(expected) = &options.expected {
             let current = stat.revision.as_ref().ok_or("ENOTSUP: retained revision unavailable")?;
@@ -823,6 +858,7 @@ impl FuseFileSystem for MemoryFuse {
             }
             let charge = storage.ledger.reserve(0, 0, 1)?;
             let data = storage.files[&pin.ino].data.clone();
+            let stat = self.fuse_stat(stat, &inode.pin, &storage);
             let id = session.allocate();
             session.inodes.get_mut(&ino.id).unwrap().handles += 1;
             session.files.insert(id, FileHandle {
@@ -971,7 +1007,7 @@ impl FuseFileSystem for MemoryFuse {
             }
             if let Pin::File(file) = &inode.pin {
                 self.storage.state.write().map_err(|_| "EIO: storage lock poisoned")?
-                    .files.get_mut(&file.ino).unwrap().atime_ms = crate::vfs::now_ms();
+                    .files.get_mut(&file.ino).unwrap().atime_ns = milliseconds_to_nanoseconds(crate::vfs::now_ms()).unwrap();
             }
             let start = offset.min(data.len() as u64) as usize;
             return Ok(data[start..start.saturating_add(size).min(data.len())].to_vec());
@@ -1492,8 +1528,8 @@ impl FuseFileSystem for MemoryFuse {
             if mode > 0o7777 {
                 return Err("EINVAL: invalid symlink mode".into());
             }
-            let atime = options.atime_ns.map(timestamp_ms).transpose()?;
-            let mtime = options.mtime_ns.map(timestamp_ms).transpose()?;
+            let atime = options.atime_ns;
+            let mtime = options.mtime_ns;
             if options.max_bytes.is_some_and(|limit| target.len() as u64 > limit) {
                 return Err("EFBIG: symlink target exceeds publication limit".into());
             }
@@ -1513,10 +1549,10 @@ impl FuseFileSystem for MemoryFuse {
             };
             status.mode.store(0o120000 | mode, Ordering::Relaxed);
             if let Some(value) = atime {
-                status.atime_bits.store(value.to_bits(), Ordering::Relaxed);
+                status.times.lock().unwrap().0 = value;
             }
             if let Some(value) = mtime {
-                status.mtime_bits.store(value.to_bits(), Ordering::Relaxed);
+                status.times.lock().unwrap().1 = value;
             }
             self.retain(&mut session, &mut storage, &path)
         })
@@ -1706,7 +1742,7 @@ impl FuseFileSystem for MemoryFuse {
                         scope: self.scope,
                         id,
                     },
-                    stat: self.fuse_stat(stat, false),
+                    stat: self.fuse_stat(stat, &session.inodes[&id].pin, &storage),
                     boundary: None,
                 },
                 fh: FuseFileHandle {
@@ -1749,7 +1785,7 @@ impl FuseFileSystem for MemoryFuse {
                 return Err("EAGAIN: inode revision changed".into());
             }
             if changes == &FuseAttributes::default() {
-                return Ok(self.fuse_stat(before, matches!(inode.pin, Pin::Device { .. })));
+                return Ok(self.fuse_stat(before, &inode.pin, &storage));
             }
             if changes.uid.is_some() || changes.gid.is_some() {
                 return Err("ENOTSUP: ownership changes unavailable".into());
@@ -1757,8 +1793,8 @@ impl FuseFileSystem for MemoryFuse {
             if changes.mode.is_some_and(|mode| mode > 0o7777) {
                 return Err("EINVAL: invalid inode mode".into());
             }
-            let atime = changes.atime_ns.map(timestamp_ms).transpose()?;
-            let mtime = changes.mtime_ns.map(timestamp_ms).transpose()?;
+            let atime = changes.atime_ns;
+            let mtime = changes.mtime_ns;
             if matches!(inode.pin, Pin::Device { .. }) {
                 return Err("ENOTSUP: device metadata mutation unavailable".into());
             }
@@ -1805,8 +1841,8 @@ impl FuseFileSystem for MemoryFuse {
                     if let Some(path) = &held.path {
                         let Some(MemoryNode::Directory {
                             mode,
-                            atime_ms,
-                            mtime_ms,
+                            atime_ns,
+                            mtime_ns,
                             ctime_ms,
                             revision,
                             ..
@@ -1818,26 +1854,28 @@ impl FuseFileSystem for MemoryFuse {
                             *mode = (*mode & !0o7777) | value;
                         }
                         if let Some(value) = atime {
-                            *atime_ms = value;
+                            *atime_ns = value;
                         }
                         if let Some(value) = mtime {
-                            *mtime_ms = value;
+                            *mtime_ns = value;
                         }
                         *ctime_ms = now;
                         *revision += 1;
                     } else {
-                        let stat = &mut held.stat;
+                        let stat = &mut held.stat.metadata;
                         if let Some(mode) = changes.mode {
                             stat.mode = (stat.mode & !0o7777) | mode;
                         }
                         if let Some(value) = atime {
-                            stat.atime_ms = value;
+                            stat.atime_ms = timestamp_ms(value);
                         }
                         if let Some(value) = mtime {
-                            stat.mtime_ms = value;
+                            stat.mtime_ms = timestamp_ms(value);
                         }
                         stat.ctime_ms = Some(now);
                         stat.revision = Some(stat.revision.unwrap_or(0) + 1);
+                        if let Some(value) = atime { held.stat.atime_ns = Some(value); }
+                        if let Some(value) = mtime { held.stat.mtime_ns = Some(value); }
                     }
                 }
                 Pin::Symlink { node, .. } => {
@@ -1851,10 +1889,10 @@ impl FuseFileSystem for MemoryFuse {
                         );
                     }
                     if let Some(value) = atime {
-                        status.atime_bits.store(value.to_bits(), Ordering::Relaxed);
+                        status.times.lock().unwrap().0 = value;
                     }
                     if let Some(value) = mtime {
-                        status.mtime_bits.store(value.to_bits(), Ordering::Relaxed);
+                        status.times.lock().unwrap().1 = value;
                     }
                     status.ctime_bits.store(now.to_bits(), Ordering::Relaxed);
                     status.revision.fetch_add(1, Ordering::Relaxed);
@@ -1868,7 +1906,7 @@ impl FuseFileSystem for MemoryFuse {
                 );
             }
             Ok(self.fuse_stat(
-                inode.pin.stat(&self.storage, &storage)?, false,
+                inode.pin.stat(&self.storage, &storage)?, &inode.pin, &storage,
             ))
         })
     }
@@ -2133,16 +2171,6 @@ impl FuseFileSystem for MemoryFuse {
         session.collect(ino.id);
         Ok(())
     }
-}
-
-// The storage clock uses numeric milliseconds. Refuse precision that cannot
-// round-trip, matching the shared TypeScript provider instead of rounding it.
-fn timestamp_ms(value: i128) -> Result<f64, String> {
-    let milliseconds = (value / 1_000_000) as f64 + (value % 1_000_000) as f64 / 1_000_000.0;
-    if crate::vfs::fuse::milliseconds_to_nanoseconds(milliseconds) != Some(value) {
-        return Err("ENOTSUP: timestamp precision unavailable".into());
-    }
-    Ok(milliseconds)
 }
 
 // Seek directly after the last issued component. Skip an entire descendant

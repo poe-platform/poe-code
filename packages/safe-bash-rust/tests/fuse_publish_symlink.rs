@@ -261,10 +261,6 @@ fn symlink_publication_validation_and_unsupported_options_have_no_effects() {
             ..Default::default()
         },
         FusePublicationOptions {
-            atime_ns: Some(1_796_770_000_000_000_001),
-            ..Default::default()
-        },
-        FusePublicationOptions {
             max_bytes: Some(2),
             ..Default::default()
         },

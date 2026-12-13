@@ -840,8 +840,8 @@ mod tests {
                 name: "dir/".into(),
                 typeflag: b'5',
                 mode: 0o755,
-                mtime: 1_700_000_000.,
-                atime: None,
+                mtime_ns: 1_700_000_000_000_000_000,
+                atime_ns: None,
                 uid: 0,
                 gid: 0,
                 linkname: String::new(),
@@ -851,8 +851,8 @@ mod tests {
                 name: "dir/hello.txt".into(),
                 typeflag: b'0',
                 mode: 0o640,
-                mtime: 1_700_000_000.,
-                atime: None,
+                mtime_ns: 1_700_000_000_000_000_000,
+                atime_ns: None,
                 uid: 0,
                 gid: 0,
                 linkname: String::new(),
@@ -3409,13 +3409,13 @@ pub(super) fn encode_zip_members(
         );
         let crc = crc32(payload, 0);
         let sz = payload.len() as u32;
-        let seconds = e.mtime.floor();
-        let (dos_date, dos_time) = unix_to_dos_datetime(zone, ((seconds / 2.).ceil() * 2.) as i64);
+        let seconds = e.mtime_ns.div_euclid(1_000_000_000);
+        let (dos_date, dos_time) = unix_to_dos_datetime(zone, ((seconds + 1).div_euclid(2) * 2) as i64);
         let [extra, local_extra] = [true, false].map(|central| {
             let mut extra = Vec::new();
-            if (i32::MIN as f64..=i32::MAX as f64).contains(&seconds) {
-                let accessed = e.atime.map(f64::floor).filter(|time| {
-                    !central && (i32::MIN as f64..=i32::MAX as f64).contains(time)
+            if (i128::from(i32::MIN)..=i128::from(i32::MAX)).contains(&seconds) {
+                let accessed = e.atime_ns.map(|t| t.div_euclid(1_000_000_000)).filter(|time| {
+                    !central && (i128::from(i32::MIN)..=i128::from(i32::MAX)).contains(time)
                 });
                 extra.extend_from_slice(&[0x55, 0x54, if accessed.is_some() { 9 } else { 5 }, 0, if accessed.is_some() { 3 } else { 1 }]);
                 extra.extend_from_slice(&(seconds as i32).to_le_bytes());
@@ -3860,8 +3860,8 @@ pub(super) fn read_zip_members<'a>(
             name: member.name,
             typeflag: member.typeflag,
             mode: member.mode,
-            mtime: member.mtime,
-            atime: member.atime,
+            mtime_ns: member.mtime as i128 * 1_000_000_000,
+            atime_ns: member.atime.map(|t| t as i128 * 1_000_000_000),
             uid: 0,
             gid: 0,
             linkname,
@@ -3873,8 +3873,8 @@ pub(super) fn read_zip_members<'a>(
             name: "__ZIP_COMMENT__".to_owned(),
             typeflag: ZIP_COMMENT_TYPE,
             mode: 0o644,
-            mtime: 1700000000.,
-            atime: None,
+            mtime_ns: 1_700_000_000_000_000_000,
+            atime_ns: None,
             uid: 0,
             gid: 0,
             linkname: String::new(),

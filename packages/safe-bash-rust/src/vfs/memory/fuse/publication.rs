@@ -85,8 +85,8 @@ pub(super) struct Locations {
 
 enum Backup {
     Rename,
-    File(Allocation, u32, f64, f64),
-    Symlink(Arc<str>, Arc<SymlinkStatus>, u32, f64, f64),
+    File(Allocation, u32, i128, i128),
+    Symlink(Arc<str>, Arc<SymlinkStatus>, u32, i128, i128),
 }
 
 pub(super) struct PreparedBackup {
@@ -109,17 +109,20 @@ impl PreparedBackup {
                     Some(Backup::File(
                         copy,
                         original.mode,
-                        original.atime_ms,
-                        original.mtime_ms,
+                        original.atime_ns,
+                        original.mtime_ns,
                     ))
                 }
-                MemoryNode::Symlink { target, status, .. } => Some(Backup::Symlink(
-                    target.clone(),
-                    SymlinkStatus::new(status.mode.load(Ordering::Relaxed), super::super::super::now_ms(), target, &storage.ledger)?,
-                    status.mode.load(Ordering::Relaxed),
-                    f64::from_bits(status.atime_bits.load(Ordering::Relaxed)),
-                    f64::from_bits(status.mtime_bits.load(Ordering::Relaxed)),
-                )),
+                MemoryNode::Symlink { target, status, .. } => {
+                    let times = *status.times.lock().unwrap();
+                    Some(Backup::Symlink(
+                        target.clone(),
+                        SymlinkStatus::new(status.mode.load(Ordering::Relaxed), super::super::super::now_ms(), target, &storage.ledger)?,
+                        status.mode.load(Ordering::Relaxed),
+                        times.0,
+                        times.1,
+                    ))
+                },
                 _ => return Err("EINVAL: invalid backup target kind".into()),
             } }
         } else {
@@ -157,8 +160,7 @@ impl PreparedBackup {
                 storage.insert_symlink(path.clone(), &target, status, charge);
                 let MemoryNode::Symlink { status, .. } = &storage.nodes[&path] else { unreachable!() };
                 status.mode.store(mode, Ordering::Relaxed);
-                status.atime_bits.store(atime.to_bits(), Ordering::Relaxed);
-                status.mtime_bits.store(mtime.to_bits(), Ordering::Relaxed);
+                *status.times.lock().unwrap() = (atime, mtime);
             }
         }
         None
@@ -203,8 +205,6 @@ impl MemoryFuse {
         if options.mode.is_some_and(|mode| mode > 0o7777) {
             return Err("EINVAL: invalid publication mode".into());
         }
-        options.atime_ns.map(timestamp_ms).transpose()?;
-        options.mtime_ns.map(timestamp_ms).transpose()?;
         if !commit
             && options.preserve_identity
             && (options.expected.is_none()
@@ -630,8 +630,8 @@ impl MemoryFuse {
                 return Err("EFBIG: file too large".into());
             }
             let times = (
-                target.options.atime_ns.map(timestamp_ms).transpose()?,
-                target.options.mtime_ns.map(timestamp_ms).transpose()?,
+                target.options.atime_ns,
+                target.options.mtime_ns,
             );
             prepared.push((
                 bytes,
@@ -695,8 +695,8 @@ impl MemoryFuse {
             self.publication_locations(&session, &storage, parent, name, options, true)?;
         let length = chunks.iter().map(|chunk| chunk.len()).sum::<usize>();
         let times = (
-            options.atime_ns.map(timestamp_ms).transpose()?,
-            options.mtime_ns.map(timestamp_ms).transpose()?,
+            options.atime_ns,
+            options.mtime_ns,
         );
         let mut registry = if options.own_cleanup {
             Some(
@@ -746,7 +746,7 @@ impl MemoryFuse {
             if let Some(mode) = options.mode {
                 file.mode = 0o100000 | mode;
             }
-            file.mtime_ms = now;
+            file.mtime_ns = milliseconds_to_nanoseconds(now).unwrap();
             file.status_changed(now);
             file.set_times(times);
             storage.parent_changed(&locations.target, now);

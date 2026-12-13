@@ -194,11 +194,6 @@ fn metadata_validation_is_atomic_and_resizing_uses_captured_access() {
             uid: Some(0),
             ..Default::default()
         },
-        FuseAttributes {
-            size: Some(1),
-            atime_ns: Some(1_796_770_000_000_000_001),
-            ..Default::default()
-        },
     ] {
         assert!(
             fuse_async::block_on(fs.setattr(
@@ -462,11 +457,14 @@ fn metadata_guards_and_flush_observe_retained_handles_without_reacquisition() {
 
 #[test]
 fn shared_metadata_fixtures_validate_before_mutation() {
-    // Native memory stores numeric milliseconds and refuses precision it cannot retain.
-    for row in include_str!("fixtures/fuse-metadata.tsv")
-        .lines()
-        .chain(["file\tatimeNs\t1796770000000000001\tENOTSUP"])
-    {
+    for row in include_str!("fixtures/fuse-metadata.tsv").lines().chain([
+        "file\tatimeNs\t1796770000000000001\tOK",
+        "file\tmtimeNs\t1700000000123456789\tOK",
+        "directory\tatimeNs\t1700000000123456789\tOK",
+        "directory\tmtimeNs\t-1700000000000000001\tOK",
+        "symlink\tatimeNs\t-1700000000000000001\tOK",
+        "symlink\tmtimeNs\t1700000000123456789\tOK",
+    ]) {
         let columns: Vec<_> = row.split('\t').collect();
         let [kind, field, value, expected] = columns.as_slice() else {
             panic!("{row}")
@@ -538,17 +536,21 @@ fn shared_metadata_fixtures_validate_before_mutation() {
                 );
             }
         } else {
-            let stat = result.unwrap().metadata;
+            let stat = result.unwrap();
             match *field {
-                "size" => assert_eq!(stat.size, value.parse::<u64>().unwrap(), "{row}"),
-                "mode" => assert_eq!(stat.mode & 0o7777, value.parse::<u32>().unwrap(), "{row}"),
+                "size" => assert_eq!(stat.metadata.size, value.parse::<u64>().unwrap(), "{row}"),
+                "mode" => assert_eq!(
+                    stat.metadata.mode & 0o7777,
+                    value.parse::<u32>().unwrap(),
+                    "{row}"
+                ),
                 "atimeNs" => assert_eq!(
-                    (stat.atime_ms * 1_000_000.0).round() as i128,
+                    stat.atime_ns.unwrap(),
                     value.parse::<i128>().unwrap(),
                     "{row}"
                 ),
                 "mtimeNs" => assert_eq!(
-                    (stat.mtime_ms * 1_000_000.0).round() as i128,
+                    stat.mtime_ns.unwrap(),
                     value.parse::<i128>().unwrap(),
                     "{row}"
                 ),
@@ -710,16 +712,20 @@ fn staged_symlink_times_survive_shared_status_storage() {
         b"target",
         &FusePublicationOptions {
             mode: Some(0o700),
-            atime_ns: Some(-123_500_000),
-            mtime_ns: Some(456_250_000),
+            atime_ns: Some(-1_700_000_000_000_000_001),
+            mtime_ns: Some(1_700_000_000_123_456_789),
             ..Default::default()
         },
     ))
     .unwrap();
-    let stat = &staged.stat.metadata;
+    let stat = &staged.stat;
     assert_eq!(
-        (stat.mode, stat.atime_ms, stat.mtime_ms),
-        (0o120700, -123.5, 456.25)
+        (stat.metadata.mode, stat.atime_ns, stat.mtime_ns),
+        (
+            0o120700,
+            Some(-1_700_000_000_000_000_001),
+            Some(1_700_000_000_123_456_789)
+        )
     );
     fs.forget(staged.ino, 1).unwrap();
     fs.forget(stage.entry.ino, 1).unwrap();
@@ -727,7 +733,89 @@ fn staged_symlink_times_survive_shared_status_storage() {
     let dir = fs.lookup(fs.root(), b"stage", &Default::default()).unwrap();
     let link = fs.lookup(dir.ino, b"link", &Default::default()).unwrap();
     assert_eq!(
-        (link.stat.metadata.atime_ms, link.stat.metadata.mtime_ms),
-        (-123.5, 456.25)
+        (link.stat.atime_ns, link.stat.mtime_ns),
+        (
+            Some(-1_700_000_000_000_000_001),
+            Some(1_700_000_000_123_456_789)
+        )
     );
+}
+
+#[test]
+fn exact_timestamps_survive_snapshots_unlink_and_retained_mutation() {
+    for kind in ["file", "directory", "symlink"] {
+        let storage = MemoryVfs::new();
+        let fs = storage.fuse();
+        match kind {
+            "file" => run_fuse_future(write_fuse_file(
+                &fs,
+                b"/entry",
+                b"data",
+                &Default::default(),
+            ))
+            .unwrap(),
+            "directory" => {
+                run_fuse_future(mkdir_fuse_path(&fs, b"/entry", &Default::default())).unwrap();
+            }
+            _ => run_fuse_future(symlink_fuse_path(
+                &fs,
+                b"target",
+                b"/entry",
+                &Default::default(),
+            ))
+            .unwrap(),
+        }
+        let entry = fs.lookup(fs.root(), b"entry", &Default::default()).unwrap();
+        let times = FuseAttributes {
+            size: (kind == "file").then_some(2),
+            atime_ns: Some(-1_700_000_000_000_000_001),
+            mtime_ns: Some(1_700_000_000_123_456_789),
+            ..Default::default()
+        };
+        fuse_async::block_on(fs.setattr(entry.ino, &times, None, &Default::default())).unwrap();
+        let snapshot = if kind == "file" {
+            Some(run_fuse_future(fs.open_snapshot(entry.ino, &Default::default())).unwrap())
+        } else {
+            None
+        };
+        let other = storage.fuse();
+        let observed = other
+            .lookup(other.root(), b"entry", &Default::default())
+            .unwrap();
+        assert_eq!(
+            (observed.stat.atime_ns, observed.stat.mtime_ns),
+            (times.atime_ns, times.mtime_ns)
+        );
+        other.forget(observed.ino, 1).unwrap();
+        if kind == "directory" {
+            run_fuse_future(fs.rmdir(fs.root(), b"entry", &Default::default())).unwrap();
+        } else {
+            run_fuse_future(fs.unlink(fs.root(), b"entry", &Default::default())).unwrap();
+        }
+        let retained = fs.getattr(entry.ino, None, &Default::default()).unwrap();
+        assert_eq!(
+            (retained.atime_ns, retained.mtime_ns),
+            (times.atime_ns, times.mtime_ns)
+        );
+        let updated = FuseAttributes {
+            atime_ns: Some(1),
+            mtime_ns: Some(-1),
+            ..Default::default()
+        };
+        fuse_async::block_on(fs.setattr(entry.ino, &updated, None, &Default::default())).unwrap();
+        let retained = fs.getattr(entry.ino, None, &Default::default()).unwrap();
+        assert_eq!((retained.atime_ns, retained.mtime_ns), (Some(1), Some(-1)));
+        if let Some(snapshot) = snapshot {
+            let frozen = fs
+                .getattr(entry.ino, Some(snapshot), &Default::default())
+                .unwrap();
+            assert_eq!(
+                (frozen.atime_ns, frozen.mtime_ns),
+                (times.atime_ns, times.mtime_ns)
+            );
+            fs.release(entry.ino, snapshot, &Default::default())
+                .unwrap();
+        }
+        fs.forget(entry.ino, 1).unwrap();
+    }
 }

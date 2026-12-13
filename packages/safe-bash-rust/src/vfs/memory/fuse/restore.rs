@@ -145,7 +145,7 @@ impl MemoryModeRestore {
                 *ctime_ms = now;
                 *revision += 1;
             } else {
-                let stat = &mut held.stat;
+                let stat = &mut held.stat.metadata;
                 if stat.mode != self.original {
                     return Err("EAGAIN: restoration mode changed".into());
                 }

@@ -5,6 +5,7 @@ mod descriptor;
 mod ledger;
 use ledger::{Allocation, MemoryLedger, Reservation};
 use descriptor::DirectoryReadState;
+use super::fuse::milliseconds_to_nanoseconds;
 pub(crate) use descriptor::RetainedFile;
 
 use crate::vfs::path::{normalize_posix_path, parent_posix_path};
@@ -27,8 +28,8 @@ enum MemoryNode {
         retained: std::sync::Weak<std::sync::Mutex<DirectoryReadState>>,
         ino: u64,
         mode: u32,
-        atime_ms: f64,
-        mtime_ms: f64,
+        atime_ns: i128,
+        mtime_ns: i128,
         ctime_ms: f64,
         birthtime_ms: f64,
     },
@@ -47,8 +48,7 @@ struct SymlinkStatus {
     mode: AtomicU32,
     revision: AtomicU64,
     ctime_bits: AtomicU64,
-    atime_bits: AtomicU64,
-    mtime_bits: AtomicU64,
+    times: std::sync::Mutex<(i128, i128)>,
 }
 
 impl SymlinkStatus {
@@ -60,8 +60,7 @@ impl SymlinkStatus {
             mode: mode.into(),
             revision: 0.into(),
             ctime_bits: now.to_bits().into(),
-            atime_bits: now.to_bits().into(),
-            mtime_bits: now.to_bits().into(),
+            times: std::sync::Mutex::new((milliseconds_to_nanoseconds(now).unwrap(), milliseconds_to_nanoseconds(now).unwrap())),
         }))
     }
 }
@@ -75,8 +74,8 @@ impl MemoryNode {
             retained: Default::default(),
             ino,
             mode,
-            atime_ms: now,
-            mtime_ms: now,
+            atime_ns: milliseconds_to_nanoseconds(now).unwrap(),
+            mtime_ns: milliseconds_to_nanoseconds(now).unwrap(),
             ctime_ms: now,
             birthtime_ms: now,
         }
@@ -103,8 +102,8 @@ impl MemoryNode {
             retained,
             generation,
             mode,
-            atime_ms,
-            mtime_ms,
+            atime_ns,
+            mtime_ns,
             ctime_ms,
             revision,
             ..
@@ -114,12 +113,14 @@ impl MemoryNode {
             let mut state = handle.lock().unwrap();
             state.path = None;
             state.generation = *generation;
-            state.stat.revision = Some(*revision);
-            state.stat.mode = *mode;
-            state.stat.atime_ms = *atime_ms;
-            state.stat.mtime_ms = *mtime_ms;
-            state.stat.ctime_ms = Some(*ctime_ms);
-            state.stat.nlink = Some(0);
+            state.stat.metadata.revision = Some(*revision);
+            state.stat.metadata.mode = *mode;
+            state.stat.atime_ns = Some(*atime_ns);
+            state.stat.metadata.atime_ms = timestamp_ms(*atime_ns);
+            state.stat.mtime_ns = Some(*mtime_ns);
+            state.stat.metadata.mtime_ms = timestamp_ms(*mtime_ns);
+            state.stat.metadata.ctime_ms = Some(*ctime_ms);
+            state.stat.metadata.nlink = Some(0);
         }
     }
 
@@ -136,8 +137,8 @@ struct MemoryFile {
     revision: u64,
     data: Arc<Allocation>,
     mode: u32,
-    atime_ms: f64,
-    mtime_ms: f64,
+    atime_ns: i128,
+    mtime_ns: i128,
     ctime_ms: f64,
     birthtime_ms: f64,
     opens: usize,
@@ -160,12 +161,12 @@ impl MemoryFile {
         self.ctime_ms = now;
         self.revision += 1;
     }
-    fn set_times(&mut self, (accessed, modified): (Option<f64>, Option<f64>)) {
+    fn set_times(&mut self, (accessed, modified): (Option<i128>, Option<i128>)) {
         if let Some(t) = accessed {
-            self.atime_ms = t;
+            self.atime_ns = t;
         }
         if let Some(t) = modified {
-            self.mtime_ms = t;
+            self.mtime_ns = t;
         }
     }
 }
@@ -371,7 +372,7 @@ impl MemoryState {
     fn directory_changed(&mut self, path: &str, now: f64) {
         if self.devices.entry(path) == Some("") { self.device_generation += 1; }
         if let Some(MemoryNode::Directory {
-            mtime_ms,
+            mtime_ns,
             ctime_ms,
             revision,
             generation,
@@ -380,7 +381,7 @@ impl MemoryState {
         {
             *revision += 1;
             *generation += 1;
-            *mtime_ms = now;
+            *mtime_ns = milliseconds_to_nanoseconds(now).unwrap();
             *ctime_ms = now;
         }
     }
@@ -397,8 +398,8 @@ impl MemoryState {
                 revision: 0,
                 data: Arc::new(Allocation::empty(self.ledger.clone())),
                 mode,
-                atime_ms: now,
-                mtime_ms: now,
+                atime_ns: milliseconds_to_nanoseconds(now).unwrap(),
+                mtime_ns: milliseconds_to_nanoseconds(now).unwrap(),
                 ctime_ms: now,
                 birthtime_ms: now,
                 opens: 1,
@@ -427,8 +428,8 @@ impl MemoryState {
                 revision: 0,
                 data: Arc::new(data),
                 mode,
-                atime_ms: now,
-                mtime_ms: now,
+                atime_ns: milliseconds_to_nanoseconds(now).unwrap(),
+                mtime_ns: milliseconds_to_nanoseconds(now).unwrap(),
                 ctime_ms: now,
                 birthtime_ms: now,
                 opens: 0,
@@ -724,7 +725,7 @@ impl MemoryVfs {
 
     fn resolved_metadata(&self, state: &MemoryState, resolved: &str) -> Option<FileStat> {
         let device = state.devices.entry(resolved);
-        let (kind, size, mode, atime_ms, mtime_ms, ctime, birth, ino, revision) =
+        let (kind, size, mode, atime_ns, mtime_ns, ctime, birth, ino, revision) =
             if let Some(name) = device {
                 let ino = match name {
                     "" if state.devices == Devices::Null => 2,
@@ -757,7 +758,7 @@ impl MemoryVfs {
                 } else {
                     0.0
                 };
-                (kind, 0, mode, created, created, created, created, ino, None)
+                (kind, 0, mode, milliseconds_to_nanoseconds(created).unwrap(), milliseconds_to_nanoseconds(created).unwrap(), created, created, ino, None)
             } else {
                 match state.nodes.get(resolved) {
                     Some(MemoryNode::File { ino }) => {
@@ -766,8 +767,8 @@ impl MemoryVfs {
                             VfsEntryKind::File,
                             file.data.len(),
                             file.mode,
-                            file.atime_ms,
-                            file.mtime_ms,
+                            file.atime_ns,
+                            file.mtime_ns,
                             file.ctime_ms,
                             file.birthtime_ms,
                             *ino,
@@ -777,8 +778,8 @@ impl MemoryVfs {
                     Some(MemoryNode::Directory {
                         ino,
                         mode,
-                        atime_ms,
-                        mtime_ms,
+                        atime_ns,
+                        mtime_ns,
                         ctime_ms,
                         birthtime_ms,
                         revision,
@@ -787,8 +788,8 @@ impl MemoryVfs {
                         VfsEntryKind::Directory,
                         0,
                         *mode,
-                        *atime_ms,
-                        *mtime_ms,
+                        *atime_ns,
+                        *mtime_ns,
                         *ctime_ms,
                         *birthtime_ms,
                         *ino,
@@ -799,17 +800,20 @@ impl MemoryVfs {
                         target,
                         status,
                         birthtime_ms,
-                    }) => (
-                        VfsEntryKind::Symlink,
-                        target.len(),
-                        status.mode.load(Ordering::Relaxed),
-                        f64::from_bits(status.atime_bits.load(Ordering::Relaxed)),
-                        f64::from_bits(status.mtime_bits.load(Ordering::Relaxed)),
-                        f64::from_bits(status.ctime_bits.load(Ordering::Relaxed)),
-                        *birthtime_ms,
-                        *ino,
-                        Some(status.revision.load(Ordering::Relaxed)),
-                    ),
+                    }) => {
+                        let times = *status.times.lock().unwrap();
+                        (
+                            VfsEntryKind::Symlink,
+                            target.len(),
+                            status.mode.load(Ordering::Relaxed),
+                            times.0,
+                            times.1,
+                            f64::from_bits(status.ctime_bits.load(Ordering::Relaxed)),
+                            *birthtime_ms,
+                            *ino,
+                            Some(status.revision.load(Ordering::Relaxed)),
+                        )
+                    },
                     None => return None,
                 }
             };
@@ -843,8 +847,8 @@ impl MemoryVfs {
             kind,
             size: size as u64,
             mode,
-            atime_ms,
-            mtime_ms,
+            atime_ms: timestamp_ms(atime_ns),
+            mtime_ms: timestamp_ms(mtime_ns),
             ctime_ms: Some(ctime),
             birthtime_ms: Some(birth),
         })
@@ -883,8 +887,9 @@ impl MemoryVfs {
         if let Some(ino) = existing {
             let file = state.files.get_mut(&ino).unwrap();
             file.data = Arc::new(Allocation::copy(&state.ledger, data, new_len)?);
-            file.mtime_ms = super::now_ms();
-            file.status_changed(file.mtime_ms);
+            let now = super::now_ms();
+            file.mtime_ns = milliseconds_to_nanoseconds(now).unwrap();
+            file.status_changed(now);
         } else {
             let inode_charge = state.ledger.reserve(0, 0, 1)?;
             let contents = Allocation::copy(&state.ledger, data, new_len)?;
@@ -1180,6 +1185,11 @@ impl MemoryVfs {
         *current = guard;
         Ok(())
     }
+}
+
+
+fn timestamp_ms(value: i128) -> f64 {
+    (value / 1_000_000) as f64 + (value % 1_000_000) as f64 / 1_000_000.0
 }
 
 #[cfg(test)]

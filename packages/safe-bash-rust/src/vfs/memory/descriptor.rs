@@ -7,7 +7,7 @@ pub(super) struct DirectoryReadState {
     pub(super) _inode_charge: Arc<Reservation>,
     pub(super) generation: u64,
     pub(super) path: Option<String>,
-    pub(super) stat: FileStat,
+    pub(super) stat: super::super::fuse::FuseStat,
 }
 
 pub(super) struct RetainedDirectory {
@@ -49,8 +49,8 @@ impl RetainedFile {
             kind: VfsEntryKind::File,
             size: file.data.len() as u64,
             mode: file.mode,
-            atime_ms: file.atime_ms,
-            mtime_ms: file.mtime_ms,
+            atime_ms: timestamp_ms(file.atime_ns),
+            mtime_ms: timestamp_ms(file.mtime_ns),
             ctime_ms: Some(file.ctime_ms),
             birthtime_ms: Some(file.birthtime_ms),
         }
@@ -62,7 +62,7 @@ impl RetainedFile {
         }
         let mut state = self.fs.state.write().unwrap();
         let file = state.files.get_mut(&self.ino).unwrap();
-        file.atime_ms = crate::vfs::now_ms();
+        file.atime_ns = milliseconds_to_nanoseconds(crate::vfs::now_ms()).unwrap();
         let data = &file.data;
         let start = offset.min(data.len() as u64) as usize;
         data[start..start.saturating_add(size).min(data.len())].to_vec()
@@ -99,8 +99,9 @@ impl RetainedFile {
             return Err("ENOSPC: byte limit exceeded".into());
         }
         file.resize_data(size, &state.limits, state.total_bytes, exact)?;
-        file.mtime_ms = crate::vfs::now_ms();
-        file.status_changed(file.mtime_ms);
+        let now = crate::vfs::now_ms();
+        file.mtime_ns = milliseconds_to_nanoseconds(now).unwrap();
+        file.status_changed(now);
         state.total_bytes = total;
         Ok(())
     }

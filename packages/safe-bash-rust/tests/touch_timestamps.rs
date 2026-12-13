@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[test]
-fn touch_preserves_millisecond_timestamps_across_fuse_providers() {
+fn touch_preserves_exact_timestamps_across_fuse_providers() {
     for profile in ["memory", "mount", "overlay"] {
         let memory = Arc::new(MemoryVfs::new().fuse());
         let lower = Arc::new(MemoryVfs::new().fuse());
@@ -157,27 +157,23 @@ fn touch_preserves_millisecond_timestamps_across_fuse_providers() {
             assert!((start..=end).contains(&timestamp));
             assert_eq!(timestamp % 1_000_000, 0);
         }
-        let before = stat_fuse_path(fs.as_ref(), b"/output", &Default::default()).unwrap();
         let result = shell.exec("touch -d @1797138000.001000001 output").unwrap();
-        assert_eq!(result.exit_code, 1, "{profile}: {result:?}");
-        assert!(
-            result
-                .stderr
-                .contains("ENOTSUP: timestamp precision unavailable")
-        );
-        let error = run_fuse_future(setattr_fuse_path(
+        assert_eq!(result.exit_code, 0, "{profile}: {result:?}");
+        let before = stat_fuse_path(fs.as_ref(), b"/output", &Default::default()).unwrap();
+        assert_eq!(before.atime_ns, Some(1_797_138_000_001_000_001));
+        assert_eq!(before.mtime_ns, before.atime_ns);
+        run_fuse_future(setattr_fuse_path(
             fs.as_ref(),
             b"/output",
             &FuseAttributes {
-                atime_ns: Some(1_797_138_000_001_000_001),
+                atime_ns: Some(-1_797_138_000_001_000_001),
                 ..Default::default()
             },
             &Default::default(),
         ))
-        .unwrap_err();
-        assert!(error.starts_with("ENOTSUP:"), "{profile}: {error}");
+        .unwrap();
         let after = stat_fuse_path(fs.as_ref(), b"/output", &Default::default()).unwrap();
-        assert_eq!(after.atime_ns, before.atime_ns);
+        assert_eq!(after.atime_ns, Some(-1_797_138_000_001_000_001));
         assert_eq!(after.mtime_ns, before.mtime_ns);
         drop(shell);
         run_fuse_future(fs.destroy()).unwrap();

@@ -1,6 +1,8 @@
 use super::TarEntry;
 use std::fmt::Write;
 
+const MAX_TIMESTAMP_NS: i128 = 8_640_000_000_000_000_000_000;
+
 fn split_name(name: &str) -> Option<(&str, &str)> {
     if !name.is_ascii() || name.contains('\0') {
         return None;
@@ -42,21 +44,45 @@ fn record(records: &mut String, key: &str, value: &str) {
     writeln!(records, "{len} {key}={value}").unwrap();
 }
 
-fn decimal_time(time: f64) -> String {
-    // At nine decimal places a binary float is exactly halfway iff its
-    // reduced denominator is 1024. JS toFixed rounds these away from zero.
-    let fraction = time.abs().fract();
-    if (fraction * 1024.) % 2. == 1. {
-        let sign = if time < 0. { "-" } else { "" };
-        let nanos = (fraction * 1e9).round() as u32;
-        return format!("{sign}{:.0}.{nanos:09}", time.abs().trunc())
+fn decimal_time(time: i128) -> String {
+    let sign = if time < 0 { "-" } else { "" };
+    let magnitude = time.unsigned_abs();
+    let seconds = magnitude / 1_000_000_000;
+    let nanos = magnitude % 1_000_000_000;
+    if nanos == 0 {
+        format!("{sign}{seconds}")
+    } else {
+        format!("{sign}{seconds}.{nanos:09}")
             .trim_end_matches('0')
-            .to_owned();
+            .to_owned()
     }
-    format!("{time:.9}")
-        .trim_end_matches('0')
-        .trim_end_matches('.')
-        .to_owned()
+}
+
+fn parse_time(value: &str) -> Option<i128> {
+    let unsigned = value.strip_prefix('-').unwrap_or(value);
+    let (seconds, fraction) = unsigned.split_once('.').unwrap_or((unsigned, ""));
+    if seconds.is_empty()
+        || !seconds.bytes().all(|b| b.is_ascii_digit())
+        || unsigned.contains('.')
+            && (fraction.is_empty() || !fraction.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return None;
+    }
+    // Filesystem timestamps have nanosecond precision; discard finer digits.
+    let nanos = fraction
+        .bytes()
+        .take(9)
+        .fold(0_i128, |n, b| n * 10 + i128::from(b - b'0'))
+        * 10_i128.pow(9 - fraction.len().min(9) as u32);
+    let time = seconds
+        .parse::<i128>()
+        .ok()?
+        .checked_mul(1_000_000_000)?
+        .checked_add(nanos)?;
+    if time > MAX_TIMESTAMP_NS {
+        return None;
+    }
+    Some(if value.starts_with('-') { -time } else { time })
 }
 
 fn header(
@@ -113,18 +139,23 @@ pub(super) fn write_member(out: &mut Vec<u8>, e: &TarEntry, pax: bool) -> Result
     } else {
         size
     };
-    let mtime = if pax { e.mtime } else { e.mtime.floor() };
-    if !mtime.is_finite() || mtime.abs() > 8.64e12 {
+    if !(-MAX_TIMESTAMP_NS..=MAX_TIMESTAMP_NS).contains(&e.mtime_ns) {
         return Err("invalid source mtime".into());
     }
-    let mtime = if mtime.fract() != 0. || !(0.0..=0o77777777777_u64 as f64).contains(&mtime) {
+    let mtime = if pax {
+        e.mtime_ns
+    } else {
+        e.mtime_ns.div_euclid(1_000_000_000) * 1_000_000_000
+    };
+    let seconds = mtime / 1_000_000_000;
+    let mtime = if mtime % 1_000_000_000 != 0 || !(0..=0o77777777777).contains(&seconds) {
         record(&mut records, "mtime", &decimal_time(mtime));
         0
     } else {
-        mtime as u64
+        seconds as u64
     };
-    if pax && let Some(t) = e.atime {
-        if !t.is_finite() || t.abs() > 8.64e12 {
+    if pax && let Some(t) = e.atime_ns {
+        if !(-MAX_TIMESTAMP_NS..=MAX_TIMESTAMP_NS).contains(&t) {
             return Err("invalid source atime".into());
         }
         record(&mut records, "atime", &decimal_time(t));
@@ -278,14 +309,14 @@ pub(super) fn copy_members(
     data: &[u8],
     ignore_zeros: bool,
     out: &mut Vec<u8>,
-    mut keep: impl FnMut(&str, Option<f64>) -> bool,
+    mut keep: impl FnMut(&str, Option<i128>) -> bool,
 ) -> Result<(), String> {
     if data.starts_with(b"\x1f\x8b") || data.starts_with(b"BZh") || data.starts_with(b"\xfd7zXZ\0")
     {
         return Err("cannot modify compressed archives".into());
     }
     read_members(data, ignore_zeros, true, |member, raw| {
-        if keep(member.name, member.mtime) {
+        if keep(member.name, member.mtime_ns) {
             out.extend_from_slice(raw.ok_or("archive changed during preparation")?);
         }
         Ok(())
@@ -299,8 +330,8 @@ pub(super) struct Member<'a> {
     pub mode: u32,
     pub uid: Option<u64>,
     pub gid: Option<u64>,
-    pub mtime: Option<f64>,
-    pub atime: Option<f64>,
+    pub mtime_ns: Option<i128>,
+    pub atime_ns: Option<i128>,
     pub size: u64,
     pub content: &'a [u8],
 }
@@ -420,15 +451,8 @@ pub(super) fn read_members(
             {
                 return Err(format!("invalid PAX {key}"));
             }
-            if matches!(key, "mtime" | "ctime" | "atime") {
-                let s = value.strip_prefix('-').unwrap_or(value);
-                if !s
-                    .split_once('.')
-                    .map_or_else(|| digits(s), |(a, b)| digits(a) && digits(b))
-                    || !value.parse::<f64>().is_ok_and(|n| n.abs() <= 8.64e12)
-                {
-                    return Err(format!("invalid PAX {key}"));
-                }
+            if matches!(key, "mtime" | "ctime" | "atime") && parse_time(value).is_none() {
+                return Err(format!("invalid PAX {key}"));
             }
         }
         let string =
@@ -466,8 +490,12 @@ pub(super) fn read_members(
         let size = numeric("size", 124..136, false)?.ok_or("missing effective size")? as u64;
         let uid = numeric("uid", 108..116, false)?.map(|n| n as u64);
         let gid = numeric("gid", 116..124, false)?.map(|n| n as u64);
-        let mtime = numeric("mtime", 136..148, true)?;
-        if mtime.is_some_and(|n| n.abs() > 8.64e12) {
+        let mtime_ns = match fields.get("mtime") {
+            Some(&"") => None,
+            Some(value) => parse_time(value),
+            None => Some(i128::from(number(&block[136..148], true)?) * 1_000_000_000),
+        };
+        if mtime_ns.is_some_and(|n| !(-MAX_TIMESTAMP_NS..=MAX_TIMESTAMP_NS).contains(&n)) {
             return Err("archive timestamp is outside the supported range".into());
         }
         if kind == 0 {
@@ -496,8 +524,8 @@ pub(super) fn read_members(
                 mode: mode as u32,
                 uid,
                 gid,
-                mtime,
-                atime: fields.get("atime").map_or(mtime, |s| s.parse().ok()),
+                mtime_ns,
+                atime_ns: fields.get("atime").map_or(mtime_ns, |s| parse_time(s)),
                 size,
                 content: &data[pos..pos + size.min(available) as usize],
             },
@@ -514,4 +542,55 @@ pub(super) fn read_members(
         return Err("orphan extended header at end of archive".into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decimal_timestamps_keep_nanoseconds_and_supported_bounds() {
+        for (text, nanos) in [
+            ("0", 0),
+            ("1700000000", 1_700_000_000_000_000_000),
+            ("1700000000.123456789", 1_700_000_000_123_456_789),
+            ("1700000000.000000001", 1_700_000_000_000_000_001),
+            ("0.125", 125_000_000),
+            ("-0.000000001", -1),
+            ("-1700000000.123456789", -1_700_000_000_123_456_789),
+            ("8640000000000", MAX_TIMESTAMP_NS),
+            ("-8640000000000", -MAX_TIMESTAMP_NS),
+        ] {
+            assert_eq!(parse_time(text), Some(nanos), "{text}");
+            assert_eq!(decimal_time(nanos), text);
+        }
+        assert_eq!(
+            parse_time("1700000000.1234567899"),
+            Some(1_700_000_000_123_456_789)
+        );
+        assert_eq!(parse_time("-0.0000000019"), Some(-1));
+        assert_eq!(parse_time("0001.0000000000"), Some(1_000_000_000));
+    }
+
+    #[test]
+    fn malformed_and_out_of_range_timestamps_are_rejected() {
+        for text in [
+            "",
+            "-",
+            "+1",
+            ".1",
+            "1.",
+            "1.2.3",
+            "NaN",
+            "inf",
+            "1e2",
+            " 1",
+            "1.000000000x",
+            "8640000000000.000000001",
+            "-8640000000000.000000001",
+            "999999999999999999999999999999999999999999",
+        ] {
+            assert_eq!(parse_time(text), None, "{text}");
+        }
+    }
 }

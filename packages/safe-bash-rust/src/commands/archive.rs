@@ -3189,8 +3189,8 @@ pub struct TarEntry {
     pub name: String,
     pub typeflag: u8,
     pub mode: u32,
-    pub mtime: f64,
-    pub atime: Option<f64>,
+    pub mtime_ns: i128,
+    pub atime_ns: Option<i128>,
     pub uid: u32,
     pub gid: u32,
     pub linkname: String,
@@ -3456,14 +3456,14 @@ fn create_extraction_parent(fs: &dyn FuseFileSystem, budget: &ExecutionBudget, p
 struct DirectoryMetadata<'a> {
     authority: ResolvedFusePath<'a>,
     mode: u32,
-    times: (Option<f64>, Option<f64>),
+    times: (Option<i128>, Option<i128>),
 }
 
 impl DirectoryMetadata<'_> {
     fn restore(mut self, fs: &dyn FuseFileSystem, budget: &ExecutionBudget, _path: &str) -> Result<(), String> {
         run_fuse_future(fs.setattr(self.authority.entry.ino, &FuseAttributes {
-            mode: Some(self.mode), atime_ns: self.times.0.and_then(milliseconds_to_nanoseconds),
-            mtime_ns: self.times.1.and_then(milliseconds_to_nanoseconds), ..Default::default()
+            mode: Some(self.mode), atime_ns: self.times.0,
+            mtime_ns: self.times.1, ..Default::default()
         }, None, &FuseSetattrOptions {
             mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &self.authority.ancestors, ..Default::default() },
             ..Default::default()
@@ -3520,7 +3520,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
     let mut strip_components = 0usize;
     let mut pax = true;
     let mut override_mode: Option<u32> = None;
-    let mut override_mtime: Option<f64> = None;
+    let mut override_mtime: Option<i128> = None;
     let mut override_uid: Option<u32> = None;
     let mut override_gid: Option<u32> = None;
     let mut excludes: Vec<String> = Vec::new();
@@ -3805,7 +3805,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                 else {
                     return err_out(&format!("tar: invalid mtime: {mt}\n"), 2);
                 };
-                override_mtime = Some(seconds as f64 + f64::from(nanos) / 1_000_000_000.);
+                override_mtime = Some(i128::from(seconds) * 1_000_000_000 + i128::from(nanos));
                 i += 1;
                 continue;
             }
@@ -4675,7 +4675,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             entry.mode = mode;
         }
         if let Some(mtime) = override_mtime {
-            entry.mtime = mtime;
+            entry.mtime_ns = mtime;
         }
         if let Some(uid) = override_uid {
             entry.uid = uid;
@@ -4861,7 +4861,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
         };
         let mut out_bytes = Vec::new();
         let mut changed = false;
-        let mut times = BTreeMap::<String, Option<f64>>::new();
+        let mut times = BTreeMap::<String, Option<i128>>::new();
         let mut matched_ops = vec![false; operands.len()];
         let mut occ_counts = vec![0usize; operands.len()];
         let scan = tar_format::copy_members(
@@ -4928,7 +4928,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                             2,
                         );
                     };
-                    if ne.mtime <= *t {
+                    if ne.mtime_ns <= *t {
                         continue;
                     }
                 }
@@ -5134,16 +5134,17 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                 out.push_str(&format!("{}: {reason}\n", tar_format::display(entry.name)));
                 exit_code = 1;
             };
-            let lookup = |path: &str| match operand_stat(fs, budget, path, false).map(|st| st.metadata) {
+            let lookup = |path: &str| match operand_stat(fs, budget, path, false) {
                 Ok(stat) => Ok(Some(stat)),
                 Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => Ok(None),
                 Err(e) => Err(e),
             };
             let dest = resolve_posix_path(&entry_root, entry.name);
-            let Some(st) = lookup(&dest)? else {
+            let Some(stat) = lookup(&dest)? else {
                 difference("File is missing");
                 return Ok(());
             };
+            let st = &stat.metadata;
             let wanted = match entry.typeflag {
                 b'5' => Directory,
                 b'2' => Symlink,
@@ -5170,8 +5171,8 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             }
             if wanted != Symlink
                 && entry
-                    .mtime
-                    .is_some_and(|t| (st.mtime_ms / 1000.).floor() != t.floor())
+                    .mtime_ns
+                    .is_some_and(|t| stat.mtime_ns.map(|n| n.div_euclid(1_000_000_000)) != Some(t.div_euclid(1_000_000_000)))
             {
                 difference("Mod time differs");
             }
@@ -5187,13 +5188,13 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                     }
                     let target = lookup(&resolve_posix_path(&entry_root, entry.linkname))?;
                     if st.identity.is_none()
-                        || target.as_ref().is_some_and(|t| t.identity.is_none())
+                        || target.as_ref().is_some_and(|t| t.metadata.identity.is_none())
                     {
                         return Err(
                             "filesystem lacks identity required for hardlink comparison".into()
                         );
                     }
-                    if target.and_then(|t| t.identity) != st.identity {
+                    if target.and_then(|t| t.metadata.identity) != st.identity {
                         difference("Not linked to archive target");
                     }
                 }
@@ -5255,8 +5256,8 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             if verbose {
                 let perm = format_tar_mode(entry.typeflag, entry.mode);
                 let dt = entry
-                    .mtime
-                    .map_or_else(|| "-".to_owned(), |t| format_tar_mtime(t, full_time, utc));
+                    .mtime_ns
+                    .map_or_else(|| "-".to_owned(), |t| format_tar_mtime(t as f64 / 1_000_000_000., full_time, utc));
                 let id = |n: Option<u64>| n.map_or_else(|| "-".to_owned(), |v| v.to_string());
                 let owner = format!("{}/{}", id(entry.uid), id(entry.gid));
                 let sz = if utc {
@@ -5411,10 +5412,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             let times = if touch {
                 (None, None)
             } else {
-                (
-                    entry.atime.map(|t| t * 1000.),
-                    entry.mtime.map(|t| t * 1000.),
-                )
+                (entry.atime_ns, entry.mtime_ns)
             };
             published.remove(&dest);
             if !is_dir_entry {
@@ -5454,7 +5452,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                                 mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &stamp.ancestors, ..Default::default() },
                                 expected: stamp.expected_revision()?,
                                 preserve_identity: overwrite == Overwrite::PreserveIdentity && existing.as_ref().is_some_and(|st| st.kind == File),
-                                mode: Some(entry.mode & permission_mask), atime_ns: times.0.and_then(milliseconds_to_nanoseconds), mtime_ns: times.1.and_then(milliseconds_to_nanoseconds),
+                                mode: Some(entry.mode & permission_mask), atime_ns: times.0, mtime_ns: times.1,
                                 max_bytes: Some(entry.content.len() as u64), ..Default::default()
                             };
                             budget.add_output_bytes(entry.content.len())?;
@@ -5664,7 +5662,7 @@ fn visit_archive_sources(
     let named = &named_path.entry.stat.metadata;
     let mut followed = None;
     let result = (|| {
-        let st = if dereference && named.kind == crate::vfs::VfsEntryKind::Symlink {
+        let stat = if dereference && named.kind == crate::vfs::VfsEntryKind::Symlink {
             followed = Some(match resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&full), &budget.fuse_path_options(&full)?) {
                 Ok(entry) => entry,
                 Err(error) if error.starts_with("ENOENT:") => {
@@ -5677,10 +5675,11 @@ fn visit_archive_sources(
                 }
                 Err(error) => return Err(error),
             });
-            &followed.as_ref().unwrap().entry.stat.metadata
+            &followed.as_ref().unwrap().entry.stat
         } else {
-            named
+            &named_path.entry.stat
         };
+        let st = &stat.metadata;
         use crate::vfs::VfsEntryKind::{Directory, File, Symlink};
         let entry = TarEntry {
             name: if st.kind == Directory && !stored_rel.ends_with('/') {
@@ -5695,8 +5694,8 @@ fn visit_archive_sources(
                 _ => return Err("ENOTSUP: special inode archiving unavailable".into()),
             },
             mode: st.mode & 0o7777,
-            mtime: st.mtime_ms / 1000.,
-            atime: Some(st.atime_ms / 1000.),
+            mtime_ns: stat.mtime_ns.ok_or("source lacks modification timestamp")?,
+            atime_ns: stat.atime_ns,
             uid: st.uid.unwrap_or(0),
             gid: st.gid.unwrap_or(0),
             linkname: if st.kind == Symlink {
@@ -8414,7 +8413,7 @@ pub(super) fn cmd_zip(
         .iter()
         .enumerate()
         .filter(|(_, e)| e.typeflag != ZIP_COMMENT_TYPE)
-        .map(|(index, e)| (e.name.clone(), (index, None::<String>, Some(e.mtime))))
+        .map(|(index, e)| (e.name.clone(), (index, None::<String>, Some(e.mtime_ns))))
         .collect();
     let mut owners = BTreeMap::new();
     if junk_paths {
@@ -8431,16 +8430,15 @@ pub(super) fn cmd_zip(
                     super::InputSource::File(file, _) if file.regular => file
                         .fs
                         .getattr(file.ino, Some(file.fh), &crate::vfs::fuse::FuseGetattrOptions { operation: input.operation(), expected: None })
-                        .ok()
-                        .map(|stat| stat.metadata),
+                        .ok(),
                     _ => None,
                 });
                 let entry = TarEntry {
                     name: t.clone(),
                     typeflag: b'0',
-                    mode: stat.as_ref().map_or(0o010600, |st| st.mode),
-                    mtime: stat.map_or_else(crate::vfs::now_ms, |st| st.mtime_ms) / 1000.,
-                    atime: None,
+                    mode: stat.as_ref().map_or(0o010600, |st| st.metadata.mode),
+                    mtime_ns: stat.and_then(|st| st.mtime_ns).unwrap_or_else(|| milliseconds_to_nanoseconds(crate::vfs::now_ms()).unwrap()),
+                    atime_ns: None,
                     uid: 0,
                     gid: 0,
                     linkname: String::new(),
@@ -8605,7 +8603,7 @@ pub(super) fn cmd_zip(
                     receipt,
                 });
             }
-            if timed && prior.is_some_and(|mtime| e.mtime.floor() <= mtime.floor()) {
+            if timed && prior.is_some_and(|mtime| e.mtime_ns.div_euclid(1_000_000_000) <= mtime.div_euclid(1_000_000_000)) {
                 continue;
             }
             let (index, selected, _) =
@@ -8751,8 +8749,8 @@ pub(super) fn cmd_zip(
                 name: "__ZIP_COMMENT__".into(),
                 typeflag: ZIP_COMMENT_TYPE,
                 mode: 0,
-                mtime: 0.,
-                atime: None,
+                mtime_ns: 0,
+                atime_ns: None,
                 uid: 0,
                 gid: 0,
                 linkname: String::new(),
@@ -9531,7 +9529,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
                             DirectoryMetadata {
                                 authority,
                                 mode: entry.mode & 0o777,
-                                times: (Some(entry.atime.unwrap_or(mtime) * 1000.), time),
+                                times: (milliseconds_to_nanoseconds(entry.atime.unwrap_or(mtime) * 1000.), time.and_then(milliseconds_to_nanoseconds)),
                             },
                         ));
                         continue 'member;

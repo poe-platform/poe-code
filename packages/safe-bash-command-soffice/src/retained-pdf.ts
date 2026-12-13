@@ -1702,6 +1702,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const spacingWidth = lineWidth(firstLine) - justificationWidth;
       const wordSpacing = (alignment === "distribute" || alignment === "both" && end < count || shrinkLines && spacingWidth < 0) && gaps && !hasTab && !shaped && !(manualBreak && text.doNotExpandShiftReturn)
         ? (shrinkLines ? spacingWidth : Math.max(0, spacingWidth)) / gaps : 0;
+      // Paint positive body expansion on Writer's twip grid. Keep line fitting
+      // and negative space fitting independent of this PDF advance rounding.
+      const roundBodySpaces = bodyFit && wordSpacing > 0;
       let spacingLoss = 0;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
       let runBox: {border: DocxRunBorder; left: number; right: number; ascent: number; descent: number} | undefined;
@@ -1957,7 +1960,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               && !paintedStyle?.math && !paintedStyle?.image && !paintedStyle?.pageField
               && active?.verticalAlign === paintedStyle?.verticalAlign && active?.smallCaps === paintedStyle?.smallCaps;
             const previousPaintedStyle = paintedStyle;
-            if (endnoteSeparator !== undefined && paintedStyle !== active && spacingLoss) {
+            if ((endnoteSeparator !== undefined || roundBodySpaces) && paintedStyle !== active && spacingLoss) {
               x += spacingLoss; spacingLoss = 0;
               await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
             }
@@ -1998,16 +2001,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 let spaceOffset = offset;
                 for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
                   const value = decoder.decode(bytes, {stream: true});
-                  if (active?.highlight && !(endnoteSeparator !== undefined && wordSpacing)) await highlight((!frame && active.verticalAlign ? docxFitWidth(value, layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily)) * scale, active, paintSize, rise);
-                  if (endnoteSeparator !== undefined && wordSpacing) {
+                  if (active?.highlight && !((endnoteSeparator !== undefined || roundBodySpaces && range.length === 1) && wordSpacing)) await highlight((!frame && active.verticalAlign ? docxFitWidth(value, layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily)) * scale, active, paintSize, rise);
+                  if ((endnoteSeparator !== undefined || roundBodySpaces && range.length === 1) && wordSpacing) {
                     for (const character of value) {
                       const point = character.codePointAt(0)!;
                       const length = point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
                       const spacing = character === " " ? wordSpacing : 0, twips = Math.floor(spacing * 20);
-                      const before = !active || active.start < spaceOffset
+                      const before = roundBodySpaces && active?.underline === 3 ? 0 : !active || active.start < spaceOffset
                         ? !active || active.start + active.length > spaceOffset + length ? Math.floor(twips / 2) : twips : 0;
                       const beforeSpace = -Math.trunc(-before / 20 / paintSize * 1000 + 0.5) * paintSize / 1000;
-                      const afterSpace = -Math.trunc(-(twips - before) / 20 / paintSize * 1000 + 0.5) * paintSize / 1000;
+                      // PDF adjustments include the native glyph width minus its
+                      // unrounded layout advance, not just the added spacing.
+                      const spaceRounding = roundBodySpaces ? (docxRunWidth(character, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
+                        - docxFitWidth(character, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) / paintSize * 1000 : 0;
+                      const afterSpace = -Math.trunc(spaceRounding - (twips - before) / 20 / paintSize * 1000 + 0.5) * paintSize / 1000;
                       if (active?.highlight) await highlight((!frame && active.verticalAlign ? docxFitWidth(character, layoutSize, active.bold, !!active.italic, active.fontFamily) : docxRunWidth(character, paintSize, active.bold, !!active.italic, active.fontFamily)) * scale + beforeSpace + afterSpace, active, paintSize, rise);
                       x += beforeSpace;
                       await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
@@ -2026,7 +2033,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
                 x += (await pdf.text(decoder.decode(), active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined)) * scale;
               }
-              if (end === limit && wordSpacing && endnoteSeparator === undefined) {
+              if (end === limit && wordSpacing && endnoteSeparator === undefined && (!roundBodySpaces || tracking || !retainGaps || range.length !== 1)) {
                 if (active?.highlight) await highlight(wordSpacing, active, paintSize, rise);
                 x += wordSpacing;
               }

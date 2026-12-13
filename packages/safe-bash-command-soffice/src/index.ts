@@ -2122,12 +2122,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               // Writer paints each styled portion at its layout origin. Within
               // a portion it uses whole-twip spacing and integer PDF adjustments.
               if (paintStyleIndex !== styleIndex) { x += spacingLoss; spacingLoss = 0; paintStyleIndex = styleIndex; }
-              const spacingTwips = twipSpacing || block.endnoteSeparator !== undefined ? Math.floor(wordSpacing * 20) : 0;
-              const beforeTwips = !active || active.start < offset
+              const tracking = docxCharacterSpacing(active?.characterSpacing, spaceSize);
+              const roundBodySpaces = bodyFit && wordSpacing > 0 && !tracking;
+              const roundSpace = twipSpacing || block.endnoteSeparator !== undefined || roundBodySpaces;
+              const spacingTwips = roundSpace ? Math.floor(wordSpacing * 20) : 0;
+              const beforeTwips = roundBodySpaces && active?.underline === 3 ? 0 : !active || active.start < offset
                 ? !active || active.end > text.indexOf(word, offset) ? Math.floor(spacingTwips / 2) : spacingTwips : 0;
               const beforeSpace = -Math.trunc(-beforeTwips / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000;
-              const afterSpace = twipSpacing || block.endnoteSeparator !== undefined ? -Math.trunc(-(spacingTwips - beforeTwips) / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000 : wordSpacing;
-              const tracking = docxCharacterSpacing(active?.characterSpacing, spaceSize);
+              const spaceRounding = roundBodySpaces ? (docxRunWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
+                - docxFitWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) / spaceSize * 1000 : 0;
+              const afterSpace = roundSpace ? -Math.trunc(spaceRounding - (spacingTwips - beforeTwips) / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000 : wordSpacing;
               if (tracking < 0 && previousSpacing === active?.characterSpacing) x += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, tracking);
               previousSpacing = active?.characterSpacing;
               const rotation = active?.rotation ? rotations.get(active.start) : undefined;

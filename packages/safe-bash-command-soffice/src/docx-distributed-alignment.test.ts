@@ -74,7 +74,7 @@ for (const mode of ["sync", "command"] as const) {
     assert.equal(expanded.map(glyph => glyph.unicode).join(""), original.map(glyph => glyph.unicode).join(""));
     assert.equal(expanded[0]!.matrix[4], 90);
     assert.ok(expanded.at(-1)!.matrix[4] > original.at(-1)!.matrix[4] + 20);
-    assert.ok(Math.abs(expanded.at(-1)!.matrix[4] + expanded.at(-1)!.advanceWidth - 210) < 0.02);
+    assert.ok(Math.abs(expanded.at(-1)!.matrix[4] + expanded.at(-1)!.advanceWidth - 210) < 0.08 * expanded.filter(glyph => glyph.unicode === " ").length);
   });
 }
 

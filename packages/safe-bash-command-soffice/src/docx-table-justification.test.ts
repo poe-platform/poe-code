@@ -7,6 +7,7 @@ import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import cases from "./fixtures/docx-table-justification/spans.json" with {type: "json"};
+import fallbackCases from "./fixtures/docx-table-justification/fallback-spans.json" with {type: "json"};
 
 type Route = "command" | "file" | "async" | "sync";
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -28,8 +29,9 @@ async function convert(input: Uint8Array, route: Route) {
 }
 const close = (actual: number, expected: number, tolerance = 0.15) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
 // Recorded LibreOffice WASM 24.8.8.0 (@matbee/libreoffice-converter 2.7.2).
-for (const route of ["command", "sync"] as const)
-for (const [name, expected] of Object.entries(cases))
+for (const fixtures of [cases, fallbackCases])
+for (const route of (fixtures === cases ? ["command", "sync"] : ["command", "file", "async", "sync"]) as Route[])
+for (const [name, expected] of Object.entries(fixtures))
 it(`inherits table paragraph justification with compatibility precedence: ${name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-justification/${name}.docx`, import.meta.url)));
   const page = await convert(input, route);
@@ -64,10 +66,11 @@ for (const route of ["command", "sync"] as const) {
     const expected = await convert(authored({...options, whole: "", derived: "", direct: alignment}), route);
     assert.deepEqual(actual, expected);
   });
-  it(`wraps inherited alignment in unequal cells without moving surrounding paragraphs (${route})`, async () => {
+  for (const whole of ["center", ""])
+  it(`wraps ${whole || "document-default"} alignment in unequal cells without moving surrounding paragraphs (${route})`, async () => {
     const text = "Wrapped text must stay inside each differently sized cell";
-    const actual = await convert(authored({text}), route);
-    const expected = await convert(authored({text, whole: "", direct: "center"}), route);
+    const actual = await convert(authored({text, whole}), route);
+    const expected = await convert(authored({text, whole: "", direct: whole || "right"}), route);
     assert.deepEqual(actual, expected);
     assert.ok(new Set(actual.glyphs.map(g => g.baselineY)).size > 10);
   });
@@ -117,7 +120,7 @@ for (const route of ["command", "sync"] as const) {
 for (const route of ["command", "file"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps table paragraph alignment bounded and atomic on ${failure} (${route})`, async t => {
-  const input = authored();
+  const input = authored({whole: ""});
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = encode("existing PDF");
   let painted = false, largestRead = 0, largestWrite = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;

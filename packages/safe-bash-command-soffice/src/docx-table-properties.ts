@@ -100,8 +100,13 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       bottom ??= child(child(inherited, "tblCellMar"), "bottom");
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
     }
-    // Named table styles include document defaults below authored/inherited sizes.
-    if (styled) size ??= child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "sz");
+    // Named table styles include document defaults below authored/inherited properties.
+    if (styled) {
+      const defaults = child(styles, "docDefaults");
+      size ??= child(child(child(defaults, "rPrDefault"), "rPr"), "sz");
+      const justification = child(child(child(defaults, "pPrDefault"), "pPr"), "jc");
+      if (justification) justifications[0] ??= attribute(justification, "val") ?? "";
+    }
     const flag = attribute(look, "firstRow");
     const firstRow = flag === undefined ? (Number.parseInt(attribute(look, "val") ?? "0", 16) & 0x20) !== 0 : ["1", "true", "on"].includes(flag);
     const lastFlag = attribute(look, "lastRow");

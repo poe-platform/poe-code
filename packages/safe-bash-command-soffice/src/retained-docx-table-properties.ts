@@ -89,10 +89,6 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     }
     return undefined;
   };
-  let defaultSize: OfficeElement | undefined;
-  if (styles) for await (const defaults of styles.elements(0, styles.count, ["docDefaults"]))
-    for await (const properties of styles.elements(defaults.open + 1, defaults.end, ["rPrDefault"]))
-      defaultSize = await runProperty(styles, properties, "sz");
   const paragraphProperty = async (element: OfficeElement, name: string, attribute: string) => {
     if (styles) for await (const group of styles.elements(element.open + 1, element.end, ["pPr", "tblStylePr"])) {
       if (await styles.name(group.name) !== "pPr") continue;
@@ -100,6 +96,12 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     }
     return undefined;
   };
+  let defaultSize: OfficeElement | undefined, defaultAlignment: string | undefined;
+  if (styles) for await (const defaults of styles.elements(0, styles.count, ["docDefaults"]))
+    for await (const properties of styles.elements(defaults.open + 1, defaults.end, ["rPrDefault", "pPrDefault"])) {
+      if (await styles.name(properties.name) === "rPrDefault") defaultSize = await runProperty(styles, properties, "sz");
+      else defaultAlignment = await paragraphProperty(properties, "jc", "val");
+    }
   const shadingFill = async (owner: OfficeXml, shading: OfficeElement) => {
     let themed = false;
     for (const name of ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"])
@@ -240,7 +242,10 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       style = await lookup(styles, style, "basedOn");
     }
     // Apply defaults only after the complete table-style inheritance chain.
-    if (styled) size ??= defaultSize;
+    if (styled) {
+      size ??= defaultSize;
+      if (defaultAlignment !== undefined) justifications[0] ??= defaultAlignment;
+    }
     if (fill && styles) await fills.set(BigInt(table.first), await shadingFill(styles, fill));
     if ((strike !== undefined || firstRowStrike !== undefined || italic !== undefined || firstRowItalic !== undefined || justifications.length || beforeSpacing.length || afterSpacings.length || underline || firstRowUnderline || font || firstRowFont || size || firstRowSize || color || firstRowColor || bold !== undefined || firstRowBold !== undefined || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length) && styles) {
       const rows = xml.elements(table.open + 1, table.end, ["tr"]);

@@ -1,4 +1,4 @@
-import { execSync, spawnSync } from "node:child_process";
+import { execFileSync, execSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -78,6 +78,7 @@ async function install(): Promise<InstallContext> {
     }
 
     console.log("Installing in temporary consumers...");
+    const packedManifest = JSON.parse(execFileSync("tar", ["-xOzf", tarball, "package/package.json"], { encoding: "utf8" }));
     const rootManifest = JSON.parse(readFileSync(path.join(rootDir, "package.json"), "utf8"));
     const nodeTypes = JSON.parse(readFileSync(new URL("../node_modules/@types/node/package.json", import.meta.url), "utf8"));
     writeFileSync(path.join(sdkProjectDir, "empty.npmrc"), "");
@@ -88,7 +89,7 @@ async function install(): Promise<InstallContext> {
         private: true,
         type: "module",
         dependencies: {
-          ...rootManifest.peerDependencies,
+          ...packedManifest.peerDependencies,
           "poe-code": "file:" + tarball,
           typescript: rootManifest.devDependencies.typescript,
           "@types/node": `https://registry.npmjs.org/@types/node/-/node-${nodeTypes.version}.tgz`

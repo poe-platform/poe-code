@@ -2,7 +2,7 @@ import { docxFitWidth } from "./docx-pdf-font.js";
 import { docxFitSpacing } from "./docx-run-size.js";
 import { packRunBorder, unpackRunBorder, sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
 import type { DocxRunBorder } from "./docx-run-border.js";
-import { docxTextShadow } from "./docx-shadow.js";
+import { docxTextShadow, docxUnderlineShadow } from "./docx-shadow.js";
 import {docxEmbossPaths} from "./docx-emboss.js";
 import { rectanglePdfPath } from "./rectangle-pdf-path.js";
 import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
@@ -194,6 +194,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             x += docxRunWidth(character, size, !!style.bold, !!style.italic, style.fontFamily) * scale + spacing;
           }
         }
+        if (style.shadow) await pdf.append(serializeContentAst(docxUnderlineShadow(style, left + run.x, left + run.x + (("tabWidth" in run ? run.tabWidth : undefined) ?? advance + Math.min(0, spacing)), baseline, size)));
         const underlinePaint = style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : rgb;
         if (typeof style.underline === "number" && style.underline >= 4 || (style.underline === true || style.underline === 1) && style.outline) {
           await pdf.append(`${underlinePaint} RG\n`);
@@ -1613,6 +1614,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const tracking = Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize));
           await addPatternUnderline(active, runLeft, runRight + tracking, rise, paint);
         }
+        if (active.shadow && active.underline === 1) {
+          await pdf.append("ET\n");
+          await pdf.append(serializeContentAst(docxUnderlineShadow(active, runLeft, runRight + Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize)), y + rise, paintSize, heading ? "1A2647" : "000000")));
+          await pdf.append(`BT\n1 0 0 1 ${x} ${y} Tm\n`);
+        }
         const doubleStrike = active.strike === "double" ? docxDoubleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const underline = (active.underline === 1 || active.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const strike = active.fontStrike ? docxFontStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : active.strike === true ? docxSingleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
@@ -2233,6 +2239,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
             }
             const underlineAdvance = advance + (run.breakSpace ?? 0);
+            if (run.shadow) await pdf.append(serializeContentAst(docxUnderlineShadow(run, finalLayout.left + run.x, finalLayout.left + run.x + underlineAdvance, baseline, size)));
             if (typeof run.underline === "number" && run.underline >= 4 || (run.underline === true || run.underline === 1) && run.outline) {
               await pdf.append(`${rgb} RG\n`);
               for (const [left, right] of patternUnderlineRanges(run.text, value => docxRunWidth(value, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale, docxCharacterSpacing(run.characterSpacing, size))) {

@@ -1979,9 +1979,9 @@ fn parse_hexdump_num(text: &str, is_skip: bool) -> Result<usize, String> {
     if s.starts_with('-') {
         return Err(format!("{text}: bad {kind} value"));
     }
-    let (base, digits_and_suffix) = if is_skip && (s.starts_with("0x") || s.starts_with("0X")) {
+    let (base, digits_and_suffix) = if s.starts_with("0x") || s.starts_with("0X") {
         (16u32, &s[2..])
-    } else if is_skip && s.starts_with('0') {
+    } else if s.starts_with('0') {
         (8u32, s)
     } else {
         (10u32, s)
@@ -1996,22 +1996,19 @@ fn parse_hexdump_num(text: &str, is_skip: bool) -> Result<usize, String> {
     }
     let num_part = &digits_and_suffix[..end];
     let suffix = &digits_and_suffix[end..];
-    let mut val = if num_part.is_empty() {
+    let val = if num_part.is_empty() {
         0usize
     } else {
         usize::from_str_radix(num_part, base).map_err(|_| format!("{text}: bad {kind} value"))?
     };
-    if is_skip {
-        let mult = match suffix {
-            "" => 1usize,
-            "b" => 512,
-            "k" | "K" | "KiB" => 1024,
-            "m" | "M" | "MiB" => 1_048_576,
-            _ => return Err(format!("{text}: bad skip value")),
-        };
-        val = val.saturating_mul(mult);
-    }
-    Ok(val)
+    let mult = match suffix {
+        "" => 1usize,
+        "b" => 512,
+        "k" | "K" | "KiB" => 1024,
+        "m" | "M" | "MiB" => 1_048_576,
+        _ => return Err(format!("{text}: bad {kind} value")),
+    };
+    Ok(val.saturating_mul(mult))
 }
 
 fn cmd_hexdump(

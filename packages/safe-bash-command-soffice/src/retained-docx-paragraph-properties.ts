@@ -8,7 +8,7 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** Resolve paragraph alignment, indentation, spacing, tab stops and page breaks in bounded storage. */
-export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, numbering?: DocxNumbering, tableAlignments?: IntegerTable, overrideTableStyleJustification = false, tableAfterSpacings?: IntegerTable, tableBefore?: IntegerTable, tableLineSpacing?: IntegerTable, tableRightIndents?: IntegerTable, tableHangingIndents?: IntegerTable, tableLeftIndents?: IntegerTable, tableFirstLineIndents?: IntegerTable) {
+export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, numbering?: DocxNumbering, tableAlignments?: IntegerTable, overrideTableStyleJustification = false, tableAfterSpacings?: IntegerTable, tableBefore?: IntegerTable, tableLineSpacing?: IntegerTable, tableRightIndents?: IntegerTable, tableHangingIndents?: IntegerTable, tableLeftIndents?: IntegerTable, tableFirstLineIndents?: IntegerTable, tableTabStops?: IntegerTable) {
   const spacing = new IntegerTable(storage);
   const breaks = new IntegerTable(storage), alignments = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const directions = new IntegerTable(storage), widows = new IntegerTable(storage), tabStops = new IntegerTable(storage);
@@ -63,23 +63,24 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     return [undefined, undefined, undefined, undefined];
   };
   // Resolve nearest definitions first; a clear stop masks the same inherited position.
+  const inheritTab = async (owner: OfficeXml, tab: OfficeElement, stops: Map<number, Pick<DocxTabStop, "alignment" | "leader"> | undefined>) => {
+    context.signal.throwIfAborted();
+    const valueAlignment = await value(owner, tab, "val"), alignment = valueAlignment === "num" ? "left" : valueAlignment;
+    const position = (await value(owner, tab, "pos"))?.trim();
+    const digits = position?.startsWith("-") ? position.slice(1) : position;
+    if (!digits || [...digits].some(char => char < "0" || char > "9") || !Number.isSafeInteger(Number(position)))
+      throw new Error("Invalid DOCX tab stops");
+    const twips = Number(position);
+    if (stops.has(twips)) return;
+    if (stops.size >= 64) throw new Error("Unsupported DOCX tab stops: more than 64 stops");
+    const leader = await value(owner, tab, "leader");
+    stops.set(twips, alignment === "left" || alignment === "right" || alignment === "center" || alignment === "decimal" ? {alignment, leader: leader === "dot" || leader === "hyphen" || leader === "middleDot" ? leader : leader === "underscore" || leader === "heavy" ? "underscore" : undefined} : undefined);
+  };
   const inheritTabs = async (owner: OfficeXml, element: OfficeElement, stops: Map<number, Pick<DocxTabStop, "alignment" | "leader"> | undefined>) => {
     for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"]))
       for await (const tabs of owner.elements(properties.open + 1, properties.end, ["tabs", "pPrChange"], true)) {
         if (await owner.name(tabs.name) !== "tabs") continue;
-        for await (const tab of owner.elements(tabs.open + 1, tabs.end, ["tab"], true)) {
-          context.signal.throwIfAborted();
-          const valueAlignment = await value(owner, tab, "val"), alignment = valueAlignment === "num" ? "left" : valueAlignment;
-          const position = (await value(owner, tab, "pos"))?.trim();
-          const digits = position?.startsWith("-") ? position.slice(1) : position;
-          if (!digits || [...digits].some(char => char < "0" || char > "9") || !Number.isSafeInteger(Number(position)))
-            throw new Error("Invalid DOCX tab stops");
-          const twips = Number(position);
-          if (stops.has(twips)) continue;
-          if (stops.size >= 64) throw new Error("Unsupported DOCX tab stops: more than 64 stops");
-          const leader = await value(owner, tab, "leader");
-          stops.set(twips, alignment === "left" || alignment === "right" || alignment === "center" || alignment === "decimal" ? {alignment, leader: leader === "dot" || leader === "hyphen" || leader === "middleDot" ? leader : leader === "underscore" || leader === "heavy" ? "underscore" : undefined} : undefined);
-        }
+        for await (const tab of owner.elements(tabs.open + 1, tabs.end, ["tab"], true)) await inheritTab(owner, tab, stops);
       }
   };
   const defaultTabs = new Map<number, Pick<DocxTabStop, "alignment" | "leader"> | undefined>();
@@ -150,6 +151,18 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     }
     const list = await numbering?.resolve(xml, paragraph);
     if (list) await inheritTabs(list.xml, list.definition, stops);
+    const tableTabs = await tableTabStops?.get(BigInt(paragraph.first));
+    if (styles && tableTabs !== undefined) {
+      const position = Number(tableTabs), count = (await storage.read(position, 1))[0]!;
+      const bytes = await storage.read(position + 1, count * 8), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+      for (let index = 0; index < count; index++) {
+        const first = view.getFloat64(index * 8);
+        for await (const tab of styles.elements(first, styles.count, ["tab"], true)) {
+          await inheritTab(styles, tab, stops);
+          break;
+        }
+      }
+    }
     for (const [position, alignment] of defaultTabs) if (!stops.has(position)) {
       if (stops.size >= 64) throw new Error("Unsupported DOCX tab stops: more than 64 stops");
       stops.set(position, alignment);

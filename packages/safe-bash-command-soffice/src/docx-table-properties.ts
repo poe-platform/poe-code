@@ -114,6 +114,18 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     let wholeFirstLineIndent: string | undefined;
     let wholeJustification: string | undefined, wholeLeftIndent: string | undefined;
     const justifications: (string | undefined)[] = [], afterSpacings: (string | undefined)[] = [], beforeSpacing: (string | undefined)[] = [];
+    const tabStops = new Map<number, (XmlElement | undefined)[]>();
+    const inheritTabs = (node: XmlElement, region: number) => {
+      for (const tab of child(child(node, "pPr"), "tabs")?.children ?? []) {
+        if (tab.localName !== "tab") continue;
+        const position = Number(attribute(tab, "pos"));
+        if (!tabStops.has(position)) {
+          if (tabStops.size >= 64) throw new Error("Unsupported DOCX tab stops: more than 64 stops");
+          tabStops.set(position, []);
+        }
+        tabStops.get(position)![region] ??= tab;
+      }
+    };
     const leftIndents: (string | undefined)[] = [], firstLineIndents: (string | undefined)[] = [];
     const topMargins: (string | undefined)[] = [];
     const bottomMargins: (string | undefined)[] = [];
@@ -125,6 +137,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       if (visited >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
       for (const conditional of style.children.filter(entry => entry.localName === "tblStylePr")) {
         const region = docxTableParagraphRegions.indexOf(attribute(conditional, "type") ?? "");
+        if (region >= 0) inheritTabs(conditional, region);
         if (region > 0) {
           const regionBorders = regionalBorders[region] ??= {};
           const group = child(child(conditional, "tcPr"), "tcBorders");
@@ -205,6 +218,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       verticals[0] ??= attribute(child(child(style, "tcPr"), "vAlign"), "val");
       // Seed each style before parent inheritance; conditional properties inherit separately.
       wholeLeftIndent ??= attribute(child(child(style, "pPr"), "ind"), "left") ?? defaultLeftIndent;
+      inheritTabs(style, 0);
       wholeFirstLineIndent ??= attribute(child(child(style, "pPr"), "ind"), "firstLine") ?? defaultFirstLineIndent;
       wholeHangingIndent ??= attribute(child(child(style, "pPr"), "ind"), "hanging")
         ?? attribute(child(child(child(defaults, "pPrDefault"), "pPr"), "ind"), "hanging");
@@ -328,6 +342,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const colors: (XmlElement | undefined)[][] = [], sizes: (string | undefined)[][] = [];
     const cellLeftMargins: (number | undefined)[][] = [];
     const cellRightMargins: (number | undefined)[][] = [];
+    const paragraphTabStops: XmlElement[][][] = [];
     const paragraphHangingIndents: (string | undefined)[][] = [];
     const paragraphRightIndents: (string | undefined)[][] = [];
     const paragraphAlignments: (string | undefined)[][] = [], paragraphAfterSpacings: (string | undefined)[][] = [], paragraphBefore: (string | undefined)[][] = [];
@@ -419,6 +434,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
         const value = docxTableParagraphProperty(rightMargins, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1);
         return value === undefined ? undefined : docxCellMargin(value, 5.4);
       }));
+      paragraphTabStops.push(cells.map((_, column) => [...tabStops.values()].map(values => docxTableParagraphProperty(values, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)).filter((tab): tab is XmlElement => tab !== undefined)));
       paragraphFirstLineIndents.push(cells.map((_, column) => docxTableParagraphProperty(firstLineIndents, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       paragraphLeftIndents.push(cells.map((_, column) => docxTableParagraphProperty(leftIndents, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       paragraphHangingIndents.push(cells.map((_, column) => docxTableParagraphProperty(hangingIndents, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
@@ -444,7 +460,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     // Writer defaults the table border distance to 0.19 cm when no margin is authored.
     const halfBorder = border ? (docxTableBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"))?.width ?? 0) / 2 : 0;
     const offset = compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(docxCellMargin(marginWidth(margin), 190 * 72 / 2540), halfBorder) : halfBorder;
-    return {emphases, scales, hiddenCells, fill, runShadings, highlights, spacings, shadows, imprints, cellDirections, inheritedCellBorders, cellBottomMargins, cellTopMargins, cellAlignments, cellRightMargins, cellLeftMargins, paragraphHangingIndents, paragraphRightIndents, doubleStrikes, outlines, embosses, strikes, italics, smallCaps, caps, verticalAligns, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), left: docxCellMargin(marginWidth(margin), 5.4), right: docxCellMargin(marginWidth(right), 5.4), top: docxCellMargin(marginWidth(top), 0), bottom: docxCellMargin(marginWidth(bottom), 0),
+    return {paragraphTabStops, emphases, scales, hiddenCells, fill, runShadings, highlights, spacings, shadows, imprints, cellDirections, inheritedCellBorders, cellBottomMargins, cellTopMargins, cellAlignments, cellRightMargins, cellLeftMargins, paragraphHangingIndents, paragraphRightIndents, doubleStrikes, outlines, embosses, strikes, italics, smallCaps, caps, verticalAligns, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), left: docxCellMargin(marginWidth(margin), 5.4), right: docxCellMargin(marginWidth(right), 5.4), top: docxCellMargin(marginWidth(top), 0), bottom: docxCellMargin(marginWidth(bottom), 0),
       indent: alignment === "center" || alignment === "right" || alignment === "end" ? 0 : docxTableIndent(attribute(indentation, "w"), attribute(indentation, "type")) + offset};
   };
 }

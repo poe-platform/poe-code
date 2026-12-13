@@ -1,4 +1,4 @@
-import {nextDocxTab} from "./docx-tab-stops.js";
+import {nextDocxTab, type DocxTabStop} from "./docx-tab-stops.js";
 import type {ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {docxEmphasisMetrics, docxFontHeight, docxParagraphAscent, docxPosition} from "./docx-font-height.js";
 import {docxLineAdvance, type DocxLineSpacing} from "./docx-line-spacing.js";
@@ -32,7 +32,7 @@ export class DocxCellLines {
   private emptyDescent = 0;
   height = 0;
   paragraphAdvance = 0;
-  constructor(public maximum: number, private readonly spacing?: DocxLineSpacing, private readonly paragraphFontHeight?: number, private firstLine = 0, emptyFont?: {ascent: number; height: number}, private readonly defaultTabStop?: number) {
+  constructor(public maximum: number, private readonly spacing?: DocxLineSpacing, private readonly paragraphFontHeight?: number, private firstLine = 0, emptyFont?: {ascent: number; height: number}, private readonly defaultTabStop?: number, private readonly tabStops: readonly DocxTabStop[] = []) {
     if (spacing && emptyFont) {
       this.emptyAscent = emptyFont.ascent;
       this.emptyDescent = emptyFont.height - emptyFont.ascent;
@@ -95,7 +95,7 @@ export class DocxCellLines {
       return;
     }
     if (character === "\t" && this.defaultTabStop !== undefined) {
-      advance = nextDocxTab([], this.firstLine + this.width, this.maximum, 0, 0, this.defaultTabStop) - this.firstLine - this.width;
+      advance = nextDocxTab(this.tabStops, this.firstLine + this.width, this.maximum, 0, 0, this.defaultTabStop) - this.firstLine - this.width;
       this.previousTracking = 0; this.previousCharacter = "";
     }
     if (this.position === this.breakEnd) this.wordTracking = leadingTracking;

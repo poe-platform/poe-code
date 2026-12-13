@@ -1506,7 +1506,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         try {
           if (documentBlocks) {
             tableProperties = await retainDocxTableProperties(xml, owner, storage, context, settings);
-            paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context, lists, tableProperties.paragraphAlignments, tableProperties.overrideTableStyleFontSize, tableProperties.paragraphAfterSpacings, tableProperties.paragraphBefore, tableProperties.paragraphLineSpacing, tableProperties.paragraphRightIndents, tableProperties.paragraphHangingIndents, tableProperties.paragraphLeftIndents, tableProperties.paragraphFirstLineIndents);
+            paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context, lists, tableProperties.paragraphAlignments, tableProperties.overrideTableStyleFontSize, tableProperties.paragraphAfterSpacings, tableProperties.paragraphBefore, tableProperties.paragraphLineSpacing, tableProperties.paragraphRightIndents, tableProperties.paragraphHangingIndents, tableProperties.paragraphLeftIndents, tableProperties.paragraphFirstLineIndents, tableProperties.paragraphTabStops);
             outlineLevels = await retainDocxOutline(xml, owner, storage, context);
             runProperties = await retainDocxRunProperties(xml, owner, storage, context, !!documentBlocks, tableProperties?.bolds, tableProperties.colors, tableProperties.sizes, tableProperties.overrideTableStyleFontSize, tableProperties.italics, tableProperties.strikes, tableProperties.underlines, tableProperties.doubleStrikes, tableProperties.shadows, tableProperties.smallCaps, tableProperties.outlines, tableProperties.verticalAligns, tableProperties.caps, tableProperties.spacings, tableProperties.scales, tableProperties.highlights, tableProperties.imprints, tableProperties.embosses, tableProperties.runShadings, tableProperties.emphases);
             fonts = await retainDocxFonts(xml, owner, storage, context, theme, lists, tableProperties.fonts);
@@ -1851,7 +1851,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
               const paragraphs = new RetainedSpans(storage, signal);
               const retainParagraph = async (paragraph: OfficeElement) => {
-                const span = await text(paragraph, true, paragraph, false, true, docxCellTextColor(fill)), bytes = new Uint8Array(128), view = new DataView(bytes.buffer);
+                const span = await text(paragraph, true, paragraph, false, true, docxCellTextColor(fill)), bytes = new Uint8Array(136), view = new DataView(bytes.buffer);
                 if (await emptyMergeParagraphs.get(BigInt(paragraph.first))) return span;
                 const spacingIndex = BigInt(paragraph.first) * 4n;
                 [span.position, span.size, span.styles?.position ?? 0, span.styles?.size ?? 0,
@@ -1872,6 +1872,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const markSize = Number((markRun >> 5n) & 2047n) / 2 || 11;
                 view.setFloat64(112, docxParagraphAscent(markSize, Boolean(markRun & 2n), Boolean(markRun & 4n), markFamily));
                 view.setFloat64(120, docxFontHeight(markSize, Boolean(markRun & 2n), Boolean(markRun & 4n), markFamily));
+                view.setFloat64(128, Number(await paragraphProperties?.tabStops.get(BigInt(paragraph.first)) ?? -1n));
                 await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 return span;
               };

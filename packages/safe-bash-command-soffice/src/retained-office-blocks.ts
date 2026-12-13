@@ -7,6 +7,7 @@ import { docxPageNumberFormats, docxMarginNames, type DocxPageSize } from "./doc
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import {docxMathSize} from "./docx-math.js";
 import {docxBidiParagraph} from "./docx-bidi.js";
+import {readDocxTabStops} from "./retained-docx-paragraph-properties.js";
 import {DocxCellLines} from "./docx-cell-lines.js";
 import {docxRunWidth, docxCharacterSpacing} from "./docx-run-size.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
@@ -766,9 +767,9 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       async *sourceParagraphs(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const position = Number(await cellParagraphs.get(BigInt(cell * 2))), size = Number(await cellParagraphs.get(BigInt(cell * 2 + 1)) ?? 0n);
-        for (let offset = 0; offset < size; offset += 128) {
+        for (let offset = 0; offset < size; offset += 136) {
           signal.throwIfAborted();
-          const bytes = await storage.read(position + offset, 128), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+          const bytes = await storage.read(position + offset, 136), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
           const before = view.getFloat64(56), after = view.getFloat64(64);
           const alignment = view.getFloat64(32), line = view.getFloat64(40), rule = view.getFloat64(48);
           const lineSpacing: DocxLineSpacing | undefined = line ? {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"} : undefined;
@@ -792,7 +793,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
             continue;
           }
           const left = view.getFloat64(72), right = view.getFloat64(80), available = Math.max(1, width - left - right);
-          const properties = await storage.read(paragraphPosition + offset / 96 * 128, 128);
+          const properties = await storage.read(paragraphPosition + offset / 96 * 136, 136);
           const spacing = new DataView(properties.buffer, properties.byteOffset, properties.length);
           const rule = spacing.getFloat64(48), before = spacing.getFloat64(56), after = spacing.getFloat64(64);
           paragraphTop += Math.max(previousAfter, before ? (before - 1) / 20 : 0);
@@ -800,12 +801,13 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           // any lines paint. Keep this separate from baseline and row sizing.
           const minimumCellHeight = offset + 96 === size && after > 1 ? paragraphTop + (after - 1) / 20 : undefined;
           const bidi = await docxBidiParagraph(() => read(position, length), () => readStyles(stylePosition, styleSize, -trim), false, signal, spacing.getFloat64(104) ? "rtl" : "ltr");
-          const lines = new DocxCellLines(available, {line: spacing.getFloat64(40) || 240, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"}, spacing.getFloat64(96), view.getFloat64(88), {ascent: spacing.getFloat64(112), height: spacing.getFloat64(120)}, defaultTabStop), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+          const tabStops = (await readDocxTabStops(storage, spacing.getFloat64(128))).filter(stop => stop.alignment === "left");
+          const lines = new DocxCellLines(available, {line: spacing.getFloat64(40) || 240, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"}, spacing.getFloat64(96), view.getFloat64(88), {ascent: spacing.getFloat64(112), height: spacing.getFloat64(120)}, defaultTabStop, tabStops), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
           const styles = readStyles(stylePosition, styleSize, -trim)[Symbol.asyncIterator]();
           let style = await styles.next(), cursor = 0, lineNumber = 0;
           const line = (span: ReturnType<DocxCellLines["finish"]>) => {
             const alignment = view.getFloat64(64), shaped = bidi?.line(span.start, span.end, available - span.left);
-            return {shaped, defaultTabStop, tabOffset: span.left, left: 0, continuation: lineNumber++ > 0, inset: left + span.left + (alignment === 1 || alignment === 2 ? (available - span.left - (shaped?.width ?? span.width)) / (alignment === 1 ? 2 : 1) : 0),
+            return {shaped, defaultTabStop, tabStops, tabOffset: span.left, left: 0, continuation: lineNumber++ > 0, inset: left + span.left + (alignment === 1 || alignment === 2 ? (available - span.left - (shaped?.width ?? span.width)) / (alignment === 1 ? 2 : 1) : 0),
               top: paragraphTop + span.top, height: span.height, minimumCellHeight,
               text: read(position + span.start, span.end - span.start), styles: readStyles(stylePosition, styleSize, -trim - span.start)};
           };

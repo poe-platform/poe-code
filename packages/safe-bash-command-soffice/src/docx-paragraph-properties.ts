@@ -24,8 +24,8 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     if (values[3] === "auto") values[2] ??= "240";
     return values;
   };
-  const inheritTabs = (node: XmlElement | undefined, stops: Map<number, DocxTabStop | undefined>) => {
-    for (const tab of child(child(node, "pPr"), "tabs")?.children ?? []) {
+  const inheritTabs = (tabs: readonly XmlElement[] | undefined, stops: Map<number, DocxTabStop | undefined>) => {
+    for (const tab of tabs ?? []) {
       if (tab.localName !== "tab") continue;
       const value = attribute(tab, "pos")?.trim(), digits = value?.startsWith("-") ? value.slice(1) : value;
       if (!digits || digits.length > 64 || [...digits].some(char => char < "0" || char > "9") || !Number.isSafeInteger(Number(value)))
@@ -65,9 +65,9 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     if (sectionStart && (type === undefined || type === "nextPage")) sectionBreaks.add(sectionStart);
     sectionStart = undefined; afterSection = true;
   }
-  return (paragraph: XmlElement, numberingLevel?: XmlElement, tableAlignment?: string, tableAfterSpacing?: string, tableBefore?: string, tableLineSpacing?: readonly (string | undefined)[], tableRightIndent?: string, tableHangingIndent?: string, tableLeftIndent?: string, tableFirstLineIndent?: string): {pageBreakBefore: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | "distribute" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; tabStops: DocxTabStop[]} => {
+  return (paragraph: XmlElement, numberingLevel?: XmlElement, tableAlignment?: string, tableAfterSpacing?: string, tableBefore?: string, tableLineSpacing?: readonly (string | undefined)[], tableRightIndent?: string, tableHangingIndent?: string, tableLeftIndent?: string, tableFirstLineIndent?: string, tableTabStops?: readonly XmlElement[]): {pageBreakBefore: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | "distribute" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; tabStops: DocxTabStop[]} => {
     const stops = new Map<number, DocxTabStop | undefined>();
-    inheritTabs(paragraph, stops);
+    inheritTabs(child(child(paragraph, "pPr"), "tabs")?.children, stops);
     let enabled = property(paragraph);
     let rtl = property(paragraph, "bidi");
     const directAlignment = justification(paragraph);
@@ -81,7 +81,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     const isDefaultStyle = style === defaultStyle;
     for (let visited = 0; style; visited++) {
       if (visited >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
-      inheritTabs(style, stops);
+      inheritTabs(child(child(style, "pPr"), "tabs")?.children, stops);
       enabled ??= property(style);
       rtl ??= property(style, "bidi");
       alignment ??= justification(style);
@@ -97,8 +97,9 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     if (paragraphNumbering === "0" && styleNumbering !== undefined && styleNumbering !== "0") {
       styleIndent[0] = "0"; styleIndent[1] = "0"; styleIndent[2] = undefined;
     }
-    inheritTabs(numberingLevel, stops);
-    inheritTabs(defaultTabs, stops);
+    inheritTabs(child(child(numberingLevel, "pPr"), "tabs")?.children, stops);
+    inheritTabs(tableTabStops, stops);
+    inheritTabs(child(child(defaultTabs, "pPr"), "tabs")?.children, stops);
     // Only the default paragraph style's left alignment has the compatibility exception.
     if (tableAlignment !== undefined && (alignment === undefined || isDefaultStyle && alignment === "left" && !overrideTableStyleJustification)) alignment = tableAlignment;
     alignment = directAlignment ?? alignment ?? defaultAlignment;

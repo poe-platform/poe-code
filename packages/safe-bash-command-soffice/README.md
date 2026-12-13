@@ -62,7 +62,9 @@ wrapping width. Nested block margins add; an explicit zero retains the parent ma
 HTML paragraphs with `page-break-before:always` start at the normal top margin on a
 new PDF page; `auto` clears the break, and an initial break adds no blank page.
 Asynchronous DOCX conversion preserves bullet and decimal list markers in TXT and PDF,
-and emits nested HTML lists with their starting numbers. DOCX HTML exports preserve
+and emits nested HTML lists with their starting numbers. DOCX PDF list labels retain
+paragraph and default text colors, with numbering-level overrides and automatic black resets.
+DOCX HTML exports preserve
 inline bold and italic text in paragraphs, headings, lists, and tables.
 DOCX PDF export retains ordinary paragraph comments as Text annotations at their range endpoints, including Unicode text and author metadata. `ExportNotes=false` suppresses comments without changing body layout. Asynchronous Writer PDF export accepts `ReduceImageResolution:true` with `MaxImageResolution` in DPI (300 when omitted). PNG and JPEG pictures are downsampled from their placed size without upscaling; placement and PNG transparency are preserved. Images with either source dimension at most 50 pixels retain their original samples. Set `ReduceImageResolution:false` to retain the original samples.
 DOCX-to-DOCX saves validate the input and preserve its original package, including

@@ -4,7 +4,7 @@ use safe_bash_rust::Shell;
 #[test]
 fn sqlite_json_arrow_operands_match_native_in_memory_and_after_reopen() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-sqlite3/src/json-arrow-operands-cases.json"),
+        include_bytes!("../../../safe-bash-command-sqlite3/src/json-arrow-operands-cases.json"),
         Default::default(),
     )
     .unwrap() else {

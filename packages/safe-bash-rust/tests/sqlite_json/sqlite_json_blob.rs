@@ -4,7 +4,7 @@ use safe_bash_rust::{ExecOptions, Shell};
 #[test]
 fn sqlite_json_blobs_match_native_bytes() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-sqlite3/src/json-blob-cases.json"),
+        include_bytes!("../../../safe-bash-command-sqlite3/src/json-blob-cases.json"),
         Default::default(),
     )
     .unwrap() else {

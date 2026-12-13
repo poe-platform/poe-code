@@ -2,9 +2,9 @@ use mcp_protocol_rust::json::{self, Value};
 use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
-fn sqlite_json_tree_match_native() {
+fn sqlite_json_number_match_native() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-sqlite3/src/json-tree-cases.json"),
+        include_bytes!("../../../safe-bash-command-sqlite3/src/json-number-cases.json"),
         Default::default(),
     )
     .unwrap() else {

@@ -2,9 +2,9 @@ use mcp_protocol_rust::json::{self, Value};
 use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
-fn sqlite_json_remove_root_match_native() {
+fn sqlite_json_quoted_path_match_native() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-sqlite3/src/json-remove-root-cases.json"),
+        include_bytes!("../../../safe-bash-command-sqlite3/src/json-quoted-path-cases.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -53,23 +53,6 @@ fn sqlite_json_remove_root_match_native() {
             ));
         }
         assert!(!result.used_typescript_bridge);
-    }
-    for path in ["'$'", "NULL"] {
-        let (mut shell, _) = Shell::with_memory_fs();
-        let result = shell
-            .exec_with_options(
-                "sqlite3 -quote :memory:",
-                ExecOptions {
-                    stdin: Some(format!(
-                        "SELECT json_remove('[1,2]',{path},abs(-9223372036854775808));"
-                    )),
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-        assert_eq!(result.exit_code, 1, "{result:?}");
-        assert_eq!(result.stdout, "");
-        assert!(result.stderr.contains("integer overflow"), "{result:?}");
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

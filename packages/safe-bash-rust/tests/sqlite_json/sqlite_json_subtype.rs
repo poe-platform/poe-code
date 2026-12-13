@@ -4,7 +4,7 @@ use safe_bash_rust::{ExecOptions, Shell};
 #[test]
 fn sqlite_json_subtype_match_native() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-sqlite3/src/json-subtype-cases.json"),
+        include_bytes!("../../../safe-bash-command-sqlite3/src/json-subtype-cases.json"),
         Default::default(),
     )
     .unwrap() else {

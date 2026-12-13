@@ -2319,8 +2319,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const paint = {r: Number.parseInt(color.slice(0, 2), 16) / 255, g: Number.parseInt(color.slice(2, 4), 16) / 255, b: Number.parseInt(color.slice(4, 6), 16) / 255};
             const x = finalLayout.left + run.x, scale = (run.horizontalScale ?? 100) / 100;
             if (run.highlight && run.text) {
-              const {ascent, descent} = docxHighlightMetrics(run.escapementSize ?? size, !!run.bold, !!run.italic, run.fontFamily);
-              const portionBaseline = baseline - (run.escapementSize === undefined ? 0 : run.baselineRise ?? 0);
+              const portionSize = run.escapementSize ?? size;
+              const {ascent, descent} = run.position ? docxPosition(run.position, portionSize, !!run.bold, !!run.italic, run.fontFamily)
+                : docxHighlightMetrics(portionSize, !!run.bold, !!run.italic, run.fontFamily);
+              const portionBaseline = baseline - (run.position || run.escapementSize !== undefined ? run.baselineRise ?? 0 : 0);
               const spacing = docxCharacterSpacing(run.characterSpacing, size);
               const width = docxRunWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale
                 + spacing * Math.max(0, [...run.text].length - (spacing < 0 ? 1 : 0));

@@ -246,9 +246,12 @@ const mutationCases = [
 describe("independent COLL-001 serialized public replay matrix", () => {
   it.each(
     mutationCases.flatMap((testCase) =>
-      ["before", "after"].flatMap((position) =>
-        [1, 2].map((pauseAt) => ({ ...testCase, position, pauseAt }))
-      )
+      ["before", "after"].map((position) => ({
+        ...testCase,
+        position,
+        // Delete-visited mutates at "b"; the other mutations start at "a".
+        pauseAt: testCase.name.endsWith("delete visited") ? 2 : 1
+      }))
     )
   )(
     "$name, pause $position mutation at visit $pauseAt",

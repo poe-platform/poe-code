@@ -1460,10 +1460,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         link = undefined;
       };
       const highlight = async (width: number, active: NonNullable<typeof paragraphStyle>, paintSize: number, rise: number) => {
-        // Escapement changes glyphs, but the background retains the original text portion.
+        // Automatic scripts retain the original font band; explicit positions expand
+        // the portion around the baseline. Inclusive paint bounds omit the last twip.
         const portionSize = active.escapementSize ?? (active.verticalAlign ? active.size ?? size : paintSize);
-        if (active.escapementSize !== undefined || active.verticalAlign) rise = 0;
-        const {ascent, descent} = docxHighlightMetrics(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+        if (active.position !== undefined || active.escapementSize !== undefined || active.verticalAlign) rise = 0;
+        const {ascent, descent: portionDescent} = active.position === undefined ? docxHighlightMetrics(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily)
+          : docxPosition(active.position, portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+        const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
         const color = active.highlight;
         await pdf.append(`ET\nq\n${typeof color === "string" ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${x} ${y + rise - descent} ${width} ${ascent + descent} re\nf\nQ\nBT\n${(active.horizontalScale ?? 100) / 100} 0 0 1 ${x} ${y} Tm\n`);
       };
@@ -1841,8 +1844,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)) * (next - offset));
           if (active?.highlight && !frame && retainGaps && !active.math && !active.image) {
             const portionSize = active.escapementSize ?? active.size ?? size;
-            const rise = active.escapementSize !== undefined || active.verticalAlign ? 0 : active.baselineRise ?? 0;
-            const {ascent, descent} = docxHighlightMetrics(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+            const rise = active.position !== undefined || active.escapementSize !== undefined || active.verticalAlign ? 0 : active.baselineRise ?? 0;
+            const {ascent, descent: portionDescent} = active.position === undefined ? docxHighlightMetrics(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily)
+              : docxPosition(active.position, portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+            const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
             const color = active.highlight;
             if (backgroundLeft + physicalWidth <= columnLeft() + lineIndent(firstLine) + lineWidth(firstLine)) await pdf.append(`ET\nq\n${typeof color === "string" ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${backgroundLeft} ${y + rise - descent} ${physicalWidth} ${ascent + descent} re\nf\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
           }

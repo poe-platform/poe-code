@@ -1650,8 +1650,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const advance = font.widthOfTextAtSize(" ", spaceSize) * (active?.horizontalScale ?? 100) / 100 + expansion + beforeSpace + afterSpace;
               if (active?.highlight) {
                 const portionSize = active.escapementSize ?? (active.verticalAlign ? active.size ?? size : spaceSize);
-                const portionRise = active.escapementSize !== undefined || active.verticalAlign ? 0 : rise;
-                const {ascent, descent} = docxHighlightMetrics(portionSize, active.bold, !!active.italic, active.fontFamily);
+                const portionRise = active.position !== undefined || active.escapementSize !== undefined || active.verticalAlign ? 0 : rise;
+                const {ascent, descent: portionDescent} = active.position === undefined ? docxHighlightMetrics(portionSize, active.bold, !!active.italic, active.fontFamily)
+                  : docxPosition(active.position, portionSize, active.bold, !!active.italic, active.fontFamily);
+                const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
                 page.drawRect({x, y: y + portionRise - descent, width: advance, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
               }
               const paint = active?.color;
@@ -1736,8 +1738,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   font = runFont(active?.fontFamily, bold, italic, segment.text);
                   if (active?.highlight) {
                     const portionSize = active.escapementSize ?? (active.verticalAlign ? runSize : segment.size);
-                    const portionRise = active.escapementSize !== undefined || active.verticalAlign ? 0 : rise;
-                    const {ascent, descent} = docxHighlightMetrics(portionSize, active.bold, !!active.italic, active.fontFamily);
+                    const portionRise = active.position !== undefined || active.escapementSize !== undefined || active.verticalAlign ? 0 : rise;
+                    const {ascent, descent: portionDescent} = active.position === undefined ? docxHighlightMetrics(portionSize, active.bold, !!active.italic, active.fontFamily)
+                      : docxPosition(active.position, portionSize, active.bold, !!active.italic, active.fontFamily);
+                    const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
                     const tracking = docxCharacterSpacing(active.characterSpacing, segment.size);
                     let width = font.widthOfTextAtSize(segment.text, segment.size) * (active.horizontalScale ?? 100) / 100
                       + Math.max(0, tracking) + (tracking < 0 && previousSpacing === active.characterSpacing ? tracking : 0);
@@ -1817,8 +1821,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const physicalWidth = Math.max(0, width * (active?.horizontalScale ?? 100) / 100 + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)));
               if (active?.highlight && !active.math && !active.image) {
                 const portionSize = active.escapementSize ?? active.size ?? size;
-                const portionRise = active.escapementSize !== undefined || active.verticalAlign ? 0 : rise;
-                const {ascent, descent} = docxHighlightMetrics(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+                const portionRise = active.position !== undefined || active.escapementSize !== undefined || active.verticalAlign ? 0 : rise;
+                const {ascent, descent: portionDescent} = active.position === undefined ? docxHighlightMetrics(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily)
+                  : docxPosition(active.position, portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+                const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
                 if (backgroundX + physicalWidth <= left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0)) page.drawRect({x: backgroundX, y: y + portionRise - descent, width: physicalWidth, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
               }
               const paint = active?.underlineColor ?? active?.color;

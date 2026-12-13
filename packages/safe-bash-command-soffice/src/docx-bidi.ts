@@ -290,7 +290,13 @@ export function docxBidiText<T extends Pick<Style, "math" | "citationSize" | "fo
         seen.add(run);
         for (const glyph of run.glyphs) if (glyph.index < logicalEnd) glyphs.push({...glyph, x: glyph.x + width});
         if (run.math) equations.push({math: run.math, x: width, index: run.first, advance: run.width});
-        if (run.image) images.push({image: run.image, x: width, index: run.first, advance: run.width});
+        if (run.image) {
+          const {style, size} = selected[run.first]!;
+          // Writer paints RTL inline objects before the run-edge tracking gap.
+          // This changes the object origin, not its advance or neighboring text.
+          const tracking = embedding.levels[run.first]! % 2 ? docxFitSpacing(style?.characterSpacing, size) : 0;
+          images.push({image: run.image, x: width - tracking, index: run.first, advance: run.width});
+        }
         if (run.border) borders.push({...run.border, left: run.border.left + width, right: run.border.right + width});
         width += run.width;
       }

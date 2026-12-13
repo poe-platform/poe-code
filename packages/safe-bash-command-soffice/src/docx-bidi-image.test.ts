@@ -83,9 +83,9 @@ function wrappedPictures() {
   const encode = (value: string) => new TextEncoder().encode(value);
   const pixels = new Uint8Array(256 * 256 * 4);
   for (let i = 0; i < pixels.length; i++) pixels[i] = i % 4 === 3 ? 255 : (i * 31 + (i >> 8)) % 256;
-  const picture = '<w:r><w:drawing><wp:inline distL="0" distR="0"><wp:extent cx="304800" cy="609600"/><a:blip r:embed="image"/></wp:inline></w:drawing></w:r>';
+  const picture = '<w:r><w:rPr><w:spacing w:val="40"/></w:rPr><w:drawing><wp:inline distL="0" distR="0"><wp:extent cx="304800" cy="609600"/><a:blip r:embed="image"/></wp:inline></w:drawing></w:r>';
   return createStoredZipArchive({
-    "word/document.xml": encode(`<w:document xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r"><w:body><w:p><w:pPr><w:bidi/><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:t>Before</w:t><w:br/></w:r>${picture}<w:r><w:br/><w:t>سلام After</w:t><w:br/></w:r>${picture}<w:r><w:br/><w:t>End</w:t></w:r></w:p></w:body></w:document>`),
+    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:pPr><w:bidi/><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:t>Before</w:t><w:br/></w:r>${picture}<w:r><w:br/><w:t>سلام After</w:t><w:br/></w:r>${picture}<w:r><w:br/><w:t>End</w:t></w:r></w:p></w:body></w:document>`),
     "word/_rels/document.xml.rels": encode('<Relationships><Relationship Id="image" Target="media/image.png"/></Relationships>'),
     "word/media/image.png": encodePng({width: 256, height: 256, data: pixels})
   });
@@ -150,7 +150,8 @@ test(`bidi pictures preserve bounded storage and atomic output: ${failure}`, asy
 });
 
 test("buffered cancellation preserves source and previous output", async () => {
-  const input = await fixture("arabic-rtl"), saved = new TextEncoder().encode("previous PDF"), files = new Map([["/input.docx", input], ["/input.pdf", saved]]);
+  const input = new Uint8Array(await readFile(new URL("./fixtures/docx-image-tracking/bidi-image-detail-rtl-track40.docx", import.meta.url)));
+  const saved = new TextEncoder().encode("previous PDF"), files = new Map([["/input.docx", input], ["/input.pdf", saved]]);
   const controller = new AbortController(), cancelled = new Error("cancel buffered bidi picture");
   const conversion = runSofficeCli(args, files, "/", {signal: controller.signal});
   controller.abort(cancelled);

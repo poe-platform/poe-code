@@ -734,7 +734,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           const properties = [...pptxElements(run, "docPr")][0];
           const alt = properties ? [attribute(properties, "title"), attribute(properties, "descr")].filter(Boolean).join(" - ") : "";
           if (inline && mixedPictures && !rotation && !flipHorizontal && !flipVertical) {
-            styles.push({start: text.length, end: text.length + 1, bold, italic, size, fontFamily,
+            styles.push({start: text.length, end: text.length + 1, bold, italic, size, fontFamily, characterSpacing,
               image: {bytes: imageBytes, width, height, margins: imageMargins, crop}});
             text += "\ufffc";
             continue;

@@ -22,7 +22,7 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
     styles.set(id, style);
     if (["1", "true", "on"].includes(attribute(style, "default") ?? "")) defaultStyle = style;
   }
-  return (paragraph: XmlElement): string => {
+  return (paragraph: XmlElement): {marker: string; definition: XmlElement} | undefined => {
     let id: string | undefined, levelValue: string | undefined;
     const inherit = (element: XmlElement) => {
       const properties = child(child(element, "pPr"), "numPr");
@@ -37,9 +37,9 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
       inherit(style);
       style = styles.get(property(style, "basedOn") ?? "");
     }
-    if (!id || id === "0") return "";
+    if (!id || id === "0") return undefined;
     const instance = instances.get(id), level = Number(levelValue ?? "0");
-    if (!instance || !Number.isInteger(level) || level < 0 || level > 8) return "";
+    if (!instance || !Number.isInteger(level) || level < 0 || level > 8) return undefined;
     const definitions: (XmlElement | undefined)[] = new Array(9), starts: (string | undefined)[] = new Array(9);
     for (const override of instance.children.filter(entry => entry.localName === "lvlOverride")) {
       const index = Number(attribute(override, "ilvl"));
@@ -53,9 +53,9 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
       if (Number.isInteger(index) && index >= 0 && index <= 8) definitions[index] ??= definition;
     }
     const definition = definitions[level];
-    if (!definition) return "";
+    if (!definition) return undefined;
     const start = Number(starts[level] ?? property(definition, "start") ?? "1");
-    if (!Number.isSafeInteger(start)) return "";
+    if (!Number.isSafeInteger(start)) return undefined;
     const counts = counters.get(id) ?? [];
     counts[level] = counts[level] == null ? start : counts[level]! + 1;
     counts.length = level + 1;
@@ -69,6 +69,6 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
       marker = marker.replaceAll(placeholder, formatDocxCounter(value, property(referenced, "numFmt") ?? ""));
     }
     if (format === "bullet" && [...marker].some(char => char.codePointAt(0)! >= 0xe000 && char.codePointAt(0)! <= 0xf8ff)) marker = "•";
-    return format === "none" ? "" : marker;
+    return {marker: format === "none" ? "" : marker, definition};
   };
 }

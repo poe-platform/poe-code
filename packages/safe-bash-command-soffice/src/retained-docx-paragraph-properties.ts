@@ -1,3 +1,4 @@
+import type { DocxNumbering } from "./retained-docx-numbering.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxLineSpacing } from "./docx-line-spacing.js";
@@ -7,7 +8,7 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** Resolve paragraph alignment, indentation, spacing, tab stops and page breaks in bounded storage. */
-export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext) {
+export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, numbering?: DocxNumbering) {
   const spacing = new IntegerTable(storage);
   const breaks = new IntegerTable(storage), alignments = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const directions = new IntegerTable(storage), widows = new IntegerTable(storage), tabStops = new IntegerTable(storage);
@@ -41,7 +42,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
   const indentation = async (owner: OfficeXml, element: OfficeElement): Promise<(string | undefined)[]> => {
     for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"]))
       for await (const indent of owner.elements(properties.open + 1, properties.end, ["ind"], true))
-        return [await value(owner, indent, "left"), await value(owner, indent, "firstLine"), await value(owner, indent, "hanging"), await value(owner, indent, "end") ?? await value(owner, indent, "right")];
+        return [await value(owner, indent, "start") ?? await value(owner, indent, "left"), await value(owner, indent, "firstLine"), await value(owner, indent, "hanging"), await value(owner, indent, "end") ?? await value(owner, indent, "right")];
     return [undefined, undefined, undefined, undefined];
   };
   const spaces = async (owner: OfficeXml, element: OfficeElement): Promise<(string | undefined)[]> => {
@@ -124,6 +125,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       widowControl ??= await property(styles, style, "widowControl");
       alignment ??= await justification(styles, style);
       const inherited = await indentation(styles, style);
+      if (indent[1] !== undefined || indent[2] !== undefined) { inherited[1] = undefined; inherited[2] = undefined; }
       for (let index = 0; index < indent.length; index++) indent[index] ??= inherited[index];
       const inheritedSpacing = await spaces(styles, style);
       for (let index = 0; index < paragraphSpacing.length; index++) paragraphSpacing[index] ??= inheritedSpacing[index];
@@ -152,7 +154,15 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       // Writer reverses paragraph justification in an RTL context.
       alignment = alignment === "right" ? "left" : alignment === undefined || alignment === "left" ? "right" : alignment;
     }
-    for (let index = 0; index < indent.length; index++) indent[index] ??= defaultIndent[index];
+    const list = await numbering?.resolve(xml, paragraph);
+    if (list) {
+      const inherited = await indentation(list.xml, list.definition);
+      if (indent[1] !== undefined || indent[2] !== undefined) { inherited[1] = undefined; inherited[2] = undefined; }
+      for (let index = 0; index < indent.length; index++) indent[index] ??= inherited[index];
+    }
+    const fallbackIndent = [...defaultIndent];
+    if (indent[1] !== undefined || indent[2] !== undefined) { fallbackIndent[1] = undefined; fallbackIndent[2] = undefined; }
+    for (let index = 0; index < indent.length; index++) indent[index] ??= fallbackIndent[index];
     if (indent.some(value => value !== undefined)) {
       const resolved = docxIndent(indent[0], indent[1], indent[2], indent[3]);
       const bytes = new Uint8Array(24), view = new DataView(bytes.buffer);

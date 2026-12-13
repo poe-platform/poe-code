@@ -81,7 +81,7 @@ export class DocxNumbering {
       if (id) await (abstract ? this.abstracts : this.instances).set(await this.key(this.xml, id), { position: element.first, size: element.end - element.first + 1 });
     }
   }
-  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string } | undefined> {
+  async resolve(owner: OfficeXml, paragraph: OfficeElement) {
     let id: SofficeSnapshot | undefined, levelValue: string | undefined;
     const inherit = async (source: OfficeXml, element: OfficeElement) => {
       const paragraphProperties = await this.child(source, element, "pPr");
@@ -133,6 +133,12 @@ export class DocxNumbering {
     }
     const definition = definitions[level];
     if (!definition) return;
+    return {key, instance, level, definitions, starts, definition, xml: this.xml};
+  }
+  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string } | undefined> {
+    const resolved = await this.resolve(owner, paragraph);
+    if (!resolved) return;
+    const {key, instance, level, definitions, starts, definition} = resolved;
     const format = await this.value(this.xml, await this.property(this.xml, definition, "numFmt"));
     const template = await this.value(this.xml, await this.property(this.xml, definition, "lvlText"));
     const start = Number(starts[level] ?? (await this.value(this.xml, await this.property(this.xml, definition, "start")) || "1"));

@@ -465,7 +465,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
     }
     const first = blocks.length;
     if (pageSize) contentWidth = docxStoryLayout(pageSize.width, pageSize.height, stories?.[pageSize.sectionIndex ?? 0], 1, 1, 1, pageSize.margins).contentWidth;
-    const properties = element.localName === "p" || element.localName === "tbl" ? paragraphProperties(element) : undefined;
+    const list = element.localName === "p" ? listMarker?.(element) : undefined;
+    const properties = element.localName === "p" || element.localName === "tbl" ? paragraphProperties(element, list?.definition) : undefined;
     if (properties?.pageBreakBefore) blocks.push({kind: "pageBreakBefore"});
     if (element.localName === "tbl" && !(pdf && ([...pptxElements(element, "drawing")].length || [...pptxElements(element, "pict")].length))) {
       if (pdf && ([...pptxElements(element, "oMath")].length || [...pptxElements(element, "oMathPara")].length)) throw new Error("Unsupported DOCX equation in table");
@@ -617,7 +618,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         if (tab.localName === "tab") addDocxTabStop(tabStops, attribute(tab, "val"), attribute(tab, "pos"), attribute(tab, "leader"));
       const keepNext = pdf && element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "keepNext");
       const firstBlock = blocks.length;
-      const marker = listMarker?.(element);
+      const marker = list?.marker;
       let text = marker ? marker + " " : ""; pendingFootnotes = [];
       let styles: NonNullable<DocBlock["styles"]> = marker ? [{start: 0, end: text.length, ...styleFonts(element, element), fontFamily: fonts?.resolve(element, element)}] : [];
       const flush = () => {

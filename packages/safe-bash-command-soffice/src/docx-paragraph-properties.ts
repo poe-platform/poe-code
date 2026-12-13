@@ -15,7 +15,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
   };
   const indentation = (node: XmlElement | undefined) => {
     const element = child(child(node, "pPr"), "ind");
-    return [attribute(element, "left"), attribute(element, "firstLine"), attribute(element, "hanging"), attribute(element, "end") ?? attribute(element, "right")];
+    return [attribute(element, "start") ?? attribute(element, "left"), attribute(element, "firstLine"), attribute(element, "hanging"), attribute(element, "end") ?? attribute(element, "right")];
   };
   const spacing = (node: XmlElement | undefined) => {
     const element = child(child(node, "pPr"), "spacing");
@@ -65,7 +65,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     if (sectionStart && (type === undefined || type === "nextPage")) sectionBreaks.add(sectionStart);
     sectionStart = undefined; afterSection = true;
   }
-  return (paragraph: XmlElement): {pageBreakBefore: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; tabStops: DocxTabStop[]} => {
+  return (paragraph: XmlElement, numberingLevel?: XmlElement): {pageBreakBefore: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; tabStops: DocxTabStop[]} => {
     const stops = new Map<number, DocxTabStop | undefined>();
     inheritTabs(paragraph, stops);
     let enabled = property(paragraph);
@@ -81,6 +81,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
       rtl ??= property(style, "bidi");
       alignment ??= justification(style);
       const inherited = indentation(style);
+      if (indent[1] !== undefined || indent[2] !== undefined) { inherited[1] = undefined; inherited[2] = undefined; }
       for (let index = 0; index < indent.length; index++) indent[index] ??= inherited[index];
       const inheritedSpacing = spacing(style);
       for (let index = 0; index < spaces.length; index++) spaces[index] ??= inheritedSpacing[index];
@@ -90,7 +91,12 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     alignment ??= defaultAlignment;
     rtl ??= defaultRtl;
     if (rtl) alignment = alignment === "right" ? "left" : alignment === undefined || alignment === "left" ? "right" : alignment;
-    for (let index = 0; index < indent.length; index++) indent[index] ??= defaultIndent[index];
+    const inherited = indentation(numberingLevel);
+    if (indent[1] !== undefined || indent[2] !== undefined) { inherited[1] = undefined; inherited[2] = undefined; }
+    for (let index = 0; index < indent.length; index++) indent[index] ??= inherited[index];
+    const fallbackIndent = [...defaultIndent];
+    if (indent[1] !== undefined || indent[2] !== undefined) { fallbackIndent[1] = undefined; fallbackIndent[2] = undefined; }
+    for (let index = 0; index < indent.length; index++) indent[index] ??= fallbackIndent[index];
     for (let index = 0; index < spaces.length; index++) spaces[index] ??= defaultSpacing[index];
     return {
       direction: rtl ? "rtl" : "ltr",

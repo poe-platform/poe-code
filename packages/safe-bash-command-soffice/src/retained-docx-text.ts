@@ -1345,7 +1345,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       if (documentBlocks && !styles) {
         tableProperties = await retainDocxTableProperties(xml, undefined, storage, context, settings);
-        paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context);
+        paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context, lists);
         outlineLevels = await retainDocxOutline(xml, undefined, storage, context);
         runProperties = await retainDocxRunProperties(xml, undefined, storage, context, !!documentBlocks);
         fonts = await retainDocxFonts(xml, undefined, storage, context, theme);
@@ -1354,7 +1354,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const owner = await open(styles); let styleFailed = true;
         try {
           if (documentBlocks) {
-            paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context);
+            paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context, lists);
             tableProperties = await retainDocxTableProperties(xml, owner, storage, context, settings);
             outlineLevels = await retainDocxOutline(xml, owner, storage, context);
             runProperties = await retainDocxRunProperties(xml, owner, storage, context, !!documentBlocks);

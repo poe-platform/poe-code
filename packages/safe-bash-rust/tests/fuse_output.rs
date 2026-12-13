@@ -2843,3 +2843,67 @@ fn compression_publication_respects_permission_capability_and_preserves_failures
         }
     }
 }
+
+#[test]
+fn patch_ordinary_backups_preserve_source_mode_when_created_or_replaced() {
+    use safe_bash_rust::{BackendMode, Shell, ShellOptions};
+    use std::sync::Arc;
+
+    for mode in [0o600, 0o640, 0o644, 0o755] {
+        for existing in [false, true] {
+            for atomic in ["", "--atomic"] {
+                let storage = MemoryVfs::new();
+                let inner = storage.fuse();
+                for (path, bytes, mode) in [
+                    (b"/target".as_slice(), b"old\n".as_slice(), mode),
+                    (b"/target.orig", b"previous backup\n", 0o666),
+                ] {
+                    if path == b"/target.orig" && !existing {
+                        continue;
+                    }
+                    run_fuse_future(write_fuse_file(
+                        &inner,
+                        path,
+                        bytes,
+                        &OpenFuseOutputOptions {
+                            mode: Some(mode),
+                            ..Default::default()
+                        },
+                    ))
+                    .unwrap();
+                }
+                let fs = Arc::new(PartialFs::new(&storage));
+                let mut shell = Shell::new(
+                    fs.clone(),
+                    ShellOptions {
+                        mode: BackendMode::NativeOnly,
+                        ..Default::default()
+                    },
+                );
+                let result = shell.exec(&format!(
+                    "patch -s -b {atomic} target <<'PATCH'\n--- target\n+++ target\n@@ -1 +1 @@\n-old\n+new\nPATCH"
+                )).unwrap();
+                assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+                for (path, expected) in [
+                    (b"/target".as_slice(), b"new\n"),
+                    (b"/target.orig", b"old\n"),
+                ] {
+                    assert_eq!(
+                        run_fuse_future(read_fuse_file(&inner, path, &Default::default())).unwrap(),
+                        expected
+                    );
+                    assert_eq!(
+                        stat_fuse_path(&inner, path, &Default::default())
+                            .unwrap()
+                            .metadata
+                            .mode
+                            & 0o7777,
+                        mode
+                    );
+                }
+                drop(shell);
+                run_fuse_future(fs.destroy()).unwrap();
+            }
+        }
+    }
+}

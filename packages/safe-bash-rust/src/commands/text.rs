@@ -3,7 +3,7 @@ mod awk_input;
 mod awk_source;
 mod awk_value;
 use awk_value::Scalar;
-type StagedPatchWrites = Vec<(String, Option<Vec<u8>>)>;
+type StagedPatchWrites = Vec<(String, Option<Vec<u8>>, Option<u32>)>;
 use crate::commands::search::ZeroRegex;
 use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::{path::absolute_operand, resolve_posix_path};
@@ -8062,8 +8062,9 @@ fn write_patch_file(
     budget: &ExecutionBudget,
     path: &str,
     bytes: &[u8],
+    mode: Option<u32>,
 ) -> Result<(), String> {
-    use crate::vfs::fuse_runtime::{FuseMkdirPathOptions, mkdir_fuse_path, write_fuse_file};
+    use crate::vfs::fuse_runtime::{FuseMkdirPathOptions, mkdir_fuse_path};
     let resolution = budget.fuse_path_options(path)?;
     budget.add_output_bytes(bytes.len())?;
     let parent = crate::vfs::dirname_posix_path(path);
@@ -8083,7 +8084,14 @@ fn write_patch_file(
         &resolution,
     )?;
     let result = (|| {
-        let parent = fs.getattr(target.parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: resolution.operation.clone(), expected: None })?;
+        let parent = fs.getattr(
+            target.parent,
+            None,
+            &crate::vfs::fuse::FuseGetattrOptions {
+                operation: resolution.operation.clone(),
+                expected: None,
+            },
+        )?;
         // Preserve whole-file memory admission and ordinary native output.
         // Select the capability before writing; publication errors return directly.
         let atomic = parent.atomic_publication
@@ -8107,20 +8115,48 @@ fn write_patch_file(
                     expected: target.expected_revision()?,
                     preserve_identity: target.entry.is_some(),
                     max_bytes: Some(max_bytes),
+                    mode,
                     ..Default::default()
                 },
             ))?;
             fs.forget(published.entry.ino, 1)
         } else {
-            run_fuse_future(write_fuse_file(
-                fs,
-                &crate::vfs::stream_string_to_bytes(path),
-                bytes,
-                &OpenFuseOutputOptions {
-                    resolution,
-                    ..Default::default()
-                },
-            ))
+            run_fuse_future(async {
+                let mut output = FuseOutputStream::open(
+                    fs,
+                    &crate::vfs::stream_string_to_bytes(path),
+                    OpenFuseOutputOptions {
+                        resolution: resolution.clone(),
+                        mode,
+                        ..Default::default()
+                    },
+                )
+                .await?;
+                let result = async {
+                    let file = output.file();
+                    if mode.is_some() && file.creation != crate::vfs::fuse::FuseCreation::Created {
+                        fs.setattr(
+                            file.path.entry.ino,
+                            &crate::vfs::fuse::FuseAttributes {
+                                mode,
+                                ..Default::default()
+                            },
+                            Some(file.fh),
+                            &crate::vfs::fuse::FuseSetattrOptions {
+                                mutation: crate::vfs::fuse::FuseMutationOptions {
+                                    operation: resolution.operation.clone(),
+                                    ..Default::default()
+                                },
+                                ..Default::default()
+                            },
+                        )
+                        .await?;
+                    }
+                    output.push(bytes)
+                }
+                .await;
+                output.finish(result).await
+            })
         }
     })();
     match (result, target.forget()) {
@@ -8167,11 +8203,13 @@ fn flush_patched_file(
         && output_override.is_none()
         && let Ok(orig_bytes) = super::collect_operand(fs, budget, &orig_full)
     {
+        let stat = super::operand_stat(fs, budget, &orig_full, true)?;
+        let mode = stat.permissions.then_some(stat.metadata.mode & 0o7777);
         let bak_path = compute_backup_path(&orig_full, opts, fs, budget);
         if let Some(staged) = staged_writes {
-            staged.push((bak_path, Some(orig_bytes)));
+            staged.push((bak_path, Some(orig_bytes), mode));
         } else {
-            let _ = write_patch_file(fs, budget, &bak_path, &orig_bytes);
+            let _ = write_patch_file(fs, budget, &bak_path, &orig_bytes, mode);
         }
     }
     let write_target = output_override.unwrap_or(target);
@@ -8181,7 +8219,7 @@ fn flush_patched_file(
         && file_lines.is_empty()
     {
         if let Some(staged) = staged_writes {
-            staged.push((full, None));
+            staged.push((full, None, None));
         } else {
             if let Ok(resolution) = budget.fuse_path_options(&full) {
                 let _ = run_fuse_future(crate::vfs::fuse_runtime::remove_fuse_path(
@@ -8197,7 +8235,11 @@ fn flush_patched_file(
         return Ok(());
     }
     if let Some(staged) = staged_writes {
-        staged.push((full, Some(crate::vfs::stream_string_to_bytes(&content))));
+        staged.push((
+            full,
+            Some(crate::vfs::stream_string_to_bytes(&content)),
+            None,
+        ));
         return Ok(());
     }
     write_patch_file(
@@ -8205,6 +8247,7 @@ fn flush_patched_file(
         budget,
         &full,
         &crate::vfs::stream_string_to_bytes(&content),
+        None,
     )?;
     if created_from_dev_null {
         let _ = run_fuse_future(crate::vfs::fuse_runtime::setattr_fuse_path(
@@ -8412,7 +8455,7 @@ fn apply_unified_diff(
     } else {
         ""
     };
-    let mut staged_writes: Option<Vec<(String, Option<Vec<u8>>)>> =
+    let mut staged_writes: Option<StagedPatchWrites> =
         if opts.atomic { Some(Vec::new()) } else { None };
 
     let mut current_target: Option<String> = None;
@@ -8518,6 +8561,7 @@ fn apply_unified_diff(
                         budget,
                         &rej_full,
                         &crate::vfs::stream_string_to_bytes(&rej_body),
+                        None,
                     );
                 } else {
                     status_out.push_str(&format!(
@@ -8953,9 +8997,9 @@ fn apply_unified_diff(
             return Ok((status_out, true));
         }
         if let Some(staged) = staged_writes {
-            for (full, data_opt) in staged {
+            for (full, data_opt, mode) in staged {
                 if let Some(bytes) = data_opt {
-                    write_patch_file(fs, budget, &full, &bytes).map_err(io_error)?;
+                    write_patch_file(fs, budget, &full, &bytes, mode).map_err(io_error)?;
                 } else {
                     if let Ok(resolution) = budget.fuse_path_options(&full) {
                         let _ = run_fuse_future(crate::vfs::fuse_runtime::remove_fuse_path(
@@ -9517,7 +9561,7 @@ fn cmd_apply_patch(
     }
     let mut identities = Vec::new();
     let mut unreadable = None;
-    let mut staged_ops = StagedPatchWrites::new();
+    let mut staged_ops = Vec::new();
     let mut summary_lines: Vec<String> = Vec::new();
     let operation = crate::vfs::fuse::FuseOptions {
         cancel: Some(&budget.cancel_token),

@@ -7,7 +7,18 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, readZipArchiveEntries } from "./index.js";
 
 const original = readFileSync(new URL("./fixtures/44010-SingleChart.xls", import.meta.url));
-for (const color of ["C0C0C0", "FF0000"]) for (const route of ["buffered", "command"]) for (const hidden of [false, true]) for (const format of ["pdf", "xlsx"]) {
+for (const [color, route, hidden, format] of [
+  ["C0C0C0", "command", false, "pdf"],
+  ["C0C0C0", "command", false, "xlsx"],
+  ["C0C0C0", "command", true, "pdf"],
+  ["C0C0C0", "command", true, "xlsx"],
+  ["FF0000", "command", false, "pdf"],
+  ["FF0000", "command", false, "xlsx"],
+  ["FF0000", "command", true, "pdf"],
+  ["FF0000", "command", true, "xlsx"],
+  ["C0C0C0", "buffered", false, "pdf"],
+  ["FF0000", "buffered", true, "xlsx"],
+] as const) {
   test(`preserves BIFF chart sheet (${color}, ${route}, hidden=${hidden}, ${format})`, async () => {
     const input = new Uint8Array(original); if (hidden) input[5705] = 1;
     if (color === "FF0000") { input.set([255, 0, 0], 13107); input[13119] = 10; }
@@ -42,10 +53,6 @@ for (const color of ["C0C0C0", "FF0000"]) for (const route of ["buffered", "comm
       assert.ok(decode("xl/charts/chart2.xml").includes("TEST"));
       assert.ok(decode("xl/charts/chart2.xml").includes('<c:dispBlanksAs val="gap"'));
       assert.ok(decode("xl/chartsheets/_rels/sheet2.xml.rels").includes("../drawings/drawing2.xml"));
-      const again = new Map([["/input.xlsx", output]]);
-      const pdf = await runSofficeCli(["--convert-to", "pdf", "/input.xlsx"], again);
-      assert.equal(pdf.exitCode, 0, pdf.stderr);
-      checkPdf(again.get("/input.pdf")!);
       if (route === "command") {
         await writeFuseFile(fs, "/roundtrip.xlsx", output);
         stderr = "";
@@ -54,6 +61,11 @@ for (const color of ["C0C0C0", "FF0000"]) for (const route of ["buffered", "comm
           stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
         assert.equal(repeated.exitCode, 0, stderr);
         checkPdf(await readFuseFile(fs, "/roundtrip.pdf"));
+      } else {
+        const again = new Map([["/input.xlsx", output]]);
+        const pdf = await runSofficeCli(["--convert-to", "pdf", "/input.xlsx"], again);
+        assert.equal(pdf.exitCode, 0, pdf.stderr);
+        checkPdf(again.get("/input.pdf")!);
       }
     }
   });

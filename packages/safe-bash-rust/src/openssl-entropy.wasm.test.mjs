@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {createDecipheriv, pbkdf2Sync} from "node:crypto";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
-import {execFileSync} from "node:child_process";
 
 test("native OpenSSL passwd obtains a separate host salt for each password", async t => {
   const shell = new RustWasmBash({forceNative: true});
@@ -15,12 +14,15 @@ test("native OpenSSL passwd obtains a separate host salt for each password", asy
     return bytes;
   });
   try {
-    for (const mode of ["1", "apr1", "5", "6"]) {
+    // OpenSSL 3.0.13 recordings for "password" with salts "./012345" and "6789ABCD".
+    for (const [mode, expected] of [
+      ["1", "$1$./012345$Mcd8pz3Y7oh7WfsWoofnW/\n$1$6789ABCD$oxogSm6WcLbTu3y/EPYa11\n"],
+      ["apr1", "$apr1$./012345$8Sxa7hnkmBoyw1R3fxMij/\n$apr1$6789ABCD$CfvVDYSa.YlLniUf2lY04.\n"],
+      ["5", "$5$./012345$Bu4z5UQqV1j7ocLMYHYRyEoMAne.9FWpcgX97XBMgX0\n$5$6789ABCD$9mFI6DpJ3liUtSYySa6wd1ToVBTEkgJZdwtk1XmPbn3\n"],
+      ["6", "$6$./012345$SxHfNmfB4SkjtCk3CbXkqqshbcyc/g1K5LhxEyJwL8.TEK1/LdUR4N5hcrDrVMl8HplUsYt04P2GH7HvsKav9.\n$6$6789ABCD$F7dKjMqMmyhE6tB.ERUe1ajwFurJULg/U7q9ZcrXgVt4rDsjpZGFlp3S5w522AcXB6mkdnVyCThFYZNG1OjxN0\n"],
+    ]) {
       calls = 0;
       const result = await shell.exec(`openssl passwd -${mode} password password`);
-      const expected = ["./012345", "6789ABCD"].map(salt =>
-        execFileSync("openssl", ["passwd", `-${mode}`, "-salt", salt, "password"], {encoding: "utf8"})
-      ).join("");
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, expected);
       assert.equal(calls, 2);
@@ -39,7 +41,7 @@ test("native OpenSSL passwd fails closed without entropy and accepts explicit sa
     assert.match(failed.stderr, /entropy/);
     const explicit = await shell.exec("openssl passwd -1 -salt ./012345 password");
     assert.equal(explicit.exitCode, 0, explicit.stderr);
-    assert.equal(explicit.stdout, execFileSync("openssl", ["passwd", "-1", "-salt", "./012345", "password"], {encoding: "utf8"}));
+    assert.equal(explicit.stdout, "$1$./012345$Mcd8pz3Y7oh7WfsWoofnW/\n");
     assert.equal(random.mock.callCount(), 1);
   } finally { await shell.dispose(); }
 });

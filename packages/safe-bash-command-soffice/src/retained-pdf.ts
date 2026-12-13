@@ -1837,9 +1837,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (leader[0] === "-" && leader.length > 1) await pdf.append(`${docxHyphenLeaderSpacing(leader.length, next - x, paintSize,
               docxRunWidth("-", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily),
               docxFitWidth("-", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily))} Tc\n`);
-            if (leader[0] === "·") await pdf.append(`${(next - x) / leader.length - docxRunWidth("·", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)} Tc\n`);
+            if ((leader[0] === "·" || leader[0] === "_")) await pdf.append(`${(next - x) / leader.length - docxRunWidth(leader[0]!, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)} Tc\n`);
             await pdf.text(leader, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily);
-            if (leader[0] === "·" || leader[0] === "-" && leader.length > 1) await pdf.append("0 Tc\n");
+            if ((leader[0] === "·" || leader[0] === "_") || leader[0] === "-" && leader.length > 1) await pdf.append("0 Tc\n");
             if (rise) await pdf.append("0 Ts\n");
           }
           await emitBookmarks(offset);

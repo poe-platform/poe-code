@@ -41,14 +41,14 @@ const near = (actual: number, expected: number, tolerance = 0.011) => assert.ok(
 // Recorded Matbee LibreOffice WASM 2.7.2 controls: 12pt, 144pt stop,
 // 90pt left margin, Alpha<TAB>Beta. Courier-right dot's existing rounding
 // boundary is separate; its current ten dots must not change here.
-for (const route of ["sync", "file"] as const) for (const [font, alignment, count, dotCount, beta, y] of [
-  ["Arial", "left", 28, 33, 234, 708.75],
-  ["Arial", "right", 22, 26, 209.316, 708.75],
-  ["Courier New", "left", 15, 15, 234, 710],
-  ["Courier New", "right", 11, 10, 205.2, 710]
-] as const) it(`fills ${font} ${alignment} body tabs with hyphens/middle dots and preserves none/dot controls (${route})`, async () => {
+for (const route of routes) for (const [font, alignment, count, dotCount, underscoreCount, beta, y] of [
+  ["Arial", "left", 28, 33, 18, 234, 708.75],
+  ["Arial", "right", 22, 26, 14, 209.316, 708.75],
+  ["Courier New", "left", 15, 15, 16, 234, 710],
+  ["Courier New", "right", 11, 10, 12, 205.2, 710]
+] as const) it(`fills ${font} ${alignment} body tabs with supported leaders and preserves none/dot controls (${route})`, async () => {
   const plain = await convert(document(paragraph(run("Alpha\tBeta", font), tab(2880, alignment, "none"))), route);
-  for (const [leader, character, expected] of [["hyphen", "-", count], ["middleDot", "·", count], ["dot", ".", dotCount]] as const) {
+  for (const [leader, character, expected] of [["hyphen", "-", count], ["middleDot", "·", count], ["dot", ".", dotCount], ["underscore", "_", underscoreCount], ["heavy", "_", underscoreCount]] as const) {
     const glyphs = await convert(document(paragraph(run("Alpha\tBeta", font), tab(2880, alignment, leader))), route);
     const fill = glyphs.filter(g => g.unicode === character), words = glyphs.filter(g => g.unicode !== character);
     assert.equal(fill.length, expected);
@@ -61,11 +61,11 @@ for (const route of ["sync", "file"] as const) for (const [font, alignment, coun
       assert.equal(glyph.fontName, font === "Arial" ? "LiberationSans" : "LiberationMono");
       assert.equal(glyph.fontSize, 12); assert.equal(glyph.baselineY, words[0]!.baselineY);
       assert.deepEqual(glyph.color, words[0]!.color);
-      assert.ok(glyph.matrix[4] >= gapStart - 0.011 && glyph.matrix[4] + glyph.advanceWidth <= gapEnd + 0.011);
+      assert.ok(glyph.matrix[4] >= gapStart - 0.011 && glyph.matrix[4] + (character === "_" ? (gapEnd - gapStart) / expected : glyph.advanceWidth) <= gapEnd + 0.011);
     }
     const last = fill.at(-1)!;
     assert.ok(gapEnd - last.matrix[4] - last.advanceWidth < last.advanceWidth + 0.011);
-    if (leader === "middleDot") for (let index = 1; index < fill.length; index++)
+    if (leader === "middleDot" || character === "_") for (let index = 1; index < fill.length; index++)
       near(fill[index]!.matrix[4] - fill[index - 1]!.matrix[4], (gapEnd - gapStart) / expected);
   }
 });
@@ -110,7 +110,7 @@ for (const route of ["async", "command"] as const) it(`preserves wide-tab hyphen
   near(glyphs.find(g => g.unicode === "B")!.matrix[4], 330);
 });
 
-for (const route of routes) for (const [leader, character] of [["hyphen", "-"], ["middleDot", "·"]] as const) it(`inherits ${leader} stops and resets adjacent none/dot stops without leakage (${route})`, async () => {
+for (const route of routes) for (const [leader, character] of [["hyphen", "-"], ["middleDot", "·"], ["underscore", "_"], ["heavy", "_"]] as const) it(`inherits ${leader} stops and resets adjacent none/dot stops without leakage (${route})`, async () => {
   const styles = `<w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:tabs>${tab(1440, "left", leader)}</w:tabs></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>`;
   const body = paragraph(run("A\tB"), "", "Child")
     + paragraph(run("C\tD"), tab(1440, "left", "none"), "Child")
@@ -127,7 +127,7 @@ for (const route of routes) for (const [leader, character] of [["hyphen", "-"], 
   }
 });
 
-for (const leader of ["hyphen", "middleDot"] as const) for (const failure of ["none", "input limit", "output limit", "storage", "cancel publication", "too many stops"] as const) it(`keeps ${leader} conversion bounded and atomic on ${failure}`, async t => {
+for (const leader of ["hyphen", "middleDot", "underscore", "heavy"] as const) for (const failure of ["none", "input limit", "output limit", "storage", "cancel publication", "too many stops"] as const) it(`keeps ${leader} conversion bounded and atomic on ${failure}`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController();
   let largestRead = 0, largestWrite = 0, painted = false, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;

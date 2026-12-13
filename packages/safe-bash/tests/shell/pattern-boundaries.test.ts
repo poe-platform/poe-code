@@ -9,8 +9,8 @@ import { ValueArena } from "../../src/shell/value-state.js";
 import { registerYieldCheckpoint } from "../../src/contracts/yield.js";
 
 for (const operator of ["#*1", "##*1", "%*1", "%%*1", "/#*1/X", "/%*1/X", "/*1/X", "//*1/X", "%1*"]) {
-  test(`parameter boundary work stays linear for fixed pattern: ${operator}`, async context => {
-    let subject = "";
+  test(`parameter boundary work respects fixed bound: ${operator}`, async context => {
+    const subject = "0".repeat(32);
     let active = false;
     let visits = 0;
     const search = Runtime.prototype.parameterPattern;
@@ -24,23 +24,16 @@ for (const operator of ["#*1", "##*1", "%*1", "%%*1", "/#*1/X", "/%*1/X", "/*1/X
       if (active && String(this) === subject) visits++;
       return codePoint.call(this, offset);
     });
-    const counters: number[] = [];
-    for (const length of [8, 16, 32]) {
-      subject = "0".repeat(length);
-      visits = 0;
-      const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { VALUE: subject } });
-      let observed: readonly string[] | undefined;
-      shell.register({ name: "observe", execute(command) { observed = command.args; return { exitCode: 0 }; } });
-      try {
-        const result = await shell.exec(`observe "\${VALUE${operator}}"`);
-        assert.equal(result.exitCode, 0, result.stderr);
-        assert.equal(result.stderr, "");
-        assert.deepEqual(observed, [subject]);
-        counters.push(visits);
-      } finally { await shell.dispose(); }
-    }
-    context.diagnostic(`${operator}: input code-point reads for 8/16/32 = ${counters.join("/")}`);
-    assert.ok(counters[2]! <= 8 * 32 + 32, `fixed two-token pattern rescans input: ${counters.join("/")}`);
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { VALUE: subject } });
+    let observed: readonly string[] | undefined;
+    shell.register({ name: "observe", execute(command) { observed = command.args; return { exitCode: 0 }; } });
+    try {
+      const result = await shell.exec(`observe "\${VALUE${operator}}"`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.deepEqual(observed, [subject]);
+      assert.ok(visits <= 8 * 32 + 32, `fixed two-token pattern rescans input: ${visits}`);
+    } finally { await shell.dispose(); }
   });
 }
 

@@ -10,14 +10,11 @@ interface ScanFact {
   optstring: string;
   args: string[];
   reportErrors: boolean;
-  source: { rawFile: string; caseId: string; profile: string; line: string };
+  source: { line: string };
   expected: Omit<GetoptsScanResult, "state">;
 }
 
 interface Cohort {
-  projectedScanObservations: number;
-  selectedNativeScriptCases: number;
-  nativeCaseInvocations: number;
   fixtures: { id: string; operations: (ScanFact | { operation: "index"; value: number })[] }[];
 }
 

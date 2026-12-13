@@ -135,6 +135,60 @@ impl<'a> Fill<'_, 'a> {
             _ => None,
         }
     }
+    fn frame_numbers<const N: usize>(&mut self, d: &Dict<'a>, key: &[u8]) -> Option<[f64; N]> {
+        let Value::Array(items) = self.attr(d, key)? else {
+            return None;
+        };
+        if items.len() != N {
+            return None;
+        }
+        let mut numbers = [0.; N];
+        for (number, item) in numbers.iter_mut().zip(&items) {
+            *number = self.resolve(item)?.1.number().filter(|n| n.is_finite())?;
+        }
+        Some(numbers)
+    }
+    fn existing_frame(&mut self, widget: &Dict<'a>) -> Option<([f64; 4], [f64; 6])> {
+        let ap = self.attr(widget, b"AP")?;
+        let normal = ap.get(b"N")?;
+        // Read only the stream dictionary, including appearances created by an
+        // earlier edit in this rewrite. The old paint need not be decoded.
+        let dict = if let Some(body) = normal.reference().and_then(|id| self.bodies.get(&id)) {
+            let mut cursor = super::Cursor(body);
+            let dict = cursor
+                .value(0, &mut self.objects.tokens, true)?
+                .into_owned();
+            cursor.skip();
+            if !cursor.0.starts_with(b"stream") {
+                return None;
+            }
+            dict
+        } else {
+            let (_, dict, Some(_)) = self.objects.lookup_object(normal)? else {
+                return None;
+            };
+            dict
+        };
+        let Value::Dict(dict) = dict else {
+            return None;
+        };
+        let bbox = self.frame_numbers::<4>(&dict, b"BBox")?;
+        let matrix = if get(&dict, b"Matrix").is_none() {
+            [1., 0., 0., 1., 0., 0.]
+        } else {
+            self.frame_numbers::<6>(&dict, b"Matrix")?
+        };
+        let width = bbox[2] - bbox[0];
+        let height = bbox[3] - bbox[1];
+        let determinant = matrix[0] * matrix[3] - matrix[1] * matrix[2];
+        (width.is_finite()
+            && height.is_finite()
+            && width > 0.
+            && height > 0.
+            && determinant.is_finite()
+            && determinant != 0.)
+            .then_some((bbox, matrix))
+    }
     fn draw(
         &mut self,
         d: &mut Dict<'a>,
@@ -153,10 +207,29 @@ impl<'a> Fill<'_, 'a> {
         let (w, h) = rect.map_or((120., 20.), |[x, y, r, t]| {
             ((r - x).abs().max(10.), (t - y).abs().max(10.))
         });
+        let mk = self.attr(d, b"MK");
+        let rotation = mk.as_ref().and_then(|mk| mk.get(b"R"));
+        let (bbox, matrix) = if let Some(rotation) = rotation {
+            match self
+                .resolve(rotation)
+                .and_then(|(_, v)| v.number())
+                .unwrap_or(0.)
+                .rem_euclid(360.)
+            {
+                90. => ([0., 0., h, w], [0., 1., -1., 0., w, 0.]),
+                180. => ([0., 0., w, h], [-1., 0., 0., -1., w, h]),
+                270. => ([0., 0., h, w], [0., -1., 1., 0., 0., h]),
+                _ => ([0., 0., w, h], [1., 0., 0., 1., 0., 0.]),
+            }
+        } else {
+            self.existing_frame(d)
+                .unwrap_or(([0., 0., w, h], [1., 0., 0., 1., 0., 0.]))
+        };
+        let (w, h) = (bbox[2] - bbox[0], bbox[3] - bbox[1]);
         let da = self.inherited_attr(d, b"DA")?.and_then(|v| text(&v));
         let mut selected_font = None;
         let default_da = self.default_da.clone();
-        let (mut font, paint) = appearance(
+        let (mut font, mut paint) = appearance(
             value,
             w,
             h,
@@ -229,6 +302,13 @@ impl<'a> Fill<'_, 'a> {
                 Ok((FormFont::standard(fallback), font_widths(fallback)))
             },
         )?;
+        if bbox[0] != 0. || bbox[1] != 0. {
+            let origin = format!("1 0 0 1 {} {} cm\n", bbox[0], bbox[1]);
+            if origin.len() > self.remaining.saturating_sub(paint.len()) {
+                return Err(LIMIT.into());
+            }
+            paint.insert_str(0, &origin);
+        }
         if font == "Helvetica"
             && let Some(f) = self.font
         {
@@ -255,14 +335,8 @@ impl<'a> Fill<'_, 'a> {
             (b"Type".into(), word(b"/XObject")),
             (b"Subtype".into(), word(b"/Form")),
             (b"FormType".into(), word(b"1")),
-            (
-                b"BBox".into(),
-                Value::Array([0., 0., w, h].map(number).into()),
-            ),
-            (
-                b"Matrix".into(),
-                Value::Array([1., 0., 0., 1., 0., 0.].map(number).into()),
-            ),
+            (b"BBox".into(), Value::Array(bbox.map(number).into())),
+            (b"Matrix".into(), Value::Array(matrix.map(number).into())),
             (
                 b"Resources".into(),
                 Value::Dict(vec![(

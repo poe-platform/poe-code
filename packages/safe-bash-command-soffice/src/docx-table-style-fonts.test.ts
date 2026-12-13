@@ -44,6 +44,32 @@ it(`inherits table-style fonts and honors selection and direct resets (${route})
   }
 });
 
+// Cell selections and font families recorded from converter 2.7.2.
+for (const route of ["command", "file", "async", "sync"] as const)
+for (const [region, selected] of [
+  ["plain", []], ["firstRow", [0,1]], ["lastRow", [6,7]],
+  ["firstCol", [0,2,4,6]], ["lastCol", [1,3,5,7]],
+  ["band1Horz", [0,1,4,5]], ["band2Horz", [2,3,6,7]],
+  ["band1Vert", [0,2,4,6]], ["band2Vert", [1,3,5,7]],
+  ["nwCell", [0]], ["neCell", [1]], ["swCell", [6]], ["seCell", [7]]
+] as const)
+it(`selects table-style fonts in ${region} (${route})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-fonts/table-run-regions-next-rFonts-${region}.docx`, import.meta.url)));
+  const pdf = await convert(input, route);
+  assert.equal(pdf.pageCount, 1);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(glyphs.map(g => g.unicode).join(""), "R1C1R1C2R2C1R2C2R3C1R3C2R4C1R4C2");
+  glyphs.forEach((g, i) => {
+    const mono = (selected as readonly number[]).includes(Math.floor(i / 4));
+    assert.equal(g.fontName, mono ? "LiberationMono" : "LiberationSans", `${region}: glyph ${i}`);
+    assert.ok(Math.abs(792 - g.baselineY - ((mono ? 87 : 88.25) + Math.floor(i / 8) * 30)) < 0.01);
+    if (i % 4 === 0) assert.ok(Math.abs(g.matrix[4] - (95.1 + Math.floor(i / 4) % 2 * 120)) < 0.11);
+    assert.equal(g.fontSize, 12);
+    assert.deepEqual(g.color, {r: 0, g: 0, b: 0});
+    if (mono && i % 4) assert.ok(Math.abs(g.matrix[4] - glyphs[i - 1]!.matrix[4] - 7.2) < 0.001);
+  });
+});
+
 // Recorded reference families for document defaults seeded into each table style.
 for (const route of ["command", "file", "async", "sync"] as const)
 it(`resolves per-style document-default fonts (${route})`, async () => {
@@ -68,11 +94,11 @@ it(`resolves per-style document-default fonts (${route})`, async () => {
 
 const font = (name: string) => `<w:rFonts w:ascii="${name}" w:hAnsi="${name}"/>`;
 const conditional = (name: string) => `<w:tblStylePr w:type="firstRow"><w:rPr>${font(name)}</w:rPr></w:tblStylePr>`;
-function authored({base = `<w:rPr>${font("Courier New")}</w:rPr>`, derived = "", look = 'w:val="0620"', paragraph = "", run = "", definitions = "", text = "Target", theme = ""} = {}) {
+function authored({base = `<w:rPr>${font("Courier New")}</w:rPr>`, derived = "", look = 'w:val="0620"', paragraph = "", run = "", definitions = "", text = "Target", theme = "", columns = 1, secondTable = false} = {}) {
   const p = (text: string, properties = "", runProperties = "") => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:rPr>${runProperties}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
   const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   return createStoredZipArchive({
-    "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body>${p("Before")}<w:tbl><w:tblPr><w:tblStyle w:val="Derived"/><w:tblLook ${look}/></w:tblPr><w:tblGrid><w:gridCol w:w="1800"/></w:tblGrid>${[0,1,2].map(() => `<w:tr><w:tc>${p(text, paragraph, run)}</w:tc></w:tr>`).join("")}</w:tbl>${p("After")}</w:body></w:document>`),
+    "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body>${p("Before")}<w:tbl><w:tblPr><w:tblStyle w:val="Derived"/><w:tblLook ${look}/></w:tblPr><w:tblGrid>${Array.from({length: columns}, () => '<w:gridCol w:w="1800"/>').join("")}</w:tblGrid>${[0,1,2].map(() => `<w:tr>${Array.from({length: columns}, () => `<w:tc>${p(text, paragraph, run)}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>${secondTable ? `<w:tbl><w:tr><w:tc>${p("Other")}</w:tc></w:tr></w:tbl>` : ""}${p("After")}</w:body></w:document>`),
     "word/styles.xml": encode(`<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr>${font("Arial")}</w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="table" w:styleId="Base">${base}</w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived}</w:style>${definitions}</w:styles>`),
     ...(theme ? {
       "word/theme/theme1.xml": encode(theme),
@@ -114,10 +140,44 @@ for (const route of ["command", "sync"] as const) {
   });
 }
 
+const regionFont = (region: string, value = "Courier New") => `<w:tblStylePr w:type="${region}"><w:rPr>${font(value)}</w:rPr></w:tblStylePr>`;
+for (const route of ["command", "sync"] as const)
+for (const [label, options, selected] of [
+  ["inherited column", {base: regionFont("lastCol"), look: 'w:val="0700"'}, [1,3,5]],
+  ["derived conditional reset", {base: regionFont("lastCol"), derived: regionFont("lastCol", "Arial"), look: 'w:val="0700"'}, []],
+  ["conditional before whole", {derived: `<w:rPr>${font("Courier New")}</w:rPr>` + regionFont("lastCol", "Arial"), look: 'w:val="0700"'}, [0,2,4]],
+  ["wholeTable conditional", {base: regionFont("wholeTable")}, [0,1,2,3,4,5]],
+  ["column disabled", {base: regionFont("lastCol"), look: 'w:val="0600"'}, []],
+  ["column explicitly disabled", {base: regionFont("lastCol"), look: 'w:val="0700" w:lastColumn="0"'}, []],
+  ["last row disabled", {base: regionFont("lastRow"), look: 'w:val="0600"'}, []],
+  ["horizontal bands disabled", {base: regionFont("band1Horz") + regionFont("band2Horz"), look: 'w:val="0600"'}, []],
+  ["vertical bands disabled", {base: regionFont("band1Vert") + regionFont("band2Vert"), look: 'w:val="0600"'}, []],
+  ["corner requires both edges", {base: regionFont("seCell"), look: 'w:val="0640"'}, []],
+  ["corner before row and column", {base: regionFont("lastRow") + regionFont("lastCol") + regionFont("seCell", "Arial"), look: 'w:val="0740"'}, [1,3,4]],
+  ["row before column", {base: regionFont("lastRow", "Arial") + regionFont("lastCol"), look: 'w:val="0740"'}, [1,3]],
+  ["horizontal before vertical band", {base: regionFont("band1Vert") + regionFont("band1Horz", "Arial"), look: 'w:val="0000"'}, [2]],
+  ["regional direct reset", {base: regionFont("lastCol"), look: 'w:val="0700"', run: font("Arial")}, []],
+  ["regional paragraph reset", {base: regionFont("lastCol"), look: 'w:val="0700"', paragraph: '<w:pStyle w:val="P"/>', definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style>'}, []],
+  ["regional character reset", {base: regionFont("lastCol"), look: 'w:val="0700"', run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style>'}, []],
+  ["regional wrapping", {base: regionFont("lastCol"), look: 'w:val="0700"', text: 'Long words wrap over several lines'}, [1,3,5]]
+] as const)
+it(`resolves ${label} per cell (${route})`, async () => {
+  const pdf = await convert(authored({...options, columns: 2, secondTable: true}), route);
+  const glyphs = Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).evaluateDisplayList().glyphs).flat().filter(g => g.unicode !== ' ');
+  const text = ('text' in options ? options.text : 'Target').split(' ').join('');
+  assert.equal(glyphs.map(g => g.unicode).join(''), `Before${text.repeat(6)}OtherAfter`);
+  const expected = [['Before', false], ...Array.from({length: 6}, (_, cell) => [text, (selected as readonly number[]).includes(cell)] as const), ['OtherAfter', false]] as const;
+  let offset = 0;
+  for (const [value, mono] of expected) for (const ignored of value) {
+    assert.equal(glyphs[offset++]?.fontName, mono ? "LiberationMono" : "LiberationSans", label);
+  }
+  if (label === "regional wrapping") assert.ok(new Set(glyphs.filter(g => g.fontName === "LiberationMono").map(g => g.baselineY)).size > 3);
+});
+
 for (const route of ["command", "file"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps table-style fonts bounded and atomic on ${failure} (${route})`, async t => {
-  const input = authored();
+  const input = authored({base: regionFont("lastCol"), look: 'w:val="0700"', columns: 2});
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = new TextEncoder().encode("existing PDF");
   let painted = false, written = 0, largestRead = 0, largestWrite = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;

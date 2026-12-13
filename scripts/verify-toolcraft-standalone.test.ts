@@ -92,8 +92,8 @@ it("qualifies anonymous npm and Bun lockfile installs with fresh caches", async 
   vi.stubEnv("NPM_CONFIG_REGISTRY", "https://private.invalid/");
   await import("./verify-toolcraft-standalone.mjs");
   const npmCalls = runNpm.mock.calls.filter(([args]) => args[0] !== "pack");
-  expect(npmCalls.filter(([args]) => args.includes("--package-lock-only"))).toHaveLength(2);
-  expect(npmCalls.filter(([args]) => args[0] === "ci")).toHaveLength(2);
+  expect(npmCalls.filter(([args]) => args.includes("--package-lock-only"))).toHaveLength(3);
+  expect(npmCalls.filter(([args]) => args[0] === "ci")).toHaveLength(3);
   for (const [args, options] of npmCalls) {
     expect(options.env.NPM_CONFIG_REGISTRY).toBe("https://registry.npmjs.org/");
     expect(options.env).not.toHaveProperty("GH_PACKAGES_TOKEN");
@@ -103,6 +103,8 @@ it("qualifies anonymous npm and Bun lockfile installs with fresh caches", async 
   const bunCalls = execFileSync.mock.calls.filter(([command, args]) => command === "bun" && args[0] === "install");
   expect(bunCalls.map(([, args]) => args)).toEqual([
     ["install", "--lockfile-only", "--no-cache"],
+    ["install", "--frozen-lockfile", "--no-cache"],
+    ["install", "--lockfile-only", "--no-cache"],
     ["install", "--frozen-lockfile", "--no-cache"]
   ]);
   for (const [, , options] of bunCalls) {
@@ -110,6 +112,64 @@ it("qualifies anonymous npm and Bun lockfile installs with fresh caches", async 
     expect(options.env).not.toHaveProperty("GH_PACKAGES_TOKEN");
   }
   expect(execFileSync.mock.calls.filter(([, args]) => args.includes("-p"))).toHaveLength(2);
+});
+
+it("installs the supplied schema archive independently of the OpenAPI consumer", async () => {
+  allowConsumers();
+  process.argv.push("--tarball", "/download/toolcraft.tgz", "--tarball", "/download/toolcraft-schema.tgz",
+    "--tarball", "/download/toolcraft-openapi.tgz");
+  const manifests = new Map<string, Record<string, unknown>>();
+  const install = runNpm.getMockImplementation()!;
+  runNpm.mockImplementation((args, options) => {
+    if (args[0] === "ci") manifests.set(options.cwd, JSON.parse(String(vol.readFileSync(path.join(options.cwd, "package.json")))));
+    return install(args, options);
+  });
+  const execute = execFileSync.getMockImplementation()!;
+  execFileSync.mockImplementation((command, args, options) => {
+    if (command === "bun" && args.includes("--frozen-lockfile")) {
+      manifests.set(options.cwd, JSON.parse(String(vol.readFileSync(path.join(options.cwd, "package.json")))));
+    }
+    return execute(command, args, options);
+  });
+  await import("./verify-toolcraft-standalone.mjs");
+  for (const installer of ["npm", "bun"]) {
+    const schema = [...manifests].find(([directory]) => directory.endsWith(`/${installer}-schema`));
+    expect(schema).toBeDefined();
+    const [directory, manifest] = schema!;
+    expect(manifest.dependencies).toEqual({ "toolcraft-schema": "file:/download/toolcraft-schema.tgz" });
+    expect(execFileSync).toHaveBeenCalledWith(process.execPath,
+      expect.arrayContaining(["--permission", "--allow-fs-read=" + directory,
+        path.join(directory, "node_modules/typescript/bin/tsc6"), "--strict"]),
+      expect.objectContaining({ cwd: directory }));
+    for (const runtime of [process.execPath, "bun"]) {
+      expect(execFileSync).toHaveBeenCalledWith(runtime,
+        expect.arrayContaining([path.join(directory, "schema-consumer.mjs")]), expect.objectContaining({ cwd: directory }));
+    }
+    const generated = [...manifests].find(([directory]) => directory.endsWith(`/${installer}`))!;
+    expect(generated[1].dependencies).not.toHaveProperty("toolcraft-schema");
+    expect(vol.existsSync(directory)).toBe(false);
+  }
+});
+
+it.each(["types", "node", "bun"])("rejects schema %s failures and cleans its consumer", async phase => {
+  allowConsumers();
+  const execute = execFileSync.getMockImplementation()!;
+  const failure = new Error("broken published schema " + phase);
+  let consumer = "";
+  execFileSync.mockImplementation((command, args, options) => {
+    if (options?.cwd?.endsWith("-schema") && (
+      phase === "types" && args.some(arg => arg.endsWith("typescript/bin/tsc6")) ||
+      phase === "node" && command === process.execPath && args.some(arg => arg.endsWith("schema-consumer.mjs")) ||
+      phase === "bun" && command === "bun" && args.some(arg => arg.endsWith("schema-consumer.mjs"))
+    )) {
+      consumer = options.cwd;
+      throw failure;
+    }
+    return execute(command, args, options);
+  });
+  await expect(import("./verify-toolcraft-standalone.mjs")).rejects.toBe(failure);
+  expect(consumer).not.toBe("");
+  expect(vol.existsSync(consumer)).toBe(false);
 });
 
 it("fails and cleans consumers when Bun cannot import a public entrypoint", async () => {

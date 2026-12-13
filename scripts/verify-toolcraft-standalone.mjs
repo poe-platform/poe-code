@@ -477,6 +477,40 @@ try {
     writeConsumerFixture(projectDir, [tarballs.agentKit, tarballs.agentKitOpenApi]);
     install(projectDir, installer);
     runConsumerSmoke(projectDir);
+
+    // Qualify the standalone schema archive without hiding undeclared OpenAPI imports.
+    const schemaDir = path.join(consumerDir, installer + "-schema");
+    mkdirSync(schemaDir);
+    writeFileSync(path.join(schemaDir, "package.json"), JSON.stringify({
+      private: true, type: "module",
+      dependencies: { "toolcraft-schema": "file:" + tarballs.agentKitSchema },
+      devDependencies: JSON.parse(readFileSync(path.join(projectDir, "package.json"), "utf8")).devDependencies
+    }));
+    writeFileSync(path.join(schemaDir, "schema-consumer.mts"), `
+import assert from "node:assert/strict";
+import { S, validate, toJsonSchema, type Static } from "toolcraft-schema";
+const schema = S.Object({ path: S.String(), recursive: S.Optional(S.Boolean()) });
+const input: Static<typeof schema> = { path: "/file" };
+const filename: string = input.path;
+assert.equal(filename, "/file");
+assert.deepEqual(validate(schema, input), { ok: true, value: input });
+assert.equal(validate(schema, { path: 42 }).ok, false);
+assert.deepEqual(toJsonSchema(schema).required, ["path"]);
+const standard = await schema["~standard"].validate(input);
+assert.ok(!standard.issues);
+assert.deepEqual(standard.value, input);
+`);
+    install(schemaDir, installer);
+    execFileSync(process.execPath, ["--permission", "--allow-fs-read=" + schemaDir,
+      "--allow-fs-write=" + schemaDir, path.join(schemaDir, "node_modules/typescript/bin/tsc6"),
+      "--module", "NodeNext", "--target", "ES2022", "--strict", "--noEmitOnError",
+      "--types", "node", "schema-consumer.mts"], { cwd: schemaDir, stdio: "inherit" });
+    for (const runtime of [process.execPath, "bun"]) {
+      execFileSync(runtime, [
+        ...(runtime === process.execPath ? ["--permission", "--allow-fs-read=" + schemaDir] : []),
+        path.join(schemaDir, "schema-consumer.mjs")
+      ], { cwd: schemaDir, stdio: "inherit" });
+    }
   }
   runOptionalDependencySmoke(optionalConsumerDir, tarballs.agentKit, workspaceManifests);
 

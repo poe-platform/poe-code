@@ -65,7 +65,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     if (sectionStart && (type === undefined || type === "nextPage")) sectionBreaks.add(sectionStart);
     sectionStart = undefined; afterSection = true;
   }
-  return (paragraph: XmlElement, numberingLevel?: XmlElement, tableAlignment?: string, tableAfterSpacing?: string, tableBefore?: string, tableLineSpacing?: readonly (string | undefined)[], tableRightIndent?: string, tableHangingIndent?: string): {pageBreakBefore: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; tabStops: DocxTabStop[]} => {
+  return (paragraph: XmlElement, numberingLevel?: XmlElement, tableAlignment?: string, tableAfterSpacing?: string, tableBefore?: string, tableLineSpacing?: readonly (string | undefined)[], tableRightIndent?: string, tableHangingIndent?: string, tableLeftIndent?: string): {pageBreakBefore: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; tabStops: DocxTabStop[]} => {
     const stops = new Map<number, DocxTabStop | undefined>();
     inheritTabs(paragraph, stops);
     let enabled = property(paragraph);
@@ -107,7 +107,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     const levelIndent = indentation(numberingLevel);
     const directNumbering = numberingLevel && paragraphNumbering !== undefined;
     // Direct numbering outranks style indents; style-supplied numbering does not.
-    for (const inherited of [...(directNumbering ? [levelIndent, styleIndent] : [styleIndent, levelIndent]), [undefined, undefined, tableHangingIndent, tableRightIndent], [...defaultIndent]]) {
+    for (const inherited of [...(directNumbering ? [levelIndent, styleIndent] : [styleIndent, levelIndent]), [tableLeftIndent, undefined, tableHangingIndent, tableRightIndent], [...defaultIndent]]) {
       if (indent[1] !== undefined || indent[2] !== undefined) { inherited[1] = undefined; inherited[2] = undefined; }
       for (let index = 0; index < indent.length; index++) indent[index] ??= inherited[index];
     }

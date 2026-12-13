@@ -2,6 +2,8 @@ import { IntegerTable } from "@poe-code/safe-fs/storage";
 import type { PdfPixelStorage } from "../ast.js";
 import type { PdfFontAllocationOptions } from "./memory.js";
 
+const RECORD_BYTES = 24, RECORDS_PER_BLOCK = 64;
+
 /** Width ranges retain declaration order in caller storage. Ordered ranges use
  * binary search; overlapping ranges retain the buffered last-match semantics. */
 export class StoredFontWidths {
@@ -10,6 +12,7 @@ export class StoredFontWidths {
   private readonly cache = new Map<number, number | undefined>();
   private defaults: Readonly<Record<number, number>> | undefined;
   private count = 0;
+  private block = -1;
   private ordered = true;
   private lastEnd = -Infinity;
   constructor(
@@ -70,18 +73,26 @@ export class StoredFontWidths {
     const signal = this.options.signal;
     signal?.throwIfAborted();
     if (last < first) return;
-    const at = this.storage.allocate(24),
-      bytes = new Uint8Array(24),
+    // Dense record numbers need one index entry per block, not per width.
+    // Only the last block address is resident; old blocks remain caller-backed.
+    const offset = this.count % RECORDS_PER_BLOCK;
+    const block = offset ? this.block : this.storage.allocate(RECORD_BYTES * RECORDS_PER_BLOCK);
+    const at = block + offset * RECORD_BYTES,
+      bytes = new Uint8Array(RECORD_BYTES),
       view = new DataView(bytes.buffer);
-    if (!Number.isSafeInteger(at) || at < 0 || !Number.isSafeInteger(at + 24))
+    if (!Number.isSafeInteger(block) || block < 0 ||
+        !Number.isSafeInteger(block + RECORD_BYTES * RECORDS_PER_BLOCK))
       throw new RangeError("Invalid font width allocation");
     view.setFloat64(0, first);
     view.setFloat64(8, last);
     view.setFloat64(16, width);
     await this.storage.write(at, bytes, signal ? { signal } : undefined);
     signal?.throwIfAborted();
-    await this.index.set(BigInt(this.count), BigInt(at));
-    signal?.throwIfAborted();
+    if (!offset) {
+      await this.index.set(BigInt(this.count / RECORDS_PER_BLOCK), BigInt(block));
+      signal?.throwIfAborted();
+      this.block = block;
+    }
     if (this.count && first <= this.lastEnd) this.ordered = false;
     this.lastEnd = last;
     this.count++;
@@ -90,12 +101,15 @@ export class StoredFontWidths {
   private async record(index: number): Promise<[number, number, number]> {
     const signal = this.options.signal;
     signal?.throwIfAborted();
-    const at = await this.index.get(BigInt(index));
+    const blockIndex = Math.floor(index / RECORDS_PER_BLOCK);
+    const block = blockIndex === Math.floor((this.count - 1) / RECORDS_PER_BLOCK)
+      ? this.block : await this.index.get(BigInt(blockIndex));
     signal?.throwIfAborted();
-    if (at === undefined) throw new Error("Missing font width record");
-    const bytes = await this.storage.read(Number(at), 24, signal ? { signal } : undefined);
+    if (block === undefined) throw new Error("Missing font width record");
+    const at = Number(block) + index % RECORDS_PER_BLOCK * RECORD_BYTES;
+    const bytes = await this.storage.read(at, RECORD_BYTES, signal ? { signal } : undefined);
     signal?.throwIfAborted();
-    if (bytes.length !== 24) throw new Error("Incomplete font width record");
+    if (bytes.length !== RECORD_BYTES) throw new Error("Incomplete font width record");
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     return [view.getFloat64(0), view.getFloat64(8), view.getFloat64(16)];
   }

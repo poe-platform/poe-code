@@ -78,7 +78,8 @@ it.each([false, true])(
   }
 );
 
-it.each(["read", "write"])("retains cancellation from a final width %s", async (mode) => {
+it.each([1, 64, 65].flatMap(count => ["read", "write"].map(mode => ({ count, mode }))))(
+  "retains cancellation from a final width $mode after $count records", async ({ mode, count }) => {
   const controller = new AbortController(),
     failure = new Error("cancelled backing"),
     data = new Uint8Array(4096);
@@ -100,9 +101,9 @@ it.each(["read", "write"])("retains cancellation from a final width %s", async (
     }
   };
   const widths = new StoredFontWidths(storage, { signal: controller.signal });
-  await widths.set(65, 600);
+  for (let i = 0; i < count; i++) await widths.set(65 + i, 600);
   armed = true;
-  await expect(mode === "read" ? widths.get(65) : widths.set(66, 600)).rejects.toBe(failure);
+  await expect(mode === "read" ? widths.get(65) : widths.set(65 + count, 600)).rejects.toBe(failure);
 });
 
 it("initializes width index nodes before reading newly reserved backend ranges", async () => {
@@ -199,4 +200,35 @@ it("checks the width owner's cancellation before exposing resident results", asy
   let failure: unknown;
   try { void widths.cached; } catch (error) { failure = error; }
   expect(failure).toBe(reason);
+});
+
+it("stores dense width declarations without one index update per record", async () => {
+  const data = new Uint8Array(1024 * 1024).fill(0xa5);
+  const written = new Uint8Array(data.length);
+  let end = 0, writes = 0, allocations = 0;
+  const widths = new StoredFontWidths({
+    allocate(length) {
+      // Interleaved owners need not allocate adjacent ranges.
+      allocations++; const at = end; end += length + 17; return at;
+    },
+    async read(at, length) {
+      expect(written.subarray(at, at + length).every(value => value === 1)).toBe(true);
+      return data.subarray(at, at + length);
+    },
+    async write(at, bytes) {
+      expect(bytes.length).toBeLessThanOrEqual(4096);
+      writes++; data.set(bytes, at); written.fill(1, at, at + bytes.length);
+    }
+  });
+  for (let i = 0; i < 1024; i++) await widths.set(i * 3, i + 100, i * 3 + 1);
+  expect(writes).toBeLessThan(1100);
+  expect(allocations).toBeLessThan(32);
+  for (const i of [0, 1, 62, 63, 64, 65, 127, 128, 511, 1023]) {
+    expect(await widths.get(i * 3)).toBe(i + 100);
+    expect(await widths.get(i * 3 + 1)).toBe(i + 100);
+    expect(await widths.get(i * 3 + 2)).toBeUndefined();
+  }
+  await widths.set(0, 700, 4000);
+  expect(await widths.get(2)).toBe(700);
+  expect(await widths.get(3069)).toBe(700);
 });

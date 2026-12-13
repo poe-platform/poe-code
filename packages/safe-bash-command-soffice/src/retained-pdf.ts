@@ -24,7 +24,7 @@ import { docxPageBorderLines } from "./docx-page-borders.js";
 import { docxTableBorderLines } from "./docx-table-borders.js";
 import { nextDocxTab, docxTabLeader } from "./docx-tab-stops.js";
 import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
-import { docxRunWidth, docxCharacterSpacing } from "./docx-run-size.js";
+import { docxPortionTracking, docxTextTracking, docxRunWidth, docxCharacterSpacing } from "./docx-run-size.js";
 import { patternUnderlineRanges, wordUnderlineRanges } from "./docx-underline.js";
 import { docxBidiParagraph } from "./docx-bidi.js";
 import { docxColumnTextWidth } from "./docx-columns.js";
@@ -137,7 +137,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const rotation = style.rotation ? docxRotationMetrics(docxRotationAdvance(run.text, style), style) : undefined;
         if (rotation) await pdf.append(`q\n0 1 -1 0 ${left + run.x + rotation.fontAscent + baseline} ${baseline - rotation.descent - left - run.x} cm\n`);
         const spacing = docxCharacterSpacing(style.characterSpacing, size);
-        const trackingWidth = spacing * Math.max(0, [...run.text].length - (spacing < 0 ? 1 : 0));
+        const trackingWidth = docxTextTracking(run.text, spacing);
         if (style.highlight) {
           const {ascent, descent: portionDescent} = style.position === undefined
             ? docxHighlightMetrics(style.escapementSize ?? size, !!style.bold, !!style.italic, style.fontFamily)
@@ -160,28 +160,34 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
         await pdf.append("q\nBT\n");
         if (style.emboss || style.imprint) {
-          let x = left + run.x;
+          let x = left + run.x, previous = "";
           for (const character of run.text) {
+            if (previous) x += docxPortionTracking(previous, character, spacing) - spacing;
             signal.throwIfAborted();
             await pdf.emboss(docxEmbossPaths(character, x, baseline, size, !!style.bold, !!style.italic, style.fontFamily, scale, undefined, style.imprint ? -0.3 : 0.3), rgb);
             x += docxRunWidth(character, size, !!style.bold, !!style.italic, style.fontFamily) * scale + spacing;
+            previous = character;
           }
         }
         await pdf.append(`${style.outline && !style.emboss && !style.imprint ? `2 Tr\n0.25 w\n${rgb} RG\n1 1 1` : (style.emboss || style.imprint) && rgb === "0 0 0" ? "1 1 1" : rgb} rg\n${scale} 0 0 1 ${left + run.x} ${baseline} Tm\n`);
         // PDF character spacing uses text space; keep authored tracking in page points.
         if (spacing) await pdf.append(`${spacing / scale} Tc\n`);
-        let advance = 0;
-        for (const value of style.layoutSize === undefined && !rotation ? [run.text] : run.text) {
+        let advance = 0, previous = "";
+        for (const value of style.layoutSize === undefined && !rotation && !(spacing < 0 && run.text.includes("\u00a0")) ? [run.text] : run.text) {
+          const correction = previous ? docxPortionTracking(previous, value[0]!, spacing) - spacing : 0;
+          if (correction) await pdf.append(`[${formatPdfNumber(-correction * 1000 / size / scale)}] TJ\n`);
           const painted = await pdf.text(value, !!style.bold, size, style.italic, style.fontFamily);
           const width = rotation ? docxRotationAdvance(value, {...style, horizontalScale: 100, characterSpacing: 0}) : style.layoutSize === undefined ? painted : docxRunWidth(value, style.layoutSize, !!style.bold, !!style.italic, style.fontFamily);
           if (rotation || style.layoutSize !== undefined) await pdf.append(`[${formatPdfNumber((painted - width) * 1000 / size)}] TJ\n`);
           advance += width * scale;
+          previous = value.slice(-1);
         }
         advance += trackingWidth;
         await pdf.append("ET\n");
         if (style.emphasis) {
-          let x = left + run.x;
+          let x = left + run.x, previous = "";
           for (const character of run.text) {
+            if (previous) x += docxPortionTracking(previous, character, spacing) - spacing;
             signal.throwIfAborted();
             const segments = docxEmphasisPath(character, style.emphasis, x, baseline, size, !!style.bold, !!style.italic, style.fontFamily, scale);
             if (segments.length) {
@@ -195,10 +201,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await pdf.append(`${rgb} rg\n${path}f*\n`);
             }
             x += docxRunWidth(character, size, !!style.bold, !!style.italic, style.fontFamily) * scale + spacing;
+            previous = character;
           }
         }
         if (style.shadow) {
-          await pdf.append(serializeContentAst(docxUnderlineShadow(style, left + run.x, left + run.x + (("tabWidth" in run ? run.tabWidth : undefined) ?? advance + Math.min(0, spacing)), baseline, size)));
+          await pdf.append(serializeContentAst(docxUnderlineShadow(style, left + run.x, left + run.x + (("tabWidth" in run ? run.tabWidth : undefined) ?? advance + (run.text.includes("\u00a0") ? 0 : Math.min(0, spacing))), baseline, size)));
           await pdf.append("\n");
         }
         const underlinePaint = style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : rgb;
@@ -209,7 +216,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         } else if (style.underline) {
           const single = style.underline === 2 ? undefined : docxSingleUnderline(size, !!style.bold, !!style.italic, style.fontFamily);
           const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!style.bold, !!style.italic, style.fontFamily);
-          const ranges = style.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, style.layoutSize ?? size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning) * scale + value.length * spacing) : [[0, ("tabWidth" in run ? run.tabWidth : undefined) ?? advance + Math.min(0, spacing)]];
+          const ranges = style.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, style.layoutSize ?? size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning) * scale + value.length * spacing) : [[0, ("tabWidth" in run ? run.tabWidth : undefined) ?? advance + (run.text.includes("\u00a0") ? 0 : Math.min(0, spacing))]];
           for (const [start, end] of ranges) for (const offset of metrics.offsets) {
             if ((style.emboss || style.imprint) && (style.underline === 1 || style.underline === true)) {
               await pdf.append(serializeContentAst([docxReliefUnderline(left + run.x + start!, left + run.x + end!, baseline + offset, metrics.width, style.color, style.underlineColor, style.imprint ? -0.3 : 0.3)]));
@@ -1150,12 +1157,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         // Spacing belongs between glyphs. A line's final positive tracking must
         // not force the last word to wrap; the next gap owns that advance.
         const trackingAdvance = previousCharacter && !bidi ? Math.max(0, measureSpacing(previousStyle?.characterSpacing, previousFitSize))
-          + (tracking < 0 && previousStyle?.characterSpacing === active?.characterSpacing ? tracking : 0) : 0;
+          + (tracking < 0 && previousStyle?.characterSpacing === active?.characterSpacing ? docxPortionTracking(previousCharacter, character, tracking) : 0) : 0;
         const markerAdvance = active && position + bytes === active.start + active.length ? active.markerAdvance ?? 0 : 0;
         const kernUnits = markerAdvance * unitScale + (bodyFit ? (kern + trackingAdvance) * unitScale : Math.round((kern + trackingAdvance) * unitScale));
         const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
         const trackingAdjustment = bodyFit && alignment && previousCharacter && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
-          + (paintTracking < 0 && previousStyle?.characterSpacing === active?.characterSpacing ? paintTracking : 0) - trackingAdvance) * unitScale : 0;
+          + (paintTracking < 0 && previousStyle?.characterSpacing === active?.characterSpacing ? docxPortionTracking(previousCharacter, character, paintTracking) : 0) - trackingAdvance) * unitScale : 0;
         const glyphAdjustment = bodyFit && alignment && !bidi && !active?.verticalAlign && !active?.image && !active?.math ? (docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
           - measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
         previousStyle = active;
@@ -1674,16 +1681,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (patternUnderline) patternUnderline.right = right;
         else patternUnderline = {active, left, right, rise, paint};
       };
-      const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false, underlineLeft = runLeft) => {
+      const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false, underlineLeft = runLeft, hardBlank = false) => {
         const runSize = active.size ?? size;
         const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
         if ((typeof active.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) && space) {
-          const tracking = Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize));
+          const tracking = hardBlank ? 0 : Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize));
           await addPatternUnderline(active, runLeft, runRight + tracking, rise, paint);
         }
         if (active.shadow && active.underline === 1) {
           await pdf.append("ET\n");
-          await pdf.append(serializeContentAst(docxUnderlineShadow(active, underlineLeft, runRight + Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize)), y + rise, paintSize, heading ? "1A2647" : "000000")));
+          await pdf.append(serializeContentAst(docxUnderlineShadow(active, underlineLeft, runRight + (hardBlank ? 0 : Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize))), y + rise, paintSize, heading ? "1A2647" : "000000")));
           await pdf.append(`\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
         }
         const doubleStrike = active.strike === "double" ? docxDoubleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
@@ -1695,7 +1702,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const linePaint = offset < 0 && active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
           const thickness = offset < 0 && underline ? underline.width : offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : paintSize * 0.05;
           // Keep strike-through and layout widths independent of the underline kern.
-          const lineRight = runRight + (offset < 0 ? Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize)) : 0);
+          const lineRight = runRight + (offset < 0 && !hardBlank ? Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize)) : 0);
           const lineLeft = offset < 0 ? underlineLeft : runLeft;
           await pdf.append("ET\nq\n");
           if (offset < 0 && (active.emboss || active.imprint) && active.underline === 1) {
@@ -1820,7 +1827,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const runSize = active?.math ? docxMathSize : active?.size ?? size;
             const scale = (active?.horizontalScale ?? 100) / 100;
             if (scale !== 1) await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
-            let runLeft = x;
+            let runLeft = x, hardBlank = false;
             if (pdf.tags && hasInlineImages && (range.space || !active?.image)) {
               const tag = await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0));
               if (tag) await pdf.append(`ET\n${tag}BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n${scale} 0 0 1 ${x} ${y} Tm\n`);
@@ -1958,6 +1965,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               let firstCharacter = true;
               const draw = async (value: string) => {
                 if (!value) return;
+                hardBlank ||= value.includes("\u00a0");
                 for (const part of active?.smallCaps ? docxSmallCaps(value, paintSize, active.turkishCase) : [{text: value, size: paintSize}]) {
                   signal.throwIfAborted();
                   let patternLeft = x, firstWaveCharacter = true;
@@ -1972,7 +1980,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       if (enabled) width += runKerning(previous, character, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * previousSize * (previousStyle?.horizontalScale ?? 100) / 100;
                       // Match the painted advance: contraction precedes a continued glyph;
                       // expansion follows every glyph, including the run's final one.
-                      width += Math.max(0, tracking) + (tracking < 0 && previous && previousStyle?.characterSpacing === active.characterSpacing ? tracking : 0);
+                      width += Math.max(0, tracking) + (tracking < 0 && previous && previousStyle?.characterSpacing === active.characterSpacing ? docxPortionTracking(previous, character, tracking) : 0);
                       previous = character; enabled = !!active.autoKerning; previousStyle = active; previousSize = part.size;
                     }
                     // A line-ending portion excludes the advance to a following glyph.
@@ -1985,7 +1993,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     for (const character of part.text) {
                       const previousStyle = firstCharacter ? previousPaintedStyle : active;
                       const kern = (kernEnabled ? runKerning(paintedCharacter, character, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * paintedSize * (previousStyle?.horizontalScale ?? 100) / 100 : 0)
-                        + (tracking < 0 && paintedCharacter && previousStyle?.characterSpacing === active.characterSpacing ? tracking : 0);
+                        + (tracking < 0 && paintedCharacter && previousStyle?.characterSpacing === active.characterSpacing ? docxPortionTracking(paintedCharacter, character, tracking) : 0);
                       kernEnabled = !!active.autoKerning;
                       if (firstCharacter && active.underline === 3) runLeft += kern;
                       if (firstWaveCharacter) {
@@ -2069,7 +2077,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // strike-through retains the original uncontracted origin.
               const underlineLeft = runLeft + (previousPaintedStyle === active && (active.underline === 1 && !active.outline || active.underline === 2)
                 ? Math.min(0, docxCharacterSpacing(active.characterSpacing, script.size)) : 0);
-              await decorate(active, runLeft, x, active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft);
+              await decorate(active, runLeft, x, active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft, hardBlank);
             }
             if (active?.markerAdvance && end === active.start + active.length) {
               x += active.markerAdvance;
@@ -2267,7 +2275,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const portionBaseline = baseline - (run.position || run.escapementSize !== undefined ? run.baselineRise ?? 0 : 0);
               const spacing = docxCharacterSpacing(run.characterSpacing, size);
               const width = docxRunWidth(run.text, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale
-                + spacing * Math.max(0, [...run.text].length - (spacing < 0 ? 1 : 0));
+                + docxTextTracking(run.text, spacing);
               const highlight = run.highlight;
               const color = typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0";
               await pdf.append(`q\n${color} rg\n${finalLayout.left + run.x} ${portionBaseline - descent} ${width} ${ascent + descent} re f\nQ\n`);
@@ -2284,7 +2292,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               let x = finalLayout.left + run.x, previous = "";
               for (const character of run.text) {
                 if (previous) x += (run.autoKerning ? runKerning(previous, character, !!run.bold, !!run.italic, run.fontFamily) * (run.layoutSize ?? size) * scale : 0)
-                  + docxCharacterSpacing(run.characterSpacing, size);
+                  + docxPortionTracking(previous, character, docxCharacterSpacing(run.characterSpacing, size));
                 await pdf.emboss(docxEmbossPaths(character, x, baseline, size, !!run.bold, !!run.italic, run.fontFamily, scale, undefined, run.imprint ? -0.3 : 0.3), rgb);
                 x += docxRunWidth(character, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily) * scale;
                 previous = character;
@@ -2295,7 +2303,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             let advance = 0, previous = "", segment = "";
             for (const char of run.text) {
               const kern = (run.autoKerning ? runKerning(previous, char, !!run.bold, !!run.italic, run.fontFamily) * (run.layoutSize ?? size) / size : 0)
-                + (previous ? docxCharacterSpacing(run.characterSpacing, size) / size / scale
+                + (previous ? docxPortionTracking(previous, char, docxCharacterSpacing(run.characterSpacing, size)) / size / scale
                   + docxRunWidth(previous, (run.layoutSize ?? size) - size, !!run.bold, !!run.italic, run.fontFamily) / size : 0);
               if (kern) {
                 if (segment) advance += await pdf.text(segment, !!run.bold, size, run.italic, run.fontFamily);
@@ -2315,7 +2323,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               for (const character of run.text) {
                 signal.throwIfAborted();
                 if (previous) x += (run.autoKerning ? runKerning(previous, character, !!run.bold, !!run.italic, run.fontFamily) * (run.layoutSize ?? size) * scale : 0)
-                  + docxCharacterSpacing(run.characterSpacing, size);
+                  + docxPortionTracking(previous, character, docxCharacterSpacing(run.characterSpacing, size));
                 const segments = docxEmphasisPath(character, run.emphasis, x, baseline, size, !!run.bold, !!run.italic, run.fontFamily, scale);
                 if (segments.length) {
                   let path = "";

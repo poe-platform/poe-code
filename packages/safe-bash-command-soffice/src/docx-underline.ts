@@ -1,3 +1,4 @@
+import { docxPortionTracking } from "./docx-run-size.js";
 import { cosArray, cosNumber, type PdfPage, type PdfRgbColor, type PdfPathSegment, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
 import { docxSingleUnderline, docxWaveUnderline } from "./docx-font-height.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
@@ -57,9 +58,9 @@ export function* patternUnderlineRanges(text: string, measure: (text: string) =>
   let left = 0, x = 0, previous = "", previousWidth = 0;
   for (const character of text) {
     const width = measure(character);
-    if (previous) x += measure(previous + character) - previousWidth - width;
+    if (previous) x += measure(previous + character) - previousWidth - width + Math.min(0, docxPortionTracking(previous, character, spacing));
     if (character === "\u00a0" && x > left) { yield [left, x]; left = x; }
-    x += width + spacing;
+    x += width + Math.max(0, spacing);
     if (character === "\u00a0") { yield [left, x]; left = x; }
     previous = character; previousWidth = width;
   }

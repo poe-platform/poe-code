@@ -19,7 +19,7 @@ import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { docxImageDimension } from "./docx-image-size.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { DocxStoryTable } from "./docx-story-table.js";
-import { docxCharacterSpacing, docxRunPosition, docxRunSize, docxRunWidth } from "./docx-run-size.js";
+import { docxPortionTracking, docxTextTracking, docxCharacterSpacing, docxRunPosition, docxRunSize, docxRunWidth } from "./docx-run-size.js";
 import { docxRunColor } from "./docx-color.js";
 import { docxEmphasisMetrics, docxFontDescent, docxFontHeight, docxParagraphAscent, docxPosition, docxScript } from "./docx-font-height.js";
 import { docxTabLeader, nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
@@ -214,7 +214,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
         if (char === ".") decimal ??= advance;
         const tracking = docxCharacterSpacing(style.characterSpacing, style.size ?? 11);
         advance += measure(char, style.layoutSize ?? style.size ?? 11, !!style.bold, !!style.italic, style.fontFamily) * (style.horizontalScale ?? 100) / 100
-          + (tracking >= 0 || previous && previousStyle?.characterSpacing === style.characterSpacing ? tracking : 0)
+          + (tracking >= 0 || previous && previousStyle?.characterSpacing === style.characterSpacing ? docxPortionTracking(previous, char, tracking) : 0)
           + (char === " " ? style.spaceExpansion ?? 0 : 0);
         previous = char; previousStyle = style;
       }
@@ -404,7 +404,7 @@ export class DocxStoryLines<Image = never> {
   private measureText(text: string, style: DocxStoryStyle): number {
     const size = style.size ?? 11, tracking = docxCharacterSpacing(style.characterSpacing, size);
     return this.measure(text, style.layoutSize ?? size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning) * (style.horizontalScale ?? 100) / 100
-      + tracking * Math.max(0, [...text].length - (tracking < 0 ? 1 : 0));
+      + docxTextTracking(text, tracking);
   }
   add(text: string, style: DocxStoryStyle = {}): void {
     if (!text) return;
@@ -469,7 +469,7 @@ export class DocxStoryLines<Image = never> {
       if (clearance && width - Math.max(0, tracking) + 2 * clearance > this.maximum - this.left - this.right)
         throw new Error("DOCX header/footer has no usable text width");
       const kern = (continuesRunKerning(previousStyle, style) ? runKerning(this.previousCharacter, char, !!previousStyle.bold, !!previousStyle.italic, previousStyle.fontFamily) * (previousStyle.layoutSize ?? previousStyle.size ?? 11) * (previousStyle.horizontalScale ?? 100) / 100 : 0)
-        + (tracking < 0 && this.previousCharacter && previousStyle.characterSpacing === style.characterSpacing ? tracking : 0);
+        + (tracking < 0 && this.previousCharacter && previousStyle.characterSpacing === style.characterSpacing ? docxPortionTracking(this.previousCharacter, char, tracking) : 0);
       if (this.width + width + kern + clearance - Math.max(0, tracking) > this.maximum - this.right && (this.line || this.runs.length || this.width > this.left)) {
         if (char === " ") {
           // A blank cannot displace a fitted word. Consume the boundary blank run,

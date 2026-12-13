@@ -54,7 +54,7 @@ async function referenceInput(story: string, style: string, spacing: number) {
 }
 
 // Recorded visible intervals from the same WASM reference as the terminal cases.
-// NBSP already has different glyph advances; preserve its existing endpoint.
+// Hard-blank portions retain their own advances and full decoration extents.
 for (const route of ["command", "file", "async", "sync"] as const)
 for (const sample of compositions)
 it(`joins tracked fragments in ${sample.story} ${sample.style} ${sample.variant} (${route})`, async () => {
@@ -175,7 +175,7 @@ it(`preserves ${family} ${size}pt layout, spaces and resets in ${story} (${route
 for (const story of ["body", "footnote", "endnote"] as const)
 for (const failure of ["input limit", "output limit", "cancellation"] as const)
 it(`keeps tracked ${story} source and sentinel output intact on ${failure}`, async t => {
-  const fs = createMemoryFuseFileSystem(), input = fixture(story, run("HH HH", '<w:u w:val="double"/><w:spacing w:val="-40"/>')), original = input.slice(), previous = Uint8Array.of(1, 2, 3);
+  const fs = createMemoryFuseFileSystem(), input = fixture(story, run("HH\u00a0HH", '<w:u w:val="double"/><w:spacing w:val="-40"/>')), original = input.slice(), previous = Uint8Array.of(1, 2, 3);
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
   const used = new Set<PagedStorage>(), closed = new Set<PagedStorage>();
   const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write, close = PagedStorage.prototype.close;

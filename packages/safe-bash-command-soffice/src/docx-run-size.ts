@@ -46,6 +46,20 @@ export function docxCharacterSpacing(twips: number | undefined, size: number): n
   return Math.trunc(points * 1000 / size) * size / 1000;
 }
 
+/** Writer formats each hard blank separately; negative kern has no portion width. */
+export function docxPortionTracking(previous: string, character: string, spacing: number): number {
+  return spacing < 0 && (!previous || previous === "\u00a0" || character === "\u00a0") ? 0 : spacing;
+}
+
+export function docxTextTracking(text: string, spacing: number): number {
+  let width = 0, previous = "";
+  for (const character of text) {
+    width += docxPortionTracking(previous, character, spacing);
+    previous = character;
+  }
+  return width;
+}
+
 /** Match the PDF writer's selected standard/Unicode font selection and advances. */
 export function docxRunWidth(character: string, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily, autoKerning = false, characterSpacing = 0): number {
   if (!character) return 0;

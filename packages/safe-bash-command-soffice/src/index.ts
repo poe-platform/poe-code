@@ -48,7 +48,7 @@ import { docxLineSpacing, docxLineAdvance } from "./docx-line-spacing.js";
 import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxRunUnderline, docxRunUnderlineColor, docxPatternUnderline, drawDocxPatternUnderline, patternUnderlineRanges, wordUnderlineRanges } from "./docx-underline.js";
 import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
-import { docxCharacterSpacing, docxRunSize, docxRunWidth, docxRunPosition } from "./docx-run-size.js";
+import { docxPortionTracking, docxTextTracking, docxCharacterSpacing, docxRunSize, docxRunWidth, docxRunPosition } from "./docx-run-size.js";
 import { docxColumnTextWidth, wrapDocxColumnText } from "./docx-columns.js";
 import { docxMathBox, docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
 import { docxRunHighlight } from "./docx-highlight.js";
@@ -1277,7 +1277,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const scale = ("horizontalScale" in run ? run.horizontalScale ?? 100 : 100) / 100;
         const spacing = docxCharacterSpacing("characterSpacing" in run ? run.characterSpacing ?? 0 : 0, size);
         const layoutSize = "layoutSize" in run ? run.layoutSize : undefined;
-        const width = (layoutSize === undefined ? font.widthOfTextAtSize(run.text, size) : docxRunWidth(run.text, layoutSize, "bold" in run && !!run.bold, "italic" in run && !!run.italic, family)) * scale + spacing * Math.max(0, [...run.text].length - (spacing < 0 ? 1 : 0));
+        const width = (layoutSize === undefined ? font.widthOfTextAtSize(run.text, size) : docxRunWidth(run.text, layoutSize, "bold" in run && !!run.bold, "italic" in run && !!run.italic, family)) * scale + docxTextTracking(run.text, spacing);
         if ("highlight" in run && run.highlight) {
           const {ascent, descent: portionDescent} = run.position === undefined
             ? docxHighlightMetrics(run.escapementSize ?? size, run.bold, run.italic, family)
@@ -1296,19 +1296,22 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         if (embossed) {
           const content = page.getContentAst(), relief = !paint || ["000000", "FFFFFF"].includes(paint.toUpperCase()) ? 0 : 192 / 255;
-          let reliefX = x;
+          let reliefX = x, previous = "";
           for (const character of run.text) {
+            if (previous) reliefX += docxPortionTracking(previous, character, spacing) - spacing;
             for (const segments of docxEmbossPaths(character, reliefX, baseline, size, "bold" in run && !!run.bold, "italic" in run && !!run.italic, family, scale, undefined, imprint ? -0.3 : 0.3)) content.push({kind: "marked-content", tag: "Artifact", children: [{kind: "graphics-group", ops: [
               {kind: "state-op", operator: "rg", operands: [relief, relief, relief].map(value => cosNumber(value))},
               {kind: "path-op", segments, paint: "f"}
             ]}]});
             reliefX += font.widthOfTextAtSize(character, size) * scale + spacing;
+            previous = character;
           }
           page.setContentAst(content);
         }
         const foreground = embossed && (!paint || paint === "000000") ? rgb(1, 1, 1) : color;
-        let advance = 0;
+        let advance = 0, previous = "";
         for (const text of rotation || layoutSize !== undefined || spacing || "emphasis" in run && run.emphasis ? [...run.text] : [run.text]) {
+          if (previous) advance += docxPortionTracking(previous, text[0]!, spacing) - spacing;
           if ("outline" in run && run.outline && !embossed) drawOutlinedText(page, text, {x: x + advance, y: baseline, size, font, color: foreground});
           else page.drawText(text, {x: x + advance, y: baseline, size, font, color: foreground});
           if (scale !== 1) {
@@ -1320,6 +1323,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           if ("emphasis" in run && run.emphasis) page.drawPath(docxEmphasisPath(text, run.emphasis, x + advance, baseline, size, "bold" in run && run.bold, "italic" in run && run.italic, family, scale), {fill: color, fillRule: "evenodd"});
           advance += (rotation ? docxRotationAdvance(text, {size, fontFamily: family, bold: "bold" in run && !!run.bold, italic: "italic" in run && !!run.italic}) : layoutSize === undefined ? font.widthOfTextAtSize(text, size) : docxRunWidth(text, layoutSize, "bold" in run && !!run.bold, "italic" in run && !!run.italic, family)) * scale + spacing;
+          previous = text.slice(-1);
         }
         if ("strike" in run && run.strike) {
           const single = run.strike === "double" ? undefined : docxSingleStrike(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
@@ -1327,7 +1331,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           for (const offset of metrics.offsets) page.drawLine({x1: x, x2: x + width, y1: baseline + offset, y2: baseline + offset, stroke: color, strokeWidth: metrics.width});
         }
         const underlinePaint = "underlineColor" in run ? run.underlineColor : undefined;
-        if ("shadow" in run && run.shadow) page.setContentAst([...page.getContentAst(), ...docxUnderlineShadow(run, x, x + (("tabWidth" in run ? run.tabWidth : undefined) ?? width + Math.min(0, spacing)), baseline, size)]);
+        if ("shadow" in run && run.shadow) page.setContentAst([...page.getContentAst(), ...docxUnderlineShadow(run, x, x + (("tabWidth" in run ? run.tabWidth : undefined) ?? width + (run.text.includes("\u00a0") ? 0 : Math.min(0, spacing))), baseline, size)]);
         const underlineStroke = underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : color;
         if ("underline" in run && (typeof run.underline === "number" && run.underline >= 4 || (run.underline === true || run.underline === 1) && run.outline)) {
           for (const [left, right] of patternUnderlineRanges(run.text, value => docxRunWidth(value, layoutSize ?? size, !!run.bold, !!run.italic, family, run.autoKerning) * scale, spacing)) {
@@ -1337,7 +1341,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         } else if ("underline" in run && run.underline) {
           const single = run.underline === 2 ? undefined : docxSingleUnderline(size, !!run.bold, !!run.italic, family);
           const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!run.bold, !!run.italic, family);
-          const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, layoutSize ?? size, !!run.bold, !!run.italic, family, run.autoKerning) * scale + value.length * spacing) : [[0, ("tabWidth" in run ? run.tabWidth : undefined) ?? width + Math.min(0, spacing)]];
+          const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, layoutSize ?? size, !!run.bold, !!run.italic, family, run.autoKerning) * scale + value.length * spacing) : [[0, ("tabWidth" in run ? run.tabWidth : undefined) ?? width + (run.text.includes("\u00a0") ? 0 : Math.min(0, spacing))]];
           for (const [left, right] of ranges) for (const offset of metrics.offsets) {
             if ((run.emboss || run.imprint) && (run.underline === 1 || run.underline === true)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x + left!, x + right!, baseline + offset, metrics.width, run.color, run.underlineColor, run.imprint ? -0.3 : 0.3)]);
             else page.drawLine({x1: x + left!, x2: x + right!, y1: baseline + offset, y2: baseline + offset, stroke: underlineStroke, strokeWidth: metrics.width});
@@ -1551,10 +1555,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const tracking = measureSpacing(active?.characterSpacing, fitSize);
           const markerAdvance = active && offset + char.length === active.end ? active.markerAdvance ?? 0 : 0;
           const trackingAdvance = bidi ? 0 : Math.max(0, measureSpacing(previousSpacing, previousFitSize))
-            + (tracking < 0 && previousSpacing === active?.characterSpacing ? tracking : 0);
+            + (tracking < 0 && previousSpacing === active?.characterSpacing ? docxPortionTracking(text[offset - 1] ?? "", char, tracking) : 0);
           const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
           const trackingAdjustment = bodyFit && alignment && !bidi ? (Math.max(0, docxCharacterSpacing(previousSpacing, previousPaintSize))
-            + (paintTracking < 0 && previousSpacing === active?.characterSpacing ? paintTracking : 0) - trackingAdvance) * unitScale : 0;
+            + (paintTracking < 0 && previousSpacing === active?.characterSpacing ? docxPortionTracking(text[offset - 1] ?? "", char, paintTracking) : 0) - trackingAdvance) * unitScale : 0;
           const glyphAdjustment = bodyFit && alignment && !bidi && !active?.verticalAlign && !active?.image && !math ? (docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
             - measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
           previousPaintSize = paintSize; previousFitSize = fitSize;
@@ -1878,6 +1882,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           };
           const words = line.split(" ");
           for (const [index, word] of words.entries()) {
+            const hardBlank = word.includes("\u00a0");
             if (tabStops && word === "\t") {
               background = undefined;
               finishLink();
@@ -1944,7 +1949,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const beforeSpace = -Math.trunc(-beforeTwips / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000;
               const afterSpace = twipSpacing || block.endnoteSeparator !== undefined ? -Math.trunc(-(spacingTwips - beforeTwips) / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000 : wordSpacing;
               const tracking = docxCharacterSpacing(active?.characterSpacing, spaceSize);
-              if (tracking < 0 && previousSpacing === active?.characterSpacing) x += tracking;
+              if (tracking < 0 && previousSpacing === active?.characterSpacing) x += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, tracking);
               previousSpacing = active?.characterSpacing;
               const rotation = active?.rotation ? rotations.get(active.start) : undefined;
               const rotationContent = rotation ? page.getContentAst().length : 0;
@@ -1977,12 +1982,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               spacingLoss += wordSpacing - beforeSpace - afterSpace;
               const underline = active?.underline === 1 && active.underlineOffset === undefined ? docxSingleUnderline(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               const underlinePaint = active?.underlineColor;
-              if (active?.shadow) page.setContentAst([...page.getContentAst(), ...docxUnderlineShadow(active, x, x + advance + Math.min(0, tracking), y + rise, spaceSize, heading ? "1A2647" : "000000")]);
-              if (typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) addPatternUnderline(active, x, x + advance + Math.min(0, tracking), spaceSize, rise, spaceColor);
+              if (active?.shadow) page.setContentAst([...page.getContentAst(), ...docxUnderlineShadow(active, x, x + advance + (hardBlank ? 0 : Math.min(0, tracking)), y + rise, spaceSize, heading ? "1A2647" : "000000")]);
+              if (typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) addPatternUnderline(active, x, x + advance + (hardBlank ? 0 : Math.min(0, tracking)), spaceSize, rise, spaceColor);
               const doubleUnderline = active?.underline === 2 ? docxDoubleUnderline(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               for (const offset of doubleUnderline?.offsets ?? (active?.underline && active.underline !== 3 && active.underline < 4 && !(active.underline === 1 && active.outline) ? [underline ? -underline.offset : spaceSize * (active.underlineOffset ?? -0.1)] : [])) {
-                if ((active?.emboss || active?.imprint) && active.underline === 1) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x, x + advance + Math.min(0, tracking), y + rise + offset, underline?.width ?? spaceSize * 0.05, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]);
-                else page.drawLine({x1: x, x2: x + advance + Math.min(0, tracking), y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : spaceColor, strokeWidth: underline?.width ?? doubleUnderline?.width ?? spaceSize * 0.05});
+                if ((active?.emboss || active?.imprint) && active.underline === 1) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x, x + advance + (hardBlank ? 0 : Math.min(0, tracking)), y + rise + offset, underline?.width ?? spaceSize * 0.05, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]);
+                else page.drawLine({x1: x, x2: x + advance + (hardBlank ? 0 : Math.min(0, tracking)), y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : spaceColor, strokeWidth: underline?.width ?? doubleUnderline?.width ?? spaceSize * 0.05});
               }
               const doubleStrike = active?.strike === "double" ? docxDoubleStrike(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               const strike = active?.fontStrike ? docxFontStrike(spaceSize, active.bold, !!active.italic, active.fontFamily) : active?.strike === true ? docxSingleStrike(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
@@ -2070,13 +2075,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
                     const tracking = docxCharacterSpacing(active.characterSpacing, segment.size);
                     let width = (!block.pagePosition && active.verticalAlign ? docxFitWidth(segment.text, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(segment.text, segment.size)) * (active.horizontalScale ?? 100) / 100
-                      + Math.max(0, tracking) + (tracking < 0 && previousSpacing === active.characterSpacing ? tracking : 0);
+                      + Math.max(0, tracking) + (tracking < 0 && previousSpacing === active.characterSpacing ? docxPortionTracking(text[offset - 1] ?? "", segment.text[0]!, tracking) : 0);
                     if (lineIndex < lines.length - 1 && index === words.length - 1 && end === limit && tracking > 0
                       && (manualBreaks.has(lineIndex) || x + width + docxRunWidth(" ", segment.size, bold, !!italic, active.fontFamily) * (active.horizontalScale ?? 100) / 100 > left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0))) width -= tracking;
                     fillBackground(x, y + portionRise - descent, width, ascent + descent, active);
                   }
                   const tracking = docxCharacterSpacing(active?.characterSpacing, segment.size);
-                  if (tracking < 0 && previousSpacing === active?.characterSpacing) x += tracking;
+                  if (tracking < 0 && previousSpacing === active?.characterSpacing) x += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, tracking);
                   previousSpacing = active?.characterSpacing;
                   const paint = active?.color;
                   if (active?.shadow && !active.emboss && !active.imprint) {
@@ -2109,7 +2114,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   const advance = (rotation ? docxRotationAdvance(segment.text, {...active, size: segment.size, horizontalScale: 100, characterSpacing: 0}) : !block.pagePosition && active?.verticalAlign ? docxFitWidth(segment.text, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(segment.text, segment.size)) * (active?.horizontalScale ?? 100) / 100 + Math.max(0, tracking);
                   const underline = (active?.underline === 1 || active?.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(segment.size, active.bold, !!active.italic, active.fontFamily) : undefined;
                   const underlinePaint = active?.underlineColor ?? paint;
-                  if (active?.shadow) page.setContentAst([...page.getContentAst(), ...docxUnderlineShadow(active, x, x + advance + Math.min(0, tracking), y + rise, segment.size, heading ? "1A2647" : "000000")]);
+                  if (active?.shadow) page.setContentAst([...page.getContentAst(), ...docxUnderlineShadow(active, x, x + advance + (hardBlank ? 0 : Math.min(0, tracking)), y + rise, segment.size, heading ? "1A2647" : "000000")]);
                   if (typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) {
                     const stroke = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
                     for (const [left, right] of patternUnderlineRanges(segment.text, value => (!block.pagePosition && active.verticalAlign ? docxFitWidth(value, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(value, segment.size)) * (active.horizontalScale ?? 100) / 100, tracking)) {
@@ -2119,7 +2124,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     if (segment.text.endsWith("\u00a0")) finishPatternUnderline();
                   }
                   const doubleUnderline = active?.underline === 2 ? docxDoubleUnderline(segment.size, bold, italic, active.fontFamily) : undefined;
-                  for (const offset of doubleUnderline?.offsets ?? (active?.underline && active.underline < 4 && !(active.underline === 1 && active.outline) ? [underline ? -underline.offset : segment.size * (active.underlineOffset ?? -0.1)] : [])) for (const [left, right] of active?.underline === 3 ? wordUnderlineRanges(segment.text, value => (!block.pagePosition && active.verticalAlign ? docxFitWidth(value, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(value, segment.size)) * (active.horizontalScale ?? 100) / 100) : [[0, advance + Math.min(0, tracking)]]) {
+                  for (const offset of doubleUnderline?.offsets ?? (active?.underline && active.underline < 4 && !(active.underline === 1 && active.outline) ? [underline ? -underline.offset : segment.size * (active.underlineOffset ?? -0.1)] : [])) for (const [left, right] of active?.underline === 3 ? wordUnderlineRanges(segment.text, value => (!block.pagePosition && active.verticalAlign ? docxFitWidth(value, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(value, segment.size)) * (active.horizontalScale ?? 100) / 100) : [[0, advance + (hardBlank ? 0 : Math.min(0, tracking))]]) {
                     if ((active?.emboss || active?.imprint) && active.underline === 1) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x + left!, x + right!, y + rise + offset, underline?.width ?? segment.size * 0.05, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]);
                     else page.drawLine({x1: x + left!, x2: x + right!, y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(Number.parseInt(underlinePaint.slice(0, 2), 16) / 255, Number.parseInt(underlinePaint.slice(2, 4), 16) / 255, Number.parseInt(underlinePaint.slice(4, 6), 16) / 255) : color, strokeWidth: underline?.width ?? doubleUnderline?.width ?? segment.size * 0.05});
                   }
@@ -2703,13 +2708,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           continue;
         }
         for (const border of docxStoryBorderLines(line, finalLayout.left, baseline)) {
-          if (border.style !== "dashed" && border.style !== "dotted") { page.drawLine(border); continue; }
           const content = page.getContentAst();
           content.push({kind: "graphics-group", ops: [
             {kind: "state-op", operator: "RG", operands: [border.stroke.r, border.stroke.g, border.stroke.b].map(value => cosNumber(value))},
             {kind: "state-op", operator: "w", operands: [cosNumber(border.strokeWidth)]},
             {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
-            {kind: "state-op", operator: "d", operands: [{kind: "array", items: (border.style === "dotted" ? [0.5, 1] : [8, 2.5]).map(value => cosNumber(value))}, cosNumber(0)]},
+            {kind: "state-op", operator: "d", operands: [{kind: "array", items: (border.style === "dashed" ? [8, 2.5] : border.style === "dotted" ? [0.5, 1] : []).map(value => cosNumber(value))}, cosNumber(0)]},
             {kind: "path-op", paint: "S", segments: [{kind: "move", x: border.x1, y: border.y1}, {kind: "line", x: border.x2, y: border.y2}]}
           ]});
           page.setContentAst(content);
@@ -2728,7 +2732,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const portionBaseline = baseline - (run.position || run.escapementSize !== undefined ? run.baselineRise ?? 0 : 0);
               const spacing = docxCharacterSpacing(run.characterSpacing, size);
               const width = docxRunWidth(run.text, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning) * scale
-                + spacing * Math.max(0, [...run.text].length - (spacing < 0 ? 1 : 0));
+                + docxTextTracking(run.text, spacing);
               page.drawRect({x, y: portionBaseline - descent, width, height: ascent + descent,
                 fill: typeof run.highlight === "string" ? rgb(parseInt(run.highlight.slice(0, 2), 16) / 255, parseInt(run.highlight.slice(2, 4), 16) / 255, parseInt(run.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
             }
@@ -2742,7 +2746,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               let reliefX = x, previous = "";
               for (const character of run.text) {
                 if (previous) reliefX += (run.autoKerning ? runKerning(previous, character, !!run.bold, !!run.italic, run.fontFamily) * (run.layoutSize ?? size) * scale : 0)
-                  + docxCharacterSpacing(run.characterSpacing, size);
+                  + docxPortionTracking(previous, character, docxCharacterSpacing(run.characterSpacing, size));
                 for (const segments of docxEmbossPaths(character, reliefX, baseline, size, !!run.bold, !!run.italic, run.fontFamily, scale, undefined, run.imprint ? -0.3 : 0.3)) content.push({kind: "marked-content", tag: "Artifact", children: [{kind: "graphics-group", ops: [
                   {kind: "state-op", operator: "rg", operands: [relief, relief, relief].map(value => cosNumber(value))},
                   {kind: "path-op", segments, paint: "f"}
@@ -2757,7 +2761,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             let advance = 0, previous = "", segment = "";
             for (const char of run.text) {
               const kern = (run.autoKerning ? runKerning(previous, char, !!run.bold, !!run.italic, run.fontFamily) * (run.layoutSize ?? size) : 0)
-                + (previous ? docxCharacterSpacing(run.characterSpacing, size) / scale
+                + (previous ? docxPortionTracking(previous, char, docxCharacterSpacing(run.characterSpacing, size)) / scale
                   + font.widthOfTextAtSize(previous, (run.layoutSize ?? size) - size) : 0);
               if (kern) {
                 if (segment) {
@@ -2789,7 +2793,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               let markX = x, previous = "";
               for (const character of run.text) {
                 if (previous) markX += (run.autoKerning ? runKerning(previous, character, !!run.bold, !!run.italic, run.fontFamily) * (run.layoutSize ?? size) * scale : 0)
-                  + docxCharacterSpacing(run.characterSpacing, size);
+                  + docxPortionTracking(previous, character, docxCharacterSpacing(run.characterSpacing, size));
                 const segments = docxEmphasisPath(character, run.emphasis, markX, baseline, size, !!run.bold, !!run.italic, run.fontFamily, scale);
                 if (segments.length) page.drawPath(segments, {fill: paint, fillRule: "evenodd"});
                 markX += font.widthOfTextAtSize(character, run.layoutSize ?? size) * scale;

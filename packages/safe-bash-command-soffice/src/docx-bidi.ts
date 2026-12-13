@@ -281,7 +281,8 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
         if (!glyph.advance) continue;
         const next = glyphs[i + 1];
         const gap = next
-          ? tracking < 0 && selected[glyph.index]!.complexScript !== selected[next.index]!.complexScript ? 0 : tracking
+          ? tracking < 0 && (selected[glyph.index]!.complexScript !== selected[next.index]!.complexScript
+            || glyph.unicode === "\u00a0" || next.unicode === "\u00a0") ? 0 : tracking
           : level % 2 ? 0 : stop < end && embedding.levels[stop] === level - 1 ? -Math.min(0, tracking) : Math.max(0, tracking);
         glyph.advance += gap + inset;
         inset = 0;

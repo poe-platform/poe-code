@@ -2,7 +2,7 @@ import { cosDict, cosNumber, createStandard14FontDict, PdfDocument, resolvePageF
 import { docxEmbeddedFont, docxPdfFont } from "./docx-pdf-font.js";
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import { runKerning } from "./pptx-kerning.js";
-import { docxRunWidth } from "./docx-run-size.js";
+import { docxPortionTracking, docxRunWidth } from "./docx-run-size.js";
 import { docxSingleUnderline, docxShadowOffset } from "./docx-font-height.js";
 
 // Only the fixed standard faces enter this cache, never document glyphs.
@@ -41,7 +41,7 @@ export function docxUnderlineShadow(style: {underline?: boolean | number | undef
 export function* docxTextShadow(text: string, x: number, y: number, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily, color?: string, scale = 1, characterSpacing = 0, autoKerning = false, layoutSize = size): Generator<PdfContentNode> {
   let previous = "";
   for (const character of text) {
-    if (previous) x += characterSpacing + (autoKerning ? runKerning(previous, character, bold, italic, family) * layoutSize * scale : 0);
+    if (previous) x += docxPortionTracking(previous, character, characterSpacing) + (autoKerning ? runKerning(previous, character, bold, italic, family) * layoutSize * scale : 0);
     let font = docxPdfFont(character, bold, italic, family);
     if (font === "standard" && family === "Courier") font = docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family);
     let segments: PdfPathSegment[];

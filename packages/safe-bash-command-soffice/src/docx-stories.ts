@@ -27,7 +27,7 @@ export interface DocxStoryLine<Image> {
   spaceAfter?: number;
   /** Baseline below the line top; height also includes descent and spacing. */
   ascent?: number;
-  runs: ({text: string; x: number; tabWidth?: number; breakSpace?: number} & DocxStoryStyle | {image: Image; x: number; width: number; height: number})[];
+  runs: ({text: string; x: number; tabWidth?: number; breakSpace?: number; borderSpace?: number} & DocxStoryStyle | {image: Image; x: number; width: number; height: number})[];
 }
 
 export interface DocxStories<Image = Uint8Array> {
@@ -542,6 +542,12 @@ export class DocxStoryLines<Image = never> {
     }
     const offset = (this.maximum - this.right - this.width) * (this.alignment === "center" ? 0.5 : this.alignment === "right" ? 1 : 0);
     for (const run of this.runs) run.x += offset;
+    // A removed wrap separator still paints inside its border when the full
+    // portion, including right padding, fits. Underlines retain their own span.
+    const last = this.runs.at(-1);
+    if (last && "text" in last && last.border && last.breakSpace
+      && last.x + this.measureText(last.text, last) + last.breakSpace + last.border.width + last.border.space <= this.maximum - this.right)
+      last.borderSpace = last.breakSpace;
     let ascent: number | undefined;
     if (this.fontMetrics || this.runs.some(run => "text" in run && (run.border || run.emphasis || run.position !== undefined))) {
       // Adjacent baselines span this line's descent and the next line's ascent.

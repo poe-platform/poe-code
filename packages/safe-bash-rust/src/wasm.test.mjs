@@ -12174,8 +12174,6 @@ test("pdftk output flags edit the form owner and catalog without replacing the d
 
 test("pdftk separates output options from operands and requires explicit binary stdout", async () => {
   const { PdfDocument } = await import("@poe-code/pdf-ast");
-  const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-  const { pdftkCommands } = await import("@poe-platform/safe-bash/commands/pdftk");
   const doc = PdfDocument.create();
   doc.addPage().drawText("first", { x: 20, y: 30 });
   doc.addPage();
@@ -12184,62 +12182,68 @@ test("pdftk separates output options from operands and requires explicit binary 
     "/Secret": doc.save({ encrypt: { userPassword: "Key", ownerPassword: "owner" } }),
     "/Note": new TextEncoder().encode("InfoBegin\nInfoKey: Title\nInfoValue: sample\n"),
   };
-  const fs = createMemoryFuseFileSystem(), env = { TMPDIR: "/scratch" };
-  const js = new Shell({ cwd: "/", fs, env }).use(agentCommands()).use(pdftkCommands({ replace: true }));
-  const rust = new RustWasmBash({ cwd: "/", env });
+  const rust = new RustWasmBash({ cwd: "/", env: { TMPDIR: "/scratch" }, forceNative: true, files });
   try {
-    for (const f of [fs, rust.fs]) {
-      await mkdirFusePath(f, "/scratch");
-      for (const [path, bytes] of Object.entries(files)) await writeFuseFile(f, path, bytes);
-    }
-    for (const [cmd, target] of [
-      ["pdftk In output -", null],
-      ["pdftk In CaT output -", null],
-      ["pdftk A=In SHUFFLE A2 A1 OUTPUT old OUTPUT Result", "Result"],
-      ["pdftk Secret InPuT_Pw Key ROTATE 2east output -", null],
-      ["pdftk In UPDATE_INFO output - < Note", null],
-      ["pdftk In attach_files Note TO_PAGE 1 output Result", "Result"],
+    await mkdirFusePath(rust.fs, "/scratch");
+    for (const [cmd, target, order, rotations] of [
+      ["pdftk In output -", null, [0,1], [0,0]],
+      ["pdftk In CaT output -", null, [0,1], [0,0]],
+      ["pdftk A=In SHUFFLE A2 A1 OUTPUT old OUTPUT Result", "Result", [1,0], [0,0]],
+      ["pdftk Secret InPuT_Pw Key ROTATE 2east output -", null, [0,1], [0,90]],
+      ["pdftk In UPDATE_INFO output - < Note", null, [0,1], [0,0]],
+      ["pdftk In attach_files Note TO_PAGE 1 output Result", "Result", [0,1], [0,0]],
       ["pdftk In Dump_Data OUTPUT old OUTPUT Report", "Report"],
     ]) {
-      const expected = await js.exec(cmd), result = await rust.exec(cmd);
-      assert.equal(expected.exitCode, 0, expected.stderr);
-      assert.deepEqual([result.exitCode, result.stderr], [0, expected.stderr], cmd);
-      const actualBytes = target ? await readFuseFile(rust.fs, "/" + target) : result.stdoutBytes;
-      const expectedBytes = target ? await readFuseFile(fs, "/" + target) : expected.stdoutBytes;
-      assert.ok(expectedBytes.length > 0, cmd);
-      if (target === "Report") assert.deepEqual(actualBytes, expectedBytes, cmd);
-      else {
-        await assertPdftkDocumentEqual(actualBytes, expectedBytes, cmd);
-        assert.equal(PdfDocument.load(actualBytes).getPageCount(), 2, cmd);
+      const result = await rust.exec(cmd);
+      assert.deepEqual([result.exitCode,result.stderr],[0,""],cmd);
+      const bytes = target ? await readFuseFile(rust.fs,"/"+target) : result.stdoutBytes;
+      if(target)assert.equal(result.stdout,"",cmd);
+      if(target==="Report") {
+        const report=Buffer.from(bytes).toString();
+        assert.ok(report.includes("NumberOfPages: 2\n"));
+        assert.ok(report.includes("InfoKey: Producer\nInfoValue: @poe-code/pdf-ast\n"));
+        for(const page of [1,2])assert.ok(report.includes(`PageMediaNumber: ${page}\nPageMediaRotation: 0\n`));
+        assert.deepEqual(report.split("\n").filter(line=>line.startsWith("PageMediaDimensions:")).map(line=>line.slice("PageMediaDimensions:".length).trim().split(" ").map(Number)),[[612,792],[612,792]]);
+      } else {
+        const output=PdfDocument.load(bytes),graph=await qpdfDocumentGraph(bytes);
+        assert.equal(output.getPageCount(),2,cmd);
+        for(const [i,index] of order.entries()) {
+          const page=output.getPage(i),original=doc.getPage(index);
+          assert.deepEqual(page.getMediaBox(),original.getMediaBox(),cmd);
+          assert.equal(page.getRotation(),rotations[i],cmd);
+          assert.deepEqual(page.getRawContentStream(),original.getRawContentStream(),cmd);
+        }
+        assert.equal(output.getMetadata().title,cmd.includes("UPDATE_INFO")?"sample":undefined,cmd);
+        if(cmd.includes("attach_files")) {
+          const annotation=graph.root.Pages.Kids[0].Annots[0];
+          assert.equal(annotation.Subtype,"/FileAttachment");
+          assert.equal(annotation.FS.UF??annotation.FS.F,"Note");
+          assert.deepEqual(Buffer.from(annotation.FS.EF.F.data,"base64"),Buffer.from(files["/Note"]));
+          assert.equal(graph.root.Pages.Kids[1].Annots,undefined);
+        }
       }
-      if (target) assert.deepEqual([result.stdout, expected.stdout], ["", ""], cmd);
-      for (const f of [fs, rust.fs]) {
-        for (const [path, bytes] of Object.entries(files)) assert.deepEqual(await readFuseFile(f, path), bytes, cmd);
-        assert.deepEqual(await readFuseDirectory(f, "/scratch"), [], cmd);
-        await assert.rejects(statFusePath(f, "/old"), { code: "ENOENT" });
-      }
+      for(const [path,original] of Object.entries(files))assert.deepEqual(await readFuseFile(rust.fs,path),original,cmd);
+      assert.deepEqual(await readFuseDirectory(rust.fs,"/scratch"),[],cmd);
+      await assert.rejects(statFusePath(rust.fs,"/old"),{code:"ENOENT"});
     }
-    for (const [cmd, unexpected] of [
-      ["pdftk A=In SHUFFLE OUTPUT old A2 OUTPUT Result A1", "A2"],
-      ["pdftk In attach_files output Result Note TO_PAGE 1", "Note"],
-      ["pdftk In output Result flaten", "flaten"],
-      ["pdftk In"], ["pdftk In cat"], ["pdftk In output"],
-      ["pdftk In rotate 2east"], ["pdftk In output In"],
+    for(const [cmd,error] of [
+      ["pdftk A=In SHUFFLE OUTPUT old A2 OUTPUT Result A1","Error: Unexpected data in output section: A2\n"],
+      ["pdftk In attach_files output Result Note TO_PAGE 1","Error: Unexpected data in output section: Note\n"],
+      ["pdftk In output Result flaten","Error: Unexpected data in output section: flaten\n"],
+      ["pdftk In","Error: Missing output filename.\n"], ["pdftk In cat","Error: Missing output filename.\n"],
+      ["pdftk In output","Error: Missing output filename.\n"], ["pdftk In rotate 2east","Error: Missing output filename.\n"],
+      ["pdftk In output In","Error: The given output filename: In\n   matches an input filename.  Exiting.\nErrors encountered.  No output created.\nDone.  Input errors, so no output created.\n"],
     ]) {
-      for (const f of [fs, rust.fs]) await writeFuseFile(f, "/Result", Buffer.from("KEEP"));
-      const expected = await js.exec(cmd), result = await rust.exec(cmd);
-      assert.equal(expected.exitCode, 1, cmd);
-      assert.equal(expected.stdout, "", cmd);
-      if (unexpected) assert.equal(expected.stderr, `Error: Unexpected data in output section: ${unexpected}\n`, cmd);
-      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [1, "", expected.stderr], cmd);
-      for (const f of [fs, rust.fs]) {
-        assert.equal(Buffer.from(await readFuseFile(f, "/Result")).toString(), "KEEP", cmd);
-        for (const [path, bytes] of Object.entries(files)) assert.deepEqual(await readFuseFile(f, path), bytes, cmd);
-        assert.deepEqual(await readFuseDirectory(f, "/scratch"), [], cmd);
-        await assert.rejects(statFusePath(f, "/old"), { code: "ENOENT" });
-      }
+      await writeFuseFile(rust.fs,"/Result",Buffer.from("KEEP"));
+      const result=await rust.exec(cmd);
+      assert.deepEqual([result.exitCode,result.stdout,result.stderr],[1,"",error],cmd);
+      assert.equal(Buffer.from(await readFuseFile(rust.fs,"/Result")).toString(),"KEEP",cmd);
+      for(const [path,original] of Object.entries(files))assert.deepEqual(await readFuseFile(rust.fs,path),original,cmd);
+      assert.deepEqual(await readFuseDirectory(rust.fs,"/scratch"),[],cmd);
+      await assert.rejects(statFusePath(rust.fs,"/old"),{code:"ENOENT"});
     }
-  } finally { await rust.dispose(); }
+    assert.equal(rust._companion,null);
+  } finally {await rust.dispose();}
 });
 
 
@@ -12441,8 +12445,7 @@ test("qpdf replaces page labels while retaining the existing document",async()=>
 
 test("pdftk fill_form updates field values, widget appearances and new fields across data formats",async()=>{
   const {PdfDocument,cosDict,cosName,cosString,cosNumber,cosArray,dictSet}=await import("@poe-code/pdf-ast");
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {pdftkCommands}=await import("@poe-platform/safe-bash/commands/pdftk");
+  const {PDFDocument,StandardFonts}=await import("pdf-lib");
   const d=PdfDocument.create(),page=d.addPage(),alloc=x=>d.cos.allocateObject(x);
   page.drawText("Page before filling",{x:10,y:25});
   const widget=alloc(cosDict({Subtype:cosName("Widget"),Rect:cosArray([20,30,202,64].map(n=>cosNumber(n)))}));
@@ -12452,15 +12455,65 @@ test("pdftk fill_form updates field values, widget appearances and new fields ac
   dictSet(page.pageDict,"Annots",cosArray([widget,button]));
   dictSet(d.cos.resolveDict(d.cos.rootRef),"AcroForm",alloc(cosDict({Fields:alloc(cosArray([name,choice,button])),DA:cosString("/Helv 12 Tf 0.1 0.2 0.3 rg")})));
   const files={"/in":d.save(),"/plain":Buffer.from("name=discard\nname=Zoë (A)\nchoice=x\ncheck=Yes\nnew: value"),"/xml":Buffer.from('<xfdf><fields><field name="name"><value>A&amp;B</value><value>C</value></field></fields></xfdf>'),"/fdf":Buffer.from('%FDF-1.2\n1 0 obj << /FDF << /Fields [2 0 R] >> >> endobj\n2 0 obj << /T (group) /Kids [3 0 R] >> endobj\n3 0 obj << /T (check) /V /Yes >> endobj'),"/report":Buffer.from("FieldName: name\nFieldValue: Andr&#233;"),"/secret":d.save({encrypt:{userPassword:"pass",ownerPassword:"owner"}})};
-  const fs=createMemoryFuseFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(pdftkCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
-  try{
-    for(const [k,b] of Object.entries(files))await writeFuseFile(fs, k,b);
-    for(const cmd of ["pdftk in fill_form plain output out","printf 'choice=unknown' | pdftk in fill_form - output out","pdftk in fill_form - output out compress need_appearances < xml","pdftk in fill_form fdf output out","pdftk secret input_pw pass fill_form report output out replacement_font /Courier uncompress","pdftk in fill_form absent output out"]){
-      const e=await js.exec(cmd),r=await rs.exec(cmd);assert.deepEqual([r.exitCode,r.stderr],[e.exitCode,e.stderr],cmd);
-      const expected=await readFuseFile(fs, "/out"),actual=await readFuseFile(rs.fs, "/out");
-      assert.ok(Buffer.from(actual).equals(expected),cmd+" first different byte "+expected.findIndex((v,i)=>v!==actual[i]));
+  const rs=new RustWasmBash({cwd:"/",forceNative:true,files});
+  const metrics=await PDFDocument.create();
+  const fonts={Helvetica:await metrics.embedFont(StandardFonts.Helvetica),Courier:await metrics.embedFont(StandardFonts.Courier)};
+  const original=await qpdfDocumentGraph(files["/in"]);
+  try {
+    for(const [cmd,values,text,fontName,literal] of [
+      ["pdftk in fill_form plain output out",["Zoë (A)","x","/Marked","value"],"Zoë (A)","Helvetica","Zo\\353 \\(A\\)"],
+      ["printf 'choice=unknown' | pdftk in fill_form - output out",[undefined,"unknown",undefined]],
+      ["pdftk in fill_form - output out compress need_appearances < xml",["A&B",undefined,undefined],"A&B","Helvetica","A&B"],
+      ["pdftk in fill_form fdf output out",[undefined,undefined,undefined,"/Yes"]],
+      ["pdftk secret input_pw pass fill_form report output out replacement_font /Courier uncompress",["André",undefined,undefined],"André","Courier","Andr\\351"],
+      ["pdftk in fill_form absent output out",null],
+    ]) {
+      const before=await readFuseFile(rs.fs,"/out").catch(()=>undefined),result=await rs.exec(cmd);
+      assert.deepEqual([result.exitCode,result.stdout,result.stderr],values?[0,"",""]:[1,"","Error: Unable to open form data file 'absent'\n"],cmd);
+      for(const [path,bytes] of Object.entries(files))assert.deepEqual(Buffer.from(await readFuseFile(rs.fs,path)),Buffer.from(bytes),cmd);
+      const bytes=await readFuseFile(rs.fs,"/out");
+      if(!values){assert.deepEqual(bytes,before,cmd);continue;}
+      const output=PdfDocument.load(bytes),graph=await qpdfDocumentGraph(bytes),form=graph.root.AcroForm;
+      assert.equal(output.getPageCount(),1);
+      assert.deepEqual(output.getPage(0).getRawContentStream(),page.getRawContentStream(),cmd);
+      const resources=structuredClone(original.root.Pages.Kids[0].Resources);
+      if(cmd.includes("replacement_font"))resources.Font.F1.BaseFont="/Courier";
+      assert.deepEqual(graph.root.Pages.Kids[0].Resources,resources,cmd);
+      assert.deepEqual(graph.info,original.info,cmd);
+      assert.equal(form.DA,"/Helv 12 Tf 0.1 0.2 0.3 rg");
+      assert.equal(form.NeedAppearances,cmd.includes("need_appearances"));
+      assert.deepEqual(form.Fields.map(field=>field.V),values,cmd);
+      assert.deepEqual(form.Fields.map(field=>field.T),values.length===3?["name","choice","check"]:["name","choice","check",cmd.includes(" fdf ")?"group.check":"new"],cmd);
+      const [name,choice,button]=form.Fields;
+      assert.equal(name.Q,2);
+      assert.deepEqual(name.Kids[0].Rect,[20,30,202,64]);
+      assert.deepEqual(choice.Opt,[["x","Display"]]);
+      assert.deepEqual(choice.I,values[1]==="unknown"?[]:[0]);
+      assert.deepEqual(button.AP,original.root.AcroForm.Fields[2].AP);
+      assert.equal(button.AS,values[2]);
+      if(text) {
+        for(const [field,width,height] of [[name,120,20],[name.Kids[0],182,34]]) {
+          const appearance=field.AP.N;
+          assert.deepEqual(appearance.dict.BBox,[0,0,width,height]);
+          assert.deepEqual(appearance.dict.Matrix,[1,0,0,1,0,0]);
+          assert.equal(appearance.dict.Resources.Font.F1.BaseFont,"/"+fontName);
+          // Standard-font glyph advances independently establish right alignment.
+          const x=Number((width-2-fonts[fontName].widthOfTextAtSize(text,12)).toFixed(2));
+          assert.equal(Buffer.from(appearance.data,"base64").toString(),`/Tx BMC q BT 0.1 0.2 0.3 rg /F1 12 Tf ${x} 4 Td (${literal}) Tj ET Q EMC\n`,cmd);
+        }
+      } else {
+        assert.equal(name.AP,undefined);
+        assert.equal(name.Kids[0].AP,undefined);
+      }
+      if(values[1]) {
+        const content=Buffer.from(choice.AP.N.data,"base64").toString();
+        assert.ok(content.includes("<"+Buffer.from("Display").toString("hex")+"> Tj"));
+        assert.equal(content.includes("0.75 g"),values[1]==="x");
+      }
+      if(cmd.includes(" fdf "))assert.deepEqual([form.Fields[3].FT,form.Fields[3].AS],["/Btn","/Yes"]);
     }
-  }finally{await rs.dispose();}
+    assert.equal(rs._companion,null);
+  } finally {await rs.dispose();}
 });
 
 

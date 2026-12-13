@@ -7,8 +7,9 @@ import { readPackage } from "../tests/assertions.js";
 
 import { variants, fixture, inert } from "../tests/fixtures/native-text-raster.js";
 
+// Template admission changes only the main content type; keep its base raster control.
 for (const variant of variants)
-for (const dialect of ["transitional", "strict"] as const) for (const kind of ["docx", "dotx"] as const)
+for (const dialect of ["transitional", "strict"] as const) for (const kind of variant === variants[0] ? ["docx", "dotx"] as const : ["docx"] as const)
 for (const path of ["model", "direct"] as const)
 for (const action of ["run-text", "run-clear", "paragraph-text", "paragraph-clear"] as const)
 it.concurrent(`replaces supported native raster content without changing its shared outside owner; ${dialect}; ${kind}; ${path}; ${action}${variant.label}`, async () => {

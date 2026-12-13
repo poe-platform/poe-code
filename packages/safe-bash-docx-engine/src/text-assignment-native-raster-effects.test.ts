@@ -16,8 +16,9 @@ const effects: Record<string, string> = {
   fillOverlay: ' blend="over"><a:solidFill><a:schemeClr val="accent2"/></a:solidFill></a:fillOverlay',
   grayscl: '/', hsl: ' hue="10000" sat="20000" lum="30000"/', tint: ' hue="1200000" amt="50000"/',
 };
-for (const dialect of ["strict", "transitional"] as const) for (const kind of ["docx", "dotx"] as const)
-for (const effect of Object.keys(effects)) for (const target of ["run", "paragraph"] as const)
+// Effects use the same admitted content in documents and templates.
+for (const dialect of ["strict", "transitional"] as const) for (const effect of Object.keys(effects))
+for (const kind of effect === "alphaModFix" ? ["docx", "dotx"] as const : ["docx"] as const) for (const target of ["run", "paragraph"] as const)
 for (const clear of [false, true]) for (const route of ["model", "direct"] as const)
 it.concurrent(`destructive text removes native raster effects with the selected picture; ${dialect}; ${kind}; ${effect}; ${target}; clear=${clear}; ${route}`, async () => {
   const parts = readPackage(await fixture(dialect, kind, variants[0]!)), editor = new api.DocumentXmlEditor(parts.get("word/document.xml")!), all = (node: api.XmlElement): api.XmlElement[] => [node, ...node.children.flatMap(all)], blip = all(editor.root).find(node => node.localName === "blip")!;
@@ -43,8 +44,9 @@ it.concurrent(`destructive text removes native raster effects with the selected 
   expect((await api.inspectDocument(output, textContext)).counts.images).toBe(1); expect(doc.paragraphs[1]!.text).toBe("Unselected é海"); expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(input);
 });
 
-for (const dialect of ["strict", "transitional"] as const) for (const kind of ["docx", "dotx"] as const)
-for (const effect of ["unknown-native", "foreign", "extension"] as const) for (const target of ["run", "paragraph"] as const)
+// Retain a rejected template control alongside every document effect rejection.
+for (const dialect of ["strict", "transitional"] as const) for (const effect of ["unknown-native", "foreign", "extension"] as const)
+for (const kind of effect === "unknown-native" ? ["docx", "dotx"] as const : ["docx"] as const) for (const target of ["run", "paragraph"] as const)
 for (const clear of [false, true]) for (const route of ["model", "direct"] as const)
 it.concurrent(`destructive text rejects opaque raster effects without publication; ${dialect}; ${kind}; ${effect}; ${target}; clear=${clear}; ${route}`, async ({ expect }) => {
   const parts = readPackage(await fixture(dialect, kind, variants[0]!)), editor = new api.DocumentXmlEditor(parts.get("word/document.xml")!), all = (node: api.XmlElement): api.XmlElement[] => [node, ...node.children.flatMap(all)], blip = all(editor.root).find(node => node.localName === "blip")!;

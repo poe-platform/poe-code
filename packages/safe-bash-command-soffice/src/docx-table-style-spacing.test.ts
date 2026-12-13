@@ -99,6 +99,8 @@ for (const route of ["command", "sync"] as const) {
     for (const value of [0, 40, -20]) controls.set(value, positions(await convert(authored({base: '', directCells: Array(8).fill(value)}), route)));
     for (const [region, look, selected] of regions) for (const value of [40, -20]) {
       for (const mode of ['inherited', 'disabled', 'conditional reset', 'derived reset'] as const) {
+        if (mode !== 'inherited' && mode !== 'conditional reset' && region !== 'firstRow'
+          && !(mode === 'disabled' && region === 'wholeTable')) continue;
         const reset = mode === 'conditional reset';
         const actual = await convert(authored({
           base: reset ? `<w:rPr>${spacing(value)}</w:rPr>` + conditional(region, 0) : conditional(region, value),

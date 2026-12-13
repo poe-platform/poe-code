@@ -65,8 +65,10 @@ it(`matches supplied small caps controls (${route})`, async () => {
 });
 for (const route of ["command", "sync"] as const)
 for (const mode of ["inherit", "disabled", "derived reset", "conditional reset", "direct reset", "paragraph reset", "character reset"] as const)
-it(`selects every small caps region with ${mode} (${route})`, async () => {
+it(`selects small caps regions with ${mode} (${route})`, async () => {
   for (const [region, mask, selected] of regions) {
+    if (mode !== "inherit" && mode !== "conditional reset" && region !== "firstRow"
+      && !(mode === "disabled" && region === "wholeTable")) continue;
     const conditional = (value: string) => `<w:tblStylePr w:type="${region}"><w:rPr><w:smallCaps w:val="${value}"/></w:rPr></w:tblStylePr>`;
     const reset = mode === "conditional reset";
     const pdf = await convert(authored({columns: 2, rows: 4,

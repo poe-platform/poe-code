@@ -48,12 +48,12 @@ fn unique_colors_preserves_distinct_samples_and_operation_order() {
         ),
         (
             "xc:red xc:blue xc:red +append",
-            "-unique-colors -negate",
+            "-unique-colors -channel RGB -negate",
             "00ffffffffff00ff\n",
         ),
         (
             "xc:red xc:blue xc:red +append",
-            "-negate -unique-colors",
+            "-channel RGB -negate -unique-colors",
             "ffff00ff00ffffff\n",
         ),
         (

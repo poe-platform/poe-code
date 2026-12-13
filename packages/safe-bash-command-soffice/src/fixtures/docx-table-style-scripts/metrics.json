@@ -1,0 +1,410 @@
+{
+  "table-run-effects-next-subscript-direct-all": [
+    {
+      "size": 7,
+      "baseline": 702.75
+    },
+    {
+      "size": 7,
+      "baseline": 702.75
+    },
+    {
+      "size": 7,
+      "baseline": 672.75
+    },
+    {
+      "size": 7,
+      "baseline": 672.75
+    },
+    {
+      "size": 7,
+      "baseline": 642.75
+    },
+    {
+      "size": 7,
+      "baseline": 642.75
+    },
+    {
+      "size": 7,
+      "baseline": 612.75
+    },
+    {
+      "size": 7,
+      "baseline": 612.75
+    }
+  ],
+  "table-run-effects-next-subscript-disabled": [
+    {
+      "size": 12,
+      "baseline": 703.75
+    },
+    {
+      "size": 12,
+      "baseline": 703.75
+    },
+    {
+      "size": 12,
+      "baseline": 673.75
+    },
+    {
+      "size": 12,
+      "baseline": 673.75
+    },
+    {
+      "size": 12,
+      "baseline": 643.75
+    },
+    {
+      "size": 12,
+      "baseline": 643.75
+    },
+    {
+      "size": 12,
+      "baseline": 613.75
+    },
+    {
+      "size": 12,
+      "baseline": 613.75
+    }
+  ],
+  "table-run-effects-next-subscript-firstRow": [
+    {
+      "size": 7,
+      "baseline": 702.75
+    },
+    {
+      "size": 7,
+      "baseline": 702.75
+    },
+    {
+      "size": 12,
+      "baseline": 673.75
+    },
+    {
+      "size": 12,
+      "baseline": 673.75
+    },
+    {
+      "size": 12,
+      "baseline": 643.75
+    },
+    {
+      "size": 12,
+      "baseline": 643.75
+    },
+    {
+      "size": 12,
+      "baseline": 613.75
+    },
+    {
+      "size": 12,
+      "baseline": 613.75
+    }
+  ],
+  "table-run-effects-next-subscript-plain": [
+    {
+      "size": 12,
+      "baseline": 703.75
+    },
+    {
+      "size": 12,
+      "baseline": 703.75
+    },
+    {
+      "size": 12,
+      "baseline": 673.75
+    },
+    {
+      "size": 12,
+      "baseline": 673.75
+    },
+    {
+      "size": 12,
+      "baseline": 643.75
+    },
+    {
+      "size": 12,
+      "baseline": 643.75
+    },
+    {
+      "size": 12,
+      "baseline": 613.75
+    },
+    {
+      "size": 12,
+      "baseline": 613.75
+    }
+  ],
+  "table-run-effects-next-subscript-reset": [
+    {
+      "size": 12,
+      "baseline": 703.75
+    },
+    {
+      "size": 7,
+      "baseline": 702.75
+    },
+    {
+      "size": 12,
+      "baseline": 673.75
+    },
+    {
+      "size": 12,
+      "baseline": 673.75
+    },
+    {
+      "size": 12,
+      "baseline": 643.75
+    },
+    {
+      "size": 12,
+      "baseline": 643.75
+    },
+    {
+      "size": 12,
+      "baseline": 613.75
+    },
+    {
+      "size": 12,
+      "baseline": 613.75
+    }
+  ],
+  "table-run-effects-next-subscript-whole": [
+    {
+      "size": 7,
+      "baseline": 702.75
+    },
+    {
+      "size": 7,
+      "baseline": 702.75
+    },
+    {
+      "size": 7,
+      "baseline": 672.75
+    },
+    {
+      "size": 7,
+      "baseline": 672.75
+    },
+    {
+      "size": 7,
+      "baseline": 642.75
+    },
+    {
+      "size": 7,
+      "baseline": 642.75
+    },
+    {
+      "size": 7,
+      "baseline": 612.75
+    },
+    {
+      "size": 7,
+      "baseline": 612.75
+    }
+  ],
+  "table-run-effects-next-vertAlign-direct-all": [
+    {
+      "size": 7,
+      "baseline": 708.5
+    },
+    {
+      "size": 7,
+      "baseline": 708.5
+    },
+    {
+      "size": 7,
+      "baseline": 678.5
+    },
+    {
+      "size": 7,
+      "baseline": 678.5
+    },
+    {
+      "size": 7,
+      "baseline": 648.5
+    },
+    {
+      "size": 7,
+      "baseline": 648.5
+    },
+    {
+      "size": 7,
+      "baseline": 618.5
+    },
+    {
+      "size": 7,
+      "baseline": 618.5
+    }
+  ],
+  "table-run-effects-next-vertAlign-disabled": [
+    {
+      "size": 12,
+      "baseline": 703.75
+    },
+    {
+      "size": 12,
+      "baseline": 703.75
+    },
+    {
+      "size": 12,
+      "baseline": 673.75
+    },
+    {
+      "size": 12,
+      "baseline": 673.75
+    },
+    {
+      "size": 12,
+      "baseline": 643.75
+    },
+    {
+      "size": 12,
+      "baseline": 643.75
+    },
+    {
+      "size": 12,
+      "baseline": 613.75
+    },
+    {
+      "size": 12,
+      "baseline": 613.75
+    }
+  ],
+  "table-run-effects-next-vertAlign-firstRow": [
+    {
+      "size": 7,
+      "baseline": 708.5
+    },
+    {
+      "size": 7,
+      "baseline": 708.5
+    },
+    {
+      "size": 12,
+      "baseline": 673.75
+    },
+    {
+      "size": 12,
+      "baseline": 673.75
+    },
+    {
+      "size": 12,
+      "baseline": 643.75
+    },
+    {
+      "size": 12,
+      "baseline": 643.75
+    },
+    {
+      "size": 12,
+      "baseline": 613.75
+    },
+    {
+      "size": 12,
+      "baseline": 613.75
+    }
+  ],
+  "table-run-effects-next-vertAlign-plain": [
+    {
+      "size": 12,
+      "baseline": 703.75
+    },
+    {
+      "size": 12,
+      "baseline": 703.75
+    },
+    {
+      "size": 12,
+      "baseline": 673.75
+    },
+    {
+      "size": 12,
+      "baseline": 673.75
+    },
+    {
+      "size": 12,
+      "baseline": 643.75
+    },
+    {
+      "size": 12,
+      "baseline": 643.75
+    },
+    {
+      "size": 12,
+      "baseline": 613.75
+    },
+    {
+      "size": 12,
+      "baseline": 613.75
+    }
+  ],
+  "table-run-effects-next-vertAlign-reset": [
+    {
+      "size": 12,
+      "baseline": 703.75
+    },
+    {
+      "size": 7,
+      "baseline": 708.5
+    },
+    {
+      "size": 12,
+      "baseline": 673.75
+    },
+    {
+      "size": 12,
+      "baseline": 673.75
+    },
+    {
+      "size": 12,
+      "baseline": 643.75
+    },
+    {
+      "size": 12,
+      "baseline": 643.75
+    },
+    {
+      "size": 12,
+      "baseline": 613.75
+    },
+    {
+      "size": 12,
+      "baseline": 613.75
+    }
+  ],
+  "table-run-effects-next-vertAlign-whole": [
+    {
+      "size": 7,
+      "baseline": 708.5
+    },
+    {
+      "size": 7,
+      "baseline": 708.5
+    },
+    {
+      "size": 7,
+      "baseline": 678.5
+    },
+    {
+      "size": 7,
+      "baseline": 678.5
+    },
+    {
+      "size": 7,
+      "baseline": 648.5
+    },
+    {
+      "size": 7,
+      "baseline": 648.5
+    },
+    {
+      "size": 7,
+      "baseline": 618.5
+    },
+    {
+      "size": 7,
+      "baseline": 618.5
+    }
+  ]
+}

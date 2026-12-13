@@ -23,19 +23,6 @@ export function minimizeSource(source: string, stillFails: (candidate: string) =
   return minimizeParts(source, stillFails, "\n");
 }
 
-export function minimizeSnapshot(
-  snapshot: Record<string, unknown>,
-  stillFails: (candidate: Record<string, unknown>) => boolean
-): string {
-  const candidate = structuredClone(snapshot);
-  for (const key of Object.keys(candidate)) {
-    const next = structuredClone(candidate);
-    delete next[key];
-    if (stillFails(next)) delete candidate[key];
-  }
-  return JSON.stringify(candidate);
-}
-
 function minimizeParts(
   value: string,
   stillFails: (candidate: string) => boolean,

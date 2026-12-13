@@ -48,6 +48,7 @@ const layout = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.
 const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>`;
 import measurements from "./fixtures/docx-straight-tracking/metrics.json" with {type: "json"};
 import regions from "./fixtures/docx-straight-tracking/regions.json" with {type: "json"};
+import storyWords from "./fixtures/docx-straight-tracking/story-words.json" with {type: "json"};
 import storyDouble from "./fixtures/docx-straight-tracking/story-double.json" with {type: "json"};
 import cellDouble from "./fixtures/docx-straight-tracking/cell-double.json" with {type: "json"};
 import cellWords from "./fixtures/docx-straight-tracking/cell-words.json" with {type: "json"};
@@ -61,6 +62,66 @@ async function referenceInput(story: string, style: string, spacing: number) {
   entries.set(part, new TextEncoder().encode(xml));
   return createStoredZipArchive(Object.fromEntries(entries));
 }
+
+// Recorded Matbee LibreOffice WASM 2.7.2 header/footer word spans, including
+// negative tracking clamped to one sixth of the font height at 8pt.
+for (const route of ["command", "sync", "file", "async"] as const)
+for (const sample of storyWords.filter(sample => route === "command" || route === "sync" || sample.size === 12 && sample.text === "HH  HH" && sample.spacing !== 0))
+it(`paints ${sample.story} word underline ${sample.size}pt ${sample.text} tracking ${sample.spacing} (${route})`, async () => {
+  const entries = readZipArchiveEntries(await referenceInput(sample.story, "words", sample.spacing));
+  const part = `word/${sample.story}-script.xml`;
+  const xml = new TextDecoder().decode(entries.get(part))
+    .replace(`<w:spacing w:val="${sample.spacing}"/><w:sz w:val="24"/>`, `<w:spacing w:val="${sample.spacing}"/><w:sz w:val="${sample.size * 2}"/>`)
+    .replace('<w:u w:val="words"/>', '<w:u w:val="words" w:color="0000FF"/><w:color w:val="FF0000"/>')
+    .replace("HHHH", sample.text);
+  entries.set(part, new TextEncoder().encode(xml));
+  const actual = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+  entries.set(part, new TextEncoder().encode(xml.replace('w:val="words"', 'w:val="none"')));
+  const plain = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+  assert.deepEqual(layout(actual), layout(plain), "underlines preserve glyph positions, faces, sizes and colors");
+  const strokes = actual.paths.filter(path => path.strokeColor?.b === 1);
+  assert.deepEqual(actual.paths.filter(path => !strokes.includes(path)), plain.paths);
+  assert.equal(strokes.length, sample.intervals.length);
+  for (const [index, path] of strokes.entries()) {
+    const [start, end] = path.segments, expected = sample.intervals[index]!;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.equal(start.y, end.y);
+    assert.ok(Math.abs(792 - start.y - sample.y) < 0.001);
+    assert.ok(Math.abs(start.x - expected[0]!) < 0.15, `start ${start.x}, expected ${expected[0]}`);
+    assert.ok(Math.abs(end.x - expected[1]!) < 0.15, `end ${end.x}, expected ${expected[1]}`);
+    assert.equal(path.strokeWidth, sample.width);
+    assert.equal(path.lineCap ?? 0, 0);
+    assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 1});
+  }
+});
+
+for (const route of ["command", "sync"] as const)
+for (const story of ["header", "footer"] as const)
+for (const spacing of [-40, 40])
+it(`preserves wrapped ${story} word underlines, spaces and resets at tracking ${spacing} (${route})`, async () => {
+  const properties = font("Arial", 12) + `<w:spacing w:val="${spacing}"/>`;
+  const content = (underline: string) => run("Before ", font("Arial", 12))
+    + run("HH  HH HH  HH HH  HH HH  HH", properties + `<w:u w:val="${underline}" w:color="0000FF"/>`)
+    + run("reset", font("Arial", 12) + '<w:rStyle w:val="Underlined"/><w:u w:val="none"/>')
+    + run(" after", font("Arial", 12));
+  const definitions = '<w:style w:type="character" w:styleId="Underlined"><w:rPr><w:u w:val="words"/></w:rPr></w:style>';
+  const actual = await convert(fixture(story, content("words"), definitions, "", 5400), route);
+  const plain = await convert(fixture(story, content("none"), definitions, "", 5400), route);
+  assert.deepEqual(layout(actual), layout(plain));
+  const glyphs = actual.glyphs.filter(g => g.unicode === "H");
+  assert.ok(new Set(glyphs.map(g => g.baselineY)).size > 1, "exercise wrapped lines");
+  assert.equal(actual.paths.length, 8);
+  assert.equal(plain.paths.length, 0);
+  for (const [index, path] of actual.paths.entries()) {
+    const [start, end] = path.segments, first = glyphs[index * 2]!, last = glyphs[index * 2 + 1]!;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.ok(Math.abs(start.x - first.matrix[4]) < 0.001);
+    assert.ok(Math.abs(end.x - (last.matrix[4] + last.advanceWidth + spacing / 20)) < 0.03);
+    assert.ok(Math.abs(start.y - (first.baselineY - 1.3)) < 0.001);
+    assert.equal(end.y, start.y);
+    assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 1});
+  }
+});
 
 // Recorded Matbee LibreOffice WASM 2.7.2 table word-underline strokes and controls.
 for (const route of ["command", "sync", "file", "async"] as const)
@@ -419,10 +480,11 @@ it(`preserves ${family} ${size}pt layout, spaces and resets in ${story} (${route
 });
 
 for (const story of ["body", "footnote", "endnote", "table", "header", "footer"] as const)
+for (const style of story === "header" || story === "footer" ? ["double", "words"] : ["double"])
 for (const failure of ["input limit", "output limit", "cancellation"] as const)
-it(`keeps tracked ${story} source and sentinel output intact on ${failure}`, async t => {
+it(`keeps tracked ${story} ${style} source and sentinel output intact on ${failure}`, async t => {
   const regional = story === "table" || story === "header" || story === "footer";
-  const fs = createMemoryFuseFileSystem(), input = fixture(story, run(regional ? "HH HH" : "HH\u00a0HH", `<w:u w:val="double"/><w:spacing w:val="-40"/>`)), original = input.slice(), previous = Uint8Array.of(1, 2, 3);
+  const fs = createMemoryFuseFileSystem(), input = fixture(story, run(regional ? "HH HH" : "HH\u00a0HH", `<w:u w:val="${style}"/><w:spacing w:val="-40"/>`)), original = input.slice(), previous = Uint8Array.of(1, 2, 3);
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
   const used = new Set<PagedStorage>(), closed = new Set<PagedStorage>();
   const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write, close = PagedStorage.prototype.close;

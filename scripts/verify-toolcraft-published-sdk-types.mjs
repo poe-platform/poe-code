@@ -29,16 +29,14 @@ function install(cwd, installer) {
       NPM_CONFIG_REGISTRY: "https://registry.npmjs.org/",
       NPM_CONFIG_USERCONFIG: path.join(fixtureRoot, "empty.npmrc"),
       NPM_CONFIG_GLOBALCONFIG: path.join(fixtureRoot, "empty-global.npmrc"),
-      NPM_CONFIG_CACHE: path.join(cwd, "lock-cache"),
+      NPM_CONFIG_CACHE: path.join(cwd, "fresh-cache"),
       BUN_INSTALL_CACHE_DIR: path.join(cwd, "bun-cache")
     }
   };
   if (installer === "npm") {
-    execFileSync("npm", ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"], options);
-    execFileSync("npm", ["ci", "--cache", path.join(cwd, "fresh-cache"), "--no-audit", "--no-fund"], options);
+    execFileSync("npm", ["install", "--no-audit", "--no-fund"], options);
   } else {
-    execFileSync("bun", ["install", "--lockfile-only", "--no-cache"], options);
-    execFileSync("bun", ["install", "--frozen-lockfile", "--no-cache"], options);
+    execFileSync("bun", ["install", "--no-cache"], options);
   }
   // Public imports and declarations cannot reveal unused bundled filesystem cores.
   const modules = path.join(cwd, "node_modules");

@@ -99,16 +99,14 @@ function install(projectDir, installer) {
       NPM_CONFIG_REGISTRY: "https://registry.npmjs.org/",
       NPM_CONFIG_USERCONFIG: path.join(packDir, "empty.npmrc"),
       NPM_CONFIG_GLOBALCONFIG: path.join(packDir, "empty-global.npmrc"),
-      NPM_CONFIG_CACHE: path.join(projectDir, "lock-cache"),
+      NPM_CONFIG_CACHE: path.join(projectDir, "fresh-cache"),
       BUN_INSTALL_CACHE_DIR: path.join(projectDir, "bun-cache")
     }
   };
   if (installer === "npm") {
-    runNpm(["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"], options);
-    runNpm(["ci", "--cache", path.join(projectDir, "fresh-cache"), "--no-audit", "--no-fund"], options);
+    runNpm(["install", "--no-audit", "--no-fund"], options);
   } else {
-    execFileSync("bun", ["install", "--lockfile-only", "--no-cache"], options);
-    execFileSync("bun", ["install", "--frozen-lockfile", "--no-cache"], options);
+    execFileSync("bun", ["install", "--no-cache"], options);
   }
   // OpenAPI and optional dependencies can introduce cores absent from the SDK consumer.
   const modules = path.join(projectDir, "node_modules");

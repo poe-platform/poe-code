@@ -25,7 +25,7 @@ beforeEach(() => {
     ? JSON.stringify([{ filename: path.basename(args[1]) + ".tgz" }]) : "");
   execFileSync.mockImplementation((command: string, args: string[], options: { cwd: string }) => {
     if (command === "tar") return JSON.stringify({ peerDependencies: { "@poe-platform/safe-fs": "^1.0.43" } });
-    if (args[0] === "ci" || args.includes("--frozen-lockfile")) {
+    if (args[0] === "install") {
       vol.fromJSON({
         [path.join(options.cwd, "node_modules/@poe-platform/safe-fs/package.json")]:
           JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.43" })
@@ -57,8 +57,7 @@ it.each([
   let directory = "";
   execFileSync.mockImplementation((command, args, options) => {
     const result = execute(command, args, options);
-    if (command === installer && options.cwd.endsWith("/" + stage) &&
-        (args[0] === "ci" || args.includes("--frozen-lockfile"))) {
+    if (command === installer && options.cwd.endsWith("/" + stage) && args[0] === "install") {
       directory = options.cwd;
       vol.fromJSON({
         [path.join(directory, "node_modules/toolcraft/dist/node_modules/auth-store/node_modules/@poe-code/safe-fs/package.json")]:
@@ -77,7 +76,7 @@ it("accepts producer and consumer package-store links to the canonical SafeFS ru
   const execute = execFileSync.getMockImplementation()!;
   execFileSync.mockImplementation((command, args, options) => {
     const result = execute(command, args, options);
-    if (args[0] === "ci" || args.includes("--frozen-lockfile")) {
+    if (args[0] === "install") {
       const modules = path.join(options.cwd, "node_modules");
       const canonical = path.join(modules, "@poe-platform/safe-fs");
       const stored = path.join(modules, ".bun/safe-fs/node_modules/@poe-platform/safe-fs");
@@ -109,13 +108,15 @@ it("compiles installed producer and consumer declarations without checkout acces
   }
 });
 
-it("checks both installers with anonymous fresh locks and installs", async () => {
+it("installs each producer and consumer once with an anonymous fresh cache", async () => {
   await import("./verify-toolcraft-published-sdk-types.mjs");
   for (const installer of ["npm", "bun"]) {
     const calls = execFileSync.mock.calls.filter(([command, args]) => command === installer && ["install", "ci"].includes(args[0]));
-    expect(calls.length).toBe(4);
+    expect(calls.length).toBe(2);
     for (const [, args, options] of calls) {
-      expect(args.some((argument: string) => ["--package-lock-only", "ci", "--lockfile-only", "--frozen-lockfile"].includes(argument))).toBe(true);
+      expect(args).toEqual(installer === "npm"
+        ? ["install", "--no-audit", "--no-fund"] : ["install", "--no-cache"]);
+      expect(options.env.NPM_CONFIG_CACHE).toBe(path.join(options.cwd, "fresh-cache"));
       expect(options.env.NPM_CONFIG_REGISTRY).toBe("https://registry.npmjs.org/");
       expect(options.env).not.toHaveProperty("NODE_AUTH_TOKEN");
       expect(options.env).not.toHaveProperty("GH_PACKAGES_TOKEN");

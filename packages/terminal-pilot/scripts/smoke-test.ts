@@ -58,18 +58,16 @@ assert.ok(group.children.every(command => command.scope?.includes("mcp")));
         NPM_CONFIG_REGISTRY: "https://registry.npmjs.org/",
         NPM_CONFIG_USERCONFIG: path.join(scratch, "empty.npmrc"),
         NPM_CONFIG_GLOBALCONFIG: path.join(scratch, "empty-global.npmrc"),
-        NPM_CONFIG_CACHE: path.join(cwd, "lock-cache"),
+        NPM_CONFIG_CACHE: path.join(cwd, "fresh-cache"),
         npm_config_node_gyp: process.env.npm_config_node_gyp,
         npm_config_devdir: path.join(scratch, "node-gyp"),
         BUN_INSTALL_CACHE_DIR: path.join(cwd, "bun-cache")
       }
     };
     if (installer === "npm") {
-      execFileSync("npm", ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"], execution);
-      execFileSync("npm", ["ci", "--cache", path.join(cwd, "fresh-cache"), "--no-audit", "--no-fund"], execution);
+      execFileSync("npm", ["install", "--no-audit", "--no-fund"], execution);
     } else {
-      execFileSync("bun", ["install", "--lockfile-only", "--no-cache"], execution);
-      execFileSync("bun", ["install", "--frozen-lockfile", "--no-cache"], execution);
+      execFileSync("bun", ["install", "--no-cache"], execution);
     }
     // Successful public imports cannot reveal unused cores inside bundled dependencies.
     const modules = path.join(cwd, "node_modules");

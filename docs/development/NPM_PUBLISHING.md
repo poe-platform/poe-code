@@ -181,8 +181,8 @@ commands with Toolcraft, install and remove local/global skills, read them throu
 canonical SafeFS and check that the caller's filesystem stays usable. It also
 composes the MCP group, then checks installer filesystem interchange with Safe
 Bash and command composition through strict source and emitted declarations.
-Frozen installs permit lifecycle scripts for TerminalPilot's native dependencies;
-lock resolution still skips them. Node and Bun execute the fixture in each independently installed layout. Node
+Fresh installs permit lifecycle scripts for TerminalPilot's native dependencies.
+Node and Bun execute the fixture in each independently installed layout. Node
 permits native addons for TerminalPilot; its JavaScript and compiler filesystem
 access remains confined to the consumer. This option can be combined with
 `--with-safe-js` and `--with-toolcraft` to check all these packages together.
@@ -266,8 +266,11 @@ strictly compiles a second consumer against those emitted declarations. It
 checks filesystem interchange with public SafeFS, Shell and SafeJS in both npm
 and Bun installations, with compiler reads confined to the installed consumer.
 
-TerminalPilot's smoke check also emits and consumes strict declarations in both
-installations. It checks public SafeFS interchange with the installer services
+Toolcraft's standalone and SDK checks and TerminalPilot's smoke check also use
+one fresh install per consumer, without a separate lock-generation or reinstall
+pass. Toolcraft checks its schema and OpenAPI archives, generated commands and
+SDK declaration consumers. TerminalPilot also emits and consumes strict declarations
+in both installations. It checks public SafeFS interchange with the installer services
 and Toolcraft composition of exported commands, including the MCP group when
 checking a TerminalPilot MCP tarball. Compiler reads stay inside the consumer.
 

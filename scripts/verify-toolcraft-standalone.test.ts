@@ -71,7 +71,7 @@ function allowConsumers() {
   const pack = runNpm.getMockImplementation()!;
   runNpm.mockImplementation((args: string[], options: { cwd: string }) => {
     if (args[0] === "pack") return pack(args);
-    if (args[0] === "ci") {
+    if (args[0] === "install") {
       vol.writeFileSync(path.join(options.cwd, "package-lock.json"), '{"packages":{}}');
       vol.mkdirSync(path.join(options.cwd, "node_modules"), { recursive: true });
     }
@@ -80,7 +80,7 @@ function allowConsumers() {
   const inspect = execFileSync.getMockImplementation()!;
   execFileSync.mockImplementation((command: string, args: string[], options: { cwd: string }) => {
     if (command === "tar") return inspect(command, args);
-    if (args.includes("--frozen-lockfile")) vol.mkdirSync(path.join(options.cwd, "node_modules"), { recursive: true });
+    if (args[0] === "install") vol.mkdirSync(path.join(options.cwd, "node_modules"), { recursive: true });
     if (args.includes("--output")) vol.fromJSON({
       "src/generated/index.ts": 'import { defineCommand } from "toolcraft";',
       "src/generated/pets/list.ts": 'import { createOpenApiClient } from "toolcraft-openapi";'
@@ -108,14 +108,14 @@ it.each([
   const install = runNpm.getMockImplementation()!;
   runNpm.mockImplementation((args, options) => {
     const result = install(args, options);
-    if (args[0] === "ci" && (installer === "npm" ||
+    if (args[0] === "install" && (installer === "npm" ||
         installer === "optional" && path.basename(options.cwd).startsWith("toolcraft-optional-consumer-"))) inject(options.cwd);
     return result;
   });
   const execute = execFileSync.getMockImplementation()!;
   execFileSync.mockImplementation((command, args, options) => {
     const result = execute(command, args, options);
-    if (installer === "bun" && args.includes("--frozen-lockfile")) inject(options.cwd);
+    if (installer === "bun" && args[0] === "install") inject(options.cwd);
     return result;
   });
   await expect(import("./verify-toolcraft-standalone.mjs")).rejects.toThrow("Duplicate SafeFS runtime:");
@@ -140,13 +140,13 @@ it("accepts canonical SafeFS package-store links and schema consumers without Sa
   const install = runNpm.getMockImplementation()!;
   runNpm.mockImplementation((args, options) => {
     const result = install(args, options);
-    if (args[0] === "ci") linkCanonical(options.cwd);
+    if (args[0] === "install") linkCanonical(options.cwd);
     return result;
   });
   const execute = execFileSync.getMockImplementation()!;
   execFileSync.mockImplementation((command, args, options) => {
     const result = execute(command, args, options);
-    if (args.includes("--frozen-lockfile")) linkCanonical(options.cwd);
+    if (args[0] === "install") linkCanonical(options.cwd);
     return result;
   });
   await expect(import("./verify-toolcraft-standalone.mjs")).resolves.toBeDefined();
@@ -154,27 +154,25 @@ it("accepts canonical SafeFS package-store links and schema consumers without Sa
   expect(installed.every(cwd => !vol.existsSync(cwd))).toBe(true);
 });
 
-it("qualifies anonymous npm and Bun lockfile installs with fresh caches", async () => {
+it("qualifies each consumer with one anonymous npm or Bun install and fresh caches", async () => {
   allowConsumers();
   vi.stubEnv("GH_PACKAGES_TOKEN", "fixture-credential");
   vi.stubEnv("NODE_AUTH_TOKEN", "fixture-credential");
   vi.stubEnv("NPM_CONFIG_REGISTRY", "https://private.invalid/");
   await import("./verify-toolcraft-standalone.mjs");
-  const npmCalls = runNpm.mock.calls.filter(([args]) => args[0] !== "pack");
-  expect(npmCalls.filter(([args]) => args.includes("--package-lock-only"))).toHaveLength(3);
-  expect(npmCalls.filter(([args]) => args[0] === "ci")).toHaveLength(3);
+  const npmCalls = runNpm.mock.calls.filter(([args]) => ["install", "ci"].includes(args[0]));
+  expect(npmCalls).toHaveLength(3);
   for (const [args, options] of npmCalls) {
     expect(options.env.NPM_CONFIG_REGISTRY).toBe("https://registry.npmjs.org/");
     expect(options.env).not.toHaveProperty("GH_PACKAGES_TOKEN");
     expect(options.env).not.toHaveProperty("NODE_AUTH_TOKEN");
-    if (args[0] === "ci") expect(args).toContain(path.join(options.cwd, "fresh-cache"));
+    expect(args).toEqual(["install", "--no-audit", "--no-fund"]);
+    expect(options.env.NPM_CONFIG_CACHE).toBe(path.join(options.cwd, "fresh-cache"));
   }
   const bunCalls = execFileSync.mock.calls.filter(([command, args]) => command === "bun" && args[0] === "install");
   expect(bunCalls.map(([, args]) => args)).toEqual([
-    ["install", "--lockfile-only", "--no-cache"],
-    ["install", "--frozen-lockfile", "--no-cache"],
-    ["install", "--lockfile-only", "--no-cache"],
-    ["install", "--frozen-lockfile", "--no-cache"]
+    ["install", "--no-cache"],
+    ["install", "--no-cache"]
   ]);
   for (const [, , options] of bunCalls) {
     expect(options.env.NPM_CONFIG_REGISTRY).toBe("https://registry.npmjs.org/");
@@ -190,12 +188,12 @@ it("installs the supplied schema archive independently of the OpenAPI consumer",
   const manifests = new Map<string, Record<string, unknown>>();
   const install = runNpm.getMockImplementation()!;
   runNpm.mockImplementation((args, options) => {
-    if (args[0] === "ci") manifests.set(options.cwd, JSON.parse(String(vol.readFileSync(path.join(options.cwd, "package.json")))));
+    if (args[0] === "install") manifests.set(options.cwd, JSON.parse(String(vol.readFileSync(path.join(options.cwd, "package.json")))));
     return install(args, options);
   });
   const execute = execFileSync.getMockImplementation()!;
   execFileSync.mockImplementation((command, args, options) => {
-    if (command === "bun" && args.includes("--frozen-lockfile")) {
+    if (command === "bun" && args[0] === "install") {
       manifests.set(options.cwd, JSON.parse(String(vol.readFileSync(path.join(options.cwd, "package.json")))));
     }
     return execute(command, args, options);

@@ -27,7 +27,7 @@ beforeEach(() => {
       dependencies: { toolcraft: "^1.0.0" }, peerDependencies: { "@poe-platform/safe-fs": "^1.0.43" }
     });
     if (command === "npm" && args[0] === "pack") return JSON.stringify([{ filename: "terminal-pilot.tgz" }]);
-    if (args[0] === "ci" || args.includes("--frozen-lockfile")) {
+    if (args[0] === "install") {
       vol.fromJSON({
         [path.join(options!.cwd, "node_modules/@poe-platform/safe-fs/package.json")]:
           JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.43" })
@@ -49,8 +49,7 @@ it.each([
   let consumer = "";
   execFileSync.mockImplementation((command, args, options) => {
     const result = execute(command, args, options);
-    if ((installer === "npm" && args[0] === "ci") ||
-        (installer === "bun" && args.includes("--frozen-lockfile"))) {
+    if (command === installer && args[0] === "install") {
       consumer = options.cwd;
       nested = path.join(consumer, "node_modules/terminal-pilot/node_modules/agent-skill-config/node_modules/@poe-code/safe-fs");
       vol.fromJSON({ [path.join(nested, "package.json")]: JSON.stringify({ name, version: "1.0.0" }) });
@@ -67,7 +66,7 @@ it("accepts an installed store linked to the same canonical SafeFS runtime", asy
   const execute = execFileSync.getMockImplementation()!;
   execFileSync.mockImplementation((command, args, options) => {
     const result = execute(command, args, options);
-    if (args[0] === "ci" || args.includes("--frozen-lockfile")) {
+    if (args[0] === "install") {
       const modules = path.join(options.cwd, "node_modules");
       const canonical = path.join(modules, "@poe-platform/safe-fs");
       const stored = path.join(modules, ".bun/safe-fs/node_modules/@poe-platform/safe-fs");
@@ -91,7 +90,7 @@ it("checks the MCP artifact with its published TerminalPilot dependency and publ
       dependencies: { toolcraft: "^1.0.0", "terminal-pilot": "1.0.5" },
       peerDependencies: { "@poe-platform/safe-fs": "^1.0.43" }
     });
-    if (args[0] === "ci" || args.includes("--frozen-lockfile")) {
+    if (args[0] === "install") {
       const manifest = JSON.parse(String(vol.readFileSync(path.join(options.cwd, "package.json"))));
       expect(manifest.dependencies["terminal-pilot-mcp"]).toBe("file:" + tarball);
       expect(manifest.dependencies["terminal-pilot"]).toBe("1.0.5");
@@ -126,7 +125,7 @@ it("preserves npm's node-gyp executable for native Bun install scripts", async (
   vi.stubEnv("npm_config_node_gyp", nodeGyp);
   const execute = execFileSync.getMockImplementation()!;
   execFileSync.mockImplementation((command, args, options) => {
-    if (command === "bun" && args.includes("--frozen-lockfile")) {
+    if (command === "bun" && args[0] === "install") {
       expect(options.env.npm_config_node_gyp).toBe(nodeGyp);
     }
     return execute(command, args, options);
@@ -152,7 +151,7 @@ it.each(["install", "types", "Node", "Bun"])("propagates %s failures and cleans 
   const execute = execFileSync.getMockImplementation()!;
   let consumer = "";
   execFileSync.mockImplementation((command, args, options) => {
-    if ((stage === "install" && args[0] === "ci") ||
+    if ((stage === "install" && args[0] === "install") ||
         (stage === "types" && args.includes("-p")) ||
         (stage === "Node" && command === process.execPath && args.at(-1).endsWith("fuse-consumer.mjs")) ||
         (stage === "Bun" && command === "bun" && args[0].endsWith("fuse-consumer.mjs"))) {
@@ -172,7 +171,7 @@ it("uses the inspected artifact's peers and anonymous public registry installs",
   process.argv.push("--tarball", tarball);
   const execute = execFileSync.getMockImplementation()!;
   execFileSync.mockImplementation((command, args, options) => {
-    if (args[0] === "ci" || args.includes("--frozen-lockfile")) {
+    if (args[0] === "install") {
       const manifest = JSON.parse(String(vol.readFileSync(path.join(options.cwd, "package.json"))));
       expect(manifest.dependencies["@poe-platform/safe-fs"]).toBe("^1.0.43");
       expect(manifest.dependencies["terminal-pilot"]).toBe("file:" + tarball);
@@ -189,6 +188,14 @@ it("uses the inspected artifact's peers and anonymous public registry installs",
   });
   await import("./smoke-test.js");
   expect(execFileSync.mock.calls.some(([, args]) => args[0] === "pack")).toBe(false);
+  for (const installer of ["npm", "bun"]) {
+    const calls = execFileSync.mock.calls.filter(([command, args]) => command === installer && ["install", "ci"].includes(args[0]));
+    expect(calls).toHaveLength(1);
+    const [, args, execution] = calls[0]!;
+    expect(args).toEqual(installer === "npm"
+      ? ["install", "--no-audit", "--no-fund"] : ["install", "--no-cache"]);
+    expect(execution.env.NPM_CONFIG_CACHE).toBe(path.join(execution.cwd, "fresh-cache"));
+  }
   expect(vol.readFileSync(tarball, "utf8")).toBe("original tarball");
 });
 

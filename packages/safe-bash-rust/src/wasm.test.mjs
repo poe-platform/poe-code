@@ -880,7 +880,7 @@ test("head and tail check every path component before emitting a file header", a
     try {
       for (const cmd of ["head", "tail"]) {
         const r = await bash.exec(`chmod 600 /private; ${cmd} -vc1 /private/../ok /private/entry /ok`);
-        const denied = ["stat '/private/../ok'", "lstat '/private/entry'"];
+        const denied = ["stat '/private/../ok'", "stat '/private/entry'"];
         assert.equal(r.exitCode, 1);
         assert.equal(r.stdout, "==> /ok <==\n" + (cmd === "head" ? "s" : "n"));
         assert.equal(r.stderr, denied.map(at => cmd + ": EACCES: permission denied, " + at + "\n").join(""));
@@ -5669,10 +5669,10 @@ test("symbolic links validate the parent before mutation and report the failing 
   try {
     const fs = bash.fs;
     await setattrFusePath(fs, "/locked", {mode:0o555});
-    await assert.rejects(symlinkFusePath(fs, "x", "/missing/link"), {code:"ENOENT",syscall:"fuse",path:undefined});
+    await assert.rejects(symlinkFusePath(fs, "x", "/missing/link"), {code:"ENOENT",syscall:"lookup",path:undefined});
     await assert.rejects(statFusePath(fs, "/missing"), {code: "ENOENT"});
     await assert.rejects(symlinkFusePath(fs, "x", "/locked/link"), {code: "EACCES"});
-    await assert.rejects(readlinkFusePath(fs, "/missing/link"), {code:"ENOENT",syscall:"fuse",path:"/missing/link"});
+    await assert.rejects(readlinkFusePath(fs, "/missing/link"), {code:"ENOENT",syscall:"lookup",path:"/missing/link"});
     await assert.rejects(readlinkFusePath(fs, "/locked/file"), {code: "EINVAL"});
     assert.equal(await readlinkFusePath(fs, "/seed/link"), "absent");
     const signal = AbortSignal.abort(new Error("cancelled"));
@@ -7080,10 +7080,10 @@ test("stat and lstat resolve parents before '..' and report inaccessible entries
       await assert.rejects(statFusePath(bash.fs,"/x",{...opts,signal:AbortSignal.abort()}),{name:"AbortError"});
     }
     await setattrFusePath(bash.fs, "/tree", {mode:0o600});
-    await assert.rejects(statFusePath(bash.fs, "/tree/sub/file", {followFinal:false}), {code:"EACCES",syscall:"fuse",path:"/tree/sub/file"});
+    await assert.rejects(statFusePath(bash.fs, "/tree/sub/file", {followFinal:false}), {code:"EACCES",syscall:"lookup",path:"/tree/sub/file"});
     bash.mountDevices();
     assert.equal((await statFusePath(bash.fs, "/dev/zero")).type, "character");
-    await assert.rejects(statFusePath(bash.fs, "missing"), {code:"ENOENT",syscall:"fuse",path:"missing"});
+    await assert.rejects(statFusePath(bash.fs, "missing"), {code:"ENOENT",syscall:"lookup",path:"missing"});
   } finally { await bash.dispose(); }
 });
 
@@ -7426,7 +7426,7 @@ test("ls reports the original directory operand when access through an alias fai
       await setattrFusePath(bash.fs, "/parent/private", {mode:0o100});
       assert.equal((await bash.exec("ls /link")).stderr, "ls: EACCES: permission denied, readdir '/link'\n");
       await setattrFusePath(bash.fs, "/parent", {mode:0});
-      assert.equal((await bash.exec("ls /link")).stderr, "ls: EACCES: permission denied, lstat '/link'\n");
+      assert.equal((await bash.exec("ls /link")).stderr, "ls: EACCES: access denied, stat '/link'\n");
     } finally { await bash.dispose(); }
   }
 });

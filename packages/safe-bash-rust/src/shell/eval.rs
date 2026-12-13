@@ -914,6 +914,8 @@ pub struct EvalState<'a> {
     pub fd_table: BTreeMap<u32, FdTarget>,
     pub(crate) default_input_fds: BTreeSet<u32>,
     exec_replaced_stdin: bool,
+    // Failure to launch this command, distinct from an executed child's status.
+    launch_failed: bool,
     // An output remains private while its command runs or a descriptor still refers to it.
     output_files: Vec<(usize, Rc<ShellFile>)>,
     stage_depth: usize,
@@ -1091,6 +1093,7 @@ impl<'a> EvalState<'a> {
             fd_table,
             default_input_fds: BTreeSet::new(),
             exec_replaced_stdin: false,
+            launch_failed: false,
             output_files: Vec::new(),
             stage_depth: 0,
             pipeline_reader: None,
@@ -1255,6 +1258,7 @@ impl<'a> EvalState<'a> {
             fd_table: self.fd_table.clone(),
             default_input_fds: self.default_input_fds.clone(),
             exec_replaced_stdin: false,
+            launch_failed: false,
             output_files: Vec::new(),
             stage_depth: 0,
             pipeline_reader: None,
@@ -5316,6 +5320,7 @@ impl<'a> EvalState<'a> {
         mode: DispatchMode,
         host_terminal: Option<(&str, &mut bool)>,
     ) -> Result<BuiltinOutcome, EvalError> {
+        self.launch_failed = false;
         let bypass_functions = mode != DispatchMode::Shell;
         let Some(cmd) = words.first() else {
             return Ok(BuiltinOutcome {
@@ -6832,6 +6837,7 @@ impl<'a> EvalState<'a> {
                     fd_table,
                     default_input_fds: self.default_input_fds.clone(),
                     exec_replaced_stdin: false,
+                    launch_failed: false,
                     output_files: Vec::new(),
                     stage_depth: 0,
                     pipeline_reader: None,
@@ -7010,7 +7016,7 @@ impl<'a> EvalState<'a> {
                 sub_eval.close_child_outputs(&mut out);
                 out.stdout.insert_str(0, &prefix.stdout);
                 out.stderr.insert_str(0, &prefix.stderr);
-                Ok(out)
+                if sub_eval.launch_failed { Err(out) } else { Ok(out) }
                 })();
                 if let Some((fs, _)) = checker
                     && let Err(error) = run_fuse_future(fs.destroy())
@@ -7074,7 +7080,10 @@ impl<'a> EvalState<'a> {
             self.search_command_path(cmd, default_path)
         };
         match target {
-            Err(denied) => return Ok(denied),
+            Err(denied) => {
+                self.launch_failed = true;
+                return Ok(denied);
+            }
             Ok(Some(target)) => {
                 if cached.is_none()
                     && !default_path
@@ -7103,6 +7112,7 @@ impl<'a> EvalState<'a> {
             return Err(EvalError::UnportedCommand(cmd.clone()));
         }
 
+        self.launch_failed = true;
         let displayed = format_diagnostic_command_name(cmd, is_select_byte_locale(self.env));
         Ok(BuiltinOutcome {
             stdout: String::new(),
@@ -8173,6 +8183,7 @@ impl<'a> EvalState<'a> {
         loaded_source: Option<(String, String)>,
     ) -> Result<BuiltinOutcome, EvalError> {
         if target.is_empty() {
+            self.launch_failed = direct;
             let prefix = if direct {
                 self.diag_prefix()
             } else {
@@ -8207,6 +8218,7 @@ impl<'a> EvalState<'a> {
                 Ok(bytes) => bytes,
                 Err(error) => {
                     self.budget.check_cancelled().map_err(EvalError::Budget)?;
+                    self.launch_failed = direct;
                     let (exit_code, message) = match error.split(':').next() {
                         Some("ENOTDIR") => (126, "Not a directory"),
                         Some("EISDIR") => (126, "Is a directory"),
@@ -8230,6 +8242,7 @@ impl<'a> EvalState<'a> {
                 match Self::decode_script_bytes(&bytes[..nl], target) {
                     Ok(s) => s,
                     Err(mut out) => {
+                        self.launch_failed = direct;
                         out.stderr = format!("{diag_pfx}{}", out.stderr);
                         return Ok(out);
                     }
@@ -8238,6 +8251,7 @@ impl<'a> EvalState<'a> {
                 match Self::decode_script_bytes(&bytes, target) {
                     Ok(s) => s,
                     Err(mut out) => {
+                        self.launch_failed = direct;
                         out.stderr = format!("{diag_pfx}{}", out.stderr);
                         return Ok(out);
                     }
@@ -8266,6 +8280,7 @@ impl<'a> EvalState<'a> {
                     match Self::decode_script_bytes(b, target) {
                         Ok(s) => s,
                         Err(mut out) => {
+                            self.launch_failed = direct;
                             out.stderr = format!("{diag_pfx}{}", out.stderr);
                             return Ok(out);
                         }
@@ -8331,6 +8346,7 @@ impl<'a> EvalState<'a> {
                     || matches!(name, "sh" | "bash" | "zsh")
                     || !self.is_registered_command_name(name)
                 {
+                    self.launch_failed = true;
                     return Ok(BuiltinOutcome {
                         stdout: String::new(),
                         stderr: format!(
@@ -8361,6 +8377,7 @@ impl<'a> EvalState<'a> {
             match Self::decode_script_bytes(b, target) {
                 Ok(s) => s,
                 Err(mut out) => {
+                    self.launch_failed = direct;
                     out.stderr = format!("{diag_pfx}{}", out.stderr);
                     return Ok(out);
                 }

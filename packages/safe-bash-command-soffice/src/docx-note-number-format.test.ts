@@ -9,9 +9,9 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 const encode = (text: string) => new TextEncoder().encode(text);
 type Kind = "footnote" | "endnote";
 type Route = "sync" | "async" | "file" | "command";
-function fixture(kind: Kind, format?: string, globalFormat?: string) {
+function fixture(kind: Kind, format?: string, globalFormat?: string, start = 1) {
   const entries = readZipArchiveEntries(readFileSync(new URL(`./fixtures/docx-note-number-format/${kind}.docx`, import.meta.url)));
-  const properties = (value: string) => `<w:${kind}Pr><w:numFmt w:val="${value}"/></w:${kind}Pr>`;
+  const properties = (value: string) => `<w:${kind}Pr><w:numFmt w:val="${value}"/><w:numStart w:val="${start}"/></w:${kind}Pr>`;
   if (format !== undefined) entries.set("word/document.xml", encode(new TextDecoder().decode(entries.get("word/document.xml")).replace("<w:pgSz", properties(format) + "<w:pgSz")));
   if (globalFormat !== undefined) entries.set("word/settings.xml", encode(new TextDecoder().decode(entries.get("word/settings.xml")).replace("</w:settings>", properties(globalFormat) + "</w:settings>")));
   return createStoredZipArchive(Object.fromEntries(entries));
@@ -37,10 +37,20 @@ async function convert(input: Uint8Array, route: Route, success = true) {
 }
 // Recorded LibreOffice WASM 24.8.8 (converter 2.7.2) labels for these supplied controls.
 const formats = {decimal: ["1", "2"], upperRoman: ["I", "II"], lowerRoman: ["i", "ii"], upperLetter: ["A", "B"], lowerLetter: ["a", "b"]};
+const cases = [
+  ...Object.entries(formats).map(([format, labels]) => ({format, labels, start: 1})),
+  // Recorded WASM labels use repeated letters, not spreadsheet column names.
+  {format: "upperLetter", start: 26, labels: ["Z", "AA"]},
+  {format: "upperLetter", start: 27, labels: ["AA", "BB"]},
+  {format: "upperLetter", start: 52, labels: ["ZZ", "AAA"]},
+  {format: "lowerLetter", start: 26, labels: ["z", "aa"]},
+  {format: "lowerLetter", start: 27, labels: ["aa", "bb"]},
+  {format: "lowerLetter", start: 52, labels: ["zz", "aaa"]}
+];
 for (const route of ["sync", "async", "file", "command"] as const)
 for (const kind of ["footnote", "endnote"] as const) {
-  for (const [format, labels] of Object.entries(formats)) it(`renders matching ${format} ${kind} references and labels (${route})`, async () => {
-    const pdf = (await convert(fixture(kind, format), route))!;
+  for (const {format, labels, start} of cases) it(`renders matching ${format} ${kind} references and labels from ${start} (${route})`, async () => {
+    const pdf = (await convert(fixture(kind, format, undefined, start), route))!;
     assert.equal(pdf.pageCount, 1);
     const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs, text = glyphs.map(glyph => glyph.unicode).join("");
     const expected = `Before ${labels[0]}after.Before ${labels[1]}after.Second body paragraph.${labels[0]}Before Abc xyz AfterSecond paragraph${labels[1]}Before Note two AfterSecond paragraph`;
@@ -60,6 +70,9 @@ for (const kind of ["footnote", "endnote"] as const) {
       assert.ok(glyphs[bodyStart + label.length]!.matrix[4] > body.at(-1)!.matrix[4]);
       assert.ok(glyphs[noteStart + label.length]!.matrix[4] > note.at(-1)!.matrix[4]);
     }
+  });
+  it(`bounds expanded ${kind} letter labels atomically (${route})`, async () => {
+    await convert(fixture(kind, "upperLetter", undefined, 2147483647), route, false);
   });
   it(`keeps explicit and omitted default ${kind} formats identical (${route})`, async () => {
     const implicit = (await convert(fixture(kind), route))!, explicit = (await convert(fixture(kind, kind === "footnote" ? "decimal" : "lowerRoman"), route))!;
@@ -92,7 +105,7 @@ for (const route of ["file", "command"] as const)
 for (const kind of ["footnote", "endnote"] as const)
 for (const failure of ["none", "storage limit", "cancel publication", "output limit"] as const)
 it(`${kind} formats preserve bounded storage and atomic output: ${failure} (${route})`, async () => {
-  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(fixture(kind, "upperRoman"))), "padding.bin": new Uint8Array(9 * 1024 * 1024)});
+  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(fixture(kind, "upperLetter", undefined, 52))), "padding.bin": new Uint8Array(9 * 1024 * 1024)});
   const fs = createMemoryFuseFileSystem(), saved = encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
   const scratch = new Set<unknown>(); let created = 0, closed = 0, writes = 0, largest = 0;
   const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), read = fs.read.bind(fs), write = fs.write!.bind(fs), publish = fs.publish!.bind(fs);
@@ -126,7 +139,7 @@ it(`${kind} formats preserve bounded storage and atomic output: ${failure} (${ro
     fs.read = read;
     assert.ok(created > 0 && writes > 0); assert.equal(closed, created);
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/input.pdf"), saved);
-    else assert.ok(PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).extractText().includes("II"));
+    else assert.ok(PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).extractText().includes("AAA"));
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally { await fs.destroy(); }
@@ -136,7 +149,7 @@ for (const route of ["sync", "command"] as const)
 for (const kind of ["footnote", "endnote"] as const)
 it(`combines ${kind} number formats with authored starting numbers (${route})`, async () => {
   const entries = readZipArchiveEntries(fixture(kind, "upperRoman"));
-  entries.set("word/document.xml", encode(new TextDecoder().decode(entries.get("word/document.xml")).replace(`<w:${kind}Pr>`, `<w:${kind}Pr><w:numStart w:val="5"/>`)));
+  entries.set("word/document.xml", encode(new TextDecoder().decode(entries.get("word/document.xml")).replace('<w:numStart w:val="1"/>', '<w:numStart w:val="5"/>')));
   const pdf = (await convert(createStoredZipArchive(Object.fromEntries(entries)), route))!;
   const text = pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join("");
   assert.ok(text.includes("Before Vafter.") && text.includes("Before VIafter."), text);

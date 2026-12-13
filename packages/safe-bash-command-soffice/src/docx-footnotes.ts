@@ -1,8 +1,18 @@
+import { formatCounter } from "./retained-docx-numbering.js";
 import type { DocxStoryLine, DocxStoryStyle } from "./docx-stories.js";
 import { docxEmphasisMetrics, docxFontDescent, docxFontHeight, docxPosition } from "./docx-font-height.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 
 export type FootnoteLine = string | (DocxStoryLine<never> & {numbering?: {source: number; value: number; start: number}; fontStrike?: boolean; descent?: number; before?: number; after?: number; separatorHeight?: number; leading?: number});
+
+/** LibreOffice note letters repeat: Z, AA, BB, ... ZZ, AAA. */
+export function formatNoteCounter(number: number, format: string): string {
+  if (number <= 0 || format !== "upperLetter" && format !== "lowerLetter") return formatCounter(number, format);
+  const length = Math.ceil(number / 26);
+  // Bound the expanded label before allocating it from an authored start.
+  if (length > 16384) throw new Error("DOCX note label exceeds supported size");
+  return String.fromCharCode((format === "upperLetter" ? 65 : 97) + (number - 1) % 26).repeat(length);
+}
 
 export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], spacing: DocxLineSpacing | undefined, before: number, after: number, separatorHeight: number, paragraphFont: DocxStoryStyle): FootnoteLine[] {
   return lines.map((line, index) => {

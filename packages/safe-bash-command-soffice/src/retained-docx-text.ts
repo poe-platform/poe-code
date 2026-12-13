@@ -34,7 +34,7 @@ import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { DocxStoryTable } from "./docx-story-table.js";
-import { docxFootnoteParagraph, footnoteHeight, validateNoteElement, validateNoteSetting } from "./docx-footnotes.js";
+import { formatNoteCounter, docxFootnoteParagraph, footnoteHeight, validateNoteElement, validateNoteSetting } from "./docx-footnotes.js";
 import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories, type DocxStoryStyle } from "./docx-stories.js";
 import { retainedDocxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
@@ -43,7 +43,7 @@ import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size
 import { docxImageRotation } from "./docx-image-rotation.js";
 import { docxPageBackground } from "./docx-page-background.js";
 import { docxMarginNames, type DocxPageSize, docxPageDimension, docxPageNumberStart } from "./docx-page-size.js";
-import { DocxNumbering, formatCounter } from "./retained-docx-numbering.js";
+import { DocxNumbering } from "./retained-docx-numbering.js";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { retainLower } from "./retained-lower.js";
@@ -1194,7 +1194,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const eachPage = kind === "footnote" && restart === "eachPage";
           const number = start + resolvedNotes++;
           const resolved = eachPage ? Number(await footnoteNumbers?.get(BigInt(reference.name.start)) ?? BigInt(start)) : number;
-          const marker = formatCounter(resolved, format), markerSpan = await literal(marker);
+          const marker = formatNoteCounter(resolved, format), markerSpan = await literal(marker);
           if (eachPage) documentBlocks.renumberFootnotes ??= async numbers => {
             const text = new RetainedOfficeBlocks(storage, signal);
             await retainDocxText(storage, source, context, separator, markup, text, inlinePictures, numbers);

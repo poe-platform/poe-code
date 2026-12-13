@@ -61,7 +61,7 @@ import { docxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotation.js";
-import { docxNoteSeparator, docxFootnoteParagraph, footnoteHeight, footnoteBaselines, validateNoteSetting, validateNoteElement } from "./docx-footnotes.js";
+import { formatNoteCounter, docxNoteSeparator, docxFootnoteParagraph, footnoteHeight, footnoteBaselines, validateNoteSetting, validateNoteElement } from "./docx-footnotes.js";
 import { DocxStoryContent, parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageBackground } from "./docx-page-background.js";
 import { sameDocxPageSize, type DocxPageSize, docxPageDimension, docxPageSizes } from "./docx-page-size.js";
@@ -331,7 +331,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const eachPage = kind === "footnote" && !!restartSetting && attribute(restartSetting, "val") === "eachPage";
       const source = usedNotes.size, startNumber = startSetting ? Number(attribute(startSetting, "val")) : 1;
       const number = eachPage ? footnoteNumbers?.get(source) ?? startNumber : source + startNumber;
-      const marker = formatCounter(number, format), noteStart = pendingFootnotes.length;
+      const marker = formatNoteCounter(number, format), noteStart = pendingFootnotes.length;
       if (eachPage) renumberFootnotes ??= numbers => parseDocxBlocks(zipBytes, pdf, numbers).blocks;
       usedNotes.set(id, marker);
       let text = "";

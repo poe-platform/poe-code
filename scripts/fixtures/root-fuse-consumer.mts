@@ -302,6 +302,17 @@ try {
             "Failed FUSE publication changed committed contents");
           assert.equal(new TextDecoder().decode(await publicRead(publicFs, "/backup")), "replacement",
             "Failed FUSE publication changed history");
+
+          await assert.rejects(fs.publish(fs.root, new TextEncoder().encode("after"),
+            toByteSource(new TextEncoder().encode("must not replace history")), {
+              expected: published.attr.revision,
+              backup: { parent: fs.root, name: new TextEncoder().encode("backup"), expected: null }
+            }), error => error instanceof PublicFsError && error.code === "EEXIST",
+          "FUSE backup collision must reject");
+          assert.equal(new TextDecoder().decode(await publicRead(publicFs, "/after")), "published contents",
+            "FUSE backup collision changed committed contents");
+          assert.equal(new TextDecoder().decode(await publicRead(publicFs, "/backup")), "replacement",
+            "FUSE backup collision changed history");
         } finally {
           await publicFs.forget(published.ino, 1);
         }

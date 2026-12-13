@@ -124,6 +124,49 @@ it("rejects publication that aliases the backup to the retained inode", async ()
   await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("FUSE backup");
 });
 
+it.each(["overwrite history", "change primary", "change history"])(
+  "rejects a backup collision that can %s", async failure => {
+    vi.doMock("poe-code/safe-fs/core", async importOriginal => {
+      const original = await importOriginal<typeof import("poe-code/safe-fs/core")>();
+      return {
+        ...original,
+        createMemoryFuseFileSystem() {
+          const fs = original.createMemoryFuseFileSystem();
+          const publish = fs.publish!.bind(fs);
+          fs.publish = async (parent, name, source, options) => {
+            if (options.backup?.expected === null) {
+              let backup;
+              try {
+                backup = await fs.lookup(options.backup.parent, options.backup.name);
+              } catch (error) {
+                if (!(error instanceof original.FsError) || error.code !== "ENOENT") throw error;
+              }
+              if (backup) {
+                await fs.forget(backup.ino, 1);
+                if (failure === "overwrite history") {
+                  return publish(parent, name, source, {
+                    ...options, backup: { ...options.backup, expected: backup.attr.revision! }
+                  });
+                }
+                try {
+                  return await publish(parent, name, source, options);
+                } catch (error) {
+                  await original.writeFuseFile(fs, failure === "change primary" ? "/after" : "/backup",
+                    new TextEncoder().encode("corrupted"));
+                  throw error;
+                }
+              }
+            }
+            return publish(parent, name, source, options);
+          };
+          return fs;
+        }
+      };
+    });
+    await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("FUSE backup collision");
+  }
+);
+
 it("rejects snapshots that expose later writes to the retained inode", async () => {
   vi.doMock("poe-code/safe-fs/core", async importOriginal => {
     const original = await importOriginal<typeof import("poe-code/safe-fs/core")>();

@@ -1022,12 +1022,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let wordPaintAdjustment = 0, gapPaintAdjustment = 0;
     let gapUnits = 0, gapPosition = 0, whitespace = false;
     let tab = -1, spanUnits = 0, decimalUnits: number | undefined, wordDecimal: number | undefined;
+    let tabNumber = false;
     const finishTab = async () => {
       if (tab < 0) return;
       // Tab records reuse the otherwise unused ascent/descent slots for span metrics.
       await words.set(BigInt(tab * 9 + 3), BigInt(Math.round(spanUnits)));
       await words.set(BigInt(tab * 9 + 4), BigInt(Math.round(decimalUnits ?? spanUnits)));
-      tab = -1; spanUnits = 0; decimalUnits = undefined;
+      tab = -1; spanUnits = 0; decimalUnits = undefined; tabNumber = false;
     };
     const tabPosition = async (word: number, position: number) => {
       // Impress labels create their own space; only authored body tabs advance
@@ -1115,6 +1116,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         previousPaintSize = paintSize; previousFitSize = fitSize;
         previousCharacter = character === "\n" || character === "\t" ? "" : display;
         if (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && !active?.preserveSpace) {
+          if (tabNumber && wordDecimal === undefined) wordDecimal = wordUnits;
           await finishWord();
           if (character === "\t" && tabLayout) {
             if (whitespace && gapUnits && position > gapPosition) {
@@ -1212,7 +1214,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
           }
           if (!wordBytes) start = position;
-          if (character === "." && wordDecimal === undefined) wordDecimal = wordUnits;
+          // Word decimal tabs anchor the first non-digit after a number,
+          // allowing comma/apostrophe grouping across run and stream boundaries.
+          const digit = character >= "0" && character <= "9";
+          if (wordDecimal === undefined && (character === "." || tabNumber && !digit && character !== "," && character !== "'")) wordDecimal = wordUnits;
+          if (tab >= 0 && digit) tabNumber = true;
           wordBytes += bytes; wordUnits += units;
           wordPaintAdjustment += glyphAdjustment + (afterSpace ? 0 : trackingAdjustment);
           if (image) { hasImage = true; await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position + bytes; }

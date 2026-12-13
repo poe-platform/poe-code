@@ -60,7 +60,7 @@ for (const mode of ["sync", "async", "command"] as const) {
       const first = chars.slice(1, 8), second = chars.slice(8, 13), third = chars.slice(14);
       for (const [span, stop] of [[first, 198], [second, 342], [third, 198]] as const) {
         const start = span[0]!.matrix[4], end = span.at(-1)!.matrix[4] + span.at(-1)!.advanceWidth;
-        const anchor = alignment === "center" ? (start + end) / 2 : alignment === "decimal" ? span.find(g => g.unicode === ".")?.matrix[4] ?? end : end;
+        const anchor = alignment === "center" ? (start + end) / 2 : alignment === "decimal" ? span.find(g => g.unicode === " " || g.unicode === ".")?.matrix[4] ?? end : end;
         assert.ok(Math.abs(anchor - stop) < 0.02, `${alignment} anchor ${anchor}, expected ${stop}`);
       }
       assert.equal(new Set(chars.slice(0, 13).map(g => g.baselineY)).size, 1);

@@ -1388,7 +1388,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const maximum = columns || sized ? Math.floor(layout.contentWidth * unitScale) : Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504));
       // Scan only the following tab-delimited span; do not buffer it or cross a hard break.
       const measureTab = (start: number, styleIndex: number) => {
-        let width = 0, decimal: number | undefined, gap = 0, whitespace = false;
+        let width = 0, decimal: number | undefined, gap = 0, whitespace = false, number = false;
         for (let offset = start; offset < text.length;) {
           const char = String.fromCodePoint(text.codePointAt(offset)!);
           if (char === "\t" || char === "\n") break;
@@ -1399,12 +1399,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
           const measureScript = !block.pagePosition && active?.verticalAlign ? docxFitWidth : measureFit;
           const fitSize = (!block.pagePosition && !active?.math ? script.layoutSize : script.size) * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
+          const digit = char >= "0" && char <= "9";
+          if (decimal === undefined && (char === "." || number && !digit && char !== "," && char !== "'")) decimal = width + gap;
+          if (digit) number = true;
           if (!char.trim() && !active?.preserveSpace) {
             if (width && !whitespace) gap = bidi ? bidi.widthAt(byteOffsets[offset]!) : measureScript(" ", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
             whitespace = true;
           } else {
             width += gap; gap = 0; whitespace = false;
-            if (char === "." && decimal === undefined) decimal = width;
             width += bidi ? bidi.widthAt(byteOffsets[offset]!) : active?.image ? active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0) : active?.start === offset && active.math ? active.math.width * runSize : measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
           }
           offset += char.length;

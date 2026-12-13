@@ -150,14 +150,22 @@ impl Writer<'_> {
                 }
                 PandocBlock::Table(table) => {
                     out.push_str("<table:table>");
-                    for row in table.head.iter().chain(&table.body) {
-                        out.push_str("<table:table-row>");
-                        for cell in row {
-                            out.push_str("<table:table-cell office:value-type=\"string\">");
-                            out.push_str(&self.blocks(&cell.blocks)?);
-                            out.push_str("</table:table-cell>");
+                    for (rows, header) in [(&table.head, true), (&table.body, false)] {
+                        if header && !rows.is_empty() {
+                            out.push_str("<table:table-header-rows>");
                         }
-                        out.push_str("</table:table-row>");
+                        for row in rows {
+                            out.push_str("<table:table-row>");
+                            for cell in row {
+                                out.push_str("<table:table-cell office:value-type=\"string\">");
+                                out.push_str(&self.blocks(&cell.blocks)?);
+                                out.push_str("</table:table-cell>");
+                            }
+                            out.push_str("</table:table-row>");
+                        }
+                        if header && !rows.is_empty() {
+                            out.push_str("</table:table-header-rows>");
+                        }
                     }
                     out.push_str("</table:table>");
                 }

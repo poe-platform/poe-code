@@ -36,6 +36,30 @@ fn document(source: &str) -> Vec<u8> {
 }
 
 #[test]
+fn odt_keeps_table_headers_separate_from_body_rows() {
+    let bytes = document("| Name | Count |\n|---|---|\n| café | 7 |\n");
+    let entries = parse_zip_archive(&bytes).unwrap();
+    let content = std::str::from_utf8(
+        &entries
+            .iter()
+            .find(|entry| entry.name == "content.xml")
+            .unwrap()
+            .content,
+    )
+    .unwrap();
+    office_package_rust::xml::parse(content, None, None).unwrap();
+    assert!(content.contains(concat!(
+        "<table:table><table:table-header-rows><table:table-row>",
+        "<table:table-cell office:value-type=\"string\"><text:p>Name</text:p></table:table-cell>",
+        "<table:table-cell office:value-type=\"string\"><text:p>Count</text:p></table:table-cell>",
+        "</table:table-row></table:table-header-rows><table:table-row>",
+        "<table:table-cell office:value-type=\"string\"><text:p>café</text:p></table:table-cell>",
+        "<table:table-cell office:value-type=\"string\"><text:p>7</text:p></table:table-cell>",
+        "</table:table-row></table:table>"
+    )), "{content}");
+}
+
+#[test]
 fn odt_contains_an_opendocument_text_package() {
     let bytes = document(LEDGER);
     let entries = parse_zip_archive(&bytes).unwrap();

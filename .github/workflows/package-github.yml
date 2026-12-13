@@ -111,6 +111,7 @@ jobs:
             echo "SCCACHE_DIR=$GITHUB_WORKSPACE/out/tesseract-sccache/cache"
             echo "SCCACHE_SERVER_UDS=$GITHUB_WORKSPACE/out/tesseract-sccache/server.sock"
             echo "SCCACHE_IDLE_TIMEOUT=0"
+            echo "CARGO_INCREMENTAL=0"
           } >> "$GITHUB_ENV"
       - name: Restore Tesseract compiler cache
         if: inputs.package == 'tesseract-rust'

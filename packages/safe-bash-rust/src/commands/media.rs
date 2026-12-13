@@ -11276,6 +11276,10 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             companion_path = Some(format!("{stem}s.html"));
         }
     }
+    let positioned = single_document || complex;
+    let separate_pages = complex && !single_document && !xml_mode && !noframes && !stdout_output;
+    let stem = out_path.strip_suffix(".html").unwrap_or(&out_path);
+    let name = html_escape_str(stem.rsplit('/').next().unwrap_or(stem));
     let image_base = out_path.rsplit('/').next().unwrap_or(&out_path);
     let image_base = if single_document && !xml_mode && !noframes && !stdout_output {
         image_base.strip_suffix("-html.html").unwrap_or(image_base)
@@ -11379,6 +11383,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                     }
                     name
                 };
+                let src = html_escape_str(&src);
                 markup.push(if xml_mode {
                     format!(r#"    <image top="{top}" left="{left}" width="{w}" height="{h}" src="{src}"/>"#)
                 } else if background {
@@ -11389,7 +11394,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 Some(())
             };
             if let Some(source) = source.as_mut() {
-                if single_document && !xml_mode {
+                if positioned && !xml_mode {
                     let (width, height) = dimensions(pno);
                     let bytes = source.raster(pno, &pdf_reader::RasterOptions {
                         tiff: None, jpeg: (image_fmt == "jpg").then_some((75, false)),
@@ -11482,7 +11487,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 let id = *font_ids.entry(key.clone()).or_insert_with(|| { fonts.push((next_id, key)); next_id });
                 markup.push(if xml_mode {
                     format!(r#"    <text top="{top}" left="{left}" width="{width}" height="{height}" font="{id}">{inner}</text>"#)
-                } else if single_document {
+                } else if positioned {
                     format!(r#"  <p style="position:absolute;top:{top}px;left:{left}px;white-space:pre;margin:0;" class="ft{}{id}">{inner}</p>"#, pno-1)
                 } else {
                     format!("{inner}<br/>")
@@ -11510,7 +11515,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 let id = *font_ids.entry(key.clone()).or_insert_with(|| { fonts.push((next_id, key)); next_id });
                 markup.push(if xml_mode {
                     format!(r#"    <text top="{top}" left="50" width="200" height="20" font="{id}">{inner}</text>"#)
-                } else if single_document {
+                } else if positioned {
                     format!(r#"  <p style="position:absolute;top:{top}px;left:50px;white-space:pre;margin:0;" class="ft{}{id}">{inner}</p>"#, pno-1)
                 } else {
                     format!("{inner}<br/>")
@@ -11520,6 +11525,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         Ok((fonts, markup))
     };
     let title = html_escape_str(if doc.title.is_empty() { input_path } else { &doc.title });
+    let mut page_files = Vec::new();
     let mut lines = if xml_mode {
         let mut lines = vec![
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>".to_string(),
@@ -11572,6 +11578,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             "</head>".into(),
             "<body>".to_string(),
         ];
+        let header_len = lines.len();
         for pno in first_p..=end_p {
             let (pw, ph) = dimensions(pno);
             let (pw, ph) = ((pw * zoom) as i64, (ph * zoom) as i64);
@@ -11580,7 +11587,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 Err(e) => return err_out(e, 1),
             };
             lines.push(format!("<a name={pno}></a><a id=\"page{pno}\"></a>"));
-            if single_document {
+            if positioned {
                 lines.push(format!("<div class=\"page\" id=\"page{pno}-div\" style=\"position:relative;width:{pw}px;height:{ph}px;\">"));
                 lines.push("<style type=\"text/css\">\np {margin: 0; padding: 0;}".into());
                 for (id, (family, size, [red, green, blue])) in &fonts {
@@ -11594,7 +11601,14 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 lines.push("</style>".into());
             }
             lines.extend(markup);
-            lines.push(if single_document { "</div>" } else { "<hr/>" }.to_string());
+            lines.push(if positioned { "</div>" } else { "<hr/>" }.to_string());
+            if separate_pages {
+                page_files.push((
+                    format!("{stem}-{pno}.html"),
+                    format!("{}\n</body>\n</html>\n", lines.join("\n")).into_bytes(),
+                ));
+                lines.truncate(header_len);
+            }
         }
         lines
     };
@@ -11651,6 +11665,8 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 let title = html_escape_str(title);
                 let line = if xml_mode {
                     format!(r#"<item page="{page}">{title}</item>"#)
+                } else if separate_pages {
+                    format!(r#"<li><a href="{name}-{page}.html">{title}</a>"#)
                 } else {
                     format!(r##"<li><a href="#{page}">{title}</a>"##)
                 };
@@ -11673,6 +11689,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
     if stdout_output {
         BuiltinOutcome { stdout: rendered, stderr: diagnostics, exit_code: 0 }
     } else {
+        image_files.extend(page_files);
         if let Some(path) = companion_path {
             image_files.push((
                 path,
@@ -11680,21 +11697,28 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             ));
         }
         if !noframes && !xml_mode && !single_document {
-            let stem = out_path.strip_suffix(".html").unwrap_or(&out_path);
-            let name = html_escape_str(stem.rsplit('/').next().unwrap_or(stem));
             let title = if doc.title.is_empty() { &name } else { &title };
             let header = "<!DOCTYPE html>\n<html>\n<head><meta charset=\"utf-8\"/><title>";
-            let navigation = format!("{header}{title}</title></head>\n<frameset cols=\"100,*\">\n<frame name=\"links\" src=\"{name}_ind.html\"/>\n<frame name=\"contents\" src=\"{name}s.html\"/>\n</frameset>\n</html>\n");
+            let content = if separate_pages { format!("{name}-{first_p}.html") } else { format!("{name}s.html") };
+            let navigation = format!("{header}{title}</title></head>\n<frameset cols=\"100,*\">\n<frame name=\"links\" src=\"{name}_ind.html\"/>\n<frame name=\"contents\" src=\"{content}\"/>\n</frameset>\n</html>\n");
             let mut index = format!("{header}</title></head>\n<body>\n");
             for page in first_p..=end_p {
-                index.push_str(&format!("<a href=\"{name}s.html#{page}\" target=\"contents\">Page {page}</a><br/>\n"));
+                let target = if separate_pages { format!("{name}-{page}.html") } else { format!("{name}s.html#{page}") };
+                index.push_str(&format!("<a href=\"{target}\" target=\"contents\">Page {page}</a><br/>\n"));
             }
             if !doc.bookmarks.is_empty() {
-                index.push_str(&format!("<a href=\"{name}s.html#outline\" target=\"contents\">Outline</a><br/>\n"));
+                let target = if separate_pages { format!("{name}-outline.html") } else { format!("{name}s.html#outline") };
+                index.push_str(&format!("<a href=\"{target}\" target=\"contents\">Outline</a><br/>\n"));
             }
             index.push_str("</body>\n</html>\n");
             image_files.push((format!("{stem}_ind.html"), index.into_bytes()));
-            image_files.push((format!("{stem}s.html"), rendered.into_bytes()));
+            if separate_pages {
+                if !doc.bookmarks.is_empty() {
+                    image_files.push((format!("{stem}-outline.html"), rendered.into_bytes()));
+                }
+            } else {
+                image_files.push((format!("{stem}s.html"), rendered.into_bytes()));
+            }
             image_files.push((out_path, navigation.into_bytes()));
         } else {
             image_files.push((out_path, rendered.into_bytes()));

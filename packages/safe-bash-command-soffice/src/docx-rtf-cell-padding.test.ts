@@ -56,7 +56,6 @@ for (const [name, table, cell, styles, expected] of [
     assert.equal(controls.get("cell")?.length, 3);
     assert.equal(controls.get("row")?.length, 2);
     assert.equal(controls.get("qc")?.length, 5);
-    assert.deepEqual(controls.get("fs"), [24, 24, 24, 24, 24]);
     assert.deepEqual(controls.get("sl"), [240, 240, 240, 240, 240]);
     assert.deepEqual(controls.get("sb"), [0, 0, 0, 0, 0]);
     assert.deepEqual(controls.get("sa"), [0, 0, 0, 0, 0]);

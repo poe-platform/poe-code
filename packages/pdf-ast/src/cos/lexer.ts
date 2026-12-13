@@ -101,7 +101,7 @@ class StringOutput {
     private readonly admit?: (bytes: number) => void
   ) {
     if (mode === "buffer") this.values = [];
-    if (mode === "stream") this.chunk = new Uint8Array(4096);
+    if (mode !== "buffer") this.chunk = new Uint8Array(4096);
   }
   append(value: number): Uint8Array | undefined {
     if (this.length >= this.maximum)
@@ -110,6 +110,10 @@ class StringOutput {
     if (this.values) {
       this.admit?.(32);
       this.values.push(value);
+    } else if (this.mode === "count") {
+      // Keep a bounded decoded prefix during measurement. Small strings can
+      // be published directly; long strings still replay into fixed chunks.
+      if (this.length <= this.chunk!.length) this.chunk![this.length - 1] = value;
     } else if (this.chunk) {
       this.chunk[this.used++] = value;
       if (this.used === this.chunk.length) {
@@ -125,6 +129,8 @@ class StringOutput {
     this.used = Math.max(0, length - this.sent);
   }
   *finish(): LexWork<Uint8Array> {
+    if (this.mode === "count") return this.length <= this.chunk!.length
+      ? this.chunk!.subarray(0, this.length) : new Uint8Array();
     if (this.chunk && this.used) yield this.chunk.subarray(0, this.used);
     return this.values ? Uint8Array.from(this.values) : new Uint8Array();
   }
@@ -783,9 +789,8 @@ export class CosRangeLexer {
         !Number.isSafeInteger(position + length)
       )
         throw new RangeError("Invalid stored PDF string allocation");
-      const replay = this.state.replayString(token.span.start, token.span.end);
       let written = 0;
-      await this.run(replay.nextTokenSteps(), async (bytes) => {
+      const write = async (bytes: Uint8Array) => {
         // Malformed recovery selects a decoded prefix. The measuring pass defines
         // that prefix even when its raw closing parenthesis remains unmatched.
         const count = Math.min(bytes.length, length - written);
@@ -795,10 +800,16 @@ export class CosRangeLexer {
           } catch (error) { this.onBackingError?.(error); throw error; }
           written += count;
         }
-      });
+      };
+      this.signal?.throwIfAborted();
+      if (token.bytes.length === length) await write(token.bytes);
+      else {
+        const replay = this.state.replayString(token.span.start, token.span.end);
+        await this.run(replay.nextTokenSteps(), write);
+      }
       this.signal?.throwIfAborted();
       if (written !== length) throw new PdfError("E_PARSE", "Incomplete stored PDF string");
-      return { ...token, storedBytes: { storage, position, byteLength: length } };
+      return { ...token, bytes: new Uint8Array(), storedBytes: { storage, position, byteLength: length } };
     } finally {
       this.active = false;
     }

@@ -166,3 +166,92 @@ it("replays resident string tokens without refetching their checked source windo
   }
   expect(reads).toBe(1);
 });
+
+it.each(["literal", "hex", "recovery"])("decodes small retained %s strings in one source pass", async mode => {
+  const text = mode === "hex" ? "<" + "41 4a 0 ".repeat(32) + "f>"
+    : mode === "recovery" ? "((" + "a\\101\\\r\nb\r\n".repeat(32) + ")\n/Next 123 >>"
+    : "(" + "a\\101\\\r\nb\r\n".repeat(32) + ")";
+  const input = new TextEncoder().encode(text), expected = new CosByteLexer(input).nextToken()!;
+  const scratch = new Uint8Array(16), data = new Uint8Array(input.length);
+  let reads = 0, written = 0, admitted = 0;
+  const storage = {
+    allocate(length: number) { expect(length).toBeLessThanOrEqual(4096); return 0; },
+    async read(at: number, length: number) { return data.subarray(at, at + length); },
+    async write(at: number, bytes: Uint8Array) { written++; data.set(bytes, at); }
+  };
+  const lexer = new CosRangeLexer({ size: input.length, chunkBytes: scratch.length,
+    async read(at, length) {
+      reads++;
+      scratch.fill(0); scratch.set(input.subarray(at, at + length));
+      return scratch.subarray(0, length);
+    }
+  }, { stringStorage: storage, onTokenAllocation(bytes) { admitted += bytes; } });
+  const token = await lexer.nextToken();
+  if (!token || !("storedBytes" in token) || !token.storedBytes || !("bytes" in expected)) throw Error("Expected string");
+  expect(token.span).toEqual(expected.span);
+  expect(token.bytes).toHaveLength(0);
+  expect(token.storedBytes.byteLength).toBe(expected.bytes.length);
+  expect(data.subarray(0, expected.bytes.length)).toEqual(expected.bytes);
+  expect(reads).toBe(Math.ceil(input.length / scratch.length));
+  expect(written).toBe(1);
+  expect(admitted).toBe(16384);
+});
+
+it.each([0, 4095, 4096, 4097, 8193])("preserves strings at the decoded scratch boundary (%i bytes)", async length => {
+  const input = new TextEncoder().encode("(" + "\\141".repeat(length) + ") (next)");
+  const data = new Uint8Array(length + 4);
+  let end = 0;
+  const writes: number[] = [];
+  const storage = {
+    allocate(size: number) { const at = end; end += size; return at; },
+    async read(at: number, size: number) { return data.subarray(at, at + size); },
+    async write(at: number, bytes: Uint8Array) { writes.push(bytes.length); data.set(bytes, at); }
+  };
+  const lexer = new CosRangeLexer({ size: input.length, chunkBytes: 127,
+    async read(at, size) { return input.subarray(at, at + size); }
+  }, { stringStorage: storage });
+  for (const size of [length, 4]) {
+    const token = await lexer.nextToken();
+    expect(token).toMatchObject({ kind: "string", bytes: new Uint8Array(), byteLength: size,
+      storedBytes: { byteLength: size } });
+  }
+  expect(data.subarray(0, length)).toEqual(new Uint8Array(length).fill(97));
+  expect(new TextDecoder().decode(data.subarray(length))).toBe("next");
+  expect(writes.every(size => size <= 4096)).toBe(true);
+  expect(await lexer.nextToken()).toBeUndefined();
+});
+
+it("retains a recovered prefix when the malformed string exceeds scratch", async () => {
+  const input = new TextEncoder().encode("((prefix)\n/Next (" + "x".repeat(5000));
+  const expected = new CosByteLexer(input).nextToken()!;
+  const data = new Uint8Array(input.length);
+  const storage = {
+    allocate() { return 0; },
+    async read(at: number, size: number) { return data.subarray(at, at + size); },
+    async write(at: number, bytes: Uint8Array) { data.set(bytes, at); }
+  };
+  const lexer = new CosRangeLexer({ size: input.length, chunkBytes: 128,
+    async read(at, size) { return input.subarray(at, at + size); }
+  }, { stringStorage: storage });
+  const token = await lexer.nextToken();
+  if (!token || !("storedBytes" in token) || !token.storedBytes || !("bytes" in expected)) throw Error("Expected string");
+  expect(token.span).toEqual(expected.span);
+  expect(data.subarray(0, token.storedBytes.byteLength)).toEqual(expected.bytes);
+  expect(await lexer.nextToken()).toMatchObject({ kind: "name", decoded: "Next" });
+});
+
+
+it("does not publish a decoded prefix when allocation cancels the token", async () => {
+  const input = new TextEncoder().encode("(payload)");
+  const controller = new AbortController(), reason = new Error("allocation cancelled");
+  let writes = 0;
+  const lexer = new CosRangeLexer({ size: input.length, chunkBytes: 128,
+    async read(at, size) { return input.subarray(at, at + size); }
+  }, { signal: controller.signal, stringStorage: {
+    allocate() { controller.abort(reason); return 0; },
+    async read() { return new Uint8Array(); },
+    async write() { writes++; }
+  } });
+  await expect(lexer.nextToken()).rejects.toBe(reason);
+  expect(writes).toBe(0);
+});

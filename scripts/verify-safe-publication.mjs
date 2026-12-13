@@ -9,7 +9,6 @@ import { parseArgs } from "node:util";
 const registry = "https://registry.npmjs.org";
 const repository = "https://github.com/poe-platform/poe-code";
 const provenanceType = "https://slsa.dev/provenance/v1";
-const packageNames = ["safe-fs", "safe-js", "safe-bash"].map(name => `@poe-platform/${name}`);
 
 function registryUrl(value) {
   const url = new URL(value);
@@ -108,19 +107,26 @@ export async function verifyCloudflareArtifacts(files, root) {
     if (!stat.isFile() || stat.size > 8_388_608) throw new Error(`${filename}: invalid Cloudflare asset`);
     return files.readFile(filename, "utf8");
   }
-  const directory = path.dirname(entry.import);
+  const adapterRoot = "dist/node_modules/@poe-code/safe-playwright-cloudflare";
+  const adapter = JSON.parse(await text(path.join(adapterRoot, "package.json"))).exports?.["."];
+  if (!adapter?.import || !adapter?.types) throw new Error("Missing bundled Cloudflare adapter exports");
+  const directory = path.join(adapterRoot, path.dirname(adapter.import));
+  const guest = path.join(directory, "browser-run-code-guest.generated.js");
   // The generated module contains compressed bytes; its loader is exercised below.
-  await text(path.join(directory, "browser-run-code-guest.generated.js"));
+  await text(guest);
   const assets = [
-    [entry.import, "createCloudflarePlaywrightAdapter"],
-    [entry.types, "createCloudflarePlaywrightAdapter"],
+    [entry.import, "@poe-code/safe-playwright-cloudflare"],
+    [entry.types, "@poe-code/safe-playwright-cloudflare"],
+    [path.join(adapterRoot, adapter.import), "createCloudflarePlaywrightAdapter"],
+    [path.join(adapterRoot, adapter.types), "createCloudflarePlaywrightAdapter"],
     [path.join(directory, "browser-codegen.generated.js"), `${provider}@${providerVersion}`],
-    ["third-party/safe-playwright-cloudflare/third-party/playwright/LICENSE", "Apache License"],
-    ["third-party/safe-playwright-cloudflare/third-party/playwright/NOTICE", "Microsoft Corporation"],
+    [path.join(adapterRoot, "third-party/playwright/LICENSE"), "Apache License"],
+    [path.join(adapterRoot, "third-party/playwright/NOTICE"), "Microsoft Corporation"],
   ];
   for (const [filename, marker] of assets) {
     if (!(await text(filename)).includes(marker)) throw new Error(`${filename}: missing Cloudflare asset contract ${marker}`);
   }
+  return path.resolve(root, guest);
 }
 
 async function verifyInstalled(files, consumer, identities) {
@@ -153,7 +159,6 @@ async function verifyInstalled(files, consumer, identities) {
 const importSmoke = `
 import assert from "node:assert/strict";
 import * as safeFs from "@poe-platform/safe-fs";
-import * as safeJs from "@poe-platform/safe-js";
 import * as safeBash from "@poe-platform/safe-bash";
 import * as nodeBash from "@poe-platform/safe-bash/node";
 import { createMetadataCommands } from "@poe-platform/safe-bash/commands/metadata";
@@ -162,7 +167,6 @@ import * as values from "@poe-platform/safe-bash/contracts/value";
 import { createExiftoolCommand, createExiftoolArguments } from "@poe-platform/safe-bash/commands/exiftool";
 import { createWkhtmltopdfCommand } from "@poe-platform/safe-bash/commands/wkhtmltopdf";
 assert.equal(typeof safeFs.createMemoryFuseFileSystem, "function");
-assert.equal(typeof safeJs.run, "function");
 assert.equal(typeof safeBash.Shell, "function");
 // The Node entry adds its worker-backed timeout policy to the portable shell.
 assert.ok(nodeBash.Shell.prototype instanceof safeBash.Shell);
@@ -181,9 +185,29 @@ assert.deepEqual([...raw.bytes(1)], [254]);
 assert.throws(() => contracts.getCommandArguments({ args: [...raw.args], argumentValues: raw }), safeBash.CommandArgumentIdentityError);
 `;
 
-export async function verifyPublication({ version, source, sourceRef = "refs/heads/main", workDir, cloudflare = false, maxAttempts = 180, retryDelayMs = 10_000, timeoutMs = 2_400_000 }, {
+const safeJsSmoke = `
+import assert from "node:assert/strict";
+import { run, makeFsModule } from "@poe-platform/safe-js";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-platform/safe-fs/core";
+const fs = createMemoryFuseFileSystem();
+try {
+  const result = await run('import * as fs from "fs"; await fs.writeFile("/published", "SafeJS"); return await fs.readFile("/published", "utf8");', {
+    modules: { fs: makeFsModule({ adapter: fs }) }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.returnValue, "SafeJS");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/published")), "SafeJS");
+} finally {
+  await fs.destroy();
+}
+`;
+
+export async function verifyPublication({ package: selectedPackage = "safe-bash", version, source, sourceRef = "refs/heads/main", workDir, cloudflare = false, maxAttempts = 180, retryDelayMs = 10_000, timeoutMs = 2_400_000 }, {
   files = fs, fetch = globalThis.fetch, run = runCommand, sleep = delay, log = console.log
 } = {}) {
+  if (selectedPackage !== "safe-bash" && selectedPackage !== "safe-js") throw new Error("Package must be safe-bash or safe-js");
+  if (cloudflare && selectedPackage !== "safe-bash") throw new Error("Cloudflare verification requires the SafeFS/Safe Bash release");
+  const packageNames = (selectedPackage === "safe-js" ? ["safe-js"] : ["safe-fs", "safe-bash"]).map(name => `@poe-platform/${name}`);
   const versionParts = typeof version === "string" ? version.split(".") : [];
   if (versionParts.length !== 3 || versionParts.some(part => !Number.isSafeInteger(Number(part)) || Number(part) < 0 || String(Number(part)) !== part)) throw new Error("An exact stable version is required");
   if (typeof source !== "string" || source.length !== 40 || [...source].some(character => !"0123456789abcdef".includes(character))) throw new Error("An exact source commit is required");
@@ -206,7 +230,7 @@ export async function verifyPublication({ version, source, sourceRef = "refs/hea
     let directory;
     try {
       signal.throwIfAborted();
-      log(`Verifying ${version} from ${source}, attempt ${attempt}/${maxAttempts}`);
+      log(`Verifying ${packageNames.join(" + ")} ${version} from ${source}, attempt ${attempt}/${maxAttempts}`);
       for (const name of packageNames) {
         const metadata = JSON.parse((await readRegistry(`${registry}/${encodeURIComponent(name)}/${version}`, { maxBytes: 1_048_576, signal }, fetch)).toString("utf8"));
         const identity = metadataIdentity(metadata, name, version);
@@ -237,18 +261,13 @@ export async function verifyPublication({ version, source, sourceRef = "refs/hea
       log(`Fresh public resolution: npm ${args.join(" ")}`);
       await run("npm", args, { cwd: consumer, env, signal, timeout: 120_000 });
       await verifyInstalled(files, consumer, identities.values());
-      if (cloudflare) await verifyCloudflareArtifacts(files, path.join(consumer, "node_modules", "@poe-platform/safe-bash"));
-      await run(process.execPath, ["--input-type=module", "--eval", importSmoke], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
-      if (cloudflare) await run(process.execPath, ["--input-type=module", "--eval", `
+      const cloudflareGuest = cloudflare ? await verifyCloudflareArtifacts(files, path.join(consumer, "node_modules", "@poe-platform/safe-bash")) : undefined;
+      await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--input-type=module", "--eval", selectedPackage === "safe-js" ? safeJsSmoke : importSmoke], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
+      if (cloudflare) await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--input-type=module", "--eval", `
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { encodeBrowserProfile, parseBrowserProfile, restoreBrowserProfile, checkpointBrowserProfile } from "@poe-platform/safe-bash/playwright";
-const root = resolve("node_modules/@poe-platform/safe-bash");
-const manifest = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"));
-const guestPath = resolve(root, dirname(manifest.exports["./playwright/cloudflare"].import), "browser-run-code-guest.generated.js");
-const { loadBrowserRunCodeGuestSource } = await import(pathToFileURL(guestPath).href);
+const { loadBrowserRunCodeGuestSource } = await import(pathToFileURL(${JSON.stringify(cloudflareGuest)}).href);
 const guest = await loadBrowserRunCodeGuestSource(AbortSignal.timeout(30_000));
 assert.ok(guest.includes("cloudflare:workers") && guest.includes("browser-user-code.js"), "Decompressed Cloudflare guest is missing source contracts");
 const profile = { state: { cookies: [], origins: [] }, tabs: ["about:blank"], selected: 0 };
@@ -258,7 +277,7 @@ assert.equal(typeof restoreBrowserProfile, "function");
 assert.equal(typeof checkpointBrowserProfile, "function");
 `], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
       signal.throwIfAborted();
-      log(`Verified ${version} from ${source}: public archives, integrity, provenance source, fresh npm install and Node imports`);
+      log(`Verified ${packageNames.join(" + ")} ${version} from ${source}: public archives, integrity, provenance source, fresh npm install and Node imports`);
       return;
     } catch (error) {
       lastFailure = String(error.message ?? error).slice(0, 2_048);
@@ -276,11 +295,12 @@ assert.equal(typeof checkpointBrowserProfile, "function");
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
     const { values } = parseArgs({ options: {
+      package: { type: "string", default: "safe-bash" },
       version: { type: "string" }, source: { type: "string" }, "source-ref": { type: "string", default: "refs/heads/main" }, "work-dir": { type: "string" },
       cloudflare: { type: "boolean", default: false },
       attempts: { type: "string", default: "180" }, "timeout-ms": { type: "string", default: "2400000" }
     } });
-    await verifyPublication({ version: values.version, source: values.source, sourceRef: values["source-ref"], cloudflare: values.cloudflare, workDir: values["work-dir"] ?? "out/safe-publication",
+    await verifyPublication({ package: values.package, version: values.version, source: values.source, sourceRef: values["source-ref"], cloudflare: values.cloudflare, workDir: values["work-dir"] ?? "out/safe-publication",
       maxAttempts: Number(values.attempts), timeoutMs: Number(values["timeout-ms"]) });
   } catch (error) {
     console.error(String(error.message ?? error).slice(0, 4_096));

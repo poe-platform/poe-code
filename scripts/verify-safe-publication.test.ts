@@ -20,45 +20,55 @@ const repository = "https://github.com/poe-platform/poe-code";
 const archive = Buffer.from("the exact published archive");
 const digest = createHash("sha512").update(archive).digest();
 const integrity = `sha512-${digest.toString("base64")}`;
-const names = ["safe-fs", "safe-js", "safe-bash"].map(name => `@poe-platform/${name}`);
+const names = ["safe-fs", "safe-bash"].map(name => `@poe-platform/${name}`);
 
   async function artifacts(files = createFsFromVolume(new Volume()).promises, root = "/consumer/node_modules/@poe-platform/safe-bash") {
+    const adapter = "dist/node_modules/@poe-code/safe-playwright-cloudflare";
     const manifest = {
-      exports: { "./playwright/cloudflare": { import: "./cloudflare/index.js", types: "./cloudflare/index.d.ts" } },
+      exports: { "./playwright/cloudflare": { import: "./dist/public/playwright/cloudflare.js", types: "./dist/public/playwright/cloudflare.d.ts" } },
       peerDependencies: { "@cloudflare/playwright": "1.3.6" },
       peerDependenciesMeta: { "@cloudflare/playwright": { optional: true } },
     };
     const contents = {
       "package.json": JSON.stringify(manifest),
-      "cloudflare/index.js": "export const createCloudflarePlaywrightAdapter = () => {};",
-      "cloudflare/index.d.ts": "export declare function createCloudflarePlaywrightAdapter(): unknown;",
-      "cloudflare/browser-run-code-guest.generated.js": "cloudflare:workers browser-user-code.js",
-      "cloudflare/browser-codegen.generated.js": "@cloudflare/playwright@1.3.6",
-      "third-party/safe-playwright-cloudflare/third-party/playwright/LICENSE": "Apache License",
-      "third-party/safe-playwright-cloudflare/third-party/playwright/NOTICE": "Microsoft Corporation",
+      "dist/public/playwright/cloudflare.js": 'export * from "@poe-code/safe-playwright-cloudflare";',
+      "dist/public/playwright/cloudflare.d.ts": 'export * from "@poe-code/safe-playwright-cloudflare";',
+      [`${adapter}/package.json`]: JSON.stringify({ exports: { ".": { import: "./dist/index.js", types: "./dist/index.d.ts" } } }),
+      [`${adapter}/dist/index.js`]: "export const createCloudflarePlaywrightAdapter = () => {};",
+      [`${adapter}/dist/index.d.ts`]: "export declare function createCloudflarePlaywrightAdapter(): unknown;",
+      [`${adapter}/dist/browser-run-code-guest.generated.js`]: "cloudflare:workers browser-user-code.js",
+      [`${adapter}/dist/browser-codegen.generated.js`]: "@cloudflare/playwright@1.3.6",
+      [`${adapter}/third-party/playwright/LICENSE`]: "Apache License",
+      [`${adapter}/third-party/playwright/NOTICE`]: "Microsoft Corporation",
     };
     for (const [filename, content] of Object.entries(contents)) {
       await files.mkdir(join(root, filename, ".."), { recursive: true });
       await files.writeFile(join(root, filename), content);
     }
-    return { files: files as unknown as typeof import("node:fs/promises"), root, manifest };
+    return { files: files as unknown as typeof import("node:fs/promises"), root, manifest, adapter };
   }
 
 describe("published Cloudflare artifacts", () => {
   it("accepts a compressed generated guest without searching its encoded bytes as source", async () => {
-    const { files, root } = await artifacts();
+    const { files, root, adapter } = await artifacts();
     const guest = 'import { WorkerEntrypoint } from "cloudflare:workers"; const filename = "browser-user-code.js";';
-    await files.writeFile(join(root, "cloudflare/browser-run-code-guest.generated.js"),
+    await files.writeFile(join(root, adapter, "dist/browser-run-code-guest.generated.js"),
       `import { createCompressedGuestSource } from "./browser-guest-source.js";\nexport const loadBrowserRunCodeGuestSource = createCompressedGuestSource(${JSON.stringify(gzipSync(guest).toString("base64"))}, ${Buffer.byteLength(guest)});`);
     await verifyCloudflareArtifacts(files, root);
   });
 
   it("verifies the optional adapter, generated assets and provider notices", async () => {
-    const { files, root } = await artifacts();
-    await verifyCloudflareArtifacts(files, root);
+    const { files, root, adapter } = await artifacts();
+    expect(await verifyCloudflareArtifacts(files, root)).toBe(join(root, adapter, "dist/browser-run-code-guest.generated.js"));
   });
 
-  it.each(["cloudflare/index.js", "cloudflare/index.d.ts", "cloudflare/browser-run-code-guest.generated.js", "cloudflare/browser-codegen.generated.js", "third-party/safe-playwright-cloudflare/third-party/playwright/LICENSE", "third-party/safe-playwright-cloudflare/third-party/playwright/NOTICE"])("rejects a missing published %s", async filename => {
+  it.each(["package.json", "dist/index.js", "dist/index.d.ts", "dist/browser-run-code-guest.generated.js", "dist/browser-codegen.generated.js", "third-party/playwright/LICENSE", "third-party/playwright/NOTICE"])("rejects a missing bundled adapter asset %s", async filename => {
+    const { files, root, adapter } = await artifacts();
+    await files.unlink(join(root, adapter, filename));
+    await expect(verifyCloudflareArtifacts(files, root)).rejects.toThrow();
+  });
+
+  it.each(["dist/public/playwright/cloudflare.js", "dist/public/playwright/cloudflare.d.ts"])("rejects a missing public wrapper %s", async filename => {
     const { files, root } = await artifacts();
     await files.unlink(join(root, filename));
     await expect(verifyCloudflareArtifacts(files, root)).rejects.toThrow();
@@ -72,7 +82,8 @@ describe("published Cloudflare artifacts", () => {
   });
 });
 
-function fixture(cloudflare = false) {
+function fixture(cloudflare = false, selectedPackage = "safe-bash") {
+  const names = selectedPackage === "safe-js" ? ["@poe-platform/safe-js"] : ["@poe-platform/safe-fs", "@poe-platform/safe-bash"];
   const files = createFsFromVolume(new Volume()).promises;
   const metadata = names.map(name => ({
     name, version,
@@ -121,13 +132,39 @@ function fixture(cloudflare = false) {
   const sleep = vi.fn(async () => {});
   const log = vi.fn();
   return { metadata, statements, files, fetch, run, sleep, log,
-    verify: (overrides = {}) => verifyPublication({ version, source, workDir: "/out", maxAttempts: 2, retryDelayMs: 1, ...overrides }, {
+    verify: (overrides = {}) => verifyPublication({ package: selectedPackage, version, source, workDir: "/out", maxAttempts: 2, retryDelayMs: 1, ...overrides }, {
       files: files as unknown as typeof import("node:fs/promises"), fetch, run,
       sleep: sleep as unknown as typeof import("node:timers/promises").setTimeout, log
     }) };
 }
 
 describe("public safe-package verification", () => {
+  it.each(["safe-bash", "safe-js"])("verifies the independent %s release without requiring other releases", async selectedPackage => {
+    const context = fixture(false, selectedPackage);
+    await context.verify({ maxAttempts: 1 });
+    const requested = context.fetch.mock.calls.map(([url]) => url);
+    const args = context.run.mock.calls[0][1];
+    const smoke = context.run.mock.calls[1][1].at(-1)!;
+    const excluded = selectedPackage === "safe-js" ? names : ["@poe-platform/safe-js"];
+    for (const name of excluded) {
+      expect(requested).not.toContain(`${registry}/${encodeURIComponent(name)}/${version}`);
+      expect(args).not.toContain(`${name}@${version}`);
+      expect(smoke).not.toContain(`from "${name}"`);
+    }
+    expect(args).toEqual(expect.arrayContaining(context.metadata.map(item => `${item.name}@${item.version}`)));
+    expect(context.run.mock.calls[1][1]).toEqual(expect.arrayContaining([
+      "--permission", "--allow-fs-read=" + context.run.mock.calls[1][2].cwd
+    ]));
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it("rejects a SafeJS release from another source commit", async () => {
+    const context = fixture(false, "safe-js");
+    context.statements[0].predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit = "a".repeat(40);
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("provenance");
+    expect(context.run).not.toHaveBeenCalled();
+  });
+
   it("verifies a frozen branch only when its exact source ref is supplied", async () => {
     const context = fixture();
     const sourceRef = "refs/heads/codex/browser-release-5c41dd1aa754";
@@ -166,6 +203,9 @@ describe("public safe-package verification", () => {
     const context = fixture(true);
     await context.verify({ cloudflare: true });
     expect(context.run).toHaveBeenCalledTimes(3);
+    expect(context.run.mock.calls[2][1]).toEqual(expect.arrayContaining([
+      "--permission", "--allow-fs-read=" + context.run.mock.calls[2][2].cwd
+    ]));
     expect(context.run.mock.calls[2][1].join(" ")).toContain("parseBrowserProfile(encodeBrowserProfile");
     expect(await context.files.readdir("/out")).toEqual([]);
   });
@@ -225,10 +265,10 @@ describe("public safe-package verification", () => {
     expect(context.run).toHaveBeenCalledTimes(2);
   });
 
-  it("does not let two available packages hide the third archive's 404", async () => {
+  it("does not let available SafeFS hide the Safe Bash archive's 404", async () => {
     const context = fixture();
     const request = context.fetch.getMockImplementation()!;
-    context.fetch.mockImplementation(async url => url === context.metadata[2].dist.tarball ? new Response(null, { status: 404 }) : request(url));
+    context.fetch.mockImplementation(async url => url === context.metadata[1].dist.tarball ? new Response(null, { status: 404 }) : request(url));
     await expect(context.verify()).rejects.toThrow("HTTP 404");
     expect(context.run).not.toHaveBeenCalled();
     expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
@@ -343,8 +383,8 @@ describe("public safe-package verification", () => {
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       await install(command, args, options);
-      const filename = join(options.cwd, "node_modules", names[2], "package.json");
-      await context.files.writeFile(filename, JSON.stringify({ name: names[2], version, dependencies: { [name]: "0.0.1" } }));
+      const filename = join(options.cwd, "node_modules", names[1], "package.json");
+      await context.files.writeFile(filename, JSON.stringify({ name: names[1], version, dependencies: { [name]: "0.0.1" } }));
     });
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Private safe-bash requirement");
     expect(context.run).toHaveBeenCalledTimes(1);
@@ -380,7 +420,7 @@ describe("public safe-package verification", () => {
     expect(context.run).toHaveBeenCalledTimes(2);
   });
 
-  it.each([{ version: "latest" }, { version: "^0.1.669" }, { source: "main" }, { maxAttempts: 0 }, { timeoutMs: Infinity }])("rejects unbounded or non-exact inputs %j", async overrides => {
+  it.each([{ package: "safe-fs" }, { package: "safe-js", cloudflare: true }, { version: "latest" }, { version: "^0.1.669" }, { source: "main" }, { maxAttempts: 0 }, { timeoutMs: Infinity }])("rejects unbounded or non-exact inputs %j", async overrides => {
     const context = fixture();
     await expect(context.verify(overrides)).rejects.toThrow();
     expect(context.fetch).not.toHaveBeenCalled();

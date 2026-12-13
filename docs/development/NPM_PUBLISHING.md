@@ -108,6 +108,12 @@ Registry failures stop version selection. After publishing, the workflow verifie
 each exact version before reporting successful publication. Publishing happens
 in GitHub Actions with the configured trusted publishers and provenance.
 
+The verifier checks the matching SafeFS/Safe Bash release by default. Use
+`--package safe-js` to verify an independent SafeJS release with its own exact
+version and source commit; its installed filesystem check uses its published
+SafeFS dependency. Neither check requires another release to share its version
+or source. `--cloudflare` applies only to the SafeFS/Safe Bash release.
+
 The verifier binds both the provenance workflow ref and dependency ref to the
 exact dispatch ref, alongside the dispatch commit and archive digest. Its CLI
 and programmatic `sourceRef` option default to `refs/heads/main`; frozen branch
@@ -123,6 +129,14 @@ node scripts/verify-safe-publication.mjs --cloudflare \
   --version <exact-version-from-existing-run> \
   --source <original-40-character-commit> \
   --source-ref refs/heads/<original-frozen-branch>
+```
+
+For an independent SafeJS release:
+
+```sh
+node scripts/verify-safe-publication.mjs --package safe-js \
+  --version <exact-safe-js-version-from-existing-run> \
+  --source <original-safe-js-40-character-commit>
 ```
 
 This repeats the archive, provenance, fresh-install, import and Cloudflare

@@ -701,10 +701,17 @@ function screenFillEdges(segments: readonly PdfPathSegment[], toScreen: (x: numb
       } else if (segment.kind === "cubic") {
         if (!first) {first = current; points = 1;}
         const a = toScreen(segment.x1, segment.y1), b = toScreen(segment.x2, segment.y2), end = toScreen(segment.x, segment.y);
+        // Once flattened points span both axes, later curves cannot make this
+        // subpath collapsed. The ordinary fill still subdivides every curve.
+        if (degenerateOnly && minX < maxX && minY < maxY) {
+          if (++work % 16384 === 0) yield;
+          current = end; points++; continue;
+        }
         let initial = true;
         for (const next of flattenCubicPoints(current[0], current[1], a[0], a[1], b[0], b[1], end[0], end[1])) {
           if (initial) {initial = false; continue;}
           yield* edge(current, next); current = next; points++;
+          if (degenerateOnly && minX < maxX && minY < maxY) { current = end; break; }
         }
       } else {
         if (first && points > 1) yield* edge(current, first);

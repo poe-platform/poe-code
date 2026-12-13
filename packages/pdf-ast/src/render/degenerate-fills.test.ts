@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import * as cubic from "./cubic.js";
+import { expect, it, vi } from "vitest";
 import { renderDisplayListWindowSteps, renderOperationStreamWindow } from "./raster.js";
 import { PdfDocument } from "../document.js";
 
@@ -66,4 +67,17 @@ it("keeps compound fills identical in synchronous and asynchronous windows", asy
   const streamed = await renderOperationStreamWindow(display, async function* () { yield* display.operations!; }, window, options);
   expect(streamed.data).toEqual(step.value.data);
   expect(streamed.data.some(value => value === 223)).toBe(true);
+});
+
+it("stops subdividing curves once a subpath cannot be axis-aligned and collapsed", () => {
+  const page = PdfDocument.create().addPage([32, 32]);
+  page.setRawContentStream("0 g 2 2 m 2 10 l 10 10 l 14 14 18 8 24 2 c h 3 27 m 9 27 15 27 21 27 c h f");
+  const flatten = vi.spyOn(cubic, "flattenCubicPoints");
+  try {
+    const bitmap = page.renderToBitmap({ scale: 1 });
+    // The following subpath still needs collapsed coverage after the ordinary curve.
+    expect(bitmap.data[(5 * 32 + 12) * 4]).toBe(223);
+    expect(bitmap.data[(4 * 32 + 12) * 4]).toBe(255);
+    expect(flatten).toHaveBeenCalledTimes(3);
+  } finally { flatten.mockRestore(); }
 });

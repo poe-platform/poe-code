@@ -5,6 +5,8 @@ on:
       - main
     paths:
       - packages/safe-fs/**
+      - "!packages/safe-fs/tests/**"
+      - "!packages/safe-fs/src/**/*.test.ts"
       - packages/safe-bash/**
       - "!packages/safe-bash/docs/**"
       - "!packages/safe-bash/src/**/*.md"
@@ -42,6 +44,8 @@ on:
   pull_request:
     paths:
       - packages/safe-fs/**
+      - "!packages/safe-fs/tests/**"
+      - "!packages/safe-fs/src/**/*.test.ts"
       - packages/safe-bash/**
       - "!packages/safe-bash/docs/**"
       - "!packages/safe-bash/src/**/*.md"

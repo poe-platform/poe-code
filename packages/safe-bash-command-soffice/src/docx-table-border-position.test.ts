@@ -44,8 +44,7 @@ it(`retains positioned table border bounds: ${sample.name} (${route})`, async ()
   page.glyphs.forEach((glyph, index) => {
     const expected = sample.glyphs[index]!;
     close(glyph.matrix[4], expected.origin[0]!, `glyph ${index} x`, 0.15);
-    // The buffered renderer's following-paragraph gap is independent of table placement.
-    close(792 - glyph.baselineY, expected.origin[1]! + (route === "sync" && index >= 18 ? 14 : 0), `glyph ${index} baseline`, 0.001);
+    close(792 - glyph.baselineY, expected.origin[1]!, `glyph ${index} baseline`, 0.001);
     assert.equal(glyph.fontSize, expected.size);
     assert.equal(glyph.fontName, "LiberationSans");
   });

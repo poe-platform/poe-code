@@ -1,81 +1,129 @@
-import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { run } from "../../core.js";
 import { Budget } from "../budget.js";
 import { createSandboxClosure, createSandboxRegex } from "../values.js";
 import { callRegexMethod } from "./regex.js";
 
-async function matchesNative(source: string) {
-  const expected = await runInNewContext(`(async()=>{'use strict';${source}})()`);
-  expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
-}
+// Native invocation observations recorded with Node.js 26.15.0.
 
 describe.each(["exec", "test"])("RegExp.%s invocation", method => {
-  it.each(["/a/g", "/b/g", "null", "undefined", "1", "true", "'a'", "{}", "[]", "function(){}"])("honors receiver %s", async receiver => {
-    await matchesNative(`const lookup=/a/g;const target=${receiver};
+  it.each([
+    ["/a/g", [[["a"], 0, "aba"], 0, 1], [true, 0, 1]],
+    ["/b/g", [[["b"], 1, "aba"], 0, 2], [true, 0, 2]],
+    ["null", ["TypeError", 0], ["TypeError", 0]],
+    ["undefined", ["TypeError", 0], ["TypeError", 0]],
+    ["1", ["TypeError", 0], ["TypeError", 0]],
+    ["true", ["TypeError", 0], ["TypeError", 0]],
+    ["'a'", ["TypeError", 0], ["TypeError", 0]],
+    ["{}", ["TypeError", 0], ["TypeError", 0]],
+    ["[]", ["TypeError", 0], ["TypeError", 0]],
+    ["function(){}", ["TypeError", 0], ["TypeError", 0]]
+  ] as const)("honors receiver %s", async (receiver, expectedExec, expectedTest) => {
+    const source = `const lookup=/a/g;const target=${receiver};
       try{const result=lookup.${method}.call(target,'aba');return [result===null?null:${method === "exec" ? "[Array.from(result),result.index,result.input]" : "result"},lookup.lastIndex,target.lastIndex]}
-      catch(error){return [error.name,lookup.lastIndex]}`);
+      catch(error){return [error.name,lookup.lastIndex]}`;
+    expect(await run(source)).toMatchObject({ ok: true, returnValue: method === "exec" ? expectedExec : expectedTest });
   });
 
-  it.each(["direct", "call", "apply", "bind", "bare"])("supports %s calls", async invocation => {
+  it.each([
+    ["direct", [[["a"], 0], 1, 0], [true, 1, 0]],
+    ["call", [[["a"], 0], 1, 0], [true, 1, 0]],
+    ["apply", [[["a"], 0], 1, 0], [true, 1, 0]],
+    ["bind", [[["a"], 0], 1, 0], [true, 1, 0]],
+    ["bare", ["TypeError", 0, 0], ["TypeError", 0, 0]]
+  ] as const)("supports %s calls", async (invocation, expectedExec, expectedTest) => {
     const call = invocation === "direct" ? `target.${method}('aba')`
       : invocation === "call" ? "saved.call(target,'aba')"
       : invocation === "apply" ? "saved.apply(target,['aba'])"
       : invocation === "bind" ? "saved.bind(target)('aba')" : "saved('aba')";
-    await matchesNative(`const lookup=/z/g;const target=/a/g;const saved=lookup.${method};
+    const source = `const lookup=/z/g;const target=/a/g;const saved=lookup.${method};
       try{const result=${call};return [result===null?null:${method === "exec" ? "[Array.from(result),result.index]" : "result"},target.lastIndex,lookup.lastIndex]}
-      catch(error){return [error.name,target.lastIndex,lookup.lastIndex]}`);
+      catch(error){return [error.name,target.lastIndex,lookup.lastIndex]}`;
+    expect(await run(source)).toMatchObject({ ok: true, returnValue: method === "exec" ? expectedExec : expectedTest });
   });
 
-  it.each(["undefined", "null", "123", "true", "'aba'", "['a']", "[]", "{}", "Object.create(null)",
-    "{toString(){seen.push('string');return 'aba'}}",
-    "{toString(){seen.push('string');return {}},valueOf(){seen.push('value');return 'aba'}}",
-    "Object.create({toString(){seen.push('inherited');return 'aba'}})",
-    "{toString:7,valueOf(){seen.push('value');return 'aba'}}",
-    "{async toString(){seen.push('async');return 'ignored'},valueOf(){seen.push('value');return 'aba'}}",
-    "{toString(){throw marker}}", "{toString(){return {}},valueOf(){return {}}}"
-  ])("coerces input %s", async input => {
-    await matchesNative(`const seen=[];const marker={id:1};const target=/a/g;const input=${input};
+  it.each([
+    ["undefined", [null, 0, []], [false, 0, []]],
+    ["null", [null, 0, []], [false, 0, []]],
+    ["123", [null, 0, []], [false, 0, []]],
+    ["true", [null, 0, []], [false, 0, []]],
+    ["'aba'", [[["a"], 0, "aba"], 1, []], [true, 1, []]],
+    ["['a']", [[["a"], 0, "a"], 1, []], [true, 1, []]],
+    ["[]", [null, 0, []], [false, 0, []]],
+    ["{}", [null, 0, []], [false, 0, []]],
+    ["Object.create(null)", [false, "TypeError", 0, []], [false, "TypeError", 0, []]],
+    ["{toString(){seen.push('string');return 'aba'}}", [[["a"], 0, "aba"], 1, ["string"]], [true, 1, ["string"]]],
+    ["{toString(){seen.push('string');return {}},valueOf(){seen.push('value');return 'aba'}}", [[["a"], 0, "aba"], 1, ["string", "value"]], [true, 1, ["string", "value"]]],
+    ["Object.create({toString(){seen.push('inherited');return 'aba'}})", [[["a"], 0, "aba"], 1, ["inherited"]], [true, 1, ["inherited"]]],
+    ["{toString:7,valueOf(){seen.push('value');return 'aba'}}", [[["a"], 0, "aba"], 1, ["value"]], [true, 1, ["value"]]],
+    ["{async toString(){seen.push('async');return 'ignored'},valueOf(){seen.push('value');return 'aba'}}", [[["a"], 0, "aba"], 1, ["async", "value"]], [true, 1, ["async", "value"]]],
+    ["{toString(){throw marker}}", [true, undefined, 0, []], [true, undefined, 0, []]],
+    ["{toString(){return {}},valueOf(){return {}}}", [false, "TypeError", 0, []], [false, "TypeError", 0, []]]
+  ] as const)("coerces input %s", async (input, expectedExec, expectedTest) => {
+    const source = `const seen=[];const marker={id:1};const target=/a/g;const input=${input};
       try{const result=target.${method}(input);return [result===null?null:${method === "exec" ? "[Array.from(result),result.index,result.input]" : "result"},target.lastIndex,seen]}
-      catch(error){return [error===marker,error.name,target.lastIndex,seen]}`);
+      catch(error){return [error===marker,error.name,target.lastIndex,seen]}`;
+    expect(await run(source)).toMatchObject({ ok: true, returnValue: method === "exec" ? expectedExec : expectedTest });
   });
 
-  it.each(["{}", "null", "1"])("preserves rejection order for receiver %s", async receiver => {
-    await matchesNative(`const seen=[];try{/a/.${method}.call(${receiver},{toString(){seen.push('string');return 'a'}})}catch(error){return [error.name,seen]}`);
+  it.each([
+    ["{}", ["TypeError", []], ["TypeError", ["string"]]],
+    ["null", ["TypeError", []], ["TypeError", []]],
+    ["1", ["TypeError", []], ["TypeError", []]]
+  ] as const)("preserves rejection order for receiver %s", async (receiver, expectedExec, expectedTest) => {
+    const source = `const seen=[];try{/a/.${method}.call(${receiver},{toString(){seen.push('string');return 'a'}})}catch(error){return [error.name,seen]}`;
+    expect(await run(source)).toMatchObject({ ok: true, returnValue: method === "exec" ? expectedExec : expectedTest });
   });
 
   it("coerces input before reading the execution cursor", async () => {
-    await matchesNative(`const target=/a/g;target.lastIndex=2;const result=target.${method}({toString(){target.lastIndex=0;return 'aba'}});
-      return [${method === "exec" ? "result.index" : "result"},target.lastIndex]`);
+    const source = `const target=/a/g;target.lastIndex=2;const result=target.${method}({toString(){target.lastIndex=0;return 'aba'}});
+      return [${method === "exec" ? "result.index" : "result"},target.lastIndex]`;
+    expect(await run(source)).toMatchObject({ ok: true, returnValue: method === "exec" ? [0, 1] : [true, 1] });
   });
 });
 
 describe("RegExp.test custom exec", () => {
-  it.each(["null", "[]", "{}", "function(){}", "Promise.resolve(null)", "undefined", "false", "0", "'match'"])("checks the custom result %s", async returned => {
-    await matchesNative(`const seen=[];const target={exec(value){seen.push([this===target,value]);return ${returned}}};
+  it.each([
+    ["null", [false, ["string", [true, "a"]]]],
+    ["[]", [true, ["string", [true, "a"]]]],
+    ["{}", [true, ["string", [true, "a"]]]],
+    ["function(){}", [true, ["string", [true, "a"]]]],
+    ["Promise.resolve(null)", [true, ["string", [true, "a"]]]],
+    ["undefined", ["TypeError", ["string", [true, "a"]]]],
+    ["false", ["TypeError", ["string", [true, "a"]]]],
+    ["0", ["TypeError", ["string", [true, "a"]]]],
+    ["'match'", ["TypeError", ["string", [true, "a"]]]]
+  ] as const)("checks the custom result %s", async (returned, expected) => {
+    const source = `const seen=[];const target={exec(value){seen.push([this===target,value]);return ${returned}}};
       try{return [/a/.test.call(target,{toString(){seen.push('string');return 'a'}}),seen]}
-      catch(error){return [error.name,seen]}`);
+      catch(error){return [error.name,seen]}`;
+    expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 
   it("looks up exec after coercion and follows its prototype", async () => {
-    await matchesNative(`const seen=[];const prototype={exec(){throw 'old'}};const target=Object.create(prototype);
-      return [/a/.test.call(target,{toString(){prototype.exec=function(value){seen.push([this===target,value]);return null};return 'a'}}),seen]`);
+    const source = `const seen=[];const prototype={exec(){throw 'old'}};const target=Object.create(prototype);
+      return [/a/.test.call(target,{toString(){prototype.exec=function(value){seen.push([this===target,value]);return null};return 'a'}}),seen]`;
+    expect(await run(source)).toMatchObject({ ok: true, returnValue: [false, [[true, "a"]]] });
   });
 
   it("supports callable receivers with their own exec", async () => {
-    await matchesNative("const target=function(){};target.exec=function(value){return value==='a'?{}:null};return /z/.test.call(target,'a')");
+    const source = "const target=function(){};target.exec=function(value){return value==='a'?{}:null};return /z/.test.call(target,'a')";
+    expect(await run(source)).toMatchObject({ ok: true, returnValue: true });
   });
 
   it("preserves a thrown custom value", async () => {
-    await matchesNative("const marker={id:1};try{/a/.test.call({exec(){throw marker}},'a')}catch(error){return error===marker}");
+    const source = "const marker={id:1};try{/a/.test.call({exec(){throw marker}},'a')}catch(error){return error===marker}";
+    expect(await run(source)).toMatchObject({ ok: true, returnValue: true });
   });
 
   it("does not await an async custom exec result", async () => {
-    await matchesNative("const seen=[];const target={async exec(){seen.push('exec');return null}};return [/a/.test.call(target,'a'),seen]");
+    const source = "const seen=[];const target={async exec(){seen.push('exec');return null}};return [/a/.test.call(target,'a'),seen]";
+    expect(await run(source)).toMatchObject({ ok: true, returnValue: [true, ["exec"]] });
   });
 
   it.each(["undefined", "null", "0", "'exec'"])("rejects an unbranded receiver with non-callable exec %s", async exec => {
-    await matchesNative(`const seen=[];try{/a/.test.call({exec:${exec}},{toString(){seen.push('string');return 'a'}})}catch(error){return [error.name,seen]}`);
+    const source = `const seen=[];try{/a/.test.call({exec:${exec}},{toString(){seen.push('string');return 'a'}})}catch(error){return [error.name,seen]}`;
+    expect(await run(source)).toMatchObject({ ok: true, returnValue: ["TypeError", ["string"]] });
   });
 });
 

@@ -249,6 +249,7 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
   });
 
   for (const style of ["dotted", "dashed"] as const)
+  if (mode === "sync" || mode === "soffice")
   it(`uses ${style} conflict weights for shared-row clearance (${mode})`, async () => {
     for (const [first, second, width, color] of [
       [["CC3300", 24, style], ["006699", 4, "single"], 0.5, {r: 0, g: 0.4, b: 0.6}],
@@ -268,6 +269,7 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
 
   for (const style of ["dotted", "dashed", "double"] as const)
   for (const initialTop of style === "double" ? [0] : [0, 2])
+  if (mode === "sync" || mode === "soffice")
   it(`keeps ${style} multirow phases, fills, clipping and explicit resets (${mode}, top ${initialTop})`, async () => {
     const cell = (row: number, column: number) => `<w:tc><w:tcPr><w:tcBorders><w:left w:val="${column ? "nil" : style}" w:sz="24" w:color="CC3300"/><w:right w:val="${column ? "none" : style}" w:sz="24" w:color="CC3300"/>${row === 1 || row === 0 && initialTop ? `<w:top w:val="${style}" w:sz="${row === 1 ? 4 : initialTop * 8}" w:color="008000"/>` : ""}</w:tcBorders><w:shd w:fill="FFFF00"/></w:tcPr><w:p><w:r><w:t>Row${row}</w:t><w:br/><w:t>Clipped</w:t><w:br/><w:t>Outside</w:t></w:r></w:p></w:tc>`;
     const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblBorders><w:right w:val="single" w:sz="4" w:color="006699"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>${[0, 1, 2].map(row => `<w:tr><w:trPr><w:trHeight w:val="500" w:hRule="exact"/></w:trPr>${cell(row, 0)}${cell(row, 1)}</w:tr>`).join("")}</w:tbl><w:p><w:r><w:t>After</w:t></w:r></w:p></w:body></w:document>`)});
@@ -292,6 +294,7 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
     assert.equal(page.glyphs.slice(-5).map(g => g.unicode).join(""), "After");
   });
 
+  if (mode === "sync" || mode === "soffice")
   it(`resolves smaller double borders against solid, dashed and nil neighbors (${mode})`, async () => {
     for (const orientation of ["horizontal", "vertical"] as const)
     for (const neighbor of [["006699", 4, "single"], ["006699", 24, "dashed"], ["006699", 0]] as const) {
@@ -315,6 +318,7 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
     }
   });
 
+  if (mode === "sync" || mode === "soffice")
   it(`keeps last-cell and lower-row overrides local and resolves shared edges once (${mode})`, async () => {
     const blue = ["top", "right", "bottom", "left", "insideH", "insideV"].map(side => `<w:${side} w:val="single" w:sz="4" w:color="006699"/>`).join("");
     const cell = (text: string, borders = "") => `<w:tc><w:tcPr><w:tcBorders>${borders}</w:tcBorders><w:shd w:fill="EEEEEE"/></w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;

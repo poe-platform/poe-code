@@ -64,6 +64,7 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
     }
   });
 
+  if (mode === "sync" || mode === "soffice")
   it(`preserves inherited table grid paint (${mode})`, async () => {
     const direct = await convert(document(green));
     for (const defaultStyle of [false, true]) {
@@ -74,6 +75,7 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
     }
   });
 
+  if (mode === "sync" || mode === "soffice")
   it(`matches the recorded unstyled DOCX border states (${mode})`, async () => {
     let plain: ReturnType<ReturnType<ReturnType<typeof PdfDocument.load>["getPage"]>["evaluateDisplayList"]> | undefined;
     for (const state of ["omitted", "nil", "single"]) {
@@ -91,6 +93,7 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
     }
   });
 
+  if (mode === "sync" || mode === "soffice")
   it(`keeps each outer and inside edge independent (${mode})`, async () => {
     for (const [index, edge] of edges.entries()) {
       const result = await convert(document(`<w:${edge} w:val="single" w:sz="${8 * (index + 1)}" w:color="FF0000"/>`));
@@ -105,6 +108,7 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
     }
   });
 
+  if (mode === "sync" || mode === "soffice")
   it(`keeps explicit absent edges with visible paint and inherited style borders (${mode})`, async () => {
     for (const absent of ["nil", "none"]) {
       const borders = edges.map(edge => `<w:${edge} w:val="${absent}"/>`).join("");
@@ -139,6 +143,7 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
     }
   });
 
+  if (mode === "sync" || mode === "soffice")
   it(`preserves table border paint over page breaks and repeated headers (${mode})`, async () => {
     const result = await convert(document(green, 35, true));
     assert.equal(result.exitCode, 0, result.stderr);

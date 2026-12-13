@@ -777,30 +777,28 @@ SQL
                 const results: string[] = [];
                 const h1 = await start.dispatch({
                   op: "open",
-                  args: ["/workspace/dir/a.txt", { access: "read" }],
+                  args: ["/workspace/dir/a.txt", 0],
                 });
                 const h2 = await start.dispatch({
                   op: "open",
-                  args: ["/workspace/dir/b.txt", { access: "read" }],
+                  args: ["/workspace/dir/b.txt", 0],
                 });
-                try {
-                  await start.dispatch({
+                await assert.rejects(
+                  start.dispatch({
                     op: "open",
-                    args: ["/workspace/dir/c.txt", { access: "read" }],
-                  });
-                  results.push("open3:ok");
-                } catch {
-                  results.push("open3:EMFILE");
-                }
+                    args: ["/workspace/dir/c.txt", 0],
+                  }),
+                  { code: "EMFILE" }
+                );
+                results.push("open3:EMFILE");
                 await start.dispatch({ op: "close", args: [h1] });
                 await start.dispatch({ op: "close", args: [h2] });
 
-                try {
-                  await start.dispatch({ op: "readdir", args: ["/workspace/dir"] });
-                  results.push("readdir:ok");
-                } catch {
-                  results.push("readdir:EOVERFLOW");
-                }
+                await assert.rejects(
+                  start.dispatch({ op: "readdir", args: ["/workspace/dir"] }),
+                  { code: "EFBIG" }
+                );
+                results.push("readdir:EFBIG");
 
                 await start.dispatch({
                   op: "stdout",
@@ -816,7 +814,7 @@ SQL
       async (h) => {
         const r = await h.exec("python3 -c 'check_limits()'");
         assert.equal(r.exitCode, 0, r.stderr);
-        assert.equal(r.stdout.trim(), "open3:EMFILE,readdir:EOVERFLOW");
+        assert.equal(r.stdout, "open3:EMFILE,readdir:EFBIG\n");
       }
     );
   });

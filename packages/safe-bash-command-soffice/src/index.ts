@@ -1622,7 +1622,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         return {width, decimal: decimal ?? width};
       };
-      const shrinkLines = !!block.justifyLinesWithShrinking && bodyFit && alignment === "both" && !bidi && !text.includes("\t") && !text.includes("\u00ad");
+      const shrinkLines = !!block.justifyLinesWithShrinking && bodyFit && (alignment === "both" || alignment === "distribute") && !bidi && !text.includes("\t") && !text.includes("\u00ad");
       const lineWidths: number[] = [];
       const tabPositions = new Map<number, number>();
       const manualBreaks = new Set<number>();

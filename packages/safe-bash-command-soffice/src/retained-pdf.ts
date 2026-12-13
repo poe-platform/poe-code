@@ -1073,7 +1073,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const measureFit = bodyFit ? docxFitWidth : docxRunWidth;
     const measureSpacing = bodyFit ? docxFitSpacing : docxCharacterSpacing;
     const alignment = await text.alignment?.(snapshot, block), unitScale = bodyFit || alignment ? 1_000_000 : 1000;
-    let shrinkLines = !!text.justifyLinesWithShrinking && bodyFit && alignment === "both" && !bidi;
+    let shrinkLines = !!text.justifyLinesWithShrinking && bodyFit && (alignment === "both" || alignment === "distribute") && !bidi;
     const tabStops = await text.tabStops?.(snapshot, block, contentWidth) ?? [];
     const tabLayout = !!tabStops.length || text.defaultTabStop !== undefined;
     const rotations = new IntegerTable(storage);

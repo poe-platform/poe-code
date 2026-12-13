@@ -28,19 +28,26 @@ async function convert(input: Uint8Array, route: "sync" | "bytes" | "file" | "co
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
     const pdf = PdfDocument.load(route === "sync" || route === "bytes" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
     assert.equal(pdf.pageCount, 1);
-    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    const page = pdf.getPage(0);
+    assert.deepEqual([page.width, page.height], [612, 792]);
+    const glyphs = page.evaluateDisplayList().glyphs;
+    assert.ok(glyphs.every(g => g.fontSize === 12 && g.fontName?.includes("LiberationSans")));
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(),
+      route === "sync" || route === "bytes" ? ["input.docx"] : ["input.docx", "input.pdf"]);
     return [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
   } finally { await fs.destroy(); }
 }
 
-// Recorded Matbee LibreOffice WASM 2.7.2: five widths × two modes × two
-// alignments, plus missing/16 at 120pt. One matrix per distinct renderer.
+// Recorded Matbee LibreOffice WASM 2.7.2: five widths × modes 14/15,
+// plus missing/16 at 120pt, for left, both and distribute.
+// Compare physical baselines: a distributed final line may span extraction blocks.
+// One matrix per distinct renderer; byte/file wrappers share those renderers.
 for (const route of ["sync", "command"] as const) {
-  for (const width of [114, 118, 120, 124, 130]) for (const mode of width === 120 ? [0, 14, 15, 16] : [14, 15]) for (const alignment of ["left", "both"]) {
+  for (const width of [114, 118, 120, 124, 130]) for (const mode of width === 120 ? [0, 14, 15, 16] : [14, 15]) for (const alignment of ["left", "both", "distribute"]) {
     it(`matches Writer justified-space fitting (${route}, ${width}pt, mode=${mode}, ${alignment})`, async () => {
       const lines = await convert(document(width, mode, alignment), route);
       const expected = width === 130 ? ["One two three four five", "six seven eight nine ten."]
-        : width >= 124 || width === 120 && mode >= 15 && alignment === "both" ? ["One two three four five", "six seven eight nine", "ten."]
+        : width >= 124 || width === 120 && mode >= 15 && alignment !== "left" ? ["One two three four five", "six seven eight nine", "ten."]
           : ["One two three four", "five six seven eight", "nine ten."];
       assert.deepEqual(lines.map(line => line.map(g => g.unicode).join("")), expected);
       for (const [index, line] of lines.entries()) {
@@ -48,13 +55,32 @@ for (const route of ["sync", "command"] as const) {
         assert.equal(line[0]!.matrix[4], 90);
         const last = line.at(-1)!, right = last.matrix[4] + last.advanceWidth;
         assert.ok(right <= 90 + width + 0.01, `right edge ${right}`);
-        if (alignment === "both" && index < lines.length - 1) assert.ok(Math.abs(right - 90 - width) < 0.01);
-        // The final short line keeps natural spacing; visible glyphs never scale.
-        for (let i = 1; i < line.length; i++) if (line[i - 1]!.unicode !== " " || index === lines.length - 1)
+        if (alignment === "both" && index < lines.length - 1 || alignment === "distribute" && line.some(g => g.unicode === " ")) assert.ok(Math.abs(right - 90 - width) < 0.01);
+        // Ordinary final lines and single-word distributed lines keep natural spacing.
+        // Visible glyphs never scale, even when interword gaps shrink.
+        for (let i = 1; i < line.length; i++) if (line[i - 1]!.unicode !== " " || index === lines.length - 1 && alignment !== "distribute")
           assert.ok(Math.abs(line[i]!.matrix[4] - line[i - 1]!.matrix[4] - line[i - 1]!.advanceWidth) < 0.01);
       }
     });
   }
+  for (const mode of [0, 14, 15, 16]) it(`fits the 200pt long paragraph before distributing its final line (${route}, mode=${mode})`, async () => {
+    const text = "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen end";
+    const both = await convert(document(200, mode, "both", text), route);
+    const distributed = await convert(document(200, mode, "distribute", text), route);
+    assert.ok(both.length > 2);
+    assert.deepEqual(distributed.map(line => line.map(g => g.unicode).join("")), both.map(line => line.map(g => g.unicode).join("")));
+    assert.deepEqual(distributed.slice(0, -1), both.slice(0, -1));
+    const final = distributed.at(-1)!, control = both.at(-1)!;
+    assert.equal(final.map(g => g.unicode).join(""), control.map(g => g.unicode).join(""));
+    assert.ok(final.some(g => g.unicode === " "));
+    const last = final.at(-1)!;
+    assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - 290) < 0.01);
+    assert.ok(last.matrix[4] > control.at(-1)!.matrix[4]);
+    for (const [index, glyph] of final.entries()) {
+      assert.equal(glyph.baselineY, control[index]!.baselineY);
+      assert.ok(Math.abs(glyph.advanceWidth - control[index]!.advanceWidth) < 0.000001);
+    }
+  });
   for (const [width, mode, first] of [
     [118.05, 15, "One two three four"], [118.1, 15, "One two three four five"],
     [121.35, 14, "One two three four"], [121.4, 14, "One two three four five"]
@@ -70,21 +96,21 @@ for (const route of ["sync", "command"] as const) {
       assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - 216) < 0.01);
     }
   });
-  it(`preserves NBSP word ownership and ignores foreign compatibility settings (${route})`, async () => {
-    const lines = await convert(document(118.5, 15, "both", sentence.replace("four five", "four\u00a0five")), route);
+  for (const alignment of ["both", "distribute"]) it(`preserves NBSP word ownership and ignores foreign compatibility settings (${route}, ${alignment})`, async () => {
+    const lines = await convert(document(118.5, 15, alignment, sentence.replace("four five", "four\u00a0five")), route);
     assert.deepEqual(lines.map(line => line.map(g => g.unicode).join("")), ["One two three", "four\u00a0five six seven", "eight nine ten."]);
-    const control = await convert(document(120, 15, "both", sentence, "urn:foreign"), route);
+    const control = await convert(document(120, 15, alignment, sentence, "urn:foreign"), route);
     assert.deepEqual(control.map(line => line.map(g => g.unicode).join("")), ["One two three four", "five six seven eight", "nine ten."]);
   });
 }
-for (const route of ["bytes", "file"] as const) it(`shares modern justified fitting through ${route}`, async () => {
-  const lines = await convert(document(), route);
+for (const route of ["bytes", "file"] as const) for (const alignment of ["both", "distribute"]) it(`shares modern justified fitting through ${route} (${alignment})`, async () => {
+  const lines = await convert(document(120, 15, alignment), route);
   assert.deepEqual(lines.map(line => line.map(g => g.unicode).join("")), ["One two three four five", "six seven eight nine", "ten."]);
 });
 
-for (const route of ["file", "command"] as const) for (const failure of ["storage limit", "output limit", "cancel publication"] as const)
-it(`keeps justified source, sentinel and storage on ${failure} (${route})`, async () => {
-  const input = failure === "storage limit" ? createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(document())), "padding.bin": new Uint8Array(9 * 1024 * 1024)}) : document();
+for (const route of ["file", "command"] as const) for (const alignment of ["both", "distribute"]) for (const failure of ["storage limit", "output limit", "cancel publication"] as const)
+it(`keeps justified source, sentinel and storage on ${failure} (${route}, ${alignment})`, async () => {
+  const input = failure === "storage limit" ? createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(document(120, 15, alignment))), "padding.bin": new Uint8Array(9 * 1024 * 1024)}) : document(120, 15, alignment);
   const fs = createMemoryFuseFileSystem(), saved = Uint8Array.of(1, 2, 3), controller = new AbortController();
   let writes = 0;
   const stopped = new Error("cancelled"), scratch = new Set<unknown>();

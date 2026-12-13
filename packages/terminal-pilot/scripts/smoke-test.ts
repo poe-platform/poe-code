@@ -5,7 +5,7 @@ import process from "node:process";
 import { Command } from "commander";
 
 const options = new Command()
-  .description("Check the packed terminal-pilot CLI and FUSE installer in isolated npm and Bun consumers")
+  .description("Check a packed TerminalPilot CLI and FUSE installer in isolated npm and Bun consumers")
   .option("--verbose", "Show command output")
   .option("--tarball <path>", "Check an existing package tarball")
   .parse().opts<{ verbose?: boolean; tarball?: string }>();
@@ -23,6 +23,14 @@ try {
     tarball = path.join(scratch, packed[0].filename);
   }
   const manifest = JSON.parse(execFileSync("tar", ["-xOzf", tarball, "package/package.json"], { encoding: "utf8" }));
+  let fixture = readFileSync(new URL("./fuse-consumer.mts", import.meta.url), "utf8");
+  if (manifest.name === "terminal-pilot-mcp") {
+    fixture += `\nimport { createTerminalPilotMCPGroup } from "terminal-pilot-mcp";
+const group = createTerminalPilotMCPGroup();
+assert.ok(group.children.length > 0);
+assert.ok(group.children.every(command => command.scope?.includes("mcp")));
+`;
+  }
   const rootManifest = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
   const nodeTypes = JSON.parse(readFileSync(path.join(root, "node_modules/@types/node/package.json"), "utf8"));
   writeFileSync(path.join(scratch, "empty.npmrc"), "");
@@ -34,7 +42,8 @@ try {
       private: true, type: "module",
       dependencies: {
         ...manifest.peerDependencies,
-        "terminal-pilot": "file:" + tarball,
+        ...(manifest.dependencies["terminal-pilot"] ? { "terminal-pilot": manifest.dependencies["terminal-pilot"] } : {}),
+        [manifest.name]: "file:" + tarball,
         toolcraft: manifest.dependencies.toolcraft,
         typescript: rootManifest.devDependencies.typescript,
         "@types/node": `https://registry.npmjs.org/@types/node/-/node-${nodeTypes.version}.tgz`
@@ -61,7 +70,7 @@ try {
       execFileSync("bun", ["install", "--lockfile-only", "--no-cache"], execution);
       execFileSync("bun", ["install", "--frozen-lockfile", "--no-cache"], execution);
     }
-    writeFileSync(path.join(cwd, "fuse-consumer.mts"), readFileSync(new URL("./fuse-consumer.mts", import.meta.url)));
+    writeFileSync(path.join(cwd, "fuse-consumer.mts"), fixture);
     writeFileSync(path.join(cwd, "tsconfig.json"), JSON.stringify({
       compilerOptions: { module: "NodeNext", target: "ES2022", strict: true, noEmitOnError: true, types: ["node"] },
       files: ["fuse-consumer.mts"]
@@ -70,7 +79,7 @@ try {
     execFileSync(process.execPath, [...permissions, "--allow-fs-write=" + cwd,
       path.join(cwd, "node_modules/typescript/bin/tsc6"), "-p", "tsconfig.json"], execution);
     execFileSync(process.execPath, [...permissions, "--allow-addons",
-      path.join(cwd, "node_modules/terminal-pilot/dist/cli.js"), "--help"], execution);
+      path.join(cwd, "node_modules", manifest.name, manifest.bin[manifest.name]), "--help"], execution);
     execFileSync(process.execPath, [...permissions, "--allow-addons", path.join(cwd, "fuse-consumer.mjs")], execution);
     execFileSync("bun", [path.join(cwd, "fuse-consumer.mjs")], execution);
   }

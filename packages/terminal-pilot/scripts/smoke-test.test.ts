@@ -23,12 +23,44 @@ beforeEach(() => {
   process.argv = [process.execPath, "smoke-test.ts"];
   execFileSync.mockImplementation((command: string, args: string[], options?: { cwd: string }) => {
     if (command === "tar") return JSON.stringify({
+      name: "terminal-pilot", bin: { "terminal-pilot": "dist/cli.js" },
       dependencies: { toolcraft: "^1.0.0" }, peerDependencies: { "@poe-platform/safe-fs": "^1.0.43" }
     });
     if (command === "npm" && args[0] === "pack") return JSON.stringify([{ filename: "terminal-pilot.tgz" }]);
     if (args.includes("-p")) consumerDirs.push(options!.cwd);
     return "";
   });
+});
+
+it("checks the MCP artifact with its published TerminalPilot dependency and public commands", async () => {
+  const tarball = path.join(root, "out", "terminal-pilot-mcp.tgz");
+  process.argv.push("--tarball", tarball);
+  const execute = execFileSync.getMockImplementation()!;
+  execFileSync.mockImplementation((command, args, options) => {
+    if (command === "tar") return JSON.stringify({
+      name: "terminal-pilot-mcp", bin: { "terminal-pilot-mcp": "dist/cli.js" },
+      dependencies: { toolcraft: "^1.0.0", "terminal-pilot": "1.0.5" },
+      peerDependencies: { "@poe-platform/safe-fs": "^1.0.43" }
+    });
+    if (args[0] === "ci" || args.includes("--frozen-lockfile")) {
+      const manifest = JSON.parse(String(vol.readFileSync(path.join(options.cwd, "package.json"))));
+      expect(manifest.dependencies["terminal-pilot-mcp"]).toBe("file:" + tarball);
+      expect(manifest.dependencies["terminal-pilot"]).toBe("1.0.5");
+      expect(manifest).not.toHaveProperty("overrides");
+    }
+    if (args.includes("-p")) {
+      const fixture = vol.readFileSync(path.join(options.cwd, "fuse-consumer.mts"), "utf8");
+      expect(fixture).toContain('from "terminal-pilot-mcp"');
+      expect(fixture).toContain("createTerminalPilotMCPGroup()");
+    }
+    return execute(command, args, options);
+  });
+  await import("./smoke-test.js");
+  for (const directory of consumerDirs) {
+    expect(execFileSync).toHaveBeenCalledWith(process.execPath, expect.arrayContaining([
+      path.join(directory, "node_modules/terminal-pilot-mcp/dist/cli.js"), "--help"
+    ]), expect.objectContaining({ cwd: directory }));
+  }
 });
 
 afterEach(() => {

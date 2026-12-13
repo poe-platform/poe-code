@@ -33,6 +33,9 @@ jobs:
           node-version-file: .nvmrc
       - name: Upgrade npm for trusted publishing
         run: npm install --global npm@^11.5.1
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
       - name: Authenticate GitHub package reads
         run: |-
           npm config set @poe-platform:registry https://npm.pkg.github.com --location=user
@@ -43,8 +46,6 @@ jobs:
         run: npm clean-install
       - name: Verify published Toolcraft dependency
         run: npm view "toolcraft@$(node -p 'require("./packages/terminal-pilot/package.json").dependencies.toolcraft')" version
-      - name: Build terminal-pilot, terminal-pilot-mcp and dependencies
-        run: npx turbo build --filter=terminal-pilot-mcp...
       - name: Compute next version
         id: version
         run: |
@@ -69,11 +70,42 @@ jobs:
         with:
           version: ${{ steps.version.outputs.next }}
           packages: '["packages/terminal-pilot", "packages/terminal-pilot-mcp"]'
-      - name: Publish terminal-pilot
-        working-directory: packages/terminal-pilot
-        run: npm publish --provenance --access public
-      - name: Publish terminal-pilot-mcp
-        working-directory: packages/terminal-pilot-mcp
-        run: npm publish --provenance --access public
+      - name: Build terminal-pilot, terminal-pilot-mcp and dependencies
+        run: npx turbo build --filter=terminal-pilot-mcp...
+      - name: Verify and publish the prepared TerminalPilot packages
+        run: |-
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
+          import { createHash } from 'node:crypto';
+          import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+          import path from 'node:path';
+          import { verifyNpmReceipt } from './scripts/verify-npm-receipt.mjs';
+          mkdirSync('out', { recursive: true });
+          const scratch = mkdtempSync(path.resolve('out/terminal-pilot-publication-'));
+          try {
+            for (const name of ['terminal-pilot', 'terminal-pilot-mcp']) {
+              const cwd = path.resolve('packages', name);
+              const manifestPath = path.join(cwd, 'package.json');
+              const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+              manifest.gitHead = process.env.GITHUB_SHA;
+              writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+              const [packed] = JSON.parse(execFileSync('npm', ['pack', '--json', '--pack-destination', scratch], { cwd, encoding: 'utf8' }));
+              const tarball = path.join(scratch, packed.filename);
+              execFileSync('npm', ['run', 'smoke', '--workspace=terminal-pilot', '--', '--tarball', tarball], { stdio: 'inherit' });
+              execFileSync('npm', ['publish', tarball, '--provenance', '--access', 'public', '--registry', 'https://registry.npmjs.org'], { stdio: 'inherit' });
+              const receipt = await verifyNpmReceipt(packed, process.env.GITHUB_SHA);
+              const response = await fetch(receipt.dist.tarball);
+              assert.equal(response.status, 200, 'Published archive download failed');
+              const archive = Buffer.from(await response.arrayBuffer());
+              assert.equal('sha512-' + createHash('sha512').update(archive).digest('base64'), packed.integrity);
+              const downloaded = path.join(scratch, 'published-' + packed.filename);
+              writeFileSync(downloaded, archive);
+              execFileSync('npm', ['run', 'smoke', '--workspace=terminal-pilot', '--', '--tarball', downloaded], { stdio: 'inherit' });
+            }
+          } finally {
+            rmSync(scratch, { recursive: true, force: true });
+          }
+          JS
     env:
       GH_PACKAGES_TOKEN: ${{ github.token }}

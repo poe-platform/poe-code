@@ -208,9 +208,10 @@ export class PdfRetainedDecodedImage {
           } catch (error) { decodeError = error; throw error; }
         }
         try {
-          if (!native && encoding === "image" && i === filters.length - 1 && color.colorSpace !== "index") {
+          if (!native && i === filters.length - 1 && color.colorSpace !== "index") {
             // Validate once without retaining output, then replay rows. Counting
-            // first keeps truncated RGB/16-bit fallback and filter recovery exact.
+            // first keeps truncation, quotas and filter recovery exact, including
+            // CCITT native exports that never request the decoded samples.
             let size = 0;
             for await (const bytes of decode()) {
               if (bytes.length > stagingLimit - budget.staged - size) throw new PdfError("E_LIMIT", "PDF image staging byte limit exceeded");

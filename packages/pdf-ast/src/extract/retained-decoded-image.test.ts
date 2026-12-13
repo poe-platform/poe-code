@@ -192,6 +192,49 @@ it("decodes CCITT packed sample rows through the combined owner", async () => {
   const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { chunkBytes: 3 });
   expect(await collect(image.rows())).toEqual(f.expected.rgba); await image.close(); await f.close();
 });
+it.each([false, true])("validates CCITT without staging decoded samples (encrypted wrapper=%s)", async encrypted => {
+  const { encodeAsciiHex } = await import("../cos/filters.js");
+  // Group 4 vertical-zero codes, one white row per bit: 475,200 decoded bytes.
+  const bytes = new Uint8Array(275).fill(255);
+  const parms = cosDict({ K: cosNumber(-1), Columns: cosNumber(1728), Rows: cosNumber(2200) });
+  const f = await open(encrypted ? encodeAsciiHex(bytes) : bytes, cosDict({
+    Filter: encrypted ? cosArray([cosName("ASCIIHexDecode"), cosName("CCITTFaxDecode")]) : cosName("CCITTFaxDecode"),
+    ColorSpace: cosName("DeviceGray"), Width: cosNumber(1728), Height: cosNumber(2200), BitsPerComponent: cosNumber(1),
+    DecodeParms: encrypted ? cosArray([cosDict(), parms]) : parms,
+  }), undefined, encrypted ? "secret" : "", false);
+  const baseline = await readFuseDirectory(f.storage.fs, "/scratch");
+  const write = vi.spyOn(f.storage.fs, "write");
+  try {
+    const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage);
+    try {
+      expect(await collect(image.nativeContents())).toEqual(bytes);
+      const rows = image.rows();
+      expect((await rows.next()).value).toEqual(new Uint8Array(1728 * 4).fill(255));
+      await rows.return();
+      expect(write.mock.calls.reduce((sum, call) => sum + call[3].length, 0)).toBe(encrypted ? encodeAsciiHex(bytes).length + bytes.length : bytes.length);
+    } finally { await image.close(); }
+    expect(await readFuseDirectory(f.storage.fs, "/scratch")).toEqual(baseline);
+    await expect(PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { maxStagingBytes: 475_200 })).rejects.toThrow("staging");
+    expect(await readFuseDirectory(f.storage.fs, "/scratch")).toEqual(baseline);
+  } finally { write.mockRestore(); await f.close(); }
+});
+it.each(["cancel", "read"])("cleans validated CCITT replay after a %s failure", async mode => {
+  const f = await open(new Uint8Array([255]), cosDict({
+    Filter: cosName("CCITTFaxDecode"), ColorSpace: cosName("DeviceGray"), Width: cosNumber(8), Height: cosNumber(2), BitsPerComponent: cosNumber(1),
+    DecodeParms: cosDict({ K: cosNumber(-1), Columns: cosNumber(8), Rows: cosNumber(2) }),
+  }));
+  const baseline = await readFuseDirectory(f.storage.fs, "/scratch");
+  const controller = new AbortController(), failure = new Error("stop fax replay");
+  const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { signal: controller.signal, chunkBytes: 1 });
+  const rows = image.rows();
+  const read = mode === "read" ? vi.spyOn(PdfFileSource.prototype, "read").mockRejectedValue(failure) : undefined;
+  try {
+    if (mode === "cancel") { await rows.next(); controller.abort(failure); }
+    await expect(rows.next()).rejects.toBe(failure);
+    expect(await readFuseDirectory(f.storage.fs, "/scratch")).toEqual(baseline);
+    await expect(collect(image.nativeContents())).rejects.toThrow("closed");
+  } finally { read?.mockRestore(); await image.close(); await f.close(); }
+});
 it.each(["CalRGB", "Lab", "Separation"])("preserves combined %s color resolution and conversion", async name => {
   const space = name === "Separation" ? cosArray([cosName(name), cosName("Spot"), cosName("DeviceRGB"), cosDict({ FunctionType: cosNumber(2), C0: cosArray([0,0,0].map(n => cosNumber(n))), C1: cosArray([1,0.5,0.2].map(n => cosNumber(n))), N: cosNumber(1) })]) : cosArray([cosName(name), cosDict()]);
   const f = await open(new Uint8Array([10,20,30,40,50,60,70,80,90,100,110,120]), cosDict({ ColorSpace: space }));

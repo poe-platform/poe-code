@@ -1,6 +1,6 @@
 import { createFsFromVolume, Volume } from "memfs";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { prewarmNativeNodeTestWorkspaces, runSharedVitest, sharedVitestStages } from "./test-vitest-workspaces.mjs";
+import { runSharedVitest, sharedVitestStages } from "./test-vitest-workspaces.mjs";
 import { createCheckCache } from "./check-cache.mjs";
 
 const mocks = vi.hoisted(() => ({ createVitest: vi.fn(), reportStarted: vi.fn(), reportFinished: vi.fn(), reportModule: vi.fn(), reporterOptions: vi.fn() }));
@@ -694,34 +694,5 @@ describe("batched shared Vitest execution", () => {
     });
     await runSharedVitest("/repo", phases, { cacheStore, fingerprints: updatedFingerprints, fileSystem });
     expect(third.execution.runTestSpecifications).toHaveBeenCalledExactlyOnceWith([alphaSecondFile], false);
-  });
-
-  it("prewarms uncached node --import tsx --test workspaces in a single serial --experimental-test-isolation=none batch", () => {
-    const fileSystem = createFsFromVolume(Volume.fromJSON({
-    "/repo/package.json": JSON.stringify({ workspaces: ["packages/*"] }),
-      "/repo/packages/one/package.json": JSON.stringify({ name: "one", scripts: { "test:unit": "node --import tsx --test src/*.test.ts" } }),
-      "/repo/packages/one/src/a.test.ts": "export {};",
-      "/repo/packages/two/package.json": JSON.stringify({ name: "two", scripts: { "test:unit": "node --import tsx --test src/*.test.ts" } }),
-      "/repo/packages/two/src/b.test.ts": "export {};"
-    })) as unknown as typeof import("node:fs");
-    const cacheStore = createCheckCache({ directory: "/cache", fileSystem });
-    const fingerprints = new Map([["one", "1".repeat(64)], ["two", "2".repeat(64)]]);
-    const plan = {
-      root: "/repo",
-      testArguments: [],
-      configuration: { tasks: { "test:unit": {} } },
-      testStages: [
-        { id: "one#test:unit", name: "one", path: "packages/one", event: "test:unit" },
-        { id: "two#test:unit", name: "two", path: "packages/two", event: "test:unit" }
-      ]
-    };
-    const spawn = vi.fn(() => ({ status: 0, signal: null }));
-    const summary = prewarmNativeNodeTestWorkspaces("/repo", plan, { cacheStore, fingerprints, spawn, fileSystem });
-    expect(summary).toMatchObject({ prewarmedWorkspaces: 2, batches: 1 });
-    expect(spawn).toHaveBeenCalledOnce();
-    expect(spawn.mock.calls[0][1]).toEqual([
-      "--import", "tsx", "--test", "--test-concurrency=1", "--experimental-test-isolation=none",
-      "packages/one/src/a.test.ts", "packages/two/src/b.test.ts"
-    ]);
   });
 });

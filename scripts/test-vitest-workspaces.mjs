@@ -1,10 +1,8 @@
 import fs from "node:fs";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { taskCacheKey } from "./check-cache.mjs";
 import { workspaceUnitSelections } from "./workspace-test-ownership.mjs";
 
 export function sharedVitestStages(plan, fileSystem = fs) {
@@ -35,76 +33,6 @@ export function sharedVitestStages(plan, fileSystem = fs) {
     }))
   };
   return [shared, ...plan.testStages.filter(stage => !compatible.includes(stage))];
-}
-
-function matchSimpleGlobPattern(root, pattern, fileSystem) {
-  const dirRel = path.posix.dirname(pattern);
-  const basePattern = path.posix.basename(pattern);
-  const fullDir = path.join(root, dirRel);
-  if (!fileSystem.existsSync(fullDir)) return [];
-  const prefix = basePattern.startsWith("*.") ? basePattern.slice(1) : null;
-  return fileSystem.readdirSync(fullDir)
-    .map(name => String(name))
-    .filter(name => prefix ? name.endsWith(prefix) : name === basePattern)
-    .sort()
-    .map(name => path.posix.join(dirRel, name));
-}
-
-export function prewarmNativeNodeTestWorkspaces(root, plan, {
-  cacheStore,
-  fingerprints,
-  spawn = spawnSync,
-  fileSystem = fs,
-  batchSize = 35
-} = {}) {
-  const selections = new Map(workspaceUnitSelections(root, fileSystem).map(s => [s.path, s]));
-  const candidates = [];
-  for (const stage of plan.testStages ?? []) {
-    if (!stage.path || stage.event !== "test:unit") continue;
-    const sel = selections.get(stage.path);
-    if (!sel || !sel.requiresNativePool || sel.hasHooks) continue;
-    const settings = { ...plan.configuration?.tasks?.["test:unit"], ...plan.configuration?.tasks?.[stage.name + "#test:unit"] };
-    if (settings.cache === false) continue;
-    const pkgPath = path.join(root, stage.path, "package.json");
-    if (!fileSystem.existsSync(pkgPath)) continue;
-    const pkg = JSON.parse(fileSystem.readFileSync(pkgPath, "utf8"));
-    const script = pkg.scripts?.["test:unit"] ?? "";
-    if (!script.startsWith("node --import tsx --test")) continue;
-    const fp = fingerprints?.get(stage.name);
-    if (!fp) continue;
-    const key = taskCacheKey(fp, "test:unit:native", plan.testArguments ?? []);
-    if (cacheStore?.read(key)?.success === true) continue;
-    const stageFiles = sel.exclusions.flatMap(pattern => matchSimpleGlobPattern(root, pattern, fileSystem));
-    if (!stageFiles.length) continue;
-    candidates.push({ stage, key, files: stageFiles });
-  }
-  let prewarmedWorkspaces = 0;
-  let batches = 0;
-  let index = 0;
-  while (index < candidates.length) {
-    const batchStages = [];
-    const batchFiles = [];
-    while (index < candidates.length && (batchFiles.length === 0 || batchFiles.length + candidates[index].files.length <= batchSize)) {
-      batchStages.push(candidates[index]);
-      batchFiles.push(...candidates[index].files);
-      index++;
-    }
-    batches++;
-    const startedAt = performance.now();
-    const result = spawn(
-      process.execPath,
-      ["--import", "tsx", "--test", "--test-concurrency=1", "--experimental-test-isolation=none", ...batchFiles],
-      { cwd: root, stdio: "inherit" }
-    );
-    if (result.status === 0 && !result.signal) {
-      const durationMs = Math.round((performance.now() - startedAt) / Math.max(1, batchStages.length));
-      for (const item of batchStages) {
-        cacheStore?.write(item.key, { success: true, durationMs });
-        prewarmedWorkspaces++;
-      }
-    }
-  }
-  return { prewarmedWorkspaces, batches };
 }
 
 export async function runSharedVitest(root, phases, { cacheStore, fingerprints, cache = false, cacheFiles, batchSize = 250, runBatch, testFiles, fileSystem = fs } = {}) {
@@ -362,12 +290,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       runBatch: runVitestBatch, testFiles: plan.testFiles,
       cache: caching
     });
-    if (caching && !plan.testFiles && !plan.ciGroup) {
-      const { createCheckCache, createTaskFingerprints } = await import("./check-cache.mjs");
-      const store = createCheckCache();
-      const fps = createTaskFingerprints(plan, { environment: { ...process.env } });
-      prewarmNativeNodeTestWorkspaces(root, plan, { cacheStore: store, fingerprints: fps });
-    }
   } catch (error) {
     console.error(error);
     process.exitCode = 1;

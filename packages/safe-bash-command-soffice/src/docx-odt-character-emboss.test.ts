@@ -117,8 +117,8 @@ it("keeps inherited relief and explicit resets in streamed table-cell runs", asy
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(input, original);
   const runs = inspect(files.get("/source.odt")!);
-  assert.deepEqual(runs.map(run => run.relief), cases.map(([, , relief]) => relief));
-  assert.deepEqual(runs.map(run => run.text), cases.map(([text]) => text));
+  assert.deepEqual(runs.flatMap(run => Array.from(run.text, character => [character, run.relief])),
+    cases.flatMap(([text, , relief]) => Array.from(text, character => [character, relief])));
   assert.deepEqual(runs.filter(run => attr(run.properties, "text-outline") === "true").map(run => run.text), ["Outlined", "Both"]);
   assert.deepEqual(runs.filter(run => attr(run.properties, "text-shadow")).map(run => run.text), ["Shadowed", "Embossed shadow", "Imprinted shadow"]);
   for (const {properties} of runs) {

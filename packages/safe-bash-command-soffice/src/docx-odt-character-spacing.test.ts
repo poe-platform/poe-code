@@ -97,8 +97,8 @@ it("keeps inherited spacing, direct overrides and resets within streamed table-c
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(input, original);
   const runs = inspect(files.get("/source.odt")!);
-  assert.deepEqual(runs.map(run => run.spacing), cases.map(([, , spacing]) => spacing));
-  assert.deepEqual(runs.map(run => run.text), cases.map(([text]) => text));
+  assert.deepEqual(runs.flatMap(run => Array.from(run.text, character => [character, run.spacing])),
+    cases.flatMap(([text, , spacing]) => Array.from(text, character => [character, spacing])));
   for (const {properties} of runs) {
     for (const [name, value] of [["font-weight", "bold"], ["font-style", "italic"], ["color", "#123456"], ["font-family", "Arial"], ["font-size", "12pt"]]) assert.equal(attr(properties, name!), value);
   }

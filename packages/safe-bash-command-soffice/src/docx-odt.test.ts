@@ -83,7 +83,7 @@ it("keeps empty cell paragraphs and styled manual breaks distinct from paragraph
   assert.equal([...elements(paragraphs[1]!)].filter(node => node.localName === "line-break").length, 2);
   const spans = content.filter(node => node.localName === "span");
   for (const [label, property, value] of [["café", "font-weight", "bold"], ["second", "font-weight", "bold"], ["tail", "font-style", "italic"], ["next", "color", "#123456"]]) {
-    const span = spans.find(node => node.text === label)!;
+    const span = spans.find(node => paragraphText(node).includes(label!))!;
     const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     assert.equal(attr(style.children[0]!, property!), value);
   }
@@ -199,7 +199,7 @@ it("preserves basic paragraph, run and table controls with the writer8 filter", 
   assert.ok(content.some(node => attr(node, "background-color")?.toUpperCase() === "#FFFF00"));
 });
 
-for (const fixturePath of ["docx-odt-body-page/page-complex-2", "docx-odt-uppercase/caps-1", "docx-odt/two-paragraphs", "docx-odt-vertical-merge/merged", "docx-odt-character-outline/outline-1", "docx-odt-character-shadow/shadow-1", "docx-odt-character-emboss/emboss-1", "docx-odt-character-emboss/imprint-1", "docx-odt-character-position/position-mixed--6", "docx-odt-character-position/position-mixed-6"])
+for (const fixturePath of ["docx-odt-body-page/page-complex-2", "docx-odt-uppercase/caps-1", "docx-odt/two-paragraphs", "docx-odt-vertical-merge/merged", "docx-odt-character-outline/outline-1", "docx-odt-character-shadow/shadow-1", "docx-odt-character-emboss/emboss-1", "docx-odt-character-emboss/imprint-1", "docx-odt-character-position/position-mixed--6", "docx-odt-character-position/position-mixed-6", "docx-odt-character-position/position-mixed-0"])
 for (const mode of ["cancel", "budget", "input-budget", "storage", "cancel-storage"] as const) it(`preserves source and destination on ODT ${mode} (${fixturePath})`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("cancelled"), previous = encode("previous");
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/${fixturePath}.docx`, import.meta.url)));

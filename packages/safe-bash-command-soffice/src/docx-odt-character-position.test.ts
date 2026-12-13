@@ -42,17 +42,17 @@ function inspect(output: Uint8Array) {
 }
 
 // Recorded LibreOffice WASM converter 2.7.2: +/-6 half-points at 12pt
-// becomes +/-25% escapement with 100% character size.
-for (const [name, position] of [["position--6", "-25% 100%"], ["position-6", "25% 100%"], ["position-0", "0% 100%"],
-  ["position-mixed--6", "-25% 100%"], ["position-mixed-6", "25% 100%"], ["position-mixed-0", "0% 100%"], ["plain", undefined]] as const)
+// becomes +/-25% escapement with 100% character size; zero behaves as absent.
+for (const [name, position] of [["position--6", "-25% 100%"], ["position-6", "25% 100%"], ["position-0", undefined],
+  ["position-mixed--6", "-25% 100%"], ["position-mixed-6", "25% 100%"], ["position-mixed-0", undefined], ["plain", undefined]] as const)
 it(`preserves supplied ${name} character position in ODT`, async () => {
   const input = fixture(name), original = input.slice(), files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(input, original);
   const runs = inspect(files.get("/source.odt")!);
-  const mixed = name.includes("mixed"), middle = name.endsWith("--6") ? "Lowered" : "Raised";
-  assert.deepEqual(runs.map(run => run.text), mixed ? ["Before ", middle, " After"] : ["Mix Ab12 Word"]);
+  const mixed = name.includes("mixed") && position !== undefined, middle = name.endsWith("--6") ? "Lowered" : "Raised";
+  assert.deepEqual(runs.map(run => run.text), mixed ? ["Before ", middle, " After"] : [name === "position-mixed-0" ? "Before Raised After" : "Mix Ab12 Word"]);
   assert.deepEqual(runs.map(run => run.position), mixed ? [undefined, position, undefined] : [position]);
   for (const {properties} of runs) {
     assert.equal(attr(properties, "font-size"), "12pt");
@@ -62,7 +62,7 @@ it(`preserves supplied ${name} character position in ODT`, async () => {
   }
 });
 
-for (const [route, name, position, middle] of [["file", "position-mixed--6", "-25% 100%", "Lowered"], ["command", "position-mixed-6", "25% 100%", "Raised"]] as const)
+for (const [route, name, position, middle] of [["file", "position-mixed--6", "-25% 100%", "Lowered"], ["command", "position-mixed-6", "25% 100%", "Raised"], ["file", "position-mixed-0", undefined, "Raised"], ["command", "position-mixed-0", undefined, "Raised"]] as const)
 it(`preserves ${name} through the ${route} route`, async () => {
   const fs = createMemoryFuseFileSystem(), input = fixture(name), original = input.slice();
   let chunks = 0;
@@ -82,7 +82,7 @@ it(`preserves ${name} through the ${route} route`, async () => {
     assert.ok(chunks);
     assert.deepEqual(await readFuseFile(fs, "/source.docx"), original);
     const runs = inspect(await readFuseFile(fs, "/source.odt"));
-    assert.deepEqual(runs.map(({text, position}) => ({text, position})), [
+    assert.deepEqual(runs.map(({text, position}) => ({text, position})), position === undefined ? [{text: "Before Raised After", position}] : [
       {text: "Before ", position: undefined}, {text: middle, position}, {text: " After", position: undefined}
     ]);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
@@ -95,15 +95,15 @@ for (const table of [false, true]) it(`keeps explicit offsets, resets and nomina
     ["Before ", "", undefined, "12pt"],
     [" café  🙂 ".repeat(2000), '<w:position w:val="6"/>', "25% 100%", "12pt"],
     ["Lowered", '<w:position w:val="-6"/>', "-25% 100%", "12pt"],
-    ["Reset", '<w:position w:val="0"/>', "0% 100%", "12pt"],
+    ["Reset", '<w:position w:val="0"/>', undefined, "12pt"],
     ["Larger", '<w:position w:val="6"/>', "12.5% 100%", "24pt"],
     ["Fraction", '<w:position w:val="1"/>', "2.5% 100%", "20pt"],
     ["Explicit over script", '<w:vertAlign w:val="superscript"/><w:position w:val="-6"/>', "-25% 100%", "12pt"],
+    ["Zero super", '<w:vertAlign w:val="superscript"/><w:position w:val="0"/>', "super 58%", "12pt"],
+    ["Zero sub", '<w:vertAlign w:val="subscript"/><w:position w:val="0"/>', "sub 58%", "12pt"],
     [" After", "", undefined, "12pt"],
-    ...table ? [] : [
-      ["Super", '<w:vertAlign w:val="superscript"/>', "super 58%", "12pt"],
-      ["Sub", '<w:vertAlign w:val="subscript"/>', "sub 58%", "12pt"]
-    ]
+    ["Super", '<w:vertAlign w:val="superscript"/>', "super 58%", "12pt"],
+    ["Sub", '<w:vertAlign w:val="subscript"/>', "sub 58%", "12pt"]
   ] as const;
   const paragraph = `<w:p>${cases.map(([text, properties, , size]) => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="${parseFloat(size!) * 2}"/><w:b/><w:i/><w:color w:val="123456"/><w:spacing w:val="40"/>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("")}</w:p>`;
   const input = createStoredZipArchive({

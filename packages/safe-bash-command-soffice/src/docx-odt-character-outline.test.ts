@@ -102,8 +102,8 @@ it("keeps inherited outline and explicit resets in streamed table-cell runs", as
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(input, original);
   const runs = inspect(files.get("/source.odt")!);
-  assert.deepEqual(runs.map(run => run.outline), cases.map(([, , outline]) => outline));
-  assert.deepEqual(runs.map(run => run.text), cases.map(([text]) => text));
+  assert.deepEqual(runs.flatMap(run => Array.from(run.text, character => [character, run.outline])),
+    cases.flatMap(([text, , outline]) => Array.from(text, character => [character, outline])));
   for (const {properties} of runs) {
     for (const [name, value] of [["font-weight", "bold"], ["font-style", "italic"], ["color", "#123456"], ["font-family", "Arial"], ["font-size", "12pt"], ["letter-spacing", "2pt"], ["text-scale", "150%"]]) assert.equal(attr(properties, name!), value);
   }

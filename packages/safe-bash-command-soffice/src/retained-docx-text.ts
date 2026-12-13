@@ -277,7 +277,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (!value || value.length > 64) throw new Error("Invalid DOCX run position");
           let raw = "";
           for await (const bytes of xml.xml.value(value, true)) raw += new TextDecoder().decode(bytes);
-          position = docxRunPosition(raw); continue;
+          position = docxRunPosition(raw) || undefined; continue;
         }
         if (await xml.name(property.name) === "sz") {
           if (!documentBlocks) continue;

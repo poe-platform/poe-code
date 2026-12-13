@@ -45,18 +45,28 @@ export async function* decodePdfByteFilter(input: AsyncIterable<Uint8Array>, nam
   if (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0)) throw new RangeError("Invalid maxDecodedBytes");
   options.signal?.throwIfAborted();
   const format = {hex: CodecFormat.Hex, ascii85: CodecFormat.Ascii85, runlength: CodecFormat.RunLength, lzw: CodecFormat.Lzw}[name];
-  const codec = new RustByteDecoder(format, parms?.EarlyChange ?? 1);
+  const codec = new RustByteDecoder(format, parms?.EarlyChange ?? 1, false, options.memoryBudget);
   let output: Uint8Array | undefined;
+  let releaseOutput: (() => void) | undefined;
   let used = 0, total = 0, turns = 0, done = false, finalized = false;
   async function* consume(bytes: Uint8Array, final = false) {
     let at = 0;
     for (;;) {
       options.signal?.throwIfAborted();
-      output ??= new Uint8Array(Math.min(chunkBytes, maximum - total));
+      if (!output) {
+        const size = Math.min(chunkBytes, maximum - total);
+        releaseOutput = options.memoryBudget?.reserve(size);
+        output = new Uint8Array(size);
+      }
       const end = Math.min(at + 16384, bytes.length);
       const step = codec.push(bytes.subarray(at, end), output.subarray(used), final && end === bytes.length);
       at += step.read; used += step.written; total += step.written;
-      if (used && used === output.length) {const ready = output; output = undefined; used = 0; yield ready;}
+      if (used && used === output.length) {
+        const ready = output, release = releaseOutput;
+        output = undefined; releaseOutput = undefined; used = 0;
+        try { yield ready; }
+        finally { release?.(); }
+      }
       const error = errors[step.status];
       if (error) throw new PdfError("E_CAPABILITY", error);
       if (step.status === CodecStatus.Output && total === maximum) throw new PdfError("E_LIMIT", "PDF filter decoded byte limit exceeded");
@@ -73,6 +83,11 @@ export async function* decodePdfByteFilter(input: AsyncIterable<Uint8Array>, nam
       if (done) break;
     }
     if (!finalized) yield* consume(new Uint8Array(), true);
-    if (used) {options.signal?.throwIfAborted(); yield output!.slice(0, used);}
-  } finally {codec.close();}
+    if (used) {
+      options.signal?.throwIfAborted();
+      const release = options.memoryBudget?.reserve(used);
+      try { yield output!.slice(0, used); }
+      finally { release?.(); }
+    }
+  } finally { output = undefined; releaseOutput?.(); codec.close(); }
 }

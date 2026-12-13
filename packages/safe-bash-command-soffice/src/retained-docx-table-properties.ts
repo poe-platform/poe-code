@@ -102,6 +102,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     return undefined;
   };
   let defaultBold: boolean | undefined, defaultItalic: boolean | undefined;
+  let defaultStrike: boolean | undefined;
   let defaultSize = "20";
   let defaultFont: OfficeElement | undefined, defaultColor: OfficeElement | undefined, defaultAlignment: string | undefined, defaultBefore: string | undefined, defaultAfter: string | undefined;
   if (styles) for await (const defaults of styles.elements(0, styles.count, ["docDefaults"])) {
@@ -113,6 +114,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         if (size) defaultSize = await value(styles, size, "val") ?? "";
         defaultFont = await runProperty(styles, properties, "rFonts");
         defaultBold = await toggleProperty(styles, properties, "b");
+        defaultStrike = await toggleProperty(styles, properties, "strike");
         defaultItalic = await toggleProperty(styles, properties, "i");
       }
       else {
@@ -216,7 +218,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       fill ??= await shading(styles, style);
       bold ??= await toggleProperty(styles, style, "b") ?? defaultBold;
       italic ??= await toggleProperty(styles, style, "i") ?? defaultItalic;
-      strike ??= await toggleProperty(styles, style, "strike");
+      strike ??= await toggleProperty(styles, style, "strike") ?? defaultStrike;
       for await (const conditional of styles.elements(style.open + 1, style.end, ["tblStylePr"])) {
         const type = await value(styles, conditional, "type");
         const region = docxTableParagraphRegions.indexOf(type ?? "");

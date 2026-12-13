@@ -1880,7 +1880,12 @@ where
     }
 
     let mut sub_env = if parsed.ignore_env {
-        BTreeMap::new()
+        let mut inherited = BTreeMap::new();
+        // The umask is inherited process state, not an exported variable.
+        if let Some(mask) = env.get("\0umask") {
+            inherited.insert("\0umask".to_string(), mask.clone());
+        }
+        inherited
     } else {
         env.clone()
     };

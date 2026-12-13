@@ -47,9 +47,24 @@ async function storage() {
 const options = { runEntries: 2, chunkBytes: 64, cacheBytes: 128 };
 
 describe("externally backed PDF object index", () => {
-  it("batches lookups in an immutable index block without repeated metadata requests", async () => {
+  it("keeps a one-window index in its admitted scratch without creating a backing file", async () => {
     const backing = await storage();
-    const index = await PdfObjectIndex.build(Array.from({ length: 128 }, (_, i) => ({
+    const create = vi.spyOn(backing.fs, "createAnonymous");
+    const index = await PdfObjectIndex.build([
+      { objectNumber: 2, type: "uncompressed", offset: 20 },
+      { objectNumber: 1, type: "uncompressed", offset: 10 },
+    ], backing, options);
+    try {
+      expect(create).not.toHaveBeenCalled();
+      expect(await index.get(2)).toMatchObject({ offset: 20 });
+      const entries = []; for await (const entry of index.entries()) entries.push(entry.objectNumber);
+      expect(entries).toEqual([1, 2]);
+    } finally { await index.close(); }
+  });
+
+  it.each([128, 4096])("batches lookups in a %i-row immutable index without repeated metadata requests", async count => {
+    const backing = await storage();
+    const index = await PdfObjectIndex.build(Array.from({ length: count }, (_, i) => ({
       objectNumber: i * 2, type: "uncompressed" as const, offset: i * 10,
     })), backing);
     const reads = vi.spyOn(PdfFileSource.prototype, "read");
@@ -58,9 +73,9 @@ describe("externally backed PDF object index", () => {
       expect(await index.get(0)).toMatchObject({ objectNumber: 0, offset: 0 });
       expect(await index.get(254)).toMatchObject({ objectNumber: 254, offset: 1270 });
       expect(await index.get(125)).toBeUndefined();
-      expect(await index.get(256)).toBeUndefined();
-      expect(reads).toHaveBeenCalledTimes(1);
-      expect(stats).toHaveBeenCalledTimes(2);
+      expect(await index.get(count * 2)).toBeUndefined();
+      expect(reads).toHaveBeenCalledTimes(count === 128 ? 1 : 3);
+      expect(stats).toHaveBeenCalledTimes(count === 128 ? 0 : 5);
     } finally { reads.mockRestore(); await index.close(); }
   });
 
@@ -158,7 +173,8 @@ describe("externally backed PDF object index", () => {
     function* entries() { for (let i = 0; i < 8; i++) { consumed++; yield { objectNumber: i, type: "uncompressed" as const, offset: i }; } }
     const pending = PdfObjectIndex.build(entries(), backing, options);
     await started;
-    expect(consumed).toBe(2);
+    // One window plus the overflow batch is admitted before spilling.
+    expect(consumed).toBe(4);
     release();
     const index = await pending;
     await index.close();

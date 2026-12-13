@@ -1,11 +1,17 @@
+import { PdfObjectIndex } from "./object-index.js";
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import {anonymousFileSystem,trackAnonymousFiles} from '../../testing/fuse.js';
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+afterEach(() => vi.restoreAllMocks());
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfNameIndex } from "./name-index.js";
 
 describe("caller-backed exact string membership", () => {
   it("preserves empty keys, prefixes, Unicode, and isolated code units across spills", async () => {
+  const build = PdfObjectIndex.build;
+  vi.spyOn(PdfObjectIndex, "build").mockImplementation((input, storage, options) =>
+    build(input, storage, { ...options, chunkBytes: 64 }));
+
     const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
     const live = trackAnonymousFiles(fs);
     const set = new PdfNameIndex({ fs:fs, directory: "/scratch" });

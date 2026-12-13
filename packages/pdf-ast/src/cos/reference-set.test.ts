@@ -1,5 +1,12 @@
 import {anonymousFileSystem} from '../../testing/fuse.js';
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PdfObjectIndex } from "./object-index.js";
+beforeEach(() => {
+  const build = PdfObjectIndex.build;
+  vi.spyOn(PdfObjectIndex, "build").mockImplementation((input, storage, options) =>
+    build(input, storage, { ...options, chunkBytes: 64 }));
+});
+afterEach(() => vi.restoreAllMocks());
 import { PdfReferenceSet } from "./reference-set.js";
 
 // Default index runs batch up to 64 KiB; traversal state and writes remain bounded.

@@ -1,6 +1,8 @@
+import { PdfObjectIndex } from "../cos/object-index.js";
 import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/core";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+afterEach(() => vi.restoreAllMocks());
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
@@ -67,6 +69,11 @@ it.each(["direct", "round", "outside", "missing", "absent", "legacy", "tree", "a
 
 // Default index runs batch up to 64 KiB; traversal state and writes remain bounded.
 it.each([1024, 2048])("stages %i generated outlines with bounded writes and cooperative final cancellation", async count => {
+  // Force actual index spills while keeping the generated fixture small.
+  const build = PdfObjectIndex.build;
+  vi.spyOn(PdfObjectIndex, "build").mockImplementation((input, storage, options) =>
+    build(input, storage, { ...options, chunkBytes: Math.min(options?.chunkBytes ?? 64, 64) }));
+
   const { PdfMergeOutlines } = await import("./retained-merge-outlines.js"), { PdfMutableObjectStore } = await import("../cos/mutable-object-store.js"), { cosRef } = await import("../ast.js");
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const controller = new AbortController(), reason = new Error("cancel outlines"); let outstanding = 0, peak = 0;
   const guarded = {...fs, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {

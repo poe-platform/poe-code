@@ -1,12 +1,22 @@
+import { PdfObjectIndex } from "../cos/object-index.js";
 import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/core";
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { cosArray, cosDict, cosName, cosString, dictGet, dictSet, type PdfCosDict } from "../ast.js";
 import { editRetainedDocument } from "./retained-graph.js";
+
+// Exercise real spill/error paths with small windows instead of requiring
+// production-sized fixtures just to exceed the resident index window.
+beforeEach(() => {
+  const build = PdfObjectIndex.build;
+  vi.spyOn(PdfObjectIndex, "build").mockImplementation((input, storage, options) =>
+    build(input, storage, { ...options, chunkBytes: 64 }));
+});
+afterEach(() => vi.restoreAllMocks());
 
 it.each([256, 512])("stages %i generated nested bookmarks with bounded caller writes", async count => {
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");

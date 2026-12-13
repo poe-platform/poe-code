@@ -68,7 +68,7 @@ it.each([32, 64])("streams %i generated updates through bounded caller writes", 
     try {let size=0; for await(const chunk of saveRetainedDocumentChunks(edited.document,storage)){expect(chunk.buffer.byteLength).toBeLessThanOrEqual(65536);size+=chunk.length;await Promise.resolve();} expect(size).toBeGreaterThan(count*4096);}
     finally {await edited.close();}
   } finally {await document.close();await source.close();}
-  expect(writes).toBeGreaterThan(count); expect(outstanding).toBe(0);expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  expect(writes).toBeGreaterThanOrEqual(count - 1); expect(writes).toBeLessThanOrEqual(count * 2); expect(outstanding).toBe(0);expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 for (const kind of ["Tx", "Ch", "Btn"]) {

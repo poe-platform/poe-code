@@ -1,6 +1,8 @@
+import { PdfObjectIndex } from "../cos/object-index.js";
 import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+afterEach(() => vi.restoreAllMocks());
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
@@ -25,6 +27,11 @@ it("preserves label tree order, duplicates, defaults and cycles", async () => {
 
 // Default index runs batch up to 64 KiB; traversal state and writes remain bounded.
 it.each([1024, 4096])("streams %i labels with bounded caller-backed traversal", async count => {
+  // Force actual index spills while keeping the generated fixture small.
+  const build = PdfObjectIndex.build;
+  vi.spyOn(PdfObjectIndex, "build").mockImplementation((input, storage, options) =>
+    build(input, storage, { ...options, chunkBytes: Math.min(options?.chunkBytes ?? 64, 64) }));
+
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); let peak = 0, pending = 0;
   const guarded = {...fs, async write(...args: Parameters<NonNullable<FuseFileSystem["write"]>>) {
     const bytes = args[3]; expect(pending++).toBe(0); peak = Math.max(peak,bytes.buffer.byteLength); expect(peak).toBeLessThanOrEqual(65536);

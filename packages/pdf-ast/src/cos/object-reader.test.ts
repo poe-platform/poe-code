@@ -1,7 +1,7 @@
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
 import {rangeFileSystem,anonymousFileSystem,trackAnonymousFiles} from '../../testing/fuse.js';
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { dictGet, type PdfXRefEntry } from "../ast.js";
 import { PdfError } from "../errors.js";
@@ -12,6 +12,8 @@ import { PdfObjectIndex } from "./object-index.js";
 import { PdfObjectReader, openPdfObjectReader } from "./object-reader.js";
 import { readFileSync } from "node:fs";
 import { decodeStreamObject } from "./filters.js";
+
+afterEach(() => vi.restoreAllMocks());
 
 const encode = (s: string) => new TextEncoder().encode(s);
 async function fixture(text: string, entries: PdfXRefEntry[], options = {}) {
@@ -268,6 +270,11 @@ describe("range-backed PDF object reader", () => {
   });
 
   it.each(["cycle", "depth", "staging", "write", "cancel"])("cleans indirect length traversal after %s failure", async mode => {
+  // Force actual index spills while keeping the generated fixture small.
+  const build = PdfObjectIndex.build;
+  vi.spyOn(PdfObjectIndex, "build").mockImplementation((input, storage, options) =>
+    build(input, storage, { ...options, chunkBytes: Math.min(options?.chunkBytes ?? 64, 64) }));
+
     let text = "";
     const entries: PdfXRefEntry[] = [], abort = new AbortController();
     for (let number = 1; number <= 130; number++) {
@@ -295,6 +302,11 @@ describe("range-backed PDF object reader", () => {
   });
 
   it("awaits caller-backed length cleanup before cancellation settles", async () => {
+  // Force actual index spills while keeping the generated fixture small.
+  const build = PdfObjectIndex.build;
+  vi.spyOn(PdfObjectIndex, "build").mockImplementation((input, storage, options) =>
+    build(input, storage, { ...options, chunkBytes: Math.min(options?.chunkBytes ?? 64, 64) }));
+
     let text = "";
     const entries: PdfXRefEntry[] = [], abort = new AbortController();
     for (let number = 1; number <= 66; number++) {
@@ -620,6 +632,11 @@ it("keeps indirect filter ancestor tracking bounded while decoding", async () =>
 
 
 it.each(["cycle", "depth", "nodes", "staging", "write", "cancel"])("cleans filter ancestry after %s failure", async mode => {
+  // Force actual index spills while keeping the generated fixture small.
+  const build = PdfObjectIndex.build;
+  vi.spyOn(PdfObjectIndex, "build").mockImplementation((input, storage, options) =>
+    build(input, storage, { ...options, chunkBytes: Math.min(options?.chunkBytes ?? 64, 64) }));
+
   let text = "1 0 obj << /Filter 2 0 R /Length 3 >>\nstream\n61>\nendstream\nendobj\n";
   const entries = [plain(1)], abort = new AbortController();
   for (let number = 2; number <= 132; number++) {

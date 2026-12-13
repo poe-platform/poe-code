@@ -1,8 +1,10 @@
+import { PdfObjectIndex } from "../cos/object-index.js";
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import {rangeFileSystem,trackAnonymousFiles} from '../../testing/fuse.js';
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { serializeCosDocument } from "../cos/writer.js";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+afterEach(() => vi.restoreAllMocks());
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosRef, cosString, dictGet, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
@@ -126,6 +128,11 @@ it("preserves destination numbering through malformed page-tree leaves", async (
 });
 
 it("spills exact destination traversal membership to caller storage and cleans it", async () => {
+  // Force actual index spills while keeping the generated fixture small.
+  const build = PdfObjectIndex.build;
+  vi.spyOn(PdfObjectIndex, "build").mockImplementation((input, storage, options) =>
+    build(input, storage, { ...options, chunkBytes: Math.min(options?.chunkBytes ?? 64, 64) }));
+
   const f = await fixture({ extraPages: 160 }); const before = [...f.live];
   const work = f.page.annotations(); await work.next();
   const lookup = f.document.lookup.bind(f.document); let sawSpill = false;
@@ -144,6 +151,11 @@ it("rejects destination spill before exceeding the caller's traversal budget", a
   expect([...f.live]).toEqual(before); await f.close();
 });
 it("preserves cancellation during spilled destination traversal and removes its scratch", async () => {
+  // Force actual index spills while keeping the generated fixture small.
+  const build = PdfObjectIndex.build;
+  vi.spyOn(PdfObjectIndex, "build").mockImplementation((input, storage, options) =>
+    build(input, storage, { ...options, chunkBytes: Math.min(options?.chunkBytes ?? 64, 64) }));
+
   const controller = new AbortController(); const rejection = { reason: "cancel annotations" };
   const f = await fixture({ extraPages: 160, signal: controller.signal });
   const work = f.page.annotations(); await work.next(); const before = [...f.live];
@@ -211,6 +223,11 @@ it("bounds generator and identity state in a deep named destination tree", async
 
 
 it("cleans named destination indexes after misses and backing failure", async () => {
+  // Force actual index spills while keeping the generated fixture small.
+  const build = PdfObjectIndex.build;
+  vi.spyOn(PdfObjectIndex, "build").mockImplementation((input, storage, options) =>
+    build(input, storage, { ...options, chunkBytes: Math.min(options?.chunkBytes ?? 64, 64) }));
+
   const f=await fixture({backedKids:"inline",nameTreeDepth:128});
   try {
     expect(await f.document.annotationNamedDestination(f.namedRoot,"missing")).toBeUndefined();

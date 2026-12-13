@@ -1,6 +1,8 @@
 import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileSystem, FuseFileHandle } from "@poe-code/safe-fs/contracts";
-import { it, expect } from "vitest";
+import { afterEach, it, expect, vi } from "vitest";
+import { PdfObjectIndex } from "../cos/object-index.js";
+afterEach(() => vi.restoreAllMocks());
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
@@ -18,6 +20,10 @@ it("drops the information reference after removing information without ModDate",
 });
 
 for (const mode of ["write", "cancel"]) it(`cleans editable graph backing after ${mode} failure`, async () => {
+  const build = PdfObjectIndex.build;
+  vi.spyOn(PdfObjectIndex, "build").mockImplementation((input, storage, options) =>
+    build(input, storage, { ...options, chunkBytes: 32 }));
+
   const { cosStream } = await import("../ast.js");
   const base = createMemoryFuseFileSystem(); await mkdirFusePath(base, "/scratch");
   const input = PdfDocument.create(); input.addPage(); input.cos.allocateObject(cosStream(new Uint8Array(262144).fill(65), { compress: false })); await writeFuseFile(base, "/input", input.save());

@@ -1,6 +1,7 @@
+import { PdfObjectIndex } from "../cos/object-index.js";
 import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/core";
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
@@ -8,6 +9,15 @@ import { PdfRetainedDocument } from "../retained-document.js";
 import { editRetainedDocument } from "./retained-graph.js";
 import { saveRetainedDocumentChunks } from "./retained-save.js";
 import type { RetainedInfoUpdate } from "./retained-info-updates.js";
+
+// Exercise real spill/error paths with small windows instead of requiring
+// production-sized fixtures just to exceed the resident index window.
+beforeEach(() => {
+  const build = PdfObjectIndex.build;
+  vi.spyOn(PdfObjectIndex, "build").mockImplementation((input, storage, options) =>
+    build(input, storage, { ...options, chunkBytes: 64 }));
+});
+afterEach(() => vi.restoreAllMocks());
 
 it.each([256, 512])("stages %i generated metadata edits with bounded writes", async count => {
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const original = PdfDocument.create(); original.addPage(); await writeFuseFile(fs, "/input", original.save());

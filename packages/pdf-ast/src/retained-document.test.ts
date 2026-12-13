@@ -1,13 +1,23 @@
+import { PdfObjectIndex } from "./cos/object-index.js";
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import {rangeFileSystem,trackAnonymousFiles} from '../testing/fuse.js';
 import { PagedStorage } from "@poe-code/safe-fs/storage";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosRef, cosStream, dictGet, dictSet, type PdfIndirectObject } from "./ast.js";
 import { PdfDocument } from "./document.js";
 import { PdfFileSource } from "./source.js";
 import { serializeCosDocument } from "./cos/writer.js";
 import { PdfRetainedDocument, PdfRetainedReader, type PdfRetainedDocumentOptions } from "./retained-document.js";
+// Exercise real spill/error paths with small windows instead of requiring
+// production-sized fixtures just to exceed the resident index window.
+beforeEach(() => {
+  const build = PdfObjectIndex.build;
+  vi.spyOn(PdfObjectIndex, "build").mockImplementation((input, storage, options) =>
+    build(input, storage, { ...options, chunkBytes: 64 }));
+});
+afterEach(() => vi.restoreAllMocks());
+
 describe.each([["document", PdfRetainedDocument], ["reader", PdfRetainedReader]] as const)("%s ownership", (_name, Reader) => {
 const text = (s: string) => new TextEncoder().encode(s);
 
@@ -163,8 +173,8 @@ describe("retained document pages", () => {
     const f = await fixture(doc.save(), { maxTraversalStagingBytes: 0 });
     const create = vi.spyOn(f.fs, "createAnonymous");
     await expect((async () => { for await (const ignored of f.doc.pages()) { /* Consume. */ } })()).rejects.toThrow("limit");
-    // The index stage can be acquired, but admission must prevent payload writes.
-    expect(f.live.size).toBe(1); expect(create).toHaveBeenCalled();
+    // Admission fails before the index needs any backing file.
+    expect(f.live.size).toBe(1); expect(create).not.toHaveBeenCalled();
     await f.close();
   });
 

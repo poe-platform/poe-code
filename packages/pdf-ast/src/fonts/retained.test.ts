@@ -37,7 +37,7 @@ it("resolves only the requested font through retained objects and staged streams
     expect(font?.standardOutlines?.getGlyphOutline(65).length).toBeGreaterThan(0);
     expect(decode.mock.calls).toEqual([[f.mapping.objectNumber, f.mapping.generationNumber]]);
     expect(admitted).toBeGreaterThan(0); expect(f.readFile).not.toHaveBeenCalled();
-    expect(f.live.size).toBe(1);
+    expect(f.live.size).toBe(0); // The small document index stays resident.
   } finally { await f.close(); }
 });
 
@@ -53,7 +53,7 @@ it("cleans staging on limit rejection without recovering it as an optional CMap"
   const f = await fixture();
   try {
     await expect(resolveRetainedFont(f.doc, { fs: f.fs, directory: "/scratch" }, f.resources, "Good", { chunkBytes: 64, maxStagingBytes: 1 })).rejects.toMatchObject({ code: "E_LIMIT" });
-    expect(f.live.size).toBe(1);
+    expect(f.live.size).toBe(0); // The small document index stays resident.
   } finally { await f.close(); }
 });
 
@@ -62,11 +62,11 @@ it("preserves backend errors and cancellation while decoding an optional map", a
   const decode = vi.spyOn(f.doc.objects, "decodeStream").mockImplementation(async function* () { yield new Uint8Array([1]); throw failure; });
   try {
     await expect(resolveRetainedFont(f.doc, { fs: f.fs, directory: "/scratch" }, f.resources, "Good", { chunkBytes: 64 })).rejects.toBe(failure);
-    expect(f.live.size).toBe(1);
+    expect(f.live.size).toBe(0); // The small document index stays resident.
     const controller = new AbortController();
     decode.mockImplementation(async function* () { yield new Uint8Array([1]); controller.abort(failure); yield new Uint8Array([2]); });
     await expect(resolveRetainedFont(f.doc, { fs: f.fs, directory: "/scratch" }, f.resources, "Good", { chunkBytes: 64, signal: controller.signal })).rejects.toBe(failure);
-    expect(f.live.size).toBe(1);
+    expect(f.live.size).toBe(0); // The small document index stays resident.
   } finally { await f.close(); }
 });
 
@@ -76,7 +76,7 @@ it("preserves malformed optional-map decoding recovery", async () => {
   try {
     const font = await resolveRetainedFont(f.doc, { fs: f.fs, directory: "/scratch" }, f.resources, "Good", { chunkBytes: 64 });
     expect(font?.baseFont).toBe("Helvetica"); expect(font?.cmap).toBeUndefined();
-    expect(f.live.size).toBe(1);
+    expect(f.live.size).toBe(0); // The small document index stays resident.
   } finally { await f.close(); }
 });
 

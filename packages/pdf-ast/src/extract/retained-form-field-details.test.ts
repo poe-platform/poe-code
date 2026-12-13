@@ -1,6 +1,8 @@
+import { PdfObjectIndex } from "../cos/object-index.js";
 import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { trackAnonymousFiles } from "../../testing/fuse.js";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+afterEach(() => vi.restoreAllMocks());
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
@@ -37,6 +39,10 @@ for (const mode of ["text", "choice", "checkbox", "name-state", "inherited", "wi
 });
 
 for (const release of ["advance", "return", "close", "abort"] as const) it(`releases borrowed field readers on ${release}`, async () => {
+  const build = PdfObjectIndex.build;
+  vi.spyOn(PdfObjectIndex, "build").mockImplementation((input, storage, options) =>
+    build(input, storage, { ...options, chunkBytes: 64 }));
+
   const original = PdfDocument.create(); original.addPage();
   const field = original.cos.allocateObject(cosDict({ T: cosString("choice"), FT: cosName("Ch"),
     V: cosArray([cosString("a"), cosString("b")]),

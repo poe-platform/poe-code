@@ -141,7 +141,9 @@ export class PdfObjectIndex {
         }
       }
       try {
-        const source = await PdfFileSource.fromStream(storage.fs, storage.directory, chunks(), { chunkBytes, cacheBytes, ...(signal ? { signal } : {}) });
+        // A small immutable run fits the existing input window. Larger runs
+        // spill to caller backing with the same limits and sealed receipts.
+        const source = await PdfFileSource.fromDecodedStream(storage.fs, storage.directory, chunks(), { chunkBytes, cacheBytes, ...(signal ? { signal } : {}) });
         owned.add(source);
         return source;
       } catch (error) { stagedBytes -= reserved; throw error; }

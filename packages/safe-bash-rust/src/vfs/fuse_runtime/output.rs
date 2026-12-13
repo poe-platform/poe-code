@@ -335,7 +335,8 @@ impl<'fs, 'operation> FuseOutputStream<'fs, 'operation> {
 }
 
 /// Non-atomic file writes may expose settled prefixes. Conditional all-or-nothing
-/// replacement belongs to publish. Each provider write is bounded to 64 KiB.
+/// replacement belongs to publish. Provider writes use the retained regular
+/// file's transfer hint, bounded to 64 KiB–8 MiB; other outputs use 64 KiB.
 pub async fn write_fuse_file(
     fs: &dyn FuseFileSystem,
     path: &[u8],
@@ -358,10 +359,14 @@ fn write_output_chunk(
         options.flag,
         FuseCreateFlag::Append | FuseCreateFlag::AppendExclusive
     );
+    let metadata = &file.path.entry.stat.metadata;
+    let chunk_size = if metadata.kind == VfsEntryKind::File && metadata.mode & 0o170000 == 0o100000 {
+        metadata.preferred_io_block_size.unwrap_or(65536).clamp(65536, 8 * 1024 * 1024) as usize
+    } else { 65536 };
     let mut position = 0usize;
     while position < bytes.len() {
         controls.check()?;
-        let chunk = &bytes[position..bytes.len().min(position.saturating_add(65536))];
+        let chunk = &bytes[position..bytes.len().min(position.saturating_add(chunk_size))];
         let count = if append {
             file.fs
                 .append(file.path.entry.ino, file.fh, chunk, &FuseMutationOptions { operation: controls.clone(), ..Default::default() })?

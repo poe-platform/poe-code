@@ -359,6 +359,8 @@ struct PartialFs {
     storage: MemoryVfs,
     inner: safe_bash_rust::vfs::memory::MemoryFuse,
     maximum: usize,
+    transfer_hint: Option<u64>,
+    file_mode: Option<u32>,
     invalid_count: bool,
     foreign_before_error: bool,
     after_write: std::sync::Mutex<Option<fn(&MemoryVfs)>>,
@@ -376,6 +378,7 @@ struct PartialFs {
     pending_payload: std::sync::Mutex<Vec<u8>>,
     fail_second_append: bool,
     cancel_after_append: Option<safe_bash_rust::CancellationToken>,
+    cancel_after_write: Option<safe_bash_rust::CancellationToken>,
     cancel_after_truncate: Option<safe_bash_rust::CancellationToken>,
     cancel_after_flush: Option<safe_bash_rust::CancellationToken>,
     truncate_gate: Option<safe_bash_rust::CancellationToken>,
@@ -395,6 +398,8 @@ impl PartialFs {
             storage: storage.clone(),
             inner: storage.fuse(),
             maximum: 257,
+            transfer_hint: None,
+            file_mode: None,
             invalid_count: false,
             foreign_before_error: false,
             after_write: Default::default(),
@@ -412,6 +417,7 @@ impl PartialFs {
             pending_payload: Default::default(),
             fail_second_append: false,
             cancel_after_append: None,
+            cancel_after_write: None,
             cancel_after_truncate: None,
             cancel_after_flush: None,
             truncate_gate: None,
@@ -593,6 +599,10 @@ impl FuseFileSystem for PartialFs {
             return Err("EIO: root getattr failed".into());
         }
         let mut stat = self.inner.getattr(ino, fh, options)?;
+        if fh.is_some() {
+            stat.metadata.preferred_io_block_size = self.transfer_hint;
+            if let Some(mode) = self.file_mode { stat.metadata.mode = mode; }
+        }
         stat.atomic_publication = false;
         stat.preserve_identity_publication = false;
         stat.permissions = self.permissions;
@@ -665,7 +675,9 @@ impl FuseFileSystem for PartialFs {
                 }
                 return Ok(stat);
             }
-            self.inner.setattr(ino, changes, fh, options).await
+            let mut stat = self.inner.setattr(ino, changes, fh, options).await?;
+            stat.metadata.preferred_io_block_size = self.transfer_hint;
+            Ok(stat)
         })
     }
     fn write(
@@ -712,6 +724,7 @@ impl FuseFileSystem for PartialFs {
         if let Some(after_write) = self.after_write.lock().unwrap().take() {
             after_write(&self.storage);
         }
+        if let Some(cancel) = &self.cancel_after_write { cancel.cancel(); }
         Ok(count)
     }
     fn append(
@@ -750,8 +763,10 @@ impl FuseFileSystem for PartialFs {
             });
         }
         self.writes.lock().unwrap().push(bytes.len());
-        self.inner
-            .append(ino, fh, &bytes[..bytes.len().min(self.maximum)], options)
+        let result = self.inner
+            .append(ino, fh, &bytes[..bytes.len().min(self.maximum)], options)?;
+        if let Some(cancel) = &self.cancel_after_append { cancel.cancel(); }
+        Ok(result)
     }
     fn supports_fsync(&self) -> bool {
         self.sync_supported
@@ -799,8 +814,37 @@ impl FuseFileSystem for PartialFs {
 }
 
 #[test]
-fn bounded_output_handles_short_writes_and_atomic_append_counts() {
+fn acquired_transfer_hints_bound_output_writes_and_appends() {
     for flag in [FuseCreateFlag::Write, FuseCreateFlag::Append] {
+        for (hint, mode, expected) in [
+            (None, 0o100644, 65536),
+            (Some(0), 0o100644, 65536),
+            (Some(4096), 0o100644, 65536),
+            (Some(4194304), 0o100644, 4194304),
+            (Some(u64::MAX), 0o100644, 8388608),
+            (Some(4194304), 0o020666, 65536),
+        ] {
+            let storage = MemoryVfs::new();
+            run_fuse_future(write_fuse_file(&storage.fuse(), b"/file", b"", &Default::default())).unwrap();
+            let mut fs = PartialFs::new(&storage);
+            fs.maximum = usize::MAX;
+            fs.transfer_hint = hint;
+            fs.file_mode = Some(mode);
+            let input = vec![7; expected + 1];
+            fuse_async::block_on(write_fuse_file(&fs, b"/file", &input, &OpenFuseOutputOptions {
+                flag, ..Default::default()
+            })).unwrap();
+            assert_eq!(*fs.writes.lock().unwrap(), [expected, 1], "hint {hint:?}, mode {mode:o}, flag {flag:?}");
+            assert_eq!(run_fuse_future(read_fuse_file(&storage.fuse(), b"/file", &Default::default())).unwrap(), input);
+            assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
+        }
+    }
+}
+
+#[test]
+fn bounded_output_handles_short_writes_and_atomic_append_counts() {
+    for (flag, hint) in [FuseCreateFlag::Write, FuseCreateFlag::Append].into_iter()
+        .flat_map(|flag| [None, Some(4194304)].map(|hint| (flag, hint))) {
         let storage = MemoryVfs::new();
         run_fuse_future(write_fuse_file(
             &storage.fuse(),
@@ -809,7 +853,8 @@ fn bounded_output_handles_short_writes_and_atomic_append_counts() {
             &Default::default(),
         ))
         .unwrap();
-        let fs = PartialFs::new(&storage);
+        let mut fs = PartialFs::new(&storage);
+        fs.transfer_hint = hint;
         let bytes: Vec<u8> = (0..70000).map(|n| n as u8).collect();
         fuse_async::block_on(write_fuse_file(
             &fs,
@@ -837,8 +882,35 @@ fn bounded_output_handles_short_writes_and_atomic_append_counts() {
         );
         let writes = fs.writes.lock().unwrap();
         assert!(writes.len() > 2);
-        assert_eq!(writes[0], 65536);
-        assert!(writes.iter().all(|size| *size <= 65536));
+        let maximum = if hint.is_some() { 70000 } else { 65536 };
+        assert_eq!(writes[0], maximum);
+        assert!(writes.iter().all(|size| *size <= maximum));
+        assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
+    }
+}
+
+#[test]
+fn hinted_output_stops_after_a_committed_write_when_cancelled() {
+    for flag in [FuseCreateFlag::Write, FuseCreateFlag::Append] {
+        let storage = MemoryVfs::new();
+        run_fuse_future(write_fuse_file(&storage.fuse(), b"/file", b"", &Default::default())).unwrap();
+        let cancel = safe_bash_rust::CancellationToken::new();
+        let mut fs = PartialFs::new(&storage);
+        fs.maximum = usize::MAX;
+        fs.transfer_hint = Some(4194304);
+        fs.cancel_after_write = Some(cancel.clone());
+        fs.cancel_after_append = Some(cancel.clone());
+        let error = fuse_async::block_on(write_fuse_file(&fs, b"/file", &vec![7; 4194305], &OpenFuseOutputOptions {
+            flag,
+            resolution: ResolveFusePathOptions {
+                operation: FuseOptions { cancel: Some(&cancel), ..Default::default() },
+                ..Default::default()
+            },
+            ..Default::default()
+        })).unwrap_err();
+        assert!(error.starts_with("ECANCELED:"), "{error}");
+        assert_eq!(*fs.writes.lock().unwrap(), [4194304]);
+        assert_eq!(run_fuse_future(read_fuse_file(&storage.fuse(), b"/file", &Default::default())).unwrap(), vec![7; 4194304]);
         assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
     }
 }

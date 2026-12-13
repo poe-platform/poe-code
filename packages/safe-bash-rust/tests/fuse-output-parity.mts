@@ -46,11 +46,57 @@ test("root output follows open error precedence", async () => {
   } finally { await fs.destroy(); }
 });
 
-for (const flag of ["w", "a"] as const) test(`bounded ${flag} handles partial write counts`, async () => {
+test("acquired transfer hints bound output writes and appends", async () => {
+  for (const flag of ["w", "a"] as const) {
+    for (const [hint, type, expected] of [
+      [undefined, "file", 65536], [0n, "file", 65536], [4096n, "file", 65536],
+      [4194304n, "file", 4194304], [2n ** 64n - 1n, "file", 8388608],
+      [4194304n, "character", 65536],
+    ] as const) {
+      const raw = createMemoryFuseFileSystem();
+      await writeFuseFile(raw, "/file", new Uint8Array());
+      const sizes: number[] = [];
+      let releases = 0;
+      const fs = { ...raw,
+        async getattr(...args: Parameters<typeof raw.getattr>) {
+          const stat = await raw.getattr(...args);
+          if (args[1] === undefined) return stat;
+          delete stat.preferredIoBlockSize;
+          return { ...stat, type, ...(hint === undefined ? {} : { preferredIoBlockSize: hint }) };
+        },
+        async setattr(...args: Parameters<NonNullable<typeof raw.setattr>>) {
+          const stat = await raw.setattr!(...args);
+          delete stat.preferredIoBlockSize;
+          return { ...stat, type, ...(hint === undefined ? {} : { preferredIoBlockSize: hint }) };
+        },
+        async write(...args: Parameters<typeof raw.write>) { sizes.push(args[3].length); return raw.write(...args); },
+        async append(...args: Parameters<NonNullable<typeof raw.append>>) { sizes.push(args[2].length); return raw.append!(...args); },
+        async release(...args: Parameters<typeof raw.release>) { releases++; return raw.release(...args); },
+      };
+      try {
+        const input = new Uint8Array(expected + 1).fill(7);
+        await writeFuseFile(fs, "/file", input, { flag });
+        assert.deepEqual(sizes, [expected, 1], `hint ${hint}, type ${type}, flag ${flag}`);
+        assert.deepEqual(await readFuseFile(raw, "/file"), input);
+        assert.equal(releases, 1);
+      } finally { await raw.destroy(); }
+    }
+  }
+});
+
+for (const flag of ["w", "a"] as const) for (const hint of [undefined, 4194304n]) test(`bounded ${flag} handles partial write counts (hint=${hint})`, async () => {
   const raw = createMemoryFuseFileSystem();
   await writeFuseFile(raw, "/file", bytes("prefix"));
   const sizes: number[] = [];
   const fs = { ...raw,
+    async getattr(...args: Parameters<typeof raw.getattr>) {
+      const stat = await raw.getattr(...args);
+      return hint === undefined || args[1] === undefined ? stat : { ...stat, preferredIoBlockSize: hint };
+    },
+    async setattr(...args: Parameters<NonNullable<typeof raw.setattr>>) {
+      const stat = await raw.setattr!(...args);
+      return hint === undefined ? stat : { ...stat, preferredIoBlockSize: hint };
+    },
     async write(ino, fh, offset, chunk, controls) { sizes.push(chunk.length); return raw.write!(ino, fh, offset, chunk.subarray(0, 257), controls); },
     async append(ino, fh, chunk, controls) { sizes.push(chunk.length); return raw.append!(ino, fh, chunk.subarray(0, 257), controls); },
   };
@@ -58,7 +104,39 @@ for (const flag of ["w", "a"] as const) test(`bounded ${flag} handles partial wr
     const input = Uint8Array.from({ length: 70000 }, (_, index) => index & 255);
     await writeFuseFile(fs, "/file", input, { flag });
     assert.deepEqual(await readFuseFile(fs, "/file"), flag === "a" ? new Uint8Array(Buffer.concat([bytes("prefix"), input])) : input);
-    assert.equal(sizes[0], 65536); assert.ok(sizes.every(size => size <= 65536)); assert.ok(sizes.length > 2);
+    const maximum = hint === undefined ? 65536 : input.length;
+    assert.equal(sizes[0], maximum); assert.ok(sizes.every(size => size <= maximum)); assert.ok(sizes.length > 2);
+  } finally { await raw.destroy(); }
+});
+
+for (const flag of ["w", "a"] as const) test(`hinted ${flag} stops after a committed write when cancelled`, async () => {
+  const raw = createMemoryFuseFileSystem();
+  await writeFuseFile(raw, "/file", new Uint8Array());
+  const cancel = new AbortController();
+  const reason = new Error("cancelled");
+  const sizes: number[] = [];
+  let releases = 0;
+  const fs = { ...raw,
+    async getattr(...args: Parameters<typeof raw.getattr>) {
+      const stat = await raw.getattr(...args);
+      return args[1] === undefined ? stat : { ...stat, preferredIoBlockSize: 4194304n };
+    },
+    async setattr(...args: Parameters<NonNullable<typeof raw.setattr>>) {
+      return { ...await raw.setattr!(...args), preferredIoBlockSize: 4194304n };
+    },
+    async write(...args: Parameters<typeof raw.write>) {
+      sizes.push(args[3].length); const result = await raw.write(...args); cancel.abort(reason); return result;
+    },
+    async append(...args: Parameters<NonNullable<typeof raw.append>>) {
+      sizes.push(args[2].length); const result = await raw.append!(...args); cancel.abort(reason); return result;
+    },
+    async release(...args: Parameters<typeof raw.release>) { releases++; return raw.release(...args); },
+  };
+  try {
+    await assert.rejects(writeFuseFile(fs, "/file", new Uint8Array(4194305).fill(7), { flag, signal: cancel.signal }), error => error === reason);
+    assert.deepEqual(sizes, [4194304]);
+    assert.deepEqual(await readFuseFile(raw, "/file"), new Uint8Array(4194304).fill(7));
+    assert.equal(releases, 1);
   } finally { await raw.destroy(); }
 });
 

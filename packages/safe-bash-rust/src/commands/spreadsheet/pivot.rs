@@ -1087,7 +1087,7 @@ impl Spreadsheet {
                                 item.field = f;
                                 if let Some(sort) = &mut item.value_sort {
                                     sort.measure = sort.measure.and_then(|m| measures.get(m).copied().flatten());
-                                    for (scope_field,_) in &mut sort.scope {*scope_field=scope_field.and_then(&field);}
+                                    for (scope_field,_) in &mut sort.scope {*scope_field=scope_field.and_then(field);}
                                 }
                                 true
                             } else {

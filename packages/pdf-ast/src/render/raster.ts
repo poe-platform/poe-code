@@ -1009,6 +1009,11 @@ function blendScanline(rgba: Uint8Array, width: number, height: number, py: numb
   blendMode: string | undefined, clipMask: Uint8Array | undefined, groupAlpha: Float32Array | undefined,
   solid: number[] | undefined): void {
   const endColumn = startColumn + rowCounts.length - 1;
+  const normal = !groupAlpha && Number.isFinite(alpha) &&
+    (!blendMode || blendMode === "Normal" || blendMode === "Compatible");
+  const red = Math.min(1, Math.max(0, color.r));
+  const green = Math.min(1, Math.max(0, color.g));
+  const blue = Math.min(1, Math.max(0, color.b));
   for (let px = startColumn; px <= endColumn; px++) {
     const count = rowCounts[px - startColumn]!;
     if (count > 0) {
@@ -1018,7 +1023,16 @@ function blendScanline(rgba: Uint8Array, width: number, height: number, py: numb
         rgba[index] = solid[0]!; rgba[index + 1] = solid[1]!; rgba[index + 2] = solid[2]!;
       } else {
         const cov = antialias ? count / 16 : count >= 8 ? 1 : 0;
-        blendPixel(rgba, width, height, px, py, color, cov * alpha, blendMode, clipMask, groupAlpha);
+        if (normal && rgba[index + 3] === 255) {
+          if (cov * alpha <= 0) continue;
+          const a = Math.min(1, Math.max(0, cov * alpha)) * (clipMask
+            ? clipMask[clipMask.length === width * height ? index / 4 : index + 3]! / 255 : 1);
+          // Keep blendPixel's exact arithmetic and rounding. Paint normalization
+          // and blend-mode checks are shared by the row's opaque destinations.
+          rgba[index] = Math.round((red * a + rgba[index]! / 255 * (1 - a)) * 255);
+          rgba[index + 1] = Math.round((green * a + rgba[index + 1]! / 255 * (1 - a)) * 255);
+          rgba[index + 2] = Math.round((blue * a + rgba[index + 2]! / 255 * (1 - a)) * 255);
+        } else blendPixel(rgba, width, height, px, py, color, cov * alpha, blendMode, clipMask, groupAlpha);
       }
     }
   }

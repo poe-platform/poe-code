@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { PdfPathSegment, PdfPixelStorage } from "../ast.js";
 import { PdfFileSource } from "../source.js";
 import { parseContentRangeEvents } from "./range-events.js";
-import { StoredPathWriter, readStoredPath } from "./stored-path.js";
+import { StoredPathWriter, readStoredPath, readStoredPathBlocks } from "./stored-path.js";
 
 function backing() {
   const bytes = new Uint8Array(2 ** 20); let end = 0, peak = 0;
@@ -209,4 +209,17 @@ it("replays placed paths through captures and clip snapshots with bounded borrow
   await replay.next(); controller.abort(reason);
   await expect(replay.next()).rejects.toBe(reason);
   expect(f.peak()).toBeLessThanOrEqual(4096);
+});
+
+it("rejects cancellation accepted while reading a path block before exposing it", async () => {
+  const f = backing(), controller = new AbortController(), reason = new Error("cancel path read");
+  const storage: PdfPixelStorage = { ...f.storage, async read(at, length) {
+    const bytes = await f.storage.read(at, length);
+    controller.abort(reason);
+    return bytes;
+  } };
+  const writer = new StoredPathWriter(storage);
+  await writer.append({ kind: "line", x: 1, y: 2 });
+  const path = await writer.finish();
+  await expect(readStoredPathBlocks(path, controller.signal).next()).rejects.toBe(reason);
 });

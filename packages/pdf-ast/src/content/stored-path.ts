@@ -74,6 +74,7 @@ export async function* readStoredPathBlocks(path: PdfStoredPath, signal?: AbortS
     const count = Math.min(RECORDS, remaining), length = 8 + count * RECORD_BYTES;
     // The capability may reuse its read buffer while a consumer is suspended.
     const bytes = (await path.storage.read(position, length, signal ? {signal} : undefined)).slice();
+    signal?.throwIfAborted();
     if (bytes.length !== length) throw new Error("Incomplete PDF path block");
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     position = view.getFloat64(0, true);

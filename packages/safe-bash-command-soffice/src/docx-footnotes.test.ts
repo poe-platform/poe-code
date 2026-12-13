@@ -22,7 +22,7 @@ function fixture(problem = "", crowded = false) {
   if (problem === "table" || problem === "field" || problem === "format") entries["word/notes/footnotes1.xml"] = entries["word/notes/footnotes1.xml"]!.replace("<w:footnoteRef/>", problem === "table" ? `<w:tbl>${p("Lost content")}</w:tbl><w:footnoteRef/>` : problem === "field" ? '<w:fldChar w:fldCharType="begin"/><w:footnoteRef/>' : '<w:rPr><w:rtl/></w:rPr><w:footnoteRef/>');
   if (problem === "overflow") entries["word/notes/footnotes1.xml"] = entries["word/notes/footnotes1.xml"]!.replace("Evidence verified by Ada.", "Long note ".repeat(10000));
   if (problem === "custom") entries["word/document.xml"] = entries["word/document.xml"]!.replace('<w:sectPr/>', '<w:sectPr><w:footnotePr><w:numFmt w:val="unknown"/></w:footnotePr></w:sectPr>');
-  if (problem === "columns") entries["word/document.xml"] = entries["word/document.xml"]!.replace('<w:sectPr/>', '<w:sectPr><w:cols w:num="4"/></w:sectPr>');
+  if (problem === "columns") entries["word/document.xml"] = entries["word/document.xml"]!.replace('<w:sectPr/>', '<w:sectPr><w:cols w:num="0"/></w:sectPr>');
   if (problem === "sections") entries["word/document.xml"] = entries["word/document.xml"]!.replace('<w:sectPr/>', '<w:p><w:pPr><w:sectPr/></w:pPr></w:p><w:sectPr/>');
   if (problem === "body-table") entries["word/document.xml"] = entries["word/document.xml"]!.replace('<w:body>', '<w:body><w:tbl><w:tr><w:tc>').replace('<w:sectPr/>', '</w:tc></w:tr></w:tbl><w:sectPr/>');
   if (problem === "no-marker") entries["word/notes/footnotes1.xml"] = entries["word/notes/footnotes1.xml"]!.replace("<w:footnoteRef/>", "");

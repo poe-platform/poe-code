@@ -1,13 +1,13 @@
 import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
 
-/** Ordinary one-, two- or three-column sections. */
+/** Ordinary section columns; layout checks the available width. */
 export function docxColumnGap(num: string | undefined, equal: string | undefined, separator: string | undefined, space: string | undefined, explicit: boolean): number | undefined {
   const count = num === undefined ? 1 : Number(num);
-  if (![1, 2, 3].includes(count) || num !== undefined && (!num || [...num].some(c => c < "0" || c > "9")) ||
+  if (!Number.isSafeInteger(count) || count < 1 || num !== undefined && (!num || [...num].some(c => c < "0" || c > "9")) ||
       equal !== undefined && !["0", "false", "off", "1", "true", "on"].includes(equal) ||
       explicit !== ["0", "false", "off"].includes(equal ?? "") ||
       separator !== undefined && !["0", "false", "off", "1", "true", "on"].includes(separator))
-    throw new Error("Unsupported DOCX columns: expected one, two or three valid columns");
+    throw new Error("Unsupported DOCX columns: expected a positive integer count and valid properties");
   if (count === 1) return undefined;
   const gap = space === undefined ? 36 : Number(space) / 20;
   if (!Number.isFinite(gap) || gap < 0 || space !== undefined && (!space || [...space].some(c => c < "0" || c > "9")))

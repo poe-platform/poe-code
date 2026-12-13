@@ -57,7 +57,7 @@ it(`preserves RTL section columns through the ${route} API`, async () => {
 });
 
 const paragraph = (text: string) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="exact"/><w:widowControl w:val="0"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
-const fixture = (body: string, direction = "<w:bidi/>", height = 15840) => createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="${height}"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1800" w:right="1800"/><w:cols w:num="2" w:space="720" w:sep="1"/>${direction}</w:sectPr></w:body></w:document>`)});
+const fixture = (body: string, direction = "<w:bidi/>", height = 15840, count = 2) => createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="${height}"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1800" w:right="1800"/><w:cols w:num="${count}" w:space="720" w:sep="1"/>${direction}</w:sectPr></w:body></w:document>`)});
 for (const route of ["sync", "bytes"] as const) {
   for (const flag of ["", ' w:val="1"', ' w:val="true"', ' w:val="on"', ' w:val="0"', ' w:val="false"', ' w:val="off"'])
   it(`honors section bidi ${flag || "omitted value"} without changing paragraph alignment (${route})`, async () => {
@@ -91,8 +91,8 @@ for (const route of ["sync", "bytes"] as const) {
 }
 
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
-it(`keeps RTL column rendering bounded and atomic on ${failure}`, async t => {
-  const input = fixture(paragraph("Body")), backing = createMemoryFuseFileSystem(), controller = new AbortController();
+it(`keeps five-column RTL rendering bounded and atomic on ${failure}`, async t => {
+  const input = fixture(paragraph("Body"), "<w:bidi/>", 15840, 5), backing = createMemoryFuseFileSystem(), controller = new AbortController();
   const previous = encoder.encode("existing PDF"), scratch = new Set<unknown>();
   let painted = false, largestRead = 0, largestWrite = 0;
   const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;

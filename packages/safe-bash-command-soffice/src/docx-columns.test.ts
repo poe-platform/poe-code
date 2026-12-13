@@ -42,7 +42,7 @@ for (const route of ["file", "soffice", "libreoffice"] as const) {
     }
   });
   it(`rejects unsupported DOCX columns atomically through the ${route} wrapper`, async () => {
-    const result = await convert(document(p("Body"), '<w:cols w:num="4"/>'), route);
+    const result = await convert(document(p("Body"), '<w:cols w:num="0"/>'), route);
     assert.equal(result.exitCode, 1);
     assert.ok(result.stderr.toLowerCase().includes("column"), result.stderr);
   });
@@ -202,7 +202,7 @@ for (const route of routes) {
   });
   for (const [name, body, cols] of [
     ["unequal widths", p("Body"), '<w:cols w:num="2" w:equalWidth="0"><w:col w:w="2000"/><w:col w:w="4000"/></w:cols>'],
-    ["four columns", p("Body"), '<w:cols w:num="4"/>'],
+    ["zero columns", p("Body"), '<w:cols w:num="0"/>'],
     ["invalid separator", p("Body"), '<w:cols w:num="2" w:sep="invalid"/>'],
     ["invalid gap", p("Body"), '<w:cols w:num="2" w:space="99999"/>'],
     ["section transitions", `<w:p><w:pPr>${section(columns)}</w:pPr></w:p>${p("Body")}`, columns],

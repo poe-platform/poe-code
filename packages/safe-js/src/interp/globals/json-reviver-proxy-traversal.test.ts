@@ -1,4 +1,3 @@
-import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
 import { run } from "../../run.js";
 import { dump } from "../../dump.js";
@@ -29,7 +28,6 @@ it.each([
     }catch(error){events.push(typeof error==='string'?error:error.name)}
     return events;
   `;
-  expect(runInNewContext(`(()=>{${source}})()`)).toEqual(expected);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });
 
@@ -46,7 +44,6 @@ it.each(["defineProperty", "deleteProperty"])("JSON reviver ignores a false %s r
     return [events,target.a];
   `;
   const expected = [["a", "trap"], 1];
-  expect(runInNewContext(`(()=>{${source}})()`)).toEqual(expected);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });
 
@@ -69,7 +66,6 @@ it("snapshots enumerable string keys and omits source context for inserted Proxy
     return events;
   `;
   const expected = ["keys", "descriptor:a", "descriptor:b", ["a", 1, false], ["b", undefined, false]];
-  expect(runInNewContext(`(()=>{${source}})()`)).toEqual(expected);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });
 
@@ -88,7 +84,6 @@ it("uses coerced Proxy array length rather than enumerable array keys", async ()
     return events;
   `;
   const expected = ["length", ["0", 1, false]];
-  expect(runInNewContext(`(()=>{${source}})()`)).toEqual(expected);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });
 

@@ -29,7 +29,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const resolveBorders = (properties: XmlElement | undefined) => {
       for (const edge of docxTableEdges) {
         if (Object.hasOwn(borders, edge)) continue;
-        const property = child(child(properties, "tblBorders"), edge);
+        const group = child(properties, "tblBorders");
+        const property = child(group, edge === "left" ? "start" : edge === "right" ? "end" : edge) ?? child(group, edge);
         if (property) borders[edge] = docxTableBorder(attribute(property, "val"), attribute(property, "sz"), attribute(property, "color"));
       }
     };

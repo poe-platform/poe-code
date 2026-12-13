@@ -134,8 +134,15 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         if (name === "jc") alignment = await value(owner, property, "val");
         if (name === "tblBorders") {
           border = await leftBorder(owner, property);
-          for await (const edge of owner.elements(property.open + 1, property.end, docxTableEdges, true))
-            borders[await owner.name(edge.name) as typeof docxTableEdges[number]] = docxTableBorder(await value(owner, edge, "val"), await value(owner, edge, "sz"), await value(owner, edge, "color"));
+          for (const edge of docxTableEdges) {
+            const alias = edge === "left" ? "start" : edge === "right" ? "end" : edge;
+            let selected: OfficeElement | undefined;
+            for await (const candidate of owner.elements(property.open + 1, property.end, [edge, alias], true)) {
+              selected = candidate;
+              if (await owner.name(candidate.name) === alias) break;
+            }
+            if (selected) borders[edge] = docxTableBorder(await value(owner, selected, "val"), await value(owner, selected, "sz"), await value(owner, selected, "color"));
+          }
         }
         if (name === "tblCellMar") for await (const edge of owner.elements(property.open + 1, property.end, ["left", "start"], true)) {
           margin = docxCellMargin(await value(owner, edge, "w"), 190 * 72 / 2540);

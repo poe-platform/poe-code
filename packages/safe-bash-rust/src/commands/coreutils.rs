@@ -18524,9 +18524,10 @@ fn cmd_shuf<'a>(
             "n" => {
                 let trimmed = val.trim_start();
                 let clean = trimmed.strip_prefix('+').unwrap_or(trimmed);
-                let Some(n) = parse_dec(clean) else {
+                if clean.is_empty() || !clean.bytes().all(|b| b.is_ascii_digit()) {
                     return Err(err_out(&format!("shuf: invalid line count: '{val}'\n"), 1));
-                };
+                }
+                let n = clean.parse::<u64>().unwrap_or(u64::MAX);
                 if n < count {
                     count = n;
                 }

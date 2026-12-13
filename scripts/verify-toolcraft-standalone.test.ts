@@ -71,12 +71,16 @@ function allowConsumers() {
   const pack = runNpm.getMockImplementation()!;
   runNpm.mockImplementation((args: string[], options: { cwd: string }) => {
     if (args[0] === "pack") return pack(args);
-    if (args[0] === "ci") vol.writeFileSync(path.join(options.cwd, "package-lock.json"), '{"packages":{}}');
+    if (args[0] === "ci") {
+      vol.writeFileSync(path.join(options.cwd, "package-lock.json"), '{"packages":{}}');
+      vol.mkdirSync(path.join(options.cwd, "node_modules"), { recursive: true });
+    }
     return "";
   });
   const inspect = execFileSync.getMockImplementation()!;
   execFileSync.mockImplementation((command: string, args: string[], options: { cwd: string }) => {
     if (command === "tar") return inspect(command, args);
+    if (args.includes("--frozen-lockfile")) vol.mkdirSync(path.join(options.cwd, "node_modules"), { recursive: true });
     if (args.includes("--output")) vol.fromJSON({
       "src/generated/index.ts": 'import { defineCommand } from "toolcraft";',
       "src/generated/pets/list.ts": 'import { createOpenApiClient } from "toolcraft-openapi";'
@@ -84,6 +88,71 @@ function allowConsumers() {
     return "";
   });
 }
+
+it.each([
+  ["npm", "@poe-platform/safe-fs"],
+  ["npm", "@poe-code/safe-fs"],
+  ["bun", "@poe-platform/safe-fs"],
+  ["bun", "@poe-code/safe-fs"],
+  ["optional", "@poe-platform/safe-fs"]
+])("rejects a duplicate %s cohort runtime named %s before executing consumers", async (installer, name) => {
+  allowConsumers();
+  let consumer = "";
+  const inject = (cwd: string) => {
+    consumer = cwd;
+    vol.fromJSON({
+      [path.join(cwd, "node_modules/@poe-platform/safe-fs/package.json")]: JSON.stringify({ name: "@poe-platform/safe-fs" }),
+      [path.join(cwd, "node_modules/toolcraft-openapi/dist/node_modules/foreign-fs/package.json")]: JSON.stringify({ name })
+    });
+  };
+  const install = runNpm.getMockImplementation()!;
+  runNpm.mockImplementation((args, options) => {
+    const result = install(args, options);
+    if (args[0] === "ci" && (installer === "npm" ||
+        installer === "optional" && path.basename(options.cwd).startsWith("toolcraft-optional-consumer-"))) inject(options.cwd);
+    return result;
+  });
+  const execute = execFileSync.getMockImplementation()!;
+  execFileSync.mockImplementation((command, args, options) => {
+    const result = execute(command, args, options);
+    if (installer === "bun" && args.includes("--frozen-lockfile")) inject(options.cwd);
+    return result;
+  });
+  await expect(import("./verify-toolcraft-standalone.mjs")).rejects.toThrow("Duplicate SafeFS runtime:");
+  expect(consumer).not.toBe("");
+  expect(execFileSync.mock.calls.some(([command, args, options]) =>
+    options?.cwd === consumer && (command === process.execPath || command === "bun" && args[0] !== "install"))).toBe(false);
+  expect(vol.existsSync(consumer)).toBe(false);
+});
+
+it("accepts canonical SafeFS package-store links and schema consumers without SafeFS", async () => {
+  allowConsumers();
+  const installed: string[] = [];
+  const linkCanonical = (cwd: string) => {
+    if (cwd.endsWith("-schema")) return;
+    installed.push(cwd);
+    const modules = path.join(cwd, "node_modules");
+    const stored = path.join(modules, ".bun/safe-fs/node_modules/@poe-platform/safe-fs");
+    vol.fromJSON({ [path.join(stored, "package.json")]: JSON.stringify({ name: "@poe-platform/safe-fs" }) });
+    vol.mkdirSync(path.join(modules, "@poe-platform"));
+    vol.symlinkSync(stored, path.join(modules, "@poe-platform/safe-fs"));
+  };
+  const install = runNpm.getMockImplementation()!;
+  runNpm.mockImplementation((args, options) => {
+    const result = install(args, options);
+    if (args[0] === "ci") linkCanonical(options.cwd);
+    return result;
+  });
+  const execute = execFileSync.getMockImplementation()!;
+  execFileSync.mockImplementation((command, args, options) => {
+    const result = execute(command, args, options);
+    if (args.includes("--frozen-lockfile")) linkCanonical(options.cwd);
+    return result;
+  });
+  await expect(import("./verify-toolcraft-standalone.mjs")).resolves.toBeDefined();
+  expect(installed).toHaveLength(3);
+  expect(installed.every(cwd => !vol.existsSync(cwd))).toBe(true);
+});
 
 it("qualifies anonymous npm and Bun lockfile installs with fresh caches", async () => {
   allowConsumers();
@@ -236,8 +305,7 @@ it("rejects composition metadata that only includes another version of the bundl
 
 it("checks installed declarations with a consumer-owned compiler and no checkout access", async () => {
   const compileFailure = new Error("invalid installed declaration");
-  const pack = runNpm.getMockImplementation()!;
-  runNpm.mockImplementation((args: string[]) => args[0] === "pack" ? pack(args) : "");
+  allowConsumers();
   const inspect = execFileSync.getMockImplementation()!;
   let consumer = "";
   let manifest;

@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync
 } from "node:fs";
@@ -108,6 +109,16 @@ function install(projectDir, installer) {
   } else {
     execFileSync("bun", ["install", "--lockfile-only", "--no-cache"], options);
     execFileSync("bun", ["install", "--frozen-lockfile", "--no-cache"], options);
+  }
+  // OpenAPI and optional dependencies can introduce cores absent from the SDK consumer.
+  const modules = path.join(projectDir, "node_modules");
+  for (const entry of readdirSync(modules, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || entry.name !== "package.json") continue;
+    const dependency = JSON.parse(readFileSync(path.join(entry.parentPath, entry.name), "utf8"));
+    if (dependency.name !== "@poe-platform/safe-fs" && dependency.name !== "@poe-code/safe-fs") continue;
+    if (realpathSync(entry.parentPath) !== realpathSync(path.join(modules, "@poe-platform/safe-fs"))) {
+      throw new Error("Duplicate SafeFS runtime: " + entry.parentPath);
+    }
   }
   return options;
 }

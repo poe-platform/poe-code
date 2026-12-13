@@ -1517,6 +1517,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         link = undefined;
       };
+      let background: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; bottom: number; height: number; extend: (width: number) => Promise<void>} | undefined;
+      const fillBackground = async (left: number, bottom: number, width: number, height: number, active: NonNullable<typeof paragraphStyle>) => {
+        const right = left + width;
+        if (background && background.active === active && background.bottom === bottom && background.height === height
+          && width >= 0 && background.right >= background.left && Math.abs(background.right - left) < 1e-9) {
+          await background.extend(right - background.left);
+          background.right = right;
+        } else {
+          const extend = await pdf.textBackground(left, bottom, width, height, active.highlight!);
+          background = {active, left, right, bottom, height, extend};
+        }
+      };
       const highlight = async (width: number, active: NonNullable<typeof paragraphStyle>, paintSize: number, rise: number) => {
         // Automatic scripts retain the original font band; explicit positions expand
         // the portion around the baseline. Inclusive paint bounds omit the last twip.
@@ -1525,8 +1537,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const {ascent, descent: portionDescent} = active.position === undefined ? docxHighlightMetrics(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily)
           : docxPosition(active.position, portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
         const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
-        const color = active.highlight;
-        await pdf.append(`ET\nq\n${typeof color === "string" ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${x} ${y + rise - descent} ${width} ${ascent + descent} re\nf\nQ\nBT\n${(active.horizontalScale ?? 100) / 100} 0 0 1 ${x} ${y} Tm\n`);
+        await pdf.append("ET\n");
+        await fillBackground(x, y + rise - descent, width, ascent + descent, active);
+        await pdf.append(`BT\n${(active.horizontalScale ?? 100) / 100} 0 0 1 ${x} ${y} Tm\n`);
       };
       let wave: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; rise: number; paint: string} | undefined;
       const finishWave = async () => {
@@ -1598,6 +1611,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       for (let word = first; !shaped && word < end; word++) {
         const lastWord = word === end - 1 && (manualBreak || end < count);
         if (await words.get(BigInt(word * 9 + 7)) === 1n) {
+          background = undefined;
           paintedCharacter = "";
           await finishLink();
           const next = lineLeft + Number(await words.get(BigInt(word * 9 + 8))) / unitScale;
@@ -1906,8 +1920,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const {ascent, descent: portionDescent} = active.position === undefined ? docxHighlightMetrics(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily)
               : docxPosition(active.position, portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
             const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
-            const color = active.highlight;
-            if (backgroundLeft + physicalWidth <= columnLeft() + lineIndent(firstLine) + lineWidth(firstLine)) await pdf.append(`ET\nq\n${typeof color === "string" ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${backgroundLeft} ${y + rise - descent} ${physicalWidth} ${ascent + descent} re\nf\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+            if (backgroundLeft + physicalWidth <= columnLeft() + lineIndent(firstLine) + lineWidth(firstLine)) {
+              await pdf.append("ET\n");
+              await fillBackground(backgroundLeft, y + rise - descent, physicalWidth, ascent + descent, active);
+              await pdf.append(`BT\n1 0 0 1 ${x} ${y} Tm\n`);
+            }
           }
           if (active && ((!frame && retainGaps) || active.revision) && (active.underline || active.strike) && !active.math && !active.image) {
             hasRevision ||= !!active.revision;

@@ -45,7 +45,7 @@ it(`preserves positioned backgrounds: ${sample.name} (${route})`, async () => {
   });
   const rects = page.paths.filter(p => p.fillColor?.r === 1 && p.fillColor.g === 1 && p.fillColor.b === 0)
     .flatMap(p => p.segments.flatMap(s => s.kind === "rect" ? [s] : [])).sort((a, b) => a.x - b.x);
-  assert.ok(rects.length);
+  assert.equal(rects.length, 1, "one fill for a continuous styled background, including spaces");
   const [left, bottom, width, height] = sample.bounds[0]!;
   let right = rects[0]!.x;
   // PDF1 rounds the reference edges to tenths; allow one twip per edge.
@@ -73,10 +73,60 @@ it(`18pt positioned text retains wrapped glyphs and full backgrounds (${route}, 
   assert.deepEqual(geometry(page), geometry(plain), "background does not move or resize glyphs");
   assert.ok(new Set(page.glyphs.map(g => g.baselineY)).size > 1);
   const rects = page.paths.flatMap(p => p.segments.flatMap(s => s.kind === "rect" ? [s] : []));
-  assert.ok(rects.length);
+  assert.equal(rects.length, new Set(page.glyphs.map(g => g.baselineY)).size, "one background per wrapped line, including its retained space");
   // Arial 18: 20.7pt original portion + 3.5pt explicit displacement,
   // minus the inclusive rectangle's final twip.
   for (const rect of rects) assert.ok(Math.abs(rect.height - 24.15) < 0.001);
+});
+
+for (const properties of ["", '<w:spacing w:val="40"/><w:w w:val="80"/>', '<w:vertAlign w:val="superscript"/>'])
+it(`keeps background and style changes separate without moving glyphs (${properties || "ordinary"})`, async () => {
+  const runs = [
+    {text: "HH  HH", color: "FFFF00", style: ""},
+    {text: " JJ JJ", color: "00FFFF", style: ""},
+    {text: " BB BB", color: "FFFF00", style: "<w:b/>"},
+    {text: " CC CC", color: "FFFF00", style: "<w:i/>"},
+    {text: " plain", color: "", style: ""},
+    {text: " YY YY", color: "FFFF00", style: ""}
+  ];
+  const document = (background: boolean) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
+    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${runs.map(run =>
+      `<w:r><w:rPr><w:rFonts w:ascii="Arial"/>${properties}${run.style}${background && run.color ? `<w:shd w:fill="${run.color}"/>` : ""}</w:rPr><w:t xml:space="preserve">${run.text}</w:t></w:r>`).join("")}</w:p></w:body></w:document>`)});
+  const page = await convert(document(true)), plain = await convert(document(false));
+  assert.equal(page.glyphs.length, plain.glyphs.length);
+  page.glyphs.forEach((glyph, index) => {
+    const control = plain.glyphs[index]!;
+    assert.deepEqual([glyph.unicode, glyph.fontName, glyph.fontSize, glyph.color], [control.unicode, control.fontName, control.fontSize, control.color]);
+    [...glyph.matrix, glyph.advanceWidth].forEach((value, coordinate) =>
+      assert.ok(Math.abs(value - [...control.matrix, control.advanceWidth][coordinate]!) < 1e-7, "unchanged glyph geometry"));
+  });
+  const fills = page.paths.filter(path => path.fillColor && path.segments.some(s => s.kind === "rect"));
+  assert.equal(fills.length, 5);
+  assert.deepEqual(fills.map(p => [p.fillColor!.r, p.fillColor!.g, p.fillColor!.b]), [[1, 1, 0], [0, 1, 1], [1, 1, 0], [1, 1, 0], [1, 1, 0]]);
+  let offset = 0, fill = 0;
+  for (const run of runs) {
+    if (run.color) {
+      const rect = fills[fill++]!.segments.find(s => s.kind === "rect")!;
+      assert.equal(rect.kind, "rect");
+      if (rect.kind === "rect") {
+        assert.ok(Math.abs(rect.x - page.glyphs[offset]!.matrix[4]) < 1e-7);
+        const next = page.glyphs[offset + run.text.length];
+        if (next) assert.ok(Math.abs(rect.x + rect.width - next.matrix[4]) < 1e-7, "background stops at the next style or unshaded text");
+      }
+    }
+    offset += run.text.length;
+  }
+});
+
+it("does not join backgrounds across tabs or explicit line breaks", async () => {
+  const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="1440"/></w:tabs></w:pPr><w:r><w:rPr><w:highlight w:val="yellow"/></w:rPr><w:t>HH HH</w:t><w:tab/><w:t>HH HH</w:t><w:br/><w:t>HH HH</w:t></w:r></w:p></w:body></w:document>')});
+  const page = await convert(input);
+  const rects = page.paths.flatMap(path => path.segments.flatMap(s => s.kind === "rect" ? [s] : []));
+  assert.equal(rects.length, 3);
+  assert.equal(rects[0]!.y, rects[1]!.y);
+  assert.ok(rects[0]!.x + rects[0]!.width < rects[1]!.x);
+  assert.ok(rects[2]!.y < rects[1]!.y);
 });
 
 for (const failure of ["none", "limit", "cancel", "storage"] as const)

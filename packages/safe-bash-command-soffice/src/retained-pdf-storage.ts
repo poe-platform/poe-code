@@ -101,6 +101,18 @@ export class RetainedPdf {
     this.unicodeMappings = new ByteChain(storage, this.signal);
   }
   async append(value: string | Uint8Array): Promise<void> { await this.page.append(typeof value === "string" ? this.encoder.encode(value) : value); }
+  async textBackground(x: number, y: number, width: number, height: number, color: boolean | string): Promise<(width: number) => Promise<void>> {
+    await this.append(`q\n${typeof color === "string" ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${x} ${y} `);
+    // A fixed-width numeric slot lets adjoining portions extend this fill below
+    // already-painted text without buffering glyphs or changing stream lengths.
+    await this.append(String(width).padEnd(32));
+    const position = this.page.last + 16;
+    await this.append(` ${height} re\nf\nQ\n`);
+    return async width => {
+      this.signal.throwIfAborted();
+      await this.storage.write(position, this.encoder.encode(String(width).padEnd(32)));
+    };
+  }
   async emboss(paths: Iterable<PdfPathSegment[]>, color: string): Promise<void> {
     await this.append(`ET\nq\n/Artifact BMC\n${color === "0 0 0" || color === "1 1 1" ? "0 0 0" : "0.7529411764705882 0.7529411764705882 0.7529411764705882"} rg\n`);
     for (const segments of paths) {

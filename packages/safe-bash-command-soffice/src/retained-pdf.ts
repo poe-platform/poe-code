@@ -638,7 +638,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (table.borders) {
           for (const line of docxTableBorderLines(table.borders, tableLeft, top, tableWidth, height, table.columns, first, last, table.columnWidths, borderPageTop)) {
             signal.throwIfAborted();
-            await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n${line.style === "dashed" ? `[8 2.5] ${line.dashPhase} d\n` : ""}${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
+            await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n0 J\n[${line.dashArray.join(" ")}] ${line.dashPhase} d\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
           }
         } else if (!cellBorderLines) await pdf.append(row === 0 ? `q\n0.5 0.55 0.62 RG\n0.75 w\n${tableLeft} ${bottom} ${tableWidth} ${height} re\nS\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${tableLeft} ${bottom} ${tableWidth} ${height} re\nS\nQ\n`);
         let x = tableLeft;

@@ -2325,12 +2325,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           for (const line of htmlTableBorderLines(block.htmlBorder, tableLeft, rowTop, tableWidth, height, colCount, first, last, columnWidths)) page.drawLine(line);
         } else if (block.borders) {
           for (const line of docxTableBorderLines(block.borders, tableLeft, rowTop, tableWidth, height, colCount, first, last, columnWidths, borderPageTop)) {
-            if (line.style !== "dashed") { page.drawLine(line); continue; }
             const content = page.getContentAst();
             content.push({kind: "graphics-group", ops: [
               {kind: "state-op", operator: "RG", operands: [line.stroke.r, line.stroke.g, line.stroke.b].map(value => cosNumber(value))},
               {kind: "state-op", operator: "w", operands: [cosNumber(line.strokeWidth)]},
-              {kind: "state-op", operator: "d", operands: [{kind: "array", items: [8, 2.5].map(value => cosNumber(value))}, cosNumber(line.dashPhase)]},
+              {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
+              {kind: "state-op", operator: "d", operands: [{kind: "array", items: line.dashArray.map(value => cosNumber(value))}, cosNumber(line.dashPhase)]},
               {kind: "path-op", paint: "S", segments: [{kind: "move", x: line.x1, y: line.y1}, {kind: "line", x: line.x2, y: line.y2}]}
             ]});
             page.setContentAst(content);

@@ -50,11 +50,11 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
         assert.equal(new Set(strokes.map(path => JSON.stringify(path.segments))).size, strokes.length);
         const lines = strokes.map(path => path.segments.slice(-2));
         assert.deepEqual(lines, [
-          [{kind: "move", x: 55.5, y: top - 1.5}, {kind: "line", x: 559.5, y: top - 1.5}],
-          ...[55.5, 307.5, 559.5].map(x => [{kind: "move", x, y: top - 22}, {kind: "line", x, y: top}]),
-          [{kind: "move", x: 55.5, y: top - 23.5}, {kind: "line", x: 559.5, y: top - 23.5}],
-          [{kind: "move", x: 55.5, y: top - 45.5}, {kind: "line", x: 559.5, y: top - 45.5}],
-          ...[55.5, 307.5, 559.5].map(x => [{kind: "move", x, y: top - 44}, {kind: "line", x, y: top - 22}])
+          [{kind: "move", x: 54, y: top - 1.5}, {kind: "line", x: 561, y: top - 1.5}],
+          ...[55.5, 307.5, 559.5].map(x => [{kind: "move", x, y: top - (x === 307.5 ? 3 : 0)}, {kind: "line", x, y: top - 22}]),
+          [{kind: "move", x: 57, y: top - 23.5}, {kind: "line", x: 558, y: top - 23.5}],
+          [{kind: "move", x: 54, y: top - 45.5}, {kind: "line", x: 561, y: top - 45.5}],
+          ...[55.5, 307.5, 559.5].map(x => [{kind: "move", x, y: top - 22}, {kind: "line", x, y: top - 44 - (x === 307.5 ? 0 : 3)}])
         ]);
         for (const path of strokes) {
           assert.equal(path.strokeWidth, 3);

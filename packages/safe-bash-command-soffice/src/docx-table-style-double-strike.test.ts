@@ -227,8 +227,9 @@ it(`keeps table-style double strike bounded and atomic on ${failure} (${route})`
 
 for (const route of ["command", "sync"] as const)
 it(`keeps double and single strikes distinct, using the run color (${route})`, async () => {
-  for (const [run, count, width] of [["", 2, 0.4], ['<w:dstrike w:val="0"/>', 1, 0.6], ['<w:strike w:val="0"/>', 2, 0.4]] as const) {
-    const pdf = await convert(authored({rows: 1, base: '<w:rPr><w:dstrike/><w:strike/><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr>', run: run + '<w:sz w:val="24"/><w:color w:val="FF0000"/>'}), route);
+  // Either direct reset clears the shared table strike mode.
+  for (const [run, count, width] of [["", 2, 0.4], ['<w:strike/>', 1, 0.6], ['<w:dstrike w:val="0"/>', 0, 0], ['<w:strike w:val="0"/>', 0, 0]] as const) {
+    const pdf = await convert(authored({rows: 1, base: '<w:rPr><w:dstrike/><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr>', run: run + '<w:sz w:val="24"/><w:color w:val="FF0000"/>'}), route);
     const {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
     assert.equal(paths.length, count);
     for (const path of paths) {

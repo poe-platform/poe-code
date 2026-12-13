@@ -82,6 +82,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     const tableSmallCapsScopes = new IntegerTable(storage);
     const tableCapsScopes = new IntegerTable(storage);
     const tableStrikeScopes = new IntegerTable(storage);
+    const tableDoubleStrikeScopes = new IntegerTable(storage);
     const tableOutlineScopes = new IntegerTable(storage);
     const tableEmbossScopes = new IntegerTable(storage);
     const tableShadowScopes = new IntegerTable(storage);
@@ -375,6 +376,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       let tableShadow = depth > 1 ? await tableShadowScopes.get(BigInt(depth - 1)) ?? 0n : 0n;
       let tableImprint = depth > 1 ? await tableImprintScopes.get(BigInt(depth - 1)) ?? 0n : 0n;
       let tableStrike = depth > 1 ? await tableStrikeScopes.get(BigInt(depth - 1)) ?? 0n : 0n;
+      let tableDoubleStrike = depth > 1 ? await tableDoubleStrikeScopes.get(BigInt(depth - 1)) ?? 0n : 0n;
+      let inheritedDoubleStrike: boolean | undefined;
       let tableOutline = depth > 1 ? await tableOutlineScopes.get(BigInt(depth - 1)) ?? 0n : 0n;
       let tableEmboss = depth > 1 ? await tableEmbossScopes.get(BigInt(depth - 1)) ?? 0n : 0n;
       let boldDefined = false, italicDefined = false, smallCapsDefined = false, capsDefined = false, strikeDefined = false, embossDefined = false, outlineDefined = false, shadowDefined = false, imprintDefined = false;
@@ -394,8 +397,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         ({boldDefined, italicDefined, smallCapsDefined, capsDefined, strikeDefined, embossDefined, outlineDefined, shadowDefined, imprintDefined, activeBrackets, activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs} = inherited);
         activeEmphasis = inherited.inheritedEmphasis ?? Number((pdf ? await tableEmphases?.get(BigInt(node.name.start)) : undefined) ?? BigInt(defaultEmphasis));
         activeShading = inherited.inheritedShading ?? (pdf ? await tableShadings?.get(BigInt(node.name.start)) : undefined) ?? defaultShading;
-        const tableDoubleStrike = pdf ? await tableDoubleStrikes?.get(BigInt(node.name.start)) : undefined;
-        activeDoubleStrike = inherited.inheritedDoubleStrike ?? (tableDoubleStrike === undefined ? defaultDoubleStrike : tableDoubleStrike === 2n);
+        tableDoubleStrike = !pdf || strikeDefined || inherited.inheritedDoubleStrike !== undefined ? 0n : await tableDoubleStrikes?.get(BigInt(node.name.start)) ?? 0n;
         activeUnderline = inheritRetainedDocxUnderline(inherited.inheritedUnderline, (pdf ? await tableUnderlines?.get(BigInt(node.name.start)) : undefined) ?? defaultUnderline);
         const tableSize = pdf ? await tableSizes?.get(BigInt(node.name.start)) : undefined;
         // Match Writer's compatibility exception only for the default paragraph style.
@@ -408,7 +410,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         tableCap = smallCapsDefined || capsDefined ? 0n : await tableCaps?.get(BigInt(node.name.start)) ?? 0n;
         tableShadow = !pdf || shadowDefined ? 0n : await tableShadows?.get(BigInt(node.name.start)) ?? 0n;
         tableImprint = !pdf || imprintDefined ? 0n : await tableImprints?.get(BigInt(node.name.start)) ?? 0n;
-        tableStrike = strikeDefined ? 0n : await tableStrikes?.get(BigInt(node.name.start)) ?? 0n;
+        tableStrike = strikeDefined || inherited.inheritedDoubleStrike !== undefined ? 0n : await tableStrikes?.get(BigInt(node.name.start)) ?? 0n;
         tableOutline = !pdf || outlineDefined ? 0n : await tableOutlines?.get(BigInt(node.name.start)) ?? 0n;
         tableEmboss = !pdf || embossDefined ? 0n : await tableEmbosses?.get(BigInt(node.name.start)) ?? 0n;
         await paragraphStyles.set(BigInt(node.name.start), active);
@@ -421,7 +423,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (activeItalicCs) await italicsCs.set(BigInt(node.name.start), 1n);
         if (activeSizeCs) await sizesCs.set(BigInt(node.name.start), activeSizeCs);
         if (activeTurkish) await turkishCase.set(BigInt(node.name.start), 1n);
-        if (activeDoubleStrike) await doubleStrikes.set(BigInt(node.name.start), 1n);
+        if (tableDoubleStrike ? tableDoubleStrike === 2n : activeDoubleStrike) await doubleStrikes.set(BigInt(node.name.start), 1n);
         if (activeSpacing) await spacing.set(BigInt(node.name.start), BigInt(activeSpacing + 2147483648));
         // Paragraph-mark formatting does not become the default for child runs.
         const markSize = await size(document, await child(document, await child(document, node, "pPr"), "rPr"));
@@ -435,7 +437,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         await runProperties.set(BigInt(node.name.start), markSize === undefined ? paragraphFont : (paragraphFont & ~(2047n << 5n)) | (markSize << 5n));
       } else if (await word(document, node, "r")) {
         const properties = await child(document, node, "rPr");
-        ({boldDefined, italicDefined, smallCapsDefined, capsDefined, strikeDefined, embossDefined, outlineDefined, shadowDefined, imprintDefined, activeBrackets, activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs} = await inherit(await lookup(document, await child(document, properties, "rStyle")), active, false, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs, activeUnderline, activeBrackets));
+        ({boldDefined, italicDefined, smallCapsDefined, capsDefined, strikeDefined, embossDefined, outlineDefined, shadowDefined, imprintDefined, activeBrackets, activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs, inheritedDoubleStrike} = await inherit(await lookup(document, await child(document, properties, "rStyle")), active, false, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs, activeUnderline, activeBrackets));
         if (!boldDefined && tableBold) active = tableBold === 2n ? active | 2n : active & ~2n;
         if (!italicDefined && tableItalic) active = tableItalic === 2n ? active | 4n : active & ~4n;
         // Either stronger case tag replaces both table case flags, including an explicit false.
@@ -446,7 +448,12 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         }
         if (!shadowDefined && tableShadow) activeShadow = tableShadow === 2n;
         if (!imprintDefined && tableImprint) activeImprint = tableImprint === 2n;
-        if (!strikeDefined && tableStrike) active = tableStrike === 2n ? active | (1n << 42n) : active & ~(1n << 42n);
+        // Apply either table mode only when no stronger source defines the shared item.
+        if ((tableStrike || tableDoubleStrike) && !strikeDefined && inheritedDoubleStrike === undefined
+          && !await child(document, properties, "strike") && !(pdf && await child(document, properties, "dstrike"))) {
+          if (tableStrike) active = tableStrike === 2n ? active | (1n << 42n) : active & ~(1n << 42n);
+          if (tableDoubleStrike) activeDoubleStrike = tableDoubleStrike === 2n;
+        }
         if (!outlineDefined && tableOutline) active = tableOutline === 2n ? active | (1n << 62n) : active & ~(1n << 62n);
         if (!embossDefined && tableEmboss) active = tableEmboss === 2n ? active | (1n << 63n) : active & ~(1n << 63n);
         const boldCs = pdf && await child(document, properties, "bCs");
@@ -516,6 +523,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       await tableSmallCapsScopes.set(BigInt(depth), tableSmallCap);
       await tableCapsScopes.set(BigInt(depth), tableCap);
       await tableStrikeScopes.set(BigInt(depth), tableStrike);
+      await tableDoubleStrikeScopes.set(BigInt(depth), tableDoubleStrike);
       await tableOutlineScopes.set(BigInt(depth), tableOutline);
       await tableEmbossScopes.set(BigInt(depth), tableEmboss);
       await tableShadowScopes.set(BigInt(depth), tableShadow);

@@ -32,9 +32,9 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
   };
   type Font = {family: DocxFontFamily; source: {position: number; size: number}};
   type Properties = {western?: {owner: OfficeXml; element: OfficeElement}; complex?: {position: number; size: number}; language?: string};
-  const westernFont = async (owner: OfficeXml, font: OfficeElement): Promise<Font | undefined> => {
+  const westernFont = async (owner: OfficeXml, font: OfficeElement, asciiOnly = false): Promise<Font | undefined> => {
     const ascii = docxThemeFont(await value(owner, font, "asciiTheme"), await value(owner, font, "ascii"), themeFonts);
-    const hAnsi = docxThemeFont(await value(owner, font, "hAnsiTheme"), await value(owner, font, "hAnsi"), themeFonts);
+    const hAnsi = asciiOnly && ascii !== undefined ? undefined : docxThemeFont(await value(owner, font, "hAnsiTheme"), await value(owner, font, "hAnsi"), themeFonts);
     const family = docxRunFont(ascii, hAnsi);
     return family ? {family, source: await key((ascii ?? hAnsi)!.trim())} : undefined;
   };
@@ -97,6 +97,19 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     }
     break;
   }
+  // Inspect decoded text in bounded chunks; numeric entities can require hAnsi.
+  const isAscii = async (element: OfficeElement): Promise<boolean> => {
+    for (let index = element.open + 1; index < element.end; index++) {
+      const token = await xml.token(index);
+      if (token.kind === "start-name" && ["noBreakHyphen", "softHyphen", "sym"].includes(await xml.name(token.range))) return false;
+      if (token.kind !== "text" && token.kind !== "cdata") continue;
+      for await (const bytes of token.kind === "cdata" ? xml.xml.read(token.range) : xml.xml.value(token.range, true)) {
+        context.signal.throwIfAborted();
+        if (bytes.some(byte => byte > 127)) return false;
+      }
+    }
+    return true;
+  };
   let fallbackCs: {position: number; size: number} | undefined;
   for await (const paragraph of xml.elements(0, xml.count, ["p"], true)) {
     const inherited = await inherit(await lookup(xml, paragraph, "pStyle") ?? paragraphStyle);
@@ -110,8 +123,9 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
         break;
       }
     }
+    const asciiOnly = await isAscii(paragraph);
     const paragraphSelection = paragraphProperties.western;
-    const paragraphFont = paragraphSelection ? await westernFont(paragraphSelection.owner, paragraphSelection.element) : undefined;
+    const paragraphFont = paragraphSelection ? await westernFont(paragraphSelection.owner, paragraphSelection.element, asciiOnly) : undefined;
     if (paragraphFont) {
       await paragraphStyles.set(BigInt(paragraph.first * 3 + 1), BigInt(paragraphFont.source.position));
       await paragraphStyles.set(BigInt(paragraph.first * 3 + 2), BigInt(paragraphFont.source.size));
@@ -124,7 +138,7 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     let markSelection = paragraphSelection;
     for await (const propertiesElement of xml.elements(paragraph.open + 1, paragraph.end, ["pPr"]))
       markSelection = (await properties(xml, propertiesElement)).western ?? paragraphSelection;
-    const markFont = markSelection === paragraphSelection ? paragraphFont : markSelection ? await westernFont(markSelection.owner, markSelection.element) : undefined;
+    const markFont = markSelection === paragraphSelection ? paragraphFont : markSelection ? await westernFont(markSelection.owner, markSelection.element, asciiOnly) : undefined;
     if (markFont) {
       await fonts.set(BigInt(paragraph.first * 3), BigInt(docxFontFamilies.indexOf(markFont.family) + 1));
       await fonts.set(BigInt(paragraph.first * 3 + 1), BigInt(markFont.source.position));
@@ -139,7 +153,7 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     }
     for await (const run of docxRubyRuns(xml, paragraph)) {
       const resolved = {...paragraphProperties, ...await inherit(await lookup(xml, run, "rStyle") ?? characterStyle), ...await properties(xml, run)};
-      const font = resolved.western ? await westernFont(resolved.western.owner, resolved.western.element) : undefined;
+      const font = resolved.western ? await westernFont(resolved.western.owner, resolved.western.element, asciiOnly || await isAscii(run)) : undefined;
       // Keep CTL family independent of Western rFonts attributes. Only the
       // qualified ar-SA default resolves to the bundled Noto Sans regular face.
       const complex = resolved.complex ?? (resolved.language?.toLowerCase() === "ar-sa" ? fallbackCs ??= await key("Noto Sans") : undefined);

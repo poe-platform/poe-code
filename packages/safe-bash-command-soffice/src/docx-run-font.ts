@@ -64,17 +64,19 @@ export class DocxRunFonts {
       }
     }
   }
-  private properties(node?: XmlElement): DocxFontFamily | undefined {
+  private properties(node?: XmlElement, asciiOnly = false): DocxFontFamily | undefined {
     const fonts = node?.localName === "rFonts" ? node : node?.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "rFonts");
     if (!fonts) return undefined;
     const attribute = (name: string) => fonts.attributes.find(attr => attr.localName === name)?.value;
-    return docxRunFont(attribute("ascii"), attribute("hAnsi"), attribute("asciiTheme"), attribute("hAnsiTheme"), this.theme);
+    const ascii = docxThemeFont(attribute("asciiTheme"), attribute("ascii"), this.theme);
+    if (asciiOnly && ascii !== undefined) return docxRunFont(ascii);
+    return docxRunFont(ascii, attribute("hAnsi"), undefined, attribute("hAnsiTheme"), this.theme);
   }
-  private inherit(style: XmlElement | undefined): DocxFontFamily | undefined {
+  private inherit(style: XmlElement | undefined, asciiOnly = false): DocxFontFamily | undefined {
     let family: DocxFontFamily | undefined;
     for (let count = 0; style; count++) {
       if (count >= this.styles.size) throw new Error("Invalid DOCX style inheritance cycle");
-      family ??= this.properties(style);
+      family ??= this.properties(style, asciiOnly);
       const parent = style.children.find(child => child.localName === "basedOn")?.attributes.find(attr => attr.localName === "val")?.value;
       style = parent ? this.styles.get(parent) : undefined;
     }
@@ -90,9 +92,15 @@ export class DocxRunFonts {
   resolve(paragraph: XmlElement, run: XmlElement, tableFonts?: XmlElement): DocxFontFamily | undefined {
     const selector = (node: XmlElement, properties: string, name: string) => node.children.find(child => child.localName === properties)?.children.find(child => child.localName === name)?.attributes.find(attr => attr.localName === "val")?.value;
     const paragraphId = selector(paragraph, "pPr", "pStyle"), runId = selector(run, "rPr", "rStyle");
-    return this.properties(run)
-      ?? this.inherit(runId ? this.styles.get(runId) ?? this.character : this.character)
-      ?? this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph)
-      ?? this.properties(tableFonts) ?? this.properties(this.defaults);
+    const isAscii = (node: XmlElement): boolean => {
+      if (["noBreakHyphen", "softHyphen", "sym"].includes(node.localName)) return false;
+      for (const char of node.text) if (char.charCodeAt(0) > 127) return false;
+      return node.children.every(isAscii);
+    };
+    const asciiOnly = isAscii(run);
+    return this.properties(run, asciiOnly)
+      ?? this.inherit(runId ? this.styles.get(runId) ?? this.character : this.character, asciiOnly)
+      ?? this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph, asciiOnly)
+      ?? this.properties(tableFonts, asciiOnly) ?? this.properties(this.defaults, asciiOnly);
   }
 }

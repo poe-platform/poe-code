@@ -168,7 +168,7 @@ for (const mode of ["command", "async", "sync"] as const) {
 
   for (const properties of ['<w:rFonts w:ascii="Unknown Font"/>', '<w:rFonts w:asciiTheme="minorHAnsi"/>', '<w:rFonts w:ascii="Courier New" w:hAnsi="Times New Roman"/>'])
     it(`rejects unsupported font selection atomically: ${properties} (${mode})`, async () => {
-      const result = await convert(document(`<w:p>${run("Target", properties)}</w:p>`));
+      const result = await convert(document(`<w:p>${run(properties.includes("w:hAnsi=") ? "café" : "Target", properties)}</w:p>`));
       assert.equal(result.exitCode, 1);
       assert.ok(result.stderr.includes("DOCX run font"), result.stderr);
     });

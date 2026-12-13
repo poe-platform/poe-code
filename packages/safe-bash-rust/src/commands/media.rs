@@ -15852,8 +15852,9 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
     let (mut json_mode, mut bin_mode, mut tab_mode, mut csv_mode, mut xml_mode) =
         (false, false, false, false, false);
     let (mut group, mut short) = (0, 0usize);
-    let (mut value_conv, mut overwrite_orig, mut in_place) = (false, false, false);
-    let (mut numeric_size, mut missing) = (false, false);
+    let (mut overwrite_orig, mut in_place) = (false, false);
+    let (mut numeric, mut missing) = (false, false);
+    let mut value_conv_tags = std::collections::BTreeSet::new();
     let mut print_fmt = None;
     let mut updates = Vec::new();
     let mut requested_tags = Vec::new();
@@ -15933,7 +15934,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                 in_place = option.ends_with("_in_place");
             }
             "-f" => missing = true,
-            "-n" => numeric_size = true,
+            "-n" => numeric = true,
             "-a" => duplicates = true,
             "-if" | "-stay_open" | "-@" | "-common_args" => {
                 return err_out(
@@ -15966,8 +15967,9 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                 } else if let Some(tag) =
                     known(selector).or_else(|| (selector == "MissingTag").then_some(selector))
                 {
-                    value_conv |= selector != name;
-                    numeric_size |= selector != name && tag == "FileSize";
+                    if selector != name {
+                        value_conv_tags.insert(tag.to_owned());
+                    }
                     requested_tags.push(tag.to_owned());
                 } else {
                     return err_out(
@@ -16010,7 +16012,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
             1,
         );
     }
-    if csv_mode && value_conv {
+    if csv_mode && !value_conv_tags.is_empty() {
         return err_out(
             "Error: CSV ValueConv-qualified headers not yet supported\n",
             1,
@@ -16357,7 +16359,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
         let size = data.len();
         insert(
             "FileSize",
-            if bin_mode || numeric_size {
+            if bin_mode || numeric || value_conv_tags.contains("FileSize") {
                 size.to_string()
             } else if size < 2000 {
                 format!("{size} bytes")
@@ -16419,7 +16421,14 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
             insert("MIMEType", mime);
             insert("ImageSize", format!("{}x{}", im.w, im.h));
             if data.starts_with(b"\xff\xd8") {
-                exiftool_jpeg::inspect(data, |k, v, _| insert(k, v))?;
+                exiftool_jpeg::inspect(data, |k, v, _| {
+                    let value = if bin_mode || numeric || value_conv_tags.contains(k) {
+                        v
+                    } else {
+                        exiftool_jpeg::print_value(k, v)
+                    };
+                    insert(k, value);
+                })?;
             } else {
                 for (k, v) in im.exif {
                     if !k.starts_with("__") {

@@ -234,7 +234,7 @@ fn jpeg_new_exif_deletion_copy_and_repeated_edits() {
         sh.exec("exiftool -s3 -UserComment -Orientation -XResolution /source.jpg")
             .unwrap()
             .stdout,
-        "東京\n6\n145/2\n"
+        "東京\nRotate 90 CW\n72.5\n"
     );
     let r = sh
         .exec("exiftool -overwrite_original -TagsFromFile /source.jpg /target.jpg")

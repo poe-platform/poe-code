@@ -35,6 +35,24 @@ pub(super) fn writable(name: &str) -> bool {
     name.eq_ignore_ascii_case("Comment") || tag(name).is_some()
 }
 
+pub(super) fn print_value(name: &str, value: String) -> String {
+    match (name, value.as_str()) {
+        ("Orientation", "1") => "Horizontal (normal)",
+        ("Orientation", "2") => "Mirror horizontal",
+        ("Orientation", "3") => "Rotate 180",
+        ("Orientation", "4") => "Mirror vertical",
+        ("Orientation", "5") => "Mirror horizontal and rotate 270 CW",
+        ("Orientation", "6") => "Rotate 90 CW",
+        ("Orientation", "7") => "Mirror horizontal and rotate 90 CW",
+        ("Orientation", "8") => "Rotate 270 CW",
+        ("ResolutionUnit", "1") => "None",
+        ("ResolutionUnit", "2") => "inches",
+        ("ResolutionUnit", "3") => "cm",
+        _ => return value,
+    }
+    .to_owned()
+}
+
 struct Segment {
     start: usize,
     end: usize,

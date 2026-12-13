@@ -167,7 +167,6 @@ export function createWorkspaceBuildPlan(rootDirectory, fileSystem = fs) {
       for (const [name, specifier] of Object.entries(entries)) {
         assert.equal(typeof specifier, "string", `Invalid dependency: ${workspace.name} -> ${name}`);
         if (!byName.has(name)) continue;
-        if (field === "peerDependencies") assert.ok(workspace.manifest.peerDependenciesMeta?.[name]?.optional === true, `Unsupported internal peer dependency: ${name}`);
         if (references.has(name)) assert.equal(references.get(name), specifier, `Conflicting local dependency ranges: ${name}`);
         references.set(name, specifier);
         if (specifier.startsWith("npm:")) {

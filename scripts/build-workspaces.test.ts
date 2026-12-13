@@ -228,13 +228,23 @@ describe("workspace graph admission", () => {
     } finally { owned.remove(); }
   });
 
-  it("builds a local optional peer when it satisfies the declared range", () => {
-    const owned = fixture();
-    try {
-      owned.write("alpha", { name: "alpha", peerDependencies: { beta: "*" }, peerDependenciesMeta: { beta: { optional: true } } });
-      expect(createWorkspaceBuildPlan(owned.root).edges).toEqual([{ from: "alpha", to: "beta" }]);
-    } finally { owned.remove(); }
-  });
+  for (const optional of [undefined, false, true]) {
+    it.each(["*", "1.0.0", "^1.0.0", "^2.0.0"])(`orders local peers by their range %s (optional: ${optional})`, range => {
+      const fileSystem = createFsFromVolume(Volume.fromJSON({
+        "/repo/package.json": JSON.stringify({ workspaces: ["packages/*"] }),
+        "/repo/turbo.json": JSON.stringify({ tasks: { build: { dependsOn: ["^build"] } } }),
+        "/repo/packages/alpha/package.json": JSON.stringify({
+          name: "alpha", scripts: { build: "tsc" }, peerDependencies: { beta: range },
+          ...(optional === undefined ? {} : { peerDependenciesMeta: { beta: { optional } } })
+        }),
+        "/repo/packages/beta/package.json": JSON.stringify({ name: "beta", version: "1.0.0", scripts: { build: "tsc" } })
+      }));
+      const plan = createWorkspaceBuildPlan("/repo", fileSystem);
+      const local = range !== "^2.0.0";
+      expect(plan.edges).toEqual(local ? [{ from: "alpha", to: "beta" }] : []);
+      expect(plan.layers).toEqual(local ? [["beta"], ["alpha"]] : [["alpha", "beta"]]);
+    });
+  }
 
   it("does not derive task edges from nested package-lock installations", () => {
     const owned = fixture();
@@ -259,7 +269,7 @@ describe("workspace graph admission", () => {
     expect(mock.start.mock.calls[0][2].env).toEqual({...environment, POE_CHECK_CACHE: "0"});
   });
 
-  for (const kind of ["cycle", "duplicate", "invalid-json", "missing-name", "empty-build", "local-config", "bad-layout", "bad-override", "unknown-override", "global-env", "local-env", "peer", "invalid-peers", "range", "conflict", "jsonc"]) {
+  for (const kind of ["cycle", "duplicate", "invalid-json", "missing-name", "empty-build", "local-config", "bad-layout", "bad-override", "unknown-override", "global-env", "local-env", "invalid-peers", "range", "conflict", "jsonc"]) {
     it(`refuses ${kind} before every spawn`, async () => {
       const owned = fixture(), mock = mockExecution();
       try {
@@ -274,7 +284,6 @@ describe("workspace graph admission", () => {
         if (kind === "unknown-override") writeJson(path.join(owned.root, "turbo.json"), { tasks: { build: { dependsOn: ["^build"] }, "missing#build": { dependsOn: ["^build"] } } });
         if (kind === "global-env") writeJson(path.join(owned.root, "turbo.json"), { globalEnv: ["TOKEN"], tasks: { build: { dependsOn: ["^build"] } } });
         if (kind === "local-env") writeJson(path.join(owned.root, "turbo.json"), { tasks: { build: { dependsOn: ["^build"], env: [42] } } });
-        if (kind === "peer") owned.write("alpha", { name: "alpha", peerDependencies: { beta: "*" } });
         if (kind === "invalid-peers") owned.write("alpha", { name: "alpha", peerDependencies: [] });
         if (kind === "range") owned.write("alpha", { name: "alpha", dependencies: { beta: "workspace:*" } });
         if (kind === "conflict") owned.write("alpha", { name: "alpha", dependencies: { beta: "*" }, devDependencies: { beta: "^1.0.0" } });

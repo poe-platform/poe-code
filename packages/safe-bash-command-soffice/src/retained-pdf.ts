@@ -1268,7 +1268,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const measuredLines = !!text.pageSize || !!text.pageSizeAt || !!spacingRule || !!frame || columns;
     const measureLine = async (first: number, firstLine: boolean) => {
       let end = first, paintAdjustment = 0;
-      let units = 0, ascent = 0, descent = 0, natural = 0, gaps = 0, hasTab = false, hasImage = false;
+      let units = 0, ascent = 0, descent = 0, natural = 0, blankHeight = 0, gaps = 0, hasTab = false, hasImage = false;
       while (end < count) {
         const kind = await words.get(BigInt(end * 9 + 7));
         if (kind === 1n) {
@@ -1292,9 +1292,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         if (end > first && units + space + next > lineMaximum(firstLine)) break;
         // Separators can select a different complex-script face or size from
-        // either word. Writer ignores blank portions on the first paragraph
-        // line (SwLineLayout::CalcLine), but includes them on wrapped lines.
-        if (bidi && !firstLine && end > first) {
+        // either word. Endnotes include these portions even on the first line;
+        // retain the body compatibility exclusion for first-line blanks.
+        if (bidi && (!firstLine || endnoteSeparator !== undefined) && end > first) {
           const gapStart = Number(await words.get(BigInt(end * 9 + 6)));
           const wordStart = Number(await words.get(BigInt(end * 9)));
           for (let byte = gapStart; byte < wordStart; byte++) {
@@ -1302,6 +1302,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (!selected?.font) continue;
             const {size, font, style} = selected;
             const height = docxFontHeight(size, style?.bold ?? heading, !!style?.italic, style?.fontFamily, font);
+            // Note blanks contribute proportional leading, while visible
+            // portions retain the ascent/descent band and first baseline.
+            if (endnoteSeparator !== undefined) { blankHeight = Math.max(blankHeight, height); continue; }
             const above = docxParagraphAscent(size, style?.bold ?? heading, !!style?.italic, style?.fontFamily, font);
             ascent = Math.max(ascent, above + ascentOffset);
             descent = Math.max(descent, Math.round(height * 20) / 20 - above);
@@ -1370,11 +1373,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (!frame) natural = Math.max(natural, ascent - ascentOffset + descent);
       const extraAbove = ascent - baselineInset, extraBelow = descent - size * 0.25;
       if ((extraAbove || extraBelow) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
-      const leadingHeight = bodyFit && !hasImage ? textHeight : natural;
+      const leadingHeight = Math.max(bodyFit && !hasImage ? textHeight : natural, blankHeight);
       const leading = spacingRule?.rule === "auto" ? docxLineAdvance(leadingHeight, spacingRule) - docxLineAdvance(leadingHeight, undefined) : 0;
       // Writer's inter-line leading uses the tallest portion, while spacing to
       // the next paragraph still uses the final line's combined font box.
-      const advance = spacingRule?.rule === "auto" && end < count ? docxLineAdvance(natural, undefined) + leading
+      const advance = spacingRule?.rule === "auto" && (end < count || blankHeight > 0) ? docxLineAdvance(natural, undefined) + leading
         : frame && !spacingRule ? natural : docxLineAdvance(natural, spacingRule);
       if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
       const border = end === count ? bottomBorder : undefined;

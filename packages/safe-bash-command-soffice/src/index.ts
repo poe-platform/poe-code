@@ -1536,7 +1536,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const equations = [];
         // Layouts without page margins already anchor the default-font baseline.
         const ascentOffset = layout.baselineInset ? 0 : size - docxParagraphAscent(size, heading);
-        let ascent = 0, descent = 0, natural = 0, covered = start, hasImage = false;
+        let ascent = 0, descent = 0, natural = 0, blankHeight = 0, covered = start, hasImage = false;
         let justificationWidth = lineWidths[lineIndex]!;
         for (let index = styleIndex; styles[index] && styles[index]!.start < end; index++) {
           const style = styles[index]!;
@@ -1581,9 +1581,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             natural = Math.max(natural, textAscent + textDescent, (math.ascent + math.descent) * docxMathSize);
           }
           for (const glyph of shaped.glyphs) {
-            // Writer ignores blank-only portions for the first paragraph line.
-            // Their selected CTL metrics still affect subsequent wrapped lines.
-            if (lineIndex === 0 && glyph.unicode === " ") continue;
+            // Note blanks supply proportional leading without moving the
+            // visible ascent/descent band or the first baseline.
+            if (glyph.unicode === " ") {
+              if (block.endnoteSeparator !== undefined) {
+                blankHeight = Math.max(blankHeight, docxFontHeight(glyph.citationSize ?? glyph.size, false, false, undefined, glyph.font));
+                continue;
+              }
+              if (lineIndex === 0) continue;
+            }
             const lineSize = glyph.citationSize ?? glyph.size;
             const emphasis = glyph.style?.emphasis ? docxEmphasisMetrics(glyph.style.emphasis, glyph.size, false, false, undefined, glyph.font) : undefined;
             const a = emphasis?.ascent ?? docxParagraphAscent(lineSize, false, false, undefined, glyph.font);
@@ -1619,11 +1625,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if ((equations.length || sized) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
         // Writer's graphic-only line has no text descent. Proportional leading
         // comes from the font height, rather than scaling the picture's height.
-        const leadingHeight = graphicOnly || !hasImage && block.endnoteSeparator === undefined ? fontHeight : natural;
+        const leadingHeight = Math.max(graphicOnly || !hasImage && block.endnoteSeparator === undefined ? fontHeight : natural, blankHeight);
         const leading = spacingRule?.rule === "auto" ? docxLineAdvance(leadingHeight, spacingRule) - docxLineAdvance(leadingHeight, undefined) : 0;
         // Inter-line leading uses text portions; the next paragraph still uses
         // the final line's combined font box for its upper spacing.
-        const advance = spacingRule?.rule === "auto" && (graphicOnly || lineIndex < lines.length - 1)
+        const advance = spacingRule?.rule === "auto" && (graphicOnly || lineIndex < lines.length - 1 || blankHeight > 0)
           ? (graphicOnly ? natural : docxLineAdvance(natural, undefined)) + leading
           : docxLineAdvance(natural, spacingRule);
         if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");

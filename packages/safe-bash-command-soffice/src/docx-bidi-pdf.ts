@@ -1,5 +1,5 @@
 import {docxEmphasisPath, docxScript} from "./docx-font-height.js";
-import {cosArray, cosDict, cosHexString, cosName, cosNumber, cosStream, dictGet, dictSet, embedTrueTypeFontInCos, serializeContentAst, type PdfDocument, type PdfContentNode, type PdfPage, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
+import {cosArray, cosDict, cosHexString, cosName, cosNumber, cosStream, cosString, dictGet, dictSet, embedTrueTypeFontInCos, serializeContentAst, type PdfDocument, type PdfContentNode, type PdfPage, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {runBorderLines} from "./docx-run-border.js";
 import type {DocxShapedBorder, DocxShapedGlyph} from "./docx-bidi.js";
 import type {DocBlock} from "./html.js";
@@ -21,7 +21,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
       {kind: "matrix", matrix: [scale, 0, glyph.skew * scale, 1, x + glyph.x, y + glyph.y + rise]},
       {kind: "show-text", token: cosHexString(glyph.id.toString(16).padStart(4, "0"))}
     ]};
-    content.push(glyph.actualText === undefined ? text : {kind: "marked-content", tag: "Span", actualText: glyph.actualText, children: [text]});
+    content.push(glyph.actualText === undefined ? text : {kind: "marked-content", tag: "Span", properties: cosDict({ActualText: cosString(glyph.actualText)}), children: [text]});
     if (style?.emphasis) {
       const segments = docxEmphasisPath(glyph.unicode, style.emphasis, x + glyph.x, y + glyph.y + rise, glyph.size, !!style.bold, !!style.italic, style.fontFamily, scale, glyph);
       if (segments.length) content.push({kind: "path-op", segments, paint: "f*"});

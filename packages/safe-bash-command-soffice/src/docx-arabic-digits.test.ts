@@ -12,8 +12,8 @@ import reference from "./fixtures/docx-arabic-digits/wasm-metrics.json" with {ty
 const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
 const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-arabic-digits/${name}.docx`, import.meta.url)));
 
-test("numeric script selection does not broaden to Hebrew or strong Latin embedding runs", () => {
-  for (const text of ["שלום 123", "سلام \u202a123 ABC\u202c"]) {
+test("numeric script selection preserves strong Latin embedding runs", () => {
+  for (const text of ["שלום \u202a123 ABC\u202c", "سلام \u202a123 ABC\u202c"]) {
     const style = {start: 0, length: new TextEncoder().encode(text).length, fontFamily: "Arial", fontFamilyCs: "DejaVu Sans", size: 12, sizeCs: 24, bold: false, italic: false, boldCs: true} as const;
     const shaped = docxBidiText(text, [style], false, new AbortController().signal)!;
     for (const glyph of shaped.line(0, style.length).glyphs.filter(g => ["1", "2", "3", "A", "B", "C"].includes(g.unicode))) {

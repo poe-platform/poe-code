@@ -126,9 +126,8 @@ export function docxBidiText<T extends Pick<Style, "math" | "citationSize" | "fo
   const bidiText = text.split("").map((char, index) => selected[index]?.style?.footnoteReference ? "\ufffc" : char).join("");
   const embedding = bidi.getEmbeddingLevels(bidiText, direction);
   // Writer assigns embedded numeric runs (and their RTL punctuation) the
-  // surrounding Arabic script. Resolve this before measuring or wrapping.
+  // surrounding complex script. Resolve this before measuring or wrapping.
   // A strong Latin character keeps its whole embedding run Western.
-  let arabic = false;
   for (let start = 0; start < text.length;) {
     signal.throwIfAborted();
     const level = embedding.levels[start]!;
@@ -142,9 +141,6 @@ export function docxBidiText<T extends Pick<Style, "math" | "citationSize" | "fo
     }
     for (let i = start; i < end; i++) {
       const item = selected[i]!, char = text[i]!;
-      const type = bidi.getBidiCharTypeName(bidiText[i]!);
-      if (type === "L" || type === "R" || type === "AL")
-        arabic = type === "AL" && isComplexScript(text.codePointAt(i)!);
       const style = item.style;
       // A numeric footnote field inherits its paragraph direction even when
       // Latin neighbors resolve its neutral anchor into an LTR embedding run.
@@ -169,7 +165,7 @@ export function docxBidiText<T extends Pick<Style, "math" | "citationSize" | "fo
       // including the logical space before Hebrew/Arabic. Keep omitted-font fallback.
       const rtlSpace = char === " " && level % 2 === 1 && (style?.fontFamilyCs === "DejaVu Sans" || style?.fontFamilyCs === "Noto Sans");
       if (!item.font || item.complexScript || control(char.codePointAt(0)!)
-        || !(rtlSpace || trailing || char !== " " && level > 0 && arabic && !latin)) continue;
+        || !(rtlSpace || trailing || char !== " " && level > 0 && !latin)) continue;
       item.font = char === " " && style?.fontFamilyCs === "Noto Sans" ? docxEmbeddedFont("Regular", "Noto Sans") : docxEmbeddedFont(rtlSpace && hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily);
       item.size = docxScript(style?.sizeCs ?? style?.size ?? (heading ? 18 : 11), style?.verticalAlign,
         style?.bold ?? heading, !!style?.italic, style?.fontFamily).size;

@@ -1,0 +1,408 @@
+{
+  "hebrew-digit-next-direct-after": {
+    "text": "Before שלום 123 After\nSecond body paragraph.",
+    "glyphs": [
+      {
+        "text": "1",
+        "font": "DejaVuSans-Bold",
+        "size": 12,
+        "advance": 8.34,
+        "x": 128.8,
+        "y": 708.75
+      },
+      {
+        "text": "2",
+        "font": "DejaVuSans-Bold",
+        "size": 12,
+        "advance": 8.34,
+        "x": 137.14,
+        "y": 708.75
+      },
+      {
+        "text": "3",
+        "font": "DejaVuSans-Bold",
+        "size": 12,
+        "advance": 8.34,
+        "x": 145.48,
+        "y": 708.75
+      }
+    ]
+  },
+  "hebrew-digit-next-direct-after-latin": {
+    "text": "Before שלום 123 ABC After\nSecond body paragraph.",
+    "glyphs": [
+      {
+        "text": "1",
+        "font": "DejaVuSans-Bold",
+        "size": 12,
+        "advance": 8.34,
+        "x": 128.8,
+        "y": 708.75
+      },
+      {
+        "text": "2",
+        "font": "DejaVuSans-Bold",
+        "size": 12,
+        "advance": 8.34,
+        "x": 137.14,
+        "y": 708.75
+      },
+      {
+        "text": "3",
+        "font": "DejaVuSans-Bold",
+        "size": 12,
+        "advance": 8.34,
+        "x": 145.48,
+        "y": 708.75
+      }
+    ]
+  },
+  "hebrew-digit-next-direct-after-size24": {
+    "text": "Before שלום 123 After\nSecond body paragraph.",
+    "glyphs": [
+      {
+        "text": "1",
+        "font": "DejaVuSans-Bold",
+        "size": 24,
+        "advance": 16.68,
+        "x": 128.8,
+        "y": 697.7
+      },
+      {
+        "text": "2",
+        "font": "DejaVuSans-Bold",
+        "size": 24,
+        "advance": 16.68,
+        "x": 145.48,
+        "y": 697.7
+      },
+      {
+        "text": "3",
+        "font": "DejaVuSans-Bold",
+        "size": 24,
+        "advance": 16.68,
+        "x": 162.16,
+        "y": 697.7
+      }
+    ]
+  },
+  "hebrew-digit-next-direct-before": {
+    "text": "Before 123 שלום After\nSecond body paragraph.",
+    "glyphs": [
+      {
+        "text": "1",
+        "font": "LiberationSans",
+        "size": 12,
+        "advance": 6.672,
+        "x": 128.8,
+        "y": 708.75
+      },
+      {
+        "text": "2",
+        "font": "LiberationSans",
+        "size": 12,
+        "advance": 6.672,
+        "x": 135.472,
+        "y": 708.75
+      },
+      {
+        "text": "3",
+        "font": "LiberationSans",
+        "size": 12,
+        "advance": 6.672,
+        "x": 142.144,
+        "y": 708.75
+      }
+    ]
+  },
+  "hebrew-digit-next-direct-latin-before": {
+    "text": "Before ABC 123 שלום After\nSecond body paragraph.",
+    "glyphs": [
+      {
+        "text": "1",
+        "font": "LiberationSans",
+        "size": 12,
+        "advance": 6.672,
+        "x": 156.772,
+        "y": 708.75
+      },
+      {
+        "text": "2",
+        "font": "LiberationSans",
+        "size": 12,
+        "advance": 6.672,
+        "x": 163.444,
+        "y": 708.75
+      },
+      {
+        "text": "3",
+        "font": "LiberationSans",
+        "size": 12,
+        "advance": 6.672,
+        "x": 170.116,
+        "y": 708.75
+      }
+    ]
+  },
+  "hebrew-digit-next-direct-latin-only": {
+    "text": "Before ABC 123 After\nSecond body paragraph.",
+    "glyphs": [
+      {
+        "text": "1",
+        "font": "LiberationSans",
+        "size": 12,
+        "advance": 6.672,
+        "x": 156.772,
+        "y": 708.75
+      },
+      {
+        "text": "2",
+        "font": "LiberationSans",
+        "size": 12,
+        "advance": 6.672,
+        "x": 163.444,
+        "y": 708.75
+      },
+      {
+        "text": "3",
+        "font": "LiberationSans",
+        "size": 12,
+        "advance": 6.672,
+        "x": 170.116,
+        "y": 708.75
+      }
+    ]
+  },
+  "hebrew-digit-next-direct-parenthesized": {
+    "text": "Before שלום (123) After\nSecond body paragraph.",
+    "glyphs": [
+      {
+        "text": "1",
+        "font": "DejaVuSans-Bold",
+        "size": 12,
+        "advance": 8.34,
+        "x": 134.3,
+        "y": 708.75
+      },
+      {
+        "text": "2",
+        "font": "DejaVuSans-Bold",
+        "size": 12,
+        "advance": 8.34,
+        "x": 142.64,
+        "y": 708.75
+      },
+      {
+        "text": "3",
+        "font": "DejaVuSans-Bold",
+        "size": 12,
+        "advance": 8.34,
+        "x": 150.98,
+        "y": 708.75
+      }
+    ]
+  },
+  "hebrew-digit-next-reset-after": {
+    "text": "Before שלום 123 After\nSecond body paragraph.",
+    "glyphs": [
+      {
+        "text": "1",
+        "font": "DejaVuSans",
+        "size": 12,
+        "advance": 7.632,
+        "x": 128.8,
+        "y": 708.75
+      },
+      {
+        "text": "2",
+        "font": "DejaVuSans",
+        "size": 12,
+        "advance": 7.632,
+        "x": 136.432,
+        "y": 708.75
+      },
+      {
+        "text": "3",
+        "font": "DejaVuSans",
+        "size": 12,
+        "advance": 7.632,
+        "x": 144.064,
+        "y": 708.75
+      }
+    ]
+  },
+  "hebrew-digit-next-reset-after-latin": {
+    "text": "Before שלום 123 ABC After\nSecond body paragraph.",
+    "glyphs": [
+      {
+        "text": "1",
+        "font": "DejaVuSans",
+        "size": 12,
+        "advance": 7.632,
+        "x": 128.8,
+        "y": 708.75
+      },
+      {
+        "text": "2",
+        "font": "DejaVuSans",
+        "size": 12,
+        "advance": 7.632,
+        "x": 136.432,
+        "y": 708.75
+      },
+      {
+        "text": "3",
+        "font": "DejaVuSans",
+        "size": 12,
+        "advance": 7.632,
+        "x": 144.064,
+        "y": 708.75
+      }
+    ]
+  },
+  "hebrew-digit-next-reset-after-size24": {
+    "text": "Before שלום 123 After\nSecond body paragraph.",
+    "glyphs": [
+      {
+        "text": "1",
+        "font": "DejaVuSans",
+        "size": 24,
+        "advance": 15.264,
+        "x": 128.8,
+        "y": 697.7
+      },
+      {
+        "text": "2",
+        "font": "DejaVuSans",
+        "size": 24,
+        "advance": 15.264,
+        "x": 144.064,
+        "y": 697.7
+      },
+      {
+        "text": "3",
+        "font": "DejaVuSans",
+        "size": 24,
+        "advance": 15.264,
+        "x": 159.328,
+        "y": 697.7
+      }
+    ]
+  },
+  "hebrew-digit-next-reset-before": {
+    "text": "Before 123 שלום After\nSecond body paragraph.",
+    "glyphs": [
+      {
+        "text": "1",
+        "font": "LiberationSans",
+        "size": 12,
+        "advance": 6.672,
+        "x": 128.8,
+        "y": 708.75
+      },
+      {
+        "text": "2",
+        "font": "LiberationSans",
+        "size": 12,
+        "advance": 6.672,
+        "x": 135.472,
+        "y": 708.75
+      },
+      {
+        "text": "3",
+        "font": "LiberationSans",
+        "size": 12,
+        "advance": 6.672,
+        "x": 142.144,
+        "y": 708.75
+      }
+    ]
+  },
+  "hebrew-digit-next-reset-latin-before": {
+    "text": "Before ABC 123 שלום After\nSecond body paragraph.",
+    "glyphs": [
+      {
+        "text": "1",
+        "font": "LiberationSans",
+        "size": 12,
+        "advance": 6.672,
+        "x": 156.772,
+        "y": 708.75
+      },
+      {
+        "text": "2",
+        "font": "LiberationSans",
+        "size": 12,
+        "advance": 6.672,
+        "x": 163.444,
+        "y": 708.75
+      },
+      {
+        "text": "3",
+        "font": "LiberationSans",
+        "size": 12,
+        "advance": 6.672,
+        "x": 170.116,
+        "y": 708.75
+      }
+    ]
+  },
+  "hebrew-digit-next-reset-latin-only": {
+    "text": "Before ABC 123 After\nSecond body paragraph.",
+    "glyphs": [
+      {
+        "text": "1",
+        "font": "LiberationSans",
+        "size": 12,
+        "advance": 6.672,
+        "x": 156.772,
+        "y": 708.75
+      },
+      {
+        "text": "2",
+        "font": "LiberationSans",
+        "size": 12,
+        "advance": 6.672,
+        "x": 163.444,
+        "y": 708.75
+      },
+      {
+        "text": "3",
+        "font": "LiberationSans",
+        "size": 12,
+        "advance": 6.672,
+        "x": 170.116,
+        "y": 708.75
+      }
+    ]
+  },
+  "hebrew-digit-next-reset-parenthesized": {
+    "text": "Before שלום (123) After\nSecond body paragraph.",
+    "glyphs": [
+      {
+        "text": "1",
+        "font": "DejaVuSans",
+        "size": 12,
+        "advance": 7.632,
+        "x": 133.5,
+        "y": 708.75
+      },
+      {
+        "text": "2",
+        "font": "DejaVuSans",
+        "size": 12,
+        "advance": 7.632,
+        "x": 141.132,
+        "y": 708.75
+      },
+      {
+        "text": "3",
+        "font": "DejaVuSans",
+        "size": 12,
+        "advance": 7.632,
+        "x": 148.764,
+        "y": 708.75
+      }
+    ]
+  }
+}

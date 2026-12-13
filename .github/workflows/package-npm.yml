@@ -67,6 +67,7 @@ jobs:
           import {readFileSync,writeFileSync,appendFileSync} from 'node:fs';
           const version=process.env.RELEASE_VERSION;
           assert.ok(version,'Missing release version');
+          appendFileSync(process.env.GITHUB_OUTPUT,'dependency-cache-key='+process.env.DEPENDENCY_CACHE_KEY+'\n');
           const filename='packages/'+process.env.PACKAGE+'/package.json';
           const manifest=JSON.parse(readFileSync(filename,'utf8'));
           manifest.version=version;manifest.gitHead=process.env.GITHUB_SHA;
@@ -83,8 +84,18 @@ jobs:
           NODE
         env:
           RELEASE_VERSION: ${{ inputs.version }}
+          DEPENDENCY_CACHE_KEY: ${{ hashFiles('package-lock.json', format('packages/{0}/package.json', inputs.package)) }}
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
         if: "!inputs.publish || steps.version.outputs.publish == 'true'"
+      - name: Restore Bun download cache
+        if: inputs.package == 'safe-bash' && (!inputs.publish || steps.version.outputs.publish == 'true')
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-bun-dependencies/safe-bash/1.4.2/${{ steps.version.outputs.dependency-cache-key || hashFiles('package-lock.json', 'packages/safe-bash/package.json') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-bun-dependencies/safe-bash/1.4.2/
       - name: Select package and published dependencies
         run: node scripts/isolated-package.mjs prepare "$PACKAGE"
         if: "!inputs.publish || steps.version.outputs.publish == 'true'"
@@ -144,6 +155,8 @@ jobs:
           const filename=location+'/package.json';
           const original=readFileSync(filename,'utf8');
           const declared=JSON.parse(original);
+          const originalRoot=readFileSync('package.json','utf8');
+          const originalNpmrc=readFileSync('.npmrc','utf8');
           if(process.env.SAFE_FS_TARBALL){
            const manifest=JSON.parse(original);
            const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
@@ -156,10 +169,23 @@ jobs:
           }
           const args=['install','--omit=peer','--ignore-scripts','--no-audit','--no-fund'];
           try {
-           try {execFileSync('npm',[...args,'--prefer-offline'],{stdio:'inherit'});}
-           catch {execFileSync('npm',args,{stdio:'inherit'});}
+           const resolve=process.env.PACKAGE==='safe-bash' ? [...args,'--package-lock-only'] : args;
+           try {execFileSync('npm',[...resolve,'--prefer-offline'],{stdio:'inherit'});}
+           catch {execFileSync('npm',resolve,{stdio:'inherit'});}
+           if(process.env.PACKAGE==='safe-bash'){
+            const root=JSON.parse(originalRoot);
+            // Keep npm's resolved versions; expose SafeJS's exact registry pin to Bun.
+            Object.assign(root.overrides,root.overrides['@poe-code/safe-js']);
+            writeFileSync('package.json',JSON.stringify(root,null,2)+'\n');
+            writeFileSync('.npmrc',originalNpmrc+'\n//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n');
+            execFileSync('bun',['install','--ignore-scripts','--omit=peer','--backend=copyfile'],{stdio:'inherit'});
+           }
           }
           finally {
+           if(process.env.PACKAGE==='safe-bash'){
+            writeFileSync('package.json',originalRoot);
+            writeFileSync('.npmrc',originalNpmrc);
+           }
            if(process.env.SAFE_FS_TARBALL){
             writeFileSync(filename,original);
             const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
@@ -184,7 +210,7 @@ jobs:
           sudo apt-get install -y libfuse3-dev
       - name: Identify compiler runtime
         run: node -e 'console.log("POE_CI_RUNTIME=" +
-          JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch,image:process.env.ImageOS,imageVersion:process.env.ImageVersion,rust:require("node:child_process").execFileSync("rustc",["--version","--verbose"],{encoding:"utf8"})}))'
+          JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch,image:process.env.ImageOS,imageVersion:process.env.ImageVersion,bun:require("node:child_process").execFileSync("bun",["--revision"],{encoding:"utf8"}),rust:require("node:child_process").execFileSync("rustc",["--version","--verbose"],{encoding:"utf8"})}))'
           >> "$GITHUB_ENV"
         if: "!inputs.publish || steps.version.outputs.publish == 'true'"
       - name: Restore package task cache

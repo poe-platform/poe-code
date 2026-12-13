@@ -37,7 +37,7 @@
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && rm -rf dist && tsc --emitDeclarationOnly && node scripts/bundle.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json && npm run typecheck:public",
-    "lint": "eslint src conformance stress scripts && npm run typecheck",
+    "lint": "eslint src conformance stress scripts && tsc -p tsconfig.test.json && npm run typecheck:public",
     "test": "cd ../.. && vitest run --config packages/safe-bash-command-pandoc/vitest.config.ts packages/safe-bash-command-pandoc/",
     "test:unit": "cd ../.. && vitest run --config packages/safe-bash-command-pandoc/vitest.config.ts packages/safe-bash-command-pandoc/",
     "test:stress": "cd ../.. && vitest run --config packages/safe-bash-command-pandoc/stress/vitest.config.mjs",

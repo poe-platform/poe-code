@@ -31,6 +31,18 @@ it("keeps complete cached arrays on load but recalculates when explicitly reques
   expect(values(true)).toEqual([2, 5, 3].map(value => ({ kind: "number", value })));
 });
 
+it("uses Excel IFERROR broadcasting from the published engine when importing arrays", async () => {
+  const input = fixture("IFERROR({1;0}/{0;0},{7,8})", "<v>999</v>", '<c r="A2"><v>999</v></c>');
+  let book = await readXlsx(input, context);
+  for (let pass = 0; pass < 2; pass++) {
+    const calculated = recalculateWorkbook(book, context, true);
+    expect(calculated.sheets[0]!.cells.map(cell => cell.value))
+      .toEqual([7, 14, 7].map(value => ({ kind: "number", value })));
+    expect(book.sheets[0]!.formulaGroups![0]!.expression).toBe("=EXCEL.IFERROR({1;0}/{0;0},{7,8})");
+    book = await readXlsx(await createXlsxWriter("2008")(calculated, [], context), context);
+  }
+});
+
 it.each([
   ["", '<c r="A2"><v>2</v></c>'],
   ["<v>40</v>", ""],

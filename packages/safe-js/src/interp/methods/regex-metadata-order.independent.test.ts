@@ -1,18 +1,39 @@
 import { assert, describe, expect, it } from "vitest";
 import { run } from "../../run.js";
 
-const flags = ["", "i", "m", "s", "im", "is", "ms", "ims"];
-const operations = flags.flatMap((flag) => [
-  { method: "exec", flags: flag },
-  { method: "exec", flags: `g${flag}` },
-  { method: "match", flags: flag },
-  { method: "matchAll", flags: `g${flag}` }
-]);
+const operations = [
+  { method: "exec", flags: "" },
+  { method: "exec", flags: "g" },
+  { method: "match", flags: "" },
+  { method: "matchAll", flags: "g" }
+];
+// Recorded with Node 26.15.0; retain each distinct match list from the i/m/s combinations.
 const fixtures = [
-  { pattern: "(a)?(b)()", input: "🧪b ab Ab" },
-  { pattern: "(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)(l)", input: "zabcdefghijkl" },
-  { pattern: "(?:)", input: "🧪a" },
-  { pattern: "^(a.)", input: "aX\nA\nab" }
+  { pattern: "(a)?(b)()", input: "🧪b ab Ab", flags: "", matches: [
+    { index: 2, values: ["b", undefined, "b", ""] },
+    { index: 4, values: ["ab", "a", "b", ""] },
+    { index: 8, values: ["b", undefined, "b", ""] }
+  ] },
+  { pattern: "(a)?(b)()", input: "🧪b ab Ab", flags: "i", matches: [
+    { index: 2, values: ["b", undefined, "b", ""] },
+    { index: 4, values: ["ab", "a", "b", ""] },
+    { index: 7, values: ["Ab", "A", "b", ""] }
+  ] },
+  { pattern: "(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)(l)", input: "zabcdefghijkl", flags: "", matches: [
+    { index: 1, values: ["abcdefghijkl", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"] }
+  ] },
+  { pattern: "(?:)", input: "🧪a", flags: "", matches: [
+    { index: 0, values: [""] }, { index: 1, values: [""] }, { index: 2, values: [""] }, { index: 3, values: [""] }
+  ] },
+  { pattern: "^(a.)", input: "aX\nA\nab", flags: "", matches: [
+    { index: 0, values: ["aX", "aX"] }
+  ] },
+  { pattern: "^(a.)", input: "aX\nA\nab", flags: "m", matches: [
+    { index: 0, values: ["aX", "aX"] }, { index: 5, values: ["ab", "ab"] }
+  ] },
+  { pattern: "^(a.)", input: "aX\nA\nab", flags: "ims", matches: [
+    { index: 0, values: ["aX", "aX"] }, { index: 3, values: ["A\n", "A\n"] }, { index: 5, values: ["ab", "ab"] }
+  ] }
 ];
 
 function expression(method: string): string {
@@ -23,42 +44,41 @@ function expression(method: string): string {
 
 describe("independent regex metadata ordering", () => {
   it.each(
-    fixtures.flatMap((fixture) => operations.map((operation) => ({ ...fixture, ...operation })))
+    fixtures.flatMap((fixture) => operations.map((operation) => ({ ...fixture, ...operation, flags: operation.flags + fixture.flags })))
   )(
     "$method /$pattern/$flags preserves native keys, numeric indices and own undefined",
-    async ({ pattern, input, method, flags }) => {
+    async ({ pattern, input, method, flags, matches }) => {
       const setup = `
         const input = ${JSON.stringify(input)};
         const regex = new RegExp(${JSON.stringify(pattern)}, ${JSON.stringify(flags)});
         const matches = ${expression(method)};
       `;
       const source = `${setup} return matches;`;
-      const expected = new Function(source)() as RegExpMatchArray[];
+      const expected = (method === "matchAll" ? matches : matches.slice(0, 1))
+        .map(({ index, values }) => Object.assign([...values], { index, input, groups: undefined }));
       expect(expected.length).toBeGreaterThan(0);
       const actual = await run(source);
       assert(actual.ok);
       assert(Array.isArray(actual.returnValue));
       expect(actual.returnValue.length).toBe(expected.length);
-      for (const [position, native] of expected.entries()) {
-        assert(native !== null);
+      for (const [position, recorded] of expected.entries()) {
         const match = actual.returnValue[position];
         assert(Array.isArray(match));
         const keys = [
-          ...Array.from({ length: native.length }, (_, index) => String(index)),
+          ...Array.from({ length: recorded.length }, (_, index) => String(index)),
           "index",
           "input",
           "groups"
         ];
-        expect(Object.keys(native)).toStrictEqual(keys);
         expect(Object.keys(match)).toStrictEqual(keys);
-        expect(Reflect.ownKeys(match)).toStrictEqual(Reflect.ownKeys(native));
-        expect(Object.entries(match)).toStrictEqual(Object.entries(native));
-        expect(match.length).toBe(native.length);
+        expect(Reflect.ownKeys(match)).toStrictEqual(Reflect.ownKeys(recorded));
+        expect(Object.entries(match)).toStrictEqual(Object.entries(recorded));
+        expect(match.length).toBe(recorded.length);
         expect(Object.hasOwn(match, "groups")).toBe(true);
         expect(Object.getOwnPropertyDescriptor(match, "groups")?.value).toBeUndefined();
-        for (let index = 0; index < native.length; index += 1) {
+        for (let index = 0; index < recorded.length; index += 1) {
           expect(Object.hasOwn(match, index)).toBe(true);
-          expect(match[index]).toBe(native[index]);
+          expect(match[index]).toBe(recorded[index]);
         }
       }
 
@@ -73,10 +93,13 @@ describe("independent regex metadata ordering", () => {
           elements: [...match]
         }));
       `;
-      const nativeReflection = new Function(reflectionSource)();
+      const expectedReflection = expected.map(match => ({
+        keys: Object.keys(match), entries: Object.entries(match), values: Object.values(match),
+        ownIndex: true, ownInput: true, ownGroups: true, elements: [...match]
+      }));
       const reflected = await run(reflectionSource);
       assert(reflected.ok);
-      expect(structuredClone(reflected.returnValue)).toStrictEqual(nativeReflection);
+      expect(structuredClone(reflected.returnValue)).toStrictEqual(expectedReflection);
     }
   );
 
@@ -86,15 +109,18 @@ describe("independent regex metadata ordering", () => {
       const regex = new RegExp("z", ${JSON.stringify(flags)});
       return ${expression(method)};
     `;
-    const expected = new Function(source)();
+    const expected = method === "matchAll" ? [] : [null];
     const actual = await run(source);
     assert(actual.ok);
     expect(actual.returnValue).toStrictEqual(expected);
   });
 
-  it.each(flags)("global match /a/g%s keeps only numeric collection keys", async (flag) => {
+  it.each([
+    { flags: "g", values: ["a", "a"] },
+    { flags: "gi", values: ["a", "A", "a"] }
+  ])("global match /a/$flags keeps only numeric collection keys", async ({ flags, values }) => {
     const source = `
-      const matches = "aAa".match(new RegExp("a", ${JSON.stringify(`g${flag}`)}));
+      const matches = "aAa".match(new RegExp("a", ${JSON.stringify(flags)}));
       return {
         keys: Object.keys(matches),
         entries: Object.entries(matches),
@@ -103,7 +129,11 @@ describe("independent regex metadata ordering", () => {
         ownGroups: Object.hasOwn(matches, "groups")
       };
     `;
-    const expected = new Function(source)();
+    const expected = {
+      keys: values.map((_, index) => String(index)),
+      entries: values.map((value, index) => [String(index), value]),
+      ownIndex: false, ownInput: false, ownGroups: false
+    };
     const actual = await run(source);
     assert(actual.ok);
     expect(structuredClone(actual.returnValue)).toStrictEqual(expected);
@@ -120,13 +150,12 @@ describe("independent regex metadata ordering", () => {
         hole: [Object.hasOwn(hole, "0"), hole[0]]
       };
     `;
-    const expected = new Function(source)();
-    expect(expected).toStrictEqual({
+    const expected = {
       optional: [true, undefined],
       empty: [true, ""],
       groups: [true, undefined],
       hole: [false, undefined]
-    });
+    };
     const actual = await run(source);
     assert(actual.ok);
     expect(structuredClone(actual.returnValue)).toStrictEqual(expected);

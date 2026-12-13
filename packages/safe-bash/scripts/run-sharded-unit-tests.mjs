@@ -258,29 +258,16 @@ export async function runSafeBashShardedUnitTests({
         continue;
       }
 
-      const runShard = isolate => {
-        const nodeArgs = [
-          "--import",
-          "tsx",
-          "--test",
-          "--test-concurrency=1",
-          ...(isolate ? [] : ["--experimental-test-isolation=none"]),
-          ...repArgs,
-          ...filesToRun
-        ];
-        return spawn(process.execPath, nodeArgs, {
-          cwd: root,
-          stdio: "inherit",
-          env: childEnv
-        });
-      };
-
-      let result = await runShard(shard.isolate);
+      const result = await spawn(process.execPath, [
+        "--import",
+        "tsx",
+        "--test",
+        "--test-concurrency=1",
+        ...(shard.isolate ? [] : ["--experimental-test-isolation=none"]),
+        ...repArgs,
+        ...filesToRun
+      ], { cwd: root, stdio: "inherit", env: childEnv });
       if (result.error) throw result.error;
-      if ((result.status ?? 1) !== 0 && !shard.isolate) {
-        result = await runShard(true);
-        if (result.error) throw result.error;
-      }
       const status = result.status ?? 1;
       if (status !== 0) {
         stopped = true;

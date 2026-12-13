@@ -385,9 +385,10 @@ describe("safe-bash sharded unit runner", () => {
     expect(calls[1].filter(a => a.endsWith(".test.ts"))).toEqual(["src/b.test.ts"]);
   });
 
-  it("retries a failed shared shard with process isolation enabled", async () => {
+  it("preserves a shared failure without retrying or caching success", async () => {
     const fileSystem = createSafeBashFixture();
     const calls: string[][] = [];
+    const writes: unknown[] = [];
     const status = await runSafeBashShardedUnitTests({
       root: "/repo/packages/safe-bash",
       repoRoot: "/repo",
@@ -395,16 +396,37 @@ describe("safe-bash sharded unit runner", () => {
       env: { PATH: "/usr/bin" },
       files: ["src/a.test.ts", "src/b.test.ts"],
       sharedShardSize: 2,
+      cacheStore: { read() {}, write(...entry: unknown[]) { writes.push(entry); } },
       spawn: (_cmd: string, args: string[]) => {
         calls.push(args);
-        return { status: args.includes("--experimental-test-isolation=none") ? 1 : 0 };
+        return { status: args.includes("--experimental-test-isolation=none") ? 7 : 0 };
       }
     });
-    expect(status).toBe(0);
-    expect(calls).toHaveLength(2);
+    expect(status).toBe(7);
+    expect(calls).toHaveLength(1);
     expect(calls[0]).toContain("--experimental-test-isolation=none");
-    expect(calls[1]).not.toContain("--experimental-test-isolation=none");
-    expect(calls[1]).toContain("--test-concurrency=1");
+    expect(writes).toEqual([]);
+  });
+
+  it("stops queued groups after a test failure and waits for the active group", async () => {
+    const calls: string[][] = [];
+    let finish!: () => void;
+    let settled = false;
+    const running = runSafeBashShardedUnitTests({
+      root: "/repo/packages/safe-bash", fileSystem: createSafeBashFixture(), env: {}, cacheStore: null,
+      files: ["src/a.test.ts", "src/b.test.ts", "src/c.test.ts"], sharedShardSize: 1,
+      spawn: (_command: string, args: string[]) => {
+        calls.push(args);
+        return args.at(-1) === "src/a.test.ts" ? { status: 7 }
+          : new Promise(resolve => { finish = () => resolve({ status: 0 }); });
+      }
+    }).then(status => { settled = true; return status; });
+    await new Promise(resolve => setImmediate(resolve));
+    expect(settled).toBe(false);
+    expect(calls.map(args => args.at(-1))).toEqual(["src/a.test.ts", "src/b.test.ts"]);
+    finish();
+    expect(await running).toBe(7);
+    expect(calls).toHaveLength(2);
   });
 
   it("runs runner .test.mjs files serially with --test-concurrency=1 and caches each passing file", () => {

@@ -19,7 +19,6 @@ on:
       - .github/workflows/release-safe-bash.yml
       - .github/workflows/package-npm.yml
       - .nvmrc
-      - turbo.json
       - eslint.config.js
       - scripts/isolated-package.mjs
       - scripts/guard-package-dist.mjs

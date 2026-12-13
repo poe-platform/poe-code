@@ -7,6 +7,7 @@ import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import reference from "./fixtures/docx-explicit-columns/reference.json" with {type: "json"};
+import childCountReference from "./fixtures/docx-column-child-count/reference.json" with {type: "json"};
 
 const encoder = new TextEncoder();
 async function convert(input: Uint8Array, route: "sync" | "bytes" | "file" | "soffice" | "libreoffice") {
@@ -57,9 +58,33 @@ it(`preserves explicit columns through the ${route} API`, async () => {
   assert.deepEqual(await convert(input, route), await convert(input, "bytes"));
 });
 
+// Recorded Matbee LibreOffice WASM 2.7.2 output: count variants are identical
+// to matching-num controls. Keep the full natural-flow matrix on the retained path.
+for (const route of ["sync", "bytes"] as const) for (const [name, pages] of Object.entries(childCountReference).filter(([name]) => route === "bytes" || name.includes("-breaks-")))
+for (const variant of name.endsWith("-matching") ? ["matching", "omitted-num", "num1", "num-other"] : [name])
+it(`derives explicit column count from children: ${name} / ${variant} (${route})`, async () => {
+  const inputName = name.endsWith("-matching") ? name.slice(0, -"matching".length) + variant : name;
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-column-child-count/${inputName}.docx`, import.meta.url)));
+  const actual = await convert(input, route);
+  assert.equal(actual.length, pages.length);
+  for (const [index, expected] of pages.entries()) {
+    const glyphs = actual[index]!.glyphs.filter(g => g.unicode.trim());
+    assert.equal(actual[index]!.glyphs.map(g => g.unicode).join("").trimEnd(), expected.text.split("\n").map(line => line.trimEnd()).join(""));
+    assert.equal(glyphs.length, expected.xy.length);
+    for (const [index, [x, y]] of expected.xy.entries()) {
+      near(glyphs[index]!.matrix[4], x!); near(glyphs[index]!.baselineY, y!);
+    }
+  }
+});
+for (const [route, variant] of [["file", "omitted-num"], ["soffice", "num1"], ["libreoffice", "num-other"]] as const)
+it(`derives explicit column count through the ${route} API`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-column-child-count/c3-breaks-${variant}.docx`, import.meta.url)));
+  const matching = new Uint8Array(await readFile(new URL("./fixtures/docx-column-child-count/c3-breaks-matching.docx", import.meta.url)));
+  assert.deepEqual(await convert(input, route), await convert(matching, "bytes"));
+});
 
 const paragraph = (text: string) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="exact"/><w:widowControl w:val="0"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
-const fixture = (body: string, height = 15840) => createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="${height}"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1800" w:right="1800"/><w:cols w:num="2" w:equalWidth="0" w:space="720" w:sep="1"><w:col w:w="5280" w:space="720"/><w:col w:w="2640"/></w:cols></w:sectPr></w:body></w:document>`)});
+const fixture = (body: string, height = 15840) => createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="${height}"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1800" w:right="1800"/><w:cols w:equalWidth="0" w:space="720" w:sep="1"><w:col w:w="5280" w:space="720"/><w:col w:w="2640"/></w:cols></w:sectPr></w:body></w:document>`)});
 for (const route of ["sync", "bytes"] as const) {
   it(`rewraps a paragraph across unequal columns and restarts the next page (${route})`, async () => {
     const input = fixture(Array.from({length: 6}, (_, i) => paragraph(`Row 00${i + 1} alpha beta gamma delta epsilon.`)).join(""), 3960);
@@ -141,7 +166,7 @@ for (const columns of [
   '<w:col w:w="5280" w:space="720"/><w:col w:w="4000"/>',
   '<w:col w:w="2000"/><w:col w:w="2000"/><w:col w:w="2000"/><w:col w:w="2640"/>'
 ]) it(`rejects malformed explicit columns atomically: ${columns} (${route})`, async () => {
-  const input = createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraph("Body")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800"/><w:cols w:num="2" w:equalWidth="0">${columns}</w:cols></w:sectPr></w:body></w:document>`)});
+  const input = createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraph("Body")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800"/><w:cols w:equalWidth="0">${columns}</w:cols></w:sectPr></w:body></w:document>`)});
   const previous = encoder.encode("existing PDF"), original = input.slice();
   const files = new Map([["/input.docx", input], ["/input.pdf", previous]]);
   const args = ["--convert-to", "pdf", "/input.docx"];

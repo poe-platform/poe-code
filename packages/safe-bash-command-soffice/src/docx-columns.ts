@@ -8,7 +8,7 @@ export function docxColumnGap(num: string | undefined, equal: string | undefined
       explicit !== ["0", "false", "off"].includes(equal ?? "") ||
       separator !== undefined && !["0", "false", "off", "1", "true", "on"].includes(separator))
     throw new Error("Unsupported DOCX columns: expected a positive integer count and valid properties");
-  if (count === 1) return undefined;
+  if (count === 1 && !explicit) return undefined;
   const gap = space === undefined ? 36 : Number(space) / 20;
   if (!Number.isFinite(gap) || gap < 0 || space !== undefined && (!space || [...space].some(c => c < "0" || c > "9")))
     throw new Error("Invalid DOCX column gap");

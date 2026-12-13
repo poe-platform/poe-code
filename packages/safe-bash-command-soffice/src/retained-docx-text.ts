@@ -858,7 +858,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               explicitColumns.push(docxExplicitColumn(await value(xml, child, "w"), await value(xml, child, "space")));
             }
             const gap = docxColumnGap(await value(xml, cols, "num"), await value(xml, cols, "equalWidth"), await value(xml, cols, "sep"), await value(xml, cols, "space"), explicit);
-            if (gap !== undefined) { columnGap = gap; columnCount = Number(await value(xml, cols, "num")); columnSeparator = ["1", "true", "on"].includes(await value(xml, cols, "sep") ?? ""); }
+            if (gap !== undefined) { columnGap = gap; columnCount = explicitColumns?.length ?? Number(await value(xml, cols, "num")); columnSeparator = ["1", "true", "on"].includes(await value(xml, cols, "sep") ?? ""); }
           }
           if (sectionCount > 1 && (explicitColumns || columnGap !== undefined && columnRtl)) throw new Error("Unsupported DOCX section columns: explicit widths or RTL");
           hasExplicitColumns ||= !!explicitColumns;

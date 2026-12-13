@@ -837,7 +837,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
         if (cols.children.length > 3 || cols.children.some(child => child.localName !== "col")) throw new Error("Invalid DOCX explicit columns");
         explicitColumns = cols.children.map(child => docxExplicitColumn(attribute(child, "w"), attribute(child, "space")));
       }
-      if (gap !== undefined) { columnGap = gap; columnCount = Number(attribute(cols, "num")); columnSeparator = ["1", "true", "on"].includes(attribute(cols, "sep") ?? ""); }
+      if (gap !== undefined) { columnGap = gap; columnCount = explicitColumns?.length ?? Number(attribute(cols, "num")); columnSeparator = ["1", "true", "on"].includes(attribute(cols, "sep") ?? ""); }
     }
     const sectionBidi = section.children.find(child => child.localName === "bidi");
     const columnRtl = !!sectionBidi && !["0", "false", "off"].includes(attribute(sectionBidi, "val") ?? "");

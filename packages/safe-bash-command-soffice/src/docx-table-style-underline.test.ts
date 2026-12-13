@@ -62,15 +62,19 @@ it(`inherits table underlines with independent color and unchanged glyphs (${rou
 
 // Recorded default-precedence controls have the same glyphs and geometry as the original fixtures.
 for (const route of ["command", "sync", "file", "async"] as const)
-for (const kind of ["inherited", "explicit-derived", "no-default", "matching-default", "direct-reset", "no-docdefaults"] as const)
-it(`seeds each table style with document-default underlines (${route}, ${kind})`, async () => {
-  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-underline/table-default-more-next-u-${kind}.docx`, import.meta.url)));
-  const control = await convert(await fixture(kind === "inherited" || kind === "direct-reset" ? "plain" : "whole"), route);
-  const pdf = await convert(input, route);
-  assert.equal(pdf.pageCount, control.pageCount);
-  const page = pdf.getPage(0).evaluateDisplayList(), expected = control.getPage(0).evaluateDisplayList();
-  assert.deepEqual(page.glyphs, expected.glyphs, "default precedence preserves text, fonts, color and layout");
-  assert.deepEqual(page.paths, expected.paths.map(path => ({...path, strokeColor: {...path.strokeColor!, r: 0, g: 0, b: 0}})), "default precedence preserves underline scope, color and geometry");
+it(`compares document-default underlines with shared table controls (${route})`, async t => {
+  const plain = await convert(await fixture("plain"), route);
+  const whole = await convert(await fixture("whole"), route);
+  for (const kind of ["inherited", "explicit-derived", "no-default", "matching-default", "direct-reset", "no-docdefaults"] as const)
+  await t.test(`seeds each table style with document-default underlines (${route}, ${kind})`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-underline/table-default-more-next-u-${kind}.docx`, import.meta.url)));
+    const control = kind === "inherited" || kind === "direct-reset" ? plain : whole;
+    const pdf = await convert(input, route);
+    assert.equal(pdf.pageCount, control.pageCount);
+    const page = pdf.getPage(0).evaluateDisplayList(), expected = control.getPage(0).evaluateDisplayList();
+    assert.deepEqual(page.glyphs, expected.glyphs, "default precedence preserves text, fonts, color and layout");
+    assert.deepEqual(page.paths, expected.paths.map(path => ({...path, strokeColor: {...path.strokeColor!, r: 0, g: 0, b: 0}})), "default precedence preserves underline scope, color and geometry");
+  });
 });
 
 const regions = [

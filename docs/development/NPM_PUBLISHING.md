@@ -142,20 +142,25 @@ node scripts/verify-safe-publication.mjs --package safe-js \
 This repeats the archive, provenance, fresh-install, import and Cloudflare
 artifact gates without publishing anything. npm first resolves a lockfile with
 `--package-lock-only`, then installs it with `npm ci` using a separate empty
-cache. Both steps use public npm without credentials; consumers run only after
-the frozen installation succeeds. Every resolved transitive dependency must
+cache. After checking that installation, it removes the npm dependency tree,
+migrates the verified npm lock with `bun install --lockfile-only`, and runs
+`bun install --frozen-lockfile` with a separate empty cache. Both installers use
+public npm without credentials; consumers run only after each frozen installation
+succeeds. Every resolved transitive dependency in the npm lock must
 come from public npm without embedded credentials; linked dependencies are
 rejected. Bundled dependencies may omit a separate archive URL. Installed package
 manifests are also checked for duplicate SafeFS runtimes and local-path runtime dependencies,
 including bundled packages absent from npm's lockfile. Development dependencies
 do not affect installed consumers. Both release checks require Node and Bun and
-run the same imports and installed FUSE consumer in both runtimes: inode lookup
+run the same imports and installed FUSE consumer in both runtimes for each
+installation: inode lookup
 and retained handles, directory cookies and rewind,
 conditional atomic publication, independent snapshots/history, failed-stream
 rollback, and handle/path cleanup. The fixture resolves only consumer-installed
-packages, with Node filesystem permissions denying checkout access. Bun runs in
-the npm-installed consumer with automatic installation and dotenv loading
-disabled; this runtime check does not verify Bun's package installation.
+packages, with Node filesystem permissions denying checkout access. Bun execution
+disables automatic installation and dotenv loading. This checks Bun's migration
+and frozen installation of the verified npm resolution; it does not independently
+resolve a second dependency graph.
 Do not dispatch another release
 or substitute the current branch tip or registry latest version. Keep consumer
 publication work pending until these checks succeed; an older workflow run

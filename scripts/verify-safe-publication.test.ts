@@ -117,11 +117,12 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash") {
     throw new Error(`Unexpected registry request: ${url}`);
   });
   const run = vi.fn(async (command: string, args: string[], options: { cwd: string; env: Record<string, string>; timeout: number }) => {
-    if (command !== "npm") return;
+    if (command !== "npm" && !(command === "bun" && args[0] === "install")) return;
     const packages: Record<string, unknown> = { "": { dependencies: Object.fromEntries(names.map(name => [name, version])) } };
     for (const item of metadata) {
       packages[`node_modules/${item.name}`] = { version: item.version, resolved: item.dist.tarball, integrity: item.dist.integrity };
     }
+    if (args.includes("--lockfile-only")) return;
     if (args.includes("--package-lock-only")) {
       await files.writeFile(join(options.cwd, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages }));
       return;
@@ -151,12 +152,90 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash") {
 }
 
 describe("public safe-package verification", () => {
+  it.each([
+    ["safe-bash", "--lockfile-only"], ["safe-bash", "--frozen-lockfile"],
+    ["safe-js", "--lockfile-only"], ["safe-js", "--frozen-lockfile"]
+  ])("rejects %s when Bun %s fails", async (selectedPackage, stage) => {
+    const context = fixture(false, selectedPackage);
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      if (command === "bun" && args.includes(stage)) throw new Error("Bun installation failed");
+      await install(command, args, options);
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Bun installation failed");
+    expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it("checks both runtimes after a Bun frozen install with no npm tree or warm cache", async () => {
+    const context = fixture();
+    const install = context.run.getMockImplementation()!;
+    let resolutionCache: string | undefined;
+    let bunInstalled = false;
+    const consumers: string[] = [];
+    context.run.mockImplementation(async (command, args, options) => {
+      if (command === "bun" && args[0] === "install") {
+        const cache = options.env.BUN_INSTALL_CACHE_DIR;
+        await expect(context.files.stat(join(options.cwd, "node_modules"))).rejects.toMatchObject({ code: "ENOENT" });
+        await expect(context.files.stat(cache)).rejects.toMatchObject({ code: "ENOENT" });
+        expect(args).toEqual(expect.arrayContaining(["--ignore-scripts", "--no-cache", `--registry=${registry}`]));
+        expect(Object.keys(options.env).sort()).toEqual(["BUN_INSTALL_CACHE_DIR", "HOME", "PATH", "npm_config_globalconfig", "npm_config_userconfig"]);
+        expect(await context.files.readFile(join(options.cwd, ".npmrc"), "utf8")).toBe(
+          `registry=${registry}\n@poe-platform:registry=${registry}\n@poe-code:registry=${registry}\n`
+        );
+        expect(JSON.parse(await context.files.readFile(join(options.cwd, "package-lock.json"), "utf8") as string).packages[""]).toEqual({
+          dependencies: Object.fromEntries(names.map(name => [name, version]))
+        });
+        if (args.includes("--lockfile-only")) {
+          resolutionCache = cache;
+          await context.files.mkdir(cache, { recursive: true });
+          await context.files.writeFile(join(cache, "resolved-archive"), archive);
+        } else {
+          expect(resolutionCache).toBeDefined();
+          expect(cache).not.toBe(resolutionCache);
+          bunInstalled = true;
+        }
+      }
+      await install(command, args, options);
+      if (args.includes("--eval")) consumers.push(`${bunInstalled ? "bun" : "npm"}:${command}`);
+    });
+    await context.verify({ maxAttempts: 1 });
+    expect(consumers).toEqual([`npm:${process.execPath}`, "npm:bun", `bun:${process.execPath}`, "bun:bun"]);
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it.each(["identity", "duplicate", "local dependency"])("rejects a Bun installation with a different %s", async defect => {
+    const context = fixture();
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await install(command, args, options);
+      if (command !== "bun" || !args.includes("--frozen-lockfile")) return;
+      const root = join(options.cwd, "node_modules/@poe-platform/safe-bash");
+      if (defect === "duplicate") {
+        const nested = join(root, "dist/node_modules/embedded-filesystem");
+        await context.files.mkdir(nested, { recursive: true });
+        await context.files.writeFile(join(nested, "package.json"), JSON.stringify({ name: "@poe-platform/safe-fs", version }));
+      } else {
+        await context.files.writeFile(join(root, "package.json"), JSON.stringify({
+          name: "@poe-platform/safe-bash", version: defect === "identity" ? "0.0.1" : version,
+          ...(defect === "local dependency" ? { dependencies: { helper: "file:../helper" } } : {})
+        }));
+      }
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow(
+      defect === "identity" ? "installed identity" : defect === "duplicate" ? "Duplicate SafeFS runtime" : "Local runtime dependency"
+    );
+    expect(context.run.mock.calls.filter(([, args]) => args.includes("--eval"))).toHaveLength(2);
+    expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
   it.each(["safe-bash", "safe-js"])("rejects %s when Bun cannot execute the installed consumer", async selectedPackage => {
     const context = fixture(false, selectedPackage);
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       await install(command, args, options);
-      if (command === "bun") throw new Error("Bun installed consumer failed");
+      if (command === "bun" && args.includes("--eval")) throw new Error("Bun installed consumer failed");
     });
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Bun installed consumer failed");
     expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
@@ -168,7 +247,7 @@ describe("public safe-package verification", () => {
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       await install(command, args, options);
-      if (command !== "bun") return;
+      if (command !== "bun" || !args.includes("--eval")) return;
       expect(args).toEqual(["--no-install", "--no-env-file", "--eval", expect.stringContaining('./fuse-consumer.mjs')]);
       expect(await context.files.readFile(join(options.cwd, "fuse-consumer.mjs"), "utf8")).toBe(
         readFileSync(new URL("./fixtures/safe-fuse-consumer.mjs", import.meta.url), "utf8")
@@ -180,7 +259,7 @@ describe("public safe-package verification", () => {
       expect(options.timeout).toBe(30_000);
     });
     await context.verify({ maxAttempts: 1 });
-    expect(context.run.mock.calls.filter(([command]) => command === "bun")).toHaveLength(1);
+    expect(context.run.mock.calls.filter(([command, args]) => command === "bun" && args.includes("--eval"))).toHaveLength(2);
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
@@ -222,6 +301,7 @@ describe("public safe-package verification", () => {
     context.run.mockImplementation(async (command, args, options) => {
       if (command !== "npm") {
         expect(installed).toBe(true);
+        await install(command, args, options);
         return;
       }
       const cache = args.find(arg => arg.startsWith("--cache="))!.slice("--cache=".length);
@@ -281,7 +361,7 @@ describe("public safe-package verification", () => {
     }
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("provenance");
     await context.verify({ sourceRef, maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(4);
+    expect(context.run).toHaveBeenCalledTimes(8);
   });
 
   it.each(["workflow", "dependency", "commit", "archive"])("rejects a frozen branch with mismatched %s", async field => {
@@ -309,7 +389,7 @@ describe("public safe-package verification", () => {
   it("runs portable profile imports after verifying published adapter assets", async () => {
     const context = fixture(true);
     await context.verify({ cloudflare: true });
-    expect(context.run).toHaveBeenCalledTimes(5);
+    expect(context.run).toHaveBeenCalledTimes(10);
     expect(context.run.mock.calls[3][1]).toEqual(expect.arrayContaining([
       "--permission", "--allow-fs-read=" + context.run.mock.calls[3][2].cwd
     ]));
@@ -372,7 +452,7 @@ describe("public safe-package verification", () => {
     });
     await context.verify();
     expect(context.sleep).toHaveBeenCalledTimes(1);
-    expect(context.run).toHaveBeenCalledTimes(4);
+    expect(context.run).toHaveBeenCalledTimes(8);
   });
 
   it("does not let available SafeFS hide the Safe Bash archive's 404", async () => {
@@ -521,7 +601,7 @@ describe("public safe-package verification", () => {
       await context.files.writeFile(filename, JSON.stringify(lock));
     });
     await context.verify({ maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(4);
+    expect(context.run).toHaveBeenCalledTimes(8);
   });
 
   it("does not report success when import exits unsuccessfully", async () => {
@@ -569,7 +649,7 @@ describe("public safe-package verification", () => {
       await context.files.symlink(join(modules, "@poe-platform/safe-fs"), join(directory, "embedded-filesystem"));
     });
     await context.verify({ maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(4);
+    expect(context.run).toHaveBeenCalledTimes(8);
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
@@ -637,7 +717,7 @@ describe("public safe-package verification", () => {
       }));
     });
     await context.verify({ maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(4);
+    expect(context.run).toHaveBeenCalledTimes(8);
   });
 
   it.each(["safe-bash-command-example", "safe-bash-engine-pdf", "safe-bash-contracts"])("rejects an installed bare private requirement %s", async name => {
@@ -683,7 +763,7 @@ describe("public safe-package verification", () => {
       await context.files.writeFile(filename, JSON.stringify(lock));
     });
     await context.verify({ maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(4);
+    expect(context.run).toHaveBeenCalledTimes(8);
   });
 
   it.each([{ package: "safe-fs" }, { package: "safe-js", cloudflare: true }, { version: "latest" }, { version: "^0.1.669" }, { source: "main" }, { maxAttempts: 0 }, { timeoutMs: Infinity }])("rejects unbounded or non-exact inputs %j", async overrides => {

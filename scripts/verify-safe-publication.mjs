@@ -293,14 +293,28 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
       await run("npm", ["install", "--package-lock-only", "--save-exact", ...args,
         `--cache=${path.join(directory, "resolution-cache")}`, ...packageNames.map(name => `${name}@${version}`)],
         { cwd: consumer, env, signal, timeout: 120_000 });
-      await run("npm", ["ci", ...args, `--cache=${path.join(directory, "install-cache")}`],
-        { cwd: consumer, env, signal, timeout: 120_000 });
-      await verifyInstalled(files, consumer, identities.values());
-      const cloudflareGuest = cloudflare ? await verifyCloudflareArtifacts(files, path.join(consumer, "node_modules", "@poe-platform/safe-bash")) : undefined;
-      await files.writeFile(path.join(consumer, "fuse-consumer.mjs"), await files.readFile(new URL("./fixtures/safe-fuse-consumer.mjs", import.meta.url)));
-      const smoke = (selectedPackage === "safe-js" ? safeJsSmoke : importSmoke) + '\nawait import("./fuse-consumer.mjs");';
-      await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--input-type=module", "--eval", smoke], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
-      if (cloudflare) await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--input-type=module", "--eval", `
+      for (const installer of ["npm", "bun"]) {
+        if (installer === "npm") {
+          await run("npm", ["ci", ...args, `--cache=${path.join(directory, "install-cache")}`],
+            { cwd: consumer, env, signal, timeout: 120_000 });
+        } else {
+          await files.rm(path.join(consumer, "node_modules"), { recursive: true, force: true });
+          await files.writeFile(path.join(consumer, ".npmrc"),
+            `registry=${registry}\n@poe-platform:registry=${registry}\n@poe-code:registry=${registry}\n`);
+          log("Migrating the verified npm lock to Bun before a fresh-cache frozen installation");
+          for (const stage of ["--lockfile-only", "--frozen-lockfile"]) {
+            await run("bun", ["install", stage, "--ignore-scripts", "--no-cache", `--registry=${registry}`], {
+              cwd: consumer, env: { ...env, BUN_INSTALL_CACHE_DIR: path.join(directory, `bun${stage}-cache`) },
+              signal, timeout: 120_000
+            });
+          }
+        }
+        await verifyInstalled(files, consumer, identities.values());
+        const cloudflareGuest = cloudflare ? await verifyCloudflareArtifacts(files, path.join(consumer, "node_modules", "@poe-platform/safe-bash")) : undefined;
+        await files.writeFile(path.join(consumer, "fuse-consumer.mjs"), await files.readFile(new URL("./fixtures/safe-fuse-consumer.mjs", import.meta.url)));
+        const smoke = (selectedPackage === "safe-js" ? safeJsSmoke : importSmoke) + '\nawait import("./fuse-consumer.mjs");';
+        await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--input-type=module", "--eval", smoke], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
+        if (cloudflare) await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--input-type=module", "--eval", `
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { encodeBrowserProfile, parseBrowserProfile, restoreBrowserProfile, checkpointBrowserProfile } from "@poe-platform/safe-bash/playwright";
@@ -313,9 +327,10 @@ assert.deepEqual(parseBrowserProfile(encodeBrowserProfile(profile, limits), limi
 assert.equal(typeof restoreBrowserProfile, "function");
 assert.equal(typeof checkpointBrowserProfile, "function");
 `], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
-      await run("bun", ["--no-install", "--no-env-file", "--eval", smoke], { cwd: consumer, env, signal, timeout: 30_000 });
+        await run("bun", ["--no-install", "--no-env-file", "--eval", smoke], { cwd: consumer, env, signal, timeout: 30_000 });
+      }
       signal.throwIfAborted();
-      log(`Verified ${packageNames.join(" + ")} ${version} from ${source}: public archives, integrity, provenance source, fresh-cache npm ci, Node and Bun imports and FUSE behavior`);
+      log(`Verified ${packageNames.join(" + ")} ${version} from ${source}: public archives, integrity, provenance source, fresh-cache npm ci and Bun frozen installation, Node and Bun imports and FUSE behavior`);
       return;
     } catch (error) {
       lastFailure = String(error.message ?? error).slice(0, 2_048);

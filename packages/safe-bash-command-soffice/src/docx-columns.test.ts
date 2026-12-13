@@ -203,7 +203,7 @@ for (const route of routes) {
   for (const [name, body, cols] of [
     ["unequal widths", p("Body"), '<w:cols w:num="2" w:equalWidth="0"><w:col w:w="2000"/><w:col w:w="4000"/></w:cols>'],
     ["four columns", p("Body"), '<w:cols w:num="4"/>'],
-    ["separator", p("Body"), '<w:cols w:num="2" w:sep="1"/>'],
+    ["invalid separator", p("Body"), '<w:cols w:num="2" w:sep="invalid"/>'],
     ["invalid gap", p("Body"), '<w:cols w:num="2" w:space="99999"/>'],
     ["section transitions", `<w:p><w:pPr>${section(columns)}</w:pPr></w:p>${p("Body")}`, columns],
     ["continuous section", p("Body"), `${columns}<w:type w:val="continuous"/>`],

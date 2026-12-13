@@ -1334,6 +1334,19 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   let changedFootnotes = false, pageFootnoteCount = 0;
   let y = layout.top, column = 0, previousAfter = 0, previousLeading = 0, pageNotes: FootnoteLine[] = [];
   const left = () => layout.left + column * (layout.contentWidth + (stories?.columnGap ?? 0));
+  // Retain the lowest cursor across columns before each column resets it.
+  let columnBottom = layout.top;
+  const finishColumnSeparators = () => {
+    if (stories?.columnSeparator) {
+      const bottom = Math.max(layout.bottom, Math.min(columnBottom, y) + layout.baselineInset);
+      const top = layout.top + layout.baselineInset;
+      for (let boundary = 1; boundary < (stories.columnCount ?? 1) && bottom < top; boundary++) {
+        const x = layout.left + boundary * (layout.contentWidth + (stories.columnGap ?? 0)) - (stories.columnGap ?? 0) / 2;
+        page.drawRect({x, y: bottom, width: 0.1, height: top - bottom, fill: rgb(0, 0, 0), stroke: rgb(0, 0, 0), strokeWidth: 0.1});
+      }
+    }
+    columnBottom = layout.top;
+  };
   const finishNotes = () => {
     const first = pageNotes[0], last = pageNotes.at(-1);
     const trailingLeading = last && typeof last !== "string" ? last.leading ?? 0 : 0;
@@ -1455,8 +1468,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
 
   const ensureSpace = (needed: number) => {
     if (y - needed < layout.bottom + (pageNotes.length ? footnoteHeight(pageNotes) + 10 : 0)) {
+      columnBottom = Math.min(columnBottom, y);
       if (column + 1 < (stories?.columnCount ?? 1)) { finishNotes(); column++; }
-      else { finishNotes(); pageFootnoteCount = 0; page = addPage(); column = 0; }
+      else { finishNotes(); finishColumnSeparators(); pageFootnoteCount = 0; page = addPage(); column = 0; }
       y = layout.top; previousAfter = 0; previousLeading = 0;
     }
   };
@@ -1478,7 +1492,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const size = block.pageSize;
     if (size && !sameDocxPageSize(size, currentSize)) {
       if (!measuring) {
-        finishNotes(); pageFootnoteCount = 0;
+        finishNotes(); finishColumnSeparators(); pageFootnoteCount = 0;
         if (y === layout.top && !column) doc.removePage(doc.pageCount - 1);
       }
       currentSize = size;
@@ -1489,14 +1503,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
 
     if (block.kind === "columnBreak") {
       if (!measuring) {
+        columnBottom = Math.min(columnBottom, y);
         if (column + 1 < (stories?.columnCount ?? 1)) { finishNotes(); column++; }
-        else { finishNotes(); pageFootnoteCount = 0; page = addPage(); column = 0; }
+        else { finishNotes(); finishColumnSeparators(); pageFootnoteCount = 0; page = addPage(); column = 0; }
         y = layout.top; previousAfter = 0; previousLeading = 0;
       }
       continue;
     }
     if (block.kind === "pageBreak" || block.kind === "pageBreakBefore") {
-      if (!measuring && (block.kind === "pageBreak" || y !== layout.top || column)) { finishNotes(); pageFootnoteCount = 0; page = addPage(); y = layout.top; column = 0; previousAfter = 0; previousLeading = 0; }
+      if (!measuring && (block.kind === "pageBreak" || y !== layout.top || column)) { finishNotes(); finishColumnSeparators(); pageFootnoteCount = 0; page = addPage(); y = layout.top; column = 0; previousAfter = 0; previousLeading = 0; }
     }
     if (size && (size.sectionIndex ?? 0) !== sectionIndex) {
       const atTop = y === layout.top;
@@ -2833,7 +2848,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   }
 
   }
-  finishNotes();
+  finishNotes(); finishColumnSeparators();
   if (changedFootnotes && renumberFootnotes) {
     if (footnotePass >= 16) throw new Error("DOCX footnote numbering did not converge");
     yield;

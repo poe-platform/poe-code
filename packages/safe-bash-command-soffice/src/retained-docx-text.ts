@@ -783,7 +783,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
         }
       }
-      let columnGap: number | undefined, columnCount = 1;
+      let columnGap: number | undefined, columnCount = 1, columnSeparator = false;
       for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
         let count = 0;
         for await (const cols of xml.elements(section.open + 1, section.end, ["cols"], true)) {
@@ -791,7 +791,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           let explicit = false;
           for await (const ignored of xml.elements(cols.open + 1, cols.end, ["col"], true)) { explicit = true; break; }
           const gap = docxColumnGap(await value(xml, cols, "num"), await value(xml, cols, "equalWidth"), await value(xml, cols, "sep"), await value(xml, cols, "space"), explicit);
-          if (gap !== undefined) { columnGap = gap; columnCount = Number(await value(xml, cols, "num")); }
+          if (gap !== undefined) { columnGap = gap; columnCount = Number(await value(xml, cols, "num")); columnSeparator = ["1", "true", "on"].includes(await value(xml, cols, "sep") ?? ""); }
         }
       }
       if (columnGap !== undefined) {
@@ -804,7 +804,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       }
       if (hasStories || hasMargins || columnGap !== undefined) {
-        const stories: DocxStories<SofficeSnapshot> = {...(columnGap === undefined ? {} : {columnGap, columnCount}), headerFontMetrics: true, header: [], footer: [], first: {header: [], footer: []}, margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
+        const stories: DocxStories<SofficeSnapshot> = {...(columnGap === undefined ? {} : {columnGap, columnCount, columnSeparator}), headerFontMetrics: true, header: [], footer: [], first: {header: [], footer: []}, margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
         const settings = await names.get(await literal("word/settings.xml"));
         if (hasStories && settings) {
           const owner = await open(settings);

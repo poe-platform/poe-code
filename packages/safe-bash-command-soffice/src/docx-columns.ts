@@ -5,8 +5,8 @@ export function docxColumnGap(num: string | undefined, equal: string | undefined
   const count = num === undefined ? 1 : Number(num);
   if (![1, 2, 3].includes(count) || num !== undefined && (!num || [...num].some(c => c < "0" || c > "9")) ||
       equal !== undefined && !["1", "true", "on"].includes(equal) || explicit ||
-      separator !== undefined && !["0", "false", "off"].includes(separator))
-    throw new Error("Unsupported DOCX columns: expected one, two or three equal-width columns without a separator");
+      separator !== undefined && !["0", "false", "off", "1", "true", "on"].includes(separator))
+    throw new Error("Unsupported DOCX columns: expected one, two or three equal-width columns");
   if (count === 1) return undefined;
   const gap = space === undefined ? 36 : Number(space) / 20;
   if (!Number.isFinite(gap) || gap < 0 || space !== undefined && (!space || [...space].some(c => c < "0" || c > "9")))

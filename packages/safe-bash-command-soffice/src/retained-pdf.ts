@@ -238,8 +238,19 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     pageNotes = [];
   };
+  // Retain the lowest cursor across columns before each column resets it.
+  let columnBottom = layout.top;
   const finishPage = async () => {
     if (pdf.tags) await pdf.append(pdf.tags.end());
+    if (stories?.columnSeparator) {
+      const bottom = Math.max(layout.bottom, Math.min(columnBottom, y) + layout.baselineInset);
+      const top = layout.top + layout.baselineInset;
+      for (let boundary = 1; boundary < (stories.columnCount ?? 1) && bottom < top; boundary++) {
+        signal.throwIfAborted();
+        const x = left + boundary * (contentWidth + (stories.columnGap ?? 0)) - (stories.columnGap ?? 0) / 2;
+        await pdf.append(`q\n0 g 0 G 0.1 w\n${x} ${bottom} 0.1 ${top - bottom} re B\nQ\n`);
+      }
+    }
     await finishColumnNotes();
     for (const line of docxPageBorderLines(text.pageBorders, width, height)) {
       signal.throwIfAborted();
@@ -251,9 +262,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     await sectionPages.set(BigInt(page), BigInt(page + 1 - sectionStart));
     await pdf.finishPage(await text.notesPageSizeAt?.(snapshot, pageBlock) ?? {width, height});
     layout = docxStoryLayout(width, height, stories, ++page, storyPageCount, ++pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat, signal);
-    y = layout.top; column = 0; previousAfter = 0; previousLeading = 0; pageFootnoteCount = 0;
+    y = layout.top; columnBottom = layout.top; column = 0; previousAfter = 0; previousLeading = 0; pageFootnoteCount = 0;
   };
   const nextColumn = async () => {
+    columnBottom = Math.min(columnBottom, y);
     if (column + 1 < (stories?.columnCount ?? 1)) { await finishColumnNotes(); column++; y = layout.top; previousAfter = 0; previousLeading = 0; }
     else await finishPage();
   };

@@ -46,6 +46,7 @@ export interface DocxStoryLine<Image> {
 export interface DocxStories<Image = Uint8Array> {
   columnGap?: number;
   columnCount?: number;
+  columnSeparator?: boolean;
   titlePage?: boolean;
   first?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean; footerPresent?: boolean };
   even?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean; footerPresent?: boolean };
@@ -814,13 +815,13 @@ function* elements(root: XmlElement): Generator<XmlElement> {
 
 export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Array>, width: number, height: number): DocxStories[] | undefined {
   const sections = [...elements(root)].filter(element => element.localName === "sectPr");
-  let columnGap: number | undefined, columnCount = 1;
+  let columnGap: number | undefined, columnCount = 1, columnSeparator = false;
   for (const section of sections) {
     const columns = section.children.filter(child => child.localName === "cols");
     if (columns.length > 1) throw new Error("Unsupported DOCX duplicate columns");
     for (const cols of columns) {
       const gap = docxColumnGap(attribute(cols, "num"), attribute(cols, "equalWidth"), attribute(cols, "sep"), attribute(cols, "space"), cols.children.length > 0);
-      if (gap !== undefined) { columnGap = gap; columnCount = Number(attribute(cols, "num")); }
+      if (gap !== undefined) { columnGap = gap; columnCount = Number(attribute(cols, "num")); columnSeparator = ["1", "true", "on"].includes(attribute(cols, "sep") ?? ""); }
     }
   }
   if (columnGap !== undefined) {
@@ -841,7 +842,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
   for (const section of sections) {
     const previous = result.at(-1);
     const stories: DocxStories = {
-      ...(columnGap === undefined ? {} : {columnGap, columnCount}),
+      ...(columnGap === undefined ? {} : {columnGap, columnCount, columnSeparator}),
       headerFontMetrics: true,
       header: previous?.header ?? [], footer: previous?.footer ?? [],
       first: {...previous?.first ?? {header: [], footer: []}},

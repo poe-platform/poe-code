@@ -1481,6 +1481,18 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (val && val.length <= 16) for await (const bytes of settings.xml.value(val, true)) value += new TextDecoder().decode(bytes);
           documentBlocks.doNotExpandShiftReturn = !val || ["1", "true", "on"].includes(value);
         }
+      if (settings && documentBlocks) for await (const compat of settings.elements(0, settings.count, ["compat"], true))
+        for await (const option of settings.elements(compat.open + 1, compat.end, ["compatSetting"], true)) {
+          const values: string[] = [];
+          for (const name of ["name", "uri", "val"]) {
+            const range = await settings.attribute(option, name);
+            let value = "";
+            if (range && range.length <= 128) for await (const bytes of settings.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+            values.push(value);
+          }
+          if (values[0] === "compatibilityMode" && values[1] === "http://schemas.microsoft.com/office/word")
+            documentBlocks.justifyLinesWithShrinking = Number(values[2]) >= 15;
+        }
       if (documentBlocks && !styles) {
         tableProperties = await retainDocxTableProperties(xml, undefined, storage, context, settings);
         paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context, lists);

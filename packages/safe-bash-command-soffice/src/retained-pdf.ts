@@ -1023,6 +1023,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const measureFit = bodyFit ? docxFitWidth : docxRunWidth;
     const measureSpacing = bodyFit ? docxFitSpacing : docxCharacterSpacing;
     const alignment = await text.alignment?.(snapshot, block), unitScale = bodyFit || alignment ? 1_000_000 : 1000;
+    let shrinkLines = !!text.justifyLinesWithShrinking && bodyFit && alignment === "both" && !bidi;
     const tabStops = await text.tabStops?.(snapshot, block, contentWidth) ?? [];
     const tabLayout = !!tabStops.length || text.defaultTabStop !== undefined;
     const rotations = new IntegerTable(storage);
@@ -1191,6 +1192,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         previousStyle = active;
         previousPaintSize = paintSize; previousFitSize = fitSize;
         previousCharacter = character === "\n" || character === "\t" ? "" : display;
+        if (character === "\t" || character === "\u00ad") shrinkLines = false;
         if (!rotation && (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && !active?.preserveSpace && (!active?.combine && !active?.ruby || character === "\n" || character === "\t"))) {
           if (tabNumber && wordDecimal === undefined) wordDecimal = wordUnits;
           await finishWord();
@@ -1360,7 +1362,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const nextNeeded = measuring && (!nextSize || sameDocxPageSize(nextSize, currentSize)) ? Number(await keeps.get(BigInt(block + 1))) / 1_000_000 : 0;
     const measuredLines = !!text.pageSize || !!text.pageSizeAt || !!spacingRule || !!frame || columns;
     const measureLine = async (first: number, firstLine: boolean) => {
-      let end = first, paintAdjustment = 0;
+      let end = first, paintAdjustment = 0, shrinkAllowance: number | undefined;
       let units = 0, ascent = 0, descent = 0, natural = 0, blankHeight = 0, gaps = 0, hasTab = false, hasImage = false;
       while (end < count) {
         const kind = await words.get(BigInt(end * 9 + 7));
@@ -1383,7 +1385,25 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (!natural) natural = Number(await words.get(BigInt(end * 9 + 8))) / 1_000_000;
           break;
         }
-        if (end > first && units + space + next > lineMaximum(firstLine)) break;
+        if (end > first && units + space + next > lineMaximum(firstLine)) {
+          if (shrinkAllowance === undefined) {
+            shrinkAllowance = 0;
+            if (shrinkLines && space > 0) {
+              const start = Number(await words.get(BigInt(first * 9)));
+              const wordStart = Number(await words.get(BigInt(end * 9)));
+              const gapLength = wordStart - Number(await words.get(BigInt(end * 9 + 6)));
+              let spaces = 0;
+              // Retry with a fixed allowance from the original break, including
+              // the next gap. NBSP bytes never contribute a break or shrinkage.
+              for await (const bytes of text.streamBlock(snapshot, block, {start, length: wordStart - start})) {
+                signal.throwIfAborted();
+                for (const byte of bytes) if (byte === 32) spaces++;
+              }
+              if (gapLength > 0) shrinkAllowance = Math.floor(spaces * (space / gapLength / 0.8 - space / gapLength) / unitScale * 20) / 20 * unitScale;
+            }
+          }
+          if (units + space + next > lineMaximum(firstLine) + shrinkAllowance) break;
+        }
         // Separators can select a different complex-script face or size from
         // either word. Endnotes include these portions even on the first line;
         // retain the body compatibility exclusion for first-line blanks.
@@ -1606,8 +1626,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (pdf.tags && !hasInlineImages) await pdf.append(await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0)));
       await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${lineLeft} ${y} Tm\n`);
       const manualBreak = end < count && await words.get(BigInt(end * 9 + 2)) === 0n;
-      const wordSpacing = (alignment === "distribute" || alignment === "both" && end < count) && gaps && !hasTab && !shaped && !(manualBreak && text.doNotExpandShiftReturn)
-        ? Math.max(0, lineWidth(firstLine) - justificationWidth) / gaps : 0;
+      const spacingWidth = lineWidth(firstLine) - justificationWidth;
+      const wordSpacing = (alignment === "distribute" || alignment === "both" && end < count || shrinkLines && spacingWidth < 0) && gaps && !hasTab && !shaped && !(manualBreak && text.doNotExpandShiftReturn)
+        ? (shrinkLines ? spacingWidth : Math.max(0, spacingWidth)) / gaps : 0;
       let spacingLoss = 0;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
       let runBox: {border: DocxRunBorder; left: number; right: number; ascent: number; descent: number} | undefined;

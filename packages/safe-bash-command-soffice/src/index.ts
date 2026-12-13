@@ -257,6 +257,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
   const compatibility = settingsRoot && [...pptxElements(settingsRoot, "compatSetting")].find(element =>
     element.attributes.some(attribute => attribute.localName === "name" && attribute.value === "compatibilityMode") &&
     element.attributes.some(attribute => attribute.localName === "uri" && attribute.value === "http://schemas.microsoft.com/office/word"));
+  const justifyLinesWithShrinking = Number(compatibility?.attributes.find(attribute => attribute.localName === "val")?.value) >= 15;
   const sizeCompatibility = settingsRoot && [...pptxElements(settingsRoot, "compatSetting")].find(element =>
     element.attributes.some(attribute => attribute.localName === "name" && attribute.value === "overrideTableStyleFontSizeAndJustification") &&
     element.attributes.some(attribute => attribute.localName === "uri" && attribute.value === "http://schemas.microsoft.com/office/word"));
@@ -793,7 +794,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         if (value) {
           // Resolve the legacy DOCX heading face before sharing the run renderer.
           if (kind === "heading") for (const style of styles) style.bold = true;
-          blocks.push({... (pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles} : {kind, text: value}), alignment, direction: properties?.direction, doNotExpandShiftReturn, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
+          blocks.push({... (pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles} : {kind, text: value}), alignment, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
         text = ""; styles = []; pendingFootnotes = [];
@@ -1573,6 +1574,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         return {width, decimal: decimal ?? width};
       };
+      const shrinkLines = !!block.justifyLinesWithShrinking && bodyFit && alignment === "both" && !bidi && !text.includes("\t") && !text.includes("\u00ad");
       const lineWidths: number[] = [];
       const tabPositions = new Map<number, number>();
       const manualBreaks = new Set<number>();
@@ -1587,6 +1589,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let line = "", word = "", units = 0, wordUnits = 0, offset = 0, styleIndex = 0;
         let space = columns ? docxColumnTextWidth(" ", heading) : 1, whitespace = false, gap = " ";
         let paintAdjustment = 0, wordPaintAdjustment = 0, gapPaintAdjustment = 0;
+        let shrinkAllowance: number | undefined, shrinkLine = -1;
         let previousSpacing: number | undefined, previousPaintSize = size, previousFitSize = size;
         let wordBorder: DocxRunBorder | undefined, firstBorder: DocxRunBorder | undefined, lastBorder: DocxRunBorder | undefined, gapBorder: DocxRunBorder | undefined;
         const finishWord = () => {
@@ -1595,7 +1598,19 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const join = firstBorder && sameRunBorder(firstBorder, lastBorder) && sameRunBorder(firstBorder, gapBorder)
             ? 2 * (firstBorder.width + firstBorder.space) * unitScale : 0;
           const gapUnits = space - join;
-          if (line && units + gapUnits + wordUnits > lineMaximum(lines.length === 0)) { lines.push(line); lineWidths.push((units + paintAdjustment) / unitScale); line = ""; units = 0; paintAdjustment = 0; }
+          if (line && units + gapUnits + wordUnits > lineMaximum(lines.length === 0)) {
+            if (shrinkLine !== lines.length) { shrinkAllowance = undefined; shrinkLine = lines.length; }
+            if (shrinkAllowance === undefined) {
+              // Writer retries once, using the original line's ASCII spaces plus
+              // the next word's gap. Keep that allowance fixed for this line.
+              const spaces = (line + gap).split(" ").length - 1;
+              shrinkAllowance = shrinkLines && gap.trim() === "" && space > 0
+                ? Math.floor(spaces * (space / gap.length / 0.8 - space / gap.length) / unitScale * 20) / 20 * unitScale : 0;
+            }
+            if (units + gapUnits + wordUnits > lineMaximum(lines.length === 0) + shrinkAllowance) {
+              lines.push(line); lineWidths.push((units + paintAdjustment) / unitScale); line = ""; units = 0; paintAdjustment = 0;
+            }
+          }
           paintAdjustment += (line ? gapPaintAdjustment : 0) + wordPaintAdjustment;
           units += (line ? gapUnits : 0) + wordUnits;
           lastBorder = wordBorder; wordBorder = undefined; firstBorder = undefined;
@@ -1845,8 +1860,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const lineLeft = left() + (block.direction === "rtl" ? block.indent?.right ?? 0 : lineIndent(lineIndex === 0)) + (alignment === "center" || alignment === "right" ? (lineWidth(lineIndex === 0) - (shaped?.width ?? lineWidths[lineIndex]!)) / (alignment === "center" ? 2 : 1) : 0);
         const contentStart = tags ? page.getContentAst().length : 0;
         const gaps = line.split(" ").length - 1;
-        const wordSpacing = (alignment === "distribute" || alignment === "both" && lineIndex < lines.length - 1) && gaps && !(manualBreaks.has(lineIndex) && block.doNotExpandShiftReturn) && !line.includes("\t")
-          ? Math.max(0, lineWidth(lineIndex === 0) - (block.endnoteSeparator === undefined ? justificationWidth : Math.round(justificationWidth * 20) / 20)) / gaps : 0;
+        const spacingWidth = lineWidth(lineIndex === 0) - (block.endnoteSeparator === undefined ? justificationWidth : Math.round(justificationWidth * 20) / 20);
+        const wordSpacing = (alignment === "distribute" || alignment === "both" && lineIndex < lines.length - 1 || shrinkLines && spacingWidth < 0) && gaps && !(manualBreaks.has(lineIndex) && block.doNotExpandShiftReturn) && !line.includes("\t")
+          ? (shrinkLines ? spacingWidth : Math.max(0, spacingWidth)) / gaps : 0;
         const paintMath = (math: DocxMathBox, x: number) => {
           const mathY = y + docxMathRise(math, mathAscent, mathDescent);
           for (const run of math.runs) {

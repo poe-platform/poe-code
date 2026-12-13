@@ -28,28 +28,21 @@ fn row_comparison_matches_sqlite_selection_and_persisted_deletion() {
         "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript('CREATE TABLE t(id INTEGER PRIMARY KEY, qty INT, fee INT); INSERT INTO t VALUES(1,6,9),(2,7,2),(3,7,3),(4,8,1),(5,7,NULL),(6,NULL,3);')\nsys.stdout.buffer.write(c.serialize())",
         &[],
     );
-    for predicate in [
-        "(qty,fee) >= (7,3)",
-        "(qty,fee) > (7,3)",
-        "(qty,fee) < (7,3)",
-        "(qty,fee) <= (7,3)",
-        "(qty,fee) = (7,3)",
-        "(qty,fee) != (7,3)",
-        "(qty,fee) <> (7,3)",
-        "(qty,fee) >= (7,NULL)",
-        "(qty,fee) = (NULL,2)",
-        "(qty,fee) != (NULL,2)",
-        "(qty,fee,id) >= (7,3,3)",
-        "((qty,fee)) >= ((7,3))",
+    // Selected and surviving IDs recorded with Python SQLite 3.45.1.
+    for (predicate, selected, survivors) in [
+        ("(qty,fee) >= (7,3)", "3\n4\n", "1\n2\n5\n6\n"),
+        ("(qty,fee) > (7,3)", "4\n", "1\n2\n3\n5\n6\n"),
+        ("(qty,fee) < (7,3)", "1\n2\n", "3\n4\n5\n6\n"),
+        ("(qty,fee) <= (7,3)", "1\n2\n3\n", "4\n5\n6\n"),
+        ("(qty,fee) = (7,3)", "3\n", "1\n2\n4\n5\n6\n"),
+        ("(qty,fee) != (7,3)", "1\n2\n4\n", "3\n5\n6\n"),
+        ("(qty,fee) <> (7,3)", "1\n2\n4\n", "3\n5\n6\n"),
+        ("(qty,fee) >= (7,NULL)", "4\n", "1\n2\n3\n5\n6\n"),
+        ("(qty,fee) = (NULL,2)", "", "1\n2\n3\n4\n5\n6\n"),
+        ("(qty,fee) != (NULL,2)", "1\n3\n4\n6\n", "2\n5\n"),
+        ("(qty,fee,id) >= (7,3,3)", "3\n4\n", "1\n2\n5\n6\n"),
+        ("((qty,fee)) >= ((7,3))", "3\n4\n", "1\n2\n5\n6\n"),
     ] {
-        let reference = sqlite(
-            &format!(
-                "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nprint(''.join(str(r[0])+'\\n' for r in c.execute('SELECT id FROM t WHERE {predicate} ORDER BY id')),end='')\nprint('--')\nc.execute('DELETE FROM t WHERE {predicate}')\nprint(''.join(str(r[0])+'\\n' for r in c.execute('SELECT id FROM t ORDER BY id')),end='')"
-            ),
-            &pristine,
-        );
-        let reference = String::from_utf8(reference).unwrap();
-        let (selected, survivors) = reference.split_once("--\n").unwrap();
         let vfs = Arc::new(MemoryVfs::new());
         run_fuse_future(write_fuse_file(
             &vfs.fuse(),

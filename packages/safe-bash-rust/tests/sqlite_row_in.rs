@@ -28,28 +28,69 @@ fn row_in_matches_sqlite_selection_and_persisted_deletion() {
         "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript('CREATE TABLE t(id INTEGER PRIMARY KEY, sku TEXT, qty INT); INSERT INTO t VALUES(1,\"A\",2),(2,\"A\",5),(3,\"B\",5),(4,NULL,5),(5,\"A\",NULL),(6,\"A|B\",7),(7,char(10),8),(8,\" A \",9); CREATE TABLE receipts(sku TEXT,qty INT); INSERT INTO receipts VALUES(\"A\",5),(\"A|B\",7),(char(10),8),(\" A \",9);')\nsys.stdout.buffer.write(c.serialize())",
         &[],
     );
-    for predicate in [
-        "(sku,qty) IN (SELECT sku,qty FROM receipts)",
-        "(sku,qty) NOT IN (SELECT sku,qty FROM receipts)",
-        "NOT ((sku,qty) IN (SELECT sku,qty FROM receipts))",
-        "(sku,qty) IN (SELECT sku,qty FROM receipts WHERE qty=0)",
-        "(sku,qty) NOT IN (SELECT sku,qty FROM receipts WHERE qty=0)",
-        "(sku,qty) IN (SELECT sku,NULL FROM receipts)",
-        "(sku,qty) NOT IN (SELECT sku,NULL FROM receipts)",
-        "(sku,qty) IN (SELECT NULL,qty FROM receipts)",
-        "(sku,qty) NOT IN (SELECT NULL,qty FROM receipts)",
-        "(sku,qty) IN (SELECT sku,qty FROM receipts WHERE qty=t.qty)",
-        "sku IN (SELECT sku FROM receipts)",
-        "sku NOT IN (SELECT sku FROM receipts)",
+    // Selected and surviving IDs recorded with Python SQLite 3.45.1.
+    for (predicate, selected, survivors) in [
+        (
+            "(sku,qty) IN (SELECT sku,qty FROM receipts)",
+            "2\n6\n7\n8\n",
+            "1\n3\n4\n5\n",
+        ),
+        (
+            "(sku,qty) NOT IN (SELECT sku,qty FROM receipts)",
+            "1\n3\n",
+            "2\n4\n5\n6\n7\n8\n",
+        ),
+        (
+            "NOT ((sku,qty) IN (SELECT sku,qty FROM receipts))",
+            "1\n3\n",
+            "2\n4\n5\n6\n7\n8\n",
+        ),
+        (
+            "(sku,qty) IN (SELECT sku,qty FROM receipts WHERE qty=0)",
+            "",
+            "1\n2\n3\n4\n5\n6\n7\n8\n",
+        ),
+        (
+            "(sku,qty) NOT IN (SELECT sku,qty FROM receipts WHERE qty=0)",
+            "1\n2\n3\n4\n5\n6\n7\n8\n",
+            "",
+        ),
+        (
+            "(sku,qty) IN (SELECT sku,NULL FROM receipts)",
+            "",
+            "1\n2\n3\n4\n5\n6\n7\n8\n",
+        ),
+        (
+            "(sku,qty) NOT IN (SELECT sku,NULL FROM receipts)",
+            "3\n",
+            "1\n2\n4\n5\n6\n7\n8\n",
+        ),
+        (
+            "(sku,qty) IN (SELECT NULL,qty FROM receipts)",
+            "",
+            "1\n2\n3\n4\n5\n6\n7\n8\n",
+        ),
+        (
+            "(sku,qty) NOT IN (SELECT NULL,qty FROM receipts)",
+            "1\n",
+            "2\n3\n4\n5\n6\n7\n8\n",
+        ),
+        (
+            "(sku,qty) IN (SELECT sku,qty FROM receipts WHERE qty=t.qty)",
+            "2\n6\n7\n8\n",
+            "1\n3\n4\n5\n",
+        ),
+        (
+            "sku IN (SELECT sku FROM receipts)",
+            "1\n2\n5\n6\n7\n8\n",
+            "3\n4\n",
+        ),
+        (
+            "sku NOT IN (SELECT sku FROM receipts)",
+            "3\n",
+            "1\n2\n4\n5\n6\n7\n8\n",
+        ),
     ] {
-        let reference = sqlite(
-            &format!(
-                "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nprint(''.join(str(r[0])+'\\n' for r in c.execute('SELECT id FROM t WHERE {predicate} ORDER BY id')),end='')\nprint('--')\nc.execute('DELETE FROM t WHERE {predicate}')\nprint(''.join(str(r[0])+'\\n' for r in c.execute('SELECT id FROM t ORDER BY id')),end='')"
-            ),
-            &pristine,
-        );
-        let reference = String::from_utf8(reference).unwrap();
-        let (selected, survivors) = reference.split_once("--\n").unwrap();
         let vfs = Arc::new(MemoryVfs::new());
         run_fuse_future(write_fuse_file(
             &vfs.fuse(),

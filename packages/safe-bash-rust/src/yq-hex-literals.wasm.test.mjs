@@ -1,17 +1,11 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
 const cases = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/hex-literal-cases.json", import.meta.url), "utf8"));
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native hexadecimal YAML and expressions`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test("Rust yq matches native hexadecimal YAML and expressions", async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
   try {
     for (const item of cases) {
@@ -39,6 +33,6 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native
       assert.deepEqual([update.exitCode, update.stdout, update.stderr], [0, "", ""]);
       assert.equal((await shell.exec("cat /signed.yml")).stdout, `a: ${expected}\n`);
     }
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

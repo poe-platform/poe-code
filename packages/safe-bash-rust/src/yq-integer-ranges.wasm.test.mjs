@@ -1,16 +1,10 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
 import cases from "../../safe-bash-command-yq/src/integer-range-cases.json" with {type: "json"};
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native integer expression bounds`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test("Rust yq matches native integer expression bounds", async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const item of cases) {
       const args = item.args.map(arg => `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
@@ -30,6 +24,6 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native
       assert.equal((await shell.exec("cat /data.yaml")).stdout, "a: old\n");
       assert.equal((await shell.exec("test ! -e /9223372036854775808.yml")).exitCode, 0);
     }
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

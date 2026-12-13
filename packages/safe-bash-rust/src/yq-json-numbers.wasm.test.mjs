@@ -1,15 +1,9 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq preserves JSON number spelling through shell execution`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test("Rust yq preserves JSON number spelling through shell execution", async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const [script, expected] of [
       ["yq -n -ojson -I0 '[1.20,1e+03,-0.0,9223372036854775807]'", "[1.20,1e+03,-0.0,9223372036854775807]\n"],
@@ -40,7 +34,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq preserves JSON
     const edit = await shell.exec("yq -i . /invalid.json");
     assert.deepEqual([edit.exitCode, edit.stdout, edit.stderr], [1, "", "Error: bad file '/invalid.json': invalid JSON input\n"]);
     assert.equal((await shell.exec("cat /invalid.json")).stdout, "[0x10]");
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });
 

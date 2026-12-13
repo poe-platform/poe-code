@@ -1964,7 +1964,9 @@
         "$TURBO_ROOT$/packages/safe-bash-command-qpdf/src/**",
         "$TURBO_ROOT$/scripts/pdf-inline-lzw-size.test.ts",
         "$TURBO_ROOT$/packages/safe-bash-command-pdfimages/src/**",
-        "$TURBO_ROOT$/packages/safe-bash-e2e/fixtures/inline-lzw.pdf"
+        "$TURBO_ROOT$/packages/safe-bash-e2e/fixtures/inline-lzw.pdf",
+        "$TURBO_ROOT$/scripts/pdf-jpx-alpha.test.ts",
+        "$TURBO_ROOT$/packages/safe-bash-command-pdftoppm/src/**"
       ]
     },
     "@poe-code/safe-fs#test:unit": {

@@ -15,6 +15,8 @@ export interface PdfRetainedJpxOptions {
   readonly onDecoderAllocation?: (bytes: number) => void;
   readonly maxOutputBytes?: number;
   readonly color?: ResolvedColorSpace;
+  /** SMaskInData 1: the last codestream component is unassociated opacity. */
+  readonly alpha?: boolean;
   readonly signal?: AbortSignal;
 }
 type JpxTile = {left: number; top: number; width: number; height: number; items: Uint8ClampedArray | {position: number; length: number}};
@@ -54,7 +56,7 @@ export class PdfRetainedJpx {
     /** Conservative cumulative parse allocations, not a measured heap size. */
     readonly decoderBytes: number,
     private readonly maximum: number,
-    private readonly color: ResolvedColorSpace,
+    readonly color: ResolvedColorSpace,
     private readonly controller: AbortController,
     private readonly signal?: AbortSignal,
     private readonly storage?: PdfPixelStorage
@@ -303,13 +305,14 @@ export class PdfRetainedJpx {
     dimensions(width, height);
     if (!Number.isSafeInteger(components) || components <= 0 || !tiles?.length)
       throw new PdfError("E_PARSE", "JPEG 2000 stream has no valid image");
-    if (!options.color && ![1, 3, 4].includes(components))
+    const colorComponents = components - (options.alpha ? 1 : 0);
+    if (!options.color && ![1, 3, 4].includes(colorComponents))
       throw new PdfError("E_CAPABILITY", "Unsupported JPEG 2000 component count");
     const color = options.color ?? {
-      colorSpace: components === 1 ? "gray" : components === 4 ? "cmyk" : "rgb",
-      components
+      colorSpace: colorComponents === 1 ? "gray" : colorComponents === 4 ? "cmyk" : "rgb",
+      components: colorComponents
     };
-    if (color.components !== components)
+    if (color.components !== colorComponents)
       throw new PdfError("E_PARSE", "JPEG 2000 color component mismatch");
     for await (const tile of tileDescriptors(tiles, options.coefficientStorage, options.signal)) {
       if (
@@ -339,8 +342,12 @@ export class PdfRetainedJpx {
   }
 
   async *rows(preserveCmyk = false): AsyncGenerator<Uint8Array, void, void> {
+    this.signal?.throwIfAborted();
+    const alpha = this.components !== this.color.components;
+    if (alpha && preserveCmyk && this.color.colorSpace === "cmyk")
+      throw new PdfError("E_CAPABILITY", "JPEG 2000 embedded alpha cannot be preserved in CMYK rows");
     const scratch =
-      this.width * (this.components + 4) +
+      this.width * (this.components + 4 + (alpha ? 1 : 0)) +
       (this.color.isDeviceN || this.color.isSeparation ? this.components * 8 : 0);
     for (let y = 0; y < this.height; y++) {
       this.signal?.throwIfAborted();
@@ -373,8 +380,22 @@ export class PdfRetainedJpx {
           }
         }
       }
+      const opacity = alpha ? new Uint8Array(this.width) : undefined;
+      if (opacity) {
+        // Compact color samples in place; retain only one extra opacity row.
+        for (let x = 0; x < this.width; x++) {
+          if (x > 0 && x % 16384 === 0) {
+            await new Promise<void>(resolve => setTimeout(resolve, 0));
+            this.signal?.throwIfAborted();
+          }
+          const at = x * this.components;
+          opacity[x] = samples[at + this.color.components]!;
+          for (let channel = 0; channel < this.color.components; channel++)
+            samples[x * this.color.components + channel] = samples[at + channel]!;
+        }
+      }
       const row = await decodeSamplesToRgbaAsync(
-        [samples, this.width, 1, 8, this.color, undefined, undefined, preserveCmyk],
+        [samples, this.width, 1, 8, this.color, opacity, undefined, preserveCmyk],
         this.signal
       );
       this.signal?.throwIfAborted();

@@ -5,7 +5,7 @@ import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictSet, type PdfCosDict } from "../ast.js";
+import { cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictSet, dictDelete, type PdfCosDict } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
@@ -413,4 +413,24 @@ it("defers JPX pixels while preserving native bytes, row decoding, limits and ca
   await cancelled.close();
   expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(baseline);
   await f.close();
+});
+
+it.each([false, true])("preserves embedded alpha in deferred JPX metadata and rows (explicit color=%s)", async explicit => {
+  const bytes = fixture("jpx-alpha/jpx-alpha.jp2");
+  const f = await open(bytes, cosDict({ Filter: cosName("JPXDecode"), SMaskInData: cosNumber(1) }), (_doc, dict) => {
+    if (!explicit) dictDelete(dict, "ColorSpace");
+  }, "", false);
+  try {
+    const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { deferJpxPixels: true, applyMasks: false });
+    try {
+      expect(image.color).toMatchObject({ colorSpace: "rgb", components: 3 });
+      expect(await collect(image.nativeContents())).toEqual(bytes);
+      const rgba = await collect(image.rows());
+      const expected = Uint8Array.from({ length: 193 * 129 * 4 }, (_, at) => {
+        const x = Math.floor(at / 4) % 193, y = Math.floor(at / (193 * 4));
+        return [(x * 13 + y * 3) % 256, (x * 5 + y * 17) % 256, (x * 7 + y * 11) % 256, Math.floor(x * 255 / 192)][at % 4]!;
+      });
+      expect(rgba).toEqual(expected);
+    } finally { await image.close(); }
+  } finally { await f.close(); }
 });

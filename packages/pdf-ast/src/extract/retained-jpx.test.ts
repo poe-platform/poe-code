@@ -203,3 +203,67 @@ it("does not schedule a timer for each tiny plane allocation", async () => {
     await input.close(); parse.mockRestore(); timer.mockRestore(); clock.mockRestore();
   }
 });
+
+it.each([false, true])("separates lossless JPX opacity from RGB (explicit color=%s)", async explicit => {
+  const input = await source(fixture("jpx-alpha/jpx-alpha.jp2"));
+  const image = await PdfRetainedJpx.open(input, { alpha: true, ...(explicit ? { color: { colorSpace: "rgb" as const, components: 3 } } : {}) });
+  try {
+    expect(image.color).toEqual({ colorSpace: "rgb", components: 3 });
+    let y = 0;
+    for await (const row of image.rows()) {
+      const expected = Uint8Array.from({ length: 193 * 4 }, (_, at) => {
+        const x = Math.floor(at / 4);
+        return [(x * 13 + y * 3) % 256, (x * 5 + y * 17) % 256, (x * 7 + y * 11) % 256, Math.floor(x * 255 / 192)][at % 4]!;
+      });
+      expect(row).toEqual(expected);
+      y++;
+    }
+    expect(y).toBe(129);
+  } finally { image.close(); await input.close(); }
+});
+
+it.each([
+  { samples: [90, 64], color: "gray", rgba: [90, 90, 90, 64] },
+  { samples: [40, 80, 120, 64], color: "rgb", rgba: [40, 80, 120, 64] },
+  { samples: [0, 0, 0, 0, 64], color: "cmyk", rgba: [255, 255, 255, 64] },
+])("admits only an extra opacity row for $color and preserves cancellation", async ({ samples, color, rgba }) => {
+  const parse = vi.spyOn(JpxImage.prototype, "parseSteps").mockImplementation(function* (this: JpxImage) {
+    yield 0;
+    this.width = 1; this.height = 2; this.componentsCount = samples.length;
+    this.tiles = [{ left: 0, top: 0, width: 1, height: 2, items: new Uint8ClampedArray([...samples, ...samples]) }];
+  });
+  const input = await source(new Uint8Array([0]));
+  try {
+    const measured = await PdfRetainedJpx.open(input, { alpha: true });
+    const maximum = measured.decoderBytes + samples.length + 5;
+    measured.close();
+    const tight = await PdfRetainedJpx.open(input, { alpha: true, maxWorkingBytes: maximum - 1 });
+    await expect(tight.rows().next()).rejects.toThrow("row working byte limit"); tight.close();
+    const controller = new AbortController();
+    const image = await PdfRetainedJpx.open(input, { alpha: true, maxWorkingBytes: maximum, signal: controller.signal });
+    expect(image.color.colorSpace).toBe(color);
+    const rows = image.rows();
+    expect((await rows.next()).value).toEqual(new Uint8Array(rgba));
+    const reason = new Error("stop alpha rows"); controller.abort(reason);
+    await expect(rows.next()).rejects.toBe(reason); image.close();
+    if (color === "cmyk") {
+      const preserved = await PdfRetainedJpx.open(input, { alpha: true });
+      await expect(preserved.rows(true).next()).rejects.toThrow("embedded alpha"); preserved.close();
+    }
+  } finally { parse.mockRestore(); await input.close(); }
+});
+
+it("continues treating four color components without alpha as CMYK", async () => {
+  const parse = vi.spyOn(JpxImage.prototype, "parseSteps").mockImplementation(function* (this: JpxImage) {
+    yield 0;
+    this.width = 1; this.height = 1; this.componentsCount = 4;
+    this.tiles = [{ left: 0, top: 0, width: 1, height: 1, items: new Uint8ClampedArray([10, 20, 30, 40]) }];
+  });
+  const input = await source(new Uint8Array([0]));
+  try {
+    const image = await PdfRetainedJpx.open(input);
+    expect(image.color).toEqual({ colorSpace: "cmyk", components: 4 });
+    expect((await image.rows(true).next()).value).toEqual(new Uint8Array([10, 20, 30, 40]));
+    image.close();
+  } finally { parse.mockRestore(); await input.close(); }
+});

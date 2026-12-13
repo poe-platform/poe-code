@@ -1,0 +1,16 @@
+{
+  "source": "Synthetic lossless JPEG 2000 fixtures generated with Pillow/OpenJPEG and pypdf; decoded samples independently verified before embedding.",
+  "size": [193, 129],
+  "rgb": ["(13*x+3*y)%256", "(5*x+17*y)%256", "(7*x+11*y)%256"],
+  "alpha": "floor(x*255/192)",
+  "gray16": "(337*x+191*y)%65536",
+  "page": "201x137 points, image placed at (4,4) at native size, Interpolate false",
+  "jpx-alpha.pdf": "DeviceRGB, SMaskInData 1, JP2 container",
+  "jpx-alpha-no-color.pdf": "Same image with optional PDF ColorSpace omitted",
+  "jpx-alpha-codestream.pdf": "Same samples as a raw JPEG 2000 codestream",
+  "jpx-alpha-flate-control.pdf": "Same RGB samples encoded with Flate and alpha as a separate SMask",
+  "reference.png": "MuPDF 1.28.6, 72 DPI, embedded-alpha PDF; equivalent to the Flate control within two channel levels",
+  "flate-reference.png": "Poppler 24.02, 72 DPI, Flate RGB plus SMask control; matches pdftoppm sampling. Poppler JPX-alpha output is deliberately not used as an opacity reference.",
+  "rgb-reference.png": "Poppler 24.02, 72 DPI, opaque RGB JPX control",
+  "gray16-reference.png": "Poppler 24.02, 72 DPI, grayscale 16-bit JPX control"
+}

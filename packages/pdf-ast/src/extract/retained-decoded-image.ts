@@ -150,6 +150,10 @@ export class PdfRetainedDecodedImage {
       for (const node of filterNode?.kind === "array" ? filterNode.items : filterNode ? [filterNode] : []) { const value = await resolve(node); if (value?.kind === "name") { charge(value.decoded.length * 2 + 32); filters.push(value.decoded); } }
       const index = filters.findIndex(filter => pdfImageCodec(filter)); const encoding = index < 0 ? "image" : pdfImageCodec(filters[index]!)!;
       const native = encoding !== "image" && encoding !== "ccitt";
+      const smaskInData = encoding === "jpx" ? await number(await readPdfDictionaryValue(dict, "SMaskInData", signal), 0) : 0;
+      if (smaskInData !== 0 && smaskInData !== 1)
+        throw new PdfError("E_CAPABILITY", `Unsupported JPEG 2000 SMaskInData ${smaskInData}`);
+      const alpha = smaskInData === 1;
       const parameters = await resolve((await readPdfDictionaryValue(dict, "DecodeParms", signal)) ?? (await readPdfDictionaryValue(dict, "DP", signal)));
       const parameter = parameters?.kind === "array" ? await resolve(parameters.items[index]) : parameters;
       const masks: { source: PdfFileSource; width: number; height: number; mode: "soft" | "explicit"; matte?: [number, number, number] }[] = [];
@@ -245,11 +249,12 @@ export class PdfRetainedDecodedImage {
           step = header.next(await samples.read(offset, length, signal));
         }
         const metadata = step.value;
+        const components = metadata.components - (alpha ? 1 : 0);
         if (!colorNode) {
-          if (![1, 3, 4].includes(metadata.components)) throw new PdfError("E_CAPABILITY", "Unsupported JPEG 2000 component count");
-          color = { colorSpace: metadata.components === 1 ? "gray" : metadata.components === 4 ? "cmyk" : "rgb", components: metadata.components };
+          if (![1, 3, 4].includes(components)) throw new PdfError("E_CAPABILITY", "Unsupported JPEG 2000 component count");
+          color = { colorSpace: components === 1 ? "gray" : components === 4 ? "cmyk" : "rgb", components };
         }
-        if (color.components !== metadata.components) throw new PdfError("E_PARSE", "JPEG 2000 color component mismatch");
+        if (color.components !== components) throw new PdfError("E_PARSE", "JPEG 2000 color component mismatch");
         async function* rows(): AsyncGenerator<Uint8Array> {
           const decoded = await PdfRetainedDecodedImage.decode(document, image, storage, { ...options, deferJpxPixels: false }, budget, depth);
           try { yield* decoded.rows(); } finally { await decoded.close(); }
@@ -268,10 +273,10 @@ export class PdfRetainedDecodedImage {
           codec = await PdfRetainedJbig2.open(samples, width, height, { ...codecOptions, bitmapStorage: storedOptions.coefficientStorage, maxWorkingBytes: workingLimit - budget.working, ...(globals ? { globals } : {}) });
         } else codec=encoding==="jpeg"
           ?await PdfRetainedJpeg.open(samples,{...storedOptions,...(color.isSeparation||color.isDeviceN?{color}:{}),isSourcePdf:true,decode,colorTransform:colorTransform?.kind==="number"?colorTransform.value:undefined})
-          :await PdfRetainedJpx.open(samples,{...storedOptions,...(colorNode?{color}:{})});
+          :await PdfRetainedJpx.open(samples,{...storedOptions,alpha,...(colorNode?{color}:{})});
       }
       if (codec) { if (encoding !== "jpeg") { width = codec.width; height = codec.height; } bitsPerComponent = encoding === "jbig2" ? bitsPerComponent : 8;
-        if (encoding === "jpx" && !colorNode) { const components = (codec as PdfRetainedJpx).components; color = { colorSpace: components === 1 ? "gray" : components === 4 ? "cmyk" : "rgb", components }; } }
+        if (codec instanceof PdfRetainedJpx) color = codec.color; }
       admitOutput();
       // Compose at the largest resolution on each axis; shrinking the mask first
       // can erase an entire text-shaped mask over a constant-color image.

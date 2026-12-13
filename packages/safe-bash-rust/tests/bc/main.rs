@@ -7,6 +7,7 @@ mod bc_decimal_addition;
 mod bc_definition_order;
 mod bc_division;
 mod bc_exponentiation;
+mod bc_file_stdin;
 mod bc_fractional_output;
 mod bc_function_output;
 mod bc_halt;

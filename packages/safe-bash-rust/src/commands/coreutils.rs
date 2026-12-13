@@ -7152,6 +7152,9 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budg
             Ok(t) => input.push_str(&t),
             Err(e) => return e,
         }
+        if !files.iter().any(|file| file == "-") {
+            input.push_str(stdin);
+        }
     } else if exprs.is_empty() {
         input.push_str(stdin);
     }

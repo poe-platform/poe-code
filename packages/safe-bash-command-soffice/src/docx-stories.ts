@@ -11,7 +11,7 @@ import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxParagraphProperties } from "./docx-paragraph-properties.js";
 import { docxLineAdvance, docxLineSpacing, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { formatCounter } from "./retained-docx-numbering.js";
-import { docxColumnGap, validateDocxColumnElement, validateDocxColumnImageElement } from "./docx-columns.js";
+import { docxColumnGap, docxExplicitColumn, validateDocxColumnElement, validateDocxColumnImageElement } from "./docx-columns.js";
 import { docxRunFont, DocxRunFonts, type DocxFontFamily } from "./docx-run-font.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
 import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
@@ -44,6 +44,7 @@ export interface DocxStoryLine<Image> {
 }
 
 export interface DocxStories<Image = Uint8Array> {
+  columns?: {width: number; gap: number}[];
   columnGap?: number;
   columnCount?: number;
   columnSeparator?: boolean;
@@ -695,7 +696,10 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   if (!stories || !margins) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, baselineInset: 0, bottom: 54, headerY: 0, footerY: 0, header: [], footer: []};
   const selected = sectionPage === 1 && stories.titlePage !== false && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
   const storyWidth = width - margins.left - margins.right;
-  const contentWidth = stories.columnGap === undefined ? storyWidth : (storyWidth - stories.columnGap * ((stories.columnCount ?? 2) - 1)) / (stories.columnCount ?? 2);
+  const contentWidth = stories.columns?.[0]?.width ?? (stories.columnGap === undefined ? storyWidth : (storyWidth - stories.columnGap * ((stories.columnCount ?? 2) - 1)) / (stories.columnCount ?? 2));
+  if (stories.columns && (stories.columns.length !== stories.columnCount ||
+      Math.abs(stories.columns.reduce((sum, column, index) => sum + column.width + (index + 1 < stories.columns!.length ? column.gap : 0), 0) - storyWidth) > 0.05))
+    throw new Error("Invalid DOCX explicit columns: count or total width");
   if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
   if (contentWidth < 11) throw new Error("DOCX header/footer leaves no usable body area");
   const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, docxRunWidth, stories.headerFontMetrics, signal);
@@ -816,11 +820,16 @@ function* elements(root: XmlElement): Generator<XmlElement> {
 export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Array>, width: number, height: number): DocxStories[] | undefined {
   const sections = [...elements(root)].filter(element => element.localName === "sectPr");
   let columnGap: number | undefined, columnCount = 1, columnSeparator = false;
+  let explicitColumns: DocxStories["columns"];
   for (const section of sections) {
     const columns = section.children.filter(child => child.localName === "cols");
     if (columns.length > 1) throw new Error("Unsupported DOCX duplicate columns");
     for (const cols of columns) {
       const gap = docxColumnGap(attribute(cols, "num"), attribute(cols, "equalWidth"), attribute(cols, "sep"), attribute(cols, "space"), cols.children.length > 0);
+      if (cols.children.length) {
+        if (cols.children.length > 3 || cols.children.some(child => child.localName !== "col")) throw new Error("Invalid DOCX explicit columns");
+        explicitColumns = cols.children.map(child => docxExplicitColumn(attribute(child, "w"), attribute(child, "space")));
+      }
       if (gap !== undefined) { columnGap = gap; columnCount = Number(attribute(cols, "num")); columnSeparator = ["1", "true", "on"].includes(attribute(cols, "sep") ?? ""); }
     }
   }
@@ -828,6 +837,8 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
     if (sections.length !== 1 || [...elements(root)].some(element => element.localName === "pPr" && element.children.some(child => child.localName === "sectPr")))
       throw new Error("Unsupported DOCX columns in multiple or paragraph sections");
     for (const element of elements(root)) {
+      if (explicitColumns && ["tbl", "drawing", "footnoteReference", "endnoteReference"].includes(element.localName))
+        throw new Error(`Unsupported DOCX explicit columns: ${element.localName}`);
       if (element.localName === "drawing") {
         let inline = 0, blips = 0;
         for (const child of elements(element)) {
@@ -855,6 +866,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
     const previous = result.at(-1);
     const stories: DocxStories = {
       ...(columnGap === undefined ? {} : {columnGap, columnCount, columnSeparator}),
+      ...(explicitColumns ? {columns: explicitColumns} : {}),
       headerFontMetrics: true,
       header: previous?.header ?? [], footer: previous?.footer ?? [],
       first: {...previous?.first ?? {header: [], footer: []}},

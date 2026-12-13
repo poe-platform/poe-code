@@ -35,7 +35,7 @@ import { docxCellTextColor, docxShading } from "./docx-shading.js";
 import { retainedDocxMath } from "./docx-math.js";
 import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
-import { docxColumnGap, validateDocxColumnElement, validateDocxColumnImageElement } from "./docx-columns.js";
+import { docxColumnGap, docxExplicitColumn, validateDocxColumnElement, validateDocxColumnImageElement } from "./docx-columns.js";
 import { DocxStoryTable } from "./docx-story-table.js";
 import { docxNoteSymbol, type DocxNoteLabel, formatNoteCounter, docxFootnoteParagraph, footnoteHeight, validateNoteComplexProperty, validateNoteElement, validateNoteSetting } from "./docx-footnotes.js";
 import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories, type DocxStoryStyle } from "./docx-stories.js";
@@ -784,12 +784,18 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       }
       let columnGap: number | undefined, columnCount = 1, columnSeparator = false;
+      let explicitColumns: DocxStories["columns"];
       for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
         let count = 0;
         for await (const cols of xml.elements(section.open + 1, section.end, ["cols"], true)) {
           if (++count > 1) throw new Error("Unsupported DOCX duplicate columns");
           let explicit = false;
-          for await (const ignored of xml.elements(cols.open + 1, cols.end, ["col"], true)) { explicit = true; break; }
+          for await (const child of xml.elements(cols.open + 1, cols.end, ["col"], true)) {
+            explicit = true;
+            explicitColumns ??= [];
+            if (explicitColumns.length === 3) throw new Error("Invalid DOCX explicit columns");
+            explicitColumns.push(docxExplicitColumn(await value(xml, child, "w"), await value(xml, child, "space")));
+          }
           const gap = docxColumnGap(await value(xml, cols, "num"), await value(xml, cols, "equalWidth"), await value(xml, cols, "sep"), await value(xml, cols, "space"), explicit);
           if (gap !== undefined) { columnGap = gap; columnCount = Number(await value(xml, cols, "num")); columnSeparator = ["1", "true", "on"].includes(await value(xml, cols, "sep") ?? ""); }
         }
@@ -798,8 +804,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (sectionCount !== 1) throw new Error("Unsupported DOCX columns in multiple sections");
         for await (const properties of xml.elements(0, xml.count, ["pPr"], true))
           for await (const ignored of xml.elements(properties.open + 1, properties.end, ["sectPr"], true)) throw new Error("Unsupported DOCX columns in paragraph sections");
-        for await (const element of xml.elements(0, xml.count, ["tblpPr", "drawing", "pict", "object", "footnoteReference", "endnoteReference", "framePr", "bidi", "rtlGutter", "textDirection", "vAlign", "type", "br"], true)) {
+        for await (const element of xml.elements(0, xml.count, [...(explicitColumns ? ["tbl"] : []), "tblpPr", "drawing", "pict", "object", "footnoteReference", "endnoteReference", "framePr", "bidi", "rtlGutter", "textDirection", "vAlign", "type", "br"], true)) {
           const name = await xml.name(element.name);
+          if (explicitColumns && ["tbl", "drawing", "footnoteReference", "endnoteReference"].includes(name))
+            throw new Error(`Unsupported DOCX explicit columns: ${name}`);
           if (name === "drawing") {
             let inline = 0, blips = 0;
             for (let index = element.open + 1; index < element.end; index++) {
@@ -817,7 +825,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       }
       if (hasStories || hasMargins || columnGap !== undefined) {
-        const stories: DocxStories<SofficeSnapshot> = {...(columnGap === undefined ? {} : {columnGap, columnCount, columnSeparator}), headerFontMetrics: true, header: [], footer: [], first: {header: [], footer: []}, margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
+        const stories: DocxStories<SofficeSnapshot> = {...(columnGap === undefined ? {} : {columnGap, columnCount, columnSeparator}), ...(explicitColumns ? {columns: explicitColumns} : {}), headerFontMetrics: true, header: [], footer: [], first: {header: [], footer: []}, margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
         const settings = await names.get(await literal("word/settings.xml"));
         if (hasStories && settings) {
           const owner = await open(settings);

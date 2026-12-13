@@ -1333,7 +1333,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   const footnoteNumbers = new Map<number, number>();
   let changedFootnotes = false, pageFootnoteCount = 0;
   let y = layout.top, column = 0, previousAfter = 0, previousLeading = 0, pageNotes: FootnoteLine[] = [];
-  const left = () => layout.left + column * (layout.contentWidth + (stories?.columnGap ?? 0));
+  const contentWidth = () => stories?.columns?.[column]?.width ?? layout.contentWidth;
+  const left = (index = column) => layout.left + (stories?.columns
+    ? stories.columns.slice(0, index).reduce((sum, column) => sum + column.width + column.gap, 0)
+    : index * (contentWidth() + (stories?.columnGap ?? 0)));
   // Retain the lowest cursor across columns before each column resets it.
   let columnBottom = layout.top;
   const finishColumnSeparators = () => {
@@ -1341,7 +1344,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const bottom = Math.max(layout.bottom, Math.min(columnBottom, y) + layout.baselineInset);
       const top = layout.top + layout.baselineInset;
       for (let boundary = 1; boundary < (stories.columnCount ?? 1) && bottom < top; boundary++) {
-        const x = layout.left + boundary * (layout.contentWidth + (stories.columnGap ?? 0)) - (stories.columnGap ?? 0) / 2;
+        const x = left(boundary) - (stories.columns?.[boundary - 1]?.gap ?? stories.columnGap ?? 0) / 2;
         page.drawRect({x, y: bottom, width: 0.1, height: top - bottom, fill: rgb(0, 0, 0), stroke: rgb(0, 0, 0), strokeWidth: 0.1});
       }
     }
@@ -1351,7 +1354,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const first = pageNotes[0], last = pageNotes.at(-1);
     const trailingLeading = last && typeof last !== "string" ? last.leading ?? 0 : 0;
     if (first && typeof first !== "string" && first.separatorHeight)
-      page.drawRect(docxNoteSeparator(left(), layout.contentWidth, layout.bottom + footnoteHeight(pageNotes) - trailingLeading, first.separatorHeight));
+      page.drawRect(docxNoteSeparator(left(), contentWidth(), layout.bottom + footnoteHeight(pageNotes) - trailingLeading, first.separatorHeight));
     const baselines = footnoteBaselines(pageNotes, layout.bottom);
     let noteBidi: ReturnType<typeof docxBidiText<StoryBidiStyle>>;
     for (const [index, line] of pageNotes.entries()) {
@@ -1591,7 +1594,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const alignment = block.alignment, unitScale = bodyFit || alignment ? 1_000_000 : 1000;
       const tabStops = block.tabStops?.length || block.defaultTabStop !== undefined && text.includes("\t") ? block.tabStops ?? [] : undefined;
       const columns = stories?.columnGap !== undefined, sized = !!bidi || !!tabStops || !!stories || alignment !== undefined || styles.some(style => style.border || style.emphasis || style.horizontalScale || style.characterSpacing || style.preserveSpace || style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined);
-      const maximum = columns || sized ? Math.floor(layout.contentWidth * unitScale) : Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504));
+      const maximum = columns || sized ? Math.floor(contentWidth() * unitScale) : Math.max(1, Math.floor(contentWidth() * (heading ? 48 : 84) / 504));
       // Scan only the following tab-delimited span; do not buffer it or cross a hard break.
       const measureTab = (start: number, styleIndex: number) => {
         let width = 0, decimal: number | undefined, gap = 0, whitespace = false, number = false;
@@ -1624,27 +1627,29 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const tabPositions = new Map<number, number>();
       const manualBreaks = new Set<number>();
       const lineIndent = (first: boolean) => (block.indent?.left ?? 0) + (first ? block.indent?.firstLine ?? 0 : 0);
-      const lineWidth = (first: boolean) => layout.contentWidth - lineIndent(first) - (block.indent?.right ?? 0);
+      const lineWidth = (first: boolean) => contentWidth() - lineIndent(first) - (block.indent?.right ?? 0);
       if (lineWidth(true) <= 0 || lineWidth(false) <= 0) throw new Error("Unsupported DOCX paragraph indent: no text width");
-      const lineMaximum = (first: boolean) => Math.max(1, Math.floor(maximum * lineWidth(first) / layout.contentWidth));
-      let lines: string[];
+      const lineMaximum = (first: boolean) => Math.max(1, Math.floor(columns || sized ? lineWidth(first) * unitScale : maximum * lineWidth(first) / contentWidth()));
+      let lines: string[] = [];
+      let wrappedComplete = false;
+      // Yield before scanning the next line so a column transition can change its width.
+      function* wrapLines(start = 0, lineIndex = 0): Generator<string> {
       if (block.preformatted && !styles.length && !tabStops && !alignment) lines = text.split("\n");
       else if (sized || block.indent || styles.some(style => style.rotation || style.math)) {
-        lines = [];
-        let line = "", word = "", units = 0, wordUnits = 0, offset = 0, styleIndex = 0;
+        let line = "", word = "", units = 0, wordUnits = 0, offset = start, styleIndex = 0;
         let space = columns ? docxColumnTextWidth(" ", heading) : 1, whitespace = false, gap = " ";
         let paintAdjustment = 0, wordPaintAdjustment = 0, gapPaintAdjustment = 0;
         let shrinkAllowance: number | undefined, shrinkLine = -1;
         let previousSpacing: number | undefined, previousPaintSize = size, previousFitSize = size;
         let wordBorder: DocxRunBorder | undefined, firstBorder: DocxRunBorder | undefined, lastBorder: DocxRunBorder | undefined, gapBorder: DocxRunBorder | undefined;
-        const finishWord = () => {
+        const finishWord = function* () {
           if (!word) return;
           wordUnits += (wordBorder ? wordBorder.width + wordBorder.space : 0) * unitScale;
           const join = firstBorder && sameRunBorder(firstBorder, lastBorder) && sameRunBorder(firstBorder, gapBorder)
             ? 2 * (firstBorder.width + firstBorder.space) * unitScale : 0;
           const gapUnits = space - join;
-          if (line && units + gapUnits + wordUnits > lineMaximum(lines.length === 0)) {
-            if (shrinkLine !== lines.length) { shrinkAllowance = undefined; shrinkLine = lines.length; }
+          if (line && units + gapUnits + wordUnits > lineMaximum(lineIndex === 0)) {
+            if (shrinkLine !== lineIndex) { shrinkAllowance = undefined; shrinkLine = lineIndex; }
             if (shrinkAllowance === undefined) {
               // Writer retries once, using the original line's ASCII spaces plus
               // the next word's gap. Keep that allowance fixed for this line.
@@ -1652,8 +1657,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               shrinkAllowance = shrinkLines && gap.trim() === "" && space > 0
                 ? Math.floor(spaces * (space / gap.length / 0.8 - space / gap.length) / unitScale * 20) / 20 * unitScale : 0;
             }
-            if (units + gapUnits + wordUnits > lineMaximum(lines.length === 0) + shrinkAllowance) {
-              lines.push(line); lineWidths.push((units + paintAdjustment) / unitScale); line = ""; units = 0; paintAdjustment = 0;
+            if (units + gapUnits + wordUnits > lineMaximum(lineIndex === 0) + shrinkAllowance) {
+              lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line; line = ""; units = 0; paintAdjustment = 0;
             }
           }
           paintAdjustment += (line ? gapPaintAdjustment : 0) + wordPaintAdjustment;
@@ -1661,7 +1666,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           lastBorder = wordBorder; wordBorder = undefined; firstBorder = undefined;
           line += (line ? gap : "") + word; word = ""; wordUnits = 0; wordPaintAdjustment = 0;
         };
-        for (const char of text) {
+        for (const char of text.slice(start)) {
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
           const style = styles[styleIndex], active = style && style.start <= offset ? style : undefined;
           const rotation = active?.rotation ? rotations.get(active.start) : undefined;
@@ -1684,11 +1689,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           previousPaintSize = paintSize; previousFitSize = fitSize;
           previousSpacing = char === "\n" || char === "\t" ? undefined : active?.characterSpacing;
           if (!rotation && (char !== "\u00a0" && !char.trim() && (!active?.combine && !active?.ruby || char === "\n" || char === "\t"))) {
-            finishWord();
+            yield* finishWord();
             if (char === "\t" && tabStops) {
               const span = measureTab(offset + 1, styleIndex);
               if (whitespace && space) { units += space; line += gap; }
-              units = (nextDocxTab(tabStops, lineIndent(lines.length === 0) + units / unitScale, layout.contentWidth, span.width, span.decimal, block.defaultTabStop) - lineIndent(lines.length === 0)) * unitScale;
+              units = (nextDocxTab(tabStops, lineIndent(lineIndex === 0) + units / unitScale, contentWidth(), span.width, span.decimal, block.defaultTabStop) - lineIndent(lineIndex === 0)) * unitScale;
               tabPositions.set(byteOffsets[offset]!, units / unitScale);
               line += (line ? " " : "") + "\t";
               space = 0; gap = " "; gapPaintAdjustment = 0; paintAdjustment = 0; whitespace = false; offset += char.length; continue;
@@ -1703,22 +1708,22 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             whitespace = true;
             if (char === "\n") {
-              manualBreaks.add(lines.length); lines.push(line); lineWidths.push((units + paintAdjustment) / unitScale); line = ""; units = 0; paintAdjustment = 0;
+              manualBreaks.add(lineIndex); lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line; line = ""; units = 0; paintAdjustment = 0;
               if (tabStops) { space = 0; gap = " "; gapPaintAdjustment = 0; whitespace = false; }
             }
           } else {
             const afterSpace = whitespace;
             if (afterSpace) { space += trackingAdvance * unitScale; gapPaintAdjustment += trackingAdjustment; }
             whitespace = false;
-            let next = rotation ? (offset === active!.start ? rotation.width * unitScale : 0) : bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : active?.image ? Math.ceil((active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0)) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? ((measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + (afterSpace ? 0 : trackingAdvance)) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
+            let next = rotation ? (offset === active!.start ? rotation.width * unitScale : 0) : bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : active?.image ? Math.ceil((active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0)) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth())) : sized ? ((measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + (afterSpace ? 0 : trackingAdvance)) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
             next += markerAdvance * unitScale;
             if (!bodyFit && (block.pagePosition || !active?.verticalAlign)) next = Math.ceil(next);
             if (active?.ruby && next > maximum) throw new Error("Unsupported DOCX ruby: wider than the text column");
             if (math && next > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
             const clearance = measuredBorder ? measuredBorder.width + measuredBorder.space : 0;
             const transition = sameRunBorder(wordBorder, measuredBorder) ? 0 : (wordBorder ? wordBorder.width + wordBorder.space : 0) + clearance;
-            if ((columns || sized) && word && wordUnits + next + (transition + clearance) * unitScale > lineMaximum(lines.length === 0 && !line)) {
-              finishWord(); lines.push(line); lineWidths.push((units + paintAdjustment) / unitScale); line = ""; units = 0; paintAdjustment = 0;
+            if ((columns || sized) && word && wordUnits + next + (transition + clearance) * unitScale > lineMaximum(lineIndex === 0 && !line)) {
+              yield* finishWord(); lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line; line = ""; units = 0; paintAdjustment = 0;
             }
             if (!word) firstBorder = measuredBorder;
             if (!sameRunBorder(wordBorder, measuredBorder)) wordUnits += ((wordBorder ? wordBorder.width + wordBorder.space : 0) + (measuredBorder ? measuredBorder.width + measuredBorder.space : 0)) * unitScale;
@@ -1728,8 +1733,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           offset += char.length;
         }
-        finishWord(); lines.push(line); lineWidths.push((units + paintAdjustment) / unitScale);
-      } else lines = text.split("\n").flatMap(line => block.preformatted ? [line] : columns ? wrapDocxColumnText(line, layout.contentWidth, heading) : wrapTextLines(line, maximum));
+        yield* finishWord(); lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; wrappedComplete = true; yield line;
+        return;
+      } else lines = text.split("\n").flatMap(line => block.preformatted ? [line] : columns ? wrapDocxColumnText(line, contentWidth(), heading) : wrapTextLines(line, maximum));
+        for (const [index, line] of lines.entries()) { wrappedComplete = index === lines.length - 1; yield line; }
+      }
+      const flowingColumns = !!stories?.columns && !measuring;
+      let wrapped = wrapLines();
+      if (!flowingColumns) lines = [...wrapped];
       if (!measuring && (block.keepNext || block.keepLines)) {
         const needed = keeps.get(blockIndex) ?? 0;
         // An impossible chain is relaxed; each paragraph is visited only once.
@@ -1749,7 +1760,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       }
       const color = heading ? rgb(0.1, 0.15, 0.28) : rgb(0, 0, 0);
       let offset = 0, styleIndex = 0, measuredHeight = 0, measuredNeed = 0;
-      for (const [lineIndex, line] of lines.entries()) {
+      for (let lineIndex = 0; ; lineIndex++) {
+        const next = flowingColumns ? wrapped.next() : {value: lines[lineIndex], done: lineIndex === lines.length};
+        if (next.done) break;
+        const line = next.value!;
+        const lastLine = flowingColumns ? wrappedComplete : lineIndex === lines.length - 1;
         const start = text.indexOf(line.split(" ")[0] ?? "", offset);
         // Whitespace normalization does not change the ordering of equation placeholders.
         let end = start;
@@ -1841,7 +1856,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           ascent = Math.max(ascent, docxParagraphAscent(size, heading) + ascentOffset);
           descent = Math.max(descent, Math.round(docxFontHeight(size, heading) * 20) / 20 - docxParagraphAscent(size, heading));
         }
-        if (!natural && lineIndex === lines.length - 1 && line === "" && block.paragraphFont) {
+        if (!natural && lastLine && line === "" && block.paragraphFont) {
           const font = block.paragraphFont;
           natural = docxFontHeight(font.size ?? size, font.bold, font.italic, font.fontFamily);
           ascent = docxParagraphAscent(font.size ?? size, font.bold, font.italic, font.fontFamily) + ascentOffset;
@@ -1863,12 +1878,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const leading = spacingRule?.rule === "auto" ? docxLineAdvance(leadingHeight, spacingRule) - docxLineAdvance(leadingHeight, undefined) : 0;
         // Inter-line leading uses text portions; the next paragraph still uses
         // the final line's combined font box for its upper spacing.
-        const advance = spacingRule?.rule === "auto" && (graphicOnly || lineIndex < lines.length - 1 || blankHeight > 0)
+        const advance = spacingRule?.rule === "auto" && (graphicOnly || !lastLine || blankHeight > 0)
           ? (graphicOnly ? natural : docxLineAdvance(natural, undefined)) + leading
           : docxLineAdvance(natural, spacingRule);
         if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
         const leadingChange = lineIndex === 0 ? 0 : leading - previousLeading;
-        const border = lineIndex === lines.length - 1 ? block.bottomBorder : undefined;
+        const border = lastLine ? block.bottomBorder : undefined;
         const borderHeight = border ? border.space + border.width : 0;
         const baselineOffset = spacingRule?.rule === "atLeast" ? advance - docxLineAdvance(natural, undefined)
           : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
@@ -1884,18 +1899,26 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           continue;
         }
         y -= leadingChange;
+        const previousWidth = contentWidth();
         ensureSpace(lineNeeded);
+        if (flowingColumns && previousWidth !== contentWidth()) {
+          // This line has not been painted; fit it again in the destination column.
+          wrappedComplete = false;
+          wrapped = wrapLines(start, lineIndex);
+          lineIndex--;
+          continue;
+        }
         if (lineIndex === 0 && block.endnoteSeparator)
-          page.drawRect(docxNoteSeparator(left(), layout.contentWidth, y + size + (block.spaceBefore ?? 0), block.endnoteSeparator));
+          page.drawRect(docxNoteSeparator(left(), contentWidth(), y + size + (block.spaceBefore ?? 0), block.endnoteSeparator));
         if (lineIndex === 0 && block.outline) outline.add(block.outline.level, block.outline.title, page.ref, y);
         if (block.paragraphFill) {
           // Fill only this line's paragraph area, before painting any text.
           const x = Math.max(0, left() + (block.indent?.left ?? 0));
           // Auto leading separates lines; it does not extend the final painted line.
-          const fillHeight = lineIndex === lines.length - 1 && spacingRule?.rule === "auto" ? Math.min(advance, docxLineAdvance(natural, undefined)) : advance;
+          const fillHeight = lastLine && spacingRule?.rule === "auto" ? Math.min(advance, docxLineAdvance(natural, undefined)) : advance;
           const top = Math.min(height, y + size), bottom = Math.max(layout.bottom, y + size - fillHeight);
           const fill = block.paragraphFill;
-          page.drawRect({x, y: bottom, width: Math.max(0, Math.min(width, left() + layout.contentWidth - (block.indent?.right ?? 0)) - x), height: Math.max(0, top - bottom),
+          page.drawRect({x, y: bottom, width: Math.max(0, Math.min(width, left() + contentWidth() - (block.indent?.right ?? 0)) - x), height: Math.max(0, top - bottom),
             fill: rgb(Number.parseInt(fill.slice(0, 2), 16) / 255, Number.parseInt(fill.slice(2, 4), 16) / 255, Number.parseInt(fill.slice(4, 6), 16) / 255)});
         }
         // Match retained layout: minimum leading is above the natural line,
@@ -1906,7 +1929,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const contentStart = tags ? page.getContentAst().length : 0;
         const gaps = line.split(" ").length - 1;
         const spacingWidth = lineWidth(lineIndex === 0) - (block.endnoteSeparator === undefined ? justificationWidth : Math.round(justificationWidth * 20) / 20);
-        const wordSpacing = (alignment === "distribute" || alignment === "both" && lineIndex < lines.length - 1 || shrinkLines && spacingWidth < 0) && gaps && !(manualBreaks.has(lineIndex) && block.doNotExpandShiftReturn) && !line.includes("\t")
+        const wordSpacing = (alignment === "distribute" || alignment === "both" && !lastLine || shrinkLines && spacingWidth < 0) && gaps && !(manualBreaks.has(lineIndex) && block.doNotExpandShiftReturn) && !line.includes("\t")
           ? (shrinkLines ? spacingWidth : Math.max(0, spacingWidth)) / gaps : 0;
         const paintMath = (math: DocxMathBox, x: number) => {
           const mathY = y + docxMathRise(math, mathAscent, mathDescent);
@@ -2209,7 +2232,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     const tracking = docxCharacterSpacing(active.characterSpacing, segment.size);
                     let width = (!block.pagePosition && active.verticalAlign ? docxFitWidth(segment.text, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(segment.text, segment.size)) * (active.horizontalScale ?? 100) / 100
                       + Math.max(0, tracking) + (tracking < 0 && previousSpacing === active.characterSpacing ? docxPortionTracking(text[offset - 1] ?? "", segment.text[0]!, tracking) : 0);
-                    if (lineIndex < lines.length - 1 && index === words.length - 1 && end === limit && tracking > 0
+                    if (!lastLine && index === words.length - 1 && end === limit && tracking > 0
                       && (manualBreaks.has(lineIndex) || x + width + docxRunWidth(" ", segment.size, bold, !!italic, active.fontFamily) * (active.horizontalScale ?? 100) / 100 > left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0))) width -= tracking;
                     fillBackground(x, y + portionRise - descent, width, ascent + descent, active);
                   }
@@ -2287,7 +2310,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           // Soft-wrap spaces retain their decoration without emitting text or
           // participating in line measurement and justification.
-          if (lineIndex < lines.length - 1 && !manualBreaks.has(lineIndex)) {
+          if (!lastLine && !manualBreaks.has(lineIndex)) {
             let backgroundX = x;
             while (text[offset] === " ") {
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
@@ -2334,7 +2357,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         tags?.add(page, blockIndex, block.outline?.level ?? (heading ? 1 : 0), contentStart);
         if (border) {
           const borderY = y - descent - border.space - border.width / 2;
-          page.drawLine({x1: left() + (block.indent?.left ?? 0), x2: left() + layout.contentWidth, y1: borderY, y2: borderY, strokeWidth: border.width,
+          page.drawLine({x1: left() + (block.indent?.left ?? 0), x2: left() + contentWidth(), y1: borderY, y2: borderY, strokeWidth: border.width,
             stroke: rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255)});
         }
         previousLeading = spacingRule?.rule === "auto" ? advance - docxLineAdvance(natural, undefined) : 0;
@@ -2358,9 +2381,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       // paragraph baseline convention, including after the table and page breaks.
       const tableTopInset = layout.baselineInset;
       const rowClearance = block.htmlCellPadding === undefined ? 6 : -tableTopInset;
-      const columnWidths = block.htmlAutoWidth ? htmlTableWidths(undefined, block.rows, block.cellStyles ?? [], cellPadding, layout.contentWidth, block.cellParagraphs, block.htmlLayoutBorder, block.htmlCellSpacing) : block.columnWidths;
+      const columnWidths = block.htmlAutoWidth ? htmlTableWidths(undefined, block.rows, block.cellStyles ?? [], cellPadding, contentWidth(), block.cellParagraphs, block.htmlLayoutBorder, block.htmlCellSpacing) : block.columnWidths;
       const colCount = Math.max(1, ...block.rows.map((row, index) => block.cellColSpans?.[index]?.reduce((sum, span) => sum + span, 0) ?? row.length));
-      const tableWidth = columnWidths?.reduce((sum, width) => sum + width, 0) ?? layout.contentWidth;
+      const tableWidth = columnWidths?.reduce((sum, width) => sum + width, 0) ?? contentWidth();
       const colWidth = tableWidth / colCount;
       const cellWidths = block.rows.map((row, index) => {
         let column = 0;
@@ -2467,7 +2490,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           return Math.max(height, contentHeight + (vertical?.top ?? cellPadding) + (vertical?.bottom ?? cellPadding));
         }, (block.minimumRowHeights?.[rIdx] ?? 0) / 20);
       });
-      if (stories?.columnGap !== undefined && (tableWidth > layout.contentWidth + 0.001 ||
+      if (stories?.columnGap !== undefined && (tableWidth > contentWidth() + 0.001 ||
           y - rowHeights.reduce((sum, height) => sum + height, 0) - rowClearance < layout.bottom))
         throw new Error("Unsupported DOCX columns: table does not fit in the current column");
       const rowHeight = (row: number) => rowHeights[row]!;
@@ -2797,7 +2820,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const boxWidth = w + (margins?.left ?? 0) + (margins?.right ?? 0);
       const boxHeight = h + (margins?.top ?? 0) + (margins?.bottom ?? 0);
       if (!block.pagePosition) {
-        if (imageAdvance && imageAdvance + boxWidth > layout.contentWidth) {
+        if (imageAdvance && imageAdvance + boxWidth > contentWidth()) {
           y -= imageLineHeight; imageAdvance = 0; imageLineHeight = 0;
         }
         const previousPage = page;
@@ -2810,11 +2833,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const candidate = blocks[next]!;
             if (candidate.kind !== "image" || candidate.pagePosition) break;
             const candidateWidth = (candidate.width ?? 400) + (candidate.imageMargins?.left ?? 0) + (candidate.imageMargins?.right ?? 0);
-            if (lineWidth + candidateWidth > layout.contentWidth) break;
+            if (lineWidth + candidateWidth > contentWidth()) break;
             lineWidth += candidateWidth;
             continues = candidate.imageContinues;
           }
-          imageLineOffset = block.alignment === "center" || block.alignment === "right" ? (layout.contentWidth - lineWidth) / (block.alignment === "center" ? 2 : 1) : 0;
+          imageLineOffset = block.alignment === "center" || block.alignment === "right" ? (contentWidth() - lineWidth) / (block.alignment === "center" ? 2 : 1) : 0;
         }
       }
       const imageLeft = block.pagePosition?.x ?? left() + imageLineOffset + imageAdvance + (margins?.left ?? 0), imageTop = block.pagePosition ? height - block.pagePosition.y : y - (margins?.top ?? 0);

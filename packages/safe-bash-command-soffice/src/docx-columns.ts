@@ -1,17 +1,26 @@
 import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
 
-/** Only ordinary, equal-width two- or three-column sections are supported. */
+/** Ordinary one-, two- or three-column sections. */
 export function docxColumnGap(num: string | undefined, equal: string | undefined, separator: string | undefined, space: string | undefined, explicit: boolean): number | undefined {
   const count = num === undefined ? 1 : Number(num);
   if (![1, 2, 3].includes(count) || num !== undefined && (!num || [...num].some(c => c < "0" || c > "9")) ||
-      equal !== undefined && !["1", "true", "on"].includes(equal) || explicit ||
+      equal !== undefined && !["0", "false", "off", "1", "true", "on"].includes(equal) ||
+      explicit !== ["0", "false", "off"].includes(equal ?? "") ||
       separator !== undefined && !["0", "false", "off", "1", "true", "on"].includes(separator))
-    throw new Error("Unsupported DOCX columns: expected one, two or three equal-width columns");
+    throw new Error("Unsupported DOCX columns: expected one, two or three valid columns");
   if (count === 1) return undefined;
   const gap = space === undefined ? 36 : Number(space) / 20;
   if (!Number.isFinite(gap) || gap < 0 || space !== undefined && (!space || [...space].some(c => c < "0" || c > "9")))
     throw new Error("Invalid DOCX column gap");
   return gap;
+}
+
+export function docxExplicitColumn(width: string | undefined, space: string | undefined): {width: number; gap: number} {
+  const valid = (value: string) => value.length > 0 && [...value].every(c => c >= "0" && c <= "9");
+  if (width === undefined || !valid(width) || !Number.isSafeInteger(Number(width)) || Number(width) < 360 ||
+      space !== undefined && (!valid(space) || !Number.isSafeInteger(Number(space))))
+    throw new Error("Invalid DOCX explicit column width or gap");
+  return {width: Number(width) / 20, gap: Number(space ?? 0) / 20};
 }
 
 export function validateDocxColumnElement(name: string, value?: string): void {

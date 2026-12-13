@@ -107,7 +107,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let y = layout.top, column = 0, previousAfter = 0, previousLeading = 0, pageNotes: FootnoteLine[] = [];
   let frameY = 0;
   let imageAdvance = 0, imageLineHeight = 0, imageLineAscent = 0, imageParagraphTop = 0, imageLineOffset = 0;
-  const columnLeft = () => left + column * (contentWidth + (stories?.columnGap ?? 0));
+  const columnLeft = (index = column) => left + (stories?.columns
+    ? stories.columns.slice(0, index).reduce((sum, column) => sum + column.width + column.gap, 0)
+    : index * (contentWidth + (stories?.columnGap ?? 0)));
   const storyImages = new Map<string, NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>>();
   const bodyBottom = () => layout.bottom + (pageNotes.length ? footnoteHeight(pageNotes) + 10 : 0);
   const finishColumnNotes = async () => {
@@ -246,7 +248,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const top = layout.top + layout.baselineInset;
       for (let boundary = 1; boundary < (stories.columnCount ?? 1) && bottom < top; boundary++) {
         signal.throwIfAborted();
-        const x = left + boundary * (contentWidth + (stories.columnGap ?? 0)) - (stories.columnGap ?? 0) / 2;
+        const x = columnLeft(boundary) - (stories.columns?.[boundary - 1]?.gap ?? stories.columnGap ?? 0) / 2;
         await pdf.append(`q\n0 g 0 G 0.1 w\n${x} ${bottom} 0.1 ${top - bottom} re B\nQ\n`);
       }
     }
@@ -265,11 +267,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     await sectionPages.set(BigInt(page), BigInt(page + 1 - sectionStart));
     await pdf.finishPage(await text.notesPageSizeAt?.(snapshot, pageBlock) ?? {width, height});
     layout = docxStoryLayout(width, height, stories, ++page, storyPageCount, ++pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat, signal);
+    contentWidth = layout.contentWidth;
     y = layout.top; columnBottom = layout.top; column = 0; previousAfter = 0; previousLeading = 0; pageFootnoteCount = 0;
   };
   const nextColumn = async () => {
     columnBottom = Math.min(columnBottom, y);
-    if (column + 1 < (stories?.columnCount ?? 1)) { await finishColumnNotes(); column++; y = layout.top; previousAfter = 0; previousLeading = 0; }
+    if (column + 1 < (stories?.columnCount ?? 1)) { await finishColumnNotes(); column++; contentWidth = stories?.columns?.[column]?.width ?? layout.contentWidth; y = layout.top; previousAfter = 0; previousLeading = 0; }
     else await finishPage();
   };
   // Reverse measurement accumulates each chain once in caller storage. Oversized
@@ -1115,7 +1118,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const lineIndent = (first: boolean) => inset("left") + (indent?.left ?? 0) + (first ? indent?.firstLine ?? 0 : 0);
     const lineWidth = (first: boolean) => contentWidth - lineIndent(first) - (indent?.right ?? 0) - inset("right");
     if (lineWidth(true) <= 0 || lineWidth(false) <= 0) throw new Error("Unsupported DOCX paragraph indent: no text width");
-    const lineMaximum = (first: boolean) => Math.max(1, Math.floor(maximum * lineWidth(first) / contentWidth));
+    const lineMaximum = (first: boolean) => Math.max(1, Math.floor(columns || sized ? lineWidth(first) * unitScale : maximum * lineWidth(first) / contentWidth));
     const space = columns ? docxColumnTextWidth(" ", heading) : 1, decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     const size = heading ? 18 : 11;
     // The page cursor reserves the body-font inset, regardless of heading size.
@@ -1600,7 +1603,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (!frame && (measuredLines ? Math.round(remaining * 1_000_000) : remaining) < 0) {
         for (const [edge, side] of dashedSides) await paintParagraphBorder(edge, side.x, side.top, side.x, side.bottom);
         dashedSides.clear();
+        const previousWidth = contentWidth;
         await nextColumn();
+        if (contentWidth !== previousWidth) {
+          currentLine = await measureLine(first, firstLine);
+          continue;
+        }
       }
       if (frame && firstLine) y -= size;
       const boxTop = y + baselineInset, boxBottom = boxTop - topInset - advance - bottomInset;

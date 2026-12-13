@@ -2,7 +2,8 @@ import { CancellationError, InvalidValueError, ResourceLimitError } from "./arch
 import { yieldEventLoop } from "@poe-code/office-package";
 
 import type { DocumentXml, XmlAttribute, XmlContent, XmlElement } from "./package-xml.js";
-import type { CompatibilityBranch, CompatibilityContent } from "./compatibility.js";
+import type { LocationPartIndex } from "./location-part-index.js";
+import type { MarkupCompatibility, CompatibilityBranch, CompatibilityContent } from "./compatibility.js";
 
 /** Internal reservation identity check; exposes no mutable ledger. */
 export const budgetSharesReservations = Symbol("budget-shares-reservations");
@@ -34,6 +35,8 @@ interface InvocationXmlCache {
   staged?: WeakSet<Uint8Array>;
   immutableRoots?: WeakSet<XmlElement>;
   compatibility?: WeakMap<XmlElement, Map<string, CachedCompatibility>>;
+  dialects?: WeakMap<XmlElement, Map<string, { readonly view: MarkupCompatibility; readonly work: number; readonly retainedBytes: number }>>;
+  locationParts?: WeakMap<XmlElement, Map<string, LocationPartIndex>>;
 }
 
 export const documentLimitDefaults = Object.freeze({

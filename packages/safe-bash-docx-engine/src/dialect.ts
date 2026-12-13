@@ -1,10 +1,10 @@
 import { parseMediaType } from "./media-type.js";
 import { commentExtensionParts } from "./comment-extension-parts.js";
 import { InvalidPackageError, isXmlContentType, UnsupportedProfileError, type XmlElement } from "./package-xml.js";
-import { MarkupCompatibility, compatibilityProfileForPart, documentCompatibilityProfile, type CompatibilityContent, type CompatibilityProfile } from "./compatibility.js";
+import { MarkupCompatibility, compatibilitySettings, compatibilityProfileForPart, documentCompatibilityProfile, type CompatibilityContent, type CompatibilityProfile } from "./compatibility.js";
 import type { DocumentPackage, PackageRelationship } from "./package.js";
 import { parseDocumentXml } from "./package-xml.js";
-import { DocumentBudget } from "./budget.js";
+import { DocumentBudget, documentXmlCache } from "./budget.js";
 
 export type DocumentDialect = "strict" | "transitional";
 
@@ -50,7 +50,22 @@ export function validateXmlDialect(
   profile: CompatibilityProfile = documentCompatibilityProfile,
   budget = new DocumentBudget()
 ): MarkupCompatibility {
-  const view = new MarkupCompatibility(root, profile, budget);
+  const settings = compatibilitySettings(profile);
+  const xmlCache = budget[documentXmlCache];
+  const cache = xmlCache.immutableRoots?.has(root) ? xmlCache.dialects ??= new WeakMap() : undefined;
+  const key = cache ? dialect + ":" + JSON.stringify(settings) : undefined;
+  const cached = key === undefined ? undefined : cache!.get(root)?.get(key);
+  if (cached) {
+    budget.charge("work", cached.work);
+    budget.charge("retainedBytes", cached.retainedBytes);
+    return cached.view;
+  }
+  const before = budget.usage;
+  if (key !== undefined) {
+    budget.charge("work", key.length);
+    budget.charge("retainedBytes", key.length * 2 + 128);
+  }
+  const view = new MarkupCompatibility(root, settings, budget);
   budget.charge("work", view.branches.length);
   if (view.branches.some(branch => branch.selected === undefined))
     throw new UnsupportedProfileError("Active alternate content has no eligible choice or fallback.");
@@ -81,6 +96,12 @@ export function validateXmlDialect(
         throw new InvalidPackageError("Active XML uses a namespace from the opposite document dialect.");
     }
     for (const child of node.content) stack.push(child);
+  }
+  if (key !== undefined) {
+    const usage = budget.usage;
+    const profiles = cache!.get(root) ?? new Map();
+    profiles.set(key, { view: Object.freeze(view), work: usage.work - before.work, retainedBytes: usage.retainedBytes - before.retainedBytes });
+    cache!.set(root, profiles);
   }
   return view;
 }

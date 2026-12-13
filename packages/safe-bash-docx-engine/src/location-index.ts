@@ -1,13 +1,13 @@
 import { revisionInfo } from "./revision-markup.js";
 import { DocumentBudget } from "./budget.js";
-import { MarkupCompatibility, compatibilityProfileForPart, documentCompatibilityProfile, type CompatibilityContent } from "./compatibility.js";
 import { documentDialects, type DocumentDialect } from "./dialect.js";
 import { InvalidValueError, type ArchiveLimits, type DocumentArchive } from "./archive.js";
 import { DocumentPackage } from "./package.js";
 import { InvalidPackageError, isXmlContentType, parseDocumentXml, type XmlElement } from "./package-xml.js";
-import { createPhysicalLocationPath, SelectionError, type LocationKind, type LocationPositions, type LocationPayload } from "./location-token.js";
+import { SelectionError, type LocationKind, type LocationPositions, type LocationPayload } from "./location-token.js";
 import { tableRows } from "./table-rows.js";
-import { collectShapeCarriers, type ShapeCarrier } from "./shape-carriers.js";
+import type { ShapeCarrier } from "./shape-carriers.js";
+import { indexLocationPart, materializedPath, type PhysicalPath } from "./location-part-index.js";
 import { tableGridCount } from "./table-grid-count.js";
 
 export type DocumentScope = "body" | "headers" | "footers" | "footnotes" | "endnotes" | "comments" | "text-boxes" | "all-stories";
@@ -55,25 +55,6 @@ function cellLabel(row: number, column: number): string {
   return label + row;
 }
 
-interface PhysicalPath {
-  readonly parent?: PhysicalPath;
-  readonly index: number;
-  readonly length: number;
-  order: number;
-  end?: number;
-  value?: readonly number[];
-}
-
-function materializedPath(path: PhysicalPath): readonly number[] {
-  if (path.value) return path.value;
-  let current = path;
-  return path.value = createPhysicalLocationPath(path.length, () => {
-    const value = current.index;
-    current = current.parent!;
-    return value;
-  });
-}
-
 export class LocationIndex {
   readonly entries: LocationEntry[] = [];
   readonly references: StoryReference[] = [];
@@ -111,7 +92,6 @@ export class LocationIndex {
     const { w, r, a } = documentDialects[dialect];
     this.#w = w;
     const roots = this.#roots;
-    let physicalOrder = 0;
     const branches = new Map<XmlElement, XmlElement | undefined>();
     const bodyRoots = new Set<XmlElement>();
     const bodyWords = new Map<XmlElement, string>();
@@ -123,115 +103,19 @@ export class LocationIndex {
         root = parsedRoots.get(part.partname) ?? parseDocumentXml(part.bytes, {}, budget).root;
         roots.set(part.partname, root);
         budget.charge("retainedBytes", 64);
-        const raw: { node: XmlElement; path: PhysicalPath }[] = [{ node: root, path: { index: 0, length: 0, order: 0 } }];
-        let previous: PhysicalPath | undefined;
-        while (raw.length) {
-          const { node, path } = raw.pop()!;
-          // Preorder closes the previous leaf and completed ancestors before
-          // the next sibling. Existing parent paths replace closing frames.
-          while (previous && previous.length >= path.length) {
-            budget.charge("work", 1);
-            previous.end = physicalOrder;
-            previous = previous.parent;
-          }
-          budget.charge("work", 1);
-          path.order = physicalOrder++;
-          this.#paths.set(node, path);
-          budget.charge("retainedBytes", 16);
-          previous = path;
-          for (let i = node.children.length - 1; i >= 0; i--) {
-            budget.charge("work", 1);
-            // Physical paths share their parent; arrays are reserved only for
-            // actual public locations by #add, not for every carrier edge.
-            budget.charge("retainedBytes", 96);
-            raw.push({ node: node.children[i]!, path: { parent: path, index: i, length: path.length + 1, order: 0 } });
-          }
-        }
-        while (previous) {
-          budget.charge("work", 1);
-          previous.end = physicalOrder;
-          previous = previous.parent;
-        }
-        const effective = (content: readonly CompatibilityContent[]): void => {
-          const pending = [{ content, index: 0, owner: undefined as XmlElement | undefined, nodes: [] as XmlElement[] }];
-          while (pending.length) {
-            const frame = pending.at(-1)!;
-            if (frame.index >= frame.content.length) {
-              pending.pop();
-              if (frame.owner) {
-                this.children.set(frame.owner, frame.nodes);
-                pending.at(-1)?.nodes.push(frame.owner);
-              }
-              continue;
-            }
-            const child = frame.content[frame.index++]!;
-            budget.charge("work", 1);
-            if (!("source" in child) || child.disposition !== "understood") continue;
-            pending.push({ content: child.content, index: 0, owner: child.source, nodes: [] });
-          }
-        };
-        const compatibility = new MarkupCompatibility(root, compatibilityProfileForPart(part.partname), budget);
-        for (const branch of compatibility.branches) branches.set(branch.alternateContent, branch.selected);
-        effective(compatibility.content);
-        const census = collectShapeCarriers(root, dialect, budget, branches);
-        for (const body of census.bodyRoots) { budget.charge("retainedBytes", 32); bodyRoots.add(body); }
-        for (const carrier of census.carriers) {
-          budget.charge("retainedBytes", 96 + carrier.bodies.length * 32);
-          budget.charge("work", 1 + carrier.bodies.length);
-          this.shapeCarriers.set(carrier.node, carrier);
-          this.shapeBodies.set(carrier.node, carrier.bodies.map(body => body.node));
-          for (const body of carrier.bodies) bodyWords.set(body.node, body.wordNamespace);
-        }
-        const nativeCarriers = new Map<XmlElement, XmlElement[]>();
-        // Native image carriers remain inert read locations; namespace recognition
-        // here never changes compatibility branch selection or text understanding.
-        const carriers: { node: XmlElement; owner: XmlElement | undefined }[] = [{ node: root, owner: undefined }];
-        while (carriers.length) {
-          const { node, owner } = carriers.pop()!;
-          budget.charge("work", 1);
-          if (node.namespace === "http://schemas.openxmlformats.org/markup-compatibility/2006" && node.localName === "AlternateContent") {
-            const selected = branches.get(node);
-            if (selected) { budget.charge("retainedBytes", 32); carriers.push({ node: selected, owner }); }
-            continue;
-          }
-          if (node.namespace === "urn:schemas-microsoft-com:vml" && node.localName === "imagedata" && owner) {
-            const pending = nativeCarriers.get(owner) ?? [];
-            if (!nativeCarriers.has(owner)) nativeCarriers.set(owner, pending);
-            budget.charge("retainedBytes", 16);
-            pending.push(node);
-            this.children.set(node, []);
-            continue;
-          }
-          if (this.shapeCarriers.has(node) && !this.children.has(node)) {
-            this.children.set(node, []);
-            if (owner) this.children.set(owner, [...this.children.get(owner) ?? [], node]);
-          }
-          if (bodyWords.has(node) && !this.children.has(node) && owner) {
-            effective(new MarkupCompatibility(node, documentCompatibilityProfile, budget).content);
-            this.children.set(owner, [...this.children.get(owner) ?? [], node]);
-          }
-          if (!bodyRoots.has(node) && node.namespace === w && node.localName === "txbxContent" && !this.children.has(node) && owner) {
-            effective(new MarkupCompatibility(node, documentCompatibilityProfile, budget).content);
-            this.children.set(owner, [...this.children.get(owner) ?? [], node]);
-          }
-          const next = this.children.has(node) ? node : owner;
-          for (let i = node.children.length - 1; i >= 0; i--) {
-            budget.charge("retainedBytes", 32);
-            carriers.push({ node: node.children[i]!, owner: next });
-          }
-        }
-        for (const [owner, pending] of nativeCarriers) {
-          const initial = this.children.get(owner) ?? [];
-          budget.charge("work", initial.length + pending.length);
-          budget.charge("retainedBytes", (initial.length + pending.length) * 32);
-          const merged = [...new Set([...initial, ...pending])];
-          merged.sort((a, b) => {
-            const left = this.#paths.get(a)!, right = this.#paths.get(b)!;
-            budget.charge("work", Math.min(left.length, right.length) + 1);
-            return left.order - right.order;
-          });
-          this.children.set(owner, merged);
-        }
+        const local = indexLocationPart(root, part.partname, dialect, budget);
+        const entries = local.paths.size + local.children.size + local.branches.size + local.shapeCarriers.size
+          + local.shapeBodies.size + local.bodyRoots.size + local.bodyWords.size;
+        budget.charge("work", entries);
+        budget.charge("retainedBytes", entries * 32);
+        // Relationships and story ordinals are rebuilt below from the current package.
+        for (const [node, path] of local.paths) this.#paths.set(node, path);
+        for (const [node, nodes] of local.children) this.children.set(node, nodes);
+        for (const [node, branch] of local.branches) branches.set(node, branch);
+        for (const [node, carrier] of local.shapeCarriers) this.shapeCarriers.set(node, carrier);
+        for (const [node, nodes] of local.shapeBodies) this.shapeBodies.set(node, nodes);
+        for (const node of local.bodyRoots) bodyRoots.add(node);
+        for (const [node, word] of local.bodyWords) bodyWords.set(node, word);
       }
       this.#add({ kind: "part", part: part.partname, story: part.partname, path: { index: 0, length: 0, order: 0 }, positions: {}, ...(root ? { node: root } : {}) });
     }

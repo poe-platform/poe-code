@@ -951,6 +951,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const measureSpacing = bodyFit ? docxFitSpacing : docxCharacterSpacing;
     const alignment = await text.alignment?.(snapshot, block), unitScale = bodyFit || alignment ? 1_000_000 : 1000;
     const tabStops = await text.tabStops?.(snapshot, block, contentWidth) ?? [];
+    const tabLayout = !!tabStops.length || text.defaultTabStop !== undefined;
     let hasInlineImages = false, hasEscapement = false, hasRunBorders = false;
     let sized = !!frame || !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
     if (text.styles) for await (const style of text.styles(snapshot, block)) {
@@ -958,6 +959,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       hasInlineImages ||= !!style.image;
       hasEscapement ||= style.escapementSize !== undefined;
       if (style.border || style.emphasis || style.horizontalScale || style.characterSpacing || style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) sized = true;
+    }
+    if (!sized && text.defaultTabStop !== undefined) for await (const bytes of text.streamBlock(snapshot, block)) {
+      signal.throwIfAborted();
+      if (bytes.includes(9)) { sized = true; break; }
     }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
@@ -1024,7 +1029,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         return Math.max(lineIndent(false), position);
       return nextDocxTab(tabStops, position, contentWidth,
         Number(await words.get(BigInt(word * 9 + 3))) / unitScale,
-        Number(await words.get(BigInt(word * 9 + 4))) / unitScale);
+        Number(await words.get(BigInt(word * 9 + 4))) / unitScale, text.defaultTabStop);
     };
     let wordBorder: DocxRunBorder | undefined, firstBorder: DocxRunBorder | undefined, gapBorder = 0n;
     const finishWord = async () => {
@@ -1101,13 +1106,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         previousStyle = active;
         previousPaintSize = paintSize; previousFitSize = fitSize;
         previousCharacter = character === "\n" || character === "\t" ? "" : display;
-        if (character !== "\u00a0" && !character.trim() && !active?.preserveSpace) {
+        if (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && !active?.preserveSpace) {
           await finishWord();
-          if (character === "\t" && tabStops.length) {
+          if (character === "\t" && tabLayout) {
+            if (whitespace && gapUnits && position > gapPosition) {
+              start = gapPosition; wordBytes = position - gapPosition; wordUnits = gapUnits;
+              gapUnits = 0; wordPaintAdjustment = gapPaintAdjustment;
+              await finishWord();
+            }
             await finishTab(); tab = count;
             for (const [field, value] of [position, 1, 0, size * 1000, size * 250, 0, position, 1].entries())
               await words.set(BigInt(count * 9 + field), BigInt(value));
-            count++; gapUnits = 0; gapPaintAdjustment = 0; whitespace = true; position += bytes; continue;
+            count++; gapUnits = 0; gapPaintAdjustment = 0; whitespace = false; position += bytes; gapPosition = position; continue;
           }
           if (!whitespace) { gapPosition = position; gapUnits = 0; gapPaintAdjustment = 0; gapBorder = packRunBorder(measuredBorder); }
           else if (gapBorder !== packRunBorder(measuredBorder)) gapBorder = 0n;
@@ -1127,6 +1137,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await words.set(BigInt(count * 9 + 2), 0n);
             await words.set(BigInt(count * 9 + 8), BigInt(Math.round(runHeight * 1_000_000)));
             await words.set(BigInt(count * 9 + 7), 0n); count++;
+            if (tabLayout) { gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position + bytes; whitespace = false; }
           }
         }
         else {

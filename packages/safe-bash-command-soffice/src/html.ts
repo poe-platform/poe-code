@@ -33,6 +33,7 @@ export interface DocBlock {
   pageNumberFormat?: string;
   indent?: DocxIndent | undefined;
   tabStops?: DocxTabStop[] | undefined;
+  defaultTabStop?: number;
   paragraphFill?: string | undefined;
   spaceBefore?: number;
   spaceAfter?: number;

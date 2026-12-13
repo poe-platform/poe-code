@@ -1372,6 +1372,16 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const theme = documentBlocks && fontTheme ? await open(fontTheme) : undefined;
     try {
       settings = settingsPart ? await open(settingsPart) : undefined;
+      if (documentBlocks) {
+        documentBlocks.defaultTabStop = 36;
+        if (settings) for await (const stop of settings.elements(0, settings.count, ["defaultTabStop"], true)) {
+          const val = await settings.attribute(stop, "val");
+          let value = "";
+          if (val && val.length <= 16) for await (const bytes of settings.xml.value(val, true)) value += new TextDecoder().decode(bytes);
+          const twips = Number(value);
+          if (Number.isSafeInteger(twips) && twips > 0) documentBlocks.defaultTabStop = twips / 20;
+        }
+      }
       if (settings && documentBlocks) for await (const compat of settings.elements(0, settings.count, ["compat"], true))
         for await (const option of settings.elements(compat.open + 1, compat.end, ["doNotExpandShiftReturn"], true)) {
           const val = await settings.attribute(option, "val");

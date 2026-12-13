@@ -217,6 +217,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
   const paragraphProperties = docxParagraphProperties(styleRoot, root);
   const settings = entries.get("word/settings.xml");
   const settingsRoot = settings ? parseXml(new TextDecoder().decode(settings)) : undefined;
+  const defaultTab = settingsRoot && [...pptxElements(settingsRoot, "defaultTabStop")][0];
+  const defaultTabTwips = Number(defaultTab?.attributes.find(attribute => attribute.localName === "val")?.value);
+  const defaultTabStop = Number.isSafeInteger(defaultTabTwips) && defaultTabTwips > 0 ? defaultTabTwips / 20 : 36;
   const shiftReturn = settingsRoot && [...pptxElements(settingsRoot, "compat")].flatMap(compat => compat.children).find(child => child.localName === "doNotExpandShiftReturn");
   const doNotExpandShiftReturn = !!shiftReturn && [undefined, "1", "true", "on"].includes(shiftReturn.attributes.find(attribute => attribute.localName === "val")?.value);
   const compatibility = settingsRoot && [...pptxElements(settingsRoot, "compatSetting")].find(element =>
@@ -645,7 +648,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         if (value) {
           // Resolve the legacy DOCX heading face before sharing the run renderer.
           if (kind === "heading") for (const style of styles) style.bold = true;
-          blocks.push({... (pdf && (styles.length || tabStops.length) ? {kind, text, styles} : {kind, text: value}), alignment, direction: properties?.direction, doNotExpandShiftReturn, indent, tabStops, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
+          blocks.push({... (pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles} : {kind, text: value}), alignment, direction: properties?.direction, doNotExpandShiftReturn, indent, tabStops, defaultTabStop, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
         text = ""; styles = []; pendingFootnotes = [];
@@ -1342,7 +1345,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const measureFit = bodyFit ? docxFitWidth : docxRunWidth;
       const measureSpacing = bodyFit ? docxFitSpacing : docxCharacterSpacing;
       const alignment = block.alignment, unitScale = bodyFit || alignment ? 1_000_000 : 1000;
-      const tabStops = block.tabStops?.length ? block.tabStops : undefined;
+      const tabStops = block.tabStops?.length || block.defaultTabStop !== undefined && text.includes("\t") ? block.tabStops ?? [] : undefined;
       const columns = stories?.columnGap !== undefined, sized = !!bidi || !!tabStops || !!stories || alignment !== undefined || styles.some(style => style.border || style.emphasis || style.horizontalScale || style.characterSpacing || style.preserveSpace || style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined);
       const maximum = columns || sized ? Math.floor(layout.contentWidth * unitScale) : Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504));
       // Scan only the following tab-delimited span; do not buffer it or cross a hard break.
@@ -1422,21 +1425,25 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             finishWord();
             if (char === "\t" && tabStops) {
               const span = measureTab(offset + 1, styleIndex);
-              units = (nextDocxTab(tabStops, lineIndent(lines.length === 0) + units / unitScale, layout.contentWidth, span.width, span.decimal) - lineIndent(lines.length === 0)) * unitScale;
+              if (whitespace && space) { units += space; line += gap; }
+              units = (nextDocxTab(tabStops, lineIndent(lines.length === 0) + units / unitScale, layout.contentWidth, span.width, span.decimal, block.defaultTabStop) - lineIndent(lines.length === 0)) * unitScale;
               tabPositions.set(byteOffsets[offset]!, units / unitScale);
               line += (line ? " " : "") + "\t";
-              space = 0; gapPaintAdjustment = 0; paintAdjustment = 0; whitespace = true; offset += char.length; continue;
+              space = 0; gap = " "; gapPaintAdjustment = 0; paintAdjustment = 0; whitespace = false; offset += char.length; continue;
             }
-            if (!whitespace) { gapPaintAdjustment = 0; space = 0; gap = ""; gapBorder = measuredBorder; }
+            if (!whitespace) { gapPaintAdjustment = 0; space = 0; gap = tabStops && line.endsWith("\t") ? " " : ""; gapBorder = measuredBorder; }
             else if (!sameRunBorder(gapBorder, measuredBorder)) gapBorder = undefined;
-            if (!whitespace || active?.preserveSpace) {
+            if (!whitespace || active?.preserveSpace || tabStops && block.defaultTabStop !== undefined) {
               const advance = bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : sized ? (measureScript(" ", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + trackingAdvance + (active?.spaceExpansion ?? 0)) * unitScale : columns ? docxColumnTextWidth(" ", heading) : 1;
               space += bodyFit || !block.pagePosition && active?.verticalAlign ? advance : Math.ceil(advance);
               gapPaintAdjustment += glyphAdjustment + trackingAdjustment;
               gap += " ";
             }
             whitespace = true;
-            if (char === "\n") { manualBreaks.add(lines.length); lines.push(line); lineWidths.push((units + paintAdjustment) / unitScale); line = ""; units = 0; paintAdjustment = 0; }
+            if (char === "\n") {
+              manualBreaks.add(lines.length); lines.push(line); lineWidths.push((units + paintAdjustment) / unitScale); line = ""; units = 0; paintAdjustment = 0;
+              if (tabStops) { space = 0; gap = " "; gapPaintAdjustment = 0; whitespace = false; }
+            }
           } else {
             const afterSpace = whitespace;
             if (afterSpace) { space += trackingAdvance * unitScale; gapPaintAdjustment += trackingAdjustment; }

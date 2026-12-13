@@ -44,6 +44,7 @@ export interface RetainedTextBlocks {
   sectionStories?(index: number): Promise<DocxStories<{position: number; size: number}> | undefined>;
   pageBorders?: DocxPageBorders;
   readonly doNotExpandShiftReturn?: boolean;
+  readonly defaultTabStop?: number;
   readonly addParagraphSpacing?: boolean;
   readonly pageBackground?: string | undefined;
   pageBackgroundAt?(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined>;

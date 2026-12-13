@@ -1,10 +1,11 @@
 //! Add a searchable text layer while retaining original PDF pages and resources.
 use crate::{Limits, Options, Recognition, recognize, remaining_time, validate_options};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
+use safe_bash_rust::commands::archive::cmd_pdftoppm;
 use safe_bash_rust::vfs::fuse_runtime::{
     FuseReadOptions, read_fuse_file, remove_fuse_path, run_fuse_future, write_fuse_file,
 };
-use safe_bash_rust::{ExecOptions, MemoryVfs, MemoryVfsLimits, Shell, ShellLimits, ShellOptions};
+use safe_bash_rust::{ExecutionBudget, MemoryVfs, MemoryVfsLimits, ShellLimits};
 use std::{collections::BTreeMap, fmt::Write, sync::Arc, time::Instant};
 
 pub struct PdfOptions {
@@ -89,13 +90,12 @@ pub fn recognize_pdf(
         bytes,
         &Default::default(),
     ))?;
-    let mut shell = Shell::new(fs.clone(), ShellOptions::default());
-    shell.set_limits(ShellLimits {
+    let limits = ShellLimits {
         max_input_bytes: internal_bytes,
         max_output_bytes: internal_bytes,
         max_memory_bytes: options.limits.max_pixels.saturating_mul(16),
         ..Default::default()
-    });
+    };
     let mut results = Vec::new();
     let mut layout_bytes = 0_usize;
     let mut text = String::new();
@@ -124,17 +124,33 @@ pub fn recognize_pdf(
         if pixel_width * pixel_height > options.limits.max_pixels as f64 {
             return Err("PDF page pixel limit exceeded".into());
         }
-        // Only generated numeric arguments enter this fixed command. All files live in MemoryVfs.
-        let rendered = shell.exec_with_options(
-            &format!(
-                "pdftoppm -f {number} -l {number} -singlefile -r {} -png /input.pdf /page",
-                dpi
-            ),
-            ExecOptions {
-                timeout_ms: Some(u64::from(remaining_time(options, started)?)),
-                ..Default::default()
-            },
-        )?;
+        let budget = ExecutionBudget::new(
+            limits.clone(),
+            Some(u64::from(remaining_time(options, started)?)),
+        );
+        budget.tick_command()?;
+        let rendered = cmd_pdftoppm(
+            "pdftoppm",
+            &[
+                "-f".into(),
+                number.to_string(),
+                "-l".into(),
+                number.to_string(),
+                "-singlefile".into(),
+                "-r".into(),
+                dpi.to_string(),
+                "-png".into(),
+                "/input.pdf".into(),
+                "/page".into(),
+            ],
+            "",
+            "/",
+            fs.as_ref(),
+            &budget,
+        );
+        budget.check_exceeded()?;
+        budget.record_stdout(rendered.stdout.len())?;
+        budget.record_stderr(rendered.stderr.len())?;
         if rendered.exit_code != 0 {
             return Err(format!(
                 "PDF page {number} rendering failed: {}",

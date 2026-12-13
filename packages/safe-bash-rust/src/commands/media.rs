@@ -11711,7 +11711,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
     }
 }
 
-fn cmd_pdftoppm(
+pub fn cmd_pdftoppm(
     cmd: &str,
     args: &[String],
     stdin: &str,

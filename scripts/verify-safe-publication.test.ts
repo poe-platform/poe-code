@@ -420,6 +420,73 @@ describe("public safe-package verification", () => {
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
+  it.each([
+    ["safe-bash", "dependencies", "file:../safe-fs"],
+    ["safe-js", "dependencies", "file:/build/safe-fs.tgz"],
+    ["safe-bash", "optionalDependencies", "link:../safe-fs"],
+    ["safe-js", "peerDependencies", "workspace:^"],
+    ["safe-bash", "dependencies", "../safe-fs"],
+    ["safe-js", "optionalDependencies", "./safe-fs.tgz"],
+    ["safe-bash", "peerDependencies", "/build/safe-fs"],
+    ["safe-js", "dependencies", "~/build/safe-fs"],
+    ["safe-bash", "dependencies", "C:\\build\\safe-fs"],
+    ["safe-js", "dependencies", "..\\safe-fs"],
+    ["safe-bash", "dependencies", " file:../safe-fs "],
+    ["safe-js", "dependencies", "."],
+    ["safe-bash", "dependencies", ".."]
+  ])("rejects published %s %s requiring checkout path %s even when imports succeed", async (selectedPackage, field, specifier) => {
+    const context = fixture(false, selectedPackage);
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await install(command, args, options);
+      if (command !== "npm") return;
+      const filename = join(options.cwd, "node_modules/@poe-platform", selectedPackage, "package.json");
+      const manifest = JSON.parse(await context.files.readFile(filename, "utf8") as string);
+      // A valid peer must not hide a local dependency with the same name.
+      manifest.peerDependencies = { "filesystem-helper": "^1.0.0" };
+      manifest[field] = { "filesystem-helper": specifier };
+      await context.files.writeFile(filename, JSON.stringify(manifest));
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Local runtime dependency");
+    expect(context.run).toHaveBeenCalledTimes(1);
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it("rejects a bundled helper's local runtime dependency absent from the lockfile", async () => {
+    const context = fixture();
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await install(command, args, options);
+      if (command !== "npm") return;
+      const directory = join(options.cwd, "node_modules/@poe-platform/safe-bash/dist/node_modules/helper");
+      await context.files.mkdir(directory, { recursive: true });
+      await context.files.writeFile(join(directory, "package.json"), JSON.stringify({
+        name: "helper", dependencies: { "filesystem-helper": "file:../../build" }
+      }));
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Local runtime dependency");
+    expect(context.run).toHaveBeenCalledTimes(1);
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
+  it("accepts public runtime requirements and unused local development dependencies", async () => {
+    const context = fixture();
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      await install(command, args, options);
+      if (command !== "npm") return;
+      const filename = join(options.cwd, "node_modules", names[1], "package.json");
+      await context.files.writeFile(filename, JSON.stringify({ name: names[1], version,
+        dependencies: { one: "1.2.3", two: "^1.2.3", three: "npm:public-helper@1.2.3" },
+        optionalDependencies: { four: "https://registry.npmjs.org/public-helper/-/public-helper-1.2.3.tgz" },
+        peerDependencies: { five: ">=1.0.0 <2.0.0" },
+        devDependencies: { fixture: "file:./test-fixture" }
+      }));
+    });
+    await context.verify({ maxAttempts: 1 });
+    expect(context.run).toHaveBeenCalledTimes(2);
+  });
+
   it.each(["safe-bash-command-example", "safe-bash-engine-pdf", "safe-bash-contracts"])("rejects an installed bare private requirement %s", async name => {
     const context = fixture();
     const install = context.run.getMockImplementation()!;

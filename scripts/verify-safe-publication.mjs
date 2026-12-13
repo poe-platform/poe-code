@@ -160,6 +160,16 @@ async function verifyInstalled(files, consumer, identities) {
   for (const entry of await files.readdir(modules, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile() || entry.name !== "package.json") continue;
     const manifest = await readInstalledJson(files, path.join(entry.parentPath, entry.name));
+    for (const field of ["dependencies", "optionalDependencies", "peerDependencies"]) {
+      for (const [name, specifier] of Object.entries(manifest[field] ?? {})) {
+        const value = specifier.trim();
+        if (value === "." || value === ".." ||
+            ["file:", "link:", "workspace:", "./", "../", "~/", ".\\", "..\\", "~\\"].some(prefix => value.startsWith(prefix)) ||
+            path.posix.isAbsolute(value) || path.win32.isAbsolute(value)) {
+          throw new Error(`Local runtime dependency: ${entry.parentPath} ${field}.${name} = ${specifier}`);
+        }
+      }
+    }
     if (manifest.name !== "@poe-platform/safe-fs" && manifest.name !== "@poe-code/safe-fs") continue;
     if (await files.realpath(entry.parentPath) !== canonical) {
       throw new Error(`Duplicate SafeFS runtime: ${entry.parentPath}`);

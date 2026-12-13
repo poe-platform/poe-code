@@ -38,7 +38,7 @@ export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], sp
 
 /** Reject structures whose visible content we cannot lay out. */
 export function validateNoteElement(name: string, kind: "footnote" | "endnote", value?: string): void {
-  if ([kind, "p", "r", "t", "tab", "tabs", `${kind}Ref`, "pPr", "ind", "spacing", "rPr", "pStyle", "rStyle", "rFonts", "lang", "sz", "caps", "smallCaps", "w", "position", "b", "i", "color", "strike", "dstrike", "highlight", "shd", "outline", "shadow", "emboss", "imprint", "em"].includes(name)) return;
+  if ([kind, "p", "r", "t", "tab", "tabs", `${kind}Ref`, "pPr", "ind", "spacing", "rPr", "pStyle", "rStyle", "rFonts", "lang", "noProof", "sz", "caps", "smallCaps", "w", "position", "b", "i", "color", "strike", "dstrike", "highlight", "shd", "outline", "shadow", "emboss", "imprint", "em"].includes(name)) return;
   if (name === "bdr" && ["single", "none", "nil"].includes(value ?? "")) return;
   if (name === "vertAlign" && ["superscript", "subscript", "baseline"].includes(value ?? "")) return;
   if (name === "jc" && ["left", "center", "right", "both"].includes(value ?? "")) return;

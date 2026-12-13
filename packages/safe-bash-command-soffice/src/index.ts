@@ -564,7 +564,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           return text.trim();
         });
       });
-      const cellVerticals = tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
+      const cellVerticals = tableRows.map((row, rowIndex) => row.children.filter(child => child.localName === "tc").map((cell, cellIndex) => {
         const vertical: DocxCellVertical = {top: resolvedTable?.top ?? 0, bottom: resolvedTable?.bottom ?? 0, left: resolvedTable?.left ?? 5.4, right: resolvedTable?.right ?? 5.4};
         const alignment = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "vAlign");
         const value = alignment && attribute(alignment, "val");
@@ -575,6 +575,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           if (side === "top" || side === "bottom" || side === "left" || side === "right")
             vertical[side] = docxCellMargin(attribute(edge, "w"), vertical[side]!);
         }
+        if (pdf && !cellDirections?.[rowIndex]?.[cellIndex]) vertical.top += resolvedTable?.borders[rowIndex === 0 ? "top" : "insideH"]?.width ?? 0;
         return vertical;
       }));
       const cellFills = pdf ? tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {

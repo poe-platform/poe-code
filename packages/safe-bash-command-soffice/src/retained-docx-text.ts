@@ -1654,6 +1654,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           tableVertical.top = view.getFloat64(0); tableVertical.bottom = view.getFloat64(8);
           tableVertical.left = view.getFloat64(16); tableVertical.right = view.getFloat64(24);
         }
+        let topBorder = borders.top?.width ?? 0;
         for await (const row of xml.elements(block.open + 1, block.end, ["tr"])) {
           let cells = 0;
           for await (const cell of xml.elements(row.open + 1, row.end, ["tc"])) {
@@ -1726,6 +1727,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 return span;
               };
+              if (!direction) vertical.top += topBorder;
               const layout = direction ? undefined : await retainDocxCell(xml, cell, storage, signal, vertical, paragraphProperties?.alignments, retainParagraph);
               if (!layout) for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"], true)) await retainParagraph(paragraph);
               await documentBlocks.setCellParagraphs(await paragraphs.finish());
@@ -1774,6 +1776,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             await documentBlocks.endRow(undefined, repeatHeader, exactHeight, minimumHeight);
           }
+          topBorder = borders.insideH?.width ?? 0;
           if (markup && cells) await table.add(await literal(html ? "</tr>\n" : "</w:tr>"));
         }
         if (documentBlocks) {

@@ -35,7 +35,7 @@ for (const route of ['command', 'sync']) {
     const frame = {y: Math.min(...borderY), height: Math.max(...borderY) - Math.min(...borderY)};
     assert.equal(frame.height, 72);
     assert.equal(top.fontSize, 11);
-    assert.equal(top.baselineY, frame.y + frame.height - 10.3);
+    assert.equal(top.baselineY, frame.y + frame.height - 10.3 - 0.5);
     assert.equal(bottom.fontSize, 11);
     assert.equal(bottom.baselineY, frame.y + 14.2);
   });

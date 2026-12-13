@@ -42,7 +42,7 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
       const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
       assert.equal(page.glyphs.map(g => g.unicode).join(""), "Left0Right0Left1Right1After");
       const geometry = page.glyphs.map((g, index) => [g.unicode,
-        g.matrix.map((value, coordinate) => coordinate === 4 && index < "Left0Right0Left1Right1".length && borders === green ? value - 1.5 : value), g.fontSize]);
+        g.matrix.map((value, coordinate) => index < "Left0Right0Left1Right1".length && borders === green ? value + (coordinate === 4 ? -1.5 : coordinate === 5 ? 3 : 0) : value), g.fontSize]);
       if (textGeometry) assert.deepEqual(geometry, textGeometry); else textGeometry = geometry;
       const strokes = page.paths.filter(path => path.strokeColor);
       if (borders === green) {
@@ -114,7 +114,8 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
         const result = await convert(document(direct, 2, false, green));
         assert.equal(result.exitCode, 0, result.stderr);
         const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
-        assert.deepEqual(page.glyphs, geometry, "border overrides preserve text and geometry");
+        assert.deepEqual(page.glyphs.map((glyph, index) => [glyph.unicode, glyph.fontSize, glyph.matrix.map((value, coordinate) => value + (visible && index < "Left0Right0".length && coordinate === 5 ? 3 : 0))]),
+          geometry.map(glyph => [glyph.unicode, glyph.fontSize, glyph.matrix]), "only the first row reserves the visible top border");
         const strokes = page.paths.filter(path => path.strokeColor);
         assert.equal(strokes.length, visible ? 1 : 0, "absent edges suppress inherited paint and the default grid");
         if (visible) {

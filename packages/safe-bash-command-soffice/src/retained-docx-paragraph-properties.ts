@@ -8,7 +8,7 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** Resolve paragraph alignment, indentation, spacing, tab stops and page breaks in bounded storage. */
-export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, numbering?: DocxNumbering, tableAlignments?: IntegerTable, overrideTableStyleJustification = false, tableAfterSpacings?: IntegerTable) {
+export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, numbering?: DocxNumbering, tableAlignments?: IntegerTable, overrideTableStyleJustification = false, tableAfterSpacings?: IntegerTable, tableBefore?: IntegerTable) {
   const spacing = new IntegerTable(storage);
   const breaks = new IntegerTable(storage), alignments = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const directions = new IntegerTable(storage), widows = new IntegerTable(storage), tabStops = new IntegerTable(storage);
@@ -190,9 +190,15 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       view.setFloat64(0, resolved.left); view.setFloat64(8, resolved.firstLine); view.setFloat64(16, resolved.right ?? 0);
       await indents.set(BigInt(paragraph.first), BigInt(await storage.append(bytes)));
     }
-    paragraphSpacing[1] ??= (await tableAfterSpacings?.get(BigInt(paragraph.first)))?.toString();
-    for (let index = 0; index < paragraphSpacing.length; index++) paragraphSpacing[index] ??= defaultSpacing[index];
-    const before = docxParagraphSpacing(paragraphSpacing[0]), after = docxParagraphSpacing(paragraphSpacing[1]);
+    const inheritedBefore = await tableBefore?.get(BigInt(paragraph.first));
+    const inheritedAfter = await tableAfterSpacings?.get(BigInt(paragraph.first));
+    const before = docxParagraphSpacing(paragraphSpacing[0])
+      ?? (inheritedBefore === undefined ? undefined : Number(inheritedBefore) / 20)
+      ?? docxParagraphSpacing(defaultSpacing[0]);
+    const after = docxParagraphSpacing(paragraphSpacing[1])
+      ?? (inheritedAfter === undefined ? undefined : Number(inheritedAfter) / 20)
+      ?? docxParagraphSpacing(defaultSpacing[1]);
+    for (let index = 2; index < paragraphSpacing.length; index++) paragraphSpacing[index] ??= defaultSpacing[index];
     const line = docxLineSpacing(paragraphSpacing[2], paragraphSpacing[3]), index = BigInt(paragraph.first) * 4n;
     if (before !== undefined) await spacing.set(index, BigInt(Math.round(before * 20)) + 1n);
     if (after !== undefined) await spacing.set(index + 1n, BigInt(Math.round(after * 20)) + 1n);

@@ -1,0 +1,14 @@
+mod apply_atomic;
+mod apply_binary;
+mod apply_creation_collision;
+mod apply_directory;
+mod apply_file_operations;
+mod apply_filters;
+mod apply_header_payload;
+mod test_apply_directory;
+mod test_apply_filters;
+mod test_apply_index;
+mod test_apply_line_endings;
+mod test_apply_locations;
+mod test_apply_multiple;
+mod test_apply_reporting;
